@@ -685,7 +685,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             try {
                 val nativeCode = runProcess(
                     command,
-                    onLog = {},
+                    onLog = onLog,
                     captureOutput = false,
                     stdin = profileBlob,
                     frameStdin = true,
@@ -1129,7 +1129,10 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 }
             }
             reader?.let(::joinReader)
-            redirectedOutput?.awaitOutput()
+            val outputComplete = redirectedOutput?.finishOutput() ?: true
+            if (!outputComplete) {
+                onLog("<s> warning: native output pipe did not reach EOF; trailing logs may be incomplete")
+            }
             completedNormally = finished
             if (finished) process.exitValue() else -1
         } finally {

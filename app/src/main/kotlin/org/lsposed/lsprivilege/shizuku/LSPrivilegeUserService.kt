@@ -150,13 +150,20 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                             isDaemon = true
                             start()
                         }
-                        val exitCode = process.waitFor()
-                        redirectedOutput.awaitOutput()
-                        callback.onLog("<b> native exited code=$exitCode")
-                        Thread.sleep(200)
-                        tailer.interrupt()
-                        tailer.join(1000)
-                        exitCode
+                        try {
+                            val exitCode = process.waitFor()
+                            if (!redirectedOutput.finishOutput()) {
+                                callback.onLog("<s> warning: native output pipe did not reach EOF; trailing logs may be incomplete")
+                            }
+                            callback.onLog("<b> native exited code=$exitCode")
+                            Thread.sleep(200)
+                            exitCode
+                        } finally {
+                            if (ProcessCompat.isAlive(process)) ProcessCompat.destroyForcibly(process)
+                            redirectedOutput.closeOutput()
+                            tailer.interrupt()
+                            tailer.join(1000)
+                        }
                     }
             }.getOrElse { error ->
                 runCatching { callback.onLog("<s> error: ${error.message}") }

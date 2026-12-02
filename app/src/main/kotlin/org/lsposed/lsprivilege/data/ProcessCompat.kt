@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** Process operations that remain available on the app's API 24 minimum. */
 internal object ProcessCompat {
     private const val PollIntervalNanos = 25_000_000L
+    private const val OutputDrainGraceMillis = 5_000L
 
     /**
      * Starts a process with merged output written to [outputFile].
@@ -159,9 +160,26 @@ internal object ProcessCompat {
             return !thread.isAlive
         }
 
+        /**
+         * Allows inherited-pipe output a bounded grace period after the direct
+         * process exits. The pipe is closed if the writer still has not reached
+         * EOF, so callers can safely stop their log tailers afterwards.
+         */
+        fun finishOutput(
+            timeoutMillis: Long = 3000,
+            graceMillis: Long = OutputDrainGraceMillis,
+        ): Boolean {
+            try {
+                if (awaitOutput(timeoutMillis)) return true
+                return awaitOutput(graceMillis)
+            } finally {
+                if (writer?.isAlive == true) closeOutput()
+            }
+        }
+
         /** Stops the API 24–25 pipe reader when its process was cancelled. */
-        fun closeOutput() {
-            val thread = writer ?: return
+        fun closeOutput(): Boolean {
+            val thread = writer ?: return true
             runCatching { process.inputStream.close() }
             thread.interrupt()
             try {
@@ -169,6 +187,7 @@ internal object ProcessCompat {
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             }
+            return !thread.isAlive
         }
     }
 }

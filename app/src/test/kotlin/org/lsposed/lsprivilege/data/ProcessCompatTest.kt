@@ -14,6 +14,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +62,41 @@ class ProcessCompatTest {
     }
 
     @Test
+    fun finishOutputCollectsLateInheritedPipeOutput() {
+        val bytes = "late child output".toByteArray()
+        val outputFile = temporaryFolder.newFile("native-late-output.log")
+        val input = PipedInputStream()
+        val pipeOutput = PipedOutputStream(input)
+        val redirected = ProcessCompat.start(ProcessBuilder("fake-process"), outputFile) {
+            FakeProcess(processInput = input)
+        }
+        val producer = Thread {
+            Thread.sleep(100)
+            pipeOutput.use { it.write(bytes) }
+        }
+        producer.start()
+
+        assertTrue(redirected.finishOutput(20, 1000))
+        producer.join(1000)
+        assertFalse(producer.isAlive)
+        assertArrayEquals(bytes, outputFile.readBytes())
+    }
+
+    @Test
+    fun finishOutputClosesPipeAfterGracePeriod() {
+        val outputFile = temporaryFolder.newFile("native-incomplete-output.log")
+        val input = PipedInputStream()
+        val pipeOutput = PipedOutputStream(input)
+        val redirected = ProcessCompat.start(ProcessBuilder("fake-process"), outputFile) {
+            FakeProcess(processInput = input)
+        }
+
+        assertFalse(redirected.finishOutput(20, 20))
+        assertTrue(redirected.closeOutput())
+        runCatching { pipeOutput.close() }
+    }
+
+    @Test
     @Config(sdk = [26])
     fun startUsesDirectFileRedirectOnApi26() {
         val outputFile = temporaryFolder.newFile("native-api26.log")
@@ -91,6 +128,7 @@ class ProcessCompatTest {
 private class FakeProcess(
     private val exitAfterChecks: Int? = null,
     private val inputBytes: ByteArray = byteArrayOf(),
+    private val processInput: InputStream? = null,
 ) : Process() {
     private var alive = true
     private var exitChecks = 0
@@ -122,7 +160,7 @@ private class FakeProcess(
         return 0
     }
 
-    override fun getInputStream(): InputStream = ByteArrayInputStream(inputBytes)
+    override fun getInputStream(): InputStream = processInput ?: ByteArrayInputStream(inputBytes)
 
     override fun getErrorStream(): InputStream = ByteArrayInputStream(byteArrayOf())
 
