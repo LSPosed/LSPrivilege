@@ -913,7 +913,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     override fun close() {
         shizukuRunner.close()
         synchronized(processes) {
-            processes.forEach(Process::destroyForcibly)
+            processes.forEach(ProcessCompat::destroyForcibly)
             processes.clear()
         }
     }
@@ -1115,15 +1115,17 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         } else null
         try {
             reader?.start()
-            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+            val finished = ProcessCompat.waitFor(process, timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
                 process.destroy()
-                if (!process.waitFor(5, TimeUnit.SECONDS)) process.destroyForcibly()
+                if (!ProcessCompat.waitFor(process, 5, TimeUnit.SECONDS)) {
+                    ProcessCompat.destroyForcibly(process)
+                }
             }
             reader?.let(::joinReader)
             if (finished) process.exitValue() else -1
         } finally {
-            if (process.isAlive) process.destroyForcibly()
+            if (ProcessCompat.isAlive(process)) ProcessCompat.destroyForcibly(process)
             reader?.interrupt()
             runCatching { process.inputStream.close() }
             reader?.let(::joinReader)
