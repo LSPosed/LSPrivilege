@@ -55,6 +55,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Test Android app
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
       - name: Cache ONDK
         id: ondk-cache
         uses: actions/cache@v6
