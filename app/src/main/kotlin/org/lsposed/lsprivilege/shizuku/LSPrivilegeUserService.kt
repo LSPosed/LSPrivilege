@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.Process
 import androidx.annotation.Keep
 import org.lsposed.lsprivilege.data.ManagerScanner
-import org.lsposed.lsprivilege.data.ProcessCompat
 import org.lsposed.lsprivilege.data.NativeProfileDocument
+import org.lsposed.lsprivilege.data.ProcessCompat
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicBoolean
@@ -51,7 +51,7 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
         Thread({
             val exitCode = runCatching {
                 require(Process.myUid() == ShellUid) {
-                    "Shizuku UserService uid=${Process.myUid()}, expected ${Process.SHELL_UID}"
+                    "Shizuku UserService uid=${Process.myUid()}, expected ${ShellUid}"
                 }
                 val status = File("/proc/self/status").readText()
                 require(Regex("(?m)^Seccomp:\\s*0$").containsMatchIn(status)) {
