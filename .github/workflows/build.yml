@@ -59,7 +59,7 @@ jobs:
         run: |
           ./gradlew :app:testDebugUnitTest --no-daemon \
             --tests org.lsposed.lsprivilege.data.Android7StorageCompatTest \
-            --tests org.lsposed.lsprivilege.data.SocNameResolverTest
+            --tests org.lsposed.lsprivilege.data.SocNameResolverTest \
             --tests org.lsposed.lsprivilege.data.ProcessCompatTest
 
       - name: Report Android compatibility test failures
