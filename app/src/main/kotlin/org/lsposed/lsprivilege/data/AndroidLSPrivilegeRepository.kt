@@ -673,7 +673,6 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             val command = ProcessBuilder(argv)
                 .directory(workDir)
                 .redirectErrorStream(true)
-                .redirectOutput(nativeLog)
                 .apply {
                     environment()["LSPRIVILEGE_HOME"] = workDir.absolutePath
                     environment()["TMPDIR"] = workDir.absolutePath
@@ -690,6 +689,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                     captureOutput = false,
                     stdin = profileBlob,
                     frameStdin = true,
+                    outputFile = nativeLog,
                     onProcess = { processRef.set(it) },
                 )
                 onLog("<b> native exited code=$nativeCode")
@@ -1077,10 +1077,28 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         captureOutput: Boolean = true,
         stdin: ByteArray? = null,
         frameStdin: Boolean = false,
+        outputFile: File? = null,
         onProcess: ((Process) -> Unit)? = null,
     ): Int = runInterruptible {
+        require(outputFile == null || !captureOutput) {
+            "process output cannot be captured to a file and callback simultaneously"
+        }
         val process = builder.start()
         synchronized(processes) { processes += process }
+        val outputWriter = outputFile?.let { target ->
+            Thread {
+                try {
+                    process.inputStream.use { input ->
+                        FileOutputStream(target, true).use(input::copyTo)
+                    }
+                } catch (_: IOException) {
+                }
+            }.apply {
+                name = "process-output-writer"
+                isDaemon = true
+                start()
+            }
+        }
         if (stdin != null) {
             if (frameStdin) {
                 /* 4-byte big-endian length + payload, stdin kept open for the
@@ -1123,12 +1141,15 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 }
             }
             reader?.let(::joinReader)
+            outputWriter?.let(::joinReader)
             if (finished) process.exitValue() else -1
         } finally {
             if (ProcessCompat.isAlive(process)) ProcessCompat.destroyForcibly(process)
             reader?.interrupt()
+            outputWriter?.interrupt()
             runCatching { process.inputStream.close() }
             reader?.let(::joinReader)
+            outputWriter?.let(::joinReader)
             synchronized(processes) { processes -= process }
         }
     }
