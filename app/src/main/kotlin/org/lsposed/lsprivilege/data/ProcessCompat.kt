@@ -1,24 +1,26 @@
 package org.lsposed.lsprivilege.data
 
 import android.os.Build
-import android.os.SystemClock
 import java.util.concurrent.TimeUnit
 
 /** Process operations that remain available on the app's API 24 minimum. */
 internal object ProcessCompat {
-    private const val PollIntervalMillis = 25L
+    private const val PollIntervalNanos = 25_000_000L
 
     fun waitFor(process: Process, timeout: Long, unit: TimeUnit): Boolean {
-        val timeoutMillis = unit.toMillis(timeout).coerceAtLeast(0L)
-        val startedAt = SystemClock.elapsedRealtime()
+        val timeoutNanos = unit.toNanos(timeout).coerceAtLeast(0L)
+        val startedAt = System.nanoTime()
         while (true) {
             if (!isAlive(process)) return true
 
-            val elapsed = SystemClock.elapsedRealtime() - startedAt
-            val remaining = timeoutMillis - elapsed
+            val elapsed = System.nanoTime() - startedAt
+            val remaining = timeoutNanos - elapsed
             if (remaining <= 0L) return !isAlive(process)
 
-            Thread.sleep(minOf(remaining, PollIntervalMillis))
+            val sleepNanos = minOf(remaining, PollIntervalNanos)
+            val sleepMillis = TimeUnit.NANOSECONDS.toMillis(sleepNanos)
+            val sleepRemainder = (sleepNanos - TimeUnit.MILLISECONDS.toNanos(sleepMillis)).toInt()
+            Thread.sleep(sleepMillis, sleepRemainder)
         }
     }
 
