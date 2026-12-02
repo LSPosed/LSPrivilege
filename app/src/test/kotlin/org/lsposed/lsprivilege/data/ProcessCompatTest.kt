@@ -49,9 +49,10 @@ class ProcessCompatTest {
     fun startUsesPipeReaderOnApi24() {
         val bytes = "native output".toByteArray()
         val outputFile = temporaryFolder.newFile("native-api24.log")
-        val builder = FakeProcessBuilder(FakeProcess(inputBytes = bytes))
-
-        val redirected = ProcessCompat.start(builder, outputFile)
+        val builder = ProcessBuilder("fake-process")
+        val redirected = ProcessCompat.start(builder, outputFile) {
+            FakeProcess(inputBytes = bytes)
+        }
 
         assertEquals(ProcessBuilder.Redirect.Type.PIPE, builder.redirectOutput().type())
         assertTrue(redirected.awaitOutput())
@@ -62,9 +63,8 @@ class ProcessCompatTest {
     @Config(sdk = [26])
     fun startUsesDirectFileRedirectOnApi26() {
         val outputFile = temporaryFolder.newFile("native-api26.log")
-        val builder = FakeProcessBuilder(FakeProcess())
-
-        val redirected = ProcessCompat.start(builder, outputFile)
+        val builder = ProcessBuilder("fake-process")
+        val redirected = ProcessCompat.start(builder, outputFile) { FakeProcess() }
 
         assertEquals(ProcessBuilder.Redirect.Type.WRITE, builder.redirectOutput().type())
         assertEquals(outputFile, builder.redirectOutput().file())
@@ -127,10 +127,4 @@ private class FakeProcess(
     override fun getErrorStream(): InputStream = ByteArrayInputStream(byteArrayOf())
 
     override fun getOutputStream(): OutputStream = ByteArrayOutputStream()
-}
-
-private class FakeProcessBuilder(
-    private val process: Process,
-) : ProcessBuilder("fake-process") {
-    override fun start(): Process = process
 }
