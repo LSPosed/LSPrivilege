@@ -65,7 +65,7 @@ android {
     }
     defaultConfig {
         applicationId = "org.lsposed.lsprivilege"
-        minSdk = 31
+        minSdk = 24
         targetSdk = 37
         versionCode = gitVersionCode
         versionName = appVersionName

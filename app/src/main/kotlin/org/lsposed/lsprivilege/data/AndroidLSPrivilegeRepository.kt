@@ -1,10 +1,10 @@
 package org.lsposed.lsprivilege.data
 
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Context
 import android.os.Build
-import android.provider.MediaStore
+import android.os.Environment
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import org.lsposed.lsprivilege.BuildConfig
@@ -545,9 +545,12 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             )
             archivedLog("<k> debug log: ${archive.folderPath}/${archive.displayName}")
             archivedLog("<k> debug dump dir: ${archive.folderFile.absolutePath}")
+            if (settings.kernelLogEnabled && archive.nativeDumpDirectory == null) {
+                archivedLog("<k> warning: external storage unavailable; native kernel dumps disabled")
+            }
             run(
                 archivedLog,
-                if (settings.kernelLogEnabled) archive.folderFile.absolutePath else null,
+                if (settings.kernelLogEnabled) archive.nativeDumpDirectory else null,
                 writeSidecar,
             )
         } finally {
@@ -873,15 +876,38 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
 
     override suspend fun publishOffsets(candidate: OffsetCandidate): String {
         val safeRelease = candidate.release.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, "offsets-$safeRelease.conf")
-            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+        val displayName = "offsets-$safeRelease.conf"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val uri = MediaStoreCompat.insertDownload(
+                appContext,
+                displayName,
+                "text/plain",
+            ) ?: throw IOException("cannot create download entry")
+            appContext.contentResolver.openOutputStream(uri)?.use { output ->
+                output.write(candidate.document.toByteArray(StandardCharsets.UTF_8))
+            } ?: throw IOException("cannot open download entry")
+            return uri.toString()
         }
-        val uri = appContext.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("cannot create download entry")
-        appContext.contentResolver.openOutputStream(uri)?.use { output ->
-            output.write(candidate.document.toByteArray(StandardCharsets.UTF_8))
-        } ?: throw IOException("cannot open download entry")
-        return uri.toString()
+
+        val directory = appContext.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+            ?: File(filesDir, "exports")
+        if (!directory.isDirectory && !directory.mkdirs()) {
+            throw IOException("cannot create profile export directory")
+        }
+        val file = File.createTempFile("offsets-$safeRelease-", ".conf", directory)
+        return try {
+            FileOutputStream(file).use { output ->
+                output.write(candidate.document.toByteArray(StandardCharsets.UTF_8))
+            }
+            FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.files",
+                file,
+            ).toString()
+        } catch (error: Exception) {
+            file.delete()
+            throw error
+        }
     }
 
     override fun close() {
@@ -1031,10 +1057,8 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         ).filter { it.isNotBlank() }.joinToString(" ")
     }
 
-    private fun resolveSocName(): String = listOf(
-        systemProperty("ro.soc.manufacturer"),
-        systemProperty("ro.soc.model"),
-    ).mapNotNull(::validDeviceName).joinToString(" ").ifBlank { "unknown" }
+    private fun resolveSocName(): String =
+        SocNameResolver.resolve(::systemProperty)
 
     private fun firstValidProperty(vararg keys: String): String? = keys.asSequence().firstNotNullOfOrNull { validDeviceName(systemProperty(it)) }
 
