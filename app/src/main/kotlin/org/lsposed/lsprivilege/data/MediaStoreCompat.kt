@@ -5,11 +5,13 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.annotation.DoNotInline
 import androidx.annotation.RequiresApi
 
 /** Keeps API-29 Downloads collection references out of legacy code paths. */
 @RequiresApi(Build.VERSION_CODES.Q)
 internal object MediaStoreCompat {
+    @DoNotInline
     fun insertDownload(
         context: Context,
         displayName: String,
