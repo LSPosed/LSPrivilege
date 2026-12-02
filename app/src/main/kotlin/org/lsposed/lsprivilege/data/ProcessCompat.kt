@@ -19,17 +19,25 @@ internal object ProcessCompat {
      * Android 8+ keeps ProcessBuilder's native file redirection. Android 7 uses
      * a pipe-draining thread because redirectOutput(File) is unavailable there.
      */
-    fun start(builder: ProcessBuilder, outputFile: File): ProcessOutput {
+    fun start(builder: ProcessBuilder, outputFile: File): ProcessOutput =
+        start(builder, outputFile) { builder.start() }
+
+    /** Injectable process starter keeps the version-specific redirect testable. */
+    internal fun start(
+        builder: ProcessBuilder,
+        outputFile: File,
+        startProcess: () -> Process,
+    ): ProcessOutput {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Api26ProcessBuilder.redirectOutput(builder, outputFile)
-            return ProcessOutput(builder.start(), null, null, outputFile)
+            return ProcessOutput(startProcess(), null, null, outputFile)
         }
 
         // Open the destination before starting the child, matching direct
         // redirection's truncate-on-start behavior and failing early if needed.
         val output = FileOutputStream(outputFile, false)
         val process = try {
-            builder.start()
+            startProcess()
         } catch (error: Throwable) {
             runCatching { output.close() }
             throw error
