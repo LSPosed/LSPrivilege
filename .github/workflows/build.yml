@@ -63,7 +63,7 @@ jobs:
             --tests org.lsposed.lsprivilege.data.ProcessCompatTest
 
       - name: Run Android API compatibility lint
-        run: ./gradlew :app:lintRelease --no-daemon
+        run: ./gradlew :app:lintRelease --no-daemon --stacktrace
 
       - name: Report Android compatibility test failures
         if: always()
