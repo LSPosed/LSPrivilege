@@ -1083,22 +1083,9 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         require(outputFile == null || !captureOutput) {
             "process output cannot be captured to a file and callback simultaneously"
         }
-        val process = builder.start()
+        val redirectedOutput = outputFile?.let { ProcessCompat.start(builder, it) }
+        val process = redirectedOutput?.process ?: builder.start()
         synchronized(processes) { processes += process }
-        val outputWriter = outputFile?.let { target ->
-            Thread {
-                try {
-                    process.inputStream.use { input ->
-                        FileOutputStream(target, true).use(input::copyTo)
-                    }
-                } catch (_: IOException) {
-                }
-            }.apply {
-                name = "process-output-writer"
-                isDaemon = true
-                start()
-            }
-        }
         if (stdin != null) {
             if (frameStdin) {
                 /* 4-byte big-endian length + payload, stdin kept open for the
@@ -1131,6 +1118,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             name = "process-output-reader"
             isDaemon = true
         } else null
+        var completedNormally = false
         try {
             reader?.start()
             val finished = ProcessCompat.waitFor(process, timeoutSeconds, TimeUnit.SECONDS)
@@ -1141,15 +1129,17 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 }
             }
             reader?.let(::joinReader)
-            outputWriter?.let(::joinReader)
+            redirectedOutput?.awaitOutput()
+            completedNormally = finished
             if (finished) process.exitValue() else -1
         } finally {
             if (ProcessCompat.isAlive(process)) ProcessCompat.destroyForcibly(process)
             reader?.interrupt()
-            outputWriter?.interrupt()
-            runCatching { process.inputStream.close() }
-            reader?.let(::joinReader)
-            outputWriter?.let(::joinReader)
+            if (reader != null) {
+                runCatching { process.inputStream.close() }
+                reader.let(::joinReader)
+            }
+            if (!completedNormally) redirectedOutput?.closeOutput()
             synchronized(processes) { processes -= process }
         }
     }
