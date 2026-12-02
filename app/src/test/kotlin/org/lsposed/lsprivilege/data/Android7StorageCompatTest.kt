@@ -66,7 +66,7 @@ class Android7StorageCompatTest {
         resolver.registerOutputStream(sidecarUri, sidecarOutput)
 
         val archive = requireNotNull(
-            DebugAttackLog.open(context, "direct", "Download/lsprivilege-debug-log"),
+            DebugAttackLog.open(context, "direct", "/Download/lsprivilege-debug-log/"),
         )
         try {
             archive.append("test log")
@@ -89,6 +89,29 @@ class Android7StorageCompatTest {
             "application/octet-stream",
             inserts[1].getAsString(MediaStore.MediaColumns.MIME_TYPE),
         )
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun debugArchiveUsesDefaultFolderWhenConfiguredFolderIsBlank() {
+        val resolver = shadowOf(context.contentResolver)
+        val mediaProvider = Robolectric.buildContentProvider(RecordingMediaProvider::class.java)
+            .create("media")
+            .get()
+        val archiveUri = Uri.parse("content://media/external/downloads/1")
+        resolver.registerOutputStream(archiveUri, ByteArrayOutputStream())
+
+        val archive = requireNotNull(DebugAttackLog.open(context, "direct", ""))
+        try {
+            assertTrue(archive.folderPath.startsWith("Download/lsprivilege-debug-log/"))
+        } finally {
+            archive.close()
+        }
+
+        val relativePath = mediaProvider.insertedValues.single()
+            .getAsString(MediaStore.MediaColumns.RELATIVE_PATH)
+        assertTrue(relativePath.startsWith("Download/lsprivilege-debug-log/"))
+        assertTrue(relativePath.endsWith("/"))
     }
 
     @Test

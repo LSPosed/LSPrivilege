@@ -104,7 +104,8 @@ internal class DebugAttackLog private constructor(
             val appContext = context.applicationContext
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val relativePath = "$folder/$stamp"
+                val relativeFolder = folder.trim('/').ifEmpty { DefaultFolder }
+                val relativePath = "$relativeFolder/$stamp"
                 val uri = MediaStoreCompat.insertDownload(
                     appContext,
                     displayName,
