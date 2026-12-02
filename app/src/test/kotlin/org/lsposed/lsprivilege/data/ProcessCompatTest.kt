@@ -11,7 +11,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
-import java.io.File
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -20,7 +19,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24])
 class ProcessCompatTest {
-    @get:Rule
+    @Rule @JvmField
     val temporaryFolder = TemporaryFolder()
 
     @Test
@@ -129,7 +128,6 @@ private class FakeProcess(
 
     override fun getOutputStream(): OutputStream = ByteArrayOutputStream()
 }
-
 
 private class FakeProcessBuilder(
     private val process: Process,
