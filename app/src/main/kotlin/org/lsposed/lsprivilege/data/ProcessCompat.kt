@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.data
 
 import android.os.Build
+import androidx.annotation.DoNotInline
 import androidx.annotation.RequiresApi
 import java.util.concurrent.TimeUnit
 
@@ -45,6 +46,7 @@ internal object ProcessCompat {
     /** Keep API-26 method references out of the class loaded on API 24–25. */
     @RequiresApi(Build.VERSION_CODES.O)
     private object Api26Process {
+        @DoNotInline
         fun destroyForcibly(process: Process) {
             process.destroyForcibly()
         }
