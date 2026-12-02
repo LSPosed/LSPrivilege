@@ -65,6 +65,16 @@ jobs:
       - name: Run Android API compatibility lint
         run: ./gradlew :app:lintRelease --no-daemon --stacktrace
 
+      - name: Report Android API lint findings
+        if: always()
+        run: |
+          report="build/app/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt"
+          if [ -f "$report" ]; then
+            cat "$report"
+          else
+            find build/app -name "lint-results-release.txt" -type f -print
+          fi
+
       - name: Report Android compatibility test failures
         if: always()
         run: |
