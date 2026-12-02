@@ -1,6 +1,9 @@
 package org.lsposed.lsprivilege.data
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
 import android.net.Uri
 import android.provider.MediaStore
 import kotlinx.coroutines.runBlocking
@@ -11,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.lsposed.lsprivilege.domain.model.OffsetCandidate
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -49,7 +53,9 @@ class Android7StorageCompatTest {
     @Config(sdk = [29])
     fun debugArchiveAndSidecarsUseNormalizedMediaStorePathsOnApi29() {
         val resolver = shadowOf(context.contentResolver)
-        resolver.setNextDatabaseIdForInserts(0)
+        val mediaProvider = Robolectric.buildContentProvider(RecordingMediaProvider::class.java)
+            .create("media")
+            .get()
 
         val downloads = Uri.parse("content://media/external/downloads")
         val archiveUri = downloads.buildUpon().appendPath("1").build()
@@ -72,13 +78,17 @@ class Android7StorageCompatTest {
         assertEquals("test log\n", archiveOutput.toString(Charsets.UTF_8.name()))
         assertArrayEquals(byteArrayOf(1, 2, 3), sidecarOutput.toByteArray())
 
-        val inserts = resolver.insertStatements
+        val inserts = mediaProvider.insertedValues
         assertEquals(2, inserts.size)
-        val archivePath = inserts[0].contentValues.getAsString(MediaStore.MediaColumns.RELATIVE_PATH)
-        val sidecarPath = inserts[1].contentValues.getAsString(MediaStore.MediaColumns.RELATIVE_PATH)
+        val archivePath = inserts[0].getAsString(MediaStore.MediaColumns.RELATIVE_PATH)
+        val sidecarPath = inserts[1].getAsString(MediaStore.MediaColumns.RELATIVE_PATH)
         assertTrue(archivePath.startsWith("Download/lsprivilege-debug-log/"))
         assertTrue(archivePath.endsWith("/"))
         assertEquals(archivePath, sidecarPath)
+        assertEquals(
+            "application/octet-stream",
+            inserts[1].getAsString(MediaStore.MediaColumns.MIME_TYPE),
+        )
     }
 
     @Test
@@ -146,4 +156,35 @@ class Android7StorageCompatTest {
             repository.close()
         }
     }
+}
+
+private class RecordingMediaProvider : ContentProvider() {
+    val insertedValues = mutableListOf<ContentValues>()
+    private var nextId = 0
+
+    override fun onCreate(): Boolean = true
+
+    override fun query(
+        uri: Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+        sortOrder: String?,
+    ): Cursor? = null
+
+    override fun getType(uri: Uri): String? = null
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri {
+        insertedValues += ContentValues(requireNotNull(values))
+        return uri.buildUpon().appendPath((++nextId).toString()).build()
+    }
+
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+    override fun update(
+        uri: Uri,
+        values: ContentValues?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+    ): Int = 0
 }
