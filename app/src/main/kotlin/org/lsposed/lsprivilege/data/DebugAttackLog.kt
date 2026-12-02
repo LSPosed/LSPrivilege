@@ -51,9 +51,6 @@ internal class DebugAttackLog private constructor(
                     output.write(bytes)
                     output.flush()
                 } ?: error("cannot open sidecar output")
-                MediaScannerConnection.scanFile(
-                    context, arrayOf(File(folderFile, name).absolutePath), null, null,
-                )
             }.isSuccess
         }
 

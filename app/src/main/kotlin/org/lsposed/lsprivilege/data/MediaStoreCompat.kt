@@ -19,7 +19,12 @@ internal object MediaStoreCompat {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, displayName)
             put(MediaStore.Downloads.MIME_TYPE, mimeType)
-            relativePath?.let { put(MediaStore.MediaColumns.RELATIVE_PATH, it) }
+            relativePath?.let { path ->
+                put(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    if (path.isNotEmpty() && !path.endsWith('/')) "$path/" else path,
+                )
+            }
         }
         return context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
     }
