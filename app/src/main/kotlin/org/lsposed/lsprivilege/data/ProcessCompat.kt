@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.data
 
 import android.os.Build
+import androidx.annotation.RequiresApi
 import java.util.concurrent.TimeUnit
 
 /** Process operations that remain available on the app's API 24 minimum. */
@@ -34,10 +35,18 @@ internal object ProcessCompat {
 
     fun destroyForcibly(process: Process) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            process.destroyForcibly()
+            Api26Process.destroyForcibly(process)
         } else {
             // Android 7's Process.destroy() already sends SIGKILL.
             process.destroy()
+        }
+    }
+
+    /** Keep API-26 method references out of the class loaded on API 24–25. */
+    @RequiresApi(Build.VERSION_CODES.O)
+    private object Api26Process {
+        fun destroyForcibly(process: Process) {
+            process.destroyForcibly()
         }
     }
 }
