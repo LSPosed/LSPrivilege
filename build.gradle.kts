@@ -104,12 +104,26 @@ tasks.register<Exec>("buildLSPrivilegeNative") {
     outputs.file(file("build/native/lsprivilege"))
 }
 
+tasks.register<Exec>("buildZygoteExecNative") {
+    description = "buildZygoteExecNative"
+    workingDir(file("src"))
+    commandLine("make", "zygote-exec")
+    val ndk = resolveNdkDir()
+    environment("ANDROID_NDK_HOME", ndk)
+    environment("NDK_ROOT", ndk)
+    inputs.file("src/core/session/ptrace_zygote_exec.c")
+    inputs.file("src/Makefile")
+    outputs.file(file("build/native/libzygote_exec.so"))
+}
+
 tasks.register<Copy>("prepareLSPrivilegeJniLibs") {
     description = "prepareLSPrivilegeJniLibs"
-    dependsOn("buildLSPrivilegeNative")
-    from("build/native/lsprivilege")
+    dependsOn("buildLSPrivilegeNative", "buildZygoteExecNative")
+    from("build/native") {
+        include("lsprivilege", "libzygote_exec.so")
+    }
     into("app/src/main/jniLibs/arm64-v8a")
-    rename { "liblsprivilege.so" }
+    rename { name -> if (name == "lsprivilege") "liblsprivilege.so" else "libzygote_exec.so" }
     /* Strip only the packaged copy: static libc++ carries its DWARF into the
      * binary, while the top-level lsprivilege keeps its symbols for the
      * disassembly comparisons. Paths are captured as plain strings so the
@@ -117,12 +131,15 @@ tasks.register<Copy>("prepareLSPrivilegeJniLibs") {
     val stripPath = File(extractNdkTools().clang)
         .resolveSibling("llvm-strip").absolutePath
     val packagedPath = File(rootDir, "app/src/main/jniLibs/arm64-v8a/liblsprivilege.so").absolutePath
+    val packagedZygotePath = File(rootDir, "app/src/main/jniLibs/arm64-v8a/libzygote_exec.so").absolutePath
     doLast {
-        val code = ProcessBuilder(stripPath, "--strip-all", packagedPath)
-            .inheritIO()
-            .start()
-            .waitFor()
-        check(code == 0) { "llvm-strip failed with $code" }
+        for (path in listOf(packagedPath, packagedZygotePath)) {
+            val code = ProcessBuilder(stripPath, "--strip-all", path)
+                .inheritIO()
+                .start()
+                .waitFor()
+            check(code == 0) { "llvm-strip failed with $code" }
+        }
     }
 }
 

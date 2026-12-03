@@ -42,6 +42,7 @@ CXX_SRCS := \
   core/session/handoff_probe.cpp \
   core/session/victim_process.cpp \
   core/session/victim_context.cpp \
+  core/session/zygote_handoff.cpp \
   core/support/native_resource.cpp \
   core/support/run_state.cpp
 
@@ -80,12 +81,21 @@ HOST_BUILD_DIR := $(BUILD_ROOT)/host-test
 
 # Every generated artifact stays under build/ so nothing lands in the repo root.
 LSPRIVILEGE_BIN := $(NATIVE_BUILD_DIR)/lsprivilege
+ZYGOTE_EXEC_BIN := $(NATIVE_BUILD_DIR)/libzygote_exec.so
 
-.PHONY: all lsprivilege clean product
+.PHONY: all lsprivilege zygote-exec clean product
 
 all: lsprivilege
 
 lsprivilege: $(LSPRIVILEGE_BIN)
+
+zygote-exec: $(ZYGOTE_EXEC_BIN)
+
+$(ZYGOTE_EXEC_BIN): core/session/ptrace_zygote_exec.c Makefile
+	@echo "Using NDK compiler: $(NDK_CC)"
+	@mkdir -p $(dir $@)
+	$(NDK_CC) -O2 -Wall -Wextra -Wconversion -Wsign-conversion \
+	  -fPIE -pie $< -o $@
 
 $(LSPRIVILEGE_BIN): $(OBJS) Makefile
 	@echo "Using NDK compiler: $(NDK_CC)"
@@ -144,6 +154,7 @@ HOST_ATTACK_DATAFLOW_SOURCES := \
   core/session/backend/cve_2026_43499_backend.cpp \
   core/session/root_child_frontend.cpp \
   core/session/exploit_session.cpp \
+  core/session/zygote_handoff.cpp \
   core/session/runtime_config.cpp \
   core/memory/heap_context.cpp \
   core/memory/address_space.cpp \
