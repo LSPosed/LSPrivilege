@@ -334,9 +334,14 @@ path, KernelSU result, and log filenames.
 | Device gates | Pass on Xiaomi MIX Fold 3 (`serial redacted`). The Shizuku cold-boot path skipped W3 without invoking zygote. The direct cold-boot repeat completed W1/W2, skipped W3, executed the zygote child, reported `Seccomp: 0` in the root script, and loaded KernelSU |
 
 The final debug APK is
-`build/app/outputs/apk/debug/LSPrivilege-v1.2(605)-arm64-v8a-debug.apk`
+`build/app/outputs/apk/debug/LSPrivilege-v1.2(611)-arm64-v8a-debug.apk`
 with SHA-256
-`77a1807c9369f8d84d7b31dc12cd765acdcb02129fd0edb3f4f54e3f304981cf`.
+`4dbf2e49bf569bbbd5bb903bb22b70b0de5fb7ddff7a5e99739112f25cf25b83`.
+
+Archived device evidence:
+
+- [ZYGOTE-01 direct gate](device-gates/ZYGOTE-01-20261203-direct-multicast-pass.md)
+- [ZYGOTE-02 Shizuku gate](device-gates/ZYGOTE-02-20261203-shizuku-multicast-pass.md)
 
 ### Successful direct cold-boot gate
 

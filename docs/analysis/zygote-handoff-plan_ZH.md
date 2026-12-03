@@ -301,9 +301,14 @@ Direct 真机门禁必须记录设备、内核版本、冷启动次数、CPU 对
 | 真机门禁 | Xiaomi MIX Fold 3（`serial redacted`）通过。Shizuku 冷启动跳过 W3 且未调用 zygote。direct 冷启动重复完成 W1/W2、跳过 W3、执行 zygote 子进程，root script 报告 `Seccomp: 0`，并成功加载 KernelSU |
 
 最终 debug APK 为
-`build/app/outputs/apk/debug/LSPrivilege-v1.2(605)-arm64-v8a-debug.apk`，
+`build/app/outputs/apk/debug/LSPrivilege-v1.2(611)-arm64-v8a-debug.apk`，
 SHA-256 为
-`77a1807c9369f8d84d7b31dc12cd765acdcb02129fd0edb3f4f54e3f304981cf`。
+`4dbf2e49bf569bbbd5bb903bb22b70b0de5fb7ddff7a5e99739112f25cf25b83`。
+
+真机证据记录：
+
+- [ZYGOTE-01 direct 门禁](device-gates/ZYGOTE-01-20261203-direct-multicast-pass.md)
+- [ZYGOTE-02 Shizuku 门禁](device-gates/ZYGOTE-02-20261203-shizuku-multicast-pass.md)
 
 ### Direct 冷启动门禁通过
 
