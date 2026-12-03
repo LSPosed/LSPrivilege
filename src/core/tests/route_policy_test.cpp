@@ -100,6 +100,13 @@ int32_t main(void) {
     assert(std::holds_alternative<TcpPolicy>(make_route_policy(tcp_profile)));
     assert(std::holds_alternative<MulticastPolicy>(make_route_policy(mcast_profile)));
 
+    /* The canonical registry contains every route; the default PI set stays
+     * limited to the 43499 middleware so its race codegen is unchanged. */
+    const profile::TargetProfile posix_profile = profile_with(profile::kRoutePosixTimerUaf, 0);
+    assert(std::holds_alternative<PosixTimerPolicy>(
+            make_route_policy<RoutePolicyList>(posix_profile)));
+    assert(std::holds_alternative<SelectPolicy>(make_route_policy(posix_profile)));
+
     /* Capability projection follows the resolved policy. */
     assert(!route_needs_ghost_disarm(select_profile) && !route_needs_ghost_disarm(tcp_profile) &&
            route_needs_ghost_disarm(mcast_profile));
