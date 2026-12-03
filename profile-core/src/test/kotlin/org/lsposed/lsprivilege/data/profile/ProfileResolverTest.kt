@@ -72,6 +72,14 @@ class ProfileResolverTest {
     }
 
     @Test
+    fun `validateMerged accepts both recommendation flags`() {
+        val profile = validProfile()
+        profile["recommend_shizuku"] = 1L
+        profile["recommend_zygote"] = 1L
+        assertEquals(emptyList<ConfigError>(), ProfileResolver.validateMerged(profile, "select_stack", "none"))
+    }
+
+    @Test
     fun `executionFromMerged flattens nested values`() {
         val profile = valueMapOf(
             "execution" to valueMapOf(

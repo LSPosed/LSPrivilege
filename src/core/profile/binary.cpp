@@ -61,8 +61,10 @@ namespace lsprivilege::binary_profile {
         constexpr Field kMeta[] = {
             PLAIN("kernel_major", meta.kernel_major),
             PLAIN("recommend_shizuku", meta.recommend_shizuku),
+            PLAIN("recommend_zygote", meta.recommend_zygote),
             PLAIN("fallback_route", meta.fallback_route),
             PLAIN("safe_mode", meta.safe_mode),
+            PLAIN("zygote_enabled", meta.zygote_enabled),
         };
 
         constexpr Field kTask[] = {

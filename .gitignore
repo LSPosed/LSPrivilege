@@ -8,6 +8,7 @@ cmake-build-*/
 app/build/
 liblsprivilege.so
 libextract.so
+libzygote_exec.so
 build/
 /.build/
 .DS_Store

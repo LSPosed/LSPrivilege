@@ -2,6 +2,8 @@
 #include "session/runtime_config.h"
 #include "session/runtime_paths.h"
 
+#include <array>
+
 using namespace lsprivilege;
 
 static void runtime_config_init_cpus(config::RuntimeConfig *config) {
@@ -88,6 +90,26 @@ static void runtime_config_init_paths(config::RuntimeConfig *config) {
         }
         config->ksud_path = std::move(escaped);
     }
+
+    const char *zygote_override = getenv("LSPRIVILEGE_ZYGOTE_EXEC");
+    if (zygote_override && zygote_override[0]) {
+        config->zygote_exec_path = zygote_override;
+        return;
+    }
+
+    std::array<char, 4096> executable{};
+    const ssize_t length =
+            readlink("/proc/self/exe", executable.data(), executable.size() - 1);
+    std::string self;
+    if (length > 0) self.assign(executable.data(), static_cast<size_t>(length));
+    const std::string sibling =
+            lsprivilege::config::zygote_helper_for_executable(self);
+    constexpr const char *legacy_helper = "/data/local/tmp/ptrace-zygote-exec";
+    if (!sibling.empty() && access(sibling.c_str(), X_OK) == 0) {
+        config->zygote_exec_path = sibling;
+    } else if (access(legacy_helper, X_OK) == 0) {
+        config->zygote_exec_path = legacy_helper;
+    }
 }
 
 /* Capture all process environment and CPU/path choices exactly once. Input:
@@ -99,6 +121,7 @@ int32_t lsprivilege::config::RuntimeConfig::init() {
     root_script_path.clear();
     ksu_log_path.clear();
     ksud_path.clear();
+    zygote_exec_path.clear();
     debug_dir.clear();
 
     runtime_config_init_cpus(this);
@@ -112,4 +135,10 @@ void lsprivilege::config::RuntimeConfig::log() const {
     pr_info("cpu pair: main=%d consumer=%d\n", main_cpu, consumer_cpu);
     pr_info("runtime home=%s script=%s\n", home_dir.c_str(),
             root_script_path.c_str());
+    pr_info("runtime zygote helper=%s\n",
+            zygote_exec_path.empty() ? "(unavailable)" : zygote_exec_path.c_str());
+}
+
+bool lsprivilege::config::RuntimeConfig::zygote_exec_available() const noexcept {
+    return !zygote_exec_path.empty() && access(zygote_exec_path.c_str(), X_OK) == 0;
 }

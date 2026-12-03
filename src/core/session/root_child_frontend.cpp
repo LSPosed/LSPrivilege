@@ -11,6 +11,7 @@
 #include "route/route_api.hpp"
 #include "session/exploit_session.hpp"
 #include "session/handoff_probe.hpp"
+#include "session/zygote_handoff.h"
 
 #include <unistd.h>
 
@@ -27,6 +28,7 @@ namespace lsprivilege::session::frontend {
         const int32_t child_alive = chain.child_alive;
         const int32_t seccomp_ok = chain.seccomp_ok;
         const int32_t ever_rooted = chain.ever_rooted;
+        const bool zygote_selected = zygote::selected();
         /* SESSION-02: the victim protocol pipes and parked handoff state are owned
          * by the session; the child pid is owned by the victim context. */
         victim::VictimContext &pipes = session.victim;
@@ -92,6 +94,9 @@ namespace lsprivilege::session::frontend {
             pr_success("%s ready\n", mgr_name);
         else if (handoff_result.ksu_log_failed)
             pr_warning("%s module load failed\n", mgr_name);
+        else if (zygote_selected)
+            pr_warning("temporary root ready; %s module load pending (zygote handoff)\n",
+                       mgr_name);
         else if (seccomp_ok)
             pr_warning("temporary root ready; %s module load pending\n", mgr_name);
         else

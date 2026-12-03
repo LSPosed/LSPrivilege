@@ -1,0 +1,16 @@
+[*] root script start uid=0 euid=0
+[*] seccomp=Seccomp:	0 Seccomp_filters:	0
+[*] ksud=/data/app/~~RSEohl8BReEU0QXizl7ENQ==/me.weishu.kernelsu-D6n7-jejhFGfNApYV688Tg==/lib/arm64/libksud.so mod=kernelsu
+[*] ksud_file=-rwxr-xr-x 1 system system 4990848 1980-01-01 00:00 /data/app/~~RSEohl8BReEU0QXizl7ENQ==/me.weishu.kernelsu-D6n7-jejhFGfNApYV688Tg==/lib/arm64/libksud.so
+[*] uname=5.15.194-android13-8-00019-gf4321180a397-ab15212794
+[*] iomem cache: cached 12280 bytes
+[*] fixup: attempt 1
+1+0 records in
+1+0 records out
+1 bytes (1 B) copied, 0.005 s, 200 B/s
+[*] policyload before=0 after=2
+[*] policy fixup rc=0
+[*] late-load --kmi android13-5.15
+[*] late-load exit=0
+[*] temp su uid=0; watching kernelsu.ko
+[+] KernelSU module loaded

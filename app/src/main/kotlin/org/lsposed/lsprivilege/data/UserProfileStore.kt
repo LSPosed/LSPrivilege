@@ -99,7 +99,16 @@ internal class UserProfileStore(
      * True when any stored document recommends Shizuku for [release]. This is
      * kernel metadata, so it applies regardless of which document is loaded.
      */
-    fun recommendsShizuku(release: String): Boolean {
+    fun recommendsShizuku(release: String): Boolean = recommendsField(release, "recommend_shizuku")
+
+    /**
+     * True when any stored document recommends the zygote handoff for
+     * [release]. Like [recommendsShizuku], this is kernel metadata and does not
+     * depend on which document is selected.
+     */
+    fun recommendsZygote(release: String): Boolean = recommendsField(release, "recommend_zygote")
+
+    private fun recommendsField(release: String, field: String): Boolean {
         val byName = documents()
         return files().any { file ->
             val text = runCatching { file.readText() }.getOrNull() ?: return@any false
@@ -107,7 +116,7 @@ internal class UserProfileStore(
                 ?.firstOrNull { it["release"] == release }
                 ?: return@any false
             LegacyProfileConverter.convertValue(entry)
-            (entry["recommend_shizuku"] as? Number)?.toLong() == 1L
+            (entry[field] as? Number)?.toLong() == 1L
         }
     }
 

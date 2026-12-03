@@ -229,6 +229,15 @@ class UserProfileStoreTest {
     }
 
     @Test
+    fun `zygote recommendation comes from any stored document`() {
+        withStore { store ->
+            store.save("rec.json", """[{"release": "r", "recommend_zygote": 1}]""")
+            assertTrue(store.recommendsZygote("r"))
+            assertFalse(store.recommendsZygote("other"))
+        }
+    }
+
+    @Test
     fun `list reports releases and unreadable documents`() {
         withStore { store ->
             store.save("offsets.json", legacyDocument)

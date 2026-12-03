@@ -763,7 +763,7 @@ internal class AndroidProfileConfigController(
                 }
 
                 value is Number -> if (path != "schema_version" && path != "release" &&
-                    path != "recommend_shizuku"
+                    path != "recommend_shizuku" && path != "recommend_zygote"
                 ) {
                     val overrideValue = override.getLongAt(path)
                     leaves += ProfileFieldNode(
@@ -776,7 +776,7 @@ internal class AndroidProfileConfigController(
                 }
 
                 value == null -> if (path != "schema_version" && path != "release" &&
-                    path != "recommend_shizuku"
+                    path != "recommend_shizuku" && path != "recommend_zygote"
                 ) {
                     leaves += ProfileFieldNode(
                         path = path,
