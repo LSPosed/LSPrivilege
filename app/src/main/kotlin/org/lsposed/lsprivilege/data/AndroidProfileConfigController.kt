@@ -7,6 +7,7 @@ import androidx.core.net.toUri
 import org.lsposed.lsprivilege.data.profile.CpuPairView
 import org.lsposed.lsprivilege.data.profile.ProfileMerger
 import org.lsposed.lsprivilege.data.profile.ProfileResolver
+import org.lsposed.lsprivilege.data.route.PosixTimerConfig
 import org.lsposed.lsprivilege.data.route.RouteKind
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.ExecutionFieldValue
@@ -161,16 +162,13 @@ internal class AndroidProfileConfigController(
             }
 
             "posix_timer_uaf" -> {
-                for (field in RoutePosixTimerU64Fields) {
-                    val current = value("$routePrefix.$field")
-                    if (current == null || current < 0L) invalid += "$routePrefix.$field"
-                }
-                for (field in RoutePosixTimerU32Fields) {
-                    val current = value("$routePrefix.$field")
-                    if (current == null || current <= 0L ||
-                        current > UInt.MAX_VALUE.toLong()
+                for (field in PosixTimerConfig.Fields) {
+                    val path = "$routePrefix.${field.name}"
+                    val current = value(path)
+                    if (current == null || current < 0L ||
+                        (!field.wide && (current == 0L || current > UInt.MAX_VALUE.toLong()))
                     ) {
-                        invalid += "$routePrefix.$field"
+                        invalid += path
                     }
                 }
             }
@@ -895,22 +893,10 @@ internal class AndroidProfileConfigController(
                 "waiter_off", "buffer_size", "task_offset", "lock_offset",
                 "compact_waiter",
             ),
-            "posix_timer_uaf" to listOf(
-                "timer_create_low", "timer_site_offset", "timer_alloc_size",
-                "cred_req_size", "cred_alloc_size", "task_alloc_size",
-                "copy_process_low", "panic_on_warn", "root_user",
-                "init_user_ns", "init_ucounts", "init_groups",
-            ),
+            "posix_timer_uaf" to PosixTimerConfig.Fields.map { it.name },
         )
         private val RouteMulticastFields = listOf(
             "buffer_size", "task_offset", "lock_offset",
-        )
-        private val RoutePosixTimerU64Fields = listOf(
-            "timer_create_low", "timer_site_offset", "copy_process_low", "panic_on_warn",
-            "root_user", "init_user_ns", "init_ucounts", "init_groups",
-        )
-        private val RoutePosixTimerU32Fields = listOf(
-            "timer_alloc_size", "cred_req_size", "cred_alloc_size", "task_alloc_size",
         )
         private const val SizeofU32 = 4L
         private const val SizeofU64 = 8L

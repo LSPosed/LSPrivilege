@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.data
 
 import org.lsposed.lsprivilege.data.route.RouteKind
+import org.lsposed.lsprivilege.domain.model.ProfileConfig
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -19,5 +20,10 @@ class RouteCatalogAgreementTest {
             "posix_timer_uaf" to 4u,
         )
         assertEquals(expected, RouteKind.values().map { it.token to it.wire })
+        assertEquals(
+            "ProfileConfig route whitelist must match RouteKind",
+            RouteKind.values().map { it.token },
+            ProfileConfig.Routes,
+        )
     }
 }

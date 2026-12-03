@@ -31,6 +31,6 @@ class ComponentKindTest {
         assertFalse(ComponentAvailability.frontendAvailable(FrontendKind.UmhForward))
         assertTrue(ComponentAvailability.backendAvailable(BackendKind.Cve2026_43499))
         assertFalse(ComponentAvailability.backendAvailable(BackendKind.Cve2026_64560))
-        assertFalse(ComponentAvailability.backendAvailable(BackendKind.Cve2026_98260))
+        assertTrue(ComponentAvailability.backendAvailable(BackendKind.Cve2026_98260))
     }
 }

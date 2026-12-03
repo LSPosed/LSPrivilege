@@ -1,7 +1,10 @@
 package org.lsposed.lsprivilege.data.route
 
+/** One profile field and its unsigned width. */
+data class RouteFieldSpec(val name: String, val wide: Boolean)
+
 /** Preserves optional native `route.posix_timer_uaf` fields without deriving layout values. */
-internal data class PosixTimerConfig(
+data class PosixTimerConfig(
     val timerCreateLow: ULong? = null,
     val timerSiteOffset: ULong? = null,
     val timerAllocSize: UInt? = null,
@@ -48,6 +51,22 @@ internal data class PosixTimerConfig(
 
     companion object {
         val EMPTY = PosixTimerConfig()
+
+        /** App validation/editor metadata; keep in sync with [entries]. */
+        val Fields: List<RouteFieldSpec> = listOf(
+            RouteFieldSpec("timer_create_low", true),
+            RouteFieldSpec("timer_site_offset", true),
+            RouteFieldSpec("timer_alloc_size", false),
+            RouteFieldSpec("cred_req_size", false),
+            RouteFieldSpec("cred_alloc_size", false),
+            RouteFieldSpec("task_alloc_size", false),
+            RouteFieldSpec("copy_process_low", true),
+            RouteFieldSpec("panic_on_warn", true),
+            RouteFieldSpec("root_user", true),
+            RouteFieldSpec("init_user_ns", true),
+            RouteFieldSpec("init_ucounts", true),
+            RouteFieldSpec("init_groups", true),
+        )
 
         fun from(value: (String) -> Long?): PosixTimerConfig = PosixTimerConfig(
             timerCreateLow = value("route.posix_timer_uaf.timer_create_low")?.toULong(),
