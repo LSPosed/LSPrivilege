@@ -22,6 +22,8 @@ interface LSPrivilegeRepository {
 
     fun setShizukuEnabled(enabled: Boolean)
 
+    fun setZygoteEnabled(enabled: Boolean)
+
     /** User-chosen manager package, or null for auto-detect. */
     fun selectedManagerPackage(): String?
 

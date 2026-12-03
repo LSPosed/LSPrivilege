@@ -92,11 +92,13 @@ class LSPrivilegeViewModel(
         viewModelScope.launch {
             refreshSnapshot()
             applyRecommendedShizuku()
+            applyRecommendedZygote()
             maybeSuggestShizukuForW3()
         }
     }
 
     private var recommendedShizukuApplied = false
+    private var recommendedZygoteApplied = false
 
     /**
      * Kernels that recommend Shizuku start with the toggle on at every launch;
@@ -108,6 +110,18 @@ class LSPrivilegeViewModel(
         val snapshot = kernelSnapshot ?: return
         if (!snapshot.recommendShizuku || state.value.shizukuEnabled) return
         toggleShizuku(true)
+    }
+
+    /**
+     * Kernels that recommend the zygote handoff start with the switch on at
+     * every launch. A manual switch-off applies for the rest of this session.
+     */
+    private fun applyRecommendedZygote() {
+        if (recommendedZygoteApplied) return
+        recommendedZygoteApplied = true
+        val snapshot = kernelSnapshot ?: return
+        if (!snapshot.recommendZygote || state.value.zygoteEnabled) return
+        toggleZygote(true)
     }
 
     private var w3HintChecked = false
@@ -842,6 +856,15 @@ class LSPrivilegeViewModel(
         viewModelScope.launch { refreshSnapshot() }
     }
 
+    fun toggleZygote(enabled: Boolean) {
+        repository.setZygoteEnabled(enabled)
+        mutableState.update { it.copy(zygoteEnabled = enabled) }
+        if (!enabled && kernelSnapshot?.recommendZygote == true) {
+            send(LSPrivilegeEffect.Toast(R.string.zygote_recommended_hint))
+        }
+        viewModelScope.launch { refreshSnapshot() }
+    }
+
     fun onOpenManagerPicker() {
         mutableState.update { it.copy(managerPickerVisible = true) }
         viewModelScope.launch {
@@ -1086,6 +1109,7 @@ class LSPrivilegeViewModel(
                 forceAttackTestEnabled = snapshot.forceAttackTest,
                 shizukuEnabled = snapshot.shizukuEnabled,
                 shizukuStatus = snapshot.shizukuStatus,
+                zygoteEnabled = snapshot.zygoteEnabled,
                 profileInvalidPaths = loaded?.invalidPaths ?: emptySet(),
                 executionHasProfile = loaded?.hasProfile ?: false,
                 customCpuPair = loaded?.let(::customCpuPairOf),

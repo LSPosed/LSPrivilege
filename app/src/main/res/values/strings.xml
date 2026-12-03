@@ -85,6 +85,10 @@
     <string name="shizuku_label">Run via Shizuku</string>
     <string name="shizuku_summary">Skip Seccomp bypass</string>
     <string name="shizuku_recommended_hint">This kernel recommends running via Shizuku</string>
+    <string name="zygote_label">Zygote handoff</string>
+    <string name="zygote_summary">Skip the W3 seccomp bypass by running the root script from a zygote64 child</string>
+    <string name="zygote_status_enabled">Enabled for this session</string>
+    <string name="zygote_recommended_hint">This kernel recommends the Zygote handoff</string>
     <string name="shizuku_status_not_running">Start Shizuku, then return here</string>
     <string name="shizuku_status_permission_required">Grant Shizuku access when asked</string>
     <string name="shizuku_status_ready">Shizuku ready</string>
