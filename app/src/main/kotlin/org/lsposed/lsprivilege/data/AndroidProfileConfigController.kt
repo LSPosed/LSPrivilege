@@ -160,6 +160,21 @@ internal class AndroidProfileConfigController(
                 }
             }
 
+            "posix_timer_uaf" -> {
+                for (field in RoutePosixTimerU64Fields) {
+                    val current = value("$routePrefix.$field")
+                    if (current == null || current < 0L) invalid += "$routePrefix.$field"
+                }
+                for (field in RoutePosixTimerU32Fields) {
+                    val current = value("$routePrefix.$field")
+                    if (current == null || current <= 0L ||
+                        current > UInt.MAX_VALUE.toLong()
+                    ) {
+                        invalid += "$routePrefix.$field"
+                    }
+                }
+            }
+
             "multicast_waiter" -> {
                 for (field in RouteMulticastFields) {
                     val current = value("$routePrefix.$field")
@@ -514,6 +529,7 @@ internal class AndroidProfileConfigController(
             release = release,
             route = RouteKind.fromToken(route),
             fallbackTo = RouteKind.fromToken(fallbackTo),
+            backend = profile["backend"] as? String,
         ) { path -> ProfileResolver.nativeValue(profile, route, fallbackTo, path) }
     }
 
@@ -879,9 +895,22 @@ internal class AndroidProfileConfigController(
                 "waiter_off", "buffer_size", "task_offset", "lock_offset",
                 "compact_waiter",
             ),
+            "posix_timer_uaf" to listOf(
+                "timer_create_low", "timer_site_offset", "timer_alloc_size",
+                "cred_req_size", "cred_alloc_size", "task_alloc_size",
+                "copy_process_low", "panic_on_warn", "root_user",
+                "init_user_ns", "init_ucounts", "init_groups",
+            ),
         )
         private val RouteMulticastFields = listOf(
             "buffer_size", "task_offset", "lock_offset",
+        )
+        private val RoutePosixTimerU64Fields = listOf(
+            "timer_create_low", "timer_site_offset", "copy_process_low", "panic_on_warn",
+            "root_user", "init_user_ns", "init_ucounts", "init_groups",
+        )
+        private val RoutePosixTimerU32Fields = listOf(
+            "timer_alloc_size", "cred_req_size", "cred_alloc_size", "task_alloc_size",
         )
         private const val SizeofU32 = 4L
         private const val SizeofU64 = 8L
