@@ -10,7 +10,7 @@ import org.lsposed.lsprivilege.data.route.RouteKind
  */
 object ProfileResolver {
     private val KnownTopLevel = setOf(
-        "release", "schema_version", "kernel_major", "recommend_shizuku",
+        "release", "schema_version", "kernel_major", "recommend_shizuku", "recommend_zygote",
         "route", "fallback", "kernelsnitch", "task_struct", "cred", "offset",
         "kernel_phys_load", "kernel_phys_offset", "execution",
     )

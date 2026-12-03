@@ -21,6 +21,7 @@ data class NativeProfileDocument(
     val routeKind: UInt,
     val kernelMajor: UInt,
     val recommendShizuku: UInt,
+    val recommendZygote: UInt,
     val fallbackRoute: UInt,
     val taskStruct: TaskStructOffsets,
     val cred: CredTemplate,
@@ -32,6 +33,8 @@ data class NativeProfileDocument(
     val mmStructSz: UInt?,
     val execution: ExecutionTuning,
     val safeMode: UInt,
+    /** Runtime UI choice: route the root handoff through zygote64. */
+    val zygoteEnabled: UInt,
     /** Route-specific configuration; never part of the shared schema. */
     val routeConfig: RouteConfig,
 ) {
@@ -78,8 +81,10 @@ data class NativeProfileDocument(
                 listOf(
                     "kernel_major" to kernelMajor.toULong(),
                     "recommend_shizuku" to recommendShizuku.toULong(),
+                    "recommend_zygote" to recommendZygote.toULong(),
                     "fallback_route" to fallbackRoute.toULong(),
                     "safe_mode" to safeMode.toULong(),
+                    "zygote_enabled" to zygoteEnabled.toULong(),
                 ),
             ),
         )
@@ -239,10 +244,24 @@ data class NativeProfileDocument(
 
         /**
          * Rewrites the `meta.safe_mode` entry of a v2 document to 1, returning a
-         * copy, or null when the blob is not a well-formed v2 document. v2 has
-         * no fixed slot offset, so the section/entry is located by scanning.
+         * copy, or null when the blob is not a well-formed v2 document.
          */
         fun patchSafeMode(document: ByteArray): ByteArray? {
+            return patchMetaValue(document, "safe_mode", 1L)
+        }
+
+        /**
+         * Rewrites `meta.zygote_enabled` to the current UI switch value.
+         */
+        fun patchZygoteEnabled(document: ByteArray, enabled: Boolean): ByteArray? {
+            return patchMetaValue(document, "zygote_enabled", if (enabled) 1L else 0L)
+        }
+
+        /**
+         * v2 has no fixed slot offset, so the meta section and key are located
+         * by scanning. Unknown sections and keys stay untouched.
+         */
+        private fun patchMetaValue(document: ByteArray, keyToPatch: String, value: Long): ByteArray? {
             if (document.size < HeaderSize) return null
             val buffer = ByteBuffer.wrap(document).order(ByteOrder.LITTLE_ENDIAN)
             if (buffer.int.toUInt() != Magic) return null
@@ -272,12 +291,12 @@ data class NativeProfileDocument(
                     val valueOffset = buffer.position()
                     buffer.long // value
                     if (String(nameBytes, Charsets.UTF_8) == "meta" &&
-                        String(keyBytes, Charsets.UTF_8) == "safe_mode"
+                        String(keyBytes, Charsets.UTF_8) == keyToPatch
                     ) {
                         val copy = document.copyOf()
                         ByteBuffer.wrap(copy)
                             .order(ByteOrder.LITTLE_ENDIAN)
-                            .putLong(valueOffset, 1L)
+                            .putLong(valueOffset, value)
                         return copy
                     }
                     entry++
@@ -354,6 +373,7 @@ data class NativeProfileDocument(
                 routeKind = routeKind(route),
                 kernelMajor = vu("kernel_major"),
                 recommendShizuku = vu("recommend_shizuku"),
+                recommendZygote = vu("recommend_zygote"),
                 fallbackRoute = routeKind(fallbackTo),
                 taskStruct = TaskStructOffsets(
                     prio = vu("task_struct.prio"),
@@ -433,6 +453,7 @@ data class NativeProfileDocument(
                     consumerBurstCalls = vu("execution.routes.select_stack.consumer_burst_calls"),
                 ),
                 safeMode = 0u,
+                zygoteEnabled = 0u,
                 routeConfig = routeConfig,
             )
         }
@@ -444,8 +465,10 @@ data class NativeProfileDocument(
         ) {
             private var metaKernelMajor = 0u
             private var metaRecommendShizuku = 0u
+            private var metaRecommendZygote = 0u
             private var metaFallbackRoute = 0u
             private var metaSafeMode = 0u
+            private var metaZygoteEnabled = 0u
             private var task = TaskStructOffsets()
             private var credential = CredTemplate()
             private var offsets = KernelOffsetTable()
@@ -466,8 +489,10 @@ data class NativeProfileDocument(
                     "meta" -> when (key) {
                         "kernel_major" -> metaKernelMajor = raw.toUInt()
                         "recommend_shizuku" -> metaRecommendShizuku = raw.toUInt()
+                        "recommend_zygote" -> metaRecommendZygote = raw.toUInt()
                         "fallback_route" -> metaFallbackRoute = raw.toUInt()
                         "safe_mode" -> metaSafeMode = raw.toUInt()
+                        "zygote_enabled" -> metaZygoteEnabled = raw.toUInt()
                     }
 
                     "task_struct" -> task = when (key) {
@@ -605,6 +630,7 @@ data class NativeProfileDocument(
                 routeKind = routeKind.wire,
                 kernelMajor = metaKernelMajor,
                 recommendShizuku = metaRecommendShizuku,
+                recommendZygote = metaRecommendZygote,
                 fallbackRoute = metaFallbackRoute,
                 taskStruct = task,
                 cred = credential,
@@ -616,6 +642,7 @@ data class NativeProfileDocument(
                 mmStructSz = mmStructSz,
                 execution = execution,
                 safeMode = metaSafeMode,
+                zygoteEnabled = metaZygoteEnabled,
                 routeConfig = routeConfig,
             )
         }

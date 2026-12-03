@@ -188,6 +188,7 @@ addresses into runtime addresses.
 | `kernel_phys_load` | Kernel physical load address (0 falls back to the SoC formula) |
 | `kernel_phys_offset` | DRAM base / linear-map `PHYS_OFFSET` used for image→direct-map translation (default: compiled `P0_PHYS_OFFSET = 0x80000000`). Set it for devices whose DRAM base differs (e.g. MTK `0x40000000`). A `boot.img` alone cannot supply it; take it from `/proc/iomem` (the extractor accepts `--iomem`, or a MediaTek `vendor_boot.img`) |
 | `recommend_shizuku` | Whether this kernel recommends the Shizuku path (0/1, default 0 when omitted; advisory only). It is not shown in any editor: for recommended kernels the app **turns the home-screen "Run via Shizuku" switch on at every start**. You can turn it off for the session, and once off the app stops requiring Shizuku for that session |
+| `recommend_zygote` | Whether this kernel recommends the zygote handoff (0/1, default 0 when omitted; advisory only). It may be `1` together with `recommend_shizuku`; the two recommendations have no priority. It is not shown in any editor: for recommended kernels the app **turns the home-screen "Zygote handoff" switch on at every start**. You can turn it off for the session. The recommendation only seeds the switch; the actual switch value is carried as runtime `meta.zygote_enabled` |
 
 ### 4.4 select_stack / tcp route fields
 
