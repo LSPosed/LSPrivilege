@@ -49,6 +49,7 @@ int main(int argc, char **argv) {
         bool status_record = false;
         const char *prebuilt_path = nullptr;
         const char *dump_dir = nullptr;
+        const char *manager_package = nullptr;
         for (int32_t i = 1; i < argc; i++) {
             if (std::string_view(argv[i]) == "--lsprivilege-app-call") {
                 app_call = true;
@@ -60,9 +61,12 @@ int main(int argc, char **argv) {
                 prebuilt_path = argv[++i];
             } else if (std::string_view(argv[i]) == "--dump-kernel-log" && i + 1 < argc) {
                 dump_dir = argv[++i];
+            } else if (std::string_view(argv[i]) == "--manager-package" && i + 1 < argc) {
+                manager_package = argv[++i];
             } else {
                 pr_error("usage: %s [--lsprivilege-app-call | --load-prebuilt-profile <bin>]"
-                " [--dump-kernel-log <dir>] [--force-attack] [--enable-status-record]\n", argv[0]);
+                " [--dump-kernel-log <dir>] [--manager-package <pkg>]"
+                " [--force-attack] [--enable-status-record]\n", argv[0]);
                 return 1;
             }
         }
@@ -95,6 +99,7 @@ int main(int argc, char **argv) {
         }
 
         auto &session = session::g_exploit_session;
+        if (manager_package != nullptr) session.runtime.manager_package = manager_package;
         /* The component selection comes from the wire; the route field is the
          * fallback when a middleware id was not carried. */
         if (ids.middleware == 0) {

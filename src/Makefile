@@ -18,7 +18,9 @@ else
 endif
 
 C_SRCS := \
-  core/route/posix_timer_core.c
+  core/route/posix_timer/posix_timer_trace.c \
+  core/route/posix_timer/posix_timer_spray.c \
+  core/route/posix_timer/posix_timer_cred.c
 
 CXX_SRCS := \
   core/main.cpp \
@@ -42,6 +44,7 @@ CXX_SRCS := \
   core/session/root_child_frontend.cpp \
   core/session/backend/cve_2026_43499_backend.cpp \
   core/session/backend/cve_2026_98260_backend.cpp \
+  core/session/manager_handoff.cpp \
   core/session/handoff_probe.cpp \
   core/session/victim_process.cpp \
   core/session/victim_context.cpp \
@@ -57,7 +60,8 @@ CXX_OBJS := $(patsubst %.cpp,$(NATIVE_BUILD_DIR)/%.o,$(CXX_SRCS))
 OBJS := $(C_OBJS) $(CXX_OBJS)
 
 # Native interface and target headers also trigger a rebuild.
-HDRS := $(wildcard core/*.h core/*.hpp core/*/*.h core/*/*.hpp)
+HDRS := $(wildcard core/*.h core/*.hpp core/*/*.h core/*/*.hpp) \
+  core/route/posix_timer/posix_timer_internal.h
 
 # Device offsets are selected at runtime from uname -r.
 TARGET_CONFIG ?= kernel/target.h

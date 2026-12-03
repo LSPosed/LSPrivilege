@@ -62,17 +62,20 @@ uint64_t ptimer_last_plant(void);
  * Returns 0 after the keeper was started. */
 int ptimer_retain_pages(void);
 
+/* True after the one process-wide setup completed. */
+int ptimer_ready(void);
+
 /* Fork+exec the exploit child, trace its exec cred allocation and the parent's
  * copy_process task allocation. On success receives the child pid, its task
  * address, the exec cred address and the parent-side cmd/uid pipe ends. */
 int ptimer_spawn_child(const struct ptimer_config *config,
-                       const char *root_script, pid_t *pid, uint64_t *task,
+                       const char *handoff_command, pid_t *pid, uint64_t *task,
                        uint64_t *cred, int *cmd_write, int *uid_read);
 
 /* Child side: called from main() after exec when the environment marker is
- * present. Waits for 'C' (uid report), 'F' (seccomp probe), 'G'/'X' (handoff
- * to the root script in LSPRIVILEGE_ROOT_SCRIPT). Never returns. */
-void ptimer_child_main(const char *root_script, int cpu);
+ * present. Waits for 'C' (uid report), 'F' (seccomp probe), 'G'/'X' (exec the
+ * backend-prepared handoff command). Never returns. */
+void ptimer_child_main(const char *handoff_command, int cpu);
 
 #ifdef __cplusplus
 }
