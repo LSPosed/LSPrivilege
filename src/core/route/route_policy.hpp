@@ -23,6 +23,8 @@ namespace lsprivilege::route {
 
     RouteStatus do_kernel5_fake_lock_route(const memory::WriteRequest *request);
 
+    RouteStatus do_posix_timer_write_route(const memory::WriteRequest *request);
+
     using RouteKind = lsprivilege::profile::RouteKind;
 
     /* Native middleware catalog (Batch 3): each policy is one selectable
@@ -139,9 +141,27 @@ namespace lsprivilege::route {
             { P::w2_fast_repair_activate(exploit_session) } -> std::same_as<bool>;
         };
 
+    /* Deliberately NOT appended to RoutePolicyList: the tick-timer write
+     * cannot be driven by the PI middleware dispatch, and instantiating it in
+     * every generic policy loop changed the race functions' LTO codegen (the
+     * cmp_disasm gate). The catalogue selects the 98260 pipeline and its
+     * backend calls run() directly. */
+    struct PosixTimerPolicy : RoutePolicyDefaults {
+        static constexpr RouteKind kind = RouteKind::PosixTimerUaf;
+
+        static bool supported(const profile::TargetProfile &profile) noexcept {
+            return profile.supports(kind);
+        }
+
+        static RouteStatus run(const memory::WriteRequest *request) {
+            return do_posix_timer_write_route(request);
+        }
+    };
+
     static_assert(MiddlewarePolicy<SelectPolicy>);
     static_assert(MiddlewarePolicy<TcpPolicy>);
     static_assert(MiddlewarePolicy<MulticastPolicy>);
+    static_assert(MiddlewarePolicy<PosixTimerPolicy>);
 
     /* The single registry. Appending a policy here wires every generic loop
      * below (variant, selection, fallback lookup, capabilities). */

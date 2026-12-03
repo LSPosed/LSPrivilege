@@ -55,6 +55,8 @@ namespace lsprivilege::route {
         state.multicast_calls++;
         return state.multicast_status;
     }
+
+
 } // namespace lsprivilege::route
 
 int32_t main(void) {
@@ -65,6 +67,7 @@ int32_t main(void) {
     static_assert(SelectPolicy::kind == RouteKind::SelectStack);
     static_assert(TcpPolicy::kind == RouteKind::TcpZerocopy);
     static_assert(MulticastPolicy::kind == RouteKind::MulticastWaiter);
+    static_assert(PosixTimerPolicy::kind == RouteKind::PosixTimerUaf);
 
     static_assert(!SelectPolicy::multicast && !SelectPolicy::w2_fast_repair &&
                   !SelectPolicy::w3_exact_target && !SelectPolicy::tcp_payload_layout &&
@@ -78,7 +81,7 @@ int32_t main(void) {
 
     /* Every policy satisfies the registry concept. */
     static_assert(RoutePolicy<SelectPolicy> && RoutePolicy<TcpPolicy> &&
-                  RoutePolicy<MulticastPolicy>);
+                  RoutePolicy<MulticastPolicy> && RoutePolicy<PosixTimerPolicy>);
 
     const profile::TargetProfile select_profile = profile_with(profile::kRouteSelectStack, 0);
     const profile::TargetProfile tcp_profile = profile_with(profile::kRouteTcpZerocopy, 0);
@@ -89,7 +92,8 @@ int32_t main(void) {
     assert(TcpPolicy::supported(tcp_profile) && !TcpPolicy::supported(mcast_profile));
     assert(MulticastPolicy::supported(mcast_profile) && !MulticastPolicy::supported(select_profile));
     assert(!SelectPolicy::supported(auto_profile) && !TcpPolicy::supported(auto_profile) &&
-           !MulticastPolicy::supported(auto_profile));
+           !MulticastPolicy::supported(auto_profile) &&
+           !PosixTimerPolicy::supported(auto_profile));
 
     /* make_route_policy resolves the supported policy (first match wins). */
     assert(std::holds_alternative<SelectPolicy>(make_route_policy(select_profile)));

@@ -17,7 +17,8 @@ else
   NDK_CXX := $(NDK_ROOT)/toolchains/llvm/prebuilt/$(PREBUILT)/bin/aarch64-linux-android$(API)-clang++
 endif
 
-C_SRCS :=
+C_SRCS := \
+  core/route/posix_timer_core.c
 
 CXX_SRCS := \
   core/main.cpp \
@@ -32,6 +33,7 @@ CXX_SRCS := \
   core/route/tcp_zerocopy_route.cpp \
   core/route/select_stack_route.cpp \
   core/route/multicast_waiter_route.cpp \
+  core/route/posix_timer_route.cpp \
   core/memory/payload_builder.cpp \
   core/session/runtime_config.cpp \
   core/profile/binary.cpp \
@@ -39,6 +41,7 @@ CXX_SRCS := \
   core/session/exploit_session.cpp \
   core/session/root_child_frontend.cpp \
   core/session/backend/cve_2026_43499_backend.cpp \
+  core/session/backend/cve_2026_98260_backend.cpp \
   core/session/handoff_probe.cpp \
   core/session/victim_process.cpp \
   core/session/victim_context.cpp \

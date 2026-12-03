@@ -152,6 +152,10 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                         Thread.sleep(200)
                         tailer.interrupt()
                         tailer.join(1000)
+                        /* The app already archived/streamed the log; keep no
+                         * run artifacts in /data/local/tmp. */
+                        runCatching { workDir.deleteRecursively() }
+                        runCatching { File("/data/local/tmp/.lsprivilege_kpatch.ko").delete() }
                         exitCode
                     }
             }.getOrElse { error ->

@@ -13,11 +13,14 @@
 #include "common.h"
 
 #include "profile/entry.h"
+#include "route/posix_timer_core.h"
 #include "support/fatal_error.hpp"
 #include "support/run_state.hpp"
 #include "route/orchestrator.hpp"
 
 #include <array>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -26,6 +29,12 @@ using namespace lsprivilege;
 
 
 int main(int argc, char **argv) {
+    /* Re-exec entry for the CVE-2026-98260 child: it must own a private real
+     * cred, and it never returns to the normal profile/CLI path. */
+    if (argc >= 4 && std::strcmp(argv[1], "--ptimer-child") == 0) {
+        ptimer_child_main(argv[2], std::atoi(argv[3]));
+        return 0;
+    }
     try {
         profile::kernel_offsets decoded = {};
         std::array<char, 256> release_buf{};

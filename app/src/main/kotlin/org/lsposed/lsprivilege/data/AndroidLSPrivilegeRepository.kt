@@ -697,6 +697,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                     tailer.join(1000)
                     tailKsuLog(nativeLog, nativeOffset, onLog)
                     tailKsuLog(ksuLog, ksuOffset, ksuSink)
+                    cleanupRunArtifacts(workDir)
                 }
             }
         } catch (error: CancellationException) {
@@ -704,6 +705,15 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         } catch (error: Exception) {
             onLog("<-> error: ${error::class.simpleName}: ${error.message}")
             1
+        }
+    }
+
+    /** Removes the dotfiles a direct run leaves in its home directory. */
+    private fun cleanupRunArtifacts(dir: File) {
+        dir.listFiles()?.forEach { file ->
+            if (file.name.startsWith(".lsprivilege") || file.name.startsWith("lsprivilege-ksu-")) {
+                runCatching { file.deleteRecursively() }
+            }
         }
     }
 
