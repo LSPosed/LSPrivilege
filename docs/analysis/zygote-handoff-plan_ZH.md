@@ -337,6 +337,10 @@ native 日志记录 direct App 进程为 `Seccomp=2`，运行 CPU 为
 `main=3 consumer=4`，profile 路由为 `multicast_waiter`。运行完成后设备仍在
 线，`su -c id` 在 `ksu` 上下文返回 uid 0。
 
+最终 `versionCode 611` 构建在干净启动后需要三次尝试。第一次尝试在 `W1a`
+耗尽 `prepare_kernel_page` 重试，第二次尝试在 `W1a` 导致设备重启，第三次
+完成并形成最终门禁证据。这与仓库已知的 `KERNEL-PANIC-01` 可靠性约束一致。
+
 ### Shizuku 冷启动门禁通过
 
 Shizuku 冷启动门禁使用现有 UserService 入口并保持 Zygote 开关开启。native
@@ -344,7 +348,7 @@ Shizuku 冷启动门禁使用现有 UserService 入口并保持 Zygote 开关开
 
 ```text
 no app seccomp filter (adb/shell flow); skipping W3
-handoff: root shell worker pid=5890
+handoff: root shell worker pid=25677
 KernelSU ready
 ```
 
@@ -355,7 +359,10 @@ late-load 成功。
 Xiaomi 设备在 Shizuku 授权 ADB 输入限制前需要
 `persist.security.adbinput=1`。该属性在后续重启后仍然保留。
 
-### 初步真机观察
+最终 `versionCode 611` 的 Shizuku 门禁同样需要三次尝试。第一次和第二次均在
+攻击期间重启并断开 ADB，第三次完成并形成最终门禁证据。
+
+### 早期失败观察
 
 2026-12-03 在 Xiaomi MIX Fold 3（`serial redacted`，Android 16，
 `5.15.194-android13-8-00019-gf4321180a397-ab15212794`）上启动 direct 门禁。
@@ -371,5 +378,4 @@ W1: SELinux attempt 1/1
 ```
 
 `files/.lsprivilege_run_state.json` 也停在 `w1a`。因此重启发生在 W1 写入完成前、
-W2 之前，也没有执行到 zygote helper。这次运行没有验证 zygote 路径，不能视为
-direct 门禁通过；仍需一台 W1 能完成的设备继续测试。
+W2 之前，也没有执行到 zygote helper。后续运行已经完成门禁，取代了这次观察。

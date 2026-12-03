@@ -372,6 +372,12 @@ run on `cpu pair: main=3 consumer=4`, and the profile route as
 `multicast_waiter`. The device remained online after this run and `su -c id`
 returned uid 0 in the `ksu` context.
 
+The final versionCode 611 build required three attempts after a clean boot.
+Attempt 1 exhausted the `prepare_kernel_page` retries in `W1a`. Attempt 2
+triggered a device reboot during `W1a`. Attempt 3 completed and supplied the
+final gate evidence. This matches the repository's documented
+`KERNEL-PANIC-01` reliability constraint.
+
 ### Successful Shizuku cold-boot gate
 
 The Shizuku cold-boot gate used the existing UserService entry with the Zygote
@@ -379,7 +385,7 @@ switch enabled. The native log contains:
 
 ```text
 no app seccomp filter (adb/shell flow); skipping W3
-handoff: root shell worker pid=5890
+handoff: root shell worker pid=25677
 KernelSU ready
 ```
 
@@ -391,7 +397,11 @@ The Xiaomi device required `persist.security.adbinput=1` before Shizuku could
 approve the ADB input restriction. The property persisted across the subsequent
 reboot.
 
-### Preliminary device observation
+The final versionCode 611 Shizuku gate also required three attempts. Attempts 1
+and 2 disconnected ADB while rebooting during the attack. Attempt 3 completed
+and supplied the final gate evidence.
+
+### Early failure observation
 
 On 2026-12-03 the direct gate was started on a Xiaomi MIX Fold 3
 (`serial redacted`, Android 16, `5.15.194-android13-8-00019-gf4321180a397-ab15212794`).
@@ -409,5 +419,5 @@ W1: SELinux attempt 1/1
 
 `files/.lsprivilege_run_state.json` also leaves `w1a` in progress. The reboot
 therefore happened before the W1 write completed, before W2, and before any
-zygote helper execution. This run does not test the zygote path, and it does not
-satisfy the direct gate. A device whose W1 completes is still required.
+zygote helper execution. Later runs completed the gate and superseded this
+observation.
