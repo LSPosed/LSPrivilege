@@ -49,6 +49,16 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+internal fun resolveCpuPairSelection(
+    cpuPairs: List<CpuPair>,
+    selectedIndex: Int,
+    preferenceSet: Boolean,
+    recommendation: CpuPair?,
+): Int {
+    if (preferenceSet || recommendation == null) return selectedIndex
+    return cpuPairs.indexOf(recommendation).takeIf { it >= 0 } ?: selectedIndex
+}
+
 /** Android implementation of the domain repository. All platform I/O lives here. */
 class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     internal companion object {
@@ -126,6 +136,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     private val cpuPairs = mutableListOf<CpuPair>()
     private val cpuPairLabels = mutableListOf<String>()
     private var selectedCpuPair = 0
+    private var cpuPairPreferenceSet = false
     private var safeModeEnabled = false
     private var forceAttackTest = false
     private var shizukuEnabled = false
@@ -187,6 +198,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
 
     override suspend fun snapshot(): KernelSnapshot {
         val release = System.getProperty("os.version", "unknown").orEmpty()
+        applyRecommendedCpuPair(release)
         val socName = resolveSocName()
         val facts = currentDeviceFacts(release, socName)
         val evaluated = evaluateStrategies(facts)
@@ -340,6 +352,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     override fun selectCpuPair(index: Int) {
         if (index !in cpuPairs.indices) return
         selectedCpuPair = index
+        cpuPairPreferenceSet = true
         appContext.getSharedPreferences("lsprivilege_prefs", Context.MODE_PRIVATE).edit {
                 putString("cpu_pair", cpuPairs[index].toString())
             }
@@ -1287,7 +1300,25 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     private fun restoreCpuPair() {
         val saved = appContext.getSharedPreferences("lsprivilege_prefs", Context.MODE_PRIVATE).getString("cpu_pair", null) ?: return
         val pair = saved.split(',').mapNotNull { it.trim().toIntOrNull() }
-        if (pair.size == 2) cpuPairs.indexOf(CpuPair(pair[0], pair[1])).takeIf { it >= 0 }?.let { selectedCpuPair = it }
+        if (pair.size == 2) {
+            cpuPairs.indexOf(CpuPair(pair[0], pair[1])).takeIf { it >= 0 }?.let {
+                selectedCpuPair = it
+                cpuPairPreferenceSet = true
+            }
+        }
+    }
+
+    private fun applyRecommendedCpuPair(release: String) {
+        val recommendation = userProfileStore.recommendedCpuPair(
+            release,
+            profileController.activeUserProfile(),
+        ) ?: builtinProfiles.recommendedCpuPair(release) ?: return
+        selectedCpuPair = resolveCpuPairSelection(
+            cpuPairs = cpuPairs,
+            selectedIndex = selectedCpuPair,
+            preferenceSet = cpuPairPreferenceSet,
+            recommendation = recommendation,
+        )
     }
 
     private fun restoreShizukuPreference() {
