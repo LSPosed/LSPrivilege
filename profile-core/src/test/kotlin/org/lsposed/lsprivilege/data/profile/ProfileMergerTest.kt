@@ -25,6 +25,25 @@ class ProfileMergerTest {
     }
 
     @Test
+    fun `kernel major 4 is a valid resolved major`() {
+        val builtin = valueMapOf(
+            "release" to "4.14.190-perf+",
+            "kernel_major" to 4L,
+            "execution" to valueMapOf(),
+        )
+        val resolved = ProfileMerger.resolveMerged(
+            deviceRelease = "4.14.190-perf+",
+            builtin = builtin,
+            imported = null,
+            overrides = null,
+            tuningExecution = null,
+            pair = CpuPairView(0, 1),
+            routePresets = emptyMap(),
+        )
+        assertEquals(4L, resolved["kernel_major"])
+    }
+
+    @Test
     fun `cpu pair outranks an imported selected_cpus`() {
         val imported = valueMapOf(
             "execution" to valueMapOf(

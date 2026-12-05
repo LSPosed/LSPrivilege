@@ -154,6 +154,38 @@ class NativeProfileDocumentTest {
                 "route.multicast_waiter",
             ).map { it.first },
         )
+        assertEquals(
+            listOf(
+                "waiter_shift", "waiter_off", "rt_sigreturn_off", "probe_low",
+                "probe_high", "holder_get_fd_set_off", "holder_core_select_off",
+                "holder_do_select_off", "ashmem_misc_fops", "ashmem_fops",
+                "cred_uid_off", "cred_securebits_off", "cred_caps_off",
+                "cred_security_off", "caps_slots",
+            ),
+            entriesOf(
+                doc(
+                    "sigreturn_stack",
+                    mapOf(
+                        "route.sigreturn_stack.waiter_shift" to 16L,
+                        "route.sigreturn_stack.waiter_off" to 0x100L,
+                        "route.sigreturn_stack.rt_sigreturn_off" to 0xb448L,
+                        "route.sigreturn_stack.probe_low" to 0xa1e0L,
+                        "route.sigreturn_stack.probe_high" to 0xb500L,
+                        "route.sigreturn_stack.holder_get_fd_set_off" to 0x227d70L,
+                        "route.sigreturn_stack.holder_core_select_off" to 0x227b68L,
+                        "route.sigreturn_stack.holder_do_select_off" to 0x227e78L,
+                        "route.sigreturn_stack.ashmem_misc_fops" to 0x25110a8L,
+                        "route.sigreturn_stack.ashmem_fops" to 0x17fa350L,
+                        "route.sigreturn_stack.cred_uid_off" to 4L,
+                        "route.sigreturn_stack.cred_securebits_off" to 36L,
+                        "route.sigreturn_stack.cred_caps_off" to 40L,
+                        "route.sigreturn_stack.cred_security_off" to 120L,
+                        "route.sigreturn_stack.caps_slots" to 3L,
+                    ),
+                ).toBinary(),
+                "route.sigreturn_stack",
+            ).map { it.first },
+        )
         /* An unresolved route emits no route section. */
         val unresolved = doc(route = null).toBinary()
         assertEquals(0, readU16(unresolved, 10))
@@ -182,6 +214,19 @@ class NativeProfileDocumentTest {
         assertEquals(0u, geometry.bufferSize)
         assertNull(decoded.kernelPhysLoad)
         assertNull(decoded.compactWaiter)
+    }
+
+    @Test
+    fun `image text base rides the kernel section`() {
+        val bytes = doc(
+            "sigreturn_stack",
+            mapOf("image_text_base" to 0xffffff8008080000uL.toLong()),
+        ).toBinary()
+        assertEquals(
+            listOf("image_text_base" to 0xffffff8008080000uL.toLong()),
+            entriesOf(bytes, "kernel"),
+        )
+        assertEquals(0xffffff8008080000uL, NativeProfileDocument.fromBinary(bytes)!!.imageTextBase)
     }
 
     @Test

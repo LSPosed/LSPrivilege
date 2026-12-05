@@ -84,7 +84,10 @@ data class ProfileConfig(
 ) {
     companion object {
         /** Routes a profile may declare ("" is the inference fallback). */
-        val Routes = listOf("tcp_zerocopy", "select_stack", "multicast_waiter", "posix_timer_uaf")
+        val Routes = listOf(
+            "tcp_zerocopy", "select_stack", "multicast_waiter", "posix_timer_uaf",
+            "sigreturn_stack",
+        )
 
         /**
          * Route-independent execution tuning paths the general editor always

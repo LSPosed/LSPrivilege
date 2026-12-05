@@ -56,6 +56,16 @@ class ProfileResolverTest {
     }
 
     @Test
+    fun `validateMerged accepts the image text base override`() {
+        val errors = ProfileResolver.validateMerged(
+            validProfile() + ("image_text_base" to 0xffffff8008080000uL.toLong()),
+            "select_stack",
+            "none",
+        )
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
     fun `validateMerged rejects an unknown top level key`() {
         val errors = ProfileResolver.validateMerged(validProfile() + ("bogus" to 1L), "select_stack", "none")
         assertTrue(errors.any { it.fieldPath == "bogus" })

@@ -101,6 +101,7 @@ int32_t main(void) {
     values.credential.caps_value = 0xffffffffffffffffULL;
     values.offsets.init_task = 0x20dc000;
     values.offsets.slide_boot_id = 0x2336600;
+    values.misc.image_text_base = 0xffffff8008080000ULL;
     values.misc.compact_waiter = 1;
     values.misc.kernelsnitch_collisions = 4;
     values.misc.mm_struct_sz = 0x400;
@@ -123,6 +124,7 @@ int32_t main(void) {
     assert(parsed.credential.caps_value == 0xffffffffffffffffULL);
     assert(parsed.offsets.init_task == 0x20dc000);
     assert(parsed.offsets.slide_boot_id == 0x2336600);
+    assert(parsed.misc.image_text_base.value_or(0) == 0xffffff8008080000ULL);
     assert(parsed.misc.compact_waiter.value_or(0) == 1);
     assert(parsed.misc.kernelsnitch_collisions.value_or(0) == 4);
     assert(parsed.misc.mm_struct_sz.value_or(0) == 0x400);
@@ -274,6 +276,37 @@ int32_t main(void) {
             const std::string doc = build_doc(static_cast<uint8_t>(route), "r", {});
             assert(parse_doc(doc, &parsed, release, sizeof(release)) == -1);
         }
+
+        /* The sigreturn_stack route decodes its own section only. */
+        const std::string sigreturn = build_doc(
+            lsprivilege::profile::kRouteSigreturnStack, "sig",
+            {{"route.sigreturn_stack",
+              {{"waiter_shift", 16}, {"waiter_off", 0x100},
+               {"rt_sigreturn_off", 0xb448}, {"probe_low", 0xa1e0},
+               {"probe_high", 0xb500}, {"holder_get_fd_set_off", 0x227d70},
+               {"holder_core_select_off", 0x227b68},
+               {"holder_do_select_off", 0x227e78},
+               {"ashmem_misc_fops", 0x25110a8}, {"ashmem_fops", 0x17fa350},
+               {"cred_uid_off", 4}, {"cred_securebits_off", 36},
+               {"cred_caps_off", 40}, {"cred_security_off", 120},
+               {"caps_slots", 3}}}});
+        assert(parse_doc(sigreturn, &parsed, release, sizeof(release)) == 0);
+        assert(parsed.route == lsprivilege::profile::kRouteSigreturnStack);
+        assert(parsed.geometry.sig_waiter_shift.value_or(0) == 16);
+        assert(parsed.geometry.sig_waiter_off.value_or(0) == 0x100);
+        assert(parsed.geometry.sig_rt_sigreturn_off.value_or(0) == 0xb448);
+        assert(parsed.geometry.sig_probe_low.value_or(0) == 0xa1e0);
+        assert(parsed.geometry.sig_probe_high.value_or(0) == 0xb500);
+        assert(parsed.geometry.sig_holder_get_fd_set_off.value_or(0) == 0x227d70);
+        assert(parsed.geometry.sig_holder_core_select_off.value_or(0) == 0x227b68);
+        assert(parsed.geometry.sig_holder_do_select_off.value_or(0) == 0x227e78);
+        assert(parsed.geometry.sig_ashmem_misc_fops.value_or(0) == 0x25110a8);
+        assert(parsed.geometry.sig_ashmem_fops.value_or(0) == 0x17fa350);
+        assert(parsed.geometry.sig_cred_uid_off.value_or(0) == 4);
+        assert(parsed.geometry.sig_cred_securebits_off.value_or(0) == 36);
+        assert(parsed.geometry.sig_cred_caps_off.value_or(0) == 40);
+        assert(parsed.geometry.sig_cred_security_off.value_or(0) == 120);
+        assert(parsed.geometry.sig_caps_slots.value_or(0) == 3);
 
         /* The posix_timer_uaf route decodes its own section. */
         const std::string ptimer = build_doc(

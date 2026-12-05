@@ -28,6 +28,7 @@ data class NativeProfileDocument(
     val kernelOffset: KernelOffsetTable,
     val kernelPhysLoad: ULong?,
     val kernelPhysOffset: ULong?,
+    val imageTextBase: ULong?,
     val compactWaiter: UByte?,
     val kernelsnitchCollisions: UInt?,
     val mmStructSz: UInt?,
@@ -211,6 +212,7 @@ data class NativeProfileDocument(
         val entries = buildList {
             kernelPhysLoad?.let { add("kernel_phys_load" to it) }
             kernelPhysOffset?.let { add("kernel_phys_offset" to it) }
+            imageTextBase?.let { add("image_text_base" to it) }
             compactWaiter?.let { add("compact_waiter" to it.toULong()) }
             kernelsnitchCollisions?.let { add("kernelsnitch_collisions" to it.toULong()) }
             mmStructSz?.let { add("mm_struct_sz" to it.toULong()) }
@@ -418,6 +420,7 @@ data class NativeProfileDocument(
                 ),
                 kernelPhysLoad = vulOrNull("kernel_phys_load"),
                 kernelPhysOffset = vulOrNull("kernel_phys_offset"),
+                imageTextBase = vulOrNull("image_text_base"),
                 compactWaiter = vbOrNull("compact_waiter"),
                 kernelsnitchCollisions = vuOrNull("kernelsnitch.collisions"),
                 mmStructSz = vuOrNull("kernelsnitch.mm_struct_sz"),
@@ -468,6 +471,7 @@ data class NativeProfileDocument(
             private var offsets = KernelOffsetTable()
             private var kernelPhysLoad: ULong? = null
             private var kernelPhysOffset: ULong? = null
+            private var imageTextBase: ULong? = null
             private var compactWaiter: UByte? = null
             private var kernelsnitchCollisions: UInt? = null
             private var mmStructSz: UInt? = null
@@ -542,6 +546,7 @@ data class NativeProfileDocument(
                     "kernel" -> when (key) {
                         "kernel_phys_load" -> kernelPhysLoad = raw
                         "kernel_phys_offset" -> kernelPhysOffset = raw
+                        "image_text_base" -> imageTextBase = raw
                         "compact_waiter" -> compactWaiter = raw.toUByte()
                         "kernelsnitch_collisions" -> kernelsnitchCollisions = raw.toUInt()
                         "mm_struct_sz" -> mmStructSz = raw.toUInt()
@@ -628,6 +633,7 @@ data class NativeProfileDocument(
                 kernelOffset = offsets,
                 kernelPhysLoad = kernelPhysLoad,
                 kernelPhysOffset = kernelPhysOffset,
+                imageTextBase = imageTextBase,
                 compactWaiter = compactWaiter,
                 kernelsnitchCollisions = kernelsnitchCollisions,
                 mmStructSz = mmStructSz,
@@ -647,6 +653,7 @@ private fun routeSectionName(route: UInt): String = when (RouteKind.fromWire(rou
     RouteKind.SELECT_STACK -> "route.select_stack"
     RouteKind.MULTICAST_WAITER -> "route.multicast_waiter"
     RouteKind.POSIX_TIMER -> "route.posix_timer_uaf"
+    RouteKind.SIGRETURN_STACK -> "route.sigreturn_stack"
     null -> ""
 }
 

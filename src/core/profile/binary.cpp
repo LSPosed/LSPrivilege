@@ -112,6 +112,7 @@ namespace lsprivilege::binary_profile {
         constexpr Field kKernel[] = {
             OPT("kernel_phys_load", misc.kernel_phys_load),
             OPT("kernel_phys_offset", misc.kernel_phys_offset),
+            OPT("image_text_base", misc.image_text_base),
             OPT("compact_waiter", misc.compact_waiter),
             OPT("kernelsnitch_collisions", misc.kernelsnitch_collisions),
             OPT("mm_struct_sz", misc.mm_struct_sz),
@@ -188,6 +189,24 @@ namespace lsprivilege::binary_profile {
             OPT("lock_offset", geometry.mcast_lock_offset),
         };
 
+        constexpr Field kRouteSigreturn[] = {
+            OPT("waiter_shift", geometry.sig_waiter_shift),
+            OPT("waiter_off", geometry.sig_waiter_off),
+            OPT("rt_sigreturn_off", geometry.sig_rt_sigreturn_off),
+            OPT("probe_low", geometry.sig_probe_low),
+            OPT("probe_high", geometry.sig_probe_high),
+            OPT("holder_get_fd_set_off", geometry.sig_holder_get_fd_set_off),
+            OPT("holder_core_select_off", geometry.sig_holder_core_select_off),
+            OPT("holder_do_select_off", geometry.sig_holder_do_select_off),
+            OPT("ashmem_misc_fops", geometry.sig_ashmem_misc_fops),
+            OPT("ashmem_fops", geometry.sig_ashmem_fops),
+            OPT("cred_uid_off", geometry.sig_cred_uid_off),
+            OPT("cred_securebits_off", geometry.sig_cred_securebits_off),
+            OPT("cred_caps_off", geometry.sig_cred_caps_off),
+            OPT("cred_security_off", geometry.sig_cred_security_off),
+            OPT("caps_slots", geometry.sig_caps_slots),
+        };
+
         constexpr Field kRoutePosixTimer[] = {
             OPT("timer_create_low", geometry.ptimer_create_low),
             OPT("timer_site_offset", geometry.ptimer_timer_site_offset),
@@ -225,6 +244,7 @@ namespace lsprivilege::binary_profile {
             {"route.select_stack", kRouteSelect, std::size(kRouteSelect)},
             {"route.multicast_waiter", kRouteMulticast, std::size(kRouteMulticast)},
             {"route.posix_timer_uaf", kRoutePosixTimer, std::size(kRoutePosixTimer)},
+            {"route.sigreturn_stack", kRouteSigreturn, std::size(kRouteSigreturn)},
         };
 #undef PLAIN
 #undef OPT
@@ -241,6 +261,8 @@ namespace lsprivilege::binary_profile {
                     return "route.multicast_waiter";
                 case profile::kRoutePosixTimerUaf:
                     return "route.posix_timer_uaf";
+                case profile::kRouteSigreturnStack:
+                    return "route.sigreturn_stack";
                 default:
                     return {};
             }
@@ -296,7 +318,8 @@ namespace lsprivilege::binary_profile {
             if (out->route != profile::kRouteTcpZerocopy &&
                 out->route != profile::kRouteSelectStack &&
                 out->route != profile::kRouteMulticastWaiter &&
-                out->route != profile::kRoutePosixTimerUaf) {
+                out->route != profile::kRoutePosixTimerUaf &&
+                out->route != profile::kRouteSigreturnStack) {
                 return -1;
             }
 

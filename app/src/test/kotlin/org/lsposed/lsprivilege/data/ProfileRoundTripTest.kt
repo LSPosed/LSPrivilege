@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.data
 
 import org.lsposed.lsprivilege.data.route.RouteKind
+import org.lsposed.lsprivilege.data.route.SigreturnConfig
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -43,6 +44,24 @@ class ProfileRoundTripTest {
         "mcast.task_offset" to 0x40L,
         "mcast.lock_offset" to 0x50L,
     )
+    private val sigreturnValues = common + mapOf(
+        "image_text_base" to 0xffffff8008080000uL.toLong(),
+        "route.sigreturn_stack.waiter_shift" to 16L,
+        "route.sigreturn_stack.waiter_off" to 0x100L,
+        "route.sigreturn_stack.rt_sigreturn_off" to 0xb448L,
+        "route.sigreturn_stack.probe_low" to 0xa1e0L,
+        "route.sigreturn_stack.probe_high" to 0xb500L,
+        "route.sigreturn_stack.holder_get_fd_set_off" to 0x227d70L,
+        "route.sigreturn_stack.holder_core_select_off" to 0x227b68L,
+        "route.sigreturn_stack.holder_do_select_off" to 0x227e78L,
+        "route.sigreturn_stack.ashmem_misc_fops" to 0x25110a8L,
+        "route.sigreturn_stack.ashmem_fops" to 0x17fa350L,
+        "route.sigreturn_stack.cred_uid_off" to 4L,
+        "route.sigreturn_stack.cred_securebits_off" to 36L,
+        "route.sigreturn_stack.cred_caps_off" to 40L,
+        "route.sigreturn_stack.cred_security_off" to 120L,
+        "route.sigreturn_stack.caps_slots" to 3L,
+    )
 
     private fun document(
         route: String?,
@@ -68,6 +87,7 @@ class ProfileRoundTripTest {
             "tcp_zerocopy" to tcpValues,
             "select_stack" to selectValues,
             "multicast_waiter" to multicastValues,
+            "sigreturn_stack" to sigreturnValues,
         )) {
             val original = document(route, "select_stack", vals)
             val decoded = NativeProfileDocument.fromBinary(original.toBinary())
@@ -103,6 +123,19 @@ class ProfileRoundTripTest {
         val profile = Profile.fromBinary(bytes)!!
         assertEquals(RouteKind.SELECT_STACK, profile.route)
         assertEquals(-2, profile.selectStackLayout().waiterShift)
+        assertArrayEquals(bytes, profile.toBinary())
+    }
+
+    @Test
+    fun `sigreturn round trip exposes the build geometry and image base`() {
+        val bytes = document("sigreturn_stack", null, sigreturnValues).toBinary()
+        val decoded = NativeProfileDocument.fromBinary(bytes)!!
+        assertEquals(0xffffff8008080000uL, decoded.imageTextBase)
+        assertEquals(16, (decoded.routeConfig as SigreturnConfig).waiterShift)
+        assertEquals(0x100, (decoded.routeConfig as SigreturnConfig).waiterOff)
+        assertEquals(3u, (decoded.routeConfig as SigreturnConfig).capsSlots)
+        val profile = Profile.fromBinary(bytes)!!
+        assertEquals(RouteKind.SIGRETURN_STACK, profile.route)
         assertArrayEquals(bytes, profile.toBinary())
     }
 

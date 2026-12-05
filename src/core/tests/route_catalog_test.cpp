@@ -20,6 +20,7 @@ int32_t main(void) {
         {"select_stack", 2},
         {"multicast_waiter", 3},
         {"posix_timer_uaf", 4},
+        {"sigreturn_stack", 5},
     };
     assert(std::size(profile::kRouteCatalog) == std::size(expected));
     for (size_t i = 0; i < std::size(expected); i++) {

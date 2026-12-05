@@ -18,6 +18,7 @@ class RouteCatalogAgreementTest {
             "select_stack" to 2u,
             "multicast_waiter" to 3u,
             "posix_timer_uaf" to 4u,
+            "sigreturn_stack" to 5u,
         )
         assertEquals(expected, RouteKind.values().map { it.token to it.wire })
         assertEquals(

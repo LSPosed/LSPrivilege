@@ -43,6 +43,7 @@ namespace lsprivilege::profile {
         SelectStack = 2,
         MulticastWaiter = 3,
         PosixTimerUaf = 4,
+        SigreturnStack = 5,
     };
 
     /* Wire values for the v2 binary transport and the v1 JSON converter. */
@@ -55,6 +56,8 @@ namespace lsprivilege::profile {
             std::to_underlying(RouteKind::MulticastWaiter);
     inline constexpr uint8_t kRoutePosixTimerUaf =
             std::to_underlying(RouteKind::PosixTimerUaf);
+    inline constexpr uint8_t kRouteSigreturnStack =
+            std::to_underlying(RouteKind::SigreturnStack);
 
     /* Single native route catalog: token <-> wire value. Adding a route means
      * one entry here plus its RoutePolicy / procedure. */
@@ -68,6 +71,7 @@ namespace lsprivilege::profile {
         {"select_stack", kRouteSelectStack},
         {"multicast_waiter", kRouteMulticastWaiter},
         {"posix_timer_uaf", kRoutePosixTimerUaf},
+        {"sigreturn_stack", kRouteSigreturnStack},
     };
 
     [[nodiscard]] inline uint8_t route_kind_from_string(std::string_view name) {
@@ -119,6 +123,10 @@ namespace lsprivilege::profile {
          * devices whose DRAM base differs from the built-in default can
          * override it without a rebuild. */
         std::optional<uint64_t> kernel_phys_offset;
+        /* Image-domain base of _text. Absence falls back to the compiled
+         * KIMAGE_TEXT_BASE; a 4.14 device whose kernel image lives in another
+         * top-level region overrides it without a rebuild. */
+        std::optional<uint64_t> image_text_base;
         std::optional<uint8_t> compact_waiter;
         std::optional<uint32_t> kernelsnitch_collisions;
         std::optional<uint32_t> mm_struct_sz;
@@ -145,6 +153,25 @@ namespace lsprivilege::profile {
         std::optional<uint64_t> ptimer_init_user_ns;
         std::optional<uint64_t> ptimer_init_ucounts;
         std::optional<uint64_t> ptimer_init_groups;
+        /* sigreturn_stack route: the rt_sigreturn vregs overlay, the select
+         * fd_set stack table and the ashmem fops swap are all build-shaped.
+         * Each value is optional; the route rejects a selection that misses a
+         * required one instead of guessing a default. */
+        std::optional<int32_t> sig_waiter_shift;
+        std::optional<int32_t> sig_waiter_off;
+        std::optional<uint64_t> sig_rt_sigreturn_off;
+        std::optional<uint64_t> sig_probe_low;
+        std::optional<uint64_t> sig_probe_high;
+        std::optional<uint64_t> sig_holder_get_fd_set_off;
+        std::optional<uint64_t> sig_holder_core_select_off;
+        std::optional<uint64_t> sig_holder_do_select_off;
+        std::optional<uint64_t> sig_ashmem_misc_fops;
+        std::optional<uint64_t> sig_ashmem_fops;
+        std::optional<uint32_t> sig_cred_uid_off;
+        std::optional<uint32_t> sig_cred_securebits_off;
+        std::optional<uint32_t> sig_cred_caps_off;
+        std::optional<uint32_t> sig_cred_security_off;
+        std::optional<uint32_t> sig_caps_slots;
     };
 
     /* Native transport representation of one Kotlin-resolved profile. */
@@ -177,6 +204,24 @@ namespace lsprivilege::profile {
 
     struct TcpZerocopyLayout {
         std::optional<uint8_t> compact_waiter;
+    };
+
+    struct SigreturnLayout {
+        std::optional<int32_t> waiter_shift;
+        std::optional<int32_t> waiter_off;
+        std::optional<uint64_t> rt_sigreturn_off;
+        std::optional<uint64_t> probe_low;
+        std::optional<uint64_t> probe_high;
+        std::optional<uint64_t> holder_get_fd_set_off;
+        std::optional<uint64_t> holder_core_select_off;
+        std::optional<uint64_t> holder_do_select_off;
+        std::optional<uint64_t> ashmem_misc_fops;
+        std::optional<uint64_t> ashmem_fops;
+        std::optional<uint32_t> cred_uid_off;
+        std::optional<uint32_t> cred_securebits_off;
+        std::optional<uint32_t> cred_caps_off;
+        std::optional<uint32_t> cred_security_off;
+        std::optional<uint32_t> caps_slots;
     };
 
 
@@ -315,6 +360,34 @@ namespace lsprivilege::profile {
 
         [[nodiscard]] TcpZerocopyLayout tcp_zerocopy_layout() const noexcept {
             return (TcpZerocopyLayout){.compact_waiter = values_.misc.compact_waiter};
+        }
+
+        [[nodiscard]] SigreturnLayout sigreturn_layout() const noexcept {
+            if (!loaded_) return SigreturnLayout{};
+            return (SigreturnLayout){
+                .waiter_shift = values_.geometry.sig_waiter_shift,
+                .waiter_off = values_.geometry.sig_waiter_off,
+                .rt_sigreturn_off = values_.geometry.sig_rt_sigreturn_off,
+                .probe_low = values_.geometry.sig_probe_low,
+                .probe_high = values_.geometry.sig_probe_high,
+                .holder_get_fd_set_off = values_.geometry.sig_holder_get_fd_set_off,
+                .holder_core_select_off = values_.geometry.sig_holder_core_select_off,
+                .holder_do_select_off = values_.geometry.sig_holder_do_select_off,
+                .ashmem_misc_fops = values_.geometry.sig_ashmem_misc_fops,
+                .ashmem_fops = values_.geometry.sig_ashmem_fops,
+                .cred_uid_off = values_.geometry.sig_cred_uid_off,
+                .cred_securebits_off = values_.geometry.sig_cred_securebits_off,
+                .cred_caps_off = values_.geometry.sig_cred_caps_off,
+                .cred_security_off = values_.geometry.sig_cred_security_off,
+                .caps_slots = values_.geometry.sig_caps_slots,
+            };
+        }
+
+        /* Image-domain base of _text: the profile override when present,
+         * otherwise the compiled default supplied by the caller. */
+        [[nodiscard]] uint64_t image_text_base(uint64_t fallback) const noexcept {
+            if (!loaded_ || !values_.misc.image_text_base) return fallback;
+            return *values_.misc.image_text_base;
         }
 
         [[nodiscard]] uint32_t or_default(uint32_t value, uint32_t fallback)
