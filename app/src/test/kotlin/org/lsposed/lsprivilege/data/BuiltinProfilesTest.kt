@@ -6,6 +6,7 @@ import org.lsposed.lsprivilege.domain.model.CpuPair
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -167,5 +168,15 @@ class BuiltinProfilesTest {
         assertEquals(1L, (cred["usage_value"] as Number).toLong())
         assertEquals(-1L, (cred["caps_value"] as Number).toLong())
         assertEquals(4L, (snitch["collisions"] as Number).toLong())
+    }
+
+    @Test
+    fun `builtin profile exposes its recommended cpu pair`() {
+        val catalog = BuiltinProfileCatalog(context)
+        assertEquals(
+            CpuPair(primary = 4, consumer = 5),
+            catalog.recommendedCpuPair("6.1.134-android14-11-maybe-dirty"),
+        )
+        assertNull(catalog.recommendedCpuPair("missing-release"))
     }
 }
