@@ -183,7 +183,10 @@ profile 字段（除注明外均为 route-private）：
 
 ## 进度
 
-- [ ] B0：契约、wire、`image_text_base`、Kotlin 镜像、schema、测试
+- [x] B0：契约、wire、`image_text_base`、Kotlin 镜像、schema、测试
+  （host route_catalog/profile_binary/profile/component_catalog/backend_contract/
+  route_policy/address_space 通过；NDK 28.2 构建通过；`cmp_disasm` 仅 LAYOUT-SHIFT；
+  profile-core 测试通过；app 101 个测试，仍为 3 个既有 golden 失败）
 - [ ] B1：slide 模块、`sigreturn_stack` middleware、backend hooks、profile、host 测试
 - [ ] B1 门禁：冷机 root child + session 状态 + Enforcing
 - [ ] B2：`session_root` frontend、状态文件、app 恢复/状态、门禁

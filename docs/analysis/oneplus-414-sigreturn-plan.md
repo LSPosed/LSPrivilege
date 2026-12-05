@@ -183,7 +183,10 @@ Device gate conditions: cold device, fixed CPU pair from the profile, one route,
 
 ## Progress
 
-- [ ] B0: contracts, wire, `image_text_base`, Kotlin mirrors, schema, tests
+- [x] B0: contracts, wire, `image_text_base`, Kotlin mirrors, schema, tests
+  (host route_catalog/profile_binary/profile/component_catalog/backend_contract/
+  route_policy/address_space ok; NDK 28.2 build ok; `cmp_disasm` LAYOUT-SHIFT only;
+  profile-core tests ok; app 101 tests with the 3 pre-existing golden failures)
 - [ ] B1: slide module, `sigreturn_stack` middleware, backend hooks, profile, host tests
 - [ ] B1 gate: cold-boot root child + session status + Enforcing
 - [ ] B2: `session_root` frontend, status file, app recovery/status, gate

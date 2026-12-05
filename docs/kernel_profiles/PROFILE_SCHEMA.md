@@ -92,7 +92,7 @@ offset { init_task = 34464384, init_cred = 34538824 }
 |---|---|---|
 | `release` | string | Must match the device's `uname -r` exactly (case and suffix). Template files never participate in matching |
 | `schema_version` | int | Always `1` |
-| `kernel_major` | int | `5` or `6`; used for address resolution and sanity checks, not route selection |
+| `kernel_major` | int | `4`, `5` or `6`; used for address resolution and sanity checks, not route selection |
 | `backend` | string | Optional backend selection: `cve_2026_43499` when omitted, or `cve_2026_98260` paired with `route.posix_timer_uaf`. Unknown tokens are rejected |
 | `route` | object | Explicit route parent with exactly one branch; see section 3 |
 | `fallback` | object | Fallback declaration (`to` plus an optional `route` branch); see section 3 |
@@ -110,6 +110,7 @@ route { tcp_zerocopy { compact_waiter = 1 } }
 route { select_stack { waiter_shift = -2 } }
 route { multicast_waiter { waiter_off = 96, buffer_size = 264 } }
 route { posix_timer_uaf { timer_create_low = 0x195bac, timer_alloc_size = 0x108 } }
+route { sigreturn_stack { waiter_shift = 16, waiter_off = 0x100 } }
 ```
 
 - Each route needs only its own branch. Write no other branch and never leave
@@ -130,15 +131,16 @@ route { posix_timer_uaf { timer_create_low = 0x195bac, timer_alloc_size = 0x108 
 
 ### Required-field matrix
 
-| Field group | tcp_zerocopy | select_stack | multicast_waiter | posix_timer_uaf |
-|---|:---:|:---:|:---:|:---:|
+| Field group | tcp_zerocopy | select_stack | multicast_waiter | posix_timer_uaf | sigreturn_stack |
+|---|:---:|:---:|:---:|:---:|:---:|
 | `offset.init_task` / `offset.init_cred` / `offset.root_task_group` / `offset.selinux_enforcing` | required | required | required | required |
 | `task_struct.prio` / `task_struct.pi_lock` / `task_struct.pi_waiters` / `task_struct.pi_blocked_on` / `task_struct.cred` / `task_struct.seccomp` | required | required | required | required |
-| `kernel_major` ∈ {5,6}, `cred.copy_size`, `cred.caps_count`, and the credential-template bounds | required | required | required | required |
+| `kernel_major` ∈ {4,5,6}, `cred.copy_size`, `cred.caps_count`, and the credential-template bounds | required | required | required | required | required |
 | `route.tcp_zerocopy.compact_waiter` / `route.multicast_waiter.compact_waiter` | required | | required | |
 | `route.select_stack.waiter_shift` | | required (0 is valid) | | |
 | `route.multicast_waiter.waiter_off` (>0), `route.multicast_waiter.buffer_size`, `route.multicast_waiter.task_offset`, `route.multicast_waiter.lock_offset`, `offset.empty_zero_page`, `kernelsnitch.mm_struct_sz`, `cred.ref_count` (>0) | | | required | |
 | `route.posix_timer_uaf.timer_create_low`, `.timer_site_offset`, `.timer_alloc_size`, `.cred_req_size`, `.cred_alloc_size`, `.task_alloc_size`, `.copy_process_low`, `.panic_on_warn`, `.root_user`, `.init_user_ns`, `.init_ucounts`, `.init_groups` | | | | required |
+| `route.sigreturn_stack.*` (all fifteen fields; see 4.7) | | | | | required |
 
 Credential-template bounds (general): `cred.usage_offset + 4 ≤ cred.copy_size`;
 `cred.caps_offset + cred.caps_count × 8 ≤ cred.copy_size`; `cred.ref_count ≤ 4`;
@@ -188,6 +190,7 @@ addresses into runtime addresses.
 | `offset.selinux_enforcing` | `selinux_state.enforcing` offset (W1 writes 0) |
 | `offset.selinux_blob_sizes` / `offset.security_hook_heads` | SELinux / security-hook offsets |
 | `offset.slide_nfulnl_logger` / `offset.slide_boot_id` / `offset.slide_loggers_0_1` | KASLR slide anchors |
+| `image_text_base` | Image-domain base of `_text` used by the sigreturn route to build kernel text pointers (default: compiled `KIMAGE_TEXT_BASE`) |
 | `kernel_phys_load` | Kernel physical load address (0 falls back to the SoC formula) |
 | `kernel_phys_offset` | DRAM base / linear-map `PHYS_OFFSET` used for image→direct-map translation (default: compiled `P0_PHYS_OFFSET = 0x80000000`). Set it for devices whose DRAM base differs (e.g. MTK `0x40000000`). A `boot.img` alone cannot supply it; take it from `/proc/iomem` (the extractor accepts `--iomem`, or a MediaTek `vendor_boot.img`) |
 | `recommend_shizuku` | Whether this kernel recommends the Shizuku path (0/1, default 0 when omitted; advisory only). It is not shown in any editor: for recommended kernels the app **turns the home-screen "Run via Shizuku" switch on at every start**. You can turn it off for the session, and once off the app stops requiring Shizuku for that session |
@@ -225,7 +228,25 @@ values are per-build facts; the extractor does not derive them yet.
 | `panic_on_warn` | Image-relative `panic_on_warn` symbol offset |
 | `root_user` / `init_user_ns` / `init_ucounts` / `init_groups` | Image-relative symbol offsets referenced by the fake credential |
 
-### 4.7 KernelSnitch values (`kernelsnitch`)
+### 4.7 sigreturn_stack route fields (`route.sigreturn_stack`)
+
+The 4.14 rt_sigreturn vregs overlay plus the select fd_set stack table and the
+`ashmem` fops swap are build-shaped. Every field is required when this route is
+selected; the route rejects a selection that misses one instead of guessing.
+
+| Field | Meaning |
+|---|---|
+| `waiter_shift` | fd_set word shift used by the KASLR slide oracle (signed) |
+| `waiter_off` | Offset of the blocked waiter inside the vregs copy (signed) |
+| `rt_sigreturn_off` | Image-relative `sys_rt_sigreturn` offset used to locate the copy |
+| `probe_low` / `probe_high` | Accepted instruction-pointer window for the vregs base sample |
+| `holder_get_fd_set_off` / `holder_core_select_off` / `holder_do_select_off` | Image-relative functions sampled to locate the holder `stack_fds` table |
+| `ashmem_misc_fops` | Image-relative `ashmem_misc.fops` slot overwritten by the install write |
+| `ashmem_fops` | Image-relative real `file_operations` table restored by `finalize` |
+| `cred_uid_off` / `cred_securebits_off` / `cred_caps_off` / `cred_security_off` | Credential field offsets used by the channel write |
+| `caps_slots` | Number of 8-byte capability words to fill (1–5) |
+
+### 4.8 KernelSnitch values (`kernelsnitch`)
 
 Shared by every route (KernelSnitch drives the `mm_struct` leak search):
 

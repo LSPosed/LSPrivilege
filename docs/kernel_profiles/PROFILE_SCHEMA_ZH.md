@@ -80,7 +80,7 @@ offset { init_task = 34464384, init_cred = 34538824 }
 |---|---|---|
 | `release` | string | 必须与设备 `uname -r` 完全一致（区分大小写/后缀）。模板文件不参与匹配 |
 | `schema_version` | int | 固定为 `1` |
-| `kernel_major` | int | `5` 或 `6`；用于地址解析与合法性检查，不决定路由 |
+| `kernel_major` | int | `4`、`5` 或 `6`；用于地址解析与合法性检查，不决定路由 |
 | `backend` | string | 可选 backend 选择：省略时为 `cve_2026_43499`；`cve_2026_98260` 需配 `route.posix_timer_uaf`。未知 token 会被拒绝 |
 | `route` | object | 显式路由父项，只含一个分支，见第 3 节 |
 | `fallback` | object | 回退声明（`to` + 可选 `route` 分支），见第 3 节 |
@@ -97,6 +97,7 @@ route { tcp_zerocopy { compact_waiter = 1 } }
 route { select_stack { waiter_shift = -2 } }
 route { multicast_waiter { waiter_off = 96, buffer_size = 264 } }
 route { posix_timer_uaf { timer_create_low = 0x195bac, timer_alloc_size = 0x108 } }
+route { sigreturn_stack { waiter_shift = 16, waiter_off = 0x100 } }
 ```
 
 - 每个路由只要求自己的分支。未采用的路由分支完全不写，分支之间不得并存
@@ -115,15 +116,16 @@ route { posix_timer_uaf { timer_create_low = 0x195bac, timer_alloc_size = 0x108 
 
 ### 必填矩阵
 
-| 字段组 | tcp_zerocopy | select_stack | multicast_waiter | posix_timer_uaf |
-|---|:---:|:---:|:---:|:---:|
+| 字段组 | tcp_zerocopy | select_stack | multicast_waiter | posix_timer_uaf | sigreturn_stack |
+|---|:---:|:---:|:---:|:---:|:---:|
 | `offset.init_task` / `offset.init_cred` / `offset.root_task_group` / `offset.selinux_enforcing` | 必填 | 必填 | 必填 | 必填 |
 | `task_struct.prio` / `task_struct.pi_lock` / `task_struct.pi_waiters` / `task_struct.pi_blocked_on` / `task_struct.cred` / `task_struct.seccomp` | 必填 | 必填 | 必填 | 必填 |
-| `kernel_major` ∈ {5,6}、`cred.copy_size`、`cred.caps_count` 及凭据模板边界 | 必填 | 必填 | 必填 | 必填 |
+| `kernel_major` ∈ {4,5,6}、`cred.copy_size`、`cred.caps_count` 及凭据模板边界 | 必填 | 必填 | 必填 | 必填 | 必填 |
 | `route.tcp_zerocopy.compact_waiter` / `route.multicast_waiter.compact_waiter` | 必填 | | 必填 | |
 | `route.select_stack.waiter_shift` | | 必填（0 合法） | | |
 | `route.multicast_waiter.waiter_off`（>0）、`route.multicast_waiter.buffer_size`、`route.multicast_waiter.task_offset`、`route.multicast_waiter.lock_offset`、`offset.empty_zero_page`、`kernelsnitch.mm_struct_sz`、`cred.ref_count`（>0） | | | 必填 | |
 | `route.posix_timer_uaf.timer_create_low`、`.timer_site_offset`、`.timer_alloc_size`、`.cred_req_size`、`.cred_alloc_size`、`.task_alloc_size`、`.copy_process_low`、`.panic_on_warn`、`.root_user`、`.init_user_ns`、`.init_ucounts`、`.init_groups` | | | | 必填 |
+| `route.sigreturn_stack.*`（全部十五个字段，见 4.7） | | | | | 必填 |
 
 凭据模板边界（通用）：`cred.usage_offset + 4 ≤ cred.copy_size`；
 `cred.caps_offset + cred.caps_count × 8 ≤ cred.copy_size`；`cred.ref_count ≤ 4`；
@@ -170,6 +172,7 @@ route { posix_timer_uaf { timer_create_low = 0x195bac, timer_alloc_size = 0x108 
 | `offset.selinux_enforcing` | `selinux_state.enforcing` 偏移（W1 写 0） |
 | `offset.selinux_blob_sizes` / `offset.security_hook_heads` | SELinux/安全钩子相关偏移 |
 | `offset.slide_nfulnl_logger` / `offset.slide_boot_id` / `offset.slide_loggers_0_1` | 地址滑移（KASLR）定位点 |
+| `image_text_base` | `_text` 的镜像域基址，sigreturn 路由用它构造内核文本指针（缺省用编译期 `KIMAGE_TEXT_BASE`） |
 | `kernel_phys_load` | 内核物理加载地址（0 时按 SoC 公式回退） |
 | `kernel_phys_offset` | DRAM 基址 / linear-map `PHYS_OFFSET`，用于 image→direct-map 换算（缺省用编译期 `P0_PHYS_OFFSET = 0x80000000`）。DRAM 基址不同的设备需填写（如 MTK `0x40000000`）。仅凭 `boot.img` 无法取得，取自 `/proc/iomem`（提取器可用 `--iomem`，或 MediaTek 的 `vendor_boot.img`） |
 | `recommend_shizuku` | 该内核是否建议走 Shizuku（0/1，省略时为 0；仅提示不强制）。不在任何编辑器中显示：推荐内核在**每次启动时自动打开**主页“Run via Shizuku”开关，会话内可手动关闭，关闭后本次会话不再要求 Shizuku |
@@ -207,7 +210,24 @@ extractor 目前不推导它们。
 | `panic_on_warn` | 镜像内 `panic_on_warn` 符号偏移 |
 | `root_user` / `init_user_ns` / `init_ucounts` / `init_groups` | 假凭据引用的镜像内符号偏移 |
 
-### 4.7 KernelSnitch 参数（`kernelsnitch`）
+### 4.7 sigreturn_stack 路由字段（`route.sigreturn_stack`）
+
+4.14 的 rt_sigreturn vregs 覆盖、select fd_set 栈表与 `ashmem` fops 交换都与构建相关。
+选择该路由时全部字段必填；缺失任一字段时路由拒绝选择，不做猜测。
+
+| 字段 | 含义 |
+|---|---|
+| `waiter_shift` | KASLR slide oracle 使用的 fd_set word 位移（有符号） |
+| `waiter_off` | vregs 拷贝内 blocked waiter 的偏移（有符号） |
+| `rt_sigreturn_off` | 镜像内 `sys_rt_sigreturn` 偏移，用于定位拷贝 |
+| `probe_low` / `probe_high` | 定位 vregs base 时可接受的指令指针窗口 |
+| `holder_get_fd_set_off` / `holder_core_select_off` / `holder_do_select_off` | 定位 holder `stack_fds` 表时采样的镜像内函数偏移 |
+| `ashmem_misc_fops` | 安装写覆盖的镜像内 `ashmem_misc.fops` 槽 |
+| `ashmem_fops` | `finalize` 恢复的镜像内真实 `file_operations` 表 |
+| `cred_uid_off` / `cred_securebits_off` / `cred_caps_off` / `cred_security_off` | channel 写使用的凭据字段偏移 |
+| `caps_slots` | 需要填满的 8 字节 capability word 数（1–5） |
+
+### 4.8 KernelSnitch 参数（`kernelsnitch`）
 
 所有路由通用（KernelSnitch 用于 `mm_struct` 泄漏搜索）：
 
