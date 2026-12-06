@@ -29,8 +29,9 @@
 exit code=255
 ```
 
-untrusted_app 的 seccomp filter 拒绝 `perf_event_open`（`EACCES`），slide
-阶段无法开始。因此 profile 设 `recommend_shizuku = 1`，app 会自动打开
+untrusted_app 的 SELinux domain 与 `perf_event_paranoid` 拒绝
+`perf_event_open`（`EACCES`；app 的 seccomp filter 已安装，但不是决定因素），
+slide 阶段无法开始。因此 profile 设 `recommend_shizuku = 1`，app 会自动打开
 Shizuku 开关；direct 路径仍可手动选择。
 
 ## Shizuku 路径

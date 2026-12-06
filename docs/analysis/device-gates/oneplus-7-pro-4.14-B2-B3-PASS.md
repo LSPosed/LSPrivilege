@@ -28,9 +28,11 @@ Run with the app's own uid, Shizuku off:
 exit code=255
 ```
 
-The untrusted-app seccomp filter refuses `perf_event_open` (`EACCES`); the
-slide stage cannot start. The profile therefore sets `recommend_shizuku = 1`
-and the app turns the Shizuku toggle on. The direct path stays selectable.
+The untrusted-app SELinux domain and `perf_event_paranoid` refuse
+`perf_event_open` (`EACCES`; the app's seccomp filter is installed but is not
+the deciding gate); the slide stage cannot start. The profile therefore sets
+`recommend_shizuku = 1` and the app turns the Shizuku toggle on. The direct
+path stays selectable.
 
 ## Shizuku path
 

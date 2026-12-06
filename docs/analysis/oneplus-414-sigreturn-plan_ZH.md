@@ -177,7 +177,7 @@ profile 字段（除注明外均为 route-private）：
 - zero-value leaf 形状只在 5.x/6.1 验证过，未在本 4.14 构建验证；W1/W3 走 channel 写，避免裸 zero 写。[INFERENCE] 若 channel 安装本身失败，route 报告 dirty 并停止。
 - slide oracle 时序敏感；按原尝试次数移植，输掉竞争可能 panic（已知 `KERNEL-PANIC-01` 行为）。归因前必须同构建冷机复跑。
 - holder 窗口期内 `ashmem` 读写被劫持，直到 `finalize`；恢复前崩溃需要重启。channel 写只作用于请求的 target 字节/字。
-- direct app-uid 执行继承 app 的 seccomp 与 domain；Shizuku 的 shell `Seccomp: 0` 是主门禁路径。**真机结果：** direct 在 `perf_event_open` 处失败（`EACCES`，seccomp），因此 profile 设 `recommend_shizuku = 1`，app 保留开关。
+- direct app-uid 执行继承 app 的 seccomp 与 domain；Shizuku 的 shell `Seccomp: 0` 是主门禁路径。**真机结果：** direct 在 `perf_event_open` 处失败（`EACCES`，SELinux/perf_event_paranoid），因此 profile 设 `recommend_shizuku = 1`，app 保留开关。
 - app `minSdk` 降为 30（首台 Android 11 设备）；API 扫描未发现无保护的 API-31 调用，PR 中记录。
 - 会话复用现有 `root_child` frontend：native 写 `.lsprivilege_root.sh`，存在 app 提供的 `session.sh` 时 exec 它；未新增 `session_root` route 组件。
 - Magisk 引导需要 Magisk 运行时文件来源。Batch 3 优先使用已安装的 Magisk APK（参考设备已安装），而不是网络下载；若不可用，计划记录该依赖，不打包二进制。

@@ -6,7 +6,7 @@ Adds a Linux 4.14 kernel route for the OnePlus 7 Pro (GM1910, Android 11,
 `4.14.190-perf+`) that reaches a rooted child from a Shizuku shell and hands it
 a detached session script. The script brings up Magisk, Zygisk Next and LSPosed
 for the session and restores SELinux to Enforcing. Direct app-UID execution is
-selectable but cannot run `perf_event_open` under the app seccomp filter; the
+selectable but cannot run `perf_event_open` under the untrusted-app SELinux/`perf_event_paranoid` policy; the
 profile now recommends Shizuku.
 
 ## Changes
@@ -49,7 +49,7 @@ Gate records:
 
 ## Risks and limits
 
-- Direct app-UID execution fails at `perf_event_open` (`EACCES`); Shizuku is
+- Direct app-UID execution fails at `perf_event_open` (`EACCES` from SELinux/`perf_event_paranoid`); Shizuku is
   required for this device and the profile recommends it.
 - The session is runtime-only; a reboot returns to the stock, Enforcing state.
   The bootstrap uses the installed Magisk APK's runtime and does not patch or
