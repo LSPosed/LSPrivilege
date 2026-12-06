@@ -8,9 +8,18 @@ internal object RunArtifacts {
 
     private val homePrefixes = listOf(".lsprivilege", "lsprivilege-ksu-")
 
-    /** Removes a Shizuku work directory; returns false when it could not be removed. */
-    fun cleanupWorkDir(directory: File): Boolean =
-        !directory.exists() || directory.deleteRecursively()
+    /** Removes the per-run native state, keeping the detached session payloads
+     * and logs: the root child's session script may still be running. */
+    fun cleanupWorkDir(directory: File): Boolean {
+        if (!directory.exists()) return true
+        var ok = true
+        directory.listFiles()?.forEach { file ->
+            if (homePrefixes.any(file.name::startsWith)) {
+                ok = file.deleteRecursively() && ok
+            }
+        }
+        return ok
+    }
 
     /** Removes the direct-run dotfiles, leaving app preferences and profiles intact. */
     fun cleanupHome(directory: File): Boolean {

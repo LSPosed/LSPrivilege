@@ -6,6 +6,7 @@ import androidx.annotation.Keep
 import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.NativeProfileDocument
 import org.lsposed.lsprivilege.data.RunArtifacts
+import org.lsposed.lsprivilege.data.SessionPayloads
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicBoolean
@@ -70,6 +71,9 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
 
                 val workDir = File(RunArtifacts.ShizukuWorkDir).apply {
                     require(isDirectory || mkdirs()) { "cannot create $absolutePath" }
+                }
+                if (!SessionPayloads.prepare(context, workDir)) {
+                    callback.onLog("<s> warning: session payloads unavailable; native default script")
                 }
                 callback.onLog("<s> Shizuku ready: uid=${Process.myUid()} Seccomp=0")
                 callback.onLog("<s> kernel: $release")

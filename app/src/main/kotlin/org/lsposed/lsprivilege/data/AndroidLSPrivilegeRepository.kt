@@ -590,6 +590,9 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         writeSidecar: (String, ByteArray) -> Boolean,
     ): Int {
         val workDir = filesDir
+        if (!SessionPayloads.prepare(appContext, workDir)) {
+            onLog("<k> warning: session payloads unavailable; native default script")
+        }
         return try {
             val binary = File(appContext.applicationInfo.nativeLibraryDir, binaryName)
             require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
