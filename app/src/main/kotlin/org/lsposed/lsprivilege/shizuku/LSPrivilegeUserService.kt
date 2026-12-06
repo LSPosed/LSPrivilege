@@ -3,9 +3,11 @@ package org.lsposed.lsprivilege.shizuku
 import android.content.Context
 import android.os.Process
 import androidx.annotation.Keep
+import org.lsposed.lsprivilege.data.CpuAffinity
 import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.NativeProfileDocument
 import org.lsposed.lsprivilege.data.RunArtifacts
+import org.lsposed.lsprivilege.data.SessionLog
 import org.lsposed.lsprivilege.data.SessionPayloads
 import java.io.File
 import java.io.RandomAccessFile
@@ -58,6 +60,13 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                     "Shizuku UserService is still seccomp-filtered"
                 }
                 val release = System.getProperty("os.version", "").orEmpty()
+                val allowedCpus = CpuAffinity.allowed()
+                callback.onLog("<s> allowed_cpus=${CpuAffinity.describe(allowedCpus)}")
+                require(CpuAffinity.contains(allowedCpus, primaryCpu, consumerCpu)) {
+                    "CPU pair $primaryCpu,$consumerCpu is outside the allowed cpuset " +
+                        "(${CpuAffinity.describe(allowedCpus)}); bring the app to the " +
+                        "foreground, unlock the screen, and retry"
+                }
                 require(profileBlob.size >= 16) { "profile blob is too short" }
                 // PROFILE-SUGGEST-01: recommend_shizuku is a suggestion; the
                 // blob's meta section carries it, and the app already chose the
@@ -260,7 +269,11 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
             try {
                 offset = drainCompleteLines(logFile, offset, pending) { line ->
                     if (!handleStatusLine(line, statusCallback, stdinOut)) {
-                        runCatching { callback.onLog(line) }
+                        runCatching {
+                            callback.onLog(
+                                SessionLog.rewriteNativeLine(line, daemonTag == "[mag]"),
+                            )
+                        }
                     }
                 }
                 ksuOffset = drainCompleteLines(ksuLogFile, ksuOffset, ksuPending) { line ->

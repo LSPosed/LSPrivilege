@@ -681,6 +681,13 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         return try {
             val binary = File(appContext.applicationInfo.nativeLibraryDir, binaryName)
             require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
+            val allowedCpus = CpuAffinity.allowed()
+            onLog("<k> allowed_cpus=${CpuAffinity.describe(allowedCpus)}")
+            require(CpuAffinity.contains(allowedCpus, pair.primary, pair.consumer)) {
+                "CPU pair ${pair.primary},${pair.consumer} is outside the allowed cpuset " +
+                    "(${CpuAffinity.describe(allowedCpus)}); bring the app to the " +
+                    "foreground, unlock the screen, and retry"
+            }
             val ksud = if (magiskSession) null else resolveKsudPath(onLog)
             val isApatch = ManagerScanner.isApatch(ksud)
             val daemonTag = if (magiskSession) "[mag]"
@@ -728,7 +735,9 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             val ksuSink: (String) -> Unit = { onLog("$daemonTag $it") }
             // status events are consumed here (persisted + ACKed); plain lines are logs
             val nativeSink: (String) -> Unit = { line ->
-                if (!handleStatusLine(line, processRef)) onLog(line)
+                if (!handleStatusLine(line, processRef)) {
+                    onLog(SessionLog.rewriteNativeLine(line, magiskSession))
+                }
             }
             val tailer = Thread {
                 try {
@@ -789,7 +798,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 withContext(Dispatchers.IO) {
                     tailer.interrupt()
                     tailer.join(1000)
-                    tailKsuLog(nativeLog, nativeOffset, onLog)
+                    tailKsuLog(nativeLog, nativeOffset, nativeSink)
                     tailKsuLog(ksuLog, ksuOffset, ksuSink)
                     if (!RunArtifacts.cleanupHome(workDir)) {
                         onLog("<k> warning: cannot remove run artifacts in ${workDir.absolutePath}")
