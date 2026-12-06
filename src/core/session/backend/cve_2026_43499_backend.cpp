@@ -452,7 +452,9 @@ namespace lsprivilege::session::backend {
         if (!force_attack && ksu_root_owned()) {
             pr_warning("%s already has root; skipping exploit "
                 "(cold boot for a clean run, or enable the forced test)\n",
-                config::runtime_config_snapshot().is_apatch() ? "APatch" : "KernelSU");
+                config::runtime_config_snapshot().manager_package == "com.topjohnwu.magisk"
+                    ? "Magisk"
+                    : (config::runtime_config_snapshot().is_apatch() ? "APatch" : "KernelSU"));
             return StageResult::Done;
         }
         attack::write_root_script();
