@@ -7,6 +7,45 @@ import java.io.File
 /** Finds root-manager candidates and orders them for ksud resolution. */
 object ManagerScanner {
     const val PREF_KEY = "manager_package"
+    const val MAGISK_PACKAGE = "com.topjohnwu.magisk"
+
+    /** Manager family; the picker filters by kernel generation. */
+    enum class Kind { KERNELSU, APATCH, MAGISK, OTHER }
+
+    /**
+     * A kernel below 5.10 is not a GKI branch; Magisk is offered there and
+     * hidden on GKI kernels.
+     */
+    fun isNonGki(release: String): Boolean {
+        val match = Regex("""^(\d+)\.(\d+)""").find(release) ?: return false
+        val major = match.groupValues[1].toIntOrNull() ?: return false
+        val minor = match.groupValues[2].toIntOrNull() ?: return false
+        return major < 5 || (major == 5 && minor < 10)
+    }
+
+    fun isMagisk(pkg: String?): Boolean = pkg == MAGISK_PACKAGE
+
+    /**
+     * Picker visibility: non-GKI shows only Magisk until "show all"; GKI never
+     * shows Magisk. Extracted so the rule is unit-testable.
+     */
+    fun isVisibleInPicker(candidate: Candidate, nonGki: Boolean, showAll: Boolean): Boolean =
+        if (candidate.kind == Kind.MAGISK) {
+            nonGki
+        } else {
+            !(nonGki && !showAll)
+        }
+
+    /**
+     * App log prefix for the actual manager. An explicit Magisk selection is
+     * only meaningful with a Magisk session; callers pass that tag directly.
+     * Auto on non-GKI is the Magisk session.
+     */
+    fun managerTag(pkg: String?, ksud: File?, nonGki: Boolean): String = when {
+        pkg.isNullOrBlank() && nonGki -> "[mag]"
+        isApatch(ksud) -> "[apd]"
+        else -> "[ksu]"
+    }
 
     /** Built-in KernelSU-family and APatch managers, priority order. */
     val BUILTIN = listOf(
@@ -88,6 +127,7 @@ object ManagerScanner {
         val label: String,
         val hasKsud: Boolean,
         val builtin: Boolean,
+        val kind: Kind = Kind.OTHER,
     )
 
     /**
@@ -102,11 +142,19 @@ object ManagerScanner {
             .filter { (pi, _) -> pi.packageName != selfPackage }
             .filter { (_, ai) -> (ai.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
             .map { (pi, ai) ->
+                val hasKsud = findDaemonBinary(pi.packageName, ai.nativeLibraryDir) != null
+                val kind = when {
+                    pi.packageName == MAGISK_PACKAGE -> Kind.MAGISK
+                    pi.packageName == "me.bmax.apatch" -> Kind.APATCH
+                    hasKsud || pi.packageName in BUILTIN -> Kind.KERNELSU
+                    else -> Kind.OTHER
+                }
                 Candidate(
                     packageName = pi.packageName,
                     label = ai.loadLabel(pm).toString(),
-                    hasKsud = findDaemonBinary(pi.packageName, ai.nativeLibraryDir) != null,
+                    hasKsud = hasKsud,
                     builtin = pi.packageName in BUILTIN,
+                    kind = kind,
                 )
             }
             .sortedWith(sortComparator())

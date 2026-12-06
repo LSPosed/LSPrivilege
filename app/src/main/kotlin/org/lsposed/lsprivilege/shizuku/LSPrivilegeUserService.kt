@@ -72,19 +72,30 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 val workDir = File(RunArtifacts.ShizukuWorkDir).apply {
                     require(isDirectory || mkdirs()) { "cannot create $absolutePath" }
                 }
-                if (!SessionPayloads.prepare(context, workDir)) {
+                val profileRelease = runCatching {
+                    NativeProfileDocument.fromBinary(profileBlob)?.release
+                }.getOrNull().orEmpty()
+                val nonGki = ManagerScanner.isNonGki(profileRelease)
+                /* Magisk is the session manager only on non-GKI kernels; a
+                 * GKI run keeps the native KernelSU/APatch handoff. */
+                val magiskSession = nonGki &&
+                    (managerPackage.isNullOrBlank() || ManagerScanner.isMagisk(managerPackage))
+                if (!SessionPayloads.prepare(context, workDir, magiskSession)) {
                     callback.onLog("<s> warning: session payloads unavailable; native default script")
                 }
                 callback.onLog("<s> Shizuku ready: uid=${Process.myUid()} Seccomp=0")
                 callback.onLog("<s> kernel: $release")
                 // Same resolution as the direct path: chosen manager first,
                 // then the built-ins. Native gets the path via LSPRIVILEGE_KSUD.
-                val ksudPath = ManagerScanner.resolveDaemonBinary(context.packageManager, managerPackage)
+                val ksudPath = if (magiskSession) null
+                else ManagerScanner.resolveDaemonBinary(context.packageManager, managerPackage)
                 val isApatch = ManagerScanner.isApatch(ksudPath)
-                val daemonTag = if (isApatch) "[apd]" else "[ksu]"
+                val daemonTag = if (magiskSession) "[mag]"
+                else ManagerScanner.managerTag(managerPackage, ksudPath, nonGki)
+                callback.onLog("<s> manager: ${if (magiskSession) "magisk" else if (isApatch) "apatch" else "kernelsu"}")
                 if (ksudPath != null) {
                     callback.onLog("<s> ${if (isApatch) "apd" else "ksud"} resolved: ${ksudPath.absolutePath}")
-                } else {
+                } else if (!magiskSession) {
                     callback.onLog("<s> warning: ksud/apd not found")
                 }
                 val nativeLog = File(workDir, ".lsprivilege_native.log").apply { writeText("") }
@@ -110,8 +121,9 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 if (!debugDir.isNullOrEmpty()) {
                     argv += listOf("--dump-kernel-log", debugDir)
                 }
-                if (!managerPackage.isNullOrEmpty()) {
-                    argv += listOf("--manager-package", managerPackage)
+                val effectiveManager = if (magiskSession) ManagerScanner.MAGISK_PACKAGE else managerPackage
+                if (!effectiveManager.isNullOrEmpty()) {
+                    argv += listOf("--manager-package", effectiveManager)
                 }
                 callback.onLog("<b> starting native: ${binary.absolutePath}")
                 ProcessBuilder(argv)
@@ -267,6 +279,44 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 }
             }
         }
+    }
+
+    override fun runPostProcess(
+        force: Boolean,
+        apply: Boolean,
+        softReboot: Boolean,
+        callback: ILSPrivilegeCallback,
+    ) {
+        val workDir = File(RunArtifacts.ShizukuWorkDir)
+        val script = File(workDir, "post-process.sh")
+        if (!script.isFile) {
+            callback.onLog("<k> error: post-process script missing")
+            callback.onComplete(1)
+            return
+        }
+        val mode = if (softReboot) "gki" else "magisk"
+        val command = "LSPRIVILEGE_HOME='${workDir.absolutePath}' MODE=$mode " +
+            "FORCE=${if (force) 1 else 0} APPLY=${if (apply) 1 else 0} " +
+            "sh '${script.absolutePath}'"
+        val exitCode = runCatching {
+            /* Magisk sessions must use Magisk's own su, matching setup.sh. */
+            val launcher = if (!softReboot && File("/debug_ramdisk/magisk").canExecute()) {
+                listOf("/debug_ramdisk/magisk", "su", "-c", command)
+            } else {
+                listOf("su", "-c", command)
+            }
+            val process = ProcessBuilder(launcher)
+                .redirectErrorStream(true)
+                .start()
+            process.inputStream.bufferedReader().useLines { lines ->
+                lines.forEach { callback.onLog("<k> $it") }
+            }
+            process.waitFor()
+        }.getOrElse { error ->
+            callback.onLog("<k> error: post-process failed: ${error.message}")
+            1
+        }
+        callback.onComplete(exitCode)
     }
 
     override fun destroy() {

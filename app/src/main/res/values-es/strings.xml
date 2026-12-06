@@ -263,4 +263,16 @@
     <string name="fallback_label">Ruta alternativa</string>
     <string name="fallback_none">Ninguna</string>
     <string name="field_fallback_to">fallback_to</string>
+    <string name="post_process_title">Postprocesamiento de la sesión</string>
+    <string name="post_process_install_hint">Instala y activa Zygisk Next (o Zygisk integrado) y LSPosed; luego reinicia para aplicarlos.</string>
+    <string name="post_process_restart_hint">Zygisk/LSPosed está instalado pero aún no está activo. Reinicia para aplicarlo.</string>
+    <string name="post_process_unknown">No se pudo leer el estado de la sesión. Reinicia para aplicar la configuración actual.</string>
+    <string name="post_process_pseudo_reboot">Reinicio pseudo (reiniciar zygote)</string>
+    <string name="post_process_soft_reboot">Reinicio suave</string>
+    <string name="post_process_running">Reiniciando…</string>
+    <string name="post_process_failed">El postprocesamiento falló; revisa el registro e inténtalo de nuevo.</string>
+    <string name="post_process_countdown_title">Postprocesamiento en %1$d s</string>
+    <string name="post_process_countdown_message">Toca Cancelar para interrumpir. La interfaz se reiniciará al terminar la cuenta.</string>
+    <string name="force_post_process_label">Forzar postprocesamiento</string>
+    <string name="force_post_process_summary">Tras cada ejecución correcta, reinicia para aplicar el postprocesamiento aunque la detección de Zygisk/LSPosed esté vacía o inactiva.</string>
 </resources>

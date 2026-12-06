@@ -155,4 +155,14 @@ class ManagerScannerScanTest {
         assertFalse(result[0].hasKsud)
         assertEquals(null, ManagerScanner.findDaemonBinary("com.example.fakenova", dir.absolutePath))
     }
+
+    @Test
+    fun `scan classifies Magisk as its own manager kind`() {
+        install(ManagerScanner.MAGISK_PACKAGE, system = false, ksud = false)
+        val result = ManagerScanner.scan(pm, "org.lsposed.lsprivilege")
+        assertEquals(1, result.size)
+        assertEquals(ManagerScanner.Kind.MAGISK, result[0].kind)
+        assertFalse(result[0].hasKsud)
+        assertFalse(result[0].builtin)
+    }
 }

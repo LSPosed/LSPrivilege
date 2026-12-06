@@ -107,6 +107,8 @@ data class LSPrivilegeUiState(
     val kernelRelease: String = "",
     val socName: String = "",
     val kernelSupported: Boolean = false,
+    /** Kernel below 5.10: Magisk is the offered manager. */
+    val nonGki: Boolean = false,
     val shizukuEnabled: Boolean = false,
     val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_REQUIRED,
     val running: Boolean = false,
@@ -177,6 +179,14 @@ data class LSPrivilegeUiState(
     val managerCandidates: List<ManagerScanner.Candidate> = emptyList(),
     val selectedManagerPackage: String? = null,
     val managerPickerVisible: Boolean = false,
+    /** Advanced: run post-processing after every successful exploitation. */
+    val forcePostProcessEnabled: Boolean = false,
+    val postProcessVisible: Boolean = false,
+    /** GKI kernels soft-reboot; non-GKI kernels pseudo-reboot (zygote). */
+    val postProcessSoftReboot: Boolean = false,
+    val postProcessCountdown: Int = 0,
+    val postProcessRunning: Boolean = false,
+    val postProcessHintRes: Int = 0,
 )
 
 enum class DialogType { NONE, LIST, INPUT, CONFIRM, NOTICE }
@@ -201,6 +211,9 @@ interface LSPrivilegeActions {
     fun onOpenManagerPicker()
     fun onCloseManagerPicker()
     fun onManagerSelected(pkg: String?)
+    fun onPostProcess()
+    fun onCancelPostProcess()
+    fun onForcePostProcessChanged(enabled: Boolean)
     fun onDialogItemSelected(index: Int)
     fun onDialogInputChange(value: String)
     fun onDialogConfirm(value: String)
@@ -383,6 +396,7 @@ internal fun LSPrivilegeApp(
                 }
                 LSPrivilegeDialog(state = state, actions = actions)
                 LSPrivilegeOverwriteDialog(state = state, actions = actions)
+                PostProcessCountdownDialog(state = state, actions = actions)
                 LSPrivilegeExecutionSheet(state = state, actions = actions)
                 LSPrivilegeManagerPickerSheet(state = state, actions = actions)
             }
@@ -516,9 +530,29 @@ private fun LSPrivilegeManagerPickerSheet(
                         )
                     }
                 } else {
-                    val compatible = state.managerCandidates.filter { it.hasKsud }
-                    val incompatible = state.managerCandidates.filterNot { it.hasKsud }
+                    val visible = state.managerCandidates.filter {
+                        ManagerScanner.isVisibleInPicker(it, state.nonGki, showAll)
+                    }
+                    val visibleMagisk = visible.filter {
+                        it.kind == ManagerScanner.Kind.MAGISK
+                    }
+                    val visibleOthers = visible.filter {
+                        it.kind != ManagerScanner.Kind.MAGISK
+                    }
+                    val compatible = visibleOthers.filter { it.hasKsud }
+                    val incompatible = visibleOthers.filterNot { it.hasKsud }
                     val visibleIncompatible = if (showAll) incompatible else emptyList()
+                    val hiddenByKernel = state.nonGki && state.managerCandidates.any {
+                        it.kind != ManagerScanner.Kind.MAGISK
+                    }
+                    items(visibleMagisk, key = { it.packageName }) { candidate ->
+                        ManagerPickerRow(
+                            title = candidate.label,
+                            subtitle = candidate.packageName,
+                            icon = candidate,
+                            selected = state.selectedManagerPackage == candidate.packageName,
+                        ) { actions.onManagerSelected(candidate.packageName) }
+                    }
                     items(compatible, key = { it.packageName }) { candidate ->
                         ManagerPickerRow(
                             title = candidate.label,
@@ -536,7 +570,7 @@ private fun LSPrivilegeManagerPickerSheet(
                             muted = true,
                         ) { actions.onManagerSelected(candidate.packageName) }
                     }
-                    if (incompatible.isNotEmpty()) {
+                    if (incompatible.isNotEmpty() || hiddenByKernel) {
                         item {
                             TextButton(
                                 modifier = Modifier
@@ -786,7 +820,12 @@ private fun MainContent(
     scaffoldPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.postProcessVisible) {
+        if (state.postProcessVisible) listState.animateScrollToItem(0)
+    }
     LazyColumn(
+        state = listState,
         modifier = modifier
             .scrollEndHaptic()
             .overScrollVertical()
@@ -797,6 +836,11 @@ private fun MainContent(
         contentPadding = pageContentPadding(scaffoldPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (state.postProcessVisible || state.postProcessRunning) {
+            item(key = "postProcess") {
+                PostProcessCard(state = state, actions = actions)
+            }
+        }
         item(key = "controls") {
             ControlPanel(
                 state = state,
@@ -819,6 +863,77 @@ private fun MainContent(
             )
         }
     }
+}
+
+@Composable
+private fun PostProcessCard(
+    state: LSPrivilegeUiState,
+    actions: LSPrivilegeActions,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.post_process_title),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(
+                    state.postProcessHintRes.takeIf { it != 0 }
+                        ?: R.string.post_process_install_hint,
+                ),
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            TextButton(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !state.postProcessRunning,
+                text = stringResource(
+                    when {
+                        state.postProcessRunning -> R.string.post_process_running
+                        state.postProcessSoftReboot -> R.string.post_process_soft_reboot
+                        else -> R.string.post_process_pseudo_reboot
+                    },
+                ),
+                onClick = actions::onPostProcess,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PostProcessCountdownDialog(
+    state: LSPrivilegeUiState,
+    actions: LSPrivilegeActions,
+) {
+    OverlayDialog(
+        show = state.postProcessCountdown > 0,
+        title = stringResource(
+            R.string.post_process_countdown_title,
+            state.postProcessCountdown,
+        ),
+        onDismissRequest = actions::onCancelPostProcess,
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(
+                        R.string.post_process_countdown_message,
+                        state.postProcessCountdown,
+                    ),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                TextButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    text = stringResource(R.string.cancel),
+                    onClick = actions::onCancelPostProcess,
+                )
+            }
+        },
+    )
 }
 
 @Composable

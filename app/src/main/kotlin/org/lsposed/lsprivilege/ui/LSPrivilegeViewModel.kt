@@ -5,6 +5,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.lsposed.lsprivilege.R
+import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.KernelSnapshot
 import org.lsposed.lsprivilege.domain.model.LogTone
@@ -26,6 +27,8 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -84,6 +87,7 @@ class LSPrivilegeViewModel(
     private var pendingAttachOptions: List<AttachOption> = emptyList()
     private var parseDialogStage = ParseDialogStage.Mode
     private var pendingConfirmation: PendingConfirmation? = null
+    private var postProcessJob: Job? = null
 
     fun initialize() {
         if (initialized) return
@@ -917,9 +921,100 @@ class LSPrivilegeViewModel(
                 val code = runExploitUseCase(pair, useShizuku, ::appendLog)
                 appendLog(if (code == 0) "result: exploit completed" else "result: exploit failed (exit code=$code)")
                 appendLog("exit code=$code")
+                if (code == 0) onRunCompleted(useShizuku)
             } finally {
                 endOperation()
                 send(LSPrivilegeEffect.KeepScreenAwake(false))
+            }
+        }
+    }
+
+    /** Read the session result, then expose the guided/forced post-process. */
+    private suspend fun onRunCompleted(useShizuku: Boolean) {
+        var status = repository.sessionStatus(useShizuku)
+        for (attempt in 0 until 20) {
+            if (status != null) break
+            delay(500)
+            status = repository.sessionStatus(useShizuku)
+        }
+        if (status == null) {
+            /* GKI sessions do not write session.status; a detect-only call
+             * records it without restarting anything. */
+            repository.runPostProcess(useShizuku, force = false, apply = false, onLog = ::appendLog)
+            status = repository.sessionStatus(useShizuku)
+        }
+        val needs = status?.needsPostProcess ?: true
+        val hint = when {
+            status == null -> R.string.post_process_unknown
+            !status.hasZygiskProvider || !status.lspModule -> R.string.post_process_install_hint
+            else -> R.string.post_process_restart_hint
+        }
+        mutableState.update {
+            it.copy(
+                postProcessVisible = needs,
+                postProcessHintRes = hint,
+                postProcessSoftReboot = !it.nonGki,
+            )
+        }
+        if (state.value.forcePostProcessEnabled) startPostProcess(force = true)
+    }
+
+    fun onPostProcess() {
+        startPostProcess(force = true)
+    }
+
+    fun onCancelPostProcess() {
+        postProcessJob?.cancel()
+        postProcessJob = null
+        mutableState.update {
+            it.copy(postProcessCountdown = 0, postProcessRunning = false, postProcessVisible = true)
+        }
+    }
+
+    fun toggleForcePostProcess(enabled: Boolean) {
+        repository.setForcePostProcessEnabled(enabled)
+        mutableState.update { it.copy(forcePostProcessEnabled = enabled) }
+    }
+
+    /** Ten-second interruptible countdown, then the shared root-side script. */
+    private fun startPostProcess(force: Boolean) {
+        postProcessJob?.cancel()
+        mutableState.update {
+            it.copy(postProcessVisible = false, postProcessRunning = false, postProcessCountdown = 10)
+        }
+        postProcessJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                for (remaining in 10 downTo 1) {
+                    mutableState.update { it.copy(postProcessCountdown = remaining) }
+                    delay(1000)
+                }
+                mutableState.update {
+                    it.copy(postProcessCountdown = 0, postProcessRunning = true)
+                }
+                val useShizuku = state.value.shizukuEnabled
+                appendLog("==== post-process ====")
+                val code = repository.runPostProcess(
+                    useShizuku = useShizuku,
+                    force = force,
+                    apply = true,
+                    onLog = ::appendLog,
+                )
+                appendLog("post-process exit=$code")
+                val status = repository.sessionStatus(useShizuku)
+                mutableState.update {
+                    it.copy(
+                        postProcessVisible = code != 0 || status?.needsPostProcess == true,
+                        postProcessHintRes = if (code == 0) {
+                            R.string.post_process_restart_hint
+                        } else {
+                            R.string.post_process_failed
+                        },
+                    )
+                }
+            } finally {
+                mutableState.update {
+                    it.copy(postProcessRunning = false, postProcessCountdown = 0)
+                }
             }
         }
     }
@@ -1080,6 +1175,7 @@ class LSPrivilegeViewModel(
                 kernelRelease = snapshot.kernelRelease,
                 socName = snapshot.socName,
                 kernelSupported = snapshot.kernelSupported,
+                nonGki = ManagerScanner.isNonGki(snapshot.kernelRelease),
                 cpuPairLabels = snapshot.cpuPairLabels,
                 cpuPairIndex = snapshot.selectedCpuPair,
                 safeModeEnabled = snapshot.safeModeEnabled,
@@ -1090,6 +1186,7 @@ class LSPrivilegeViewModel(
                 executionHasProfile = loaded?.hasProfile ?: false,
                 customCpuPair = loaded?.let(::customCpuPairOf),
                 selectedManagerPackage = repository.selectedManagerPackage(),
+                forcePostProcessEnabled = repository.forcePostProcessEnabled(),
             )
         }
     }

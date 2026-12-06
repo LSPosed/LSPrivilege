@@ -156,3 +156,17 @@ sealed interface ParseResult {
 
     data class Failed(val code: Int, val reason: String? = null) : ParseResult
 }
+
+/** Root-side session state written by post-process.sh; read back by the app. */
+data class SessionStatus(
+    val mode: String = "",
+    val magisk: String = "",
+    val zygiskBuiltin: Boolean = false,
+    val zygiskModules: Boolean = false,
+    val lspModule: Boolean = false,
+    val lspRunning: Boolean = false,
+    val enforce: String = "",
+) {
+    val hasZygiskProvider: Boolean get() = zygiskBuiltin || zygiskModules
+    val needsPostProcess: Boolean get() = !hasZygiskProvider || !lspModule || !lspRunning
+}

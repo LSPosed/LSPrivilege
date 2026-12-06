@@ -190,6 +190,10 @@ private fun LSPrivilegeRoute(
             override fun onOpenManagerPicker() = viewModel.onOpenManagerPicker()
             override fun onCloseManagerPicker() = viewModel.onCloseManagerPicker()
             override fun onManagerSelected(pkg: String?) = viewModel.onManagerSelected(pkg)
+            override fun onPostProcess() = viewModel.onPostProcess()
+            override fun onCancelPostProcess() = viewModel.onCancelPostProcess()
+            override fun onForcePostProcessChanged(enabled: Boolean) =
+                viewModel.toggleForcePostProcess(enabled)
             override fun onDialogItemSelected(index: Int) = viewModel.onDialogItemSelected(index)
             override fun onDialogInputChange(value: String) = viewModel.onDialogInputChange(value)
             override fun onDialogConfirm(value: String) = viewModel.onDialogConfirm(value)

@@ -16,7 +16,11 @@ internal object SessionPayloads {
     private const val TAG = "LSPrivilegeSession"
     private const val MAGISK_PACKAGE = "com.topjohnwu.magisk"
 
-    private val shellAssets = listOf(
+    private val commonAssets = listOf(
+        "post-process.sh" to "post-process.sh",
+        "zygisk-detect.sh" to "zygisk-detect.sh",
+    )
+    private val magiskSessionAssets = listOf(
         "setup.sh" to "session.sh",
         "magisk-seed.sh" to "magisk-seed.sh",
         "magisk-zygisk.sh" to "magisk-zygisk.sh",
@@ -34,16 +38,26 @@ internal object SessionPayloads {
         "addon.d.sh",
     )
 
-    /** Best effort: a missing or partial Magisk app leaves the native default script. */
-    fun prepare(context: Context, home: File): Boolean {
+    /**
+     * Copies the shared detection/post-process scripts and, only when the run
+     * uses Magisk, the session dispatcher and extracted Magisk runtime.
+     * A missing/partial Magisk runtime removes `session.sh`, so the native
+     * default root/Enforcing script runs instead.
+     */
+    fun prepare(context: Context, home: File, magiskSession: Boolean): Boolean {
         if (!home.isDirectory && !home.mkdirs()) return false
         return try {
-            for ((source, target) in shellAssets) {
-                val output = File(home, target)
-                context.assets.open("session/$source").use { input ->
-                    output.outputStream().use { input.copyTo(it) }
-                }
-                output.setExecutable(true, false)
+            for ((source, target) in commonAssets) {
+                copyAsset(context, home, source, target)
+            }
+            if (!magiskSession) {
+                File(home, "session.sh").delete()
+                File(home, "magisk-seed.sh").delete()
+                File(home, "magisk-zygisk.sh").delete()
+                return true
+            }
+            for ((source, target) in magiskSessionAssets) {
+                copyAsset(context, home, source, target)
             }
             val magiskReady = extractMagisk(context, home)
             if (!magiskReady) File(home, "session.sh").delete()
@@ -53,6 +67,14 @@ internal object SessionPayloads {
             File(home, "session.sh").delete()
             false
         }
+    }
+
+    private fun copyAsset(context: Context, home: File, source: String, target: String) {
+        val output = File(home, target)
+        context.assets.open("session/$source").use { input ->
+            output.outputStream().use { input.copyTo(it) }
+        }
+        output.setExecutable(true, false)
     }
 
     private fun extractMagisk(context: Context, home: File): Boolean {

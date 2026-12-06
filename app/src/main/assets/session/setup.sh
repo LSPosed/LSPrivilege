@@ -28,17 +28,21 @@ chmod 755 /data/magisk/*
 # Load the Magisk policy before the daemon so it enters u:r:magisk:s0.
 /data/magisk/magiskpolicy --live --magisk 2>/dev/null
 
-# A previous session in the same boot may still own the socket.
-kill -9 $(pidof magiskd) 2>/dev/null
-sleep 1
-rm -f /debug_ramdisk/.magisk/device/socket
-setsid "$M" --daemon >"$HOME_DIR/magiskd.log" 2>&1 </dev/null &
-i=0
-while [ "$i" -lt 50 ]; do
-    "$M" -v >/dev/null 2>&1 && break
+# Start the daemon only in a cold session. A daemon that is already alive
+# must not be restarted: Magisk counts daemon restarts and disables modules
+# (bootloop protection) after a few same-boot restarts.
+if ! "$M" -v >/dev/null 2>&1; then
+    kill -9 $(pidof magiskd) 2>/dev/null
     sleep 1
-    i=$((i + 1))
-done
+    rm -f /debug_ramdisk/.magisk/device/socket
+    setsid "$M" --daemon >"$HOME_DIR/magiskd.log" 2>&1 </dev/null &
+    i=0
+    while [ "$i" -lt 50 ]; do
+        "$M" -v >/dev/null 2>&1 && break
+        sleep 1
+        i=$((i + 1))
+    done
+fi
 
 "$M" --sqlite "INSERT OR REPLACE INTO settings (key,value) VALUES ('bootloop',0);" 2>/dev/null
 "$M" --post-fs-data
@@ -58,22 +62,7 @@ sh "$HOME_DIR/magisk-seed.sh" >>"$LOG" 2>&1
 setenforce 1 2>/dev/null
 MV=$("$M" -v 2>/dev/null)
 echo "==> magisk: ready version=$MV enforce=$(getenforce)" >>"$LOG"
-# Run the Zygisk stages in the magisk domain: the shell domain cannot read
-# /data/adb/modules or restart zygote under Enforcing.
-"$M" su -c "LSPRIVILEGE_HOME='$HOME_DIR' LSPRIVILEGE_KSU_LOG='$LOG' FORCE_Z=${FORCE_Z:-0} FORCE_LSP=${FORCE_LSP:-0} sh '$HOME_DIR/magisk-zygisk.sh'" >>"$LOG" 2>&1
+# Post-process in the magisk domain: it owns detection, status and the zygote
+# restart, and is shared with the app's manual/forced path.
+"$M" su -c "LSPRIVILEGE_HOME='$HOME_DIR' LSPRIVILEGE_KSU_LOG='$LOG' MODE=magisk FORCE=${FORCE:-0} APPLY=1 sh '$HOME_DIR/post-process.sh'" >>"$LOG" 2>&1
 echo "==> session: done enforce=$(getenforce)" >>"$LOG"
-# lspd may attach a moment after --service; poll briefly for the status file.
-LSPD=$("$M" su -c 'pidof lspd' 2>/dev/null)
-i=0
-while [ -z "$LSPD" ] && [ "$i" -lt 10 ]; do
-    sleep 1
-    LSPD=$("$M" su -c 'pidof lspd' 2>/dev/null)
-    i=$((i + 1))
-done
-{
-    echo "state=done"
-    echo "magisk=$MV"
-    echo "enforce=$(getenforce)"
-    echo "lspd=$(echo "$LSPD" | tr ' ' ',')"
-} >"$HOME_DIR/session.status" 2>/dev/null
-chmod 644 "$HOME_DIR/session.status" 2>/dev/null

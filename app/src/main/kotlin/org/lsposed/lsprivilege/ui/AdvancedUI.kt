@@ -183,6 +183,12 @@ internal fun AdvancedScreen(
                         title = stringResource(R.string.force_attack_test_label),
                         summary = stringResource(R.string.force_attack_test_summary),
                     )
+                    SwitchPreference(
+                        checked = state.forcePostProcessEnabled,
+                        onCheckedChange = actions::onForcePostProcessChanged,
+                        title = stringResource(R.string.force_post_process_label),
+                        summary = stringResource(R.string.force_post_process_summary),
+                    )
                 }
             }
             item(key = "override") {

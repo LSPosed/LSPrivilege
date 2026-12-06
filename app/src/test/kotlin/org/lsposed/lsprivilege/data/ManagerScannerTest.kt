@@ -4,6 +4,7 @@ import org.lsposed.lsprivilege.data.ManagerScanner.Candidate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ManagerScannerTest {
     private fun candidate(
@@ -68,5 +69,33 @@ class ManagerScannerTest {
             listOf("me.weishu.kernelsu", "m.app", "a.app", "z.app"),
             sorted.map { it.packageName },
         )
+    }
+
+    @Test
+    fun `non-gki classification starts at the 5_10 GKI branch`() {
+        assertTrue(ManagerScanner.isNonGki("4.14.190-perf+"))
+        assertTrue(ManagerScanner.isNonGki("5.4.210-android11"))
+        assertTrue(!ManagerScanner.isNonGki("5.10.236-android12-9"))
+        assertTrue(!ManagerScanner.isNonGki("6.1.138-android14-11"))
+    }
+
+    @Test
+    fun `manager tag follows auto non-gki or the resolved daemon`() {
+        assertEquals("[mag]", ManagerScanner.managerTag(null, null, true))
+        assertEquals("[ksu]", ManagerScanner.managerTag(null, File("libksud.so"), false))
+        assertEquals("[apd]", ManagerScanner.managerTag(null, File("libapd.so"), false))
+        // An explicit Magisk package on a GKI kernel is not a Magisk session.
+        assertEquals("[ksu]", ManagerScanner.managerTag(ManagerScanner.MAGISK_PACKAGE, null, false))
+    }
+
+    @Test
+    fun `picker exposes only Magisk on non-gki until show-all and never on gki`() {
+        val magisk = Candidate(ManagerScanner.MAGISK_PACKAGE, "Magisk", false, false, ManagerScanner.Kind.MAGISK)
+        val ksu = Candidate("me.weishu.kernelsu", "KernelSU", true, true, ManagerScanner.Kind.KERNELSU)
+        assertTrue(ManagerScanner.isVisibleInPicker(magisk, nonGki = true, showAll = false))
+        assertTrue(!ManagerScanner.isVisibleInPicker(ksu, nonGki = true, showAll = false))
+        assertTrue(ManagerScanner.isVisibleInPicker(ksu, nonGki = true, showAll = true))
+        assertTrue(!ManagerScanner.isVisibleInPicker(magisk, nonGki = false, showAll = true))
+        assertTrue(ManagerScanner.isVisibleInPicker(ksu, nonGki = false, showAll = false))
     }
 }

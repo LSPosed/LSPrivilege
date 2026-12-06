@@ -1,35 +1,20 @@
 #!/system/bin/sh
-# Runtime Zygisk activation for this session. It does not toggle Magisk's
-# Zygisk switch and does not install or remove modules; it only replays the
-# boot-time stages when a provider/module is already present.
+# Magisk-domain Zygisk activation for this session. It does not toggle
+# Magisk's Zygisk switch and does not install or remove modules; it only
+# replays the boot-time stages when a provider/module is already present.
+# The detection lives in zygisk-detect.sh so post-process.sh shares it.
 HOME_DIR=${LSPRIVILEGE_HOME:-/data/local/tmp/lsprivilege}
 M=/debug_ramdisk/magisk
 MP=/data/adb/magisk/magiskpolicy
 [ -x "$MP" ] || MP=/data/magisk/magiskpolicy
+MAGISK_BIN=$M
 FORCE_Z=${FORCE_Z:-0}
 FORCE_LSP=${FORCE_LSP:-0}
+. "$HOME_DIR/zygisk-detect.sh"
+detect_zygisk_state
 
-builtin=0
-[ "$($M --sqlite "SELECT value FROM settings WHERE key='zygisk';" 2>/dev/null)" = "1" ] && builtin=1
-mods=0
-for d in /data/adb/modules/*; do
-    [ -d "$d" ] || continue
-    [ -f "$d/disable" ] && continue
-    if [ -d "$d/zygisk" ] || grep -q '^id=zygisksu' "$d/module.prop" 2>/dev/null; then
-        mods=1
-        break
-    fi
-done
-lsp=0
-for d in /data/adb/modules/*lsposed*; do
-    [ -d "$d" ] || continue
-    [ -f "$d/disable" ] && continue
-    lsp=1
-    break
-done
-
-echo "==> zygisk: builtin=$builtin modules=$mods lsp=$lsp force_z=$FORCE_Z force_lsp=$FORCE_LSP"
-if [ "$FORCE_Z" != 1 ] && [ "$builtin" != 1 ] && [ "$mods" != 1 ]; then
+echo "==> zygisk: builtin=$builtin modules=$modules lsp=$lsp force_z=$FORCE_Z force_lsp=$FORCE_LSP"
+if [ "$FORCE_Z" != 1 ] && [ "$builtin" != 1 ] && [ "$modules" != 1 ]; then
     echo "==> zygisk: no provider/module; skip"
     exit 0
 fi
@@ -40,6 +25,11 @@ done
 for p in $(ps -A -o PID,NAME 2>/dev/null | awk '$2 ~ /^zn-/ {print $1}'); do
     kill -9 "$p" 2>/dev/null
 done
+# Zygisk Next installs its module services through a daemon restart after the
+# module files are mounted. Keep that restart, but reset the bootloop counter
+# first; post-process.sh calls this stage only when the session needs it, and
+# the setup cold-starts magiskd only once per boot.
+"$M" --sqlite "INSERT OR REPLACE INTO settings (key,value) VALUES ('bootloop',0);" 2>/dev/null
 kill -9 $(pidof magiskd) 2>/dev/null
 sleep 1
 setsid "$M" --daemon >"$HOME_DIR/magiskd.log" 2>&1 </dev/null &

@@ -18,6 +18,7 @@ import org.lsposed.lsprivilege.data.ota.OtaPayloadExtractor
 import org.lsposed.lsprivilege.domain.model.OffsetImportResult
 import org.lsposed.lsprivilege.domain.model.ParseResult
 import org.lsposed.lsprivilege.domain.model.ProfileConfig
+import org.lsposed.lsprivilege.domain.model.SessionStatus
 import org.lsposed.lsprivilege.domain.model.UserProfileFile
 import org.lsposed.lsprivilege.domain.repository.LSPrivilegeRepository
 import org.lsposed.lsprivilege.domain.repository.ProfileConfigController
@@ -46,6 +47,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         const val ExtractBinaryName = "libextract.so"
         const val DefaultDebugLocation = "Download/lsprivilege-debug-log"
         const val PrefForceAttackTest = "force_attack_test"
+        const val PrefForcePostProcess = "force_post_process"
         const val PrefDebugExportEnabled = "debug_export_enabled"
         const val PrefDebugExportLocation = "debug_export_location"
         const val PrefDebugKernelLogEnabled = "debug_kernel_log_enabled"
@@ -457,6 +459,84 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         }
     }
 
+    override suspend fun runPostProcess(
+        useShizuku: Boolean,
+        force: Boolean,
+        apply: Boolean,
+        onLog: (String) -> Unit,
+    ): Int {
+        val release = System.getProperty("os.version", "").orEmpty()
+        val nonGki = ManagerScanner.isNonGki(release)
+        val softReboot = !nonGki
+        if (useShizuku) {
+            return shizukuRunner.runPostProcess(force, apply, softReboot, onLog)
+        }
+        val workDir = filesDir
+        val script = File(workDir, "post-process.sh")
+        if (!script.isFile) {
+            onLog("<k> error: post-process script missing; run the exploit first")
+            return 1
+        }
+        val mode = if (softReboot) "gki" else "magisk"
+        val tag = if (nonGki) "[mag]" else "[ksu]"
+        val command = "LSPRIVILEGE_HOME='${workDir.absolutePath}' MODE=$mode " +
+            "FORCE=${if (force) 1 else 0} APPLY=${if (apply) 1 else 0} " +
+            "sh '${script.absolutePath}'"
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val launcher = if (!softReboot && File("/debug_ramdisk/magisk").canExecute()) {
+                    listOf("/debug_ramdisk/magisk", "su", "-c", command)
+                } else {
+                    listOf("su", "-c", command)
+                }
+                val process = ProcessBuilder(launcher)
+                    .redirectErrorStream(true)
+                    .start()
+                process.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { onLog("$tag $it") }
+                }
+                process.waitFor()
+            }.getOrElse { error ->
+                onLog("$tag error: post-process failed: ${error.message}")
+                1
+            }
+        }
+    }
+
+    override suspend fun sessionStatus(useShizuku: Boolean): SessionStatus? =
+        withContext(Dispatchers.IO) {
+            val directory = if (useShizuku) {
+                File(RunArtifacts.ShizukuWorkDir)
+            } else {
+                filesDir
+            }
+            val file = File(directory, "session.status")
+            if (!file.isFile) return@withContext null
+            val values = runCatching {
+                file.readLines().mapNotNull { line ->
+                    val split = line.indexOf('=')
+                    if (split <= 0) null else line.substring(0, split) to line.substring(split + 1)
+                }.toMap()
+            }.getOrDefault(emptyMap())
+            if (values.isEmpty()) return@withContext null
+            SessionStatus(
+                mode = values["mode"].orEmpty(),
+                magisk = values["magisk"].orEmpty(),
+                zygiskBuiltin = values["zygisk_builtin"] == "1",
+                zygiskModules = values["zygisk_modules"] == "1",
+                lspModule = values["lsp_module"] == "1",
+                lspRunning = values["lsp_running"] == "1",
+                enforce = values["enforce"].orEmpty(),
+            )
+        }
+
+    override fun forcePostProcessEnabled(): Boolean =
+        preferences.getBoolean(PrefForcePostProcess, false)
+
+    override fun setForcePostProcessEnabled(enabled: Boolean) {
+        preferences.edit { putBoolean(PrefForcePostProcess, enabled) }
+    }
+
     /* --- attack step status ------------------------------------------------
      * The native process reports each step over stdout and waits for an ACK on
      * stdin. The app persists the status here; a kernel panic leaves the last
@@ -590,18 +670,25 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         writeSidecar: (String, ByteArray) -> Boolean,
     ): Int {
         val workDir = filesDir
-        if (!SessionPayloads.prepare(appContext, workDir)) {
+        val release = System.getProperty("os.version", "").orEmpty()
+        val managerPackage = selectedManagerPackage()
+        val nonGki = ManagerScanner.isNonGki(release)
+        val magiskSession = nonGki &&
+            (managerPackage.isNullOrBlank() || ManagerScanner.isMagisk(managerPackage))
+        if (!SessionPayloads.prepare(appContext, workDir, magiskSession)) {
             onLog("<k> warning: session payloads unavailable; native default script")
         }
         return try {
             val binary = File(appContext.applicationInfo.nativeLibraryDir, binaryName)
             require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
-            val ksud = resolveKsudPath(onLog)
+            val ksud = if (magiskSession) null else resolveKsudPath(onLog)
             val isApatch = ManagerScanner.isApatch(ksud)
-            val daemonTag = if (isApatch) "[apd]" else "[ksu]"
+            val daemonTag = if (magiskSession) "[mag]"
+            else ManagerScanner.managerTag(managerPackage, ksud, nonGki)
+            onLog("<k> manager: ${if (magiskSession) "magisk" else if (isApatch) "apatch" else "kernelsu"}")
             if (ksud != null) {
                 onLog("<k> ${if (isApatch) "apd" else "ksud"} ready: ${ksud.absolutePath}")
-            } else {
+            } else if (!magiskSession) {
                 onLog("<k> warning: ksud/apd not found")
             }
             // U01-S14: a per-run KernelSU log path so a previous run's markers
@@ -609,7 +696,6 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             val ksuLog = File(workDir, ksuLogName(System.currentTimeMillis()))
             val nativeLog = File(workDir, NativeLogFileName)
             nativeLog.writeText("")
-            val release = System.getProperty("os.version", "").orEmpty()
             val config = profileController.load(release, pair)
             onLog(
                 "<k> profile: hasProfile=${config.hasProfile} " +
@@ -670,7 +756,9 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             if (!debugDir.isNullOrEmpty()) {
                 argv += listOf("--dump-kernel-log", debugDir)
             }
-            selectedManagerPackage()?.takeIf { it.isNotEmpty() }?.let {
+            val effectiveManager = if (magiskSession) ManagerScanner.MAGISK_PACKAGE
+            else selectedManagerPackage()
+            effectiveManager?.takeIf { it.isNotEmpty() }?.let {
                 argv += listOf("--manager-package", it)
             }
             val command = ProcessBuilder(argv)

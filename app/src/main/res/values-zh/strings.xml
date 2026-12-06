@@ -263,4 +263,16 @@
     <string name="fallback_label">回退路由</string>
     <string name="fallback_none">无</string>
     <string name="field_fallback_to">回退目标</string>
+    <string name="post_process_title">会话后处理</string>
+    <string name="post_process_install_hint">安装并启用 Zygisk Next（或内置 Zygisk）与 LSPosed，然后重启使其生效。</string>
+    <string name="post_process_restart_hint">Zygisk/LSPosed 已安装但尚未生效，重启后应用。</string>
+    <string name="post_process_unknown">无法读取会话状态；重启以应用当前的 Zygisk/LSPosed 配置。</string>
+    <string name="post_process_pseudo_reboot">伪重启（重启 zygote）</string>
+    <string name="post_process_soft_reboot">软重启</string>
+    <string name="post_process_running">正在重启…</string>
+    <string name="post_process_failed">后处理失败；请检查日志后重试。</string>
+    <string name="post_process_countdown_title">%1$d 秒后执行后处理</string>
+    <string name="post_process_countdown_message">点击取消可打断；倒计时结束后设备界面将重启。</string>
+    <string name="force_post_process_label">强制执行后处理</string>
+    <string name="force_post_process_summary">每次成功执行后，即使未检测到或未启用 Zygisk/LSPosed，也执行后处理重启。</string>
 </resources>

@@ -8,6 +8,7 @@ import org.lsposed.lsprivilege.domain.model.OffsetCandidate
 import org.lsposed.lsprivilege.domain.model.OffsetImportResult
 import org.lsposed.lsprivilege.domain.model.ParseResult
 import org.lsposed.lsprivilege.domain.model.ProfileConfig
+import org.lsposed.lsprivilege.domain.model.SessionStatus
 import org.lsposed.lsprivilege.domain.model.UserProfileFile
 
 interface LSPrivilegeRepository {
@@ -120,6 +121,24 @@ interface LSPrivilegeRepository {
     suspend fun runExploit(pair: CpuPair, onLog: (String) -> Unit): Int
 
     suspend fun runExploitWithShizuku(pair: CpuPair, onLog: (String) -> Unit): Int
+
+    /**
+     * Runs the shared post-process script as root. [apply] false only detects
+     * and records state; [force] bypasses the Zygisk/LSPosed checks.
+     */
+    suspend fun runPostProcess(
+        useShizuku: Boolean,
+        force: Boolean,
+        apply: Boolean,
+        onLog: (String) -> Unit,
+    ): Int
+
+    /** Last session.status from the work directory, or null before a session. */
+    suspend fun sessionStatus(useShizuku: Boolean): SessionStatus?
+
+    fun forcePostProcessEnabled(): Boolean
+
+    fun setForcePostProcessEnabled(enabled: Boolean)
 
     /**
      * The step left `in_progress` by the previous run (usually a kernel panic),
