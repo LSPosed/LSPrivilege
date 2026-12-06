@@ -1,4 +1,4 @@
-# feat(route): add the OnePlus 7 Pro 4.14 sigreturn_stack route and session bootstrap
+# feat: integrate the OnePlus 7 Pro 4.14 sigreturn route and session post-processing
 
 ## Summary
 
@@ -7,7 +7,10 @@ Adds a Linux 4.14 kernel route for the OnePlus 7 Pro (GM1910, Android 11,
 a detached session script. The script brings up Magisk, Zygisk Next and LSPosed
 for the session and restores SELinux to Enforcing. Direct app-UID execution is
 selectable but cannot run `perf_event_open` under the untrusted-app SELinux/`perf_event_paranoid` policy; the
-profile now recommends Shizuku.
+profile now recommends Shizuku. The app offers Magisk on non-GKI profiles,
+tags session logs by the actual manager, and guides a first-time user through
+an interruptible zygote restart (or a GKI soft reboot) once Zygisk/LSPosed are
+enabled.
 
 ## Changes
 
@@ -28,6 +31,23 @@ profile now recommends Shizuku.
   `minSdk` is 30 for Android 11.
 - **Signal probe**: the sigreturn probe uses `SIGRTMIN` and unblocks it on the
   waiter thread, because a Shizuku-spawned child inherits a blocked mask.
+- **Manager selection**: `ManagerScanner` classifies Magisk/KernelSU/APatch and
+  applies the non-GKI rule (below 5.10): non-GKI shows Magisk only before
+  “show all”; GKI never offers Magisk. Downstream KernelSU managers remain
+  discoverable by their ksud library.
+- **Log tags**: `[mag]`/`[ksu]`/`[apd]` follow the real manager; the native
+  skip line reports Magisk when the Magisk session is active.
+- **Post-processing**: a shared `zygisk-detect.sh`/`post-process.sh` detects
+  built-in Zygisk, enabled Zygisk modules and LSPosed, writes `session.status`,
+  and restarts zygote only when needed. Non-GKI uses the Magisk pseudo reboot;
+  GKI uses `setprop ctl.restart zygote` (soft reboot).
+- **UI**: a top-of-screen post-processing card for first-time users, a
+  cancellable 10-second countdown, and an advanced “force post-processing”
+  switch. The new AIDL method reuses the existing Shizuku bind/callback path.
+- **Bootloop safety**: skip the heavy stage when `lspd` is live, reset the
+  Magisk bootloop counter before the one needed daemon restart, and recover
+  mode-000 secure-mode module markers; the app-uid Magisk policy is seeded for
+  the direct post-process path.
 - **Profile**: `app/src/main/assets/kernel_profiles/4.14.190-perf+.conf`,
   `recommend_shizuku = 1`.
 - **Docs**: plan, B1 and B2/B3 device gates, `SUPPORTED_DEVICES` entry.
@@ -42,10 +62,12 @@ profile now recommends Shizuku.
 | App unit tests | 101 run, only the 3 pre-existing golden failures |
 | B1 device gate | cold boot, CLI, exit 0, `child is root!`, `Enforcing`, no panic |
 | B2/B3 device gate | cold boot, app + Shizuku, Magisk 31.1, `zn-daemon`, `lspd`, LSPosed 2.2.2 activated, `Enforcing` |
+| App post-processing gate | 4.14 picker shows Magisk only before “show all”; `[mag]` logs; card/countdown/cancel; card apply restores `zn-daemon`/`lspd`, `bootloop=0`, `Enforcing` |
 
 Gate records:
 `docs/analysis/device-gates/oneplus-7-pro-4.14-B1-PASS.md`,
-`docs/analysis/device-gates/oneplus-7-pro-4.14-B2-B3-PASS.md`.
+`docs/analysis/device-gates/oneplus-7-pro-4.14-B2-B3-PASS.md`,
+`docs/analysis/device-gates/oneplus-7-pro-4.14-app-postprocess-PASS.md`.
 
 ## Risks and limits
 
@@ -59,3 +81,8 @@ Gate records:
   is clean. This is unrelated to the change.
 - The Magisk/Zygisk scripts run from the session's root child; the zygisk stage
   goes through `magisk su` so it runs in the magisk domain under Enforcing.
+- The GKI soft-reboot path is implemented but untested: no GKI device is in
+  this batch.
+- The Magisk session must not restart `magiskd` repeatedly; the scripts skip
+  when `lspd` is live, reset the bootloop counter before the needed restart,
+  and recover secure-mode markers.
