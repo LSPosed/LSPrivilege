@@ -28,6 +28,9 @@ chmod 755 /data/magisk/*
 # Load the Magisk policy before the daemon so it enters u:r:magisk:s0.
 /data/magisk/magiskpolicy --live --magisk 2>/dev/null
 
+# A previous session in the same boot may still own the socket.
+kill -9 $(pidof magiskd) 2>/dev/null
+sleep 1
 rm -f /debug_ramdisk/.magisk/device/socket
 setsid "$M" --daemon >"$HOME_DIR/magiskd.log" 2>&1 </dev/null &
 i=0
@@ -59,10 +62,18 @@ echo "==> magisk: ready version=$MV enforce=$(getenforce)" >>"$LOG"
 # /data/adb/modules or restart zygote under Enforcing.
 "$M" su -c "LSPRIVILEGE_HOME='$HOME_DIR' LSPRIVILEGE_KSU_LOG='$LOG' FORCE_Z=${FORCE_Z:-0} FORCE_LSP=${FORCE_LSP:-0} sh '$HOME_DIR/magisk-zygisk.sh'" >>"$LOG" 2>&1
 echo "==> session: done enforce=$(getenforce)" >>"$LOG"
+# lspd may attach a moment after --service; poll briefly for the status file.
+LSPD=$("$M" su -c 'pidof lspd' 2>/dev/null)
+i=0
+while [ -z "$LSPD" ] && [ "$i" -lt 10 ]; do
+    sleep 1
+    LSPD=$("$M" su -c 'pidof lspd' 2>/dev/null)
+    i=$((i + 1))
+done
 {
     echo "state=done"
     echo "magisk=$MV"
     echo "enforce=$(getenforce)"
-    echo "lspd=$("$M" su -c 'pidof lspd' 2>/dev/null | tr ' ' ',')"
+    echo "lspd=$(echo "$LSPD" | tr ' ' ',')"
 } >"$HOME_DIR/session.status" 2>/dev/null
 chmod 644 "$HOME_DIR/session.status" 2>/dev/null
