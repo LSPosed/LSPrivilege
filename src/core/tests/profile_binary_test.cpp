@@ -289,7 +289,14 @@ int32_t main(void) {
                {"ashmem_misc_fops", 0x25110a8}, {"ashmem_fops", 0x17fa350},
                {"cred_uid_off", 4}, {"cred_securebits_off", 36},
                {"cred_caps_off", 40}, {"cred_security_off", 120},
-               {"caps_slots", 3}}}});
+               {"caps_slots", 3}, {"futex_wake_off", 0xfe5b0},
+               {"futex_wake_size", 0x3c8}, {"kaslr_align", 0x200000},
+               {"configfs_read_off", 0x2b8d50},
+               {"configfs_write_off", 0x2b9200},
+               {"ashmem_ioctl_off", 0xd89aa8}, {"ashmem_compat_ioctl_off", 0xd8a370},
+               {"ashmem_mmap_off", 0xd8a3d0}, {"ashmem_open_off", 0xd8a538},
+               {"ashmem_release_off", 0xd8a5b0}, {"noop_llseek_off", 0x209488},
+               {"generic_splice_read_off", 0x24c9e0}}}});
         assert(parse_doc(sigreturn, &parsed, release, sizeof(release)) == 0);
         assert(parsed.route == lsprivilege::profile::kRouteSigreturnStack);
         assert(parsed.geometry.sig_waiter_shift.value_or(0) == 16);
@@ -307,6 +314,18 @@ int32_t main(void) {
         assert(parsed.geometry.sig_cred_caps_off.value_or(0) == 40);
         assert(parsed.geometry.sig_cred_security_off.value_or(0) == 120);
         assert(parsed.geometry.sig_caps_slots.value_or(0) == 3);
+        assert(parsed.geometry.sig_futex_wake_off.value_or(0) == 0xfe5b0);
+        assert(parsed.geometry.sig_futex_wake_size.value_or(0) == 0x3c8);
+        assert(parsed.geometry.sig_kaslr_align.value_or(0) == 0x200000);
+        assert(parsed.geometry.sig_configfs_read_off.value_or(0) == 0x2b8d50);
+        assert(parsed.geometry.sig_configfs_write_off.value_or(0) == 0x2b9200);
+        assert(parsed.geometry.sig_ashmem_ioctl_off.value_or(0) == 0xd89aa8);
+        assert(parsed.geometry.sig_ashmem_compat_ioctl_off.value_or(0) == 0xd8a370);
+        assert(parsed.geometry.sig_ashmem_mmap_off.value_or(0) == 0xd8a3d0);
+        assert(parsed.geometry.sig_ashmem_open_off.value_or(0) == 0xd8a538);
+        assert(parsed.geometry.sig_ashmem_release_off.value_or(0) == 0xd8a5b0);
+        assert(parsed.geometry.sig_noop_llseek_off.value_or(0) == 0x209488);
+        assert(parsed.geometry.sig_generic_splice_read_off.value_or(0) == 0x24c9e0);
 
         /* The posix_timer_uaf route decodes its own section. */
         const std::string ptimer = build_doc(
@@ -327,6 +346,12 @@ int32_t main(void) {
         assert(parse_doc(build_doc(lsprivilege::profile::kRoutePosixTimerUaf, "b3", {},
                                    binary_profile::kFrontendRootChild,
                                    binary_profile::kBackendCve202698260),
+                         &parsed, release, sizeof(release)) == 0);
+
+        /* The sigreturn backend id decodes and is reported. */
+        assert(parse_doc(build_doc(lsprivilege::profile::kRouteSigreturnStack, "b4",
+                                   {}, binary_profile::kFrontendRootChild,
+                                   binary_profile::kBackendCve202643499Sigreturn),
                          &parsed, release, sizeof(release)) == 0);
 
         /* Unknown backend ids still fail at decode time. */

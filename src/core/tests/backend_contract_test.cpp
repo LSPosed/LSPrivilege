@@ -6,6 +6,7 @@
 #include "route/route_policy.hpp"
 #include "session/backend/cve_2026_43499_backend.hpp"
 #include "session/backend/cve_2026_64560_backend.hpp"
+#include "session/backend/cve_2026_43499_sigreturn_backend.hpp"
 #include "session/backend/cve_2026_98260_backend.hpp"
 #include "session/root_child_frontend.hpp"
 
@@ -22,12 +23,15 @@ int32_t main(void) {
     static_assert(BackendIdentity<runtime::backend::Cve2026_43499>);
     static_assert(BackendIdentity<runtime::backend::Cve2026_64560>);
     static_assert(BackendIdentity<runtime::backend::Cve2026_98260>);
+    static_assert(BackendIdentity<runtime::backend::Cve2026_43499Sigreturn>);
 
     /* Execution: the available backend provides steps for every catalogued
      * middleware; the placeholder provides none. */
     static_assert(BackendExecution<session::backend::Cve2026_43499Policy, route::SelectPolicy>);
     static_assert(BackendExecution<session::backend::Cve2026_43499Policy, route::TcpPolicy>);
     static_assert(BackendExecution<session::backend::Cve2026_43499Policy, route::MulticastPolicy>);
+    static_assert(BackendExecution<session::backend::Cve2026_43499SigreturnPolicy,
+                                    route::SigreturnPolicy>);
     static_assert(!BackendExecution<session::backend::Cve2026_64560Policy, route::SelectPolicy>);
     static_assert(!BackendExecution<session::backend::Cve2026_64560Policy, route::TcpPolicy>);
     static_assert(!BackendExecution<session::backend::Cve2026_64560Policy, route::MulticastPolicy>);
@@ -41,6 +45,8 @@ int32_t main(void) {
                   runtime::backend::Cve2026_64560::kind);
     static_assert(session::backend::Cve2026_98260Policy::kind ==
                   runtime::backend::Cve2026_98260::kind);
+    static_assert(session::backend::Cve2026_43499SigreturnPolicy::kind ==
+                  runtime::backend::Cve2026_43499Sigreturn::kind);
 
     /* Pipeline is the composition entry: it enforces the backend execution
      * contract and wires the middleware policy to its dispatch target. */
@@ -61,6 +67,13 @@ int32_t main(void) {
                   runtime::DispatchTarget::RootChild_Cve43499_TcpZerocopy);
     static_assert(MulticastPipeline::target ==
                   runtime::DispatchTarget::RootChild_Cve43499_MulticastWaiter);
+    using SigreturnPipeline =
+            runtime::Pipeline<session::frontend::RootChildPolicy,
+                              session::backend::Cve2026_43499SigreturnPolicy,
+                              route::SigreturnPolicy>;
+    static_assert(SigreturnPipeline::catalogued);
+    static_assert(SigreturnPipeline::target ==
+                  runtime::DispatchTarget::RootChild_Cve43499_Sigreturn);
     using PosixTimerPipeline = runtime::Pipeline<session::frontend::RootChildPolicy,
                                                  session::backend::Cve2026_98260Policy,
                                                  route::PosixTimerPolicy>;
@@ -82,7 +95,7 @@ int32_t main(void) {
         known++;
         assert(runtime::backend_name(B::kind) != "");
     });
-    assert(known == 3);
+    assert(known == 4);
     int32_t frontends = 0;
     runtime::for_each_frontend([&]<class F>() {
         frontends++;

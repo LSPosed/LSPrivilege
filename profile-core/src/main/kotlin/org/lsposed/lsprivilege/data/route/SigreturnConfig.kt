@@ -21,6 +21,18 @@ data class SigreturnConfig(
     val credCapsOff: UInt? = null,
     val credSecurityOff: UInt? = null,
     val capsSlots: UInt? = null,
+    val futexWakeOff: ULong? = null,
+    val futexWakeSize: UInt? = null,
+    val kaslrAlign: ULong? = null,
+    val configfsReadOff: ULong? = null,
+    val configfsWriteOff: ULong? = null,
+    val ashmemIoctlOff: ULong? = null,
+    val ashmemCompatIoctlOff: ULong? = null,
+    val ashmemMmapOff: ULong? = null,
+    val ashmemOpenOff: ULong? = null,
+    val ashmemReleaseOff: ULong? = null,
+    val noopLlseekOff: ULong? = null,
+    val genericSpliceReadOff: ULong? = null,
 ) : RouteConfig {
     override fun entries(): List<Pair<String, ULong>> = buildList {
         waiterShift?.let { add("waiter_shift" to it.toLong().toULong()) }
@@ -38,6 +50,18 @@ data class SigreturnConfig(
         credCapsOff?.let { add("cred_caps_off" to it.toULong()) }
         credSecurityOff?.let { add("cred_security_off" to it.toULong()) }
         capsSlots?.let { add("caps_slots" to it.toULong()) }
+        futexWakeOff?.let { add("futex_wake_off" to it) }
+        futexWakeSize?.let { add("futex_wake_size" to it.toULong()) }
+        kaslrAlign?.let { add("kaslr_align" to it) }
+        configfsReadOff?.let { add("configfs_read_off" to it) }
+        configfsWriteOff?.let { add("configfs_write_off" to it) }
+        ashmemIoctlOff?.let { add("ashmem_ioctl_off" to it) }
+        ashmemCompatIoctlOff?.let { add("ashmem_compat_ioctl_off" to it) }
+        ashmemMmapOff?.let { add("ashmem_mmap_off" to it) }
+        ashmemOpenOff?.let { add("ashmem_open_off" to it) }
+        ashmemReleaseOff?.let { add("ashmem_release_off" to it) }
+        noopLlseekOff?.let { add("noop_llseek_off" to it) }
+        genericSpliceReadOff?.let { add("generic_splice_read_off" to it) }
     }
 
     override fun apply(key: String, value: ULong): RouteConfig = when (key) {
@@ -56,6 +80,18 @@ data class SigreturnConfig(
         "cred_caps_off" -> copy(credCapsOff = value.toUIntChecked())
         "cred_security_off" -> copy(credSecurityOff = value.toUIntChecked())
         "caps_slots" -> copy(capsSlots = value.toUIntChecked())
+        "futex_wake_off" -> copy(futexWakeOff = value)
+        "futex_wake_size" -> copy(futexWakeSize = value.toUIntChecked())
+        "kaslr_align" -> copy(kaslrAlign = value)
+        "configfs_read_off" -> copy(configfsReadOff = value)
+        "configfs_write_off" -> copy(configfsWriteOff = value)
+        "ashmem_ioctl_off" -> copy(ashmemIoctlOff = value)
+        "ashmem_compat_ioctl_off" -> copy(ashmemCompatIoctlOff = value)
+        "ashmem_mmap_off" -> copy(ashmemMmapOff = value)
+        "ashmem_open_off" -> copy(ashmemOpenOff = value)
+        "ashmem_release_off" -> copy(ashmemReleaseOff = value)
+        "noop_llseek_off" -> copy(noopLlseekOff = value)
+        "generic_splice_read_off" -> copy(genericSpliceReadOff = value)
         else -> this
     }
 
@@ -79,6 +115,18 @@ data class SigreturnConfig(
             RouteFieldSpec("cred_caps_off", false),
             RouteFieldSpec("cred_security_off", false),
             RouteFieldSpec("caps_slots", false),
+            RouteFieldSpec("futex_wake_off", true),
+            RouteFieldSpec("futex_wake_size", false),
+            RouteFieldSpec("kaslr_align", true),
+            RouteFieldSpec("configfs_read_off", true),
+            RouteFieldSpec("configfs_write_off", true),
+            RouteFieldSpec("ashmem_ioctl_off", true),
+            RouteFieldSpec("ashmem_compat_ioctl_off", true),
+            RouteFieldSpec("ashmem_mmap_off", true),
+            RouteFieldSpec("ashmem_open_off", true),
+            RouteFieldSpec("ashmem_release_off", true),
+            RouteFieldSpec("noop_llseek_off", true),
+            RouteFieldSpec("generic_splice_read_off", true),
         )
 
         fun from(value: (String) -> Long?): SigreturnConfig = SigreturnConfig(
@@ -99,6 +147,21 @@ data class SigreturnConfig(
             credSecurityOff = value("route.sigreturn_stack.cred_security_off")
                 ?.toULong()?.toUIntChecked(),
             capsSlots = value("route.sigreturn_stack.caps_slots")?.toULong()?.toUIntChecked(),
+            futexWakeOff = value("route.sigreturn_stack.futex_wake_off")?.toULong(),
+            futexWakeSize = value("route.sigreturn_stack.futex_wake_size")
+                ?.toULong()?.toUIntChecked(),
+            kaslrAlign = value("route.sigreturn_stack.kaslr_align")?.toULong(),
+            configfsReadOff = value("route.sigreturn_stack.configfs_read_off")?.toULong(),
+            configfsWriteOff = value("route.sigreturn_stack.configfs_write_off")?.toULong(),
+            ashmemIoctlOff = value("route.sigreturn_stack.ashmem_ioctl_off")?.toULong(),
+            ashmemCompatIoctlOff = value("route.sigreturn_stack.ashmem_compat_ioctl_off")
+                ?.toULong(),
+            ashmemMmapOff = value("route.sigreturn_stack.ashmem_mmap_off")?.toULong(),
+            ashmemOpenOff = value("route.sigreturn_stack.ashmem_open_off")?.toULong(),
+            ashmemReleaseOff = value("route.sigreturn_stack.ashmem_release_off")?.toULong(),
+            noopLlseekOff = value("route.sigreturn_stack.noop_llseek_off")?.toULong(),
+            genericSpliceReadOff = value("route.sigreturn_stack.generic_splice_read_off")
+                ?.toULong(),
         )
     }
 }

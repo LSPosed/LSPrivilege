@@ -20,6 +20,7 @@ namespace lsprivilege::runtime {
         Cve2026_43499 = 1,
         Cve2026_64560 = 2,
         Cve2026_98260 = 3,
+        Cve2026_43499_Sigreturn = 4,
     };
 
     /* Middleware reuses the profile route enum: the three tactics are exactly
@@ -39,14 +40,16 @@ namespace lsprivilege::runtime {
 
     [[nodiscard]] constexpr bool backend_available(BackendKind kind) noexcept {
         return kind == BackendKind::Cve2026_43499 ||
-               kind == BackendKind::Cve2026_98260;
+               kind == BackendKind::Cve2026_98260 ||
+               kind == BackendKind::Cve2026_43499_Sigreturn;
     }
 
     [[nodiscard]] constexpr bool middleware_available(MiddlewareKind kind) noexcept {
         return kind == MiddlewareKind::TcpZerocopy ||
                kind == MiddlewareKind::SelectStack ||
                kind == MiddlewareKind::MulticastWaiter ||
-               kind == MiddlewareKind::PosixTimerUaf;
+               kind == MiddlewareKind::PosixTimerUaf ||
+               kind == MiddlewareKind::SigreturnStack;
     }
 
     /* Per-id availability pre-check: the three ids are each selectable. This
@@ -72,6 +75,10 @@ namespace lsprivilege::runtime {
                    selection.middleware == MiddlewareKind::SelectStack ||
                    selection.middleware == MiddlewareKind::MulticastWaiter;
         }
+        if (selection.backend == BackendKind::Cve2026_43499_Sigreturn) {
+            /* The 4.14 sigreturn backend drives only its own middleware. */
+            return selection.middleware == MiddlewareKind::SigreturnStack;
+        }
         if (selection.backend == BackendKind::Cve2026_98260) {
             /* The tick-timer write primitive is the only middleware the
              * 98260 backend can drive. */
@@ -92,6 +99,7 @@ namespace lsprivilege::runtime {
         RootChild_Cve43499_SelectStack,
         RootChild_Cve43499_TcpZerocopy,
         RootChild_Cve43499_MulticastWaiter,
+        RootChild_Cve43499Sigreturn_SigreturnStack,
         RootChild_Cve98260_PosixTimer,
     };
 
@@ -99,6 +107,11 @@ namespace lsprivilege::runtime {
         FrontendKind frontend, BackendKind backend,
         MiddlewareKind middleware) noexcept {
         if (frontend != FrontendKind::RootChild) return DispatchTarget::None;
+        if (backend == BackendKind::Cve2026_43499_Sigreturn) {
+            return middleware == MiddlewareKind::SigreturnStack
+                       ? DispatchTarget::RootChild_Cve43499Sigreturn_SigreturnStack
+                       : DispatchTarget::None;
+        }
         if (backend == BackendKind::Cve2026_98260) {
             return middleware == MiddlewareKind::PosixTimerUaf
                        ? DispatchTarget::RootChild_Cve98260_PosixTimer
@@ -133,6 +146,8 @@ namespace lsprivilege::runtime {
             case BackendKind::Cve2026_43499: return "cve_2026_43499";
             case BackendKind::Cve2026_64560: return "cve_2026_64560";
             case BackendKind::Cve2026_98260: return "cve_2026_98260";
+            case BackendKind::Cve2026_43499_Sigreturn:
+                return "cve_2026_43499_sigreturn";
         }
         return "unknown";
     }
@@ -142,6 +157,7 @@ namespace lsprivilege::runtime {
             case MiddlewareKind::TcpZerocopy: return "tcp_zerocopy";
             case MiddlewareKind::SelectStack: return "select_stack";
             case MiddlewareKind::MulticastWaiter: return "multicast_waiter";
+            case MiddlewareKind::SigreturnStack: return "sigreturn_stack";
             default: return "auto";
         }
     }

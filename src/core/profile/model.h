@@ -172,6 +172,18 @@ namespace lsprivilege::profile {
         std::optional<uint32_t> sig_cred_caps_off;
         std::optional<uint32_t> sig_cred_security_off;
         std::optional<uint32_t> sig_caps_slots;
+        std::optional<uint64_t> sig_futex_wake_off;
+        std::optional<uint32_t> sig_futex_wake_size;
+        std::optional<uint64_t> sig_kaslr_align;
+        std::optional<uint64_t> sig_configfs_read_off;
+        std::optional<uint64_t> sig_configfs_write_off;
+        std::optional<uint64_t> sig_ashmem_ioctl_off;
+        std::optional<uint64_t> sig_ashmem_compat_ioctl_off;
+        std::optional<uint64_t> sig_ashmem_mmap_off;
+        std::optional<uint64_t> sig_ashmem_open_off;
+        std::optional<uint64_t> sig_ashmem_release_off;
+        std::optional<uint64_t> sig_noop_llseek_off;
+        std::optional<uint64_t> sig_generic_splice_read_off;
     };
 
     /* Native transport representation of one Kotlin-resolved profile. */
@@ -222,6 +234,18 @@ namespace lsprivilege::profile {
         std::optional<uint32_t> cred_caps_off;
         std::optional<uint32_t> cred_security_off;
         std::optional<uint32_t> caps_slots;
+        std::optional<uint64_t> futex_wake_off;
+        std::optional<uint32_t> futex_wake_size;
+        std::optional<uint64_t> kaslr_align;
+        std::optional<uint64_t> configfs_read_off;
+        std::optional<uint64_t> configfs_write_off;
+        std::optional<uint64_t> ashmem_ioctl_off;
+        std::optional<uint64_t> ashmem_compat_ioctl_off;
+        std::optional<uint64_t> ashmem_mmap_off;
+        std::optional<uint64_t> ashmem_open_off;
+        std::optional<uint64_t> ashmem_release_off;
+        std::optional<uint64_t> noop_llseek_off;
+        std::optional<uint64_t> generic_splice_read_off;
     };
 
 
@@ -380,6 +404,18 @@ namespace lsprivilege::profile {
                 .cred_caps_off = values_.geometry.sig_cred_caps_off,
                 .cred_security_off = values_.geometry.sig_cred_security_off,
                 .caps_slots = values_.geometry.sig_caps_slots,
+                .futex_wake_off = values_.geometry.sig_futex_wake_off,
+                .futex_wake_size = values_.geometry.sig_futex_wake_size,
+                .kaslr_align = values_.geometry.sig_kaslr_align,
+                .configfs_read_off = values_.geometry.sig_configfs_read_off,
+                .configfs_write_off = values_.geometry.sig_configfs_write_off,
+                .ashmem_ioctl_off = values_.geometry.sig_ashmem_ioctl_off,
+                .ashmem_compat_ioctl_off = values_.geometry.sig_ashmem_compat_ioctl_off,
+                .ashmem_mmap_off = values_.geometry.sig_ashmem_mmap_off,
+                .ashmem_open_off = values_.geometry.sig_ashmem_open_off,
+                .ashmem_release_off = values_.geometry.sig_ashmem_release_off,
+                .noop_llseek_off = values_.geometry.sig_noop_llseek_off,
+                .generic_splice_read_off = values_.geometry.sig_generic_splice_read_off,
             };
         }
 

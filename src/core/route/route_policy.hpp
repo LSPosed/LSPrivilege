@@ -25,6 +25,15 @@ namespace lsprivilege::route {
 
     RouteStatus do_posix_timer_write_route(const memory::WriteRequest *request);
 
+    RouteStatus do_sigreturn_fake_lock_route(const memory::WriteRequest *request);
+
+    namespace sigreturn_stack {
+        /* Middleware hooks with side effects, defined in the route unit. */
+        bool sigreturn_prepare(session::ExploitSession &exploit_session);
+        bool sigreturn_write_handoff(session::ExploitSession &exploit_session);
+        void sigreturn_finalize(session::ExploitSession &exploit_session);
+    } // namespace sigreturn_stack
+
     using RouteKind = lsprivilege::profile::RouteKind;
 
     /* Native middleware catalog (Batch 3): each policy is one selectable
@@ -57,6 +66,9 @@ namespace lsprivilege::route {
         static constexpr bool w3_exact_target = false;
         static constexpr bool tcp_payload_layout = false;
         static constexpr bool allows_fallback = false;
+        /* The backend owns the race entry for this middleware instead of the
+         * generic run_middleware_route (the 4.14 vregs waiter is distinct). */
+        static constexpr bool sigreturn = false;
 
         /* Middleware route hooks (Batch 4, D1=B). Only the route steps with side
          * effects are hooks; pure capability queries stay on the
@@ -73,6 +85,17 @@ namespace lsprivilege::route {
 
         static bool w2_fast_repair_activate(session::ExploitSession &) noexcept {
             return true;
+        }
+
+        /* Device-session hooks. The neutral defaults keep every existing route
+         * byte-identical; the sigreturn route overrides all three. */
+        static bool prepare(session::ExploitSession &) noexcept {
+            return true;
+        }
+
+        static bool write_handoff_script(session::ExploitSession &session) noexcept;
+
+        static void finalize(session::ExploitSession &) noexcept {
         }
     };
 
@@ -139,7 +162,35 @@ namespace lsprivilege::route {
                  const memory::WriteRequest &request) {
             { P::w2_fast_repair_prebuild(exploit_session) } -> std::same_as<bool>;
             { P::w2_fast_repair_activate(exploit_session) } -> std::same_as<bool>;
+            { P::prepare(exploit_session) } -> std::same_as<bool>;
+            { P::write_handoff_script(exploit_session) } -> std::same_as<bool>;
+            P::finalize(exploit_session);
         };
+
+    struct SigreturnPolicy : RoutePolicyDefaults {
+        static constexpr RouteKind kind = RouteKind::SigreturnStack;
+        static constexpr bool sigreturn = true;
+
+        static bool supported(const profile::TargetProfile &profile) noexcept {
+            return profile.supports(kind);
+        }
+
+        static RouteStatus run(const memory::WriteRequest *request) {
+            return do_sigreturn_fake_lock_route(request);
+        }
+
+        static bool prepare(session::ExploitSession &exploit_session) {
+            return sigreturn_stack::sigreturn_prepare(exploit_session);
+        }
+
+        static bool write_handoff_script(session::ExploitSession &exploit_session) {
+            return sigreturn_stack::sigreturn_write_handoff(exploit_session);
+        }
+
+        static void finalize(session::ExploitSession &exploit_session) {
+            sigreturn_stack::sigreturn_finalize(exploit_session);
+        }
+    };
 
     /* The tick-timer write is a route, but it is not part of the PI-window
      * dispatch set: 43499 only instantiates PiRoutePolicyList, while the full
@@ -160,13 +211,14 @@ namespace lsprivilege::route {
     static_assert(MiddlewarePolicy<TcpPolicy>);
     static_assert(MiddlewarePolicy<MulticastPolicy>);
     static_assert(MiddlewarePolicy<PosixTimerPolicy>);
+    static_assert(MiddlewarePolicy<SigreturnPolicy>);
 
     /* Canonical registry: every route lives here so generic consumers and
      * agreement tests see the complete catalogue. The PI attack window uses the
      * explicit subset below; instantiating a non-PI route there changes the
      * race functions' LTO shape and fails cmp_disasm. */
-    using RoutePolicyList =
-            std::tuple<SelectPolicy, TcpPolicy, MulticastPolicy, PosixTimerPolicy>;
+    using RoutePolicyList = std::tuple<SelectPolicy, TcpPolicy, MulticastPolicy,
+                                       PosixTimerPolicy, SigreturnPolicy>;
     using PiRoutePolicyList = std::tuple<SelectPolicy, TcpPolicy, MulticastPolicy>;
 
     template<class... Ps>

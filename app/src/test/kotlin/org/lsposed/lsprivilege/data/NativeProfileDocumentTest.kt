@@ -83,7 +83,7 @@ class NativeProfileDocumentTest {
 
     @Test
     fun `known backend ids survive binary round trips`() {
-        for (backend in listOf(1u, 2u, 3u)) {
+        for (backend in listOf(1u, 2u, 3u, 4u)) {
             val original = doc("select_stack").copy(backendKind = backend)
             val bytes = original.toBinary()
             assertEquals(backend.toInt(), readU16(bytes, 8))
@@ -160,7 +160,11 @@ class NativeProfileDocumentTest {
                 "probe_high", "holder_get_fd_set_off", "holder_core_select_off",
                 "holder_do_select_off", "ashmem_misc_fops", "ashmem_fops",
                 "cred_uid_off", "cred_securebits_off", "cred_caps_off",
-                "cred_security_off", "caps_slots",
+                "cred_security_off", "caps_slots", "futex_wake_off",
+                "futex_wake_size", "kaslr_align", "configfs_read_off",
+                "configfs_write_off", "ashmem_ioctl_off", "ashmem_compat_ioctl_off",
+                "ashmem_mmap_off", "ashmem_open_off", "ashmem_release_off",
+                "noop_llseek_off", "generic_splice_read_off",
             ),
             entriesOf(
                 doc(
@@ -181,6 +185,18 @@ class NativeProfileDocumentTest {
                         "route.sigreturn_stack.cred_caps_off" to 40L,
                         "route.sigreturn_stack.cred_security_off" to 120L,
                         "route.sigreturn_stack.caps_slots" to 3L,
+                        "route.sigreturn_stack.futex_wake_off" to 0xfe5b0L,
+                        "route.sigreturn_stack.futex_wake_size" to 0x3c8L,
+                        "route.sigreturn_stack.kaslr_align" to 0x200000L,
+                        "route.sigreturn_stack.configfs_read_off" to 0x2b8d50L,
+                        "route.sigreturn_stack.configfs_write_off" to 0x2b9200L,
+                        "route.sigreturn_stack.ashmem_ioctl_off" to 0xd89aa8L,
+                        "route.sigreturn_stack.ashmem_compat_ioctl_off" to 0xd8a370L,
+                        "route.sigreturn_stack.ashmem_mmap_off" to 0xd8a3d0L,
+                        "route.sigreturn_stack.ashmem_open_off" to 0xd8a538L,
+                        "route.sigreturn_stack.ashmem_release_off" to 0xd8a5b0L,
+                        "route.sigreturn_stack.noop_llseek_off" to 0x209488L,
+                        "route.sigreturn_stack.generic_splice_read_off" to 0x24c9e0L,
                     ),
                 ).toBinary(),
                 "route.sigreturn_stack",
@@ -317,7 +333,7 @@ class NativeProfileDocumentTest {
 
     @Test
     fun `decoder rejects unknown backend ids`() {
-        for (backend in listOf(0, 4, 0xffff)) {
+        for (backend in listOf(0, 5, 0xffff)) {
             val bytes = doc("select_stack").toBinary()
             bytes[8] = backend.toByte()
             bytes[9] = (backend shr 8).toByte()

@@ -61,12 +61,15 @@ set(SOURCES
         core/race/threads.cpp
         core/route/tcp_zerocopy_route.cpp
         core/route/select_stack_route.cpp
+        core/route/sigreturn_stack_route.cpp
+        core/route/sigreturn/kaslr_slide.cpp
         core/route/multicast_waiter_route.cpp
         core/route/posix_timer_route.cpp
         core/route/posix_timer/posix_timer_trace.c
         core/route/posix_timer/posix_timer_spray.c
         core/route/posix_timer/posix_timer_cred.c
         core/session/backend/cve_2026_98260_backend.cpp
+        core/session/backend/cve_2026_43499_sigreturn_backend.cpp
         core/session/manager_handoff.cpp
         core/memory/payload_builder.cpp
         core/session/runtime_config.cpp

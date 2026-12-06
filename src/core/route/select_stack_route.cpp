@@ -266,6 +266,10 @@ namespace lsprivilege::route {
 
     static std::array<int32_t, 3> standard_io_backup = {-1, -1, -1};
 
+    const std::array<int32_t, 3> &standard_io_backup_snapshot(void) {
+        return standard_io_backup;
+    }
+
     void reserve_standard_io(void) {
         for (int32_t fd = 0; fd < static_cast<int32_t>(standard_io_backup.size()); fd++) {
             if (standard_io_backup[static_cast<size_t>(fd)] >= 0) continue;

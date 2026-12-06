@@ -25,9 +25,16 @@ namespace lsprivilege::runtime::backend {
         static constexpr BackendKind kind = BackendKind::Cve2026_98260;
     };
 
+    /* CVE-2026-43499 on the 4.14 rt_sigreturn primitive; available for the
+     * sigreturn_stack middleware only. */
+    struct Cve2026_43499Sigreturn final {
+        static constexpr BackendKind kind = BackendKind::Cve2026_43499_Sigreturn;
+    };
+
     static_assert(backend_available(Cve2026_43499::kind));
     static_assert(!backend_available(Cve2026_64560::kind));
     static_assert(backend_available(Cve2026_98260::kind));
+    static_assert(backend_available(Cve2026_43499Sigreturn::kind));
 } // namespace lsprivilege::runtime::backend
 
 #endif

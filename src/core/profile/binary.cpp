@@ -205,6 +205,18 @@ namespace lsprivilege::binary_profile {
             OPT("cred_caps_off", geometry.sig_cred_caps_off),
             OPT("cred_security_off", geometry.sig_cred_security_off),
             OPT("caps_slots", geometry.sig_caps_slots),
+            OPT("futex_wake_off", geometry.sig_futex_wake_off),
+            OPT("futex_wake_size", geometry.sig_futex_wake_size),
+            OPT("kaslr_align", geometry.sig_kaslr_align),
+            OPT("configfs_read_off", geometry.sig_configfs_read_off),
+            OPT("configfs_write_off", geometry.sig_configfs_write_off),
+            OPT("ashmem_ioctl_off", geometry.sig_ashmem_ioctl_off),
+            OPT("ashmem_compat_ioctl_off", geometry.sig_ashmem_compat_ioctl_off),
+            OPT("ashmem_mmap_off", geometry.sig_ashmem_mmap_off),
+            OPT("ashmem_open_off", geometry.sig_ashmem_open_off),
+            OPT("ashmem_release_off", geometry.sig_ashmem_release_off),
+            OPT("noop_llseek_off", geometry.sig_noop_llseek_off),
+            OPT("generic_splice_read_off", geometry.sig_generic_splice_read_off),
         };
 
         constexpr Field kRoutePosixTimer[] = {

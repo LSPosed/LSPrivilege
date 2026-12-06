@@ -24,6 +24,18 @@ class SigreturnConfigTest {
         "cred_caps_off" to 40uL,
         "cred_security_off" to 120uL,
         "caps_slots" to 3uL,
+        "futex_wake_off" to 0xfe5b0uL,
+        "futex_wake_size" to 0x3c8uL,
+        "kaslr_align" to 0x200000uL,
+        "configfs_read_off" to 0x2b8d50uL,
+        "configfs_write_off" to 0x2b9200uL,
+        "ashmem_ioctl_off" to 0xd89aa8uL,
+        "ashmem_compat_ioctl_off" to 0xd8a370uL,
+        "ashmem_mmap_off" to 0xd8a3d0uL,
+        "ashmem_open_off" to 0xd8a538uL,
+        "ashmem_release_off" to 0xd8a5b0uL,
+        "noop_llseek_off" to 0x209488uL,
+        "generic_splice_read_off" to 0x24c9e0uL,
     )
     private val narrowKeys = listOf(
         "cred_uid_off", "cred_securebits_off", "cred_caps_off", "cred_security_off", "caps_slots",

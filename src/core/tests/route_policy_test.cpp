@@ -68,6 +68,7 @@ int32_t main(void) {
     static_assert(TcpPolicy::kind == RouteKind::TcpZerocopy);
     static_assert(MulticastPolicy::kind == RouteKind::MulticastWaiter);
     static_assert(PosixTimerPolicy::kind == RouteKind::PosixTimerUaf);
+    static_assert(SigreturnPolicy::kind == RouteKind::SigreturnStack);
 
     static_assert(!SelectPolicy::multicast && !SelectPolicy::w2_fast_repair &&
                   !SelectPolicy::w3_exact_target && !SelectPolicy::tcp_payload_layout &&
@@ -81,7 +82,8 @@ int32_t main(void) {
 
     /* Every policy satisfies the registry concept. */
     static_assert(RoutePolicy<SelectPolicy> && RoutePolicy<TcpPolicy> &&
-                  RoutePolicy<MulticastPolicy> && RoutePolicy<PosixTimerPolicy>);
+                  RoutePolicy<MulticastPolicy> && RoutePolicy<PosixTimerPolicy> &&
+                  RoutePolicy<SigreturnPolicy>);
 
     const profile::TargetProfile select_profile = profile_with(profile::kRouteSelectStack, 0);
     const profile::TargetProfile tcp_profile = profile_with(profile::kRouteTcpZerocopy, 0);
@@ -106,6 +108,11 @@ int32_t main(void) {
     assert(std::holds_alternative<PosixTimerPolicy>(
             make_route_policy<RoutePolicyList>(posix_profile)));
     assert(std::holds_alternative<SelectPolicy>(make_route_policy(posix_profile)));
+    const profile::TargetProfile sigreturn_profile =
+            profile_with(profile::kRouteSigreturnStack, 0);
+    assert(std::holds_alternative<SigreturnPolicy>(
+            make_route_policy<RoutePolicyList>(sigreturn_profile)));
+    assert(!SigreturnPolicy::supported(auto_profile));
 
     /* Capability projection follows the resolved policy. */
     assert(!route_needs_ghost_disarm(select_profile) && !route_needs_ghost_disarm(tcp_profile) &&

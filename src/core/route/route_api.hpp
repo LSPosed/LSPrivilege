@@ -1,6 +1,7 @@
 #ifndef LSPRIVILEGE_ROUTE_API_HPP
 #define LSPRIVILEGE_ROUTE_API_HPP
 
+#include <array>
 #include <cstdint>
 #include "support/status.hpp"
 #include <sys/select.h>
@@ -19,11 +20,22 @@ namespace lsprivilege::route {
 
     void reserve_standard_io(void);
 
+    /* Read-only view of the process-global stdio backups taken by
+     * reserve_standard_io(); routes that replace fds 0..2 restore from it. */
+    [[nodiscard]] const std::array<int32_t, 3> &standard_io_backup_snapshot(void);
+
     RouteStatus do_pselect_fake_lock_route(const lsprivilege::memory::WriteRequest *request);
 
     RouteStatus do_tcp_fake_lock_route(const lsprivilege::memory::WriteRequest *request);
 
     RouteStatus do_kernel5_fake_lock_route(const lsprivilege::memory::WriteRequest *request);
+
+    RouteStatus do_sigreturn_fake_lock_route(const lsprivilege::memory::WriteRequest *request);
+
+    /* Backend-directed race for the sigreturn middleware: the custom waiter
+     * entry keeps the generic waiter_thread unchanged (cmp_disasm). */
+    Status sigreturn_attack_write(lsprivilege::session::ExploitSession &session,
+                                  const lsprivilege::memory::WriteRequest &request);
 } // namespace lsprivilege::route
 
 #endif
