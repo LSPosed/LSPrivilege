@@ -36,6 +36,15 @@ namespace lsprivilege::route {
      * entry keeps the generic waiter_thread unchanged (cmp_disasm). */
     Status sigreturn_attack_write(lsprivilege::session::ExploitSession &session,
                                   const lsprivilege::memory::WriteRequest &request);
+
+    /* Runtime image address of a profile-relative offset, and the kernel
+     * address predicate used by the sigreturn stage guards. */
+    [[nodiscard]] uintptr_t sigreturn_image_address(uint64_t image_offset);
+
+    [[nodiscard]] bool sigreturn_is_kernel_address(uintptr_t value);
+
+    /* Find a task by pid through the open channel (init_task.tasks walk). */
+    [[nodiscard]] uintptr_t sigreturn_find_task(pid_t pid);
 } // namespace lsprivilege::route
 
 #endif

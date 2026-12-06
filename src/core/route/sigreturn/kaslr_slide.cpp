@@ -1,6 +1,8 @@
 #include "route/sigreturn/kaslr_slide.h"
 
 #if defined(__ANDROID__)
+#include "common.h"
+
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
@@ -83,7 +85,11 @@ namespace lsprivilege::route::sigreturn {
         attr.exclude_kernel = 0;
         const std::int32_t fd = static_cast<std::int32_t>(
             syscall(__NR_perf_event_open, &attr, 0, -1, -1, PERF_FLAG_FD_CLOEXEC));
-        if (fd < 0) return std::nullopt;
+        if (fd < 0) {
+            pr_warning("slide perf open errno=%d\n", errno);
+            return std::nullopt;
+        }
+        pr_info("slide perf open fd=%d\n", fd);
         const long page = sysconf(_SC_PAGESIZE);
         if (page <= 0) {
             close(fd);
@@ -106,6 +112,7 @@ namespace lsprivilege::route::sigreturn {
                            nullptr, nullptr, 0);
         }
         ioctl(fd, PERF_EVENT_IOC_DISABLE, 0);
+        pr_info("slide perf hammer done\n");
         const std::uint64_t head = meta->data_head;
         __sync_synchronize();
         const std::uint64_t tail = meta->data_tail;
@@ -114,6 +121,8 @@ namespace lsprivilege::route::sigreturn {
                                            config.image_text_base, config, &best);
         munmap(mapped, map_size);
         close(fd);
+        pr_info("slide perf samples=%d votes=%d slide=%016zx\n", sampled ? 1 : 0,
+                best.votes, static_cast<std::size_t>(best.slide));
         if (!sampled || best.votes < kMinVotes) return std::nullopt;
         return best.slide;
     }

@@ -73,7 +73,7 @@ int32_t main(void) {
                               route::SigreturnPolicy>;
     static_assert(SigreturnPipeline::catalogued);
     static_assert(SigreturnPipeline::target ==
-                  runtime::DispatchTarget::RootChild_Cve43499_Sigreturn);
+                  runtime::DispatchTarget::RootChild_Cve43499Sigreturn_SigreturnStack);
     using PosixTimerPipeline = runtime::Pipeline<session::frontend::RootChildPolicy,
                                                  session::backend::Cve2026_98260Policy,
                                                  route::PosixTimerPolicy>;
