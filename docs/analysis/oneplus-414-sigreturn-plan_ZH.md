@@ -16,7 +16,7 @@
 目标：
 
 - 新增 middleware `sigreturn_stack`（wire route id 5）作为 4.14 写原语，并新增一个精确 release profile `4.14.190-perf+` 显式选择它。
-- 复用 `cve_2026_43499` backend（W1 permissive、W2 credential、W3 seccomp），通过新增 middleware hook 接入；不为同一个 CVE 增加第三个 backend。
+- 新增 backend `cve_2026_43499_sigreturn`（wire 4）承载 4.14 原语；现有 `cve_2026_43499` backend 与其 race 函数保持字节不变。backend 自己持有 race 入口，避免改变通用 `run_main_route_threads` 的调用点。
 - 产出能跨 zygote 重启的会话 root child，运行脱离的 session 脚本，写状态文件，结束时 SELinux 保持 `Enforcing`。
 - 保留两条启动路径。`recommend_shizuku` 只依据真机证据设置；如果 direct app-uid 路径因 seccomp/SELinux 无法运行该 route，则通过 adb 激活 Shizuku 并标为推荐。
 - 把 Magisk/Zygisk/LSPosed 会话引导做成 app 驱动的流程，而不是仅限主机的脚本。
@@ -35,9 +35,9 @@
 
 ```mermaid
 flowchart LR
-    P[HOCON profile<br/>backend=cve_2026_43499<br/>route=sigreturn_stack] --> W[PRIV1 v2<br/>frontend=1 backend=1 middleware=5]
-    W --> B[cve_2026_43499 backend<br/>W1/W2/W3 不变]
-    B -->|attack_write / hooks| M[sigreturn_stack middleware]
+    P[HOCON profile<br/>backend=cve_2026_43499_sigreturn<br/>route=sigreturn_stack] --> W[PRIV1 v2<br/>frontend=1 backend=4 middleware=5]
+    W --> B[cve_2026_43499_sigreturn backend<br/>W1/W2/W3]
+    B -->|自有 race + hooks| M[sigreturn_stack middleware]
     M --> S[session 脚本<br/>setsid worker，状态文件]
     B -->|VictimChain| F[root_child frontend<br/>cmd G，handoff probe]
 ```
@@ -87,7 +87,8 @@ Native（`src/core/`）：
 | `route/route_policy.hpp` | 带上述 hook 的 `SigreturnPolicy`；加入 `PiRoutePolicyList` | middleware 注册 |
 | `route/sigreturn_stack_route.{h,cpp}` | route 类、holder 线程、perf 栈泄漏、sigreturn 覆盖、channel 读写、恢复 | 4.14 原语 |
 | `route/slide/*.{c,h}` | 移植的 slide oracle，经单一 state accessor | root 前 KASLR |
-| `session/backend/cve_2026_43499_backend.cpp` | 在定义点调用 `M::prepare`、`M::write_handoff_script`、`M::finalize`；为 `SigreturnPolicy` 显式实例化 | hook 接线；W1-W3 主体不变 |
+| `session/backend/cve_2026_43499_sigreturn_backend.{hpp,cpp}` | 新 backend：setup、W1/W2/W3、`M::prepare`/脚本/finalize、自有 race 入口 | 4.14 阶段语义；43499 backend 不变 |
+| `session/backend/cve_2026_43499_backend.cpp` | 不修改 | race 函数字节不变 |
 | `session/exploit_session.hpp` | slide/session 状态字段 | 只读 session 状态 |
 | `session/victim_process.cpp` | session 状态路径与脚本选择（batch 2） | 脱离 handoff |
 | `session/backend/session_frontend*`（batch 2） | `session_root` frontend 执行 | 非 KernelSU handoff |
@@ -187,7 +188,9 @@ profile 字段（除注明外均为 route-private）：
   （host route_catalog/profile_binary/profile/component_catalog/backend_contract/
   route_policy/address_space 通过；NDK 28.2 构建通过；`cmp_disasm` 仅 LAYOUT-SHIFT；
   profile-core 测试通过；app 101 个测试，仍为 3 个既有 golden 失败）
-- [ ] B1：slide 模块、`sigreturn_stack` middleware、backend hooks、profile、host 测试
+- [x] B1：slide 模块、`sigreturn_stack` middleware、`cve_2026_43499_sigreturn` backend、
+  profile 资产、host 测试（NDK 28.2 零告警；host 套件通过；自有 race 入口后
+  `cmp_disasm` PASS，`run_main_route_threads` 为 413 条指令）
 - [ ] B1 门禁：冷机 root child + session 状态 + Enforcing
 - [ ] B2：`session_root` frontend、状态文件、app 恢复/状态、门禁
 - [ ] B3：Magisk/Zygisk/LSPosed 引导、门禁、文档、supported-device 条目

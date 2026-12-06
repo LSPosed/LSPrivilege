@@ -16,7 +16,7 @@
 Goals:
 
 - Add middleware `sigreturn_stack` (wire route id 5) as the 4.14 write tactic, and one exact-release profile `4.14.190-perf+` that selects it explicitly.
-- Reuse the `cve_2026_43499` backend (W1 permissive, W2 credential, W3 seccomp) through new middleware hooks; do not add a third backend for the same CVE.
+- Add backend `cve_2026_43499_sigreturn` (wire 4) for the 4.14 primitive; keep the existing `cve_2026_43499` backend and its race functions byte-identical. The backend owns the race entry so the generic `run_main_route_threads` call sites do not change.
 - Produce a session root child that survives the zygote restart, runs a detached session script, writes a status file, and leaves SELinux `Enforcing` at the end.
 - Keep both launch paths. Mark `recommend_shizuku` only from device evidence; if the direct app-UID path cannot run the route (seccomp or SELinux), activate Shizuku over adb and recommend it.
 - Ship the Magisk/Zygisk/LSPosed session bootstrap as an app-driven flow, not as a host-only script.
@@ -35,9 +35,9 @@ Reuse the existing backend; put every 4.14-specific mechanism behind the middlew
 
 ```mermaid
 flowchart LR
-    P[HOCON profile<br/>backend=cve_2026_43499<br/>route=sigreturn_stack] --> W[PRIV1 v2<br/>frontend=1 backend=1 middleware=5]
-    W --> B[cve_2026_43499 backend<br/>W1/W2/W3 unchanged]
-    B -->|attack_write / hooks| M[sigreturn_stack middleware]
+    P[HOCON profile<br/>backend=cve_2026_43499_sigreturn<br/>route=sigreturn_stack] --> W[PRIV1 v2<br/>frontend=1 backend=4 middleware=5]
+    W --> B[cve_2026_43499_sigreturn backend<br/>W1/W2/W3]
+    B -->|own race + hooks| M[sigreturn_stack middleware]
     M --> S[session script<br/>setsid worker, status file]
     B -->|VictimChain| F[root_child frontend<br/>cmd G, handoff probe]
 ```
@@ -87,7 +87,8 @@ Native (`src/core/`):
 | `route/route_policy.hpp` | `SigreturnPolicy` with the hooks above; add to `PiRoutePolicyList` | middleware registration |
 | `route/sigreturn_stack_route.{h,cpp}` | route class, holder thread, perf stack leaks, sigreturn overlay, channel R/W, restore | 4.14 primitive |
 | `route/slide/*.{c,h}` | ported slide oracle behind one state accessor | KASLR before root |
-| `session/backend/cve_2026_43499_backend.cpp` | call `M::prepare`, `M::write_handoff_script`, `M::finalize` at the defined points; explicit instantiation for `SigreturnPolicy` | hook wiring; W1-W3 bodies unchanged |
+| `session/backend/cve_2026_43499_sigreturn_backend.{hpp,cpp}` | new backend with setup, W1/W2/W3, `M::prepare`/script/finalize, own race entry | 4.14 stage semantics; 43499 backend untouched |
+| `session/backend/cve_2026_43499_backend.cpp` | no change | byte-identical race functions |
 | `session/exploit_session.hpp` | slide/session status fields | read-only session state |
 | `session/victim_process.cpp` | session status path and script selection (batch 2) | detached handoff |
 | `session/backend/session_frontend*` (batch 2) | `session_root` frontend execution | non-KSU handoff |
@@ -187,7 +188,9 @@ Device gate conditions: cold device, fixed CPU pair from the profile, one route,
   (host route_catalog/profile_binary/profile/component_catalog/backend_contract/
   route_policy/address_space ok; NDK 28.2 build ok; `cmp_disasm` LAYOUT-SHIFT only;
   profile-core tests ok; app 101 tests with the 3 pre-existing golden failures)
-- [ ] B1: slide module, `sigreturn_stack` middleware, backend hooks, profile, host tests
+- [x] B1: slide module, `sigreturn_stack` middleware, `cve_2026_43499_sigreturn` backend,
+  profile asset, host tests (NDK 28.2 zero warnings; host suite ok; `cmp_disasm` PASS with
+  `run_main_route_threads` 413 instructions after the own-race entry)
 - [ ] B1 gate: cold-boot root child + session status + Enforcing
 - [ ] B2: `session_root` frontend, status file, app recovery/status, gate
 - [ ] B3: Magisk/Zygisk/LSPosed bootstrap, gate, docs, supported-device entry
