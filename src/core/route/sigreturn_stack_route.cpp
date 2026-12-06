@@ -501,17 +501,24 @@ namespace lsprivilege::route::sigreturn_stack {
             sa.sa_sigaction = sigreturn_handler;
             sa.sa_flags = SA_SIGINFO;
             sigemptyset(&sa.sa_mask);
-            (void) sigaction(SIGUSR1, &sa, nullptr);
+            (void) sigaction(SIGRTMIN, &sa, nullptr);
+            /* The app/Shizuku parent may leave the signal blocked across exec;
+             * unblock it on the waiter thread that fires and samples. */
+            sigset_t set;
+            sigemptyset(&set);
+            sigaddset(&set, SIGRTMIN);
+            (void) pthread_sigmask(SIG_UNBLOCK, &set, nullptr);
         }
 
         void sigreturn_fire() {
-            (void) syscall(SYS_tgkill, getpid(), syscall(SYS_gettid), SIGUSR1);
+            (void) syscall(SYS_tgkill, getpid(), syscall(SYS_gettid), SIGRTMIN);
         }
 
         uintptr_t sigprobe_base() {
             PerfSampler sampler{};
             if (!perf_open(&sampler, static_cast<pid_t>(syscall(SYS_gettid)), 1000,
                            true)) {
+                pr_warning("sigprobe perf open failed errno=%d\n", errno);
                 return 0;
             }
             for (int32_t i = 0; i < 300; i++) sigreturn_fire();
@@ -529,12 +536,17 @@ namespace lsprivilege::route::sigreturn_stack {
             const uintptr_t high = text_addr(*state().layout.probe_high);
             PerfSample sample{};
             size_t regs_n = 0;
+            int32_t samples = 0;
             while (sample_next(&sampler, &p, end, &sample, &regs_n)) {
+                samples++;
                 if (regs_n >= 32 && sample.ip >= low && sample.ip < high) {
                     base = sample.regs[31] + 0x40;
                     break;
                 }
             }
+            pr_info("sigprobe samples=%d window=%016zx-%016zx base=%016zx\n",
+                    samples, static_cast<size_t>(low), static_cast<size_t>(high),
+                    static_cast<size_t>(base));
             perf_close(&sampler);
             return base;
         }
@@ -958,16 +970,21 @@ namespace lsprivilege::route::sigreturn_stack {
         (void) session;
         const std::string &path = config::runtime_config_snapshot().root_script_path;
         const std::string &log = config::runtime_config_snapshot().ksu_log_path;
-        char script[1024];
+        const std::string &home = config::runtime_config_snapshot().home_dir;
+        char script[1536];
         const int32_t n = snprintf(
             script, sizeof(script),
             "#!/system/bin/sh\n"
+            "HOME_DIR='%s'\n"
             "LOG='%s'\n"
+            "if [ -x \"$HOME_DIR/session.sh\" ]; then\n"
+            "  exec \"$HOME_DIR/session.sh\"\n"
+            "fi\n"
             "echo \"[*] session start uid=$(id -u) enforce=$(getenforce)\" >\"$LOG\"\n"
             "chmod 644 \"$LOG\" 2>/dev/null\n"
             "setenforce 1 2>>\"$LOG\"\n"
             "echo \"[*] session done enforce=$(getenforce)\" >>\"$LOG\"\n",
-            log.c_str());
+            home.c_str(), log.c_str());
         if (n <= 0 || static_cast<size_t>(n) >= sizeof(script)) return false;
         support::UniqueFd fd(open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0755));
         if (!fd.valid()) {
