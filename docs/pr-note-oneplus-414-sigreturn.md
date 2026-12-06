@@ -48,6 +48,13 @@ enabled.
   Magisk bootloop counter before the one needed daemon restart, and recover
   mode-000 secure-mode module markers; the app-uid Magisk policy is seeded for
   the direct post-process path.
+- **CPU affinity guard**: the Shizuku UserService and direct path log
+  `Cpus_allowed_list` and refuse a pair outside it instead of letting
+  `RuntimeConfig` silently fall back to 0/1; the 4.14 profile defaults to
+  `recommended_cpus 4/5`.
+- **Magisk handoff log**: a Magisk session rewrites the native "KernelSU module
+  load pending" verdict to `Magisk session handed off`. This is a display-only
+  change; removing the native KernelSU probe is not shipped (see risks).
 - **Profile**: `app/src/main/assets/kernel_profiles/4.14.190-perf+.conf`,
   `recommend_shizuku = 1`.
 - **Docs**: plan, B1 and B2/B3 device gates, `SUPPORTED_DEVICES` entry.
@@ -63,6 +70,7 @@ enabled.
 | B1 device gate | cold boot, CLI, exit 0, `child is root!`, `Enforcing`, no panic |
 | B2/B3 device gate | cold boot, app + Shizuku, Magisk 31.1, `zn-daemon`, `lspd`, LSPosed 2.2.2 activated, `Enforcing` |
 | App post-processing gate | 4.14 picker shows Magisk only before “show all”; `[mag]` logs; card/countdown/cancel; card apply restores `zn-daemon`/`lspd`, `bootloop=0`, `Enforcing` |
+| CPU-affinity / A/B analysis | App tests 110 (3 known); A/B stopped as thermal-confounded; `docs/analysis/oneplus-414-cpu-affinity-thermal.md` |
 
 Gate records:
 `docs/analysis/device-gates/oneplus-7-pro-4.14-B1-PASS.md`,
@@ -86,3 +94,10 @@ Gate records:
 - The Magisk session must not restart `magiskd` repeatedly; the scripts skip
   when `lspd` is live, reset the bootloop counter before the needed restart,
   and recover secure-mode markers.
+- Big-core thermal hotplug can make a pinned 4/5 pair fail mid-run; the app
+  preflight rejects an excluded pair and logs `Cpus_allowed_list`, but a core
+  going offline under the race remains a known issue. Do not run immediately
+  after heavy use.
+- The native "skip the KernelSU probe for Magisk" change is **not shipped**:
+  its A/B was confounded by thermal hotplug and the 0/1 fallback. The
+  user-visible KSU verdict is fixed app-side; the native probe remains.
