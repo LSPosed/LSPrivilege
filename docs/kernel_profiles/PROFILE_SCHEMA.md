@@ -140,7 +140,7 @@ route { sigreturn_stack { waiter_shift = 16, waiter_off = 0x100 } }
 | `route.select_stack.waiter_shift` | | required (0 is valid) | | |
 | `route.multicast_waiter.waiter_off` (>0), `route.multicast_waiter.buffer_size`, `route.multicast_waiter.task_offset`, `route.multicast_waiter.lock_offset`, `offset.empty_zero_page`, `kernelsnitch.mm_struct_sz`, `cred.ref_count` (>0) | | | required | |
 | `route.posix_timer_uaf.timer_create_low`, `.timer_site_offset`, `.timer_alloc_size`, `.cred_req_size`, `.cred_alloc_size`, `.task_alloc_size`, `.copy_process_low`, `.panic_on_warn`, `.root_user`, `.init_user_ns`, `.init_ucounts`, `.init_groups` | | | | required |
-| `route.sigreturn_stack.*` (all fifteen fields; see 4.7) | | | | | required |
+| `route.sigreturn_stack.*` (all twenty-seven fields; see 4.7) | | | | | required |
 
 Credential-template bounds (general): `cred.usage_offset + 4 ≤ cred.copy_size`;
 `cred.caps_offset + cred.caps_count × 8 ≤ cred.copy_size`; `cred.ref_count ≤ 4`;
@@ -245,6 +245,11 @@ selected; the route rejects a selection that misses one instead of guessing.
 | `ashmem_fops` | Image-relative real `file_operations` table restored by `finalize` |
 | `cred_uid_off` / `cred_securebits_off` / `cred_caps_off` / `cred_security_off` | Credential field offsets used by the channel write |
 | `caps_slots` | Number of 8-byte capability words to fill (1–5) |
+| `futex_wake_off` / `futex_wake_size` | Image-relative `futex_wake` offset and size used by the perf KASLR leak |
+| `kaslr_align` | KASLR slide granularity (power of two) |
+| `configfs_read_off` / `configfs_write_off` | Image-relative configfs read/write handlers in the held fops table |
+| `ashmem_ioctl_off` / `ashmem_compat_ioctl_off` / `ashmem_mmap_off` / `ashmem_open_off` / `ashmem_release_off` | Image-relative ashmem handlers in the held fops table |
+| `noop_llseek_off` / `generic_splice_read_off` | Image-relative llseek/splice handlers used to repair and complete the table |
 
 ### 4.8 KernelSnitch values (`kernelsnitch`)
 

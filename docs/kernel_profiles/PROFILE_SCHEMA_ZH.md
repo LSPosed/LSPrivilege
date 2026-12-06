@@ -125,7 +125,7 @@ route { sigreturn_stack { waiter_shift = 16, waiter_off = 0x100 } }
 | `route.select_stack.waiter_shift` | | 必填（0 合法） | | |
 | `route.multicast_waiter.waiter_off`（>0）、`route.multicast_waiter.buffer_size`、`route.multicast_waiter.task_offset`、`route.multicast_waiter.lock_offset`、`offset.empty_zero_page`、`kernelsnitch.mm_struct_sz`、`cred.ref_count`（>0） | | | 必填 | |
 | `route.posix_timer_uaf.timer_create_low`、`.timer_site_offset`、`.timer_alloc_size`、`.cred_req_size`、`.cred_alloc_size`、`.task_alloc_size`、`.copy_process_low`、`.panic_on_warn`、`.root_user`、`.init_user_ns`、`.init_ucounts`、`.init_groups` | | | | 必填 |
-| `route.sigreturn_stack.*`（全部十五个字段，见 4.7） | | | | | 必填 |
+| `route.sigreturn_stack.*`（全部二十七个字段，见 4.7） | | | | | 必填 |
 
 凭据模板边界（通用）：`cred.usage_offset + 4 ≤ cred.copy_size`；
 `cred.caps_offset + cred.caps_count × 8 ≤ cred.copy_size`；`cred.ref_count ≤ 4`；
@@ -226,6 +226,11 @@ extractor 目前不推导它们。
 | `ashmem_fops` | `finalize` 恢复的镜像内真实 `file_operations` 表 |
 | `cred_uid_off` / `cred_securebits_off` / `cred_caps_off` / `cred_security_off` | channel 写使用的凭据字段偏移 |
 | `caps_slots` | 需要填满的 8 字节 capability word 数（1–5） |
+| `futex_wake_off` / `futex_wake_size` | perf KASLR 泄漏使用的镜像内 `futex_wake` 偏移与大小 |
+| `kaslr_align` | KASLR slide 粒度（2 的幂） |
+| `configfs_read_off` / `configfs_write_off` | holder fops 表中镜像内的 configfs read/write 处理函数 |
+| `ashmem_ioctl_off` / `ashmem_compat_ioctl_off` / `ashmem_mmap_off` / `ashmem_open_off` / `ashmem_release_off` | holder fops 表中镜像内的 ashmem 处理函数 |
+| `noop_llseek_off` / `generic_splice_read_off` | 修复与补全表所用的镜像内 llseek/splice 处理函数 |
 
 ### 4.8 KernelSnitch 参数（`kernelsnitch`）
 
