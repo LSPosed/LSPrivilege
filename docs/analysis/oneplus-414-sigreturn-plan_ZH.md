@@ -191,6 +191,8 @@ profile 字段（除注明外均为 route-private）：
 - [x] B1：slide 模块、`sigreturn_stack` middleware、`cve_2026_43499_sigreturn` backend、
   profile 资产、host 测试（NDK 28.2 零告警；host 套件通过；自有 race 入口后
   `cmp_disasm` PASS，`run_main_route_threads` 为 413 条指令）
-- [ ] B1 门禁：冷机 root child + session 状态 + Enforcing
+- [x] B1 门禁：冷机 root child + session 状态 + Enforcing
+  （`docs/analysis/device-gates/oneplus-7-pro-4.14-B1-PASS.md`；两次运行退出码 0，
+  无 panic，`getenforce` 为 Enforcing）
 - [ ] B2：`session_root` frontend、状态文件、app 恢复/状态、门禁
 - [ ] B3：Magisk/Zygisk/LSPosed 引导、门禁、文档、supported-device 条目

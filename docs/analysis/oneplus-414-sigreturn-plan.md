@@ -191,6 +191,8 @@ Device gate conditions: cold device, fixed CPU pair from the profile, one route,
 - [x] B1: slide module, `sigreturn_stack` middleware, `cve_2026_43499_sigreturn` backend,
   profile asset, host tests (NDK 28.2 zero warnings; host suite ok; `cmp_disasm` PASS with
   `run_main_route_threads` 413 instructions after the own-race entry)
-- [ ] B1 gate: cold-boot root child + session status + Enforcing
+- [x] B1 gate: cold-boot root child + session status + Enforcing
+  (`docs/analysis/device-gates/oneplus-7-pro-4.14-B1-PASS.md`; two runs, exit 0,
+  no panic, `getenforce` Enforcing)
 - [ ] B2: `session_root` frontend, status file, app recovery/status, gate
 - [ ] B3: Magisk/Zygisk/LSPosed bootstrap, gate, docs, supported-device entry
