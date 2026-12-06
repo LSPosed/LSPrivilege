@@ -159,7 +159,7 @@ Profile fields (route-private unless stated):
 | B0 | ids, wire, `image_text_base`, slide field, Kotlin mirrors, profile schema, tests | `make -C src native-host-tests`; `make -C src lint-tidy`; `./gradlew :app:testDebugUnitTest --offline` | all pass; existing round-trips byte-identical |
 | B1 | slide module, middleware, hooks, profile asset, host tests | `make -C src lsprivilege`; `make -C src native-host-tests`; `make -C src lint-tidy`; `python3 tools/cmp_disasm.py <baseline> build/native/lsprivilege` | zero warnings; six existing functions IDENTICAL or reviewed LAYOUT-SHIFT; new functions recorded in `TARGETS` |
 | B1 device | cold boot, KSU not loaded, route `sigreturn_stack`, Shizuku shell entry first | app/Shizuku run, `Download/lsprivilege-debug-log/<time>/` | `child is root!`, session script status `ok`, `Enforcing`, no panic; two runs |
-| B2 | `session_root` frontend, status file, app recovery/status | host + Kotlin tests; device gate | status file reflects script result; app shows it after relaunch |
+| B2 | root_child handoff + detached session script, `session.status`, app relaunch | host + Kotlin tests; device gate | session status reflects the script; app relaunch is clean; log/status persist |
 | B3 | Magisk/Zygisk/LSPosed assets and scripts | device gate | `magisk -v`, `magiskd`, `zn-daemon`, `lspd`, LSPosed "activated"; `Enforcing` |
 
 Device gate conditions: cold device, fixed CPU pair from the profile, one route, KernelSU not loaded, `sys.boot_completed=1`, and a recorded run count. The batch 1 gate defines readiness as: root child, session status `ok`, exact `Enforcing`, no kernel panic. It records the `root_child` KernelSU probe as not-applicable instead of claiming KernelSU readiness. Failures are archived on the same terms.
@@ -177,7 +177,9 @@ Device gate conditions: cold device, fixed CPU pair from the profile, one route,
 - The zero-value leaf shape is proven on 5.x/6.1, not on this 4.14 build; the W1/W3 channel writes avoid the raw zero write. [INFERENCE] If the channel install itself fails, the route reports dirty and the run stops.
 - The slide oracle is timing-sensitive; it is ported with its original attempt bounds and may panic on a lost race (known `KERNEL-PANIC-01` behavior). A same-build cold rerun is required before attributing a panic to the port.
 - The holder window leaves `ashmem` read/write hijacked until `finalize`; a crash before restore needs a reboot. The channel writes are byte/word scoped to the requested target only.
-- Direct app-UID execution inherits the app seccomp filter and domain; Shizuku's shell `Seccomp: 0` path is the primary gate. If direct mode fails, the profile sets `recommend_shizuku = 1` and the app keeps the toggle.
+- Direct app-UID execution inherits the app seccomp filter and domain; Shizuku's shell `Seccomp: 0` path is the primary gate. **Device result:** direct mode fails at `perf_event_open` (`EACCES`, seccomp), so the profile sets `recommend_shizuku = 1` and the app keeps the toggle.
+- The app's `minSdk` is 30 (first Android 11 device). The API scan found no unguarded API-31 calls; record this in the PR.
+- The session reuses the existing `root_child` frontend: the native writes `.lsprivilege_root.sh`, which execs the app-provided `session.sh` when present. No separate `session_root` route component was needed.
 - The Magisk bootstrap needs a source for the Magisk runtime files. Batch 3 prefers the installed Magisk APK (already present on the reference device) over a network download; if that path is unavailable, the plan records the dependency instead of bundling binaries.
 - Zygote restart kills the app UI; the detached script and status file are the only continuity. Batch 2 must prove the next-launch recovery on the device.
 - The batch 1 `root_child` KernelSU probe logs a not-ready result for a session-only flow; batch 2 replaces it with the `session_root` frontend. The gate records this deviation explicitly.
@@ -194,5 +196,7 @@ Device gate conditions: cold device, fixed CPU pair from the profile, one route,
 - [x] B1 gate: cold-boot root child + session status + Enforcing
   (`docs/analysis/device-gates/oneplus-7-pro-4.14-B1-PASS.md`; two runs, exit 0,
   no panic, `getenforce` Enforcing)
-- [ ] B2: `session_root` frontend, status file, app recovery/status, gate
-- [ ] B3: Magisk/Zygisk/LSPosed bootstrap, gate, docs, supported-device entry
+- [x] B2: app/Shizuku entry (`minSdk 30`), detached session script, status file,
+  app relaunch; gate `docs/analysis/device-gates/oneplus-7-pro-4.14-B2-B3-PASS.md`
+- [x] B3: Magisk/Zygisk/LSPosed bootstrap from the installed Magisk APK, gate,
+  docs, supported-device entry

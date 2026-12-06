@@ -159,7 +159,7 @@ profile 字段（除注明外均为 route-private）：
 | B0 | ids、wire、`image_text_base`、slide 字段、Kotlin 镜像、profile schema、测试 | `make -C src native-host-tests`；`make -C src lint-tidy`；`./gradlew :app:testDebugUnitTest --offline` | 全部通过；现有 round-trip 字节不变 |
 | B1 | slide 模块、middleware、hooks、profile 资产、host 测试 | `make -C src lsprivilege`；`make -C src native-host-tests`；`make -C src lint-tidy`；`python3 tools/cmp_disasm.py <baseline> build/native/lsprivilege` | 零告警；六个既有函数 IDENTICAL 或已复核 LAYOUT-SHIFT；新函数登记进 `TARGETS` |
 | B1 真机 | 冷机、KernelSU 未加载、route `sigreturn_stack`，优先 Shizuku shell 入口 | app/Shizuku 运行，`Download/lsprivilege-debug-log/<time>/` | `child is root!`、session 脚本状态 `ok`、`Enforcing`、无 panic；两次运行 |
-| B2 | `session_root` frontend、状态文件、app 恢复/状态 | host + Kotlin 测试；真机门禁 | 状态文件反映脚本结果；app 重启后可显示 |
+| B2 | root_child handoff + 分离 session 脚本、`session.status`、app 重启 | host + Kotlin 测试；真机门禁 | 状态反映脚本结果；app 重启正常；日志/状态保留 |
 | B3 | Magisk/Zygisk/LSPosed 资产与脚本 | 真机门禁 | `magisk -v`、`magiskd`、`zn-daemon`、`lspd`、LSPosed "已激活"；`Enforcing` |
 
 真机门禁条件：冷机、profile 固定 CPU 对、单 route、KernelSU 未加载、`sys.boot_completed=1`、记录运行次数。Batch 1 的就绪判据定义为：root child、session 状态 `ok`、精确 `Enforcing`、无内核 panic；把 `root_child` 的 KernelSU probe 记录为 not-applicable，而不是声称 KernelSU 就绪。失败按同样格式归档。
@@ -177,7 +177,9 @@ profile 字段（除注明外均为 route-private）：
 - zero-value leaf 形状只在 5.x/6.1 验证过，未在本 4.14 构建验证；W1/W3 走 channel 写，避免裸 zero 写。[INFERENCE] 若 channel 安装本身失败，route 报告 dirty 并停止。
 - slide oracle 时序敏感；按原尝试次数移植，输掉竞争可能 panic（已知 `KERNEL-PANIC-01` 行为）。归因前必须同构建冷机复跑。
 - holder 窗口期内 `ashmem` 读写被劫持，直到 `finalize`；恢复前崩溃需要重启。channel 写只作用于请求的 target 字节/字。
-- direct app-uid 执行继承 app 的 seccomp 与 domain；Shizuku 的 shell `Seccomp: 0` 是主门禁路径。若 direct 失败，profile 设 `recommend_shizuku = 1`，app 保留开关。
+- direct app-uid 执行继承 app 的 seccomp 与 domain；Shizuku 的 shell `Seccomp: 0` 是主门禁路径。**真机结果：** direct 在 `perf_event_open` 处失败（`EACCES`，seccomp），因此 profile 设 `recommend_shizuku = 1`，app 保留开关。
+- app `minSdk` 降为 30（首台 Android 11 设备）；API 扫描未发现无保护的 API-31 调用，PR 中记录。
+- 会话复用现有 `root_child` frontend：native 写 `.lsprivilege_root.sh`，存在 app 提供的 `session.sh` 时 exec 它；未新增 `session_root` route 组件。
 - Magisk 引导需要 Magisk 运行时文件来源。Batch 3 优先使用已安装的 Magisk APK（参考设备已安装），而不是网络下载；若不可用，计划记录该依赖，不打包二进制。
 - zygote 重启会杀死 app UI；脱离脚本与状态文件是唯一连续性。Batch 2 必须在真机验证下次启动恢复。
 - Batch 1 的 `root_child` KernelSU probe 会对 session-only 流程记录 not-ready；batch 2 用 `session_root` frontend 替换。门禁明确记录该差异。
@@ -194,5 +196,7 @@ profile 字段（除注明外均为 route-private）：
 - [x] B1 门禁：冷机 root child + session 状态 + Enforcing
   （`docs/analysis/device-gates/oneplus-7-pro-4.14-B1-PASS.md`；两次运行退出码 0，
   无 panic，`getenforce` 为 Enforcing）
-- [ ] B2：`session_root` frontend、状态文件、app 恢复/状态、门禁
-- [ ] B3：Magisk/Zygisk/LSPosed 引导、门禁、文档、supported-device 条目
+- [x] B2：app/Shizuku 入口（`minSdk 30`）、分离 session 脚本、状态文件、
+  app 重启；门禁 `docs/analysis/device-gates/oneplus-7-pro-4.14-B2-B3-PASS.md`
+- [x] B3：从已安装 Magisk APK 引导 Magisk/Zygisk/LSPosed、门禁、文档、
+  supported-device 条目

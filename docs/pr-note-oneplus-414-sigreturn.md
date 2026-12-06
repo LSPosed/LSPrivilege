@@ -1,0 +1,61 @@
+# feat(route): add the OnePlus 7 Pro 4.14 sigreturn_stack route and session bootstrap
+
+## Summary
+
+Adds a Linux 4.14 kernel route for the OnePlus 7 Pro (GM1910, Android 11,
+`4.14.190-perf+`) that reaches a rooted child from a Shizuku shell and hands it
+a detached session script. The script brings up Magisk, Zygisk Next and LSPosed
+for the session and restores SELinux to Enforcing. Direct app-UID execution is
+selectable but cannot run `perf_event_open` under the app seccomp filter; the
+profile now recommends Shizuku.
+
+## Changes
+
+- **Route contract**: `sigreturn_stack` (route id 5), `kernel.image_text_base`,
+  `route.sigreturn_stack` profile fields (27), Kotlin `SigreturnConfig`, major-4
+  acceptance, host/Kotlin tests.
+- **Middleware**: `src/core/route/sigreturn_stack_route.{h,cpp}` with a perf
+  `futex_wake` KASLR slide, a `file_operations` table parked on the select
+  fd_set stack, a configfs channel, and the credential write.
+- **Backend**: `cve_2026_43499_sigreturn` (wire id 4) with its own race entry,
+  a channel-based `init_task.tasks` walk, the W2 credential write, and the
+  detached handoff script.
+- **Kernel data addressing**: image data is reached through the KASLR image
+  mapping (`image_base + offset`); the linear alias is not valid on this kernel.
+- **App session**: `SessionPayloads` copies `session.sh`/seed/zygisk helpers and
+  extracts the Magisk runtime from the installed `com.topjohnwu.magisk` APK;
+  `RunArtifacts` keeps the detached session files across the zygote restart;
+  `minSdk` is 30 for Android 11.
+- **Signal probe**: the sigreturn probe uses `SIGRTMIN` and unblocks it on the
+  waiter thread, because a Shizuku-spawned child inherits a blocked mask.
+- **Profile**: `app/src/main/assets/kernel_profiles/4.14.190-perf+.conf`,
+  `recommend_shizuku = 1`.
+- **Docs**: plan, B1 and B2/B3 device gates, `SUPPORTED_DEVICES` entry.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| NDK 28.2 build | success, zero warnings |
+| Host tests (`sigreturn_stack_route`, `handoff_probe`, `backend_contract`, `route_policy`, `component_catalog`, `profile_binary`, `route_catalog`, dataflow) | pass |
+| `tools/cmp_disasm.py` | PASS; `run_main_route_threads` 413 instructions; other five IDENTICAL/LAYOUT-SHIFT |
+| App unit tests | 101 run, only the 3 pre-existing golden failures |
+| B1 device gate | cold boot, CLI, exit 0, `child is root!`, `Enforcing`, no panic |
+| B2/B3 device gate | cold boot, app + Shizuku, Magisk 31.1, `zn-daemon`, `lspd`, LSPosed 2.2.2 activated, `Enforcing` |
+
+Gate records:
+`docs/analysis/device-gates/oneplus-7-pro-4.14-B1-PASS.md`,
+`docs/analysis/device-gates/oneplus-7-pro-4.14-B2-B3-PASS.md`.
+
+## Risks and limits
+
+- Direct app-UID execution fails at `perf_event_open` (`EACCES`); Shizuku is
+  required for this device and the profile recommends it.
+- The session is runtime-only; a reboot returns to the stock, Enforcing state.
+  The bootstrap uses the installed Magisk APK's runtime and does not patch or
+  flash the boot image.
+- `make -C src lint-tidy` fails in this environment on the pre-existing NDK 27
+  `PAGE_SIZE` macro conflict (`core/kernel/constants.hpp`); the NDK 28.2 build
+  is clean. This is unrelated to the change.
+- The Magisk/Zygisk scripts run from the session's root child; the zygisk stage
+  goes through `magisk su` so it runs in the magisk domain under Enforcing.
