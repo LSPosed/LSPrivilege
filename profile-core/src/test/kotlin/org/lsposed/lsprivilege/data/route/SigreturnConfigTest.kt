@@ -30,7 +30,7 @@ class SigreturnConfigTest {
         "configfs_read_off" to 0x2b8d50uL,
         "configfs_write_off" to 0x2b9200uL,
         "ashmem_ioctl_off" to 0xd89aa8uL,
-        "ashmem_compat_ioctl_off" to 0xd8a370uL,
+        "ashmem_compat_ioctl_off" to 0xd8a380uL,
         "ashmem_mmap_off" to 0xd8a3d0uL,
         "ashmem_open_off" to 0xd8a538uL,
         "ashmem_release_off" to 0xd8a5b0uL,

@@ -30,6 +30,16 @@ namespace lsprivilege::config {
         [[nodiscard]] bool is_apatch() const noexcept {
             return ksud_path.ends_with("libapd.so") || ksud_path.ends_with("/apd");
         }
+        /* User-facing label for the manager that actually owns the session.
+         * A retained Magisk package preference does not make a GKI run with a
+         * resolved KernelSU/APatch daemon a Magisk session. */
+        [[nodiscard]] const char *manager_name() const noexcept {
+            if (is_apatch()) return "APatch";
+            if (manager_package == "com.topjohnwu.magisk" && ksud_path.empty()) {
+                return "Magisk";
+            }
+            return "KernelSU";
+        }
         /* Kernel-log dump directory from --dump-kernel-log; empty disables the dump. */
         std::string debug_dir;
 

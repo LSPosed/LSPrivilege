@@ -262,9 +262,7 @@ namespace lsprivilege::session::backend {
             attack::install_profile(decoded);
         if (!force_attack && ksu_root_owned()) {
             pr_warning("%s already has root; skipping exploit\n",
-                       config::runtime_config_snapshot().manager_package == "com.topjohnwu.magisk"
-                    ? "Magisk"
-                    : (config::runtime_config_snapshot().is_apatch() ? "APatch" : "KernelSU"));
+                       config::runtime_config_snapshot().manager_name());
             return StageResult::Done;
         }
         attack::apply_iomem_cache();

@@ -29,11 +29,15 @@ namespace lsprivilege::route::sigreturn {
             std::int32_t votes = 0;
         };
 
+        constexpr std::size_t kCandidateSlots = 16;
+
         bool parse_samples(char *data, std::size_t data_size, std::uint64_t head,
                            std::uint64_t tail, std::uintptr_t base,
                            const SlideLeakConfig &config,
                            Candidate *best) noexcept {
             const std::uint64_t align_mask = config.kaslr_align - 1;
+            std::array<Candidate, kCandidateSlots> candidates{};
+            std::size_t candidate_count = 0;
             char *p = data + (tail & (data_size - 1));
             const std::uint64_t used = head - tail > data_size ? data_size : head - tail;
             char *end = p + used;
@@ -46,22 +50,42 @@ namespace lsprivilege::route::sigreturn {
                     std::uint64_t ip = 0;
                     std::memcpy(&ip, p + sizeof(*header), sizeof(ip));
                     samples++;
-                    if (ip >= base) {
-                        const std::uint64_t delta =
-                                ip - (base + config.futex_wake_off);
+                    const std::uint64_t function_base =
+                            base + config.futex_wake_off;
+                    if (function_base >= base && ip >= function_base) {
+                        const std::uint64_t delta = ip - function_base;
                         if ((delta & align_mask) < config.futex_wake_size) {
                             const std::uintptr_t slide =
                                     static_cast<std::uintptr_t>(delta & ~align_mask);
-                            if (slide == best->slide) {
-                                best->votes++;
-                            } else if (best->votes == 0) {
-                                best->slide = slide;
-                                best->votes = 1;
+                            bool found = false;
+                            for (std::size_t i = 0; i < candidate_count; i++) {
+                                if (candidates[i].slide == slide) {
+                                    candidates[i].votes++;
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            if (!found && candidate_count < candidates.size()) {
+                                candidates[candidate_count++] = Candidate{slide, 1};
                             }
                         }
                     }
                 }
                 p += header->size;
+            }
+            Candidate winner{};
+            bool ambiguous = false;
+            for (std::size_t i = 0; i < candidate_count; i++) {
+                if (candidates[i].votes > winner.votes) {
+                    winner = candidates[i];
+                    ambiguous = false;
+                } else if (candidates[i].votes == winner.votes &&
+                           candidates[i].votes > 0) {
+                    ambiguous = true;
+                }
+            }
+            if (winner.votes >= kMinVotes && !ambiguous) {
+                *best = winner;
             }
             return samples > 0;
         }

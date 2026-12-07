@@ -12,6 +12,20 @@ namespace lsprivilege::session::victim {
         VictimContext &pipes;
     };
 
+    /* Complete credential readback for W2: a uid-only probe accepts a
+     * credential whose caps write failed after uid was already zeroed. */
+    struct W2Probe {
+        uint32_t ruid;
+        uint32_t euid;
+        uint32_t suid;
+        uint32_t rgid;
+        uint32_t egid;
+        uint32_t sgid;
+        uint32_t securebits;
+        uint32_t reserved;
+        uint64_t cap_effective;
+    };
+
     struct w3_stage_context {
         VictimContext &pipes;
         int32_t leaf_to_target8; /* 1: leaf write lands on [target+8], 0: [target] */

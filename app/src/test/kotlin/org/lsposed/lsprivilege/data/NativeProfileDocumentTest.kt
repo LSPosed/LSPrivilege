@@ -191,7 +191,7 @@ class NativeProfileDocumentTest {
                         "route.sigreturn_stack.configfs_read_off" to 0x2b8d50L,
                         "route.sigreturn_stack.configfs_write_off" to 0x2b9200L,
                         "route.sigreturn_stack.ashmem_ioctl_off" to 0xd89aa8L,
-                        "route.sigreturn_stack.ashmem_compat_ioctl_off" to 0xd8a370L,
+                        "route.sigreturn_stack.ashmem_compat_ioctl_off" to 0xd8a380L,
                         "route.sigreturn_stack.ashmem_mmap_off" to 0xd8a3d0L,
                         "route.sigreturn_stack.ashmem_open_off" to 0xd8a538L,
                         "route.sigreturn_stack.ashmem_release_off" to 0xd8a5b0L,

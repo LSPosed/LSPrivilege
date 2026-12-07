@@ -64,7 +64,8 @@ OBJS := $(C_OBJS) $(CXX_OBJS)
 
 # Native interface and target headers also trigger a rebuild.
 HDRS := $(wildcard core/*.h core/*.hpp core/*/*.h core/*/*.hpp) \
-  core/route/posix_timer/posix_timer_internal.h
+  core/route/posix_timer/posix_timer_internal.h \
+  core/route/sigreturn/kaslr_slide.h
 
 # Device offsets are selected at runtime from uname -r.
 TARGET_CONFIG ?= kernel/target.h
@@ -238,7 +239,7 @@ $(HOST_BUILD_DIR)/route_policy_test: core/tests/route_policy_test.cpp core/route
 	@mkdir -p $(HOST_BUILD_DIR)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -ffunction-sections -fdata-sections $(HOST_LD_GC) -Icore core/tests/route_policy_test.cpp core/route/sigreturn_stack_route.cpp -o $@
 
-$(HOST_BUILD_DIR)/sigreturn_stack_route_test: core/tests/sigreturn_stack_route_test.cpp core/route/sigreturn_stack_route.h core/route/sigreturn_stack_route.cpp core/route/route_lifecycle.hpp core/route/route_status.h core/profile/model.h core/memory/payload_builder.h core/race/pi_race.h
+$(HOST_BUILD_DIR)/sigreturn_stack_route_test: core/tests/sigreturn_stack_route_test.cpp core/route/sigreturn_stack_route.h core/route/sigreturn_stack_route.cpp core/route/route_lifecycle.hpp core/route/route_status.h core/profile/model.h core/memory/payload_builder.h core/race/pi_race.h core/support/native_resource.cpp
 	@mkdir -p $(HOST_BUILD_DIR)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -pthread -Icore core/tests/sigreturn_stack_route_test.cpp core/route/sigreturn_stack_route.cpp core/support/native_resource.cpp -o $@
 

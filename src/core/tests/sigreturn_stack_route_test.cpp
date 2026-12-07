@@ -36,7 +36,7 @@ namespace {
         g.sig_configfs_read_off = 0x2b8d50;
         g.sig_configfs_write_off = 0x2b9200;
         g.sig_ashmem_ioctl_off = 0xd89aa8;
-        g.sig_ashmem_compat_ioctl_off = 0xd8a370;
+        g.sig_ashmem_compat_ioctl_off = 0xd8a380;
         g.sig_ashmem_mmap_off = 0xd8a3d0;
         g.sig_ashmem_open_off = 0xd8a538;
         g.sig_ashmem_release_off = 0xd8a5b0;
@@ -69,6 +69,24 @@ int32_t main(void) {
     const route::RouteStatus rejected = run_once(incomplete);
     assert(rejected.code == route::ROUTE_FALLBACK_SAFE);
     assert(rejected.step == 30);
+
+    profile::kernel_offsets bad_waiter = complete;
+    bad_waiter.geometry.sig_waiter_off = 0x1f0;
+    const route::RouteStatus waiter_rejected = run_once(bad_waiter);
+    assert(waiter_rejected.code == route::ROUTE_FALLBACK_SAFE);
+    assert(waiter_rejected.step == 30);
+
+    profile::kernel_offsets bad_caps = complete;
+    bad_caps.geometry.sig_caps_slots = 0;
+    const route::RouteStatus caps_rejected = run_once(bad_caps);
+    assert(caps_rejected.code == route::ROUTE_FALLBACK_SAFE);
+    assert(caps_rejected.step == 30);
+
+    profile::kernel_offsets bad_align = complete;
+    bad_align.geometry.sig_kaslr_align = 0x1001;
+    const route::RouteStatus align_rejected = run_once(bad_align);
+    assert(align_rejected.code == route::ROUTE_FALLBACK_SAFE);
+    assert(align_rejected.step == 30);
 
     puts("sigreturn_stack_route_test: ok");
     return 0;
