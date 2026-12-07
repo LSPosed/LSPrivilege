@@ -71,6 +71,18 @@ class SigreturnConfigTest {
     }
 
     @Test
+    fun `narrow signed fields reject overflow instead of truncating`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            SigreturnConfig.EMPTY.apply("waiter_off", 4294967552uL)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SigreturnConfig.from { path ->
+                if (path == "route.sigreturn_stack.waiter_off") 4294967552L else null
+            }
+        }
+    }
+
+    @Test
     fun `signed shift keeps two's complement bits`() {
         val config = SigreturnConfig.EMPTY.apply("waiter_shift", (-2L).toULong())
         assertEquals(listOf("waiter_shift" to (-2L).toULong()), config.entries())

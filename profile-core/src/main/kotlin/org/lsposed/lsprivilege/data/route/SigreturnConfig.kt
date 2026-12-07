@@ -65,8 +65,8 @@ data class SigreturnConfig(
     }
 
     override fun apply(key: String, value: ULong): RouteConfig = when (key) {
-        "waiter_shift" -> copy(waiterShift = value.toLong().toInt())
-        "waiter_off" -> copy(waiterOff = value.toLong().toInt())
+        "waiter_shift" -> copy(waiterShift = value.toLong().toIntChecked())
+        "waiter_off" -> copy(waiterOff = value.toLong().toIntChecked())
         "rt_sigreturn_off" -> copy(rtSigreturnOff = value)
         "probe_low" -> copy(probeLow = value)
         "probe_high" -> copy(probeHigh = value)
@@ -130,8 +130,8 @@ data class SigreturnConfig(
         )
 
         fun from(value: (String) -> Long?): SigreturnConfig = SigreturnConfig(
-            waiterShift = value("route.sigreturn_stack.waiter_shift")?.toInt(),
-            waiterOff = value("route.sigreturn_stack.waiter_off")?.toInt(),
+            waiterShift = value("route.sigreturn_stack.waiter_shift")?.toIntChecked(),
+            waiterOff = value("route.sigreturn_stack.waiter_off")?.toIntChecked(),
             rtSigreturnOff = value("route.sigreturn_stack.rt_sigreturn_off")?.toULong(),
             probeLow = value("route.sigreturn_stack.probe_low")?.toULong(),
             probeHigh = value("route.sigreturn_stack.probe_high")?.toULong(),
@@ -169,4 +169,11 @@ data class SigreturnConfig(
 private fun ULong.toUIntChecked(): UInt {
     require(this <= UInt.MAX_VALUE.toULong()) { "sigreturn route value exceeds UInt range" }
     return toUInt()
+}
+
+private fun Long.toIntChecked(): Int {
+    require(this in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) {
+        "sigreturn route value exceeds Int range"
+    }
+    return toInt()
 }

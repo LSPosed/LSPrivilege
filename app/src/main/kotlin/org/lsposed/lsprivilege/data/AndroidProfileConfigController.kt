@@ -70,7 +70,13 @@ internal class AndroidProfileConfigController(
          * editable `null` row instead of being invisible. */
         val complete = completeProfileFields(full, route, fallbackTo)
         val roots = buildTree(complete, "", baseline, advanced)
-        cache(deviceRelease, buildNativeDocument(deviceRelease, full))
+        /* Do not construct or cache a native document from an invalid
+         * profile: the editor must show the invalid field instead of the
+         * navigation throwing on the invalid conversion. */
+        cache(
+            deviceRelease,
+            if (invalidPaths.isEmpty()) buildNativeDocument(deviceRelease, full) else null,
+        )
         return ProfileConfig(
             release = deviceRelease,
             hasProfile = true,
