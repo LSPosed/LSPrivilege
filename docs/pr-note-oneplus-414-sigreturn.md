@@ -112,8 +112,8 @@ Gate records:
 ## Review fixes (2026-12-07)
 
 The static review fixes are in `fd2aef42` (native), `bd8a9d4f` (app),
-`6ccba375` (session scripts), `e6245270` (profile contract), and `503f8731`
-(C marker):
+`6ccba375` (session scripts), `e6245270` (profile contract), `503f8731`
+(C marker), `20b0646a` (clang-tidy), and `ec00a658` (stale fixtures):
 
 - the sigreturn layout is published once before the holder; W2 verifies all
   credential fields; KASLR rejects ambiguity and underflow;
@@ -123,7 +123,9 @@ The static review fixes are in `fd2aef42` (native), `bd8a9d4f` (app),
   guard; `session.status` is invalidated at the run boundary; the script
   restores Enforcing on failure and only writes the C marker on success.
 
-Device D1 (app build with the fixes) passed 3/3 cold runs at 4/5:
-`20261207-230802`, `20261207-231028`, `20261207-231449`; each logged
+Final D2 (app build `1.2+648`, commit `ec00a658`, native `20b0646a`) passed
+3/3 cold runs at 4/5: `20261208-043820`, `20261208-044103`,
+`20261208-044329`; each logged
 `child ids=0/0/0 0/0/0 securebits=0 caps=ffffffffffffffff`,
-`Magisk session settled; KernelSU probe skipped`, and `Enforcing`.
+`Magisk session settled; KernelSU probe skipped`, and `Enforcing`. The gate
+record is `docs/analysis/device-gates/oneplus-7-pro-4.14-D2-PASS.md`.
