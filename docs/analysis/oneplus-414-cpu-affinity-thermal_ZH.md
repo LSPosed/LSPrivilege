@@ -1,8 +1,8 @@
 [English](oneplus-414-cpu-affinity-thermal.md) | [简体中文](oneplus-414-cpu-affinity-thermal_ZH.md)
 
-# OnePlus 4.14：CPU 对回退、热插拔与 A/B 尝试
+# OnePlus 4.14：CPU 对回退、核心下线与 A/B 结果
 
-状态：已实现 app 侧修复；A/B 无结论并停止。
+状态：已实现 app 侧修复；A/B 完成——B 被拒绝（4,5 上 3/3 panic，含冷却后 CLI）。
 日期：2026-12-06；分支 `feat/oneplus-414-43499`。
 
 ## 现象
@@ -68,7 +68,10 @@ exit 0 后设备以 `kernel_panic,fatal_exception` 重启。提前返回的“�
   不是温度读数。
 - **native 静默回退**仍在 `RuntimeConfig::apply_profile`；app preflight 拦住了
   常见路径，但长期应由 native 硬失败（需在设备稳定后做 native A/B）。
-- **B（非 GKI 完全不走 KernelSU）**不发布；需要在冷却、空闲、同构建冷机上做
-  A vs B 多次 A/B 才能落地。期间 app 日志已不再显示误导性的 KSU 行。
+- **B（非 GKI 完全不走 KernelSU）**按现有证据拒绝：4,5 上 3/3 panic，包含
+  冷却后的 CLI。若重启该改动，必须先查根因；一个候选机制是 A 的约 23 秒
+  KernelSU 探测同时充当了 disarm/destroy 前的等待窗口，而 B 立即 Done 会与
+  root child 的 permissive→enforcing 过渡竞态。期间 app 日志已不再显示
+  误导性的 KSU 行。
 - OnePlus 会话仅限运行时；今天的 panic 后设备回到 stock 启动、`Enforcing`，
   模块仍是用户禁用状态。

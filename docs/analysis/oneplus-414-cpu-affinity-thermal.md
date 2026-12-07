@@ -1,6 +1,6 @@
-# OnePlus 4.14: CPU-pair fallback, thermal hotplug and the A/B attempt
+# OnePlus 4.14: CPU-pair fallback, core offlining and the A/B result
 
-Status: fixes implemented (app-side); A/B inconclusive and stopped.
+Status: app-side fixes implemented; A/B completed — B rejected (3/3 panic on 4/5, cooled CLI included).
 Date: 2026-12-06; branch `feat/oneplus-414-43499`.
 
 ## Symptom
@@ -74,8 +74,12 @@ Tests: app unit tests 110 run, only the 3 pre-existing golden failures;
 - **Native silent fallback** remains in `RuntimeConfig::apply_profile`; the app
   preflight prevents the common path, but a native hard failure is preferable
   long term (requires a settled-device native A/B).
-- **B skip (non-GKI never probes KernelSU)** is not shipped. It needs a
-  cooled, idle, same-build cold-boot A/B (A vs B, several runs each) before it
-  can land. The app log no longer shows the misleading KSU line meanwhile.
+- **B skip (non-GKI never probes KernelSU)** is rejected on the current
+  evidence: 3/3 panic on 4/5, including a cooled CLI run. Reattempting it
+  requires a root-cause investigation first; a plausible mechanism is that the
+  A build's ~23 s KernelSU probe doubles as a settle window before
+  disarm/destroy, while B's immediate Done races the root child's
+  permissive→enforcing transition. The app log no longer shows the misleading
+  KSU line meanwhile.
 - The OnePlus session is runtime-only; after today's panics the device is back
   to a stock boot, Enforcing, modules still user-disabled.

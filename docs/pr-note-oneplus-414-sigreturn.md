@@ -70,7 +70,7 @@ enabled.
 | B1 device gate | cold boot, CLI, exit 0, `child is root!`, `Enforcing`, no panic |
 | B2/B3 device gate | cold boot, app + Shizuku, Magisk 31.1, `zn-daemon`, `lspd`, LSPosed 2.2.2 activated, `Enforcing` |
 | App post-processing gate | 4.14 picker shows Magisk only before “show all”; `[mag]` logs; card/countdown/cancel; card apply restores `zn-daemon`/`lspd`, `bootloop=0`, `Enforcing` |
-| CPU-affinity / A/B analysis | App tests 110 (3 known); A/B stopped as thermal-confounded; `docs/analysis/oneplus-414-cpu-affinity-thermal.md` |
+| CPU-affinity / A/B analysis | App tests 110 (3 known); A/B completed: B rejected 3/3 (cooled CLI included); CPU fallback fixed separately; `docs/analysis/oneplus-414-cpu-affinity-thermal.md` |
 
 Gate records:
 `docs/analysis/device-gates/oneplus-7-pro-4.14-B1-PASS.md`,
@@ -94,10 +94,10 @@ Gate records:
 - The Magisk session must not restart `magiskd` repeatedly; the scripts skip
   when `lspd` is live, reset the bootloop counter before the needed restart,
   and recover secure-mode markers.
-- Big-core thermal hotplug can make a pinned 4/5 pair fail mid-run; the app
-  preflight rejects an excluded pair and logs `Cpus_allowed_list`, but a core
-  going offline under the race remains a known issue. Do not run immediately
-  after heavy use.
+- A big core can go offline mid-run; the app preflight rejects an excluded
+  pair and logs `Cpus_allowed_list`, but a core going offline under the race
+  remains a known issue. The `lmh-dcvs` 75000 readings are thresholds, not
+  measured temperature. Do not run back-to-back.
 - The native "skip the KernelSU probe for Magisk" change is **not shipped**:
   it panics **3/3 on the validated 4/5 pair**, including a cooled CLI run that
   exited 0 and then rebooted with `kernel_panic,fatal_exception`. The
