@@ -14,6 +14,10 @@
 
 #include <unistd.h>
 
+#include <fstream>
+#include <iterator>
+#include <string>
+
 #include <cerrno>
 #include <cstdint>
 
@@ -64,6 +68,37 @@ namespace lsprivilege::session::frontend {
             pr_warning("skipping late-load: child died during W3\n");
         }
         pipes.uid_read.reset();
+
+        /* Magisk owns module activation in the detached session script. Wait
+         * for its terminal marker before this process disarms; the KSU probe's
+         * wait in the A build was an incidental settle window. A timeout falls
+         * back to the original probe, so the worst case equals A. */
+        if (config::runtime_config_snapshot().manager_package == "com.topjohnwu.magisk") {
+            const std::string &log_path = config::runtime_config_snapshot().ksu_log_path;
+            bool settled = false;
+            /* Match the A build's ~23 s post-dispatch window; a marker-only
+             * early exit left the root child/disarm race. Poll for the marker
+             * but always hold the full settle budget. */
+            for (int32_t i = 0; i < 250; i++) {
+                if (!settled) {
+                    std::ifstream log(log_path);
+                    if (log) {
+                        const std::string text((std::istreambuf_iterator<char>(log)),
+                                               std::istreambuf_iterator<char>());
+                        if (text.find("session: done") != std::string::npos &&
+                            text.find("enforce=Enforcing") != std::string::npos) {
+                            settled = true;
+                        }
+                    }
+                }
+                usleep(100000);
+            }
+            if (settled) {
+                pr_info("handoff: Magisk session settled; KernelSU probe skipped\n");
+                return StageResult::Done;
+            }
+            pr_warning("handoff: Magisk settle marker missing; falling back to the handoff probe\n");
+        }
 
         HandoffPollPolicy handoff_policy;
         handoff_policy.module_poll_attempts =

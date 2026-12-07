@@ -70,7 +70,7 @@ enabled.
 | B1 device gate | cold boot, CLI, exit 0, `child is root!`, `Enforcing`, no panic |
 | B2/B3 device gate | cold boot, app + Shizuku, Magisk 31.1, `zn-daemon`, `lspd`, LSPosed 2.2.2 activated, `Enforcing` |
 | App post-processing gate | 4.14 picker shows Magisk only before “show all”; `[mag]` logs; card/countdown/cancel; card apply restores `zn-daemon`/`lspd`, `bootloop=0`, `Enforcing` |
-| CPU-affinity / A/B analysis | App tests 110 (3 known); A/B completed: B rejected 3/3 (cooled CLI included); CPU fallback fixed separately; `docs/analysis/oneplus-414-cpu-affinity-thermal.md` |
+| CPU-affinity / A/B/C analysis | App tests 110 (3 known); A 3/3 pass, B rejected 3/3 panic, C 3/3 pass at 4/5; CPU fallback hard-fails; `docs/analysis/oneplus-414-cpu-affinity-thermal.md` |
 
 Gate records:
 `docs/analysis/device-gates/oneplus-7-pro-4.14-B1-PASS.md`,
@@ -98,7 +98,11 @@ Gate records:
   pair and logs `Cpus_allowed_list`, but a core going offline under the race
   remains a known issue. The `lmh-dcvs` 75000 readings are thresholds, not
   measured temperature. Do not run back-to-back.
-- The native "skip the KernelSU probe for Magisk" change is **not shipped**:
-  it panics **3/3 on the validated 4/5 pair**, including a cooled CLI run that
-  exited 0 and then rebooted with `kernel_panic,fatal_exception`. The
-  user-visible KSU verdict is fixed app-side; the native probe/timing remains.
+- The native immediate-Done "skip the KernelSU probe" variant (B) is **not
+  shipped**: it panics **3/3 on the validated 4/5 pair**, including a cooled
+  CLI run. The shipped **C** build keeps the settle without probing KSU: it
+  waits for the Magisk session marker (`session: done` and
+  `enforce=Enforcing`) for the full post-dispatch budget, then Done; a marker
+  timeout falls back to the original probe. C passed 3/3 cold app runs at 4/5
+  with no KSU line. The native also hard-fails an unavailable selected pair
+  instead of silently running 0/1.

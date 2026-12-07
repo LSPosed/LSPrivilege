@@ -2,7 +2,7 @@
 
 # OnePlus 4.14：CPU 对回退、核心下线与 A/B 结果
 
-状态：已实现 app 侧修复；A/B 完成——B 被拒绝（4,5 上 3/3 panic，含冷却后 CLI）。
+状态：C 已发布——A/B/C 完成（A 3/3 PASS、B 3/3 panic 被拒绝、C 在 4/5 上 3/3 PASS，无 KSU）；native 对不可用 CPU 对改为硬失败。
 日期：2026-12-06；分支 `feat/oneplus-414-43499`。
 
 ## 现象
@@ -36,14 +36,18 @@
 | B | app 15:02 | 未知 | PANIC（日志 0 字节） |
 | B | app B1 | 4,5 | PANIC（W1） |
 | B | CLI CB1（冷却后） | 4,5 | native EXIT 0，handoff 后设备 PANIC |
+| C | app 冷机 12:21 / 12:26 / 12:32 | 4,5 | PASS ×3；`main=4 consumer=5`、`handoff: Magisk session settled; KernelSU probe skipped`、无 KSU |
 | C（A native + 日志改写） | C1 | 0,1 回退 | PANIC（W1） |
 | C | C2 | 0,1 回退 | PANIC（W1） |
 | D（A native + preflight + 改写） | D | 4,5 允许 | consumer 绑核 EINVAL，exit 255，无 panic |
 
 结论：B 现在在验证过的 4,5 对上 **3/3 panic**，包括一次冷却后的 CLI：native
 exit 0 后设备以 `kernel_panic,fatal_exception` 重启。提前返回的“跳过 KSU
-探测”改变了 handoff 时序，**不安全，不发布**。C1/C2 的 0,1 panic 是另一个
-回退问题，已由 preflight 与 profile 默认值拦住。
+探测”改变了 handoff 时序，**不安全，不发布**。C 保留等待但不探测 KSU：
+Magisk 会话轮询本次日志的 `session: done` **且** `enforce=Enforcing`，保持完整
+post-dispatch 预算后再 Done；marker 超时回退 A 的原探测（最坏情况=A）。C 冷机
+app 3/3 PASS。C1/C2 的 0,1 回退已单独拦住：native `apply_profile` 在选定
+CPU 对不在 native cpuset 时直接失败。
 
 ## 修复（仅 app 侧）
 
@@ -69,9 +73,8 @@ exit 0 后设备以 `kernel_panic,fatal_exception` 重启。提前返回的“�
 - **native 静默回退**仍在 `RuntimeConfig::apply_profile`；app preflight 拦住了
   常见路径，但长期应由 native 硬失败（需在设备稳定后做 native A/B）。
 - **B（非 GKI 完全不走 KernelSU）**按现有证据拒绝：4,5 上 3/3 panic，包含
-  冷却后的 CLI。若重启该改动，必须先查根因；一个候选机制是 A 的约 23 秒
-  KernelSU 探测同时充当了 disarm/destroy 前的等待窗口，而 B 立即 Done 会与
-  root child 的 permissive→enforcing 过渡竞态。期间 app 日志已不再显示
-  误导性的 KSU 行。
+  冷却后的 CLI。已发布的 **C** 保留等待但不探测 KSU：等 Magisk 会话 marker、
+  保持完整预算，marker 不出现则回退 A 的探测。app 日志已不再显示误导性的
+  KSU 行。
 - OnePlus 会话仅限运行时；今天的 panic 后设备回到 stock 启动、`Enforcing`，
   模块仍是用户禁用状态。

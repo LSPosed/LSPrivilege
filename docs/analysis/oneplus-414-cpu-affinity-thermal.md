@@ -1,6 +1,6 @@
 # OnePlus 4.14: CPU-pair fallback, core offlining and the A/B result
 
-Status: app-side fixes implemented; A/B completed — B rejected (3/3 panic on 4/5, cooled CLI included).
+Status: C shipped — A/B/C completed (A 3/3 pass, B rejected 3/3 panic, C 3/3 pass at 4/5, no KSU); native now hard-fails an unavailable pair.
 Date: 2026-12-06; branch `feat/oneplus-414-43499`.
 
 ## Symptom
@@ -37,6 +37,7 @@ motivated a cold-boot A/B of the “skip the KernelSU probe for Magisk” change
 | B | app 15:02 | unknown | PANIC (0-byte log) |
 | B | app B1 | 4,5 | PANIC (W1) |
 | B | CLI CB1 (cooled) | 4,5 | native EXIT 0, device PANIC after handoff |
+| C | app cold 12:21 / 12:26 / 12:32 | 4,5 | PASS ×3; `main=4 consumer=5`, `handoff: Magisk session settled; KernelSU probe skipped`, no KSU |
 | C (A native + log rewrite) | C1 | 0,1 fallback | PANIC (W1) |
 | C | C2 | 0,1 fallback | PANIC (W1) |
 | D (A native + preflight + rewrite) | D | 4,5 allowed | exit 255 at consumer affinity (hotplug), no panic |
@@ -44,8 +45,12 @@ motivated a cold-boot A/B of the “skip the KernelSU probe for Magisk” change
 Conclusion: B now panics **3/3 on the validated 4/5 pair**, including a cooled
 CLI run that exited 0 and then rebooted with `kernel_panic,fatal_exception`.
 The early-exit "skip the KernelSU probe" changes the handoff timing; it is
-**unsafe and not shipped**. The C1/C2 0/1 panics were a separate fallback bug,
-now blocked by the preflight and the profile default.
+**unsafe and not shipped**. C keeps the wait but replaces the probe: for a
+Magisk session it polls the per-run session log for `session: done` **and**
+`enforce=Enforcing`, holds the full post-dispatch budget, then Done; a marker
+timeout falls back to the original probe (worst case = A). C passed 3/3 cold
+app runs. The C1/C2 0/1 fallback is separately blocked: native `apply_profile`
+now hard-fails when the selected pair is not in the native cpuset.
 
 ## Fixes (app-side only)
 
@@ -74,12 +79,10 @@ Tests: app unit tests 110 run, only the 3 pre-existing golden failures;
 - **Native silent fallback** remains in `RuntimeConfig::apply_profile`; the app
   preflight prevents the common path, but a native hard failure is preferable
   long term (requires a settled-device native A/B).
-- **B skip (non-GKI never probes KernelSU)** is rejected on the current
-  evidence: 3/3 panic on 4/5, including a cooled CLI run. Reattempting it
-  requires a root-cause investigation first; a plausible mechanism is that the
-  A build's ~23 s KernelSU probe doubles as a settle window before
-  disarm/destroy, while B's immediate Done races the root child's
-  permissive→enforcing transition. The app log no longer shows the misleading
-  KSU line meanwhile.
+- **B skip (non-GKI never probes KernelSU)** is rejected: 3/3 panic on 4/5,
+  including a cooled CLI run. The shipped **C** build keeps the settle but does
+  not probe KSU: it waits for the Magisk session marker, holds the full budget,
+  and falls back to A's probe if the marker never appears. The app log no
+  longer shows the misleading KSU line.
 - The OnePlus session is runtime-only; after today's panics the device is back
   to a stock boot, Enforcing, modules still user-disabled.

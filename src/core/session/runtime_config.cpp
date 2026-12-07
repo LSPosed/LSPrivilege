@@ -59,6 +59,7 @@ int32_t lsprivilege::config::RuntimeConfig::apply_profile(const profile::TargetP
     if (runtime_config_validate_cpus(this) != 0) {
         main_cpu = old_main;
         consumer_cpu = old_consumer;
+        return -1;
     }
     return 0;
 }
