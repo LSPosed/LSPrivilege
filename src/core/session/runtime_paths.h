@@ -40,6 +40,17 @@ namespace lsprivilege::config {
         }
         return result;
     }
+
+    /* Sibling helper resolved from /proc/self/exe. The executable path is
+     * absolute on Android; an empty or slashless value yields an empty string. */
+    [[nodiscard]] inline std::string zygote_helper_for_executable(
+        std::string_view executable) {
+        const size_t slash = executable.rfind('/');
+        if (slash == std::string_view::npos) return {};
+        std::string result(executable.substr(0, slash + 1));
+        result += "libzygote_exec.so";
+        return result;
+    }
 } // namespace lsprivilege::config
 
 #endif

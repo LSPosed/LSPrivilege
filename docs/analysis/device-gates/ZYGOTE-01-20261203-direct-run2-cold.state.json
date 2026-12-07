@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "updated_at": 1796283298134,
+  "steps": {
+    "w1a": "completed",
+    "w1b": "completed",
+    "w2a": "completed",
+    "w2b": "completed",
+    "w3a": "not_start",
+    "w3b": "not_start",
+    "w3c": "not_start"
+  }
+}

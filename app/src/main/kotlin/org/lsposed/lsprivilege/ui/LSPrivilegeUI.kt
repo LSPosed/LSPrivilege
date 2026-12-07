@@ -109,6 +109,7 @@ data class LSPrivilegeUiState(
     val kernelSupported: Boolean = false,
     val shizukuEnabled: Boolean = false,
     val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_REQUIRED,
+    val zygoteEnabled: Boolean = false,
     val running: Boolean = false,
     val cpuPairLabels: List<String> = emptyList(),
     val cpuPairIndex: Int = 0,
@@ -198,6 +199,7 @@ interface LSPrivilegeActions {
     fun onSafeModeChanged(enabled: Boolean)
     fun onForceAttackTestChanged(enabled: Boolean)
     fun onShizukuChanged(enabled: Boolean)
+    fun onZygoteChanged(enabled: Boolean)
     fun onOpenManagerPicker()
     fun onCloseManagerPicker()
     fun onManagerSelected(pkg: String?)
@@ -896,6 +898,18 @@ private fun ControlPanel(
                             R.string.shizuku_status_not_running
 
                         else -> R.string.shizuku_status_checking
+                    },
+                ),
+            )
+            SwitchPreference(
+                checked = state.zygoteEnabled,
+                onCheckedChange = actions::onZygoteChanged,
+                title = stringResource(R.string.zygote_label),
+                summary = stringResource(
+                    if (state.zygoteEnabled) {
+                        R.string.zygote_status_enabled
+                    } else {
+                        R.string.zygote_summary
                     },
                 ),
             )

@@ -23,6 +23,11 @@ namespace lsprivilege::config {
         /* ksud/apd binary from LSPRIVILEGE_KSUD, shell-escaped for the root
          * script; empty keeps the script's own search order. */
         std::string ksud_path;
+        /* Generic zygote handoff helper. It is a sibling of the packaged
+         * liblsprivilege.so, so both the App and the Shizuku UserService
+         * resolve the same APK-owned executable. */
+        std::string zygote_exec_path;
+        [[nodiscard]] bool zygote_exec_available() const noexcept;
         /* True when ksud_path resolves to APatch's apd (libapd.so / apd). */
         [[nodiscard]] bool is_apatch() const noexcept {
             return ksud_path.ends_with("libapd.so") || ksud_path.ends_with("/apd");

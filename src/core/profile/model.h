@@ -81,8 +81,10 @@ namespace lsprivilege::profile {
     struct ProfileMeta {
         uint8_t kernel_major = 0;
         uint8_t recommend_shizuku = 0;
+        uint8_t recommend_zygote = 0;
         uint8_t fallback_route = 0;
         uint8_t safe_mode = 0;
+        uint8_t zygote_enabled = 0;
     };
 
     struct TaskStructOffsets {
@@ -272,6 +274,14 @@ namespace lsprivilege::profile {
 
         [[nodiscard]] bool safe_mode() const noexcept {
             return loaded_ && values_.meta.safe_mode;
+        }
+
+        [[nodiscard]] bool recommend_zygote() const noexcept {
+            return loaded_ && values_.meta.recommend_zygote;
+        }
+
+        [[nodiscard]] bool zygote_enabled() const noexcept {
+            return loaded_ && values_.meta.zygote_enabled;
         }
 
         [[nodiscard]] MulticastWaiterLayout multicast_layout() const noexcept {

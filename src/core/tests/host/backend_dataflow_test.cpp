@@ -37,7 +37,9 @@ namespace {
         return condition;
     }
 
-    lsprivilege::runtime::RunResult run_once() {
+    lsprivilege::runtime::RunResult run_once(bool zygote = false, bool helper = false) {
+        setenv("LSPRIVILEGE_ZYGOTE_EXEC",
+               helper ? "/usr/bin/true" : "/nonexistent/libzygote_exec.so", 1);
         lsprivilege::profile::kernel_offsets decoded{};
         decoded.meta.kernel_major = 6;
         decoded.execution.w1_attempts = 3;
@@ -45,6 +47,7 @@ namespace {
         decoded.execution.w2_attempts = 4;
         decoded.execution.w3_chain_rounds = 2;
         decoded.execution.w3_attempts = 3;
+        decoded.meta.zygote_enabled = zygote ? 1 : 0;
         lsprivilege::session::g_exploit_session.profile =
                 lsprivilege::profile::TargetProfile::from(&decoded);
         return lsprivilege::runtime::Pipeline<
@@ -67,6 +70,64 @@ namespace {
         ok &= expect(count_calls("verify_seccomp") >= 1, "happy: W3 seccomp verified");
         ok &= expect(count_calls("route") >= 1, "happy: at least one route write");
         return ok;
+    }
+
+    bool test_zygote_skips_w3_when_selected() {
+        reset_script();
+        const auto result = run_once(true, true);
+        bool ok = true;
+        ok &= expect(result.code == lsprivilege::runtime::RunCode::Completed,
+                     "zygote: pipeline completes without W3");
+        ok &= expect(count_calls("verify_seccomp") == 0,
+                     "zygote: W3 probe is never called");
+        return ok;
+    }
+
+    bool test_zygote_requires_seccomp() {
+        reset_script();
+        script().process_has_seccomp_value = 0;
+        const auto result = run_once(true, true);
+        bool ok = true;
+        ok &= expect(result.code == lsprivilege::runtime::RunCode::Completed,
+                     "zygote/no-seccomp: pipeline completes");
+        ok &= expect(count_calls("verify_seccomp") == 0,
+                     "zygote/no-seccomp: W3 is skipped by the existing probe");
+        return ok;
+    }
+
+    bool test_zygote_requires_executable_helper() {
+        reset_script();
+        const auto result = run_once(true, false);
+        bool ok = true;
+        ok &= expect(result.code == lsprivilege::runtime::RunCode::Completed,
+                     "zygote/missing-helper: W3 fallback completes");
+        ok &= expect(count_calls("verify_seccomp") >= 1,
+                     "zygote/missing-helper: W3 still runs");
+        ok &= expect(count_calls("route") >= 1,
+                     "zygote/missing-helper: W3 writes are attempted");
+        return ok;
+    }
+
+    bool test_zygote_off_keeps_w3() {
+        reset_script();
+        const auto result = run_once(false, true);
+        bool ok = true;
+        ok &= expect(result.code == lsprivilege::runtime::RunCode::Completed,
+                     "zygote/off: W3 fallback completes");
+        ok &= expect(count_calls("verify_seccomp") >= 1,
+                     "zygote/off: W3 still runs");
+        return ok;
+    }
+
+    bool test_helper_availability_rejects_non_executable_path() {
+        auto &runtime = lsprivilege::config::runtime_config_snapshot();
+        runtime.zygote_exec_path = "/usr/bin/true";
+        const bool executable = runtime.zygote_exec_available();
+        runtime.zygote_exec_path = "/nonexistent/libzygote_exec.so";
+        const bool missing = runtime.zygote_exec_available();
+        runtime.zygote_exec_path.clear();
+        return expect(executable, "helper: executable path accepted") &&
+               expect(!missing, "helper: missing path rejected");
     }
 
     bool test_w2_retry_until_success() {
@@ -115,6 +176,11 @@ namespace {
 int main() {
     bool ok = true;
     ok &= test_happy_path();
+    ok &= test_zygote_skips_w3_when_selected();
+    ok &= test_zygote_requires_seccomp();
+    ok &= test_zygote_requires_executable_helper();
+    ok &= test_zygote_off_keeps_w3();
+    ok &= test_helper_availability_rejects_non_executable_path();
     ok &= test_w2_retry_until_success();
     ok &= test_w2_exhausts_attempts();
     ok &= test_selinux_retry_then_w2();
