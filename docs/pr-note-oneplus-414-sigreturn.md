@@ -99,5 +99,6 @@ Gate records:
   going offline under the race remains a known issue. Do not run immediately
   after heavy use.
 - The native "skip the KernelSU probe for Magisk" change is **not shipped**:
-  its A/B was confounded by thermal hotplug and the 0/1 fallback. The
-  user-visible KSU verdict is fixed app-side; the native probe remains.
+  it panics **3/3 on the validated 4/5 pair**, including a cooled CLI run that
+  exited 0 and then rebooted with `kernel_panic,fatal_exception`. The
+  user-visible KSU verdict is fixed app-side; the native probe/timing remains.

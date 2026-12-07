@@ -19,9 +19,9 @@
   native 的 `RuntimeConfig` 静默回退。
 - D 运行：preflight 记录 `allowed_cpus=0,1,2,3,4,5,6,7` 且 main 钉在 4，随后
   consumer 钉 5 时
-  `SYSCHK(sched_setaffinity(...)): Invalid argument`——cpu 5 在 preflight 与
-  pin 之间下线。约 3 小时冷机/攻击循环后设备过热：温度传感器读到 75 °C，
-  大核热插拔，随后又上线。
+  `SYSCHK(sched_setaffinity(...)): Invalid argument`——有核在 preflight 与
+  pin 之间下线。`75000` 是 LMH DCVS 的**阈值**，不是实测温度：冷却后检查
+  CPU 区约 33 °C，电池 26 °C。
 - A1/B1/C1/C2 的 `profile.conf` sidecar 完全相同（recommended 0/1 +
   selected 4/5）；picker/profile 合并本身不是问题。
 
@@ -35,12 +35,15 @@
 | B（跳过 KSU） | app 14:57（强制测试） | 4,5 | PANIC（W1） |
 | B | app 15:02 | 未知 | PANIC（日志 0 字节） |
 | B | app B1 | 4,5 | PANIC（W1） |
+| B | CLI CB1（冷却后） | 4,5 | native EXIT 0，handoff 后设备 PANIC |
 | C（A native + 日志改写） | C1 | 0,1 回退 | PANIC（W1） |
 | C | C2 | 0,1 回退 | PANIC（W1） |
 | D（A native + preflight + 改写） | D | 4,5 允许 | consumer 绑核 EINVAL，exit 255，无 panic |
 
-结论：当天 A/B 被**热插拔/过热污染**（KERNEL-PANIC-01）。B 在 4,5 上 2/2
-panic 仍是警告，但在大核热插拔期间不能归因；**B 的 native 改动不发布**。
+结论：B 现在在验证过的 4,5 对上 **3/3 panic**，包括一次冷却后的 CLI：native
+exit 0 后设备以 `kernel_panic,fatal_exception` 重启。提前返回的“跳过 KSU
+探测”改变了 handoff 时序，**不安全，不发布**。C1/C2 的 0,1 panic 是另一个
+回退问题，已由 preflight 与 profile 默认值拦住。
 
 ## 修复（仅 app 侧）
 
@@ -60,8 +63,9 @@ panic 仍是警告，但在大核热插拔期间不能归因；**B 的 native �
 
 ## 已知问题 / 待办
 
-- **运行中热插拔**：preflight 通过后，钉住的大核仍可能因过热下线，导致 EINVAL
-  或 W1 失败。重载后不要立即运行，并关注温度；native 对核消失的硬失败是后续项。
+- **运行中下线**：preflight 通过后，钉住的核仍可能下线，导致 EINVAL/W1 失败。
+  不要连续运行；native 对核消失的硬失败是后续项。`lmh-dcvs` 的 75 是阈值，
+  不是温度读数。
 - **native 静默回退**仍在 `RuntimeConfig::apply_profile`；app preflight 拦住了
   常见路径，但长期应由 native 硬失败（需在设备稳定后做 native A/B）。
 - **B（非 GKI 完全不走 KernelSU）**不发布；需要在冷却、空闲、同构建冷机上做

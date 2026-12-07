@@ -19,10 +19,10 @@ motivated a cold-boot A/B of the “skip the KernelSU probe for Magisk” change
   fell back because the UserService process's cpuset excluded the big cores.
 - D run: preflight logged `allowed_cpus=0,1,2,3,4,5,6,7` and pinned cpu=4, then
   the consumer pin to cpu=5 failed with
-  `SYSCHK(sched_setaffinity(...)): Invalid argument` — cpu 5 went offline
-  between the preflight and the pin. The device was hot after ~3 hours of
-  cold-boot/exploit cycling: thermal sensors read 75 °C and the big cluster
-  hotplugged; it was back online immediately afterward.
+  `SYSCHK(sched_setaffinity(...)): Invalid argument` — a core went offline
+  between the preflight and the pin. The `75000` readings are the LMH DCVS
+  **thresholds**, not measured temperature: on the cooled check the CPU zones
+  read ~33 °C and the battery 26 °C.
 - Sidecar `profile.conf` was identical (recommended 0/1 + selected 4/5) across
   A1/B1/C1/C2; the picker/profile fold itself was not the bug.
 
@@ -36,13 +36,16 @@ motivated a cold-boot A/B of the “skip the KernelSU probe for Magisk” change
 | B (skip KSU) | app 14:57 (forced test) | 4,5 | PANIC (W1) |
 | B | app 15:02 | unknown | PANIC (0-byte log) |
 | B | app B1 | 4,5 | PANIC (W1) |
+| B | CLI CB1 (cooled) | 4,5 | native EXIT 0, device PANIC after handoff |
 | C (A native + log rewrite) | C1 | 0,1 fallback | PANIC (W1) |
 | C | C2 | 0,1 fallback | PANIC (W1) |
 | D (A native + preflight + rewrite) | D | 4,5 allowed | exit 255 at consumer affinity (hotplug), no panic |
 
-Conclusion: the day's A/B is **thermal-confounded** (KERNEL-PANIC-01). The B
-2/2 panic on 4,5 is still a warning sign, but it cannot be attributed while
-the big cluster is hotplugging; the B native change **is not shipped**.
+Conclusion: B now panics **3/3 on the validated 4/5 pair**, including a cooled
+CLI run that exited 0 and then rebooted with `kernel_panic,fatal_exception`.
+The early-exit "skip the KernelSU probe" changes the handoff timing; it is
+**unsafe and not shipped**. The C1/C2 0/1 panics were a separate fallback bug,
+now blocked by the preflight and the profile default.
 
 ## Fixes (app-side only)
 
@@ -64,10 +67,10 @@ Tests: app unit tests 110 run, only the 3 pre-existing golden failures;
 
 ## Known issues / open items
 
-- **Mid-run hotplug**: the preflight can pass and a pinned big core can still go
-  offline under thermal load, producing EINVAL or a W1 failure. Avoid running
-  immediately after heavy use and monitor temperature; a native hard abort for
-  a disappearing core is a follow-up.
+- **Mid-run offlining**: the preflight can pass and a pinned core can still go
+  offline (EINVAL / W1 failure). Avoid back-to-back runs; a native hard abort
+  for a disappearing core is a follow-up. The `lmh-dcvs` 75 readings are
+  thresholds, not a temperature measurement.
 - **Native silent fallback** remains in `RuntimeConfig::apply_profile`; the app
   preflight prevents the common path, but a native hard failure is preferable
   long term (requires a settled-device native A/B).
