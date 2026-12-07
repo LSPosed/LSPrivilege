@@ -30,7 +30,12 @@ object ProfileMerger {
         routePresets: Map<String, ValueMap>,
     ): ValueMap {
         val defaults = valueMapOf("release" to deviceRelease).apply {
-            if (tuningExecution != null) put("execution", tuningExecution)
+            /* The exporter reuses one parsed tuning map across profiles; the
+             * merge must not let an earlier profile's explicit stages leak
+             * into a later one. The app also gets a private copy. */
+            if (tuningExecution != null) {
+                put("execution", tuningExecution.copyValue().asValueMap())
+            }
         }
         val resolved = mergeSource(
             mergeSource(
@@ -62,7 +67,7 @@ object ProfileMerger {
             val defaults = routePresets[route] ?: continue
             val existing = routes[route].asValueMap()
             if (existing == null) {
-                routes[route] = defaults
+                routes[route] = defaults.copyValue().asValueMap()
                 continue
             }
             for ((key, value) in defaults) {
