@@ -20,7 +20,11 @@ if [ "$FORCE_Z" != 1 ] && [ "$builtin" != 1 ] && [ "$modules" != 1 ]; then
 fi
 
 for rule in /data/adb/modules/*/sepolicy.rule; do
-    [ -f "$rule" ] && "$MP" --live --apply "$rule" 2>/dev/null
+    [ -f "$rule" ] || continue
+    d=${rule%/sepolicy.rule}
+    [ -f "$d/disable" ] && continue
+    [ -f "$d/remove" ] && continue
+    "$MP" --live --apply "$rule" 2>/dev/null
 done
 for p in $(ps -A -o PID,NAME 2>/dev/null | awk '$2 ~ /^zn-/ {print $1}'); do
     kill -9 "$p" 2>/dev/null
@@ -39,6 +43,10 @@ while [ "$i" -lt 30 ]; do
     sleep 1
     i=$((i + 1))
 done
+if ! "$M" -v >/dev/null 2>&1; then
+    echo "==> zygisk: daemon startup timed out" >>"$LOG"
+    exit 1
+fi
 "$M" --post-fs-data
 sleep 2
 "$M" --zygote-restart

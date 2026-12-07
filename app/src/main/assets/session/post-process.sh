@@ -20,7 +20,8 @@ detect_zygisk_state
 recovery=0
 for d in /data/adb/modules/*; do
     [ -f "$d/disable" ] || continue
-    if [ ! -s "$d/disable" ] && [ ! -r "$d/disable" ]; then
+    mode=$(stat -c %a "$d/disable" 2>/dev/null)
+    if [ ! -s "$d/disable" ] && [ "$mode" = "000" ]; then
         rm -f "$d/disable"
         recovery=1
     fi
@@ -33,6 +34,13 @@ provider=0
 if [ "$builtin" = 1 ] || [ "$modules" = 1 ]; then
     provider=1
 fi
+services=0
+for d in /data/adb/modules/*; do
+    [ -d "$d" ] || continue
+    [ -f "$d/disable" ] && continue
+    [ -f "$d/remove" ] && continue
+    [ -f "$d/service.sh" ] && services=1
+done
 need=0
 if [ "$FORCE" = 1 ] || [ "$recovery" = 1 ]; then
     need=1
@@ -56,8 +64,11 @@ write_status() {
     chmod 644 "$HOME_DIR/session.status" 2>/dev/null
 }
 
-echo "==> post-process: mode=$MODE builtin=$builtin modules=$modules lsp=$lsp lsp_running=$lsp_running force=$FORCE apply=$APPLY need=$need" >>"$LOG"
+echo "==> post-process: mode=$MODE builtin=$builtin modules=$modules lsp=$lsp lsp_running=$lsp_running services=$services force=$FORCE apply=$APPLY need=$need" >>"$LOG"
 if [ "$APPLY" != 1 ] || [ "$need" != 1 ]; then
+    if [ "$APPLY" = 1 ] && [ "$services" = 1 ]; then
+        "$M" --service >>"$LOG" 2>&1
+    fi
     write_status
     exit 0
 fi

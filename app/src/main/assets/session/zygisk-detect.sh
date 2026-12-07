@@ -8,7 +8,10 @@ detect_zygisk_state() {
     lsp_running=0
     MB=${MAGISK_BIN:-/debug_ramdisk/magisk}
     if [ -x "$MB" ]; then
-        [ "$("$MB" --sqlite "SELECT value FROM settings WHERE key='zygisk';" 2>/dev/null)" = "1" ] && builtin=1
+        zygisk_sql=$("$MB" --sqlite "SELECT value FROM settings WHERE key='zygisk';" 2>/dev/null)
+        case "$zygisk_sql" in
+            *value=1*) builtin=1 ;;
+        esac
     fi
     for d in /data/adb/modules/*; do
         [ -d "$d" ] || continue
