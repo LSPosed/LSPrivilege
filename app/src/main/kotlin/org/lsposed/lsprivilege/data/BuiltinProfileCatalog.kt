@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.data
 
 import android.content.Context
+import org.lsposed.lsprivilege.domain.model.CpuPair
 
 /**
  * Runtime catalogue of the bundled profiles, loaded from kernel_profiles/
@@ -34,6 +35,13 @@ internal class BuiltinProfileCatalog(context: Context) {
         entries.associate { it.release to it.fields }
     }
 
+    fun recommendedCpuPair(release: String): CpuPair? {
+        val fields = builtin[release] ?: return null
+        val primary = fields["execution.recommended_cpus.main"]?.toInt() ?: return null
+        val consumer = fields["execution.recommended_cpus.consumer"]?.toInt() ?: return null
+        return CpuPair(primary = primary, consumer = consumer)
+    }
+
     private fun loadEntries(): List<Entry> = runCatching {
         val index = readAsset("$BuiltinDirectory/index.conf")
             ?.let { HoconSupport.parseValue(it).asValueMap() } ?: return emptyList()
@@ -58,7 +66,15 @@ internal class BuiltinProfileCatalog(context: Context) {
         val fields = linkedMapOf<String, Long>()
         for ((key, raw) in profile) {
             when (key) {
-                "schema_version", "release", "execution" -> Unit
+                "schema_version", "release" -> Unit
+
+                "execution" -> raw.asValueMap()
+                    ?.get("recommended_cpus")
+                    .asValueMap()
+                    ?.forEach { (field, value) ->
+                        (value as? Number)?.toLong()
+                            ?.let { fields["execution.recommended_cpus.$field"] = it }
+                    }
 
                 "route" -> raw.asValueMap()?.forEach { (name, branchRaw) ->
                     branchRaw.asValueMap()?.forEach { (field, value) ->

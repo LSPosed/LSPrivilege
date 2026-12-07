@@ -1,5 +1,6 @@
 package org.lsposed.lsprivilege.data
 
+import org.lsposed.lsprivilege.domain.model.CpuPair
 import java.io.File
 import java.nio.charset.StandardCharsets
 
@@ -93,6 +94,13 @@ internal class UserProfileStore(
         return entries.firstOrNull { it["release"] == release }?.also { entry ->
             LegacyProfileConverter.convertValue(entry)
         }
+    }
+
+    fun recommendedCpuPair(release: String, preferredName: String?): CpuPair? {
+        val entry = loadEntry(release, preferredName) ?: return null
+        val primary = entry.getLongAt("execution.recommended_cpus.main")?.toInt() ?: return null
+        val consumer = entry.getLongAt("execution.recommended_cpus.consumer")?.toInt() ?: return null
+        return CpuPair(primary = primary, consumer = consumer)
     }
 
     /**
