@@ -76,13 +76,28 @@ namespace lsprivilege::session::frontend {
         if (config::runtime_config_snapshot().manager_package == "com.topjohnwu.magisk") {
             const std::string &log_path = config::runtime_config_snapshot().ksu_log_path;
             bool settled = false;
+            /* Only a marker appended after this invocation may settle C. A
+             * reused CLI log otherwise satisfies the wait with a previous
+             * run's success. A truncated log resets the boundary. */
+            std::streamoff start_offset = 0;
+            {
+                std::ifstream initial(log_path, std::ios::binary | std::ios::ate);
+                if (initial) {
+                    const std::streampos end = initial.tellg();
+                    if (end > 0) start_offset = static_cast<std::streamoff>(end);
+                }
+            }
             /* Match the A build's ~23 s post-dispatch window; a marker-only
              * early exit left the root child/disarm race. Poll for the marker
              * but always hold the full settle budget. */
             for (int32_t i = 0; i < 250; i++) {
                 if (!settled) {
-                    std::ifstream log(log_path);
+                    std::ifstream log(log_path, std::ios::binary);
                     if (log) {
+                        log.seekg(0, std::ios::end);
+                        const std::streampos end = log.tellg();
+                        if (static_cast<std::streamoff>(end) < start_offset) start_offset = 0;
+                        log.seekg(start_offset);
                         const std::string text((std::istreambuf_iterator<char>(log)),
                                                std::istreambuf_iterator<char>());
                         if (text.find("session: done") != std::string::npos &&
