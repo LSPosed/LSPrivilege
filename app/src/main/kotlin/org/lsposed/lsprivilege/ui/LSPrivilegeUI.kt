@@ -850,7 +850,8 @@ private fun MainContent(
         }
         item(key = "run") {
             RunButton(
-                running = state.running,
+                running = state.running || state.postProcessRunning ||
+                        state.postProcessCountdown > 0,
                 supported = state.kernelSupported &&
                         state.executionHasProfile &&
                         (!state.shizukuEnabled ||

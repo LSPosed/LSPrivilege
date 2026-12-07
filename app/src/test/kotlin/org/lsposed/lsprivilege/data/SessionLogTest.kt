@@ -16,6 +16,10 @@ class SessionLogTest {
             "[mag] temporary root ready; Magisk session handed off",
             SessionLog.rewriteNativeLine("$pending\r", magiskSession = true),
         )
+        assertEquals(
+            "[mag] temporary root ready; Magisk session handed off",
+            SessionLog.rewriteNativeLine("\u001B[31m$pending\u001B[0m", magiskSession = true),
+        )
     }
 
     @Test

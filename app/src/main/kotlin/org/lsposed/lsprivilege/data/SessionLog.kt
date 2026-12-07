@@ -9,7 +9,10 @@ package org.lsposed.lsprivilege.data
 internal object SessionLog {
     private const val KsuPending = "[-] temporary root ready; KernelSU module load pending"
     private const val MagiskHandedOff = "[mag] temporary root ready; Magisk session handed off"
+    private val Ansi = Regex("\u001B\\[[0-9;]*[A-Za-z]")
 
-    fun rewriteNativeLine(line: String, magiskSession: Boolean): String =
-        if (magiskSession && line.trim() == KsuPending) MagiskHandedOff else line
+    fun rewriteNativeLine(line: String, magiskSession: Boolean): String {
+        val normalized = line.replace(Ansi, "").trim()
+        return if (magiskSession && normalized == KsuPending) MagiskHandedOff else line
+    }
 }

@@ -88,6 +88,7 @@ class LSPrivilegeViewModel(
     private var parseDialogStage = ParseDialogStage.Mode
     private var pendingConfirmation: PendingConfirmation? = null
     private var postProcessJob: Job? = null
+    private var completedRunUseShizuku: Boolean? = null
 
     fun initialize() {
         if (initialized) return
@@ -931,6 +932,7 @@ class LSPrivilegeViewModel(
 
     /** Read the session result, then expose the guided/forced post-process. */
     private suspend fun onRunCompleted(useShizuku: Boolean) {
+        completedRunUseShizuku = useShizuku
         var status = repository.sessionStatus(useShizuku)
         for (attempt in 0 until 20) {
             if (status != null) break
@@ -956,7 +958,9 @@ class LSPrivilegeViewModel(
                 postProcessSoftReboot = !it.nonGki,
             )
         }
-        if (state.value.forcePostProcessEnabled) startPostProcess(force = true)
+        if (state.value.forcePostProcessEnabled) {
+            startPostProcess(force = true, fromCompletion = true)
+        }
     }
 
     fun onPostProcess() {
@@ -977,10 +981,16 @@ class LSPrivilegeViewModel(
     }
 
     /** Ten-second interruptible countdown, then the shared root-side script. */
-    private fun startPostProcess(force: Boolean) {
+    private fun startPostProcess(force: Boolean, fromCompletion: Boolean = false) {
+        if (running && !fromCompletion) return
         postProcessJob?.cancel()
         mutableState.update {
-            it.copy(postProcessVisible = false, postProcessRunning = false, postProcessCountdown = 10)
+            it.copy(
+                executionSheetVisible = false,
+                postProcessVisible = false,
+                postProcessRunning = false,
+                postProcessCountdown = 10,
+            )
         }
         postProcessJob = viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -991,7 +1001,7 @@ class LSPrivilegeViewModel(
                 mutableState.update {
                     it.copy(postProcessCountdown = 0, postProcessRunning = true)
                 }
-                val useShizuku = state.value.shizukuEnabled
+                val useShizuku = completedRunUseShizuku ?: state.value.shizukuEnabled
                 appendLog("==== post-process ====")
                 val code = repository.runPostProcess(
                     useShizuku = useShizuku,
@@ -1595,7 +1605,9 @@ class LSPrivilegeViewModel(
     }
 
     private fun beginOperation(showLogSheet: Boolean = true): Boolean {
-        if (running) return false
+        if (running || state.value.postProcessRunning || state.value.postProcessCountdown > 0) {
+            return false
+        }
         running = true
         mutableState.update {
             if (showLogSheet) {

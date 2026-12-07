@@ -46,6 +46,9 @@ internal object SessionPayloads {
      */
     fun prepare(context: Context, home: File, magiskSession: Boolean): Boolean {
         if (!home.isDirectory && !home.mkdirs()) return false
+        /* A status file describes one completed run; never let the previous
+         * run's file suppress this run's post-processing prompt. */
+        File(home, "session.status").delete()
         return try {
             for ((source, target) in commonAssets) {
                 copyAsset(context, home, source, target)

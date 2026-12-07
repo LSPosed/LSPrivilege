@@ -484,11 +484,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             "sh '${script.absolutePath}'"
         return withContext(Dispatchers.IO) {
             runCatching {
-                val launcher = if (!softReboot && File("/debug_ramdisk/magisk").canExecute()) {
-                    listOf("/debug_ramdisk/magisk", "su", "-c", command)
-                } else {
-                    listOf("su", "-c", command)
-                }
+                val launcher = RootLauncher.command(command, softReboot)
                 val process = ProcessBuilder(launcher)
                     .redirectErrorStream(true)
                     .start()

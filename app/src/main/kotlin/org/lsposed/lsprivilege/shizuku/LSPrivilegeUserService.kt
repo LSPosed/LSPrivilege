@@ -6,6 +6,7 @@ import androidx.annotation.Keep
 import org.lsposed.lsprivilege.data.CpuAffinity
 import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.NativeProfileDocument
+import org.lsposed.lsprivilege.data.RootLauncher
 import org.lsposed.lsprivilege.data.RunArtifacts
 import org.lsposed.lsprivilege.data.SessionLog
 import org.lsposed.lsprivilege.data.SessionPayloads
@@ -307,29 +308,31 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
             callback.onComplete(1)
             return
         }
+        if (!running.compareAndSet(false, true)) {
+            callback.onLog("<s> error: another LSPrivilege process is already running")
+            callback.onComplete(1)
+            return
+        }
         val mode = if (softReboot) "gki" else "magisk"
         val command = "LSPRIVILEGE_HOME='${workDir.absolutePath}' MODE=$mode " +
             "FORCE=${if (force) 1 else 0} APPLY=${if (apply) 1 else 0} " +
             "sh '${script.absolutePath}'"
-        val exitCode = runCatching {
-            /* Magisk sessions must use Magisk's own su, matching setup.sh. */
-            val launcher = if (!softReboot && File("/debug_ramdisk/magisk").canExecute()) {
-                listOf("/debug_ramdisk/magisk", "su", "-c", command)
-            } else {
-                listOf("su", "-c", command)
+        Thread({
+            val exitCode = runCatching {
+                val process = ProcessBuilder(RootLauncher.command(command, softReboot))
+                    .redirectErrorStream(true)
+                    .start()
+                process.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { callback.onLog("<k> $it") }
+                }
+                process.waitFor()
+            }.getOrElse { error ->
+                runCatching { callback.onLog("<k> error: post-process failed: ${error.message}") }
+                1
             }
-            val process = ProcessBuilder(launcher)
-                .redirectErrorStream(true)
-                .start()
-            process.inputStream.bufferedReader().useLines { lines ->
-                lines.forEach { callback.onLog("<k> $it") }
-            }
-            process.waitFor()
-        }.getOrElse { error ->
-            callback.onLog("<k> error: post-process failed: ${error.message}")
-            1
-        }
-        callback.onComplete(exitCode)
+            running.set(false)
+            runCatching { callback.onComplete(exitCode) }
+        }, "lsprivilege-postprocess").start()
     }
 
     override fun destroy() {
