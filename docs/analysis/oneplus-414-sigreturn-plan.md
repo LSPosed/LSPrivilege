@@ -2,11 +2,18 @@
 
 # OnePlus 7 Pro 4.14.190 `sigreturn_stack` integration plan (2026-12-06)
 
+> Current-state note (2026-12-07): the shipped tuple is frontend 1 / backend 4
+> / middleware 5. The `session_root` frontend (wire 3) in this historical plan
+> was superseded by the `root_child` settle in C. `acquire_channel` restores
+> and verifies `ashmem_misc.fops`; `sigreturn_finalize` closes the channel and
+> deliberately retains the holder/stack/candidates until process exit. See
+> `oneplus-414-review-fixes-plan.md` for the current fixes.
+
 ## Current state and baseline
 
 - Baseline: `bb1a5bab` ("Merge fork PR #1: cve_2026_98260 route"), work branch `feat/oneplus-414-43499`.
-- Native execution is `Pipeline<root_child, {cve_2026_43499 | cve_2026_98260}, {tcp_zerocopy | select_stack | multicast_waiter | posix_timer_uaf}>`. `cve_2026_64560` remains the unavailable placeholder. Catalogue and dispatch agree through `src/core/route/component_catalog.hpp`.
-- The profile carries explicit `route` and `backend` tokens. Kotlin rejects `kernel_major = 4` in `ProfileMerger.kt` and `AndroidProfileConfigController.kt`, and the native image base is the compiled `0xffffffc080000000`; no profile field overrides it.
+- Native execution is `Pipeline<root_child, {cve_2026_43499 | cve_2026_43499_sigreturn | cve_2026_98260}, {tcp_zerocopy | select_stack | multicast_waiter | posix_timer_uaf | sigreturn_stack}>`. `cve_2026_64560` remains the unavailable placeholder. Catalogue and dispatch agree through `src/core/route/component_catalog.hpp`.
+- The profile carries explicit `route` and `backend` tokens. Kotlin accepts `kernel_major` 4, 5 or 6; `image_text_base` overrides the compiled base when present.
 - The validated reference chain lives outside this repository in `other/OnePlus7P_4.14_Jailbreak/`: CVE-2026-43499 with a `sys_rt_sigreturn` fpsimd vregs overlay, a holder thread parking the fake `file_operations` table on a `select(2)` stack, `configfs` read/write over the hijacked `ashmem` fops, and direct credential edits. It produced a session-only root, activated Magisk, Zygisk and LSPosed, and restored `Enforcing` at the end.
 - Target device: OnePlus 7 Pro `GM1910`, Android 11, `4.14.190-perf+`, bootloader locked, SELinux enforcing. adb serial `82c9e320`; the lock-screen password was removed so a zygote restart does not block UI checks.
 - The app already has a direct app-UID path and a Shizuku shell-UID path. The selection is a branch, not a fallback. Shizuku `UserService` requires `uid=2000` and `Seccomp: 0`.
@@ -48,7 +55,7 @@ New middleware hooks (direct static calls, neutral defaults keep existing routes
 |---|---|---|
 | `prepare(session)` | `true` | Leak the KASLR slide, publish it in the session, return false on failure |
 | `write_handoff_script(session)` | `attack::write_root_script()` | Write the detached session bootstrap script |
-| `finalize(session)` | no-op | Restore `ashmem_misc.fops`, verify, stop the holder, close the channel |
+| `finalize(session)` | no-op | Close the channel; the holder, stack table and candidates stay for process lifetime |
 | `run(request)` | existing route | Install the fops table on first use, then perform the requested write through the channel |
 
 The slide is new read-only session state: `ResolvedAddresses::slide`, zero by default, added by the image/alias accessors. The profile gains `kernel.image_text_base` (optional, default compiled `0xffffffc080000000`) so the 4.14 `_text` base and every image-relative Offset resolve through one authority.
@@ -61,16 +68,16 @@ Primitive mapping for the new middleware:
 | W1 | `Zero`, leaf=0, target `data_alias(selinux_enforcing)` | Channel writes one zero byte at the enforcing flag; the session script runs under the temporary permissive window | `verify_selinux_stage` |
 | W2 | `Credential`, target `child_task + task_cred` | Channel reads `task->cred`, writes uid/gid zero, securebits zero, permitted/effective/bset caps full | `verify_w2_stage` (child uid 0) and channel read-back |
 | W3 | `Zero`, leaf=1, target flags/mode | Channel writes eight zero bytes | `verify_seccomp_probe_stage` |
-| Restore | `finalize` | Channel writes back `ashmem_fops`, verifies, stops the holder | log + read-back; a failed restore is a dirty terminal state |
+| Restore | `acquire_channel` | Channel writes back `ashmem_fops` and verifies; the holder stays | log + read-back; a failed restore is a dirty terminal state |
 
 The slide leak is the reference chain's validated `pselect` oracle, ported as its own primitive module and run from `prepare` before any stage address is computed. It is timing-sensitive C and is registered as an exception, like the 98260 primitive; all state goes through one state accessor instead of file-scope mutable globals.
 
-The route lifecycle is `prepare -> execute -> disarm -> destroy`. The holder thread, the fops table stack and the channel fd outlive one `run()` call; ownership is a documented route-level singleton reset by `finalize`. A consumer that cannot be drained, or a failed fops restore, leaves the route dirty and retains the descriptors for process lifetime.
+The route lifecycle is `prepare -> execute -> disarm -> destroy`. The holder thread, the fops table stack and the channel fd outlive one `run()` call; ownership is a documented route-level singleton. `acquire_channel` restores the fops table; `sigreturn_finalize` closes the channel but retains the holder/stack/candidates. A consumer that cannot be drained, or a failed restore, leaves the route dirty.
 
 Session handoff:
 
 - Batch 1 uses the existing `root_child` frontend and a session script that verifies root, restores `Enforcing`, and writes a status file. The KernelSU probe logs are expected not-applicable for this profile and are recorded as such in the gate.
-- Batch 2 adds a `session_root` frontend (wire 3) that sends the root command, waits for the script status file, and reports its result instead of probing KernelSU.
+- Batch 2 originally proposed a `session_root` frontend (wire 3); it was superseded by the shipped C settle in `root_child`.
 - The script itself runs from the victim child's existing `setsid` worker, so it survives the zygote restart that the Zygisk stage triggers.
 
 ## Change list
@@ -91,8 +98,8 @@ Native (`src/core/`):
 | `session/backend/cve_2026_43499_backend.cpp` | no change | byte-identical race functions |
 | `session/exploit_session.hpp` | slide/session status fields | read-only session state |
 | `session/victim_process.cpp` | session status path and script selection (batch 2) | detached handoff |
-| `session/backend/session_frontend*` (batch 2) | `session_root` frontend execution | non-KSU handoff |
-| `route/backend_policy.hpp`, `frontend_contract.hpp` (batch 2) | new frontend identity | registry |
+| `session/backend/session_frontend*` (superseded) | `session_root` frontend proposal; C uses `root_child` | non-KSU handoff |
+| `route/backend_policy.hpp`, `frontend_contract.hpp` (superseded) | no new frontend identity shipped | registry |
 | `route/orchestrator.hpp` | dispatch case with target `static_assert` | dispatch |
 | `src/Makefile`, `src/CMakeLists.txt` | new TUs and host tests | build |
 
@@ -137,10 +144,10 @@ Profile fields (route-private unless stated):
 
 ## Data-flow/control-flow differences
 
-- Profile → wire: `backend` stays `cve_2026_43499`; `route` is `5`; `frontend` stays `1` in batch 1 and becomes `3` in batch 2. Absence of `image_text_base` keeps the compiled base and produces byte-identical documents for existing profiles.
+- Profile → wire: `backend` is `cve_2026_43499_sigreturn` (wire 4); `route` is `5`; `frontend` stays `1`. Absence of `image_text_base` keeps the compiled base and produces byte-identical documents for existing profiles.
 - Native setup: `run_setup` calls `M::prepare(session)` after profile installation. The slide module publishes `session.addresses.slide` once; accessors add it to image and alias addresses. Existing routes run with slide 0 and are unchanged.
 - Write flow: the first `attack_write<M>` may install the channel. `run()` returns only after the requested write is verified; `finalize` restores the fops table before the frontend handoff.
-- Handoff: the rooted child's existing `setsid` worker executes the session script. The script writes a status file under the run directory. Batch 2's frontend polls that file; batch 1's `root_child` probe is recorded as not-applicable.
+- Handoff: the rooted child's existing `setsid` worker executes the session script. C polls the per-run session log for `session: done` and `enforce=Enforcing`, then Done; the `root_child` KSU probe remains only as a timeout fallback.
 - Ownership: the middleware owns the holder thread, the stack table and the channel for the run; `finalize` is the explicit endpoint. The victim child and its pipes remain `VictimContext`-owned. A failed restore keeps the resources until process exit and reports `dirty`.
 - Cleanup: restoring `ashmem_misc.fops` is mandatory before handoff; a failed restore must not be silently ignored. Reboot remains the recovery for a dirty kernel state.
 
@@ -179,7 +186,7 @@ Device gate conditions: cold device, fixed CPU pair from the profile, one route,
 - The holder window leaves `ashmem` read/write hijacked until `finalize`; a crash before restore needs a reboot. The channel writes are byte/word scoped to the requested target only.
 - Direct app-UID execution inherits the app seccomp filter and domain; Shizuku's shell `Seccomp: 0` path is the primary gate. **Device result:** direct mode fails at `perf_event_open` (`EACCES`, SELinux/perf_event_paranoid), so the profile sets `recommend_shizuku = 1` and the app keeps the toggle.
 - The app's `minSdk` is 30 (first Android 11 device). The API scan found no unguarded API-31 calls; record this in the PR.
-- The session reuses the existing `root_child` frontend: the native writes `.lsprivilege_root.sh`, which execs the app-provided `session.sh` when present. No separate `session_root` route component was needed.
+- The session reuses the existing `root_child` frontend and the C settle: the native writes `.lsprivilege_root.sh`, execs the app-provided `session.sh` when present, and no separate `session_root` component is needed.
 - The Magisk bootstrap needs a source for the Magisk runtime files. Batch 3 prefers the installed Magisk APK (already present on the reference device) over a network download; if that path is unavailable, the plan records the dependency instead of bundling binaries.
 - Zygote restart kills the app UI; the detached script and status file are the only continuity. Batch 2 must prove the next-launch recovery on the device.
 - The batch 1 `root_child` KernelSU probe logs a not-ready result for a session-only flow; batch 2 replaces it with the `session_root` frontend. The gate records this deviation explicitly.

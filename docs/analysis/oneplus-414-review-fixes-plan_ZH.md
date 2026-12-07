@@ -175,10 +175,11 @@ flowchart LR
 
 ## 进度
 
-- [ ] 批次 1 native 攻击正确性
-- [ ] 批次 1 验证（host + cmp + 冷机 C 门禁）
-- [ ] 批次 2 app 控制面
-- [ ] 批次 3 会话脚本
-- [ ] 批次 4 profile 契约
-- [ ] 批次 5 marker/构建/文档
-- [ ] 最终复评与 PR note 更新
+- [x] 批次 1 native 攻击正确性 — `fd2aef42`
+- [x] 批次 1 验证 — NDK 零告警；`cmp_disasm` PASS；route/profile/component/backend host 测试通过；x86 `tcp_zerocopy_route_test` 的 `yield` 失败是既有问题
+- [x] 批次 2 app 控制面 — `bd8a9d4f`；app 单测 110（3 个既有 golden 失败）；与 D1 一起构建
+- [x] 批次 3 会话脚本 — `6ccba375`；`sh -n` 通过
+- [x] 批次 4 profile 契约 — `e6245270`；`:profile-core:test` PASS
+- [x] 批次 5 marker/构建/文档 — `503f8731` 加文档提交
+- [x] 冷机 C 门禁 — D1 运行 `20261207-230802`、`20261207-231028`、`20261207-231449`：4/5 上 3/3 PASS，`main=4 consumer=5`，`child ids=0/0/0 0/0/0 securebits=0 caps=ffffffffffffffff`，`Magisk session settled; KernelSU probe skipped`，`Enforcing`，无 panic
+- [x] 最终复评与 PR note 更新（仅文档）

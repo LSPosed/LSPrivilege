@@ -97,6 +97,7 @@ route { tcp_zerocopy { compact_waiter = 1 } }
 route { select_stack { waiter_shift = -2 } }
 route { multicast_waiter { waiter_off = 96, buffer_size = 264 } }
 route { posix_timer_uaf { timer_create_low = 0x195bac, timer_alloc_size = 0x108 } }
+backend = "cve_2026_43499_sigreturn"
 route { sigreturn_stack { waiter_shift = 16, waiter_off = 0x100 } }
 ```
 

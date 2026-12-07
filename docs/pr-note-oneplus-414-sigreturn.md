@@ -52,9 +52,11 @@ enabled.
   `Cpus_allowed_list` and refuse a pair outside it instead of letting
   `RuntimeConfig` silently fall back to 0/1; the 4.14 profile defaults to
   `recommended_cpus 4/5`.
-- **Magisk handoff log**: a Magisk session rewrites the native "KernelSU module
-  load pending" verdict to `Magisk session handed off`. This is a display-only
-  change; removing the native KernelSU probe is not shipped (see risks).
+- **Magisk handoff**: C waits for the per-run `session: done` and
+  `enforce=Enforcing` marker for the full settle budget, then Done; a marker
+  timeout falls back to the original probe. The app also rewrites the old
+  `KernelSU module load pending` line for A fallback. The native hard-fails an
+  unavailable CPU pair instead of silently running 0/1.
 - **Profile**: `app/src/main/assets/kernel_profiles/4.14.190-perf+.conf`,
   `recommend_shizuku = 1`.
 - **Docs**: plan, B1 and B2/B3 device gates, `SUPPORTED_DEVICES` entry.
@@ -106,3 +108,22 @@ Gate records:
   timeout falls back to the original probe. C passed 3/3 cold app runs at 4/5
   with no KSU line. The native also hard-fails an unavailable selected pair
   instead of silently running 0/1.
+
+## Review fixes (2026-12-07)
+
+The static review fixes are in `fd2aef42` (native), `bd8a9d4f` (app),
+`6ccba375` (session scripts), `e6245270` (profile contract), and `503f8731`
+(C marker):
+
+- the sigreturn layout is published once before the holder; W2 verifies all
+  credential fields; KASLR rejects ambiguity and underflow;
+- the 4.14 compat ioctl offset is `0xd8a380`; an unavailable CPU pair is a
+  hard failure instead of a silent 0/1 run;
+- post-processing runs off the binder thread and shares the attack operation
+  guard; `session.status` is invalidated at the run boundary; the script
+  restores Enforcing on failure and only writes the C marker on success.
+
+Device D1 (app build with the fixes) passed 3/3 cold runs at 4/5:
+`20261207-230802`, `20261207-231028`, `20261207-231449`; each logged
+`child ids=0/0/0 0/0/0 securebits=0 caps=ffffffffffffffff`,
+`Magisk session settled; KernelSU probe skipped`, and `Enforcing`.

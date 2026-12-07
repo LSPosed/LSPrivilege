@@ -2,11 +2,17 @@
 
 # OnePlus 7 Pro 4.14.190 `sigreturn_stack` 接入计划（2026-12-06）
 
+> 当前状态注记（2026-12-07）：已发布 tuple 为 frontend 1 / backend 4 /
+> middleware 5。本历史计划中的 `session_root`（wire 3）已被 C 的
+> `root_child` settle 取代。`acquire_channel` 恢复并校验
+> `ashmem_misc.fops`；`sigreturn_finalize` 只关闭 channel，holder/栈表/候选
+> 保留到进程退出。当前修复见 `oneplus-414-review-fixes-plan_ZH.md`。
+
 ## 当前状态与基线
 
 - 基线：`bb1a5bab`（"Merge fork PR #1: cve_2026_98260 route"），工作分支 `feat/oneplus-414-43499`。
 - 原生执行链为 `Pipeline<root_child, {cve_2026_43499 | cve_2026_98260}, {tcp_zerocopy | select_stack | multicast_waiter | posix_timer_uaf}>`。`cve_2026_64560` 仍是不可用占位。catalog 与 dispatch 由 `src/core/route/component_catalog.hpp` 统一。
-- profile 显式携带 `route` 与 `backend` token。Kotlin 在 `ProfileMerger.kt` 与 `AndroidProfileConfigController.kt` 拒绝 `kernel_major = 4`；原生 image base 是编译期常量 `0xffffffc080000000`，没有 profile 覆盖字段。
+- profile 显式携带 `route` 与 `backend` token。Kotlin 接受 `kernel_major` 4、5、6；存在 `image_text_base` 时覆盖编译期基址。
 - 已验证的参考链路在仓库外 `other/OnePlus7P_4.14_Jailbreak/`：CVE-2026-43499 + `sys_rt_sigreturn` fpsimd vregs 覆盖；holder 线程把 fake `file_operations` 表停在 `select(2)` 栈上；通过被劫持的 `ashmem` fops 走 `configfs` 读写；直接改写凭据。链路取得会话级 root，激活 Magisk、Zygisk、LSPosed，最后恢复 `Enforcing`。
 - 目标设备：OnePlus 7 Pro `GM1910`，Android 11，`4.14.190-perf+`，bootloader 锁定，SELinux enforcing。adb serial `82c9e320`；锁屏密码已取消，zygote 重启不影响 UI 检查。
 - App 已有 direct（app uid）与 Shizuku（shell uid）两条执行路径；这是二选一分支，不是自动回退。Shizuku `UserService` 要求 `uid=2000` 且 `Seccomp: 0`。
@@ -48,7 +54,7 @@ flowchart LR
 |---|---|---|
 | `prepare(session)` | `true` | 泄漏 KASLR slide，写入 session，失败返回 false |
 | `write_handoff_script(session)` | `attack::write_root_script()` | 写入脱离的 session 引导脚本 |
-| `finalize(session)` | 空操作 | 恢复 `ashmem_misc.fops`、校验、停止 holder、关闭 channel |
+| `finalize(session)` | 空操作 | 关闭 channel；holder、栈表与候选保留到进程退出 |
 | `run(request)` | 现有 route | 首次使用时安装 fops 表，然后通过 channel 执行请求的写 |
 
 slide 是新的只读 session 状态：`ResolvedAddresses::slide`，默认 0，由 image/alias 访问器叠加。profile 新增 `kernel.image_text_base`（可选，默认编译期 `0xffffffc080000000`），使 4.14 的 `_text` 基址与所有 image-relative offset 只有一个权威来源。
@@ -61,16 +67,16 @@ slide 是新的只读 session 状态：`ResolvedAddresses::slide`，默认 0，�
 | W1 | `Zero`，leaf=0，target `data_alias(selinux_enforcing)` | channel 在 enforcing 字节写一个 0；session 脚本在临时 permissive 窗口内运行 | `verify_selinux_stage` |
 | W2 | `Credential`，target `child_task + task_cred` | channel 读 `task->cred`，写 uid/gid 0、securebits 0、permitted/effective/bset 满 caps | `verify_w2_stage`（child uid 0）与 channel 读回 |
 | W3 | `Zero`，leaf=1，target flags/mode | channel 写八个 0 | `verify_seccomp_probe_stage` |
-| 恢复 | `finalize` | channel 写回 `ashmem_fops`、校验、停止 holder | 日志 + 读回；恢复失败是 dirty 终态 |
+| 恢复 | `acquire_channel` | channel 写回 `ashmem_fops` 并校验；holder 保留 | 日志 + 读回；恢复失败是 dirty 终态 |
 
 slide 泄漏使用参考链路已验证的 `pselect` oracle，作为独立原语模块移植，由 `prepare` 在任何 stage 地址计算前运行。它是时序敏感的 C 代码，按 98260 的做法登记为 exception；所有状态通过一个 state accessor 访问，不使用文件级可变全局。
 
-Route 生命周期是 `prepare -> execute -> disarm -> destroy`。holder 线程、fops 表栈和 channel fd 的生命周期长于一次 `run()`；所有权由 route 级 singleton 持有，并在 `finalize` 重置。consumer 无法排空或 fops 恢复失败时，route 进入 dirty 并把描述符保留到进程退出。
+Route 生命周期是 `prepare -> execute -> disarm -> destroy`。holder 线程、fops 表栈和 channel fd 的生命周期长于一次 `run()`；所有权由 route 级 singleton 持有。`acquire_channel` 恢复 fops 表；`sigreturn_finalize` 关闭 channel，但保留 holder/栈表/候选。consumer 无法排空或恢复失败时，route 进入 dirty。
 
 会话 handoff：
 
 - Batch 1 复用 `root_child` frontend 与一个 session 脚本：校验 root、恢复 `Enforcing`、写状态文件。该 profile 的 KernelSU probe 预期为 not-applicable，并在门禁中记录。
-- Batch 2 增加 `session_root` frontend（wire 3）：发送 root 命令，等待脚本状态文件，汇报其结果，不再探测 KernelSU。
+- Batch 2 原计划增加 `session_root` frontend（wire 3）；已发布的 C 用 `root_child` settle 取代。
 - 脚本由 victim child 既有的 `setsid` worker 执行，因此能跨过 Zygisk 阶段触发的 zygote 重启。
 
 ## 改动清单
@@ -91,8 +97,8 @@ Native（`src/core/`）：
 | `session/backend/cve_2026_43499_backend.cpp` | 不修改 | race 函数字节不变 |
 | `session/exploit_session.hpp` | slide/session 状态字段 | 只读 session 状态 |
 | `session/victim_process.cpp` | session 状态路径与脚本选择（batch 2） | 脱离 handoff |
-| `session/backend/session_frontend*`（batch 2） | `session_root` frontend 执行 | 非 KernelSU handoff |
-| `route/backend_policy.hpp`、`frontend_contract.hpp`（batch 2） | 新 frontend identity | registry |
+| `session/backend/session_frontend*`（已取代） | `session_root` 提案；C 使用 `root_child` | 非 KernelSU handoff |
+| `route/backend_policy.hpp`、`frontend_contract.hpp`（已取代） | 未发布新 frontend identity | registry |
 | `route/orchestrator.hpp` | 带 target `static_assert` 的 dispatch case | dispatch |
 | `src/Makefile`、`src/CMakeLists.txt` | 新 TU 与 host 测试 | 构建 |
 
@@ -137,10 +143,10 @@ profile 字段（除注明外均为 route-private）：
 
 ## 数据流/控制流差异
 
-- Profile → wire：`backend` 仍为 `cve_2026_43499`；`route` 为 `5`；`frontend` 在 batch 1 为 `1`，batch 2 改为 `3`。缺少 `image_text_base` 时保持编译期基址，现有 profile 生成的文档字节不变。
+- Profile → wire：`backend` 为 `cve_2026_43499_sigreturn`（wire 4）；`route` 为 `5`；`frontend` 保持 `1`。缺少 `image_text_base` 时保持编译期基址，现有 profile 生成的文档字节不变。
 - Native setup：`run_setup` 在 profile 安装后调用 `M::prepare(session)`。slide 模块一次性发布 `session.addresses.slide`；访问器在 image 与 alias 地址上叠加。既有 route 的 slide 为 0，行为不变。
 - 写流程：首次 `attack_write<M>` 可能安装 channel。`run()` 只在请求的写验证通过后返回；`finalize` 在 frontend handoff 前恢复 fops 表。
-- Handoff：已取得 root 的 child 由既有 `setsid` worker 执行 session 脚本，脚本在 run 目录写状态文件。Batch 2 的 frontend 轮询该文件；batch 1 的 `root_child` probe 记录为 not-applicable。
+- Handoff：已取得 root 的 child 由既有 `setsid` worker 执行 session 脚本。C 轮询本次 session 日志的 `session: done` 与 `enforce=Enforcing` 后 Done；`root_child` 的 KSU probe 仅作超时回退。
 - 所有权：middleware 在本次 run 内持有 holder 线程、栈表与 channel；`finalize` 是明确终点。victim child 与其管道仍归 `VictimContext`。恢复失败时资源保留到进程退出并报告 `dirty`。
 - 清理：handoff 前必须恢复 `ashmem_misc.fops`；恢复失败不得静默忽略。dirty 内核状态的恢复手段是重启。
 
@@ -179,7 +185,7 @@ profile 字段（除注明外均为 route-private）：
 - holder 窗口期内 `ashmem` 读写被劫持，直到 `finalize`；恢复前崩溃需要重启。channel 写只作用于请求的 target 字节/字。
 - direct app-uid 执行继承 app 的 seccomp 与 domain；Shizuku 的 shell `Seccomp: 0` 是主门禁路径。**真机结果：** direct 在 `perf_event_open` 处失败（`EACCES`，SELinux/perf_event_paranoid），因此 profile 设 `recommend_shizuku = 1`，app 保留开关。
 - app `minSdk` 降为 30（首台 Android 11 设备）；API 扫描未发现无保护的 API-31 调用，PR 中记录。
-- 会话复用现有 `root_child` frontend：native 写 `.lsprivilege_root.sh`，存在 app 提供的 `session.sh` 时 exec 它；未新增 `session_root` route 组件。
+- 会话复用现有 `root_child` frontend 与 C settle：native 写 `.lsprivilege_root.sh`，存在 app 提供的 `session.sh` 时 exec 它；未新增 `session_root` route 组件。
 - Magisk 引导需要 Magisk 运行时文件来源。Batch 3 优先使用已安装的 Magisk APK（参考设备已安装），而不是网络下载；若不可用，计划记录该依赖，不打包二进制。
 - zygote 重启会杀死 app UI；脱离脚本与状态文件是唯一连续性。Batch 2 必须在真机验证下次启动恢复。
 - Batch 1 的 `root_child` KernelSU probe 会对 session-only 流程记录 not-ready；batch 2 用 `session_root` frontend 替换。门禁明确记录该差异。

@@ -186,10 +186,11 @@ as pre-existing and run the tests that do not include that target. Do not
 
 ## Progress
 
-- [ ] Batch 1 native attack correctness
-- [ ] Batch 1 verification (host + cmp + cold C gate)
-- [ ] Batch 2 app control plane
-- [ ] Batch 3 session scripts
-- [ ] Batch 4 profile contract
-- [ ] Batch 5 marker/build/docs
-- [ ] Final review and PR note update
+- [x] Batch 1 native attack correctness — `fd2aef42`
+- [x] Batch 1 verification — NDK zero warnings; `cmp_disasm` PASS; route/profile/component/backend host tests pass; the x86 `tcp_zerocopy_route_test` `yield` failure is pre-existing
+- [x] Batch 2 app control plane — `bd8a9d4f`; app tests 110 (3 known golden failures); D1 co-built
+- [x] Batch 3 session scripts — `6ccba375`; `sh -n` clean
+- [x] Batch 4 profile contract — `e6245270`; `:profile-core:test` PASS
+- [x] Batch 5 marker/build/docs — `503f8731` plus the docs commit
+- [x] Cold C gate — D1 runs `20261207-230802`, `20261207-231028`, `20261207-231449`: 3/3 PASS at 4/5, `main=4 consumer=5`, `child ids=0/0/0 0/0/0 securebits=0 caps=ffffffffffffffff`, `Magisk session settled; KernelSU probe skipped`, `Enforcing`, no panic
+- [x] Final review and PR note update (documentation only)

@@ -59,8 +59,9 @@ CPU 对不在 native cpuset 时直接失败。
   默认使用已验证的 4,5。
 - `SessionLog`：Magisk 会话下，用户可见的
   `[-] temporary root ready; KernelSU module load pending` 改写为
-  `[mag] temporary root ready; Magisk session handed off`。只是显示修正；
-  native 探测/时序不变（删除探测就是 B 改动，需等待干净的 A/B）。
+  `[mag] temporary root ready; Magisk session handed off`。已发布的 C 路线在
+  Done 前等待会话 marker；native `apply_profile` 现在拒绝不可用的 CPU 对，
+  不再静默回退 0/1。
 
 测试：app 单测 110 个，仅 3 个既有 golden 失败；`CpuAffinityTest`、
 `SessionLogTest` 通过。
@@ -70,8 +71,8 @@ CPU 对不在 native cpuset 时直接失败。
 - **运行中下线**：preflight 通过后，钉住的核仍可能下线，导致 EINVAL/W1 失败。
   不要连续运行；native 对核消失的硬失败是后续项。`lmh-dcvs` 的 75 是阈值，
   不是温度读数。
-- **native 静默回退**仍在 `RuntimeConfig::apply_profile`；app preflight 拦住了
-  常见路径，但长期应由 native 硬失败（需在设备稳定后做 native A/B）。
+- **native 硬失败**：选定 CPU 对不在 native cpuset 时 `apply_profile`
+  直接返回 -1；app preflight 仍是早期拦截。
 - **B（非 GKI 完全不走 KernelSU）**按现有证据拒绝：4,5 上 3/3 panic，包含
   冷却后的 CLI。已发布的 **C** 保留等待但不探测 KSU：等 Magisk 会话 marker、
   保持完整预算，marker 不出现则回退 A 的探测。app 日志已不再显示误导性的

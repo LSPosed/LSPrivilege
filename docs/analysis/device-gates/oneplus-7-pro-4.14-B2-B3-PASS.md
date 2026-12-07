@@ -1,5 +1,8 @@
 # ONEPLUS-414-B2/B3 device gate: OnePlus 7 Pro 4.14 app + Magisk/Zygisk/LSPosed, PASS
 
+> Provenance (2026-12-07 review): the preserved record does not state the effective CPU pair; the validated reproduction pair for this device is 4/5. The later C review-fix gate passed 3/3 at 4/5. This historical PASS predates the review fixes.
+
+
 Branch `feat/oneplus-414-43499`; date 2026-12-06. Follows the B1 gate
 (`oneplus-7-pro-4.14-B1-PASS.md`, commit `2c4fbd12`).
 

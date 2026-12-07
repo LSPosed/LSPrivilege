@@ -63,9 +63,9 @@ now hard-fails when the selected pair is not in the native cpuset.
   install / data wipe defaults to the validated pair.
 - `SessionLog`: for a Magisk session, the user-facing
   `[-] temporary root ready; KernelSU module load pending` line is rewritten to
-  `[mag] temporary root ready; Magisk session handed off`. This is a display
-  fix only; the native probe/timing is unchanged (removing it was the B change
-  that must wait for a clean A/B).
+  `[mag] temporary root ready; Magisk session handed off`. The shipped C route
+  waits for the session marker before Done; the native `apply_profile` now
+  rejects an unavailable pair instead of silently running 0/1.
 
 Tests: app unit tests 110 run, only the 3 pre-existing golden failures;
 `CpuAffinityTest` and `SessionLogTest` pass.
@@ -76,9 +76,8 @@ Tests: app unit tests 110 run, only the 3 pre-existing golden failures;
   offline (EINVAL / W1 failure). Avoid back-to-back runs; a native hard abort
   for a disappearing core is a follow-up. The `lmh-dcvs` 75 readings are
   thresholds, not a temperature measurement.
-- **Native silent fallback** remains in `RuntimeConfig::apply_profile`; the app
-  preflight prevents the common path, but a native hard failure is preferable
-  long term (requires a settled-device native A/B).
+- **Native hard failure** now returns -1 when the selected pair is outside the
+  native cpuset; the app preflight remains the early guard.
 - **B skip (non-GKI never probes KernelSU)** is rejected: 3/3 panic on 4/5,
   including a cooled CLI run. The shipped **C** build keeps the settle but does
   not probe KSU: it waits for the Magisk session marker, holds the full budget,

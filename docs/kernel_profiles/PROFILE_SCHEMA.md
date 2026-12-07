@@ -93,7 +93,7 @@ offset { init_task = 34464384, init_cred = 34538824 }
 | `release` | string | Must match the device's `uname -r` exactly (case and suffix). Template files never participate in matching |
 | `schema_version` | int | Always `1` |
 | `kernel_major` | int | `4`, `5` or `6`; used for address resolution and sanity checks, not route selection |
-| `backend` | string | Optional backend selection: `cve_2026_43499` when omitted, or `cve_2026_98260` paired with `route.posix_timer_uaf`. Unknown tokens are rejected |
+| `backend` | string | Optional backend selection: `cve_2026_43499` when omitted, `cve_2026_43499_sigreturn` paired with `route.sigreturn_stack`, or `cve_2026_98260` paired with `route.posix_timer_uaf`. Unknown tokens are rejected |
 | `route` | object | Explicit route parent with exactly one branch; see section 3 |
 | `fallback` | object | Fallback declaration (`to` plus an optional `route` branch); see section 3 |
 | geometry | object/int | Grouped by namespace: `task_struct` / `cred` / `offset` / `kernelsnitch`. Include every field of the active route and the shared geometry; use explicit `null` for unavailable values, never `0` as a placeholder. Omit unused route branches except a declared fallback |
@@ -110,6 +110,7 @@ route { tcp_zerocopy { compact_waiter = 1 } }
 route { select_stack { waiter_shift = -2 } }
 route { multicast_waiter { waiter_off = 96, buffer_size = 264 } }
 route { posix_timer_uaf { timer_create_low = 0x195bac, timer_alloc_size = 0x108 } }
+backend = "cve_2026_43499_sigreturn"
 route { sigreturn_stack { waiter_shift = 16, waiter_off = 0x100 } }
 ```
 
@@ -133,8 +134,8 @@ route { sigreturn_stack { waiter_shift = 16, waiter_off = 0x100 } }
 
 | Field group | tcp_zerocopy | select_stack | multicast_waiter | posix_timer_uaf | sigreturn_stack |
 |---|:---:|:---:|:---:|:---:|:---:|
-| `offset.init_task` / `offset.init_cred` / `offset.root_task_group` / `offset.selinux_enforcing` | required | required | required | required |
-| `task_struct.prio` / `task_struct.pi_lock` / `task_struct.pi_waiters` / `task_struct.pi_blocked_on` / `task_struct.cred` / `task_struct.seccomp` | required | required | required | required |
+| `offset.init_task` / `offset.init_cred` / `offset.root_task_group` / `offset.selinux_enforcing` | required | required | required | required | required |
+| `task_struct.prio` / `task_struct.pi_lock` / `task_struct.pi_waiters` / `task_struct.pi_blocked_on` / `task_struct.cred` / `task_struct.seccomp` | required | required | required | required | required |
 | `kernel_major` ∈ {4,5,6}, `cred.copy_size`, `cred.caps_count`, and the credential-template bounds | required | required | required | required | required |
 | `route.tcp_zerocopy.compact_waiter` / `route.multicast_waiter.compact_waiter` | required | | required | |
 | `route.select_stack.waiter_shift` | | required (0 is valid) | | |
@@ -236,14 +237,14 @@ selected; the route rejects a selection that misses one instead of guessing.
 
 | Field | Meaning |
 |---|---|
-| `waiter_shift` | fd_set word shift used by the KASLR slide oracle (signed) |
+| `waiter_shift` | Signed fd_set word shift kept for the route geometry; the current KASLR leak uses `futex_wake_off` / `futex_wake_size` |
 | `waiter_off` | Offset of the blocked waiter inside the vregs copy (signed) |
-| `rt_sigreturn_off` | Image-relative `sys_rt_sigreturn` offset used to locate the copy |
+| `rt_sigreturn_off` | Image-relative `sys_rt_sigreturn` offset used as route geometry; the current base sample uses `probe_low` / `probe_high` |
 | `probe_low` / `probe_high` | Accepted instruction-pointer window for the vregs base sample |
 | `holder_get_fd_set_off` / `holder_core_select_off` / `holder_do_select_off` | Image-relative functions sampled to locate the holder `stack_fds` table |
 | `ashmem_misc_fops` | Image-relative `ashmem_misc.fops` slot overwritten by the install write |
-| `ashmem_fops` | Image-relative real `file_operations` table restored by `finalize` |
-| `cred_uid_off` / `cred_securebits_off` / `cred_caps_off` / `cred_security_off` | Credential field offsets used by the channel write |
+| `ashmem_fops` | Image-relative real `file_operations` table restored and verified by `acquire_channel` |
+| `cred_uid_off` / `cred_securebits_off` / `cred_caps_off` | Credential field offsets used by the channel write; `cred_security_off` is reserved and not read by the current writer |
 | `caps_slots` | Number of 8-byte capability words to fill (1–5) |
 | `futex_wake_off` / `futex_wake_size` | Image-relative `futex_wake` offset and size used by the perf KASLR leak |
 | `kaslr_align` | KASLR slide granularity (power of two) |
