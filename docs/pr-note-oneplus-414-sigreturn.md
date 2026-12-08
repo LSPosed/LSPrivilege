@@ -91,7 +91,8 @@ Gate records:
   is clean. This is unrelated to the change.
 - The Magisk/Zygisk scripts run from the session's root child; the zygisk stage
   goes through `magisk su` so it runs in the magisk domain under Enforcing.
-- The GKI soft-reboot path is implemented but untested: no GKI device is in
+- The GKI soft-reboot path is implemented but was not exercised by the D4
+  smoke (modules disabled); no GKI device was in
   this batch.
 - The Magisk session must not restart `magiskd` repeatedly; the scripts skip
   when `lspd` is live, reset the bootloop counter before the needed restart,
@@ -129,3 +130,17 @@ Final D2 (app build `1.2+648`, commit `ec00a658`, native `20b0646a`) passed
 `child ids=0/0/0 0/0/0 securebits=0 caps=ffffffffffffffff`,
 `Magisk session settled; KernelSU probe skipped`, and `Enforcing`. The gate
 record is `docs/analysis/device-gates/oneplus-7-pro-4.14-D2-PASS.md`.
+
+### GKI smoke (2026-12-08, separate from the 4.14 D2 gate)
+
+A single Nothing Phone 3 run (kernel `6.6.127-android15-8-gf0987337fa35-ab15756704-4k`,
+app `1.2+649`, commit `58337bd7`, Shizuku, manager `com.sukisu.nova`, CPU 2/3,
+modules disabled) completed: `child uid = 0`, `native exited code=0`,
+`KernelSU ready`, `Enforcing`, no panic. The 98260 ptimer child keeps the
+four-byte uid protocol and the uid-only W2 verifier; the 4.14 sigreturn and
+43499 children keep the complete 40-byte credential probe. Log
+`20261208-165253`. Post-handoff: `su -c id` returned
+`uid=0(root) ... context=u:r:ksu:s0` twice, `kernelsu` was `Live`, and
+`getenforce` was `Enforcing`. This is a smoke, not a 3-run GKI gate, and does
+not validate APatch `kp`, modules enabled, or the 32-bit ashmem compat path.
+See `docs/analysis/device-gates/nothing-phone3-6.6.127-D4-PASS.md`.
