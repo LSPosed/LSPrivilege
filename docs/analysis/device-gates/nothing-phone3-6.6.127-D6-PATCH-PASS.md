@@ -47,7 +47,10 @@ The log is `20261208-193554/lsprivilege-shizuku-0.log.txt`, 118 lines,
 appending W1/W2, `child is root`, `handoff`, and `APatch ready`. The
 postprocess then fired with `force=1 apply=1 need=1` and executed
 `post-process: soft reboot`. The app process ended, `Enforcing` remained, and
-there was no panic. `session.status` after the reboot:
+there was no panic. `session.status` below is written by the forced call
+just before the soft reboot; the GKI path exits at `setprop ctl.restart zygote`
+and never re-detects, so post-reboot `lspd` absence rests on the live
+`pidof lspd` check, not this file.
 
 ```
 state=done
@@ -76,9 +79,20 @@ not exercised.
 
 The four modules (`hybrid_mount`, `im.angry.openeuicc`, `zygisk_lsposed`,
 `zygisksu`) are present, but `lspd` was not running when checked after this
-soft reboot; the D5 run had `lsp_running=1`. Recorded as an open postprocess
-observation, not a D6 failure: the APatch attack and handoff are the gate,
-and the GKI soft reboot executed.
+soft reboot; the D5 run had `lsp_running=1`. This is a real gap in the app's
+GKI postprocess, not a timing artifact: the script only does
+`setprop ctl.restart zygote`, while both zygisk modules are enabled and ship
+`emulated-soft-reboot.sh`:
+- `zygisk_lsposed`: `lspctl stop --emulated-soft-reboot`
+- `zygisksu`: `zygiskd exit`
+
+The manager-specific soft reboot invokes those hooks. A manual
+`/data/adb/apd soft-reboot` after D6 returned 0 and started `lspd` 4781 plus
+`apd` 4607 and the zygisk companions; the stale `session.status` still said
+`lsp_running=0` because it is not re-detected. `/data/adb/ksud soft-reboot` is
+the KernelSU equivalent. The current app's generic `setprop` bypasses both;
+manager-specific soft reboot is the follow-up fix. D6's PASS scope remains the
+APatch attack and GKI show-all Magisk; the LSPosed leg is the open finding.
 
 ## GKI show-all Magisk
 
@@ -112,6 +126,6 @@ not execute it.
 
 The APatch `kp` path was not available (`/system/bin/kp` absent); root came
 from the loaded KernelPatch module and sucompat. The 32-bit ashmem compat
-path and the 43499 route remain outside this gate. The `lsp_running=0` after
-the APatch soft reboot is an open postprocess observation to compare with the
-D5 result.
+path and the 43499 route remain outside this gate. The `lsp_running=0` is the
+generic-soft-reboot gap described above; a manager-specific soft reboot is the
+follow-up, and the live `lspd` absence (not the stale status) is the evidence.

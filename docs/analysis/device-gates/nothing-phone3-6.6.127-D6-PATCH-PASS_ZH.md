@@ -47,7 +47,9 @@ filter，W3 被跳过：
 日志为 `20261208-193554/lsprivilege-shizuku-0.log.txt`，118 行，包含
 W1/W2、`child is root`、`handoff` 与 `APatch ready`。随后后处理以
 `force=1 apply=1 need=1` 执行 `post-process: soft reboot`。app 进程结束，
-`Enforcing` 保持，无 panic。重启后 `session.status`：
+`Enforcing` 保持，无 panic。下面的 `session.status` 是强制后处理在 soft
+reboot 前写入的；GKI 路径在 `setprop ctl.restart zygote` 处退出，不再重新
+探测，因此重启后 `lspd` 缺失以实时 `pidof lspd` 为准，而不是这个文件。
 
 ```
 state=done
@@ -75,8 +77,19 @@ kernelpatch 98304 0 - Live 0x0000000000000000 (O)
 
 四个模块（`hybrid_mount`、`im.angry.openeuicc`、`zygisk_lsposed`、
 `zygisksu`）存在，但本次 soft reboot 后检查时 `lspd` 未运行；D5 运行时
-`lsp_running=1`。记录为后处理 open observation，不是 D6 失败：D6 的
-门禁是 APatch 攻击与 handoff，GKI soft reboot 已执行。
+`lsp_running=1`。这是 app 的 GKI 后处理真实缺口，不是采集时序问题：
+脚本只做 `setprop ctl.restart zygote`，而两个 zygisk 模块都已启用并带有
+`emulated-soft-reboot.sh`：
+- `zygisk_lsposed`：`lspctl stop --emulated-soft-reboot`
+- `zygisksu`：`zygiskd exit`
+
+管理器自己的 soft reboot 会调用这些 hook。D6 后手动执行
+`/data/adb/apd soft-reboot` 返回 0，并启动了 `lspd` 4781、`apd` 4607 和
+zygisk companions；旧的 `session.status` 仍写 `lsp_running=0`，因为它没有
+重新探测。`/data/adb/ksud soft-reboot` 是 KernelSU 的等价命令。当前 app
+的通用 `setprop` 绕过了两者；管理器特定的 soft reboot 是后续修复。
+D6 的 PASS 范围仍是 APatch 攻击与 GKI show-all Magisk；LSPosed 腿是
+open finding。
 
 ## GKI 显示全部 Magisk
 
@@ -109,5 +122,5 @@ guard 也会拒绝 GKI 上的 Magisk 选择。选择器仍列出 `APatch`、
 
 APatch `kp` 路径不可用（`/system/bin/kp` 不存在）；root 来自已加载的
 KernelPatch 模块与 sucompat。32 位 ashmem compat 与 43499 route 仍不在
-本门禁内。APatch soft reboot 后的 `lsp_running=0` 是与 D5 结果对比的
-open postprocess observation。
+本门禁内。`lsp_running=0` 是上面的通用 soft reboot 缺口；管理器特定的
+soft reboot 是后续修复，实时 `lspd` 缺失（而不是旧 status）才是证据。
