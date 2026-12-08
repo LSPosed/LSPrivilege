@@ -15,7 +15,8 @@
 - D3 重启后的冷机：`sys.boot_completed=1`、`Enforcing`，boot reason
   `reboot,shell`；无 `ksud`/`apd` 进程。
 - app profile `6.6.127` 受支持；根管理器 `com.sukisu.nova`；CPU 对
-  `2,3`；Shizuku `已就绪`；模块由用户禁用；未开启强制攻击。
+  `2,3`；Shizuku `已就绪`；app 安全模式开关保持默认（关闭）。设备模块
+  存在；D5 单独记录启用模块后的后处理。未开启强制攻击。
 
 ## 结果
 
@@ -79,5 +80,5 @@ Live，SELinux 为 enforcing。
 ## 边界
 
 这是单次 GKI 冒烟，不是三次冷机。它不覆盖 APatch `kp`、6.6.127 之外的
-GKI route、启用模块，或 32 位 ashmem compat。4.14 C 结果仍是独立的 D2
-门禁。
+GKI route，或 32 位 ashmem compat。启用模块后处理由 D5 单独覆盖；4.14 C
+结果仍是独立的 D2 门禁。

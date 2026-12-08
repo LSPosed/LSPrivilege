@@ -135,12 +135,15 @@ record is `docs/analysis/device-gates/oneplus-7-pro-4.14-D2-PASS.md`.
 
 A single Nothing Phone 3 run (kernel `6.6.127-android15-8-gf0987337fa35-ab15756704-4k`,
 app `1.2+649`, commit `58337bd7`, Shizuku, manager `com.sukisu.nova`, CPU 2/3,
-modules disabled) completed: `child uid = 0`, `native exited code=0`,
+device modules present, app safe-mode default off) completed: `child uid = 0`, `native exited code=0`,
 `KernelSU ready`, `Enforcing`, no panic. The 98260 ptimer child keeps the
 four-byte uid protocol and the uid-only W2 verifier; the 4.14 sigreturn and
 43499 children keep the complete 40-byte credential probe. Log
 `20261208-165253`. Post-handoff: `su -c id` returned
 `uid=0(root) ... context=u:r:ksu:s0` twice, `kernelsu` was `Live`, and
-`getenforce` was `Enforcing`. This is a smoke, not a 3-run GKI gate, and does
-not validate APatch `kp`, modules enabled, or the 32-bit ashmem compat path.
-See `docs/analysis/device-gates/nothing-phone3-6.6.127-D4-PASS.md`.
+`getenforce` was `Enforcing`. This is a smoke, not a 3-run GKI gate. The separate D5 frontend/postprocess run had
+Zygisk Next/LSPosed modules enabled and exercised the GKI soft reboot
+(`force=1 apply=1 need=1`, `post-process: soft reboot`); it also recorded the
+inactive-APatch picker/mislabel finding. See
+`docs/analysis/device-gates/nothing-phone3-6.6.127-D4-PASS.md` and
+`nothing-phone3-6.6.127-D5-PASS.md`.

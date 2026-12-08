@@ -13,7 +13,9 @@ the existing 6.6 route, not a 3-run gate and not a 4.14 C result.
 - Cold boot after the D3 reset: `sys.boot_completed=1`, `Enforcing`, boot
   reason `reboot,shell`; no `ksud`/`apd` process.
 - App profile `6.6.127` supported; root manager `com.sukisu.nova`; CPU pair
-  `2,3`; Shizuku `已就绪`; modules user-disabled; no forced attack.
+  `2,3`; Shizuku `已就绪`; the app safe-mode switch was left at its default
+  (off). The device modules were present; D5 records the enabled-module
+  postprocess. No forced attack.
 
 ## Result
 
@@ -80,5 +82,6 @@ this batch.
 ## Boundaries
 
 This is one GKI smoke, not three cold runs. It does not cover APatch `kp`,
-GKI routes other than the 6.6.127 profile, modules enabled, or the 32-bit
-ashmem compat path. The 4.14 C result remains the separate D2 gate.
+GKI routes other than the 6.6.127 profile, or the 32-bit ashmem compat path.
+The enabled-module postprocess is covered separately by D5; the 4.14 C result
+remains the separate D2 gate.
