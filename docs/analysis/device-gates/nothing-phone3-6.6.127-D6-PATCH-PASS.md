@@ -11,7 +11,8 @@ root.
 - Nothing Phone 3, `Metroid`/`A024`, Android 17,
   `6.6.127-android15-8-gf0987337fa35-ab15756704-4k`; serial
   `00020159N000284`; boot reason `reboot,shell`; CPU pair `2,3`
-  (main=2, consumer=3), `allowed_cpus=0..7`.
+  (main=2, consumer=3), `allowed_cpus=0..7`; Shizuku UserService
+  `uid=2000`, `Seccomp=0`.
 - After the clean reboot: `/data/adb/apatch` exists (permission denied to the
   adb shell), `/system/bin/kp` is absent, and `su` is **not found** from the
   adb shell. No usable root session existed at that point.
@@ -97,8 +98,8 @@ not execute it.
 ## Logs and evidence
 
 - `Download/lsprivilege-debug-log/20261208-193554/lsprivilege-shizuku-0.log.txt`
-  (118 lines; W1 `SELinux permissive`, W2, `child is root`, `handoff`,
-  `APatch ready`, native exit 0)
+  (118 lines; W1/W1b at lines 78-90 with `SELinux permissive`, W2,
+  `child is root`, `handoff`, `APatch ready`, native exit 0)
 - `/data/local/tmp/lsprivilege/session.log`
   (`force=1 apply=1 need=1`, `post-process: soft reboot`)
 - `/data/local/tmp/lsprivilege/session.status` (block above)

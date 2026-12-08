@@ -12,7 +12,8 @@ root；未强制攻击正常执行，handoff 后建立 root。
 - Nothing Phone 3，`Metroid`/`A024`，Android 17，
   `6.6.127-android15-8-gf0987337fa35-ab15756704-4k`；serial
   `00020159N000284`；boot reason `reboot,shell`；CPU 对 `2,3`
-  （main=2，consumer=3），`allowed_cpus=0..7`。
+  （main=2，consumer=3），`allowed_cpus=0..7`；Shizuku UserService
+  `uid=2000`，`Seccomp=0`。
 - 干净重启后：`/data/adb/apatch` 存在（adb shell 访问被拒绝），
   `/system/bin/kp` 不存在，adb shell 中 `su` **找不到**。此时没有可用的
   root 会话。
@@ -94,8 +95,8 @@ guard 也会拒绝 GKI 上的 Magisk 选择。选择器仍列出 `APatch`、
 ## 日志与证据
 
 - `Download/lsprivilege-debug-log/20261208-193554/lsprivilege-shizuku-0.log.txt`
-  （118 行；W1 `SELinux permissive`、W2、`child is root`、`handoff`、
-  `APatch ready`、native exit 0）
+  （118 行；W1/W1b 位于第 78-90 行，含 `SELinux permissive`、W2、
+  `child is root`、`handoff`、`APatch ready`、native exit 0）
 - `/data/local/tmp/lsprivilege/session.log`
   （`force=1 apply=1 need=1`、`post-process: soft reboot`）
 - `/data/local/tmp/lsprivilege/session.status`（上面的状态块）

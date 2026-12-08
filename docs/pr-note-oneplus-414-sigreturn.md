@@ -150,10 +150,12 @@ inactive-APatch picker/mislabel finding. See
 `docs/analysis/device-gates/nothing-phone3-6.6.127-D4-PASS.md` and
 `nothing-phone3-6.6.127-D5-PASS.md`.
 
-On a clean reboot the Nothing device came up with APatch active. The normal
-APatch run (no force-attack) then completed W1/W2, `child is root`, the
-handoff, native exit 0, and `APatch ready`; the forced GKI postprocess
-executed the soft reboot. App `1.2+655` also shows Magisk in the GKI
+On a clean reboot the Nothing device booted with the APatch manager installed
+(`/data/adb/apatch` present) but no usable root: `su` was not found and
+`/system/bin/kp` was absent. The normal APatch run (no force-attack) then
+completed W1/W2, `child is root`, the handoff, native exit 0, and
+`APatch ready`; the handoff loaded `kernelpatch` and `su` worked afterwards
+(`u:r:magisk:s0`). The forced GKI postprocess executed the soft reboot. App `1.2+655` also shows Magisk in the GKI
 `Show all apps` list with an explicit `not supported on this device yet`
 note and disables selection. See
 `docs/analysis/device-gates/nothing-phone3-6.6.127-D6-PATCH-PASS.md`.
