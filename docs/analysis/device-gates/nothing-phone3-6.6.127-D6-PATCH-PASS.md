@@ -135,6 +135,7 @@ follow-up, and the live `lspd` absence (not the stale status) is the evidence.
 App `1.2+660` (`21762049d6`, `bf27fcfa25`) routes the GKI postprocess to the
 selected manager's soft reboot (`/data/adb/apd` or `/data/adb/ksud`) and
 re-detects `lspd` after it. The cold APatch D7 passed with `lspd` 25890 and
-`lsp_running=1`, `Enforcing`, no panic; the generic `setprop` path is now only
-a fallback. See
+`lsp_running=1`, `Enforcing`, no panic; a SukiSU cold run also passed with
+`u:r:ksu:s0`, `ksud` 15644, and `lspd` 15749. The generic `setprop` path is
+now only a fallback. See
 [`nothing-phone3-6.6.127-D7-COLD-APATCH-PASS.md`](nothing-phone3-6.6.127-D7-COLD-APATCH-PASS.md).

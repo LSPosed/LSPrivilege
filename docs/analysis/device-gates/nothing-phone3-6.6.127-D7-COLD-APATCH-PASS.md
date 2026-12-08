@@ -1,11 +1,11 @@
-# NOTHING3-6.6.127-D7 device gate: Nothing Phone 3, PASS (cold APatch postprocess; SukiSU pending)
+# NOTHING3-6.6.127-D7 device gate: Nothing Phone 3, PASS (cold APatch and SukiSU postprocess)
 
 App `LSPrivilege 1.2+660` (`versionCode=660`), commits
 `21762049d6` and `bf27fcfa25`, branch `feat/oneplus-414-43499`; date
 2026-12-08. This gate records the cold APatch run after the first cold W2
 reboot. The same build then completed the full attack and the manager-specific
-postprocess. SukiSU remains pending because this boot's root is APatch, not
-SukiSU.
+postprocess. A second cold boot with SukiSU selected also passed: `KernelSU
+ready`, `u:r:ksu:s0`, `ksud` 15644, `lspd` 15749, and `lsp_running=1`.
 
 ## Device and run state
 
@@ -97,17 +97,60 @@ panic. This closes the D6 `lsp_running=0` generic-soft-reboot gap for the
 cold APatch path: app 660 uses `/data/adb/apd soft-reboot`, waits for `lspd`,
 and re-runs `detect_zygisk_state` / `write_status` afterwards.
 
-## SukiSU: pending, not counted
+## SukiSU cold run: PASS
 
-`com.sukisu.nova` is installed and `/data/adb/ksud` reports
-`ksud 3.0.0 (uapi: 6)`, but the root on this boot is APatch: `su -c id` returns
-`context=u:r:magisk:s0` and `apd` is running. Running the app with SukiSU
-selected in this state would only dispatch `/data/adb/ksud soft-reboot` under
-APatch root; that is not a SukiSU-provided root cold boot.
+After the APatch pass, the app's root manager was switched to `SukiSU Nova`
+(`com.sukisu.nova`) and the device was cold rebooted. The app launched through
+`monkey`; Shizuku was restarted with `libshizuku.so`; the app showed
+`Shizuku 已就绪` and `根管理器 com.sukisu.nova`. The run used log directory
+`20261208-231322`.
 
-A SukiSU D7 requires a cold boot where SukiSU itself owns root. That state was
-not available in this gate, so SukiSU is **pending** and is not counted as a
-pass.
+The attack completed and the handoff reported KernelSU rather than APatch:
+
+```
+[*] W2: fake cred attempt 1/15
+[*] === W2: fake cred === target=0xffffff8a71954060 mode=2
+[*] === W2: fake uid === target=0xffffff8b5448c5a8 mode=1
+[*] child uid = 0
+[+] child is root!
+[*] [T+4092ms] exploit complete
+[*] handoff: child=13752 alive=1 sent=1 errno=0
+[+] KernelSU ready
+<b> native exited code=0
+```
+
+The postprocess selected the SukiSU/KernelSU CLI:
+
+```
+==> post-process: mode=gki builtin=0 modules=1 lsp=1 lsp_running=1 services=1 force=1 apply=1 need=1
+==> post-process: manager soft reboot (/data/adb/ksud)
+```
+
+Post-run root and daemons:
+
+```
+uid=0(root) gid=0(root) groups=0(root) context=u:r:ksu:s0
+kernelsu 487424 1 - Live 0x0000000000000000 (O)
+root 15644 1 ... S ksud
+root 15749 15708 ... S lspd
+```
+
+`session.status`:
+
+```
+state=done
+mode=gki
+magisk=
+zygisk_builtin=0
+zygisk_modules=1
+lsp_module=1
+lsp_running=1
+enforce=Enforcing
+```
+
+This is a SukiSU-provided root cold boot, not merely `ksud soft-reboot`
+dispatch under APatch: the `su` domain is `u:r:ksu:s0` and the loaded module is
+`kernelsu`. `lsp_running=1`, `Enforcing` is retained, and there was no panic.
 
 ## D6 follow-up
 
@@ -121,16 +164,20 @@ D7 cold APatch run confirms `lspd 25890` and `lsp_running=1`.
 - `Download/lsprivilege-debug-log/20261208-223829/` (first cold run; stops
   after W2 `fake cred`; device rebooted; no `session.status`)
 - `Download/lsprivilege-debug-log/20261208-225613/lsprivilege-shizuku-0.log.txt`
-  (second cold run; `child uid = 0`, `child is root`, `APatch ready`,
+  (second cold APatch run; `child uid = 0`, `child is root`, `APatch ready`,
   `native exited code=0`)
+- `Download/lsprivilege-debug-log/20261208-231322/lsprivilege-shizuku-0.log.txt`
+  (SukiSU cold run; `child is root`, `KernelSU ready`, `native exited code=0`)
 - `/data/local/tmp/lsprivilege/session.log`
-  (`force=1 apply=1 need=1`, `manager soft reboot (/data/adb/apd)`)
+  (`force=1 apply=1 need=1`, `manager soft reboot (/data/adb/apd)`; SukiSU:
+  `manager soft reboot (/data/adb/ksud)`)
 - `/data/local/tmp/lsprivilege/session.status` (final block above)
 - Live `pidof lspd` = 25890; `apd` = 28276.
 
 ## Boundaries
 
 - The first W2 reboot is not reproduced and is not attributed to the code.
-- SukiSU is pending; it needs its own root-providing cold boot.
+- SukiSU passed on its own cold boot (`u:r:ksu:s0`, `kernelsu` Live); the
+  APatch and SukiSU results are separate cold runs of the same app 660.
 - The 32-bit ashmem compat path and the 43499 route remain outside the Nothing
   gate, as previously scoped.

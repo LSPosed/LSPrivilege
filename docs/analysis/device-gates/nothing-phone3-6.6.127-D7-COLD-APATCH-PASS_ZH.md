@@ -1,12 +1,12 @@
 [English](nothing-phone3-6.6.127-D7-COLD-APATCH-PASS.md) | 简体中文
 
-# NOTHING3-6.6.127-D7 真机门禁：Nothing Phone 3，PASS（冷机 APatch 后处理；SukiSU 待测）
+# NOTHING3-6.6.127-D7 真机门禁：Nothing Phone 3，PASS（冷机 APatch 与 SukiSU 后处理）
 
 app `LSPrivilege 1.2+660`（`versionCode=660`），提交 `21762049d6`、
 `bf27fcfa25`，分支 `feat/oneplus-414-43499`；日期 2026-12-08。本门禁记录
 第一次冷机 W2 reboot 之后的冷机 APatch 运行；同一构建随后完成完整攻击和
-管理器特定后处理。SukiSU 仍待测，因为本次启动的 root 提供者是 APatch，
-不是 SukiSU。
+管理器特定后处理。另一次冷机选择 SukiSU 后也通过：`KernelSU ready`、
+`u:r:ksu:s0`、`ksud` 15644、`lspd` 15749、`lsp_running=1`。
 
 ## 设备与运行状态
 
@@ -95,16 +95,59 @@ D6 中冷机 APatch 路径的 `lsp_running=0` 通用 soft reboot 缺口：app 66
 使用 `/data/adb/apd soft-reboot`，等待 `lspd`，之后重新执行
 `detect_zygisk_state` / `write_status`。
 
-## SukiSU：待测，不计入 PASS
+## SukiSU 冷机：PASS
 
-`com.sukisu.nova` 已安装，`/data/adb/ksud` 报告
-`ksud 3.0.0 (uapi: 6)`，但本次启动的 root 是 APatch：`su -c id` 返回
-`context=u:r:magisk:s0`，且 `apd` 在运行。在这个状态下选中 SukiSU 运行
-app，只会以 APatch root 分发 `/data/adb/ksud soft-reboot`；这不是
-SukiSU 自己提供 root 的冷机。
+APatch 通过后，将 app 的根管理器切换为 `SukiSU Nova`
+（`com.sukisu.nova`），冷机重启。app 通过 `monkey` 启动；用
+`libshizuku.so` 重新启动 Shizuku；app 显示 `Shizuku 已就绪` 与
+`根管理器 com.sukisu.nova`。本次日志目录 `20261208-231322`。
 
-SukiSU D7 需要 SukiSU 自己提供 root 的冷机状态；本门禁没有该状态，因此
-SukiSU 记为 **待测**，不计为 PASS。
+攻击完成，handoff 报告的是 KernelSU，而不是 APatch：
+
+```
+[*] W2: fake cred attempt 1/15
+[*] === W2: fake cred === target=0xffffff8a71954060 mode=2
+[*] === W2: fake uid === target=0xffffff8b5448c5a8 mode=1
+[*] child uid = 0
+[+] child is root!
+[*] [T+4092ms] exploit complete
+[*] handoff: child=13752 alive=1 sent=1 errno=0
+[+] KernelSU ready
+<b> native exited code=0
+```
+
+后处理选择 SukiSU/KernelSU CLI：
+
+```
+==> post-process: mode=gki builtin=0 modules=1 lsp=1 lsp_running=1 services=1 force=1 apply=1 need=1
+==> post-process: manager soft reboot (/data/adb/ksud)
+```
+
+运行后的 root 与 daemon：
+
+```
+uid=0(root) gid=0(root) groups=0(root) context=u:r:ksu:s0
+kernelsu 487424 1 - Live 0x0000000000000000 (O)
+root 15644 1 ... S ksud
+root 15749 15708 ... S lspd
+```
+
+`session.status`：
+
+```
+state=done
+mode=gki
+magisk=
+zygisk_builtin=0
+zygisk_modules=1
+lsp_module=1
+lsp_running=1
+enforce=Enforcing
+```
+
+这是 SukiSU 自己提供 root 的冷机，而不是 APatch root 下的
+`ksud soft-reboot` 分发：`su` 域为 `u:r:ksu:s0`，加载的模块为
+`kernelsu`。`lsp_running=1`，`Enforcing` 保持，无 panic。
 
 ## D6 后续
 
@@ -118,16 +161,20 @@ soft reboot（`apd` 或 `ksud`），并重新探测状态；本次 D7 冷机 APa
 - `Download/lsprivilege-debug-log/20261208-223829/`（第一次冷机；停在 W2
   `fake cred`；设备 reboot；无 `session.status`）
 - `Download/lsprivilege-debug-log/20261208-225613/lsprivilege-shizuku-0.log.txt`
-  （第二次冷机；`child uid = 0`、`child is root`、`APatch ready`、
+  （第二次冷机 APatch；`child uid = 0`、`child is root`、`APatch ready`、
   `native exited code=0`）
+- `Download/lsprivilege-debug-log/20261208-231322/lsprivilege-shizuku-0.log.txt`
+  （SukiSU 冷机；`child is root`、`KernelSU ready`、`native exited code=0`）
 - `/data/local/tmp/lsprivilege/session.log`
-  （`force=1 apply=1 need=1`、`manager soft reboot (/data/adb/apd)`）
+  （`force=1 apply=1 need=1`、`manager soft reboot (/data/adb/apd)`；SukiSU
+  为 `manager soft reboot (/data/adb/ksud)`）
 - `/data/local/tmp/lsprivilege/session.status`（上面的最终状态块）
 - 实时 `pidof lspd` = 25890；`apd` = 28276。
 
 ## 边界
 
 - 第一次 W2 reboot 未复现，不归因代码。
-- SukiSU 待测；需要它自己的 root 冷机。
+- SukiSU 在自己的冷机上通过（`u:r:ksu:s0`、`kernelsu` Live）；APatch 与
+  SukiSU 是同一 app 660 的两次独立冷机结果。
 - 32 位 ashmem compat 与 43499 route 仍不在 Nothing 门禁内，范围与之前
   一致。

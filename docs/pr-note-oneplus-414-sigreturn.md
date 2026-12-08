@@ -173,6 +173,7 @@ note and disables selection. See
   `KERNEL-PANIC-01` the first reboot is recorded as unreproduced, not a code
   failure. Logs `20261208-223829` and `20261208-225613`; gate
   `docs/analysis/device-gates/nothing-phone3-6.6.127-D7-COLD-APATCH-PASS.md`.
-- Nothing SukiSU: pending. The current cold boot root is APatch; `ksud 3.0.0`
-  exists but dispatching `ksud soft-reboot` under APatch root is not a
-  SukiSU-provided root cold boot. The D7 gate does not count it as a pass.
+- Nothing SukiSU: PASS on its own cold boot with `com.sukisu.nova` selected;
+  `KernelSU ready`, `u:r:ksu:s0`, `kernelsu` Live, `ksud` 15644,
+  `lspd` 15749, `lsp_running=1`, `Enforcing`, no panic. Log
+  `20261208-231322`; same D7 gate document.

@@ -130,5 +130,6 @@ soft reboot 是后续修复，实时 `lspd` 缺失（而不是旧 status）才�
 app `1.2+660`（`21762049d6`、`bf27fcfa25`）将 GKI 后处理路由到所选管理器
 的 soft reboot（`/data/adb/apd` 或 `/data/adb/ksud`），并在之后重新探测
 `lspd`。冷机 APatch D7 通过：`lspd` 25890、`lsp_running=1`、`Enforcing`、
-无 panic；通用 `setprop` 现在只是回退。见
+无 panic；SukiSU 冷机也通过：`u:r:ksu:s0`、`ksud` 15644、`lspd` 15749。
+通用 `setprop` 现在只是回退。见
 [`nothing-phone3-6.6.127-D7-COLD-APATCH-PASS_ZH.md`](nothing-phone3-6.6.127-D7-COLD-APATCH-PASS_ZH.md)。
