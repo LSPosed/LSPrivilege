@@ -92,8 +92,8 @@ Gate records:
 - The Magisk/Zygisk scripts run from the session's root child; the zygisk stage
   goes through `magisk su` so it runs in the magisk domain under Enforcing.
 - The GKI soft-reboot path is implemented but was not exercised by the D4
-  smoke (modules disabled); no GKI device was in
-  this batch.
+  smoke (modules disabled). The 4.14 batch had no GKI device; the later D4
+  Nothing smoke did not exercise the soft-reboot path either.
 - The Magisk session must not restart `magiskd` repeatedly; the scripts skip
   when `lspd` is live, reset the bootloop counter before the needed restart,
   and recover secure-mode markers.

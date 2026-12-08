@@ -73,7 +73,8 @@ Live，SELinux 为 enforcing。
 `make -C src lint-tidy` 0；`:app:testDebugUnitTest` 与
 `:profile-core:test` 全绿；route host 测试通过。x86 全套
 `native-host-tests` 仍被既有 `tcp_zerocopy_route_test` 的 `yield` 指令
-阻断，不是本次引入。
+阻断；排除该目标后，其余 host 测试全部构建并运行通过。两个 host warning
+是既有的 `profile/binary.cpp` 未用参数告警，不是本次引入。
 
 ## 边界
 

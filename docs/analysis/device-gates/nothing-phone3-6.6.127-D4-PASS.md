@@ -72,7 +72,10 @@ Host/static checks before this run: NDK build zero warnings; `cmp_disasm` six
 4.14 functions PASS; `make -C src lint-tidy` 0; `:app:testDebugUnitTest` and
 `:profile-core:test` green; the route host test passes. The full x86
 `native-host-tests` is still blocked by the pre-existing
-`tcp_zerocopy_route_test` `yield` instruction; this is not introduced here.
+`tcp_zerocopy_route_test` `yield` instruction; the suite minus that target
+builds and every remaining host test runs green. The two host warnings are
+the pre-existing `profile/binary.cpp` unused-parameter warnings, not from
+this batch.
 
 ## Boundaries
 
