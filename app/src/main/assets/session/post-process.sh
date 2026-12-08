@@ -1,6 +1,7 @@
 #!/system/bin/sh
 # Session post-processing shared by the detached session and the app.
 #   MODE=magisk|gki  APPLY=0|1  FORCE=0|1
+#   GKI only: MANAGER=apatch|kernelsu and optional SOFT_REBOOT=<cli>
 # Detection is the single source (zygisk-detect.sh); this script only writes
 # session.status and restarts zygote when needed. Must run as root; the
 # Magisk path is expected to run inside the magisk domain.
@@ -9,6 +10,14 @@ LOG=${LSPRIVILEGE_KSU_LOG:-$HOME_DIR/session.log}
 MODE=${MODE:-magisk}
 APPLY=${APPLY:-1}
 FORCE=${FORCE:-0}
+MANAGER=${MANAGER:-}
+SOFT_REBOOT=${SOFT_REBOOT:-}
+if [ "$MODE" = gki ] && [ -z "$SOFT_REBOOT" ]; then
+    case "$MANAGER" in
+        apatch) SOFT_REBOOT=/data/adb/apd ;;
+        kernelsu|ksu) SOFT_REBOOT=/data/adb/ksud ;;
+    esac
+fi
 M=/debug_ramdisk/magisk
 MAGISK_BIN=$M
 . "$HOME_DIR/zygisk-detect.sh"
@@ -67,16 +76,37 @@ write_status() {
 echo "==> post-process: mode=$MODE builtin=$builtin modules=$modules lsp=$lsp lsp_running=$lsp_running services=$services force=$FORCE apply=$APPLY need=$need" >>"$LOG"
 if [ "$APPLY" != 1 ] || [ "$need" != 1 ]; then
     if [ "$APPLY" = 1 ] && [ "$services" = 1 ]; then
-        "$M" --service >>"$LOG" 2>&1
+        if [ "$MODE" = gki ]; then
+            if [ -n "$SOFT_REBOOT" ] && [ -x "$SOFT_REBOOT" ]; then
+                "$SOFT_REBOOT" services >>"$LOG" 2>&1
+            fi
+        else
+            "$M" --service >>"$LOG" 2>&1
+        fi
     fi
     write_status
     exit 0
 fi
 
 if [ "$MODE" = gki ]; then
-    echo "==> post-process: soft reboot" >>"$LOG"
     write_status
-    setprop ctl.restart zygote
+    if [ -n "$SOFT_REBOOT" ] && [ -x "$SOFT_REBOOT" ]; then
+        echo "==> post-process: manager soft reboot ($SOFT_REBOOT)" >>"$LOG"
+        "$SOFT_REBOOT" soft-reboot >>"$LOG" 2>&1
+    else
+        echo "==> post-process: generic soft reboot" >>"$LOG"
+        setprop ctl.restart zygote
+    fi
+    # The manager command only dispatches; wait for the new zygote to settle
+    # and record the post-reboot state instead of the pre-reboot snapshot.
+    i=0
+    while [ "$i" -lt 20 ]; do
+        pidof lspd >/dev/null 2>&1 && break
+        sleep 1
+        i=$((i + 1))
+    done
+    detect_zygisk_state
+    write_status
     exit 0
 fi
 

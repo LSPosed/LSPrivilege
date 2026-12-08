@@ -468,8 +468,26 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         val release = System.getProperty("os.version", "").orEmpty()
         val nonGki = ManagerScanner.isNonGki(release)
         val softReboot = !nonGki
+        val selectedManager = selectedManagerPackage()
         if (useShizuku) {
-            return shizukuRunner.runPostProcess(force, apply, softReboot, onLog)
+            return shizukuRunner.runPostProcess(
+                force, apply, softReboot, selectedManager, onLog,
+            )
+        }
+        val daemon = if (softReboot) {
+            ManagerScanner.resolveDaemonBinary(appContext.packageManager, selectedManager)
+        } else {
+            null
+        }
+        val manager = when {
+            !softReboot -> null
+            ManagerScanner.isApatch(daemon) -> "apatch"
+            else -> "kernelsu"
+        }
+        val softRebootPath = when (manager) {
+            "apatch" -> "/data/adb/apd"
+            "kernelsu" -> "/data/adb/ksud"
+            else -> ""
         }
         val workDir = filesDir
         val script = File(workDir, "post-process.sh")
@@ -478,8 +496,14 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             return 1
         }
         val mode = if (softReboot) "gki" else "magisk"
-        val tag = if (nonGki) "[mag]" else "[ksu]"
+        val tag = ManagerScanner.managerTag(selectedManager, daemon, nonGki)
+        val managerEnv = if (manager != null) {
+            "MANAGER=$manager SOFT_REBOOT='$softRebootPath' "
+        } else {
+            ""
+        }
         val command = "LSPRIVILEGE_HOME='${workDir.absolutePath}' MODE=$mode " +
+            managerEnv +
             "FORCE=${if (force) 1 else 0} APPLY=${if (apply) 1 else 0} " +
             "sh '${script.absolutePath}'"
         return withContext(Dispatchers.IO) {

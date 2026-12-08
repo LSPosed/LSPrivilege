@@ -299,6 +299,7 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
         force: Boolean,
         apply: Boolean,
         softReboot: Boolean,
+        managerPackage: String?,
         callback: ILSPrivilegeCallback,
     ) {
         val workDir = File(RunArtifacts.ShizukuWorkDir)
@@ -314,7 +315,31 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
             return
         }
         val mode = if (softReboot) "gki" else "magisk"
+        /* Non-GKI is the Magisk route; GKI picks the selected KSU/APatch CLI.
+         * Both manager CLIs ship the same "soft-reboot" subcommand; leaving
+         * SOFT_REBOOT empty keeps the old generic setprop fallback. */
+        val daemon = if (softReboot) {
+            ManagerScanner.resolveDaemonBinary(context.packageManager, managerPackage)
+        } else {
+            null
+        }
+        val manager = when {
+            !softReboot -> null
+            ManagerScanner.isApatch(daemon) -> "apatch"
+            else -> "kernelsu"
+        }
+        val softRebootPath = when (manager) {
+            "apatch" -> "/data/adb/apd"
+            "kernelsu" -> "/data/adb/ksud"
+            else -> ""
+        }
+        val managerEnv = if (manager != null) {
+            "MANAGER=$manager SOFT_REBOOT='$softRebootPath' "
+        } else {
+            ""
+        }
         val command = "LSPRIVILEGE_HOME='${workDir.absolutePath}' MODE=$mode " +
+            managerEnv +
             "FORCE=${if (force) 1 else 0} APPLY=${if (apply) 1 else 0} " +
             "sh '${script.absolutePath}'"
         Thread({
