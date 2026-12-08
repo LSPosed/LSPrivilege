@@ -865,6 +865,10 @@ class LSPrivilegeViewModel(
     }
 
     fun onManagerSelected(pkg: String?) {
+        if (pkg != null && ManagerScanner.isMagisk(pkg) && !state.value.nonGki) {
+            send(LSPrivilegeEffect.Toast(R.string.manager_magisk_unsupported))
+            return
+        }
         repository.setSelectedManagerPackage(pkg)
         mutableState.update { it.copy(selectedManagerPackage = pkg, managerPickerVisible = false) }
     }

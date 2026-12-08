@@ -94,6 +94,7 @@
     <string name="manager_picker_title">选择根管理器</string>
     <string name="manager_picker_empty">未找到应用</string>
     <string name="manager_no_ksud">未检测到 libksud.so 或 libapd.so，可能无法使用</string>
+    <string name="manager_magisk_unsupported">本设备暂不支持 Magisk</string>
     <string name="manager_show_all">显示全部应用</string>
     <string name="manager_hide_all">仅显示兼容应用</string>
     <string name="w3_shizuku_hint_title">建议启用 Shizuku</string>

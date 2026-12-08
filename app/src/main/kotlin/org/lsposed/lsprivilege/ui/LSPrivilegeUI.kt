@@ -546,11 +546,22 @@ private fun LSPrivilegeManagerPickerSheet(
                         it.kind != ManagerScanner.Kind.MAGISK
                     }
                     items(visibleMagisk, key = { it.packageName }) { candidate ->
+                        /* GKI cannot load Magisk yet. In the "show all apps"
+                         * list it must remain visible with an explicit
+                         * unsupported note, and cannot be selected. */
+                        val magiskSupported = state.nonGki
                         ManagerPickerRow(
                             title = candidate.label,
-                            subtitle = candidate.packageName,
+                            subtitle = if (magiskSupported) {
+                                candidate.packageName
+                            } else {
+                                stringResource(R.string.manager_magisk_unsupported)
+                            },
                             icon = candidate,
-                            selected = state.selectedManagerPackage == candidate.packageName,
+                            selected = magiskSupported &&
+                                state.selectedManagerPackage == candidate.packageName,
+                            muted = !magiskSupported,
+                            enabled = magiskSupported,
                         ) { actions.onManagerSelected(candidate.packageName) }
                     }
                     items(compatible, key = { it.packageName }) { candidate ->
@@ -596,6 +607,7 @@ private fun ManagerPickerRow(
     icon: ManagerScanner.Candidate?,
     selected: Boolean,
     muted: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -618,6 +630,7 @@ private fun ManagerPickerRow(
             .fillMaxWidth()
             .selectable(
                 selected = selected,
+                enabled = enabled,
                 role = Role.RadioButton,
                 onClick = onClick,
             )

@@ -95,7 +95,7 @@ class ManagerScannerTest {
         assertTrue(ManagerScanner.isVisibleInPicker(magisk, nonGki = true, showAll = false))
         assertTrue(!ManagerScanner.isVisibleInPicker(ksu, nonGki = true, showAll = false))
         assertTrue(ManagerScanner.isVisibleInPicker(ksu, nonGki = true, showAll = true))
-        assertTrue(!ManagerScanner.isVisibleInPicker(magisk, nonGki = false, showAll = true))
+        assertTrue(ManagerScanner.isVisibleInPicker(magisk, nonGki = false, showAll = true))
         assertTrue(ManagerScanner.isVisibleInPicker(ksu, nonGki = false, showAll = false))
     }
 }

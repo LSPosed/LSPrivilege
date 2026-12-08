@@ -31,7 +31,10 @@ object ManagerScanner {
      */
     fun isVisibleInPicker(candidate: Candidate, nonGki: Boolean, showAll: Boolean): Boolean =
         if (candidate.kind == Kind.MAGISK) {
-            nonGki
+            /* Magisk is usable only on non-GKI. "Show all apps" must still
+             * expose it on GKI as an explicitly unsupported entry; execution
+             * remains gated by nonGki below. */
+            nonGki || showAll
         } else {
             !(nonGki && !showAll)
         }

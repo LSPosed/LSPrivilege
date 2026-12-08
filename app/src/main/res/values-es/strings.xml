@@ -94,6 +94,7 @@
     <string name="manager_picker_title">Elegir gestor de root</string>
     <string name="manager_picker_empty">No se han encontrado apps</string>
     <string name="manager_no_ksud">No se ha detectado libksud.so ni libapd.so; puede que no funcione</string>
+    <string name="manager_magisk_unsupported">Magisk aún no es compatible con este dispositivo</string>
     <string name="manager_show_all">Mostrar todas las apps</string>
     <string name="manager_hide_all">Mostrar solo las compatibles</string>
     <string name="w3_shizuku_hint_title">¿Activar Shizuku?</string>

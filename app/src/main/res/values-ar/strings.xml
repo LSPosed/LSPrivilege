@@ -94,6 +94,7 @@
     <string name="manager_picker_title">اختر مدير الصلاحيات</string>
     <string name="manager_picker_empty">لم يُعثر على أي تطبيق</string>
     <string name="manager_no_ksud">لم يُعثر على libksud.so أو libapd.so، لذلك قد لا يعمل التطبيق</string>
+    <string name="manager_magisk_unsupported">ماجيسك غير مدعوم على هذا الجهاز بعد</string>
     <string name="manager_show_all">عرض جميع التطبيقات</string>
     <string name="manager_hide_all">عرض التطبيقات المتوافقة فقط</string>
     <string name="w3_shizuku_hint_title">تفعيل Shizuku؟</string>
