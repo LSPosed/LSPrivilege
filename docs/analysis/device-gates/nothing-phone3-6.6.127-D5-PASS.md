@@ -67,8 +67,11 @@ enforce=Enforcing
 
 The GKI soft-reboot path executed `setprop ctl.restart zygote`; the app
 process ended as expected, the device stayed usable, `getenforce` remained
-`Enforcing`, and there was no panic. The app UI log before the reboot and the
-saved `session.log`/`session.status` were both read.
+`Enforcing`, and there was no panic. The saved debug log
+`20261208-184936/lsprivilege-shizuku-0.log.txt` carries the content the app
+panel showed before the reboot; the panel itself was not re-dumped because the
+app process ended at the soft reboot. The saved `session.log` and
+`session.status` were read.
 
 ## Logs
 

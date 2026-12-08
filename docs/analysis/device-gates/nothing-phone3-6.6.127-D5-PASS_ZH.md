@@ -64,8 +64,10 @@ enforce=Enforcing
 ```
 
 GKI soft-reboot 路径执行 `setprop ctl.restart zygote`；app 进程按预期结束，
-设备保持可用，`getenforce` 仍为 `Enforcing`，无 panic。app 重启前的 UI
-日志与保存的 `session.log`/`session.status` 均已读取。
+设备保持可用，`getenforce` 仍为 `Enforcing`，无 panic。保存的 debug 日志
+`20261208-184936/lsprivilege-shizuku-0.log.txt` 承载了 app 面板在 soft
+reboot 前显示的内容；由于 app 进程在 soft reboot 时结束，面板本身没有再
+dump。保存的 `session.log` 与 `session.status` 已读取。
 
 ## 日志
 
