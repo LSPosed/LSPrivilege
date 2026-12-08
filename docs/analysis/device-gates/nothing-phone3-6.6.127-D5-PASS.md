@@ -109,3 +109,9 @@ instead of `APatch already has root`. The selected package is still shown in
 the picker/log as the preference; the effective-provider line and the
 `ready`/`already has root` labels use the loaded module. App `1.2+663` and
 native build `28.2.13676358`, `lint-tidy` clean.
+
+`cmp_disasm` against the pre-label build `bf27fcfa`: PASS; `owner_thread`
+IDENTICAL and the other five targets are `LAYOUT-SHIFT` with annotated
+address operands only. Host tests were not run on this Windows host: the
+MinGW `c++` lacks the POSIX headers (`sys/mman.h`); this is an explicit
+host-test gate gap for the label-only change.

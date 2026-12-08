@@ -101,3 +101,8 @@ APatch `kp`、32 位 ashmem compat、43499 route 仍不在本门禁内。D4 攻�
 而不是 `APatch already has root`。选择器/日志仍显示所选包作为偏好；
 effective provider 行以及 `ready`/`already has root` label 使用已加载模块。
 app `1.2+663`，native 构建 `28.2.13676358`，`lint-tidy` 干净。
+
+与 label 修改前的 `bf27fcfa` 构建运行 `cmp_disasm`：PASS；`owner_thread`
+IDENTICAL，另外五个为 `LAYOUT-SHIFT`，只有带注解的地址操作数不同。本
+Windows host 没有运行 host tests：MinGW `c++` 缺少 POSIX 头
+（`sys/mman.h`）；这是 label-only 改动的显式 host-test 门禁缺口。
