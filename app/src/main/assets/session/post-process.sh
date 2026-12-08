@@ -75,14 +75,8 @@ write_status() {
 
 echo "==> post-process: mode=$MODE builtin=$builtin modules=$modules lsp=$lsp lsp_running=$lsp_running services=$services force=$FORCE apply=$APPLY need=$need" >>"$LOG"
 if [ "$APPLY" != 1 ] || [ "$need" != 1 ]; then
-    if [ "$APPLY" = 1 ] && [ "$services" = 1 ]; then
-        if [ "$MODE" = gki ]; then
-            if [ -n "$SOFT_REBOOT" ] && [ -x "$SOFT_REBOOT" ]; then
-                "$SOFT_REBOOT" services >>"$LOG" 2>&1
-            fi
-        else
-            "$M" --service >>"$LOG" 2>&1
-        fi
+    if [ "$APPLY" = 1 ] && [ "$services" = 1 ] && [ -x "$M" ]; then
+        "$M" --service >>"$LOG" 2>&1
     fi
     write_status
     exit 0
@@ -97,20 +91,7 @@ if [ "$MODE" = gki ]; then
         echo "==> post-process: generic soft reboot" >>"$LOG"
         setprop ctl.restart zygote
     fi
-    # The manager command only dispatches; wait for the new zygote to settle
-    # and record the post-reboot state instead of the pre-reboot snapshot.
-    i=0
-    while [ "$i" -lt 20 ]; do
-        pidof lspd >/dev/null 2>&1 && break
-        sleep 1
-        i=$((i + 1))
-    done
-    detect_zygisk_state
-    write_status
-    exit 0
-fi
-
-if [ -x "$M" ]; then
+elif [ -x "$M" ]; then
     if [ "$provider" = 1 ] || [ "$FORCE" = 1 ]; then
         FORCE_Z=1
     else
