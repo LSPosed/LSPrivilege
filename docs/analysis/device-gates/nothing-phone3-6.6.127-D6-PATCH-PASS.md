@@ -129,3 +129,12 @@ from the loaded KernelPatch module and sucompat. The 32-bit ashmem compat
 path and the 43499 route remain outside this gate. The `lsp_running=0` is the
 generic-soft-reboot gap described above; a manager-specific soft reboot is the
 follow-up, and the live `lspd` absence (not the stale status) is the evidence.
+
+## D7 follow-up
+
+App `1.2+660` (`21762049d6`, `bf27fcfa25`) routes the GKI postprocess to the
+selected manager's soft reboot (`/data/adb/apd` or `/data/adb/ksud`) and
+re-detects `lspd` after it. The cold APatch D7 passed with `lspd` 25890 and
+`lsp_running=1`, `Enforcing`, no panic; the generic `setprop` path is now only
+a fallback. See
+[`nothing-phone3-6.6.127-D7-COLD-APATCH-PASS.md`](nothing-phone3-6.6.127-D7-COLD-APATCH-PASS.md).

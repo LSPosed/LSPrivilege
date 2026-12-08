@@ -159,3 +159,20 @@ completed W1/W2, `child is root`, the handoff, native exit 0, and
 `Show all apps` list with an explicit `not supported on this device yet`
 note and disables selection. See
 `docs/analysis/device-gates/nothing-phone3-6.6.127-D6-PATCH-PASS.md`.
+
+## D7 (2026-12-08, app 660)
+
+- OnePlus 4.14 Magisk: full attack + handoff passed; `Magisk 31.1:MAGISK:R`,
+  `mode=magisk`, `Enforcing`, no panic. The device modules are disabled in this
+  test state (`modules=0`, `lsp=0`), so `need=0` and `lsp_running=0` are the
+  expected baseline. Log `20261208-223535`; gate
+  `docs/analysis/device-gates/oneplus-7-pro-4.14-D7-MAGISK-PASS.md`.
+- Nothing 6.6 cold APatch: a first cold run rebooted during W2; the same build
+  then passed after reboot with `APatch ready`, manager soft reboot
+  `/data/adb/apd`, `lspd` 25890, `lsp_running=1`, `Enforcing`, no panic. Per
+  `KERNEL-PANIC-01` the first reboot is recorded as unreproduced, not a code
+  failure. Logs `20261208-223829` and `20261208-225613`; gate
+  `docs/analysis/device-gates/nothing-phone3-6.6.127-D7-COLD-APATCH-PASS.md`.
+- Nothing SukiSU: pending. The current cold boot root is APatch; `ksud 3.0.0`
+  exists but dispatching `ksud soft-reboot` under APatch root is not a
+  SukiSU-provided root cold boot. The D7 gate does not count it as a pass.

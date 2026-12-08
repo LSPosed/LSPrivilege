@@ -124,3 +124,11 @@ APatch `kp` 路径不可用（`/system/bin/kp` 不存在）；root 来自已加�
 KernelPatch 模块与 sucompat。32 位 ashmem compat 与 43499 route 仍不在
 本门禁内。`lsp_running=0` 是上面的通用 soft reboot 缺口；管理器特定的
 soft reboot 是后续修复，实时 `lspd` 缺失（而不是旧 status）才是证据。
+
+## D7 后续
+
+app `1.2+660`（`21762049d6`、`bf27fcfa25`）将 GKI 后处理路由到所选管理器
+的 soft reboot（`/data/adb/apd` 或 `/data/adb/ksud`），并在之后重新探测
+`lspd`。冷机 APatch D7 通过：`lspd` 25890、`lsp_running=1`、`Enforcing`、
+无 panic；通用 `setprop` 现在只是回退。见
+[`nothing-phone3-6.6.127-D7-COLD-APATCH-PASS_ZH.md`](nothing-phone3-6.6.127-D7-COLD-APATCH-PASS_ZH.md)。
