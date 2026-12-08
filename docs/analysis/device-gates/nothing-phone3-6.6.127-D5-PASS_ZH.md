@@ -84,3 +84,20 @@ dump。保存的 `session.log` 与 `session.status` 已读取。
 启用模块后处理已在 6.6.127 + SukiSU/Zygisk Next/LSPosed 设备验证。
 APatch `kp`、32 位 ashmem compat、43499 route 仍不在本门禁内。D4 攻击
 门禁独立保留；D5 因管理器已拥有 root 而没有重跑攻击。
+## 后续：有效管理器 label（app 1.2+663）
+
+“选择的管理器”这个 finding 已通过修正会话 label 解决，而不是从选择器里
+隐藏 APatch（选择 APatch 正是激活未激活 APatch 的路径）。
+`RuntimeConfig::manager_name()` 现在扫描 `/proc/modules`：有 `kernelpatch`
+报 APatch，有 `kernelsu` 报 KernelSU，读不到时才回退到所选 daemon。
+
+同一设备、SukiSU root、选中但未激活的 APatch
+（`me.bmax.apatch`）验证：native 日志为
+
+```
+[-] KernelSU already has root; skipping exploit
+```
+
+而不是 `APatch already has root`。选择器/日志仍显示所选包作为偏好；
+effective provider 行以及 `ready`/`already has root` label 使用已加载模块。
+app `1.2+663`，native 构建 `28.2.13676358`，`lint-tidy` 干净。

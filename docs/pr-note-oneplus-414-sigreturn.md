@@ -177,3 +177,10 @@ note and disables selection. See
   `KernelSU ready`, `u:r:ksu:s0`, `kernelsu` Live, `ksud` 15644,
   `lspd` 15749, `lsp_running=1`, `Enforcing`, no panic. Log
   `20261208-231322`; same D7 gate document.
+- Effective-manager label (app 663): `RuntimeConfig::manager_name()` scans
+  `/proc/modules`; with SukiSU root and APatch selected but inactive the native
+  now logs `KernelSU already has root; skipping exploit`, not APatch. APatch
+  remains selectable because selection is the activation path.
+- 32-bit ashmem compat is not tested: the app and D2/D7 runs are arm64 and
+  there is no 32-bit route client. The OnePlus 4.14 profile has the
+  `ashmem_compat_ioctl_off` field; the client path is not exercised.

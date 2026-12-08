@@ -149,6 +149,20 @@ enforce=Enforcing
 `ksud soft-reboot` 分发：`su` 域为 `u:r:ksu:s0`，加载的模块为
 `kernelsu`。`lsp_running=1`，`Enforcing` 保持，无 panic。
 
+## 有效管理器 label（app 663）
+
+D5 的“选择的管理器”finding 已修复，且没有隐藏 APatch（选择 APatch 正是
+激活路径）。`RuntimeConfig::manager_name()` 扫描 `/proc/modules`：
+`kernelpatch` 报 APatch，`kernelsu` 报 KernelSU；所选 daemon 只作回退。
+在同一设备上以 SukiSU root、APatch 选中但未激活验证：
+
+```
+[-] KernelSU already has root; skipping exploit
+```
+
+选择器仍显示所选包作为偏好；effective label 以及
+`ready`/`already has root` 行现在使用已加载模块。
+
 ## D6 后续
 
 D6 记录 `lsp_running=0`，原因是 app 655 使用通用
@@ -176,5 +190,7 @@ soft reboot（`apd` 或 `ksud`），并重新探测状态；本次 D7 冷机 APa
 - 第一次 W2 reboot 未复现，不归因代码。
 - SukiSU 在自己的冷机上通过（`u:r:ksu:s0`、`kernelsu` Live）；APatch 与
   SukiSU 是同一 app 660 的两次独立冷机结果。
-- 32 位 ashmem compat 与 43499 route 仍不在 Nothing 门禁内，范围与之前
-  一致。
+- 32 位 ashmem compat 未测试：app 与 D2/D7 都是 arm64，本机没有 32 位
+  route 客户端。`ashmem_compat_ioctl_off` 字段在 OnePlus 4.14 profile 中存在
+  并通过 layout 校验，但 32 位客户端路径未执行。43499 route 仍不在
+  Nothing 门禁内。

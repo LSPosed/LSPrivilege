@@ -90,3 +90,22 @@ SukiSU/Zygisk Next/LSPosed present. APatch `kp`, the 32-bit ashmem compat
 path, and the 43499 route remain outside this gate. The D4 attack gate
 remains separate; D5 did not re-run the exploit because the manager already
 owned root.
+## Follow-up: effective manager label (app 1.2+663)
+
+The selected-manager finding is fixed in the session label, not by hiding
+APatch from the picker (selecting APatch is how an inactive APatch is
+activated). `RuntimeConfig::manager_name()` now scans `/proc/modules` and
+reports `kernelpatch` as APatch and `kernelsu` as KernelSU before falling back
+to the selected daemon.
+
+Verification on the same device with SukiSU root and APatch
+(`me.bmax.apatch`) selected but inactive: the native log is
+
+```
+[-] KernelSU already has root; skipping exploit
+```
+
+instead of `APatch already has root`. The selected package is still shown in
+the picker/log as the preference; the effective-provider line and the
+`ready`/`already has root` labels use the loaded module. App `1.2+663` and
+native build `28.2.13676358`, `lint-tidy` clean.

@@ -134,10 +134,7 @@ namespace lsprivilege::session::frontend {
 
         /* Fixup: permissive, load_policy, late-load. Module init re-enforces;
          * policy reload keeps it working after enforcing is back. */
-        const char *mgr_name =
-                (config::runtime_config_snapshot().is_apatch() || handoff_result.is_apatch)
-                    ? "APatch"
-                    : "KernelSU";
+        const char *mgr_name = config::runtime_config_snapshot().manager_name();
         if (kernelsu_ready)
             pr_success("%s ready\n", mgr_name);
         else if (handoff_result.ksu_log_failed)

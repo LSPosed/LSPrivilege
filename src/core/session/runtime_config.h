@@ -32,14 +32,10 @@ namespace lsprivilege::config {
         }
         /* User-facing label for the manager that actually owns the session.
          * A retained Magisk package preference does not make a GKI run with a
-         * resolved KernelSU/APatch daemon a Magisk session. */
-        [[nodiscard]] const char *manager_name() const noexcept {
-            if (is_apatch()) return "APatch";
-            if (manager_package == "com.topjohnwu.magisk" && ksud_path.empty()) {
-                return "Magisk";
-            }
-            return "KernelSU";
-        }
+         * resolved KernelSU/APatch daemon a Magisk session. The loaded module
+         * wins over the selected daemon: selecting an installed but inactive
+         * APatch must not label a live KernelSU session as APatch. */
+        [[nodiscard]] const char *manager_name() const noexcept;
         /* Kernel-log dump directory from --dump-kernel-log; empty disables the dump. */
         std::string debug_dir;
 

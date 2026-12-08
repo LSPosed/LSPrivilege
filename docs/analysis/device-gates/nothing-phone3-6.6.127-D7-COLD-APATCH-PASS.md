@@ -152,6 +152,21 @@ This is a SukiSU-provided root cold boot, not merely `ksud soft-reboot`
 dispatch under APatch: the `su` domain is `u:r:ksu:s0` and the loaded module is
 `kernelsu`. `lsp_running=1`, `Enforcing` is retained, and there was no panic.
 
+## Effective manager label (app 663)
+
+The D5 selected-manager finding is fixed without hiding APatch (selecting it
+is the activation path). `RuntimeConfig::manager_name()` scans
+`/proc/modules` and reports `kernelpatch` as APatch and `kernelsu` as
+KernelSU; the selected daemon is only the fallback. Verified on this device
+with SukiSU root and APatch selected but inactive:
+
+```
+[-] KernelSU already has root; skipping exploit
+```
+
+The picker still shows the selected package as the preference; the effective
+label and the `ready`/`already has root` lines now name the loaded module.
+
 ## D6 follow-up
 
 D6 recorded `lsp_running=0` because app 655 used the generic
@@ -179,5 +194,8 @@ D7 cold APatch run confirms `lspd 25890` and `lsp_running=1`.
 - The first W2 reboot is not reproduced and is not attributed to the code.
 - SukiSU passed on its own cold boot (`u:r:ksu:s0`, `kernelsu` Live); the
   APatch and SukiSU results are separate cold runs of the same app 660.
-- The 32-bit ashmem compat path and the 43499 route remain outside the Nothing
-  gate, as previously scoped.
+- 32-bit ashmem compat was not tested: the app and D2/D7 runs are arm64, and
+  there is no 32-bit route client on this device. The `ashmem_compat_ioctl_off`
+  field is present and validated in the OnePlus 4.14 profile, but the 32-bit
+  client path is not exercised. The 43499 route remains outside the Nothing
+  gate.
