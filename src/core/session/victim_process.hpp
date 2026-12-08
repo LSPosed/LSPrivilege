@@ -45,6 +45,10 @@ namespace lsprivilege::session::victim {
 
     int32_t verify_w2_stage(void *context);
 
+    /* Legacy uid-only verification for the ptimer child (98260). That child
+     * writes the fake uid mode and its 'C' probe returns four bytes. */
+    int32_t verify_w2_uid_stage(void *context);
+
     int32_t verify_seccomp_probe_stage(void *context);
 
     int32_t verify_leaf_dir_stage(void *context);

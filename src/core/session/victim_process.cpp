@@ -272,6 +272,22 @@ namespace lsprivilege::session::victim {
         return 1;
     }
 
+    int32_t verify_w2_uid_stage(void *context) {
+        auto *stage = static_cast<struct w2_stage_context *>(context);
+        if (write(stage->pipes.cmd_write.get(), "C", 1) != 1) return 0;
+        uint32_t child_uid = 9999;
+        if (read_verify_timeout(stage->pipes.uid_read.get(), &child_uid,
+                                sizeof(child_uid)) !=
+            static_cast<ssize_t>(sizeof(child_uid))) {
+            pr_warning("child uid read timed out (3s); child silent\n");
+            return 0;
+        }
+        pr_info("child uid = %u\n", child_uid);
+        if (child_uid != 0) return 0;
+        pr_success("child is root!\n");
+        return 1;
+    }
+
     int32_t verify_seccomp_probe_stage(void *context) {
         auto *stage = static_cast<struct w2_stage_context *>(context);
         if (write(stage->pipes.cmd_write.get(), "F", 1) != 1) return 0;

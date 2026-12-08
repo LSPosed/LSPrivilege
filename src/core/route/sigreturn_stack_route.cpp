@@ -42,8 +42,8 @@ namespace lsprivilege::route::sigreturn_stack {
                    layout.generic_splice_read_off.has_value();
         }
 
-        bool layout_equal(const profile::SigreturnLayout &a,
-                          const profile::SigreturnLayout &b) noexcept {
+        [[maybe_unused]] bool layout_equal(const profile::SigreturnLayout &a,
+                                          const profile::SigreturnLayout &b) noexcept {
             return a.waiter_shift == b.waiter_shift &&
                    a.waiter_off == b.waiter_off &&
                    a.rt_sigreturn_off == b.rt_sigreturn_off &&

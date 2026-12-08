@@ -186,7 +186,7 @@ namespace lsprivilege::session::backend {
                                        static_cast<int32_t>(memory::WriteMode::Zero),
                                        "W2: fake uid");
                     },
-                    [&] { return victim::verify_w2_stage(&context); });
+                    [&] { return victim::verify_w2_uid_stage(&context); });
             if (rooted) {
                 chain.ever_rooted = 1;
                 /* The reclaimed pages carry stale timerqueue nodes; a keeper
