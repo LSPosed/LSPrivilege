@@ -25,7 +25,8 @@ native 正确跳过攻击。D4 攻击与 D5 后处理是两次独立运行。
 从 OnePlus 拉取 Magisk `com.topjohnwu.magisk` 并安装，以观察 GKI 选择器：
 
 - 选择器显示 `自动（推荐）`、`APatch`、`KernelSU`、`SukiSU Nova`；
-  Magisk 不在列表中，符合 GKI 规则。
+  该 app 构建中 Magisk 不在列表。D6 之后改为在 GKI 的“显示全部应用”
+  中显示 Magisk 为暂不支持且不可选。
 - `显示全部应用` 展开为任意已安装应用，并显示“未检测到
   libksud.so/libapd.so”提示；Magisk 仍未出现。自动管理器保持 SukiSU
   Nova。

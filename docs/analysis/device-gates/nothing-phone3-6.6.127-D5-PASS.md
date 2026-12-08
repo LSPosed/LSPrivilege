@@ -25,7 +25,8 @@ Installed Magisk `com.topjohnwu.magisk` from the OnePlus APK to observe the
 GKI picker:
 
 - The picker showed `自动（推荐）`, `APatch`, `KernelSU`, `SukiSU Nova`;
-  Magisk was absent, as required for GKI.
+  Magisk was absent in this app build. D6 later changed the GKI show-all
+  list to display Magisk as explicitly unsupported and unselectable.
 - `显示全部应用` expanded to arbitrary installed apps with the “no
   libksud.so/libapd.so” note; Magisk did not appear. The automatic manager
   remained SukiSU Nova.
