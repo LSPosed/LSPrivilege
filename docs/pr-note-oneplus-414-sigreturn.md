@@ -33,8 +33,9 @@ enabled.
   waiter thread, because a Shizuku-spawned child inherits a blocked mask.
 - **Manager selection**: `ManagerScanner` classifies Magisk/KernelSU/APatch and
   applies the non-GKI rule (below 5.10): non-GKI shows Magisk only before
-  “show all”; GKI never offers Magisk. Downstream KernelSU managers remain
-  discoverable by their ksud library.
+  “show all”; GKI does not select Magisk, and “show all” lists it as
+  explicitly unsupported and unselectable. Downstream KernelSU managers
+  remain discoverable by their ksud library.
 - **Log tags**: `[mag]`/`[ksu]`/`[apd]` follow the real manager; the native
   skip line reports Magisk when the Magisk session is active.
 - **Post-processing**: a shared `zygisk-detect.sh`/`post-process.sh` detects

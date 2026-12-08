@@ -1,38 +1,50 @@
-# NOTHING3-6.6.127-D6 device gate: Nothing Phone 3, PASS (APatch + GKI show-all Magisk)
+# NOTHING3-6.6.127-D6 device gate: Nothing Phone 3, PASS (APatch attack + GKI show-all Magisk)
 
 Commit `a33bc1140d` (`feat(app): show unsupported Magisk in the GKI show-all
 picker`); app `LSPrivilege 1.2+655`; branch `feat/oneplus-414-43499`. Date
-2026-12-08. Clean reboot before this run; the device then had APatch active.
+2026-12-08. Clean reboot before this run. At boot APatch state existed but
+there was no usable root; the unforced attack ran and the handoff established
+root.
 
 ## Device and clean boot
 
 - Nothing Phone 3, `Metroid`/`A024`, Android 17,
   `6.6.127-android15-8-gf0987337fa35-ab15756704-4k`; serial
-  `00020159N000284`.
-- After the clean reboot, `/data/adb/apatch` exists (permission denied to the
-  adb shell), `/system/bin/kp` is absent, and `su -c 'ls /data/adb/modules'`
-  works. The APatch manager was therefore active; the app package had to be
-  re-enabled (`pm enable org.lsposed.lsprivilege`) before launch.
-- App `1.2+655`, `force_post_process=true`, `force_attack_test` absent/false,
-  manager initially `com.sukisu.nova`. The APatch manager was selected in the
-  UI picker; the preference became `me.bmax.apatch`.
+  `00020159N000284`; boot reason `reboot,shell`; CPU pair `2,3`
+  (main=2, consumer=3), `allowed_cpus=0..7`.
+- After the clean reboot: `/data/adb/apatch` exists (permission denied to the
+  adb shell), `/system/bin/kp` is absent, and `su` is **not found** from the
+  adb shell. No usable root session existed at that point.
+- App `1.2+655` had to be re-enabled (`pm enable org.lsposed.lsprivilege`)
+  before launch. `force_post_process=true`, `force_attack_test` absent/false,
+  manager initially `com.sukisu.nova`; APatch was selected in the UI picker
+  and the preference became `me.bmax.apatch`.
 - The app's `ksu_root_owned()` probes `su -c 'id -u'` and
-  `/system/bin/kp -c 'id -u'`; from the Shizuku shell this was not yet
-  readable, so the normal APatch run proceeded without force-attack.
+  `/system/bin/kp -c 'id -u'`; at boot both failed, so the normal APatch run
+  proceeded without force-attack.
 
 ## APatch run
 
-The unforced APatch run executed the full 6.6 attack path:
+The unforced APatch run executed the full 6.6 attack path. W1 reached
+`[+] SELinux permissive`; W2 produced a root child; W3 was skipped because
+the child had no seccomp filter:
 
 ```
-[+] child uid = 0
+[*] W1: SELinux byte fix attempt 1/15
+[+] SELinux permissive
+[*] W2: fake cred attempt 1/15
+[*] === W2: fake uid === target=0xffffff8ab0083a48 mode=1
+[*] child uid = 0
 [+] child is root!
+[*] [T+4009ms] exploit complete
 [*] handoff: child=28690 alive=1 sent=1 errno=0
 <b> native exited code=0
 [+] APatch ready
 ```
 
-The postprocess then fired with `force=1 apply=1 need=1` and executed
+The log is `20261208-193554/lsprivilege-shizuku-0.log.txt`, 118 lines,
+appending W1/W2, `child is root`, `handoff`, and `APatch ready`. The
+postprocess then fired with `force=1 apply=1 need=1` and executed
 `post-process: soft reboot`. The app process ended, `Enforcing` remained, and
 there was no panic. `session.status` after the reboot:
 
@@ -46,11 +58,26 @@ lsp_running=0
 enforce=Enforcing
 ```
 
+## Post-run root provider
+
+After the handoff, the same shell shows:
+
+```
+uid=0(root) gid=0(root) groups=0(root) context=u:r:magisk:s0
+kernelpatch 98304 0 - Live 0x0000000000000000 (O)
+ 20:04:16 up 39 min,  0 users,  load average: 3.17, 3.10, 3.22
+```
+
+`/system/bin/su` now exists; `/system/bin/kp` still does not. No `apd` or
+`lspd` process was present. Root therefore came from the loaded KernelPatch
+module and its sucompat, not from an `apd` daemon; the APatch `kp` path was
+not exercised.
+
 The four modules (`hybrid_mount`, `im.angry.openeuicc`, `zygisk_lsposed`,
 `zygisksu`) are present, but `lspd` was not running when checked after this
-soft reboot; the D5 run had `lsp_running=1`. This is recorded as an open
-postprocess observation, not a D6 failure: the APatch attack and handoff are
-the gate, and the GKI soft reboot executed.
+soft reboot; the D5 run had `lsp_running=1`. Recorded as an open postprocess
+observation, not a D6 failure: the APatch attack and handoff are the gate,
+and the GKI soft reboot executed.
 
 ## GKI show-all Magisk
 
@@ -67,20 +94,23 @@ picker still lists `APatch`, `KernelSU`, `SukiSU Nova`, and arbitrary apps.
 This matches the requested behavior: show Magisk on GKI as unsupported, do
 not execute it.
 
-## Logs
+## Logs and evidence
 
 - `Download/lsprivilege-debug-log/20261208-193554/lsprivilege-shizuku-0.log.txt`
-  (W1/W2 success, `child is root`, `handoff`, `APatch ready`, native exit 0)
+  (118 lines; W1 `SELinux permissive`, W2, `child is root`, `handoff`,
+  `APatch ready`, native exit 0)
 - `/data/local/tmp/lsprivilege/session.log`
   (`force=1 apply=1 need=1`, `post-process: soft reboot`)
 - `/data/local/tmp/lsprivilege/session.status` (block above)
-- Picker screenshots/dumps: Magisk row + `本设备暂不支持 Magisk`; tapping it
-  does not select.
+- Picker dump: Magisk row + `本设备暂不支持 Magisk`; tapping it does not
+  select.
+- Post-run: `su -c id` = `u:r:magisk:s0`; `/proc/modules` has `kernelpatch`
+  `Live`; `/system/bin/su` exists, `/system/bin/kp` does not; no `apd`/`lspd`.
 
 ## Boundaries
 
-The APatch `kp` path itself was not available (`/system/bin/kp` absent); the
-APatch manager was active through its normal daemon. The 32-bit ashmem
-compat path and the 43499 route remain outside this gate. The `lsp_running=0`
-after the APatch soft reboot is an open postprocess observation to compare
-with the D5 result.
+The APatch `kp` path was not available (`/system/bin/kp` absent); root came
+from the loaded KernelPatch module and sucompat. The 32-bit ashmem compat
+path and the 43499 route remain outside this gate. The `lsp_running=0` after
+the APatch soft reboot is an open postprocess observation to compare with the
+D5 result.
