@@ -5,6 +5,7 @@ import android.os.Process
 import androidx.annotation.Keep
 import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.NativeProfileDocument
+import org.lsposed.lsprivilege.data.ProcessCompat
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicBoolean
@@ -14,6 +15,7 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
     private val running = AtomicBoolean(false)
 
     private companion object {
+        private const val ShellUid = 2000
         const val StatusMarker = "\u001ePRIV_STATUS"
         const val StatusAck = "\u001ePRIV_STATUS_ACK\n"
         const val StatusDisabled = "\u001ePRIV_STATUS_DISABLED"
@@ -48,8 +50,8 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
         }
         Thread({
             val exitCode = runCatching {
-                require(Process.myUid() == Process.SHELL_UID) {
-                    "Shizuku UserService uid=${Process.myUid()}, expected ${Process.SHELL_UID}"
+                require(Process.myUid() == ShellUid) {
+                    "Shizuku UserService uid=${Process.myUid()}, expected ${ShellUid}"
                 }
                 val status = File("/proc/self/status").readText()
                 require(Regex("(?m)^Seccomp:\\s*0$").containsMatchIn(status)) {
@@ -106,21 +108,22 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                     argv += listOf("--dump-kernel-log", debugDir)
                 }
                 callback.onLog("<b> starting native: ${binary.absolutePath}")
-                ProcessBuilder(argv)
-                    .directory(workDir)
-                    .redirectErrorStream(true)
-                    .redirectOutput(nativeLog)
-                    .apply {
-                        environment()["LSPRIVILEGE_HOME"] = workDir.absolutePath
-                        environment()["TMPDIR"] = workDir.absolutePath
-                        environment()["HOME"] = workDir.absolutePath
-                        environment()["LSPRIVILEGE_KSU_LOG"] = ksuLog.absolutePath
-                        if (ksudPath != null) {
-                            environment()["LSPRIVILEGE_KSUD"] = ksudPath.absolutePath
-                        }
-                    }
-                    .start()
-                    .let { process ->
+                val redirectedOutput = ProcessCompat.start(
+                    ProcessBuilder(argv)
+                        .directory(workDir)
+                        .redirectErrorStream(true)
+                        .apply {
+                            environment()["LSPRIVILEGE_HOME"] = workDir.absolutePath
+                            environment()["TMPDIR"] = workDir.absolutePath
+                            environment()["HOME"] = workDir.absolutePath
+                            environment()["LSPRIVILEGE_KSU_LOG"] = ksuLog.absolutePath
+                            if (ksudPath != null) {
+                                environment()["LSPRIVILEGE_KSUD"] = ksudPath.absolutePath
+                            }
+                        },
+                    nativeLog,
+                )
+                redirectedOutput.process.let { process ->
                         val stdinOut = process.outputStream
                         /* Length-prefixed PRIV1; stdin stays open for the ACK. */
                         runCatching {
@@ -147,12 +150,20 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                             isDaemon = true
                             start()
                         }
-                        val exitCode = process.waitFor()
-                        callback.onLog("<b> native exited code=$exitCode")
-                        Thread.sleep(200)
-                        tailer.interrupt()
-                        tailer.join(1000)
-                        exitCode
+                        try {
+                            val exitCode = process.waitFor()
+                            if (!redirectedOutput.finishOutput()) {
+                                callback.onLog("<s> warning: native output pipe did not reach EOF; trailing logs may be incomplete")
+                            }
+                            callback.onLog("<b> native exited code=$exitCode")
+                            Thread.sleep(200)
+                            exitCode
+                        } finally {
+                            if (ProcessCompat.isAlive(process)) ProcessCompat.destroyForcibly(process)
+                            redirectedOutput.closeOutput()
+                            tailer.interrupt()
+                            tailer.join(1000)
+                        }
                     }
             }.getOrElse { error ->
                 runCatching { callback.onLog("<s> error: ${error.message}") }

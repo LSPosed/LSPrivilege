@@ -4,12 +4,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -17,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -66,6 +69,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         viewModel.initialize()
         setContent {
@@ -134,22 +138,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setupSystemBars() {
-        val controller = window.decorView.windowInsetsController ?: return
-        val lightStatus = if (resources.getBoolean(R.bool.window_light_status_bar)) {
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-        } else {
-            0
+        val lightStatus = resources.getBoolean(R.bool.window_light_status_bar)
+        val lightNavigation = resources.getBoolean(R.bool.window_light_navigation_bar)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val controller = window.decorView.windowInsetsController
+            if (controller != null) {
+                val appearance =
+                    (if (lightStatus) WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS else 0) or
+                        (if (lightNavigation) WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS else 0)
+                controller.setSystemBarsAppearance(
+                    appearance,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                )
+                return
+            }
         }
-        val lightNavigation = if (resources.getBoolean(R.bool.window_light_navigation_bar)) {
-            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        } else {
-            0
-        }
-        controller.setSystemBarsAppearance(
-            lightStatus or lightNavigation,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-        )
+
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = lightStatus
+        controller.isAppearanceLightNavigationBars = lightNavigation
     }
 
     private companion object {

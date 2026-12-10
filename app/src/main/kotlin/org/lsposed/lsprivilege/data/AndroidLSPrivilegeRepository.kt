@@ -1,10 +1,10 @@
 package org.lsposed.lsprivilege.data
 
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Context
 import android.os.Build
-import android.provider.MediaStore
+import android.os.Environment
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import org.lsposed.lsprivilege.BuildConfig
@@ -545,9 +545,12 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             )
             archivedLog("<k> debug log: ${archive.folderPath}/${archive.displayName}")
             archivedLog("<k> debug dump dir: ${archive.folderFile.absolutePath}")
+            if (settings.kernelLogEnabled && archive.nativeDumpDirectory == null) {
+                archivedLog("<k> warning: external storage unavailable; native kernel dumps disabled")
+            }
             run(
                 archivedLog,
-                if (settings.kernelLogEnabled) archive.folderFile.absolutePath else null,
+                if (settings.kernelLogEnabled) archive.nativeDumpDirectory else null,
                 writeSidecar,
             )
         } finally {
@@ -670,7 +673,6 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             val command = ProcessBuilder(argv)
                 .directory(workDir)
                 .redirectErrorStream(true)
-                .redirectOutput(nativeLog)
                 .apply {
                     environment()["LSPRIVILEGE_HOME"] = workDir.absolutePath
                     environment()["TMPDIR"] = workDir.absolutePath
@@ -683,10 +685,11 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             try {
                 val nativeCode = runProcess(
                     command,
-                    onLog = {},
+                    onLog = onLog,
                     captureOutput = false,
                     stdin = profileBlob,
                     frameStdin = true,
+                    outputFile = nativeLog,
                     onProcess = { processRef.set(it) },
                 )
                 onLog("<b> native exited code=$nativeCode")
@@ -873,21 +876,44 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
 
     override suspend fun publishOffsets(candidate: OffsetCandidate): String {
         val safeRelease = candidate.release.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, "offsets-$safeRelease.conf")
-            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+        val displayName = "offsets-$safeRelease.conf"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val uri = MediaStoreCompat.insertDownload(
+                appContext,
+                displayName,
+                "text/plain",
+            ) ?: throw IOException("cannot create download entry")
+            appContext.contentResolver.openOutputStream(uri)?.use { output ->
+                output.write(candidate.document.toByteArray(StandardCharsets.UTF_8))
+            } ?: throw IOException("cannot open download entry")
+            return uri.toString()
         }
-        val uri = appContext.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("cannot create download entry")
-        appContext.contentResolver.openOutputStream(uri)?.use { output ->
-            output.write(candidate.document.toByteArray(StandardCharsets.UTF_8))
-        } ?: throw IOException("cannot open download entry")
-        return uri.toString()
+
+        val directory = appContext.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+            ?: File(filesDir, "exports")
+        if (!directory.isDirectory && !directory.mkdirs()) {
+            throw IOException("cannot create profile export directory")
+        }
+        val file = File.createTempFile("offsets-$safeRelease-", ".conf", directory)
+        return try {
+            FileOutputStream(file).use { output ->
+                output.write(candidate.document.toByteArray(StandardCharsets.UTF_8))
+            }
+            FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.files",
+                file,
+            ).toString()
+        } catch (error: Exception) {
+            file.delete()
+            throw error
+        }
     }
 
     override fun close() {
         shizukuRunner.close()
         synchronized(processes) {
-            processes.forEach(Process::destroyForcibly)
+            processes.forEach(ProcessCompat::destroyForcibly)
             processes.clear()
         }
     }
@@ -1031,10 +1057,8 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         ).filter { it.isNotBlank() }.joinToString(" ")
     }
 
-    private fun resolveSocName(): String = listOf(
-        systemProperty("ro.soc.manufacturer"),
-        systemProperty("ro.soc.model"),
-    ).mapNotNull(::validDeviceName).joinToString(" ").ifBlank { "unknown" }
+    private fun resolveSocName(): String =
+        SocNameResolver.resolve(::systemProperty)
 
     private fun firstValidProperty(vararg keys: String): String? = keys.asSequence().firstNotNullOfOrNull { validDeviceName(systemProperty(it)) }
 
@@ -1053,9 +1077,14 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         captureOutput: Boolean = true,
         stdin: ByteArray? = null,
         frameStdin: Boolean = false,
+        outputFile: File? = null,
         onProcess: ((Process) -> Unit)? = null,
     ): Int = runInterruptible {
-        val process = builder.start()
+        require(outputFile == null || !captureOutput) {
+            "process output cannot be captured to a file and callback simultaneously"
+        }
+        val redirectedOutput = outputFile?.let { ProcessCompat.start(builder, it) }
+        val process = redirectedOutput?.process ?: builder.start()
         synchronized(processes) { processes += process }
         if (stdin != null) {
             if (frameStdin) {
@@ -1089,20 +1118,31 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             name = "process-output-reader"
             isDaemon = true
         } else null
+        var completedNormally = false
         try {
             reader?.start()
-            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+            val finished = ProcessCompat.waitFor(process, timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
                 process.destroy()
-                if (!process.waitFor(5, TimeUnit.SECONDS)) process.destroyForcibly()
+                if (!ProcessCompat.waitFor(process, 5, TimeUnit.SECONDS)) {
+                    ProcessCompat.destroyForcibly(process)
+                }
             }
             reader?.let(::joinReader)
+            val outputComplete = redirectedOutput?.finishOutput() ?: true
+            if (!outputComplete) {
+                onLog("<s> warning: native output pipe did not reach EOF; trailing logs may be incomplete")
+            }
+            completedNormally = finished
             if (finished) process.exitValue() else -1
         } finally {
-            if (process.isAlive) process.destroyForcibly()
+            if (ProcessCompat.isAlive(process)) ProcessCompat.destroyForcibly(process)
             reader?.interrupt()
-            runCatching { process.inputStream.close() }
-            reader?.let(::joinReader)
+            if (reader != null) {
+                runCatching { process.inputStream.close() }
+                reader.let(::joinReader)
+            }
+            if (!completedNormally) redirectedOutput?.closeOutput()
             synchronized(processes) { processes -= process }
         }
     }
