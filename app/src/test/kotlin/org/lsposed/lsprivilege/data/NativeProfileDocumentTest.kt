@@ -156,23 +156,20 @@ class NativeProfileDocumentTest {
         )
         assertEquals(
             listOf(
-                "waiter_shift", "waiter_off", "rt_sigreturn_off", "probe_low",
-                "probe_high", "holder_get_fd_set_off", "holder_core_select_off",
+                "waiter_off", "probe_low", "probe_high", "holder_get_fd_set_off", "holder_core_select_off",
                 "holder_do_select_off", "ashmem_misc_fops", "ashmem_fops",
                 "cred_uid_off", "cred_securebits_off", "cred_caps_off",
-                "cred_security_off", "caps_slots", "futex_wake_off",
+                "caps_slots", "futex_wake_off",
                 "futex_wake_size", "kaslr_align", "configfs_read_off",
                 "configfs_write_off", "ashmem_ioctl_off", "ashmem_compat_ioctl_off",
                 "ashmem_mmap_off", "ashmem_open_off", "ashmem_release_off",
-                "noop_llseek_off", "generic_splice_read_off",
+                "noop_llseek_off",
             ),
             entriesOf(
                 doc(
                     "sigreturn_stack",
                     mapOf(
-                        "route.sigreturn_stack.waiter_shift" to 16L,
                         "route.sigreturn_stack.waiter_off" to 0x100L,
-                        "route.sigreturn_stack.rt_sigreturn_off" to 0xb448L,
                         "route.sigreturn_stack.probe_low" to 0xa1e0L,
                         "route.sigreturn_stack.probe_high" to 0xb500L,
                         "route.sigreturn_stack.holder_get_fd_set_off" to 0x227d70L,
@@ -183,7 +180,6 @@ class NativeProfileDocumentTest {
                         "route.sigreturn_stack.cred_uid_off" to 4L,
                         "route.sigreturn_stack.cred_securebits_off" to 36L,
                         "route.sigreturn_stack.cred_caps_off" to 40L,
-                        "route.sigreturn_stack.cred_security_off" to 120L,
                         "route.sigreturn_stack.caps_slots" to 3L,
                         "route.sigreturn_stack.futex_wake_off" to 0xfe5b0L,
                         "route.sigreturn_stack.futex_wake_size" to 0x3c8L,
@@ -196,7 +192,6 @@ class NativeProfileDocumentTest {
                         "route.sigreturn_stack.ashmem_open_off" to 0xd8a538L,
                         "route.sigreturn_stack.ashmem_release_off" to 0xd8a5b0L,
                         "route.sigreturn_stack.noop_llseek_off" to 0x209488L,
-                        "route.sigreturn_stack.generic_splice_read_off" to 0x24c9e0L,
                     ),
                 ).toBinary(),
                 "route.sigreturn_stack",

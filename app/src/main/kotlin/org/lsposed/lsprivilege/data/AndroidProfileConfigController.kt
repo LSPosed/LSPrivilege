@@ -188,8 +188,11 @@ internal class AndroidProfileConfigController(
                         invalid += path
                         continue
                     }
-                    if (field.name == "waiter_shift" || field.name == "waiter_off") {
-                        if (current < Int.MIN_VALUE.toLong() || current > Int.MAX_VALUE.toLong()) {
+                    if (field.name == "waiter_off") {
+                        if (current < Int.MIN_VALUE.toLong() ||
+                            current > Int.MAX_VALUE.toLong() ||
+                            current < 0L || current + 0x50L > 0x200L
+                        ) {
                             invalid += path
                         }
                     } else if (current < 0L ||
@@ -760,6 +763,7 @@ internal class AndroidProfileConfigController(
         val out = profile.copyValue().asValueMap() ?: return profile
         if (!out.containsKey("kernel_phys_load")) out["kernel_phys_load"] = null
         if (!out.containsKey("kernel_phys_offset")) out["kernel_phys_offset"] = null
+        if (!out.containsKey("image_text_base")) out["image_text_base"] = null
         completeSection(out, "task_struct", TaskStructFieldNames)
         completeSection(out, "cred", CredFieldNames)
         completeSection(out, "offset", OffsetFieldNames)

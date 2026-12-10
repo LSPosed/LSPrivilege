@@ -46,9 +46,7 @@ class ProfileRoundTripTest {
     )
     private val sigreturnValues = common + mapOf(
         "image_text_base" to 0xffffff8008080000uL.toLong(),
-        "route.sigreturn_stack.waiter_shift" to 16L,
         "route.sigreturn_stack.waiter_off" to 0x100L,
-        "route.sigreturn_stack.rt_sigreturn_off" to 0xb448L,
         "route.sigreturn_stack.probe_low" to 0xa1e0L,
         "route.sigreturn_stack.probe_high" to 0xb500L,
         "route.sigreturn_stack.holder_get_fd_set_off" to 0x227d70L,
@@ -59,7 +57,6 @@ class ProfileRoundTripTest {
         "route.sigreturn_stack.cred_uid_off" to 4L,
         "route.sigreturn_stack.cred_securebits_off" to 36L,
         "route.sigreturn_stack.cred_caps_off" to 40L,
-        "route.sigreturn_stack.cred_security_off" to 120L,
         "route.sigreturn_stack.caps_slots" to 3L,
     )
 
@@ -131,7 +128,6 @@ class ProfileRoundTripTest {
         val bytes = document("sigreturn_stack", null, sigreturnValues).toBinary()
         val decoded = NativeProfileDocument.fromBinary(bytes)!!
         assertEquals(0xffffff8008080000uL, decoded.imageTextBase)
-        assertEquals(16, (decoded.routeConfig as SigreturnConfig).waiterShift)
         assertEquals(0x100, (decoded.routeConfig as SigreturnConfig).waiterOff)
         assertEquals(3u, (decoded.routeConfig as SigreturnConfig).capsSlots)
         val profile = Profile.fromBinary(bytes)!!

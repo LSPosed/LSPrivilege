@@ -132,6 +132,32 @@ namespace lsprivilege::profile {
         std::optional<uint32_t> mm_struct_sz;
     };
 
+    struct SigreturnLayout {
+        std::optional<int32_t> waiter_off;
+        std::optional<uint64_t> probe_low;
+        std::optional<uint64_t> probe_high;
+        std::optional<uint64_t> holder_get_fd_set_off;
+        std::optional<uint64_t> holder_core_select_off;
+        std::optional<uint64_t> holder_do_select_off;
+        std::optional<uint64_t> ashmem_misc_fops;
+        std::optional<uint64_t> ashmem_fops;
+        std::optional<uint32_t> cred_uid_off;
+        std::optional<uint32_t> cred_securebits_off;
+        std::optional<uint32_t> cred_caps_off;
+        std::optional<uint32_t> caps_slots;
+        std::optional<uint64_t> futex_wake_off;
+        std::optional<uint32_t> futex_wake_size;
+        std::optional<uint64_t> kaslr_align;
+        std::optional<uint64_t> configfs_read_off;
+        std::optional<uint64_t> configfs_write_off;
+        std::optional<uint64_t> ashmem_ioctl_off;
+        std::optional<uint64_t> ashmem_compat_ioctl_off;
+        std::optional<uint64_t> ashmem_mmap_off;
+        std::optional<uint64_t> ashmem_open_off;
+        std::optional<uint64_t> ashmem_release_off;
+        std::optional<uint64_t> noop_llseek_off;
+    };
+
     struct RouteGeometry {
         std::optional<int32_t> pselect_waiter_shift;
         std::optional<int32_t> mcast_waiter_off;
@@ -153,37 +179,11 @@ namespace lsprivilege::profile {
         std::optional<uint64_t> ptimer_init_user_ns;
         std::optional<uint64_t> ptimer_init_ucounts;
         std::optional<uint64_t> ptimer_init_groups;
-        /* sigreturn_stack route: the rt_sigreturn vregs overlay, the select
-         * fd_set stack table and the ashmem fops swap are all build-shaped.
-         * Each value is optional; the route rejects a selection that misses a
-         * required one instead of guessing a default. */
-        std::optional<int32_t> sig_waiter_shift;
-        std::optional<int32_t> sig_waiter_off;
-        std::optional<uint64_t> sig_rt_sigreturn_off;
-        std::optional<uint64_t> sig_probe_low;
-        std::optional<uint64_t> sig_probe_high;
-        std::optional<uint64_t> sig_holder_get_fd_set_off;
-        std::optional<uint64_t> sig_holder_core_select_off;
-        std::optional<uint64_t> sig_holder_do_select_off;
-        std::optional<uint64_t> sig_ashmem_misc_fops;
-        std::optional<uint64_t> sig_ashmem_fops;
-        std::optional<uint32_t> sig_cred_uid_off;
-        std::optional<uint32_t> sig_cred_securebits_off;
-        std::optional<uint32_t> sig_cred_caps_off;
-        std::optional<uint32_t> sig_cred_security_off;
-        std::optional<uint32_t> sig_caps_slots;
-        std::optional<uint64_t> sig_futex_wake_off;
-        std::optional<uint32_t> sig_futex_wake_size;
-        std::optional<uint64_t> sig_kaslr_align;
-        std::optional<uint64_t> sig_configfs_read_off;
-        std::optional<uint64_t> sig_configfs_write_off;
-        std::optional<uint64_t> sig_ashmem_ioctl_off;
-        std::optional<uint64_t> sig_ashmem_compat_ioctl_off;
-        std::optional<uint64_t> sig_ashmem_mmap_off;
-        std::optional<uint64_t> sig_ashmem_open_off;
-        std::optional<uint64_t> sig_ashmem_release_off;
-        std::optional<uint64_t> sig_noop_llseek_off;
-        std::optional<uint64_t> sig_generic_splice_read_off;
+        /* sigreturn_stack route: the vregs overlay, the select fd_set stack
+         * table and the ashmem fops swap are all build-shaped. Every value is
+         * optional; the route rejects a selection that misses a required one
+         * instead of guessing a default. */
+        SigreturnLayout sigreturn;
     };
 
     /* Native transport representation of one Kotlin-resolved profile. */
@@ -218,35 +218,6 @@ namespace lsprivilege::profile {
         std::optional<uint8_t> compact_waiter;
     };
 
-    struct SigreturnLayout {
-        std::optional<int32_t> waiter_shift;
-        std::optional<int32_t> waiter_off;
-        std::optional<uint64_t> rt_sigreturn_off;
-        std::optional<uint64_t> probe_low;
-        std::optional<uint64_t> probe_high;
-        std::optional<uint64_t> holder_get_fd_set_off;
-        std::optional<uint64_t> holder_core_select_off;
-        std::optional<uint64_t> holder_do_select_off;
-        std::optional<uint64_t> ashmem_misc_fops;
-        std::optional<uint64_t> ashmem_fops;
-        std::optional<uint32_t> cred_uid_off;
-        std::optional<uint32_t> cred_securebits_off;
-        std::optional<uint32_t> cred_caps_off;
-        std::optional<uint32_t> cred_security_off;
-        std::optional<uint32_t> caps_slots;
-        std::optional<uint64_t> futex_wake_off;
-        std::optional<uint32_t> futex_wake_size;
-        std::optional<uint64_t> kaslr_align;
-        std::optional<uint64_t> configfs_read_off;
-        std::optional<uint64_t> configfs_write_off;
-        std::optional<uint64_t> ashmem_ioctl_off;
-        std::optional<uint64_t> ashmem_compat_ioctl_off;
-        std::optional<uint64_t> ashmem_mmap_off;
-        std::optional<uint64_t> ashmem_open_off;
-        std::optional<uint64_t> ashmem_release_off;
-        std::optional<uint64_t> noop_llseek_off;
-        std::optional<uint64_t> generic_splice_read_off;
-    };
 
 
     /* Immutable runtime snapshot copied from the transport representation.
@@ -388,35 +359,7 @@ namespace lsprivilege::profile {
 
         [[nodiscard]] SigreturnLayout sigreturn_layout() const noexcept {
             if (!loaded_) return SigreturnLayout{};
-            return (SigreturnLayout){
-                .waiter_shift = values_.geometry.sig_waiter_shift,
-                .waiter_off = values_.geometry.sig_waiter_off,
-                .rt_sigreturn_off = values_.geometry.sig_rt_sigreturn_off,
-                .probe_low = values_.geometry.sig_probe_low,
-                .probe_high = values_.geometry.sig_probe_high,
-                .holder_get_fd_set_off = values_.geometry.sig_holder_get_fd_set_off,
-                .holder_core_select_off = values_.geometry.sig_holder_core_select_off,
-                .holder_do_select_off = values_.geometry.sig_holder_do_select_off,
-                .ashmem_misc_fops = values_.geometry.sig_ashmem_misc_fops,
-                .ashmem_fops = values_.geometry.sig_ashmem_fops,
-                .cred_uid_off = values_.geometry.sig_cred_uid_off,
-                .cred_securebits_off = values_.geometry.sig_cred_securebits_off,
-                .cred_caps_off = values_.geometry.sig_cred_caps_off,
-                .cred_security_off = values_.geometry.sig_cred_security_off,
-                .caps_slots = values_.geometry.sig_caps_slots,
-                .futex_wake_off = values_.geometry.sig_futex_wake_off,
-                .futex_wake_size = values_.geometry.sig_futex_wake_size,
-                .kaslr_align = values_.geometry.sig_kaslr_align,
-                .configfs_read_off = values_.geometry.sig_configfs_read_off,
-                .configfs_write_off = values_.geometry.sig_configfs_write_off,
-                .ashmem_ioctl_off = values_.geometry.sig_ashmem_ioctl_off,
-                .ashmem_compat_ioctl_off = values_.geometry.sig_ashmem_compat_ioctl_off,
-                .ashmem_mmap_off = values_.geometry.sig_ashmem_mmap_off,
-                .ashmem_open_off = values_.geometry.sig_ashmem_open_off,
-                .ashmem_release_off = values_.geometry.sig_ashmem_release_off,
-                .noop_llseek_off = values_.geometry.sig_noop_llseek_off,
-                .generic_splice_read_off = values_.geometry.sig_generic_splice_read_off,
-            };
+            return values_.geometry.sigreturn;
         }
 
         /* Image-domain base of _text: the profile override when present,

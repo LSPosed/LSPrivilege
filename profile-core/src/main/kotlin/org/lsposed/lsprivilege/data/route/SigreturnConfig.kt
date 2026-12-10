@@ -6,9 +6,7 @@ package org.lsposed.lsprivilege.data.route
  * swap are build-shaped, so every value is optional and absence is preserved.
  */
 data class SigreturnConfig(
-    val waiterShift: Int? = null,
     val waiterOff: Int? = null,
-    val rtSigreturnOff: ULong? = null,
     val probeLow: ULong? = null,
     val probeHigh: ULong? = null,
     val holderGetFdSetOff: ULong? = null,
@@ -19,7 +17,6 @@ data class SigreturnConfig(
     val credUidOff: UInt? = null,
     val credSecurebitsOff: UInt? = null,
     val credCapsOff: UInt? = null,
-    val credSecurityOff: UInt? = null,
     val capsSlots: UInt? = null,
     val futexWakeOff: ULong? = null,
     val futexWakeSize: UInt? = null,
@@ -32,12 +29,9 @@ data class SigreturnConfig(
     val ashmemOpenOff: ULong? = null,
     val ashmemReleaseOff: ULong? = null,
     val noopLlseekOff: ULong? = null,
-    val genericSpliceReadOff: ULong? = null,
 ) : RouteConfig {
     override fun entries(): List<Pair<String, ULong>> = buildList {
-        waiterShift?.let { add("waiter_shift" to it.toLong().toULong()) }
         waiterOff?.let { add("waiter_off" to it.toLong().toULong()) }
-        rtSigreturnOff?.let { add("rt_sigreturn_off" to it) }
         probeLow?.let { add("probe_low" to it) }
         probeHigh?.let { add("probe_high" to it) }
         holderGetFdSetOff?.let { add("holder_get_fd_set_off" to it) }
@@ -48,7 +42,6 @@ data class SigreturnConfig(
         credUidOff?.let { add("cred_uid_off" to it.toULong()) }
         credSecurebitsOff?.let { add("cred_securebits_off" to it.toULong()) }
         credCapsOff?.let { add("cred_caps_off" to it.toULong()) }
-        credSecurityOff?.let { add("cred_security_off" to it.toULong()) }
         capsSlots?.let { add("caps_slots" to it.toULong()) }
         futexWakeOff?.let { add("futex_wake_off" to it) }
         futexWakeSize?.let { add("futex_wake_size" to it.toULong()) }
@@ -61,13 +54,10 @@ data class SigreturnConfig(
         ashmemOpenOff?.let { add("ashmem_open_off" to it) }
         ashmemReleaseOff?.let { add("ashmem_release_off" to it) }
         noopLlseekOff?.let { add("noop_llseek_off" to it) }
-        genericSpliceReadOff?.let { add("generic_splice_read_off" to it) }
     }
 
     override fun apply(key: String, value: ULong): RouteConfig = when (key) {
-        "waiter_shift" -> copy(waiterShift = value.toLong().toIntChecked())
         "waiter_off" -> copy(waiterOff = value.toLong().toIntChecked())
-        "rt_sigreturn_off" -> copy(rtSigreturnOff = value)
         "probe_low" -> copy(probeLow = value)
         "probe_high" -> copy(probeHigh = value)
         "holder_get_fd_set_off" -> copy(holderGetFdSetOff = value)
@@ -78,7 +68,6 @@ data class SigreturnConfig(
         "cred_uid_off" -> copy(credUidOff = value.toUIntChecked())
         "cred_securebits_off" -> copy(credSecurebitsOff = value.toUIntChecked())
         "cred_caps_off" -> copy(credCapsOff = value.toUIntChecked())
-        "cred_security_off" -> copy(credSecurityOff = value.toUIntChecked())
         "caps_slots" -> copy(capsSlots = value.toUIntChecked())
         "futex_wake_off" -> copy(futexWakeOff = value)
         "futex_wake_size" -> copy(futexWakeSize = value.toUIntChecked())
@@ -91,7 +80,6 @@ data class SigreturnConfig(
         "ashmem_open_off" -> copy(ashmemOpenOff = value)
         "ashmem_release_off" -> copy(ashmemReleaseOff = value)
         "noop_llseek_off" -> copy(noopLlseekOff = value)
-        "generic_splice_read_off" -> copy(genericSpliceReadOff = value)
         else -> this
     }
 
@@ -100,9 +88,7 @@ data class SigreturnConfig(
 
         /** App validation/editor metadata; keep in sync with [entries]. */
         val Fields: List<RouteFieldSpec> = listOf(
-            RouteFieldSpec("waiter_shift", true),
             RouteFieldSpec("waiter_off", true),
-            RouteFieldSpec("rt_sigreturn_off", true),
             RouteFieldSpec("probe_low", true),
             RouteFieldSpec("probe_high", true),
             RouteFieldSpec("holder_get_fd_set_off", true),
@@ -113,7 +99,6 @@ data class SigreturnConfig(
             RouteFieldSpec("cred_uid_off", false),
             RouteFieldSpec("cred_securebits_off", false),
             RouteFieldSpec("cred_caps_off", false),
-            RouteFieldSpec("cred_security_off", false),
             RouteFieldSpec("caps_slots", false),
             RouteFieldSpec("futex_wake_off", true),
             RouteFieldSpec("futex_wake_size", false),
@@ -126,13 +111,10 @@ data class SigreturnConfig(
             RouteFieldSpec("ashmem_open_off", true),
             RouteFieldSpec("ashmem_release_off", true),
             RouteFieldSpec("noop_llseek_off", true),
-            RouteFieldSpec("generic_splice_read_off", true),
         )
 
         fun from(value: (String) -> Long?): SigreturnConfig = SigreturnConfig(
-            waiterShift = value("route.sigreturn_stack.waiter_shift")?.toIntChecked(),
             waiterOff = value("route.sigreturn_stack.waiter_off")?.toIntChecked(),
-            rtSigreturnOff = value("route.sigreturn_stack.rt_sigreturn_off")?.toULong(),
             probeLow = value("route.sigreturn_stack.probe_low")?.toULong(),
             probeHigh = value("route.sigreturn_stack.probe_high")?.toULong(),
             holderGetFdSetOff = value("route.sigreturn_stack.holder_get_fd_set_off")?.toULong(),
@@ -144,8 +126,6 @@ data class SigreturnConfig(
             credSecurebitsOff = value("route.sigreturn_stack.cred_securebits_off")
                 ?.toULong()?.toUIntChecked(),
             credCapsOff = value("route.sigreturn_stack.cred_caps_off")?.toULong()?.toUIntChecked(),
-            credSecurityOff = value("route.sigreturn_stack.cred_security_off")
-                ?.toULong()?.toUIntChecked(),
             capsSlots = value("route.sigreturn_stack.caps_slots")?.toULong()?.toUIntChecked(),
             futexWakeOff = value("route.sigreturn_stack.futex_wake_off")?.toULong(),
             futexWakeSize = value("route.sigreturn_stack.futex_wake_size")
@@ -160,8 +140,6 @@ data class SigreturnConfig(
             ashmemOpenOff = value("route.sigreturn_stack.ashmem_open_off")?.toULong(),
             ashmemReleaseOff = value("route.sigreturn_stack.ashmem_release_off")?.toULong(),
             noopLlseekOff = value("route.sigreturn_stack.noop_llseek_off")?.toULong(),
-            genericSpliceReadOff = value("route.sigreturn_stack.generic_splice_read_off")
-                ?.toULong(),
         )
     }
 }

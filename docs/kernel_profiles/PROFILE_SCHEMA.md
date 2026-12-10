@@ -111,7 +111,7 @@ route { select_stack { waiter_shift = -2 } }
 route { multicast_waiter { waiter_off = 96, buffer_size = 264 } }
 route { posix_timer_uaf { timer_create_low = 0x195bac, timer_alloc_size = 0x108 } }
 backend = "cve_2026_43499_sigreturn"
-route { sigreturn_stack { waiter_shift = 16, waiter_off = 0x100 } }
+route { sigreturn_stack { waiter_off = 0x100 } }
 ```
 
 - Each route needs only its own branch. Write no other branch and never leave
@@ -141,7 +141,7 @@ route { sigreturn_stack { waiter_shift = 16, waiter_off = 0x100 } }
 | `route.select_stack.waiter_shift` | | required (0 is valid) | | |
 | `route.multicast_waiter.waiter_off` (>0), `route.multicast_waiter.buffer_size`, `route.multicast_waiter.task_offset`, `route.multicast_waiter.lock_offset`, `offset.empty_zero_page`, `kernelsnitch.mm_struct_sz`, `cred.ref_count` (>0) | | | required | |
 | `route.posix_timer_uaf.timer_create_low`, `.timer_site_offset`, `.timer_alloc_size`, `.cred_req_size`, `.cred_alloc_size`, `.task_alloc_size`, `.copy_process_low`, `.panic_on_warn`, `.root_user`, `.init_user_ns`, `.init_ucounts`, `.init_groups` | | | | required |
-| `route.sigreturn_stack.*` (all twenty-seven fields; see 4.7) | | | | | required |
+| `route.sigreturn_stack.*` (all twenty-three fields; see 4.7) | | | | | required |
 
 Credential-template bounds (general): `cred.usage_offset + 4 ≤ cred.copy_size`;
 `cred.caps_offset + cred.caps_count × 8 ≤ cred.copy_size`; `cred.ref_count ≤ 4`;
@@ -237,20 +237,18 @@ selected; the route rejects a selection that misses one instead of guessing.
 
 | Field | Meaning |
 |---|---|
-| `waiter_shift` | Signed fd_set word shift kept for the route geometry; the current KASLR leak uses `futex_wake_off` / `futex_wake_size` |
 | `waiter_off` | Offset of the blocked waiter inside the vregs copy (signed) |
-| `rt_sigreturn_off` | Image-relative `sys_rt_sigreturn` offset used as route geometry; the current base sample uses `probe_low` / `probe_high` |
 | `probe_low` / `probe_high` | Accepted instruction-pointer window for the vregs base sample |
 | `holder_get_fd_set_off` / `holder_core_select_off` / `holder_do_select_off` | Image-relative functions sampled to locate the holder `stack_fds` table |
 | `ashmem_misc_fops` | Image-relative `ashmem_misc.fops` slot overwritten by the install write |
 | `ashmem_fops` | Image-relative real `file_operations` table restored and verified by `acquire_channel` |
-| `cred_uid_off` / `cred_securebits_off` / `cred_caps_off` | Credential field offsets used by the channel write; `cred_security_off` is reserved and not read by the current writer |
+| `cred_uid_off` / `cred_securebits_off` / `cred_caps_off` | Credential field offsets used by the channel write |
 | `caps_slots` | Number of 8-byte capability words to fill (1–5) |
 | `futex_wake_off` / `futex_wake_size` | Image-relative `futex_wake` offset and size used by the perf KASLR leak |
 | `kaslr_align` | KASLR slide granularity (power of two) |
 | `configfs_read_off` / `configfs_write_off` | Image-relative configfs read/write handlers in the held fops table |
 | `ashmem_ioctl_off` / `ashmem_compat_ioctl_off` / `ashmem_mmap_off` / `ashmem_open_off` / `ashmem_release_off` | Image-relative ashmem handlers in the held fops table |
-| `noop_llseek_off` / `generic_splice_read_off` | Image-relative llseek/splice handlers used to repair and complete the table |
+| `noop_llseek_off` | Image-relative llseek handler used to repair the held fops table |
 
 ### 4.8 KernelSnitch values (`kernelsnitch`)
 

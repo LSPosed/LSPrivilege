@@ -281,51 +281,45 @@ int32_t main(void) {
         const std::string sigreturn = build_doc(
             lsprivilege::profile::kRouteSigreturnStack, "sig",
             {{"route.sigreturn_stack",
-              {{"waiter_shift", 16}, {"waiter_off", 0x100},
-               {"rt_sigreturn_off", 0xb448}, {"probe_low", 0xa1e0},
+              {{"waiter_off", 0x100}, {"probe_low", 0xa1e0},
                {"probe_high", 0xb500}, {"holder_get_fd_set_off", 0x227d70},
                {"holder_core_select_off", 0x227b68},
                {"holder_do_select_off", 0x227e78},
                {"ashmem_misc_fops", 0x25110a8}, {"ashmem_fops", 0x17fa350},
                {"cred_uid_off", 4}, {"cred_securebits_off", 36},
-               {"cred_caps_off", 40}, {"cred_security_off", 120},
+               {"cred_caps_off", 40},
                {"caps_slots", 3}, {"futex_wake_off", 0xfe5b0},
                {"futex_wake_size", 0x3c8}, {"kaslr_align", 0x200000},
                {"configfs_read_off", 0x2b8d50},
                {"configfs_write_off", 0x2b9200},
                {"ashmem_ioctl_off", 0xd89aa8}, {"ashmem_compat_ioctl_off", 0xd8a370},
                {"ashmem_mmap_off", 0xd8a3d0}, {"ashmem_open_off", 0xd8a538},
-               {"ashmem_release_off", 0xd8a5b0}, {"noop_llseek_off", 0x209488},
-               {"generic_splice_read_off", 0x24c9e0}}}});
+               {"ashmem_release_off", 0xd8a5b0}, {"noop_llseek_off", 0x209488}}}});
         assert(parse_doc(sigreturn, &parsed, release, sizeof(release)) == 0);
         assert(parsed.route == lsprivilege::profile::kRouteSigreturnStack);
-        assert(parsed.geometry.sig_waiter_shift.value_or(0) == 16);
-        assert(parsed.geometry.sig_waiter_off.value_or(0) == 0x100);
-        assert(parsed.geometry.sig_rt_sigreturn_off.value_or(0) == 0xb448);
-        assert(parsed.geometry.sig_probe_low.value_or(0) == 0xa1e0);
-        assert(parsed.geometry.sig_probe_high.value_or(0) == 0xb500);
-        assert(parsed.geometry.sig_holder_get_fd_set_off.value_or(0) == 0x227d70);
-        assert(parsed.geometry.sig_holder_core_select_off.value_or(0) == 0x227b68);
-        assert(parsed.geometry.sig_holder_do_select_off.value_or(0) == 0x227e78);
-        assert(parsed.geometry.sig_ashmem_misc_fops.value_or(0) == 0x25110a8);
-        assert(parsed.geometry.sig_ashmem_fops.value_or(0) == 0x17fa350);
-        assert(parsed.geometry.sig_cred_uid_off.value_or(0) == 4);
-        assert(parsed.geometry.sig_cred_securebits_off.value_or(0) == 36);
-        assert(parsed.geometry.sig_cred_caps_off.value_or(0) == 40);
-        assert(parsed.geometry.sig_cred_security_off.value_or(0) == 120);
-        assert(parsed.geometry.sig_caps_slots.value_or(0) == 3);
-        assert(parsed.geometry.sig_futex_wake_off.value_or(0) == 0xfe5b0);
-        assert(parsed.geometry.sig_futex_wake_size.value_or(0) == 0x3c8);
-        assert(parsed.geometry.sig_kaslr_align.value_or(0) == 0x200000);
-        assert(parsed.geometry.sig_configfs_read_off.value_or(0) == 0x2b8d50);
-        assert(parsed.geometry.sig_configfs_write_off.value_or(0) == 0x2b9200);
-        assert(parsed.geometry.sig_ashmem_ioctl_off.value_or(0) == 0xd89aa8);
-        assert(parsed.geometry.sig_ashmem_compat_ioctl_off.value_or(0) == 0xd8a370);
-        assert(parsed.geometry.sig_ashmem_mmap_off.value_or(0) == 0xd8a3d0);
-        assert(parsed.geometry.sig_ashmem_open_off.value_or(0) == 0xd8a538);
-        assert(parsed.geometry.sig_ashmem_release_off.value_or(0) == 0xd8a5b0);
-        assert(parsed.geometry.sig_noop_llseek_off.value_or(0) == 0x209488);
-        assert(parsed.geometry.sig_generic_splice_read_off.value_or(0) == 0x24c9e0);
+        assert(parsed.geometry.sigreturn.waiter_off.value_or(0) == 0x100);
+        assert(parsed.geometry.sigreturn.probe_low.value_or(0) == 0xa1e0);
+        assert(parsed.geometry.sigreturn.probe_high.value_or(0) == 0xb500);
+        assert(parsed.geometry.sigreturn.holder_get_fd_set_off.value_or(0) == 0x227d70);
+        assert(parsed.geometry.sigreturn.holder_core_select_off.value_or(0) == 0x227b68);
+        assert(parsed.geometry.sigreturn.holder_do_select_off.value_or(0) == 0x227e78);
+        assert(parsed.geometry.sigreturn.ashmem_misc_fops.value_or(0) == 0x25110a8);
+        assert(parsed.geometry.sigreturn.ashmem_fops.value_or(0) == 0x17fa350);
+        assert(parsed.geometry.sigreturn.cred_uid_off.value_or(0) == 4);
+        assert(parsed.geometry.sigreturn.cred_securebits_off.value_or(0) == 36);
+        assert(parsed.geometry.sigreturn.cred_caps_off.value_or(0) == 40);
+        assert(parsed.geometry.sigreturn.caps_slots.value_or(0) == 3);
+        assert(parsed.geometry.sigreturn.futex_wake_off.value_or(0) == 0xfe5b0);
+        assert(parsed.geometry.sigreturn.futex_wake_size.value_or(0) == 0x3c8);
+        assert(parsed.geometry.sigreturn.kaslr_align.value_or(0) == 0x200000);
+        assert(parsed.geometry.sigreturn.configfs_read_off.value_or(0) == 0x2b8d50);
+        assert(parsed.geometry.sigreturn.configfs_write_off.value_or(0) == 0x2b9200);
+        assert(parsed.geometry.sigreturn.ashmem_ioctl_off.value_or(0) == 0xd89aa8);
+        assert(parsed.geometry.sigreturn.ashmem_compat_ioctl_off.value_or(0) == 0xd8a370);
+        assert(parsed.geometry.sigreturn.ashmem_mmap_off.value_or(0) == 0xd8a3d0);
+        assert(parsed.geometry.sigreturn.ashmem_open_off.value_or(0) == 0xd8a538);
+        assert(parsed.geometry.sigreturn.ashmem_release_off.value_or(0) == 0xd8a5b0);
+        assert(parsed.geometry.sigreturn.noop_llseek_off.value_or(0) == 0x209488);
 
         /* The posix_timer_uaf route decodes its own section. */
         const std::string ptimer = build_doc(

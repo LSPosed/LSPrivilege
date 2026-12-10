@@ -9,9 +9,7 @@ import org.junit.Test
 
 class SigreturnConfigTest {
     private val fields = linkedMapOf(
-        "waiter_shift" to 16uL,
         "waiter_off" to 0x100uL,
-        "rt_sigreturn_off" to 0xb448uL,
         "probe_low" to 0xa1e0uL,
         "probe_high" to 0xb500uL,
         "holder_get_fd_set_off" to 0x227d70uL,
@@ -22,7 +20,6 @@ class SigreturnConfigTest {
         "cred_uid_off" to 4uL,
         "cred_securebits_off" to 36uL,
         "cred_caps_off" to 40uL,
-        "cred_security_off" to 120uL,
         "caps_slots" to 3uL,
         "futex_wake_off" to 0xfe5b0uL,
         "futex_wake_size" to 0x3c8uL,
@@ -35,10 +32,9 @@ class SigreturnConfigTest {
         "ashmem_open_off" to 0xd8a538uL,
         "ashmem_release_off" to 0xd8a5b0uL,
         "noop_llseek_off" to 0x209488uL,
-        "generic_splice_read_off" to 0x24c9e0uL,
     )
     private val narrowKeys = listOf(
-        "cred_uid_off", "cred_securebits_off", "cred_caps_off", "cred_security_off", "caps_slots",
+        "cred_uid_off", "cred_securebits_off", "cred_caps_off", "caps_slots",
     )
 
     @Test
@@ -80,15 +76,6 @@ class SigreturnConfigTest {
                 if (path == "route.sigreturn_stack.waiter_off") 4294967552L else null
             }
         }
-    }
-
-    @Test
-    fun `signed shift keeps two's complement bits`() {
-        val config = SigreturnConfig.EMPTY.apply("waiter_shift", (-2L).toULong())
-        assertEquals(listOf("waiter_shift" to (-2L).toULong()), config.entries())
-        assertEquals(-2, SigreturnConfig.from {
-            if (it == "route.sigreturn_stack.waiter_shift") -2L else null
-        }.waiterShift)
     }
 
     @Test
