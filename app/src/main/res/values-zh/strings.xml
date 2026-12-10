@@ -95,6 +95,7 @@
     <string name="manager_picker_empty">未找到应用</string>
     <string name="manager_no_ksud">未检测到 libksud.so 或 libapd.so，可能无法使用</string>
     <string name="manager_magisk_unsupported">本设备暂不支持 Magisk</string>
+    <string name="manager_kernel_unsupported">此内核不支持该管理器</string>
     <string name="manager_show_all">显示全部应用</string>
     <string name="manager_hide_all">仅显示兼容应用</string>
     <string name="w3_shizuku_hint_title">建议启用 Shizuku</string>
@@ -221,6 +222,7 @@
     <string name="field_execution_stages_w3_chain_rounds">W3 链轮数</string>
     <string name="field_execution_stages_w3_settle_us">W3 稳定时间（微秒）</string>
     <string name="field_kernel_major">内核主版本</string>
+    <string name="field_image_text_base">内核镜像基址</string>
     <string name="field_kernel_phys_load">内核物理加载地址</string>
     <string name="field_kernel_phys_offset">DRAM 物理基址</string>
     <string name="field_kernelsnitch_collisions">碰撞数量</string>
@@ -265,15 +267,22 @@
     <string name="fallback_none">无</string>
     <string name="field_fallback_to">回退目标</string>
     <string name="post_process_title">会话后处理</string>
-    <string name="post_process_install_hint">安装并启用 Zygisk Next（或内置 Zygisk）与 LSPosed，然后重启使其生效。</string>
-    <string name="post_process_restart_hint">Zygisk/LSPosed 已安装但尚未生效，重启后应用。</string>
-    <string name="post_process_unknown">无法读取会话状态；重启以应用当前的 Zygisk/LSPosed 配置。</string>
-    <string name="post_process_pseudo_reboot">伪重启（重启 zygote）</string>
+    <string name="post_process_install_hint_magisk">若要使用Zygisk，请启用Zygisk/安装模块后执行%1$s。</string>
+    <string name="post_process_install_hint_gki">若要使用Zygisk，请安装Zygisk模块后执行%1$s。</string>
+    <string name="post_process_restart_hint_magisk">Zygisk 已启用，执行%1$s以启用 LSPosed。</string>
+    <string name="post_process_restart_hint_gki">Zygisk 已启用，执行%1$s以启用 LSPosed。</string>
+    <string name="post_process_unknown">无法读取会话状态；执行%1$s以应用当前的 Zygisk 配置。</string>
+    <string name="post_process_pseudo_reboot">伪重启</string>
     <string name="post_process_soft_reboot">软重启</string>
+    <string name="post_process_pseudo_reboot_full">伪重启（重启Zygote）</string>
+    <string name="post_process_soft_reboot_full">软重启（重启用户空间）</string>
     <string name="post_process_running">正在重启…</string>
     <string name="post_process_failed">后处理失败；请检查日志后重试。</string>
+    <string name="post_process_confirm_title">后处理</string>
     <string name="post_process_countdown_title">%1$d 秒后执行后处理</string>
-    <string name="post_process_countdown_message">点击取消可打断；倒计时结束后设备界面将重启。</string>
+    <string name="post_process_countdown_message">即将执行%1$s以启用Zygisk。</string>
+    <string name="post_process_execute">执行</string>
+    <string name="post_process_run_now">立即执行</string>
     <string name="force_post_process_label">强制执行后处理</string>
     <string name="force_post_process_summary">每次成功执行后，即使未检测到或未启用 Zygisk/LSPosed，也执行后处理重启。</string>
 </resources>

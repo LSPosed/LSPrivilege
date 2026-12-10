@@ -6,8 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.lsposed.lsprivilege.R
 import org.lsposed.lsprivilege.data.ManagerScanner
+import org.lsposed.lsprivilege.data.PostProcessPolicy
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.KernelSnapshot
+import org.lsposed.lsprivilege.domain.model.SessionStatus
 import org.lsposed.lsprivilege.domain.model.LogTone
 import org.lsposed.lsprivilege.domain.model.OffsetImportResult
 import org.lsposed.lsprivilege.domain.model.ParseResult
@@ -89,6 +91,7 @@ class LSPrivilegeViewModel(
     private var pendingConfirmation: PendingConfirmation? = null
     private var postProcessJob: Job? = null
     private var completedRunUseShizuku: Boolean? = null
+    private var pendingPostProcessForce = false
 
     fun initialize() {
         if (initialized) return
@@ -865,9 +868,20 @@ class LSPrivilegeViewModel(
     }
 
     fun onManagerSelected(pkg: String?) {
-        if (pkg != null && ManagerScanner.isMagisk(pkg) && !state.value.nonGki) {
-            send(LSPrivilegeEffect.Toast(R.string.manager_magisk_unsupported))
-            return
+        if (pkg != null) {
+            val magisk = ManagerScanner.isMagisk(pkg)
+            if (magisk != state.value.nonGki) {
+                send(
+                    LSPrivilegeEffect.Toast(
+                        if (magisk) {
+                            R.string.manager_magisk_unsupported
+                        } else {
+                            R.string.manager_kernel_unsupported
+                        },
+                    ),
+                )
+                return
+            }
         }
         repository.setSelectedManagerPackage(pkg)
         mutableState.update { it.copy(selectedManagerPackage = pkg, managerPickerVisible = false) }
@@ -921,12 +935,23 @@ class LSPrivilegeViewModel(
         send(LSPrivilegeEffect.KeepScreenAwake(true))
         appendLog("==== start ${if (useShizuku) "Shizuku/V20" else "base"} ====")
         appendLog("cpu pair: ${snapshot.cpuPairLabels.getOrElse(snapshot.selectedCpuPair) { pair.toString() }}")
+        var exploitSkipped = false
+        val runLog: (String) -> Unit = { line ->
+            if (line.contains("KernelSU already has root") && line.contains("skipping exploit")) {
+                exploitSkipped = true
+            }
+            appendLog(line)
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val code = runExploitUseCase(pair, useShizuku, ::appendLog)
+                val code = runExploitUseCase(pair, useShizuku, runLog)
                 appendLog(if (code == 0) "result: exploit completed" else "result: exploit failed (exit code=$code)")
                 appendLog("exit code=$code")
-                if (code == 0) onRunCompleted(useShizuku)
+                if (code == 0 && exploitSkipped) {
+                    appendLog("post-process: skipped because the exploit did not run")
+                } else if (code == 0) {
+                    onRunCompleted(useShizuku)
+                }
             } finally {
                 endOperation()
                 send(LSPrivilegeEffect.KeepScreenAwake(false))
@@ -934,7 +959,7 @@ class LSPrivilegeViewModel(
         }
     }
 
-    /** Read the session result, then expose the guided/forced post-process. */
+    /** Read the session result, then expose the post-process prompt/countdown. */
     private suspend fun onRunCompleted(useShizuku: Boolean) {
         completedRunUseShizuku = useShizuku
         var status = repository.sessionStatus(useShizuku)
@@ -949,33 +974,60 @@ class LSPrivilegeViewModel(
             repository.runPostProcess(useShizuku, force = false, apply = false, onLog = ::appendLog)
             status = repository.sessionStatus(useShizuku)
         }
-        val needs = status?.needsPostProcess ?: true
-        val hint = when {
-            status == null -> R.string.post_process_unknown
-            !status.hasZygiskProvider || !status.lspModule -> R.string.post_process_install_hint
-            else -> R.string.post_process_restart_hint
-        }
+        val needs = PostProcessPolicy.needsPrompt(status)
         mutableState.update {
-            it.copy(
-                postProcessVisible = needs,
-                postProcessHintRes = hint,
-                postProcessSoftReboot = !it.nonGki,
-            )
+            it.copy(postProcessVisible = needs, postProcessHintRes = hintRes(status))
         }
-        if (state.value.forcePostProcessEnabled) {
-            startPostProcess(force = true, fromCompletion = true)
+        val force = state.value.forcePostProcessEnabled
+        if (PostProcessPolicy.shouldAutoStart(status, force)) {
+            startPostProcessCountdown(force = force, fromCompletion = true)
         }
     }
 
+    private fun hintRes(status: SessionStatus?): Int = when {
+        status == null -> R.string.post_process_unknown
+        !status.hasZygiskProvider || !status.lspModule ->
+            if (state.value.nonGki) {
+                R.string.post_process_install_hint_magisk
+            } else {
+                R.string.post_process_install_hint_gki
+            }
+        else ->
+            if (state.value.nonGki) {
+                R.string.post_process_restart_hint_magisk
+            } else {
+                R.string.post_process_restart_hint_gki
+            }
+    }
+
+    /** Card tap: show the cancel / run-now dialog for the manual path. */
     fun onPostProcess() {
-        startPostProcess(force = true)
+        requestPostProcessConfirm(force = true)
+    }
+
+    fun onPostProcessNow() {
+        pendingPostProcessForce = false
+        appendLog("post-process: run now")
+        postProcessJob?.cancel()
+        postProcessJob = null
+        /* An explicit run means "apply and restart"; a healthy detection result
+         * must not turn it into a no-op. */
+        executePostProcess(force = true)
     }
 
     fun onCancelPostProcess() {
+        if (!state.value.postProcessDialogVisible && state.value.postProcessCountdown <= 0) return
+        appendLog("post-process: cancelled")
         postProcessJob?.cancel()
         postProcessJob = null
+        pendingPostProcessForce = false
         mutableState.update {
-            it.copy(postProcessCountdown = 0, postProcessRunning = false, postProcessVisible = true)
+            it.copy(
+                postProcessDialogVisible = false,
+                postProcessCountdown = 0,
+                postProcessRunning = false,
+                postProcessVisible = true,
+            )
         }
     }
 
@@ -984,13 +1036,29 @@ class LSPrivilegeViewModel(
         mutableState.update { it.copy(forcePostProcessEnabled = enabled) }
     }
 
-    /** Ten-second interruptible countdown, then the shared root-side script. */
-    private fun startPostProcess(force: Boolean, fromCompletion: Boolean = false) {
+    private fun requestPostProcessConfirm(force: Boolean, fromCompletion: Boolean = false) {
         if (running && !fromCompletion) return
-        postProcessJob?.cancel()
+        pendingPostProcessForce = force
         mutableState.update {
             it.copy(
                 executionSheetVisible = false,
+                postProcessDialogVisible = true,
+                postProcessCountdown = 0,
+                postProcessRunning = false,
+            )
+        }
+    }
+
+    /** Scenario B / force switch: ten-second interruptible countdown. */
+    private fun startPostProcessCountdown(force: Boolean, fromCompletion: Boolean = false) {
+        if (running && !fromCompletion) return
+        pendingPostProcessForce = force
+        postProcessJob?.cancel()
+        appendLog("post-process: countdown start force=$force")
+        mutableState.update {
+            it.copy(
+                executionSheetVisible = false,
+                postProcessDialogVisible = false,
                 postProcessVisible = false,
                 postProcessRunning = false,
                 postProcessCountdown = 10,
@@ -1002,9 +1070,31 @@ class LSPrivilegeViewModel(
                     mutableState.update { it.copy(postProcessCountdown = remaining) }
                     delay(1000)
                 }
-                mutableState.update {
-                    it.copy(postProcessCountdown = 0, postProcessRunning = true)
-                }
+                mutableState.update { it.copy(postProcessCountdown = 0) }
+                appendLog("post-process: countdown fired")
+                /* The countdown is the user's consent to the advertised restart;
+                 * do not let need=0 skip it. */
+                executePostProcess(force = true)
+            } finally {
+                mutableState.update { it.copy(postProcessCountdown = 0) }
+            }
+        }
+    }
+
+    /** Execute the shared root-side script after countdown or run-now. */
+    private fun executePostProcess(force: Boolean) {
+        pendingPostProcessForce = false
+        appendLog("post-process: execute force=$force")
+        mutableState.update {
+            it.copy(
+                postProcessDialogVisible = false,
+                postProcessCountdown = 0,
+                postProcessVisible = false,
+                postProcessRunning = true,
+            )
+        }
+        postProcessJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
                 val useShizuku = completedRunUseShizuku ?: state.value.shizukuEnabled
                 appendLog("==== post-process ====")
                 val code = repository.runPostProcess(
@@ -1014,21 +1104,18 @@ class LSPrivilegeViewModel(
                     onLog = ::appendLog,
                 )
                 appendLog("post-process exit=$code")
+                /* The magiskd restart can truncate the `magisk su` client
+                 * (exit 255) even when the script completed; session.status is
+                 * the outcome authority. */
                 val status = repository.sessionStatus(useShizuku)
                 mutableState.update {
                     it.copy(
-                        postProcessVisible = code != 0 || status?.needsPostProcess == true,
-                        postProcessHintRes = if (code == 0) {
-                            R.string.post_process_restart_hint
-                        } else {
-                            R.string.post_process_failed
-                        },
+                        postProcessVisible = status?.needsPostProcess ?: (code != 0),
+                        postProcessHintRes = hintRes(status),
                     )
                 }
             } finally {
-                mutableState.update {
-                    it.copy(postProcessRunning = false, postProcessCountdown = 0)
-                }
+                mutableState.update { it.copy(postProcessRunning = false) }
             }
         }
     }
@@ -1609,7 +1696,7 @@ class LSPrivilegeViewModel(
     }
 
     private fun beginOperation(showLogSheet: Boolean = true): Boolean {
-        if (running || state.value.postProcessRunning || state.value.postProcessCountdown > 0) {
+        if (running || state.value.postProcessRunning || state.value.postProcessDialogVisible || state.value.postProcessCountdown > 0) {
             return false
         }
         running = true

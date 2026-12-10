@@ -95,6 +95,7 @@
     <string name="manager_picker_empty">No apps found</string>
     <string name="manager_no_ksud">No libksud.so or libapd.so detected, may not work</string>
     <string name="manager_magisk_unsupported">Magisk is not supported on this device yet</string>
+    <string name="manager_kernel_unsupported">This kernel does not support this manager</string>
     <string name="manager_show_all">Show all apps</string>
     <string name="manager_hide_all">Show compatible only</string>
     <string name="w3_shizuku_hint_title">Enable Shizuku?</string>
@@ -221,6 +222,7 @@
     <string name="field_execution_stages_w3_chain_rounds">w3_chain_rounds</string>
     <string name="field_execution_stages_w3_settle_us">w3_settle_us</string>
     <string name="field_kernel_major">kernel_major</string>
+    <string name="field_image_text_base">image_text_base</string>
     <string name="field_kernel_phys_load">kernel_phys_load</string>
     <string name="field_kernel_phys_offset">kernel_phys_offset</string>
     <string name="field_kernelsnitch_collisions">kernelsnitch_collisions</string>
@@ -265,15 +267,22 @@
     <string name="fallback_none">None</string>
     <string name="field_fallback_to">fallback_to</string>
     <string name="post_process_title">Session post-processing</string>
-    <string name="post_process_install_hint">Install and enable Zygisk Next (or built-in Zygisk) and LSPosed, then restart to apply them.</string>
-    <string name="post_process_restart_hint">Zygisk/LSPosed is installed but not active yet. Restart to apply it.</string>
-    <string name="post_process_unknown">The session state could not be read. Restart to apply the current Zygisk/LSPosed setup.</string>
-    <string name="post_process_pseudo_reboot">Pseudo reboot (restart zygote)</string>
+    <string name="post_process_install_hint_magisk">To use Zygisk, enable Zygisk or install its module, then run %1$s.</string>
+    <string name="post_process_install_hint_gki">To use Zygisk, install the Zygisk module, then run %1$s.</string>
+    <string name="post_process_restart_hint_magisk">Zygisk is enabled; run %1$s to enable LSPosed.</string>
+    <string name="post_process_restart_hint_gki">Zygisk is enabled; run %1$s to enable LSPosed.</string>
+    <string name="post_process_unknown">The session state could not be read. Run %1$s to apply the current Zygisk setup.</string>
+    <string name="post_process_pseudo_reboot">Pseudo reboot</string>
     <string name="post_process_soft_reboot">Soft reboot</string>
+    <string name="post_process_pseudo_reboot_full">Pseudo reboot (restart zygote)</string>
+    <string name="post_process_soft_reboot_full">Soft reboot (restart userspace)</string>
     <string name="post_process_running">Restarting…</string>
     <string name="post_process_failed">Post-processing failed; check the log and try again.</string>
+    <string name="post_process_confirm_title">Post-processing</string>
     <string name="post_process_countdown_title">Post-processing in %1$d s</string>
-    <string name="post_process_countdown_message">Tap Cancel to interrupt. The device UI will restart when the countdown ends.</string>
+    <string name="post_process_countdown_message">About to run %1$s to enable Zygisk.</string>
+    <string name="post_process_execute">Run</string>
+    <string name="post_process_run_now">Run now</string>
     <string name="force_post_process_label">Force post-processing</string>
     <string name="force_post_process_summary">After every successful run, run the post-processing restart even when Zygisk/LSPosed detection is empty or inactive.</string>
 </resources>

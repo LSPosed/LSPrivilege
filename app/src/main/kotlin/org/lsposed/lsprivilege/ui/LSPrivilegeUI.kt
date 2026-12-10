@@ -182,8 +182,7 @@ data class LSPrivilegeUiState(
     /** Advanced: run post-processing after every successful exploitation. */
     val forcePostProcessEnabled: Boolean = false,
     val postProcessVisible: Boolean = false,
-    /** GKI kernels soft-reboot; non-GKI kernels pseudo-reboot (zygote). */
-    val postProcessSoftReboot: Boolean = false,
+    val postProcessDialogVisible: Boolean = false,
     val postProcessCountdown: Int = 0,
     val postProcessRunning: Boolean = false,
     val postProcessHintRes: Int = 0,
@@ -212,6 +211,7 @@ interface LSPrivilegeActions {
     fun onCloseManagerPicker()
     fun onManagerSelected(pkg: String?)
     fun onPostProcess()
+    fun onPostProcessNow()
     fun onCancelPostProcess()
     fun onForcePostProcessChanged(enabled: Boolean)
     fun onDialogItemSelected(index: Int)
@@ -397,6 +397,7 @@ internal fun LSPrivilegeApp(
                 LSPrivilegeDialog(state = state, actions = actions)
                 LSPrivilegeOverwriteDialog(state = state, actions = actions)
                 PostProcessCountdownDialog(state = state, actions = actions)
+                PostProcessConfirmDialog(state = state, actions = actions)
                 LSPrivilegeExecutionSheet(state = state, actions = actions)
                 LSPrivilegeManagerPickerSheet(state = state, actions = actions)
             }
@@ -533,35 +534,35 @@ private fun LSPrivilegeManagerPickerSheet(
                     val visible = state.managerCandidates.filter {
                         ManagerScanner.isVisibleInPicker(it, state.nonGki, showAll)
                     }
-                    val visibleMagisk = visible.filter {
+                    val selectable = visible.filter {
+                        ManagerScanner.isSelectable(it, state.nonGki)
+                    }
+                    val crossFamily = visible.filterNot {
+                        ManagerScanner.isSelectable(it, state.nonGki)
+                    }
+                    val magisk = selectable.filter {
                         it.kind == ManagerScanner.Kind.MAGISK
                     }
-                    val visibleOthers = visible.filter {
-                        it.kind != ManagerScanner.Kind.MAGISK
+                    val compatible = selectable.filter {
+                        it.kind != ManagerScanner.Kind.MAGISK && it.hasKsud
                     }
-                    val compatible = visibleOthers.filter { it.hasKsud }
-                    val incompatible = visibleOthers.filterNot { it.hasKsud }
+                    val incompatible = selectable.filter {
+                        it.kind != ManagerScanner.Kind.MAGISK && !it.hasKsud
+                    }
                     val visibleIncompatible = if (showAll) incompatible else emptyList()
-                    val hiddenByKernel = state.nonGki && state.managerCandidates.any {
-                        it.kind != ManagerScanner.Kind.MAGISK
+                    val anyCrossFamily = state.managerCandidates.any {
+                        !ManagerScanner.isSelectable(it, state.nonGki)
                     }
-                    items(visibleMagisk, key = { it.packageName }) { candidate ->
-                        /* GKI cannot load Magisk yet. In the "show all apps"
-                         * list it must remain visible with an explicit
-                         * unsupported note, and cannot be selected. */
-                        val magiskSupported = state.nonGki
+                    val anyIncompatible = state.managerCandidates.any {
+                        ManagerScanner.isSelectable(it, state.nonGki) &&
+                            it.kind != ManagerScanner.Kind.MAGISK && !it.hasKsud
+                    }
+                    items(magisk, key = { it.packageName }) { candidate ->
                         ManagerPickerRow(
                             title = candidate.label,
-                            subtitle = if (magiskSupported) {
-                                candidate.packageName
-                            } else {
-                                stringResource(R.string.manager_magisk_unsupported)
-                            },
+                            subtitle = candidate.packageName,
                             icon = candidate,
-                            selected = magiskSupported &&
-                                state.selectedManagerPackage == candidate.packageName,
-                            muted = !magiskSupported,
-                            enabled = magiskSupported,
+                            selected = state.selectedManagerPackage == candidate.packageName,
                         ) { actions.onManagerSelected(candidate.packageName) }
                     }
                     items(compatible, key = { it.packageName }) { candidate ->
@@ -581,7 +582,26 @@ private fun LSPrivilegeManagerPickerSheet(
                             muted = true,
                         ) { actions.onManagerSelected(candidate.packageName) }
                     }
-                    if (incompatible.isNotEmpty() || hiddenByKernel) {
+                    /* The other kernel family stays visible under "show all"
+                     * with an explicit unsupported note and cannot be picked. */
+                    items(crossFamily, key = { it.packageName }) { candidate ->
+                        val magiskUnsupported = candidate.kind == ManagerScanner.Kind.MAGISK
+                        ManagerPickerRow(
+                            title = candidate.label,
+                            subtitle = stringResource(
+                                if (magiskUnsupported) {
+                                    R.string.manager_magisk_unsupported
+                                } else {
+                                    R.string.manager_kernel_unsupported
+                                },
+                            ),
+                            icon = candidate,
+                            selected = false,
+                            muted = true,
+                            enabled = false,
+                        ) {}
+                    }
+                    if (anyCrossFamily || anyIncompatible) {
                         item {
                             TextButton(
                                 modifier = Modifier
@@ -897,7 +917,14 @@ private fun PostProcessCard(
             Text(
                 text = stringResource(
                     state.postProcessHintRes.takeIf { it != 0 }
-                        ?: R.string.post_process_install_hint,
+                        ?: R.string.post_process_install_hint_magisk,
+                    stringResource(
+                        if (state.nonGki) {
+                            R.string.post_process_pseudo_reboot_full
+                        } else {
+                            R.string.post_process_soft_reboot_full
+                        },
+                    ),
                 ),
                 fontSize = 13.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -908,8 +935,8 @@ private fun PostProcessCard(
                 text = stringResource(
                     when {
                         state.postProcessRunning -> R.string.post_process_running
-                        state.postProcessSoftReboot -> R.string.post_process_soft_reboot
-                        else -> R.string.post_process_pseudo_reboot
+                        state.nonGki -> R.string.post_process_pseudo_reboot
+                        else -> R.string.post_process_soft_reboot
                     },
                 ),
                 onClick = actions::onPostProcess,
@@ -923,6 +950,13 @@ private fun PostProcessCountdownDialog(
     state: LSPrivilegeUiState,
     actions: LSPrivilegeActions,
 ) {
+    val rebootLabel = stringResource(
+        if (state.nonGki) {
+            R.string.post_process_pseudo_reboot_full
+        } else {
+            R.string.post_process_soft_reboot_full
+        },
+    )
     OverlayDialog(
         show = state.postProcessCountdown > 0,
         title = stringResource(
@@ -933,18 +967,62 @@ private fun PostProcessCountdownDialog(
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = stringResource(
-                        R.string.post_process_countdown_message,
-                        state.postProcessCountdown,
-                    ),
+                    text = stringResource(R.string.post_process_countdown_message, rebootLabel),
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
-                TextButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    text = stringResource(R.string.cancel),
-                    onClick = actions::onCancelPostProcess,
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        modifier = Modifier.weight(1f),
+                        text = stringResource(R.string.cancel),
+                        onClick = actions::onCancelPostProcess,
+                    )
+                    TextButton(
+                        modifier = Modifier.weight(1f),
+                        text = stringResource(R.string.post_process_run_now),
+                        onClick = actions::onPostProcessNow,
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun PostProcessConfirmDialog(
+    state: LSPrivilegeUiState,
+    actions: LSPrivilegeActions,
+) {
+    val rebootLabel = stringResource(
+        if (state.nonGki) {
+            R.string.post_process_pseudo_reboot_full
+        } else {
+            R.string.post_process_soft_reboot_full
+        },
+    )
+    OverlayDialog(
+        show = state.postProcessDialogVisible,
+        title = stringResource(R.string.post_process_confirm_title),
+        onDismissRequest = actions::onCancelPostProcess,
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.post_process_countdown_message, rebootLabel),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        modifier = Modifier.weight(1f),
+                        text = stringResource(R.string.cancel),
+                        onClick = actions::onCancelPostProcess,
+                    )
+                    TextButton(
+                        modifier = Modifier.weight(1f),
+                        text = stringResource(R.string.post_process_execute),
+                        onClick = actions::onPostProcessNow,
+                    )
+                }
             }
         },
     )

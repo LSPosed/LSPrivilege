@@ -95,6 +95,7 @@
     <string name="manager_picker_empty">لم يُعثر على أي تطبيق</string>
     <string name="manager_no_ksud">لم يُعثر على libksud.so أو libapd.so، لذلك قد لا يعمل التطبيق</string>
     <string name="manager_magisk_unsupported">ماجيسك غير مدعوم على هذا الجهاز بعد</string>
+    <string name="manager_kernel_unsupported">هذه النواة لا تدعم هذا المدير</string>
     <string name="manager_show_all">عرض جميع التطبيقات</string>
     <string name="manager_hide_all">عرض التطبيقات المتوافقة فقط</string>
     <string name="w3_shizuku_hint_title">تفعيل Shizuku؟</string>
@@ -223,6 +224,7 @@
     <string name="field_execution_stages_w3_chain_rounds">w3_chain_rounds</string>
     <string name="field_execution_stages_w3_settle_us">w3_settle_us</string>
     <string name="field_kernel_major">kernel_major</string>
+    <string name="field_image_text_base">image_text_base</string>
     <string name="field_kernel_phys_load">kernel_phys_load</string>
     <string name="field_kernel_phys_offset">kernel_phys_offset</string>
     <string name="field_kernelsnitch_collisions">kernelsnitch_collisions</string>
@@ -268,15 +270,22 @@
     <string name="fallback_none">لا يوجد</string>
     <string name="field_fallback_to">fallback_to</string>
     <string name="post_process_title">المعالجة اللاحقة للجلسة</string>
-    <string name="post_process_install_hint">ثبّت وفعّل Zygisk Next (أو Zygisk المدمج) وLSPosed، ثم أعد التشغيل لتطبيقهما.</string>
-    <string name="post_process_restart_hint">Zygisk/LSPosed مثبت لكنه غير نشط بعد. أعد التشغيل لتطبيقه.</string>
-    <string name="post_process_unknown">تعذّرت قراءة حالة الجلسة. أعد التشغيل لتطبيق إعداد Zygisk/LSPosed الحالي.</string>
-    <string name="post_process_pseudo_reboot">إعادة تشغيل شبهية (إعادة تشغيل zygote)</string>
+    <string name="post_process_install_hint_magisk">لاستخدام Zygisk، فعّل Zygisk أو ثبّت وحدته ثم نفّذ %1$s.</string>
+    <string name="post_process_install_hint_gki">لاستخدام Zygisk، ثبّت وحدة Zygisk ثم نفّذ %1$s.</string>
+    <string name="post_process_restart_hint_magisk">Zygisk مُفعّل؛ نفّذ %1$s لتفعيل LSPosed.</string>
+    <string name="post_process_restart_hint_gki">Zygisk مُفعّل؛ نفّذ %1$s لتفعيل LSPosed.</string>
+    <string name="post_process_unknown">تعذّرت قراءة حالة الجلسة. نفّذ %1$s لتطبيق إعداد Zygisk الحالي.</string>
+    <string name="post_process_pseudo_reboot">إعادة تشغيل شبهية</string>
     <string name="post_process_soft_reboot">إعادة تشغيل مرنة</string>
+    <string name="post_process_pseudo_reboot_full">إعادة تشغيل شبهية (إعادة تشغيل zygote)</string>
+    <string name="post_process_soft_reboot_full">إعادة تشغيل مرنة (إعادة تشغيل مساحة المستخدم)</string>
     <string name="post_process_running">جارٍ إعادة التشغيل…</string>
     <string name="post_process_failed">فشلت المعالجة اللاحقة؛ راجع السجل وحاول مجددًا.</string>
+    <string name="post_process_confirm_title">المعالجة اللاحقة</string>
     <string name="post_process_countdown_title">المعالجة اللاحقة خلال %1$d ث</string>
-    <string name="post_process_countdown_message">اضغط إلغاء للمقاطعة. ستُعاد واجهة الجهاز عند انتهاء العد.</string>
+    <string name="post_process_countdown_message">سيتم تنفيذ %1$s لتفعيل Zygisk.</string>
+    <string name="post_process_execute">تنفيذ</string>
+    <string name="post_process_run_now">نفّذ الآن</string>
     <string name="force_post_process_label">فرض المعالجة اللاحقة</string>
     <string name="force_post_process_summary">بعد كل تنفيذ ناجح، أعد التشغيل لتطبيق المعالجة اللاحقة حتى لو كان اكتشاف Zygisk/LSPosed فارغًا أو غير نشط.</string>
 </resources>

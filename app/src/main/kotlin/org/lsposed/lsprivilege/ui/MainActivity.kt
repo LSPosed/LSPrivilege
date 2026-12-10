@@ -191,6 +191,7 @@ private fun LSPrivilegeRoute(
             override fun onCloseManagerPicker() = viewModel.onCloseManagerPicker()
             override fun onManagerSelected(pkg: String?) = viewModel.onManagerSelected(pkg)
             override fun onPostProcess() = viewModel.onPostProcess()
+            override fun onPostProcessNow() = viewModel.onPostProcessNow()
             override fun onCancelPostProcess() = viewModel.onCancelPostProcess()
             override fun onForcePostProcessChanged(enabled: Boolean) =
                 viewModel.toggleForcePostProcess(enabled)

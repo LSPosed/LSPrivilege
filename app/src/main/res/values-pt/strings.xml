@@ -95,6 +95,7 @@
 <string name="field_execution_stages_w3_settle_us">w3_settle_us</string>
 <string name="field_fallback_to">substituto_para</string>
 <string name="field_kernel_major">kernel_major</string>
+<string name="field_image_text_base">image_text_base</string>
 <string name="field_kernel_phys_load">kernel_phys_load</string>
 <string name="field_kernel_phys_offset">kernel_phys_offset</string>
 <string name="field_kernelsnitch_collisions">kernelsnitch_collisions</string>
@@ -162,6 +163,7 @@
 <string name="manager_label">Gerenciador raiz</string>
 <string name="manager_no_ksud">Nenhum libksud.so ou libapd.so detectado, pode não funcionar</string>
 <string name="manager_magisk_unsupported">O Magisk ainda não é suportado neste dispositivo</string>
+<string name="manager_kernel_unsupported">Este kernel não suporta este gerenciador</string>
 <string name="manager_picker_empty">Nenhum aplicativo encontrado</string>
 <string name="manager_picker_title">Escolha o gerenciador raiz</string>
 <string name="manager_show_all">Mostrar todos os aplicativos</string>
@@ -268,15 +270,22 @@ Substituí-los pelos novos valores?"</string>
 <string name="w3_shizuku_hint_message">A última execução falhou no estágio de desvio do seccomp W3. A execução via Shizuku (shell uid, sem seccomp) ignora isso.</string>
 <string name="w3_shizuku_hint_title">Habilitar Shizuku?</string>
     <string name="post_process_title">Pós-processamento da sessão</string>
-    <string name="post_process_install_hint">Instale e ative o Zygisk Next (ou o Zygisk integrado) e o LSPosed; depois reinicie para aplicá-los.</string>
-    <string name="post_process_restart_hint">Zygisk/LSPosed está instalado, mas ainda não está ativo. Reinicie para aplicar.</string>
-    <string name="post_process_unknown">Não foi possível ler o estado da sessão. Reinicie para aplicar a configuração atual.</string>
-    <string name="post_process_pseudo_reboot">Pseudo-reinício (reiniciar o zygote)</string>
+    <string name="post_process_install_hint_magisk">Para usar Zygisk, ative o Zygisk ou instale o módulo e depois execute %1$s.</string>
+    <string name="post_process_install_hint_gki">Para usar Zygisk, instale o módulo Zygisk e depois execute %1$s.</string>
+    <string name="post_process_restart_hint_magisk">Zygisk está ativo; execute %1$s para ativar o LSPosed.</string>
+    <string name="post_process_restart_hint_gki">Zygisk está ativo; execute %1$s para ativar o LSPosed.</string>
+    <string name="post_process_unknown">Não foi possível ler o estado da sessão. Execute %1$s para aplicar a configuração atual do Zygisk.</string>
+    <string name="post_process_pseudo_reboot">Pseudo-reinício</string>
     <string name="post_process_soft_reboot">Reinício suave</string>
+    <string name="post_process_pseudo_reboot_full">Pseudo-reinício (reiniciar o zygote)</string>
+    <string name="post_process_soft_reboot_full">Reinício suave (reiniciar o espaço do usuário)</string>
     <string name="post_process_running">Reiniciando…</string>
     <string name="post_process_failed">O pós-processamento falhou; verifique o log e tente novamente.</string>
+    <string name="post_process_confirm_title">Pós-processamento</string>
     <string name="post_process_countdown_title">Pós-processamento em %1$d s</string>
-    <string name="post_process_countdown_message">Toque em Cancelar para interromper. A interface será reiniciada ao fim da contagem.</string>
+    <string name="post_process_countdown_message">Será executado %1$s para ativar o Zygisk.</string>
+    <string name="post_process_execute">Executar</string>
+    <string name="post_process_run_now">Executar agora</string>
     <string name="force_post_process_label">Forçar pós-processamento</string>
     <string name="force_post_process_summary">Após cada execução bem-sucedida, reinicie para aplicar o pós-processamento mesmo sem detecção de Zygisk/LSPosed.</string>
 </resources>
