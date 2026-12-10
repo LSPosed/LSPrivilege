@@ -2,6 +2,9 @@
 
 # OnePlus 7 Pro 4.14.190 `sigreturn_stack` 接入计划（2026-12-06）
 
+> 后续（2026-12-09）：follow-up 计划删除了四个无消费者的 sigreturn 字段；
+> `route.sigreturn_stack` 现为 23 个字段，且路由按这 23 个字段做完整性拒绝。
+>
 > 当前状态注记（2026-12-07）：已发布 tuple 为 frontend 1 / backend 4 /
 > middleware 5。本历史计划中的 `session_root`（wire 3）已被 C 的
 > `root_child` settle 取代。`acquire_channel` 恢复并校验

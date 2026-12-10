@@ -5,8 +5,8 @@
 LSPrivilege 的执行链由 `Pipeline<Frontend, Backend, Middleware>` 在编译期固定：
 
 - **frontend**：启动/交接（当前 `root_child`；`umh_forward` 为声明但不可用的占位）；
-- **backend**：漏洞原语与写入步骤（当前 `cve_2026_43499`；`cve_2026_64560` 为纯头占位，不可用）；
-- **middleware**：一次写的 route（`select_stack` / `tcp_zerocopy` / `multicast_waiter`）。
+- **backend**：漏洞原语与写入步骤（当前 `cve_2026_43499`（5.x/6.x PI route）、`cve_2026_98260`（posix timer）、`cve_2026_43499_sigreturn`（4.14 sigreturn）；`cve_2026_64560` 为纯头占位，不可用）；
+- **middleware**：一次写的 route（`select_stack` / `tcp_zerocopy` / `multicast_waiter` / `posix_timer_uaf` / `sigreturn_stack`）。
 
 组件如何被选择、组合与执行，由以下唯一权威决定：
 
@@ -14,8 +14,10 @@ LSPrivilege 的执行链由 `Pipeline<Frontend, Backend, Middleware>` 在编译�
   都不携带 `available`。
 - 组合与分派：`combination_supported(selection)` 列出可派发三元组；`dispatch_target_of(frontend,
   backend, middleware)` 给出完整组合的分派目标；`orchestrator.hpp` 的每个 case 用
-  `static_assert(P::target == …)` 锁定。分派键保留完整选择：当前目录只有
-  `root_child × cve_2026_43499 × {三种 middleware}`。新增 frontend 或 backend 时必须同时扩展
+  `static_assert(P::target == …)` 锁定。分派键保留完整选择：当前目录包含
+  `root_child × cve_2026_43499 × {tcp_zerocopy, select_stack, multicast_waiter}`、
+  `root_child × cve_2026_98260 × {posix_timer_uaf}` 与
+  `root_child × cve_2026_43499_sigreturn × {sigreturn_stack}`。新增 frontend 或 backend 时必须同时扩展
   `DispatchTarget` 枚举、映射与 orchestrator 分支，不能只按 middleware 决定 pipeline。
 - 执行入口：`route/pipeline.hpp` 的 `Pipeline<F,B,M>::run`，编译期校验 `catalogued`、
   `MiddlewarePolicy<M>`、`FrontendExecution<F>` 与 `BackendExecution<B,M>`，返回 `RunResult`。
@@ -37,7 +39,7 @@ LSPrivilege 的执行链由 `Pipeline<Frontend, Backend, Middleware>` 在编译�
 | Native 可用性 | `route/component_catalog.hpp` | `middleware_available` 收录新 kind |
 | Native Policy | `route/route_policy.hpp` | `FooPolicy`（能力 + `supported`/`run` + 需要的 hook 覆写声明），追加到 `RoutePolicyList` |
 | Native 分派 | `route/component_catalog.hpp` + `route/orchestrator.hpp` | `DispatchTarget` 加值、`dispatch_target_of` 映射、orchestrator case（`Pipeline<…, FooPolicy>` + target `static_assert`） |
-| Native 实例化 | `session/backend/cve_2026_43499_backend.cpp` | 显式实例化 `run<FooPolicy>` / `attack_write<FooPolicy>` |
+| Native 实例化 | 拥有该 backend 的 unit（`session/backend/*_backend.cpp`） | 显式实例化 `run<FooPolicy>` / `attack_write<FooPolicy>` |
 | Native 实现 | `route/foo_route.{h,cpp}` | Route 类 + `do_foo_fake_lock_route` + policy hook 的 Android 定义 |
 | Native 构建 | `src/Makefile`、`src/CMakeLists.txt` | 加入 `core/route/foo_route.cpp` |
 | Native 传输 | `profile/binary.cpp` | route 字段表（有私有参数时） |
@@ -91,7 +93,7 @@ case DispatchTarget::RootChild_Cve43499_FooWaiter: {
 }
 ```
 
-并在 `cve_2026_43499_backend.cpp` 末尾补该 policy 的显式实例化（漏掉会链接失败）。
+并在拥有该 backend 的 unit（`cve_2026_43499_backend.cpp` 或新 backend 的 `.cpp`）补该 policy 的显式实例化（漏掉会链接失败）。
 `DispatchTarget` 名带完整组合前缀，是为了让后端/前端维度扩展时映射与分支同步增长。
 
 ---

@@ -1,7 +1,22 @@
-# OnePlus 4.14 app integration: manager selection and session post-processing
+[English](oneplus-414-app-integration-plan.md) | [简体中文](oneplus-414-app-integration-plan_ZH.md)
+
+# OnePlus 4.14 app integration: manager selection and session post-processing (2026-12-07)
 
 Status: implemented with the OnePlus 4.14 branch (`feat/oneplus-414-43499`).
-Level: M (app UI, AIDL, shell assets; no wire/profile change, no attack-path change).
+Level: L (app control plane, AIDL cross-layer contract, shell assets; no wire/profile change, no attack-path change).
+
+## Session routing
+
+```mermaid
+flowchart LR
+  K[kernel release] -->|below 5.10| M[Magisk route: zygote pseudo reboot]
+  K -->|5.10 and newer| G[GKI route: manager soft reboot]
+  S[session.status] --> P{Zygisk provider enabled?}
+  P -->|no| C[prompt only]
+  P -->|yes| A{needs post-process?}
+  A -->|yes| T[10 s interruptible countdown]
+  A -->|no| N[no card]
+```
 
 ## Motivation
 
@@ -58,12 +73,14 @@ The shell scripts are the single authority for root-side state:
 
 - `zygisk-detect.sh` sets `builtin`, `modules`, `lsp`, `lsp_running` from the
   Magisk sqlite `settings.zygisk` value and `/data/adb/modules` (skip `disable`
-  and `remove` markers; require `zygisk/` or `id=zygisksu`).
+  and `remove` markers; a provider needs `bin/zygiskd` or `id=zygisksu`,
+  while a Zygisk module such as LSPosed's `zygisk/` payload is not a provider).
 - `magisk-zygisk.sh` reuses that detection.
 - `post-process.sh` writes `session.status`, then either skips or applies:
   - Magisk/non-GKI: `magisk-zygisk.sh` (zygote restart, service stage, LSPosed
     bridge retry) — a **pseudo reboot**.
-  - GKI: `setprop ctl.restart zygote` — a **soft reboot**.
+  - GKI: the loaded manager's soft-reboot CLI (`ksud`/`apd`, selected from
+    `/proc/modules`) — a **soft reboot**.
   - `FORCE=1` bypasses detection; `APPLY=0` only detects/writes status.
 - `session.sh` calls `post-process.sh` through `magisk su` so module reads and
   the zygote restart run in the magisk domain.
@@ -145,8 +162,8 @@ Reused rather than duplicated:
 - Advanced switches reuse the existing preference and `SwitchPreference`
   patterns; the countdown dialog reuses `OverlayDialog`.
 
-Remaining boundaries: the GKI soft-reboot path is implemented
-(`setprop ctl.restart zygote`) but has no GKI device in this batch; direct
+Remaining boundaries: the GKI soft-reboot path is implemented (manager CLI,
+selected from `/proc/modules`); direct
 app-UID execution still cannot pass the 4.14 `perf_event_open` policy gate, so
 Shizuku remains the supported path for this profile. Selecting a KernelSU
 manager after “show all” on a non-GKI profile keeps the native handoff but is

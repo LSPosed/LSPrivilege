@@ -2,6 +2,8 @@
 
 # OnePlus 7 Pro 4.14.190 `sigreturn_stack` integration plan (2026-12-06)
 
+> Follow-up (2026-12-09): The follow-up plan removed four unused sigreturn fields; `route.sigreturn_stack` now carries 23 fields and the route rejects exactly those.
+>
 > Current-state note (2026-12-07): the shipped tuple is frontend 1 / backend 4
 > / middleware 5. The `session_root` frontend (wire 3) in this historical plan
 > was superseded by the `root_child` settle in C. `acquire_channel` restores

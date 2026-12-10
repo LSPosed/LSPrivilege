@@ -1,9 +1,22 @@
 [English](oneplus-414-app-integration-plan.md) | [简体中文](oneplus-414-app-integration-plan_ZH.md)
 
-# OnePlus 4.14 app 接入：根管理器选择与会话后处理
+# OnePlus 4.14 app 接入：根管理器选择与会话后处理（2026-12-07）
 
 状态：随 OnePlus 4.14 分支（`feat/oneplus-414-43499`）实现。
-级别：M（app UI、AIDL、shell 资产；不改 wire/profile，不改攻击路径）。
+级别：L（app 控制面、AIDL 跨层契约、shell 资产；不改 wire/profile，不改攻击路径）。
+
+## 会话路由
+
+```mermaid
+flowchart LR
+  K[内核版本] -->|低于 5.10| M[Magisk 路线：zygote 伪重启]
+  K -->|5.10 及以上| G[GKI 路线：管理器软重启]
+  S[session.status] --> P{已启用 Zygisk provider？}
+  P -->|否| C[仅显示提示]
+  P -->|是| A{是否需要后处理？}
+  A -->|是| T[10 秒可打断倒计时]
+  A -->|否| N[不显示卡片]
+```
 
 ## 动机
 
@@ -58,7 +71,8 @@ root 侧状态以 shell 脚本为唯一权威：
 - `post-process.sh` 先写 `session.status`，再决定跳过或执行：
   - Magisk/非 GKI：`magisk-zygisk.sh`（zygote 重启、service 阶段、LSPosed
     bridge 重试）——**伪重启**。
-  - GKI：`setprop ctl.restart zygote`——**软重启**。
+  - GKI：实际加载管理器的 soft-reboot CLI（`ksud`/`apd`，按
+    `/proc/modules` 选择）——**软重启**。
   - `FORCE=1` 绕过检测；`APPLY=0` 只检测/写状态。
 - `session.sh` 通过 `magisk su` 调用 `post-process.sh`，让模块读取与 zygote
   重启在 magisk domain 执行。
@@ -129,8 +143,7 @@ app 在 native 退出后读取 `session.status`；若会话未写（GKI 路径�
 - 高级开关复用现有 preference 与 `SwitchPreference` 模式；倒计时对话框复用
   `OverlayDialog`。
 
-剩余边界：GKI 软重启路径已实现（`setprop ctl.restart zygote`），本批没有 GKI
-真机；direct app-UID 仍过不了 4.14 的 `perf_event_open` 策略门禁，本 profile
+剩余边界：GKI 软重启路径已实现（管理器 CLI，按 `/proc/modules` 选择）；direct app-UID 仍过不了 4.14 的 `perf_event_open` 策略门禁，本 profile
 继续以 Shizuku 为支持路径。非 GKI profile 在“显示全部”后选择 KernelSU
 管理器时保留 native handoff，但不属于 Magisk 会话路径；profile 推荐
 Shizuku/Magisk。

@@ -5,16 +5,18 @@ English | [简体中文](adding-a-component_ZH.md)
 LSPrivilege fixes the execution chain at compile time through `Pipeline<Frontend, Backend, Middleware>`:
 
 - **frontend**: startup and handoff. Currently `root_child`; `umh_forward` is a declared but unavailable placeholder.
-- **backend**: exploit primitives and write steps. Currently `cve_2026_43499`; `cve_2026_64560` is an unavailable header-only placeholder.
-- **middleware**: the route for one write: `select_stack` / `tcp_zerocopy` / `multicast_waiter`.
+- **backend**: exploit primitives and write steps. Currently `cve_2026_43499` (5.x/6.x PI routes), `cve_2026_98260` (posix timer), and `cve_2026_43499_sigreturn` (4.14 sigreturn); `cve_2026_64560` is an unavailable header-only placeholder.
+- **middleware**: the route for one write: `select_stack` / `tcp_zerocopy` / `multicast_waiter` / `posix_timer_uaf` / `sigreturn_stack`.
 
 The following are the sole authorities for component selection, composition, and execution:
 
 - Availability: `frontend_available` / `backend_available` / `middleware_available`. Neither identities nor execution policies carry `available`.
 - Composition and dispatch: `combination_supported(selection)` lists dispatchable triples. `dispatch_target_of(frontend,
   backend, middleware)` gives the dispatch target for a complete combination. Each case in `orchestrator.hpp` locks this down with
-  `static_assert(P::target == …)`. The dispatch key retains the full selection. The current catalog contains only
-  `root_child × cve_2026_43499 × {the three middleware kinds}`. Adding a frontend or backend must also extend the
+  `static_assert(P::target == …)`. The dispatch key retains the full selection. The current catalog contains
+  `root_child × cve_2026_43499 × {tcp_zerocopy, select_stack, multicast_waiter}`,
+  `root_child × cve_2026_98260 × {posix_timer_uaf}`, and
+  `root_child × cve_2026_43499_sigreturn × {sigreturn_stack}`. Adding a frontend or backend must also extend the
   `DispatchTarget` enum, mapping, and orchestrator branches. Middleware alone must not determine the pipeline.
 - Execution entry point: `Pipeline<F,B,M>::run` in `route/pipeline.hpp` checks `catalogued`,
   `MiddlewarePolicy<M>`, `FrontendExecution<F>`, and `BackendExecution<B,M>` at compile time, and returns `RunResult`.
@@ -36,7 +38,7 @@ Then follow this guide.
 | Native availability | `route/component_catalog.hpp` | Add the new kind to `middleware_available` |
 | Native policy | `route/route_policy.hpp` | Add `FooPolicy` with capabilities, `supported`/`run`, and required hook override declarations; append it to `RoutePolicyList` |
 | Native dispatch | `route/component_catalog.hpp` + `route/orchestrator.hpp` | Add a `DispatchTarget` value, a `dispatch_target_of` mapping, and an orchestrator case with `Pipeline<…, FooPolicy>` and a target `static_assert` |
-| Native instantiation | `session/backend/cve_2026_43499_backend.cpp` | Explicitly instantiate `run<FooPolicy>` / `attack_write<FooPolicy>` |
+| Native instantiation | the owning backend unit (`session/backend/*_backend.cpp`) | Explicitly instantiate `run<FooPolicy>` / `attack_write<FooPolicy>` |
 | Native implementation | `route/foo_route.{h,cpp}` | Route class, `do_foo_fake_lock_route`, and Android definitions of policy hooks |
 | Native build | `src/Makefile`, `src/CMakeLists.txt` | Add `core/route/foo_route.cpp` |
 | Native transport | `profile/binary.cpp` | Route field table, if there are private parameters |
@@ -91,7 +93,9 @@ case DispatchTarget::RootChild_Cve43499_FooWaiter: {
 }
 ```
 
-Add explicit instantiations for the policy at the end of `cve_2026_43499_backend.cpp`. Omitting them causes a link failure.
+Add explicit instantiations for the policy in the backend unit that owns it
+(`cve_2026_43499_backend.cpp` or the new backend's `.cpp`). Omitting them causes a
+link failure.
 `DispatchTarget` names include the full combination prefix so that mappings and branches grow together when the backend or frontend dimension expands.
 
 ---
