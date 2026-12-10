@@ -466,52 +466,33 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         onLog: (String) -> Unit,
     ): Int {
         val release = System.getProperty("os.version", "").orEmpty()
-        val nonGki = ManagerScanner.isNonGki(release)
-        val softReboot = !nonGki
         val selectedManager = selectedManagerPackage()
         if (useShizuku) {
             return shizukuRunner.runPostProcess(
-                force, apply, softReboot, selectedManager, onLog,
+                force, apply, selectedManager, onLog,
             )
         }
-        val daemon = if (softReboot) {
-            ManagerScanner.resolveDaemonBinary(appContext.packageManager, selectedManager)
-        } else {
+        val nonGki = ManagerScanner.isNonGki(release)
+        val daemon = if (nonGki) {
             null
+        } else {
+            ManagerScanner.resolveDaemonBinary(appContext.packageManager, selectedManager)
         }
-        val manager = when {
-            !softReboot -> null
-            ManagerScanner.isApatch(daemon) -> "apatch"
-            else -> "kernelsu"
-        }
-        val softRebootPath = when (manager) {
-            "apatch" -> "/data/adb/apd"
-            "kernelsu" -> "/data/adb/ksud"
-            else -> ""
-        }
+        val plan = SessionPlanner.plan(release, selectedManager, daemon)
         val workDir = filesDir
         val script = File(workDir, "post-process.sh")
         if (!script.isFile) {
             onLog("<k> error: post-process script missing; run the exploit first")
             return 1
         }
-        val mode = if (softReboot) "gki" else "magisk"
-        val tag = ManagerScanner.managerTag(selectedManager, daemon, nonGki)
-        val managerEnv = if (manager != null) {
-            "MANAGER=$manager SOFT_REBOOT='$softRebootPath' "
-        } else {
-            ""
-        }
-        val command = "LSPRIVILEGE_HOME='${workDir.absolutePath}' MODE=$mode " +
-            managerEnv +
-            "FORCE=${if (force) 1 else 0} APPLY=${if (apply) 1 else 0} " +
-            "sh '${script.absolutePath}'"
+        val command = PostProcessCommand.build(plan, workDir, script, force, apply)
+        val tag = plan.logTag
         return withContext(Dispatchers.IO) {
             runCatching {
-                val launcher = RootLauncher.command(command, softReboot)
-                val process = ProcessBuilder(launcher)
+                val process = ProcessBuilder(RootLauncher.command(command, plan))
                     .redirectErrorStream(true)
                     .start()
+                RootLauncher.feed(process, command, plan)
                 process.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { onLog("$tag $it") }
                 }
@@ -544,6 +525,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 magisk = values["magisk"].orEmpty(),
                 zygiskBuiltin = values["zygisk_builtin"] == "1",
                 zygiskModules = values["zygisk_modules"] == "1",
+                zygiskActive = values["zygisk_active"] == "1",
                 lspModule = values["lsp_module"] == "1",
                 lspRunning = values["lsp_running"] == "1",
                 enforce = values["enforce"].orEmpty(),
@@ -691,11 +673,11 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     ): Int {
         val workDir = filesDir
         val release = System.getProperty("os.version", "").orEmpty()
-        val managerPackage = selectedManagerPackage()
+        val selectedManager = selectedManagerPackage()
         val nonGki = ManagerScanner.isNonGki(release)
-        val magiskSession = nonGki &&
-            (managerPackage.isNullOrBlank() || ManagerScanner.isMagisk(managerPackage))
-        if (!SessionPayloads.prepare(appContext, workDir, magiskSession)) {
+        val ksud = if (nonGki) null else resolveKsudPath(onLog)
+        val plan = SessionPlanner.plan(release, selectedManager, ksud)
+        if (!SessionPayloads.prepare(appContext, workDir, plan.magiskSession)) {
             onLog("<k> warning: session payloads unavailable; native default script")
         }
         return try {
@@ -708,14 +690,12 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                     "(${CpuAffinity.describe(allowedCpus)}); bring the app to the " +
                     "foreground, unlock the screen, and retry"
             }
-            val ksud = if (magiskSession) null else resolveKsudPath(onLog)
-            val isApatch = ManagerScanner.isApatch(ksud)
-            val daemonTag = if (magiskSession) "[mag]"
-            else ManagerScanner.managerTag(managerPackage, ksud, nonGki)
-            onLog("<k> manager: ${if (magiskSession) "magisk" else if (isApatch) "apatch" else "kernelsu"}")
-            if (ksud != null) {
-                onLog("<k> ${if (isApatch) "apd" else "ksud"} ready: ${ksud.absolutePath}")
-            } else if (!magiskSession) {
+            val daemonTag = plan.logTag
+            onLog("<k> manager: ${plan.manager.label}")
+            if (plan.daemon != null) {
+                val daemonName = if (plan.manager == SessionManager.APATCH) "apd" else "ksud"
+                onLog("<k> $daemonName ready: ${plan.daemon.absolutePath}")
+            } else if (!plan.magiskSession) {
                 onLog("<k> warning: ksud/apd not found")
             }
             // U01-S14: a per-run KernelSU log path so a previous run's markers
@@ -755,9 +735,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             val ksuSink: (String) -> Unit = { onLog("$daemonTag $it") }
             // status events are consumed here (persisted + ACKed); plain lines are logs
             val nativeSink: (String) -> Unit = { line ->
-                if (!handleStatusLine(line, processRef)) {
-                    onLog(SessionLog.rewriteNativeLine(line, magiskSession))
-                }
+                if (!handleStatusLine(line, processRef)) onLog(line)
             }
             val tailer = Thread {
                 try {
@@ -785,8 +763,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             if (!debugDir.isNullOrEmpty()) {
                 argv += listOf("--dump-kernel-log", debugDir)
             }
-            val effectiveManager = if (magiskSession) ManagerScanner.MAGISK_PACKAGE
-            else selectedManagerPackage()
+            val effectiveManager = plan.nativeManagerPackage
             effectiveManager?.takeIf { it.isNotEmpty() }?.let {
                 argv += listOf("--manager-package", it)
             }
@@ -799,7 +776,14 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                     environment()["TMPDIR"] = workDir.absolutePath
                     environment()["HOME"] = workDir.absolutePath
                     environment()["LSPRIVILEGE_KSU_LOG"] = ksuLog.absolutePath
-                    if (ksud != null) environment()["LSPRIVILEGE_KSUD"] = ksud.absolutePath
+                    if (plan.manager == org.lsposed.lsprivilege.data.SessionManager.KERNELSU) {
+                        val noStart = SessionPayloads.managerNoStartDir(workDir)
+                        environment()["PATH"] = noStart.absolutePath + ":" +
+                            (environment()["PATH"] ?: "/system/bin:/system/xbin")
+                    }
+                    if (plan.daemon != null) {
+                        environment()["LSPRIVILEGE_KSUD"] = plan.daemon.absolutePath
+                    }
                 }
             onLog("<b> starting native: ${binary.absolutePath}")
             resetRunState()
@@ -820,7 +804,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                     tailer.join(1000)
                     tailKsuLog(nativeLog, nativeOffset, nativeSink)
                     tailKsuLog(ksuLog, ksuOffset, ksuSink)
-                    if (!RunArtifacts.cleanupHome(workDir)) {
+                    if (!RunArtifacts.cleanup(workDir)) {
                         onLog("<k> warning: cannot remove run artifacts in ${workDir.absolutePath}")
                     }
                 }

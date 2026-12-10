@@ -72,10 +72,11 @@ sh "$HOME_DIR/magisk-seed.sh" >>"$LOG" 2>&1
 setenforce 1 2>/dev/null
 MV=$("$M" -v 2>/dev/null)
 echo "==> magisk: ready version=$MV enforce=$(getenforce)" >>"$LOG"
-# Post-process in the magisk domain: it owns detection, status and the zygote
-# restart, and is shared with the app's manual/forced path.
+# Detect-only: record session.status for the app's confirmation dialog. The
+# app executes the applied post-process after the user confirms; this script
+# must not restart zygote on its own.
 PP_RC=0
-"$M" su -c "LSPRIVILEGE_HOME='$HOME_DIR' LSPRIVILEGE_KSU_LOG='$LOG' MODE=magisk FORCE=${FORCE:-0} APPLY=1 sh '$HOME_DIR/post-process.sh'" >>"$LOG" 2>&1 || PP_RC=$?
+"$M" su -c "LSPRIVILEGE_HOME='$HOME_DIR' LSPRIVILEGE_KSU_LOG='$LOG' MODE=magisk FORCE=${FORCE:-0} APPLY=0 sh '$HOME_DIR/post-process.sh'" >>"$LOG" 2>&1 || PP_RC=$?
 if [ "$PP_RC" -eq 0 ]; then
     echo "==> session: done enforce=$(getenforce)" >>"$LOG"
 else

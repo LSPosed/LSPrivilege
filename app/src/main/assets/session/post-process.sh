@@ -18,6 +18,15 @@ if [ "$MODE" = gki ] && [ -z "$SOFT_REBOOT" ]; then
         kernelsu|ksu) SOFT_REBOOT=/data/adb/ksud ;;
     esac
 fi
+# The selected app preference can lag the loaded manager. The kernel module is
+# the authority for the soft-reboot CLI.
+if [ "$MODE" = gki ]; then
+    if grep -q '^kernelsu ' /proc/modules 2>/dev/null; then
+        SOFT_REBOOT=/data/adb/ksud
+    elif grep -q '^kernelpatch ' /proc/modules 2>/dev/null; then
+        SOFT_REBOOT=/data/adb/apd
+    fi
+fi
 M=/debug_ramdisk/magisk
 MAGISK_BIN=$M
 . "$HOME_DIR/zygisk-detect.sh"
@@ -40,7 +49,7 @@ if [ "$recovery" = 1 ]; then
 fi
 
 provider=0
-if [ "$builtin" = 1 ] || [ "$modules" = 1 ]; then
+if [ "$builtin" = 1 ] || [ "$active" = 1 ]; then
     provider=1
 fi
 services=0
@@ -66,6 +75,7 @@ write_status() {
         echo "magisk=$("$M" -v 2>/dev/null)"
         echo "zygisk_builtin=$builtin"
         echo "zygisk_modules=$modules"
+        echo "zygisk_active=$active"
         echo "lsp_module=$lsp"
         echo "lsp_running=$lsp_running"
         echo "enforce=$(getenforce)"
@@ -73,7 +83,8 @@ write_status() {
     chmod 644 "$HOME_DIR/session.status" 2>/dev/null
 }
 
-echo "==> post-process: mode=$MODE builtin=$builtin modules=$modules lsp=$lsp lsp_running=$lsp_running services=$services force=$FORCE apply=$APPLY need=$need" >>"$LOG"
+echo "==> post-process: runner uid=$(id -u) ctx=$(cat /proc/self/attr/current 2>/dev/null)" >>"$LOG"
+echo "==> post-process: mode=$MODE builtin=$builtin modules=$modules active=$active lsp=$lsp lsp_running=$lsp_running services=$services force=$FORCE apply=$APPLY need=$need" >>"$LOG"
 if [ "$APPLY" != 1 ] || [ "$need" != 1 ]; then
     if [ "$APPLY" = 1 ] && [ "$services" = 1 ] && [ -x "$M" ]; then
         "$M" --service >>"$LOG" 2>&1
@@ -86,10 +97,18 @@ if [ "$MODE" = gki ]; then
     write_status
     if [ -n "$SOFT_REBOOT" ] && [ -x "$SOFT_REBOOT" ]; then
         echo "==> post-process: manager soft reboot ($SOFT_REBOOT)" >>"$LOG"
-        "$SOFT_REBOOT" soft-reboot >>"$LOG" 2>&1
+        # ksud's soft-reboot daemon cannot switch to init's process group when
+        # the caller is a Shizuku/root shell without manager credentials
+        # (ksuctl: Operation not permitted). Start it in a new session so the
+        # daemon survives the UserService teardown, like the manager's shell.
+        if command -v setsid >/dev/null 2>&1; then
+            setsid "$SOFT_REBOOT" soft-reboot >>"$LOG" 2>&1
+        else
+            "$SOFT_REBOOT" soft-reboot >>"$LOG" 2>&1
+        fi
     else
         echo "==> post-process: generic soft reboot" >>"$LOG"
-        setprop ctl.restart zygote
+        /system/bin/setprop ctl.restart zygote
     fi
 elif [ -x "$M" ]; then
     if [ "$provider" = 1 ] || [ "$FORCE" = 1 ]; then

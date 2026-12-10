@@ -2,9 +2,9 @@ package org.lsposed.lsprivilege.data
 
 import org.lsposed.lsprivilege.data.ManagerScanner.Candidate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class ManagerScannerTest {
     private fun candidate(
@@ -80,12 +80,13 @@ class ManagerScannerTest {
     }
 
     @Test
-    fun `manager tag follows auto non-gki or the resolved daemon`() {
-        assertEquals("[mag]", ManagerScanner.managerTag(null, null, true))
-        assertEquals("[ksu]", ManagerScanner.managerTag(null, File("libksud.so"), false))
-        assertEquals("[apd]", ManagerScanner.managerTag(null, File("libapd.so"), false))
-        // An explicit Magisk package on a GKI kernel is not a Magisk session.
-        assertEquals("[ksu]", ManagerScanner.managerTag(ManagerScanner.MAGISK_PACKAGE, null, false))
+    fun `selection stays inside the kernel family`() {
+        val magisk = Candidate(ManagerScanner.MAGISK_PACKAGE, "Magisk", false, false, ManagerScanner.Kind.MAGISK)
+        val ksu = Candidate("me.weishu.kernelsu", "KernelSU", true, true, ManagerScanner.Kind.KERNELSU)
+        assertTrue(ManagerScanner.isSelectable(magisk, nonGki = true))
+        assertFalse(ManagerScanner.isSelectable(ksu, nonGki = true))
+        assertTrue(ManagerScanner.isSelectable(ksu, nonGki = false))
+        assertFalse(ManagerScanner.isSelectable(magisk, nonGki = false))
     }
 
     @Test

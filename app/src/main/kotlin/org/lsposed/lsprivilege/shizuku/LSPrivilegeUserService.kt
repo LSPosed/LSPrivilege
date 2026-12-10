@@ -2,14 +2,17 @@ package org.lsposed.lsprivilege.shizuku
 
 import android.content.Context
 import android.os.Process
+import android.util.Log
 import androidx.annotation.Keep
 import org.lsposed.lsprivilege.data.CpuAffinity
 import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.NativeProfileDocument
+import org.lsposed.lsprivilege.data.PostProcessCommand
 import org.lsposed.lsprivilege.data.RootLauncher
 import org.lsposed.lsprivilege.data.RunArtifacts
-import org.lsposed.lsprivilege.data.SessionLog
+import org.lsposed.lsprivilege.data.SessionManager
 import org.lsposed.lsprivilege.data.SessionPayloads
+import org.lsposed.lsprivilege.data.SessionPlanner
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicBoolean
@@ -82,30 +85,24 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 val workDir = File(RunArtifacts.ShizukuWorkDir).apply {
                     require(isDirectory || mkdirs()) { "cannot create $absolutePath" }
                 }
-                val profileRelease = runCatching {
-                    NativeProfileDocument.fromBinary(profileBlob)?.release
-                }.getOrNull().orEmpty()
-                val nonGki = ManagerScanner.isNonGki(profileRelease)
-                /* Magisk is the session manager only on non-GKI kernels; a
-                 * GKI run keeps the native KernelSU/APatch handoff. */
-                val magiskSession = nonGki &&
-                    (managerPackage.isNullOrBlank() || ManagerScanner.isMagisk(managerPackage))
-                if (!SessionPayloads.prepare(context, workDir, magiskSession)) {
+                val nonGki = ManagerScanner.isNonGki(release)
+                val ksudPath = if (nonGki) {
+                    null
+                } else {
+                    ManagerScanner.resolveDaemonBinary(context.packageManager, managerPackage)
+                }
+                val plan = SessionPlanner.plan(release, managerPackage, ksudPath)
+                if (!SessionPayloads.prepare(context, workDir, plan.magiskSession)) {
                     callback.onLog("<s> warning: session payloads unavailable; native default script")
                 }
                 callback.onLog("<s> Shizuku ready: uid=${Process.myUid()} Seccomp=0")
                 callback.onLog("<s> kernel: $release")
-                // Same resolution as the direct path: chosen manager first,
-                // then the built-ins. Native gets the path via LSPRIVILEGE_KSUD.
-                val ksudPath = if (magiskSession) null
-                else ManagerScanner.resolveDaemonBinary(context.packageManager, managerPackage)
-                val isApatch = ManagerScanner.isApatch(ksudPath)
-                val daemonTag = if (magiskSession) "[mag]"
-                else ManagerScanner.managerTag(managerPackage, ksudPath, nonGki)
-                callback.onLog("<s> manager: ${if (magiskSession) "magisk" else if (isApatch) "apatch" else "kernelsu"}")
-                if (ksudPath != null) {
-                    callback.onLog("<s> ${if (isApatch) "apd" else "ksud"} resolved: ${ksudPath.absolutePath}")
-                } else if (!magiskSession) {
+                val daemonTag = plan.logTag
+                callback.onLog("<s> manager: ${plan.manager.label}")
+                if (plan.daemon != null) {
+                    val daemonName = if (plan.manager == SessionManager.APATCH) "apd" else "ksud"
+                    callback.onLog("<s> $daemonName resolved: ${plan.daemon.absolutePath}")
+                } else if (!plan.magiskSession) {
                     callback.onLog("<s> warning: ksud/apd not found")
                 }
                 val nativeLog = File(workDir, ".lsprivilege_native.log").apply { writeText("") }
@@ -131,7 +128,7 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 if (!debugDir.isNullOrEmpty()) {
                     argv += listOf("--dump-kernel-log", debugDir)
                 }
-                val effectiveManager = if (magiskSession) ManagerScanner.MAGISK_PACKAGE else managerPackage
+                val effectiveManager = plan.nativeManagerPackage
                 if (!effectiveManager.isNullOrEmpty()) {
                     argv += listOf("--manager-package", effectiveManager)
                 }
@@ -145,6 +142,11 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                         environment()["TMPDIR"] = workDir.absolutePath
                         environment()["HOME"] = workDir.absolutePath
                         environment()["LSPRIVILEGE_KSU_LOG"] = ksuLog.absolutePath
+                        if (plan.manager == SessionManager.KERNELSU) {
+                            val noStart = SessionPayloads.managerNoStartDir(workDir)
+                            environment()["PATH"] = noStart.absolutePath + ":" +
+                                (environment()["PATH"] ?: "/system/bin:/system/xbin")
+                        }
                         if (ksudPath != null) {
                             environment()["LSPRIVILEGE_KSUD"] = ksudPath.absolutePath
                         }
@@ -184,7 +186,7 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                         tailer.join(1000)
                         /* The app already archived/streamed the log; keep no
                          * run artifacts in /data/local/tmp. */
-                        if (!RunArtifacts.cleanupWorkDir(workDir)) {
+                        if (!RunArtifacts.cleanup(workDir)) {
                             callback.onLog("<s> warning: cannot remove ${workDir.absolutePath}")
                         }
                         runCatching { File("/data/local/tmp/.lsprivilege_kpatch.ko").delete() }
@@ -270,11 +272,7 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
             try {
                 offset = drainCompleteLines(logFile, offset, pending) { line ->
                     if (!handleStatusLine(line, statusCallback, stdinOut)) {
-                        runCatching {
-                            callback.onLog(
-                                SessionLog.rewriteNativeLine(line, daemonTag == "[mag]"),
-                            )
-                        }
+                        runCatching { callback.onLog(line) }
                     }
                 }
                 ksuOffset = drainCompleteLines(ksuLogFile, ksuOffset, ksuPending) { line ->
@@ -298,7 +296,6 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
     override fun runPostProcess(
         force: Boolean,
         apply: Boolean,
-        softReboot: Boolean,
         managerPackage: String?,
         callback: ILSPrivilegeCallback,
     ) {
@@ -314,39 +311,22 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
             callback.onComplete(1)
             return
         }
-        val mode = if (softReboot) "gki" else "magisk"
-        /* Non-GKI is the Magisk route; GKI picks the selected KSU/APatch CLI.
-         * Both manager CLIs ship the same "soft-reboot" subcommand; leaving
-         * SOFT_REBOOT empty keeps the old generic setprop fallback. */
-        val daemon = if (softReboot) {
-            ManagerScanner.resolveDaemonBinary(context.packageManager, managerPackage)
-        } else {
+        val release = System.getProperty("os.version", "").orEmpty()
+        val nonGki = ManagerScanner.isNonGki(release)
+        val daemon = if (nonGki) {
             null
-        }
-        val manager = when {
-            !softReboot -> null
-            ManagerScanner.isApatch(daemon) -> "apatch"
-            else -> "kernelsu"
-        }
-        val softRebootPath = when (manager) {
-            "apatch" -> "/data/adb/apd"
-            "kernelsu" -> "/data/adb/ksud"
-            else -> ""
-        }
-        val managerEnv = if (manager != null) {
-            "MANAGER=$manager SOFT_REBOOT='$softRebootPath' "
         } else {
-            ""
+            ManagerScanner.resolveDaemonBinary(context.packageManager, managerPackage)
         }
-        val command = "LSPRIVILEGE_HOME='${workDir.absolutePath}' MODE=$mode " +
-            managerEnv +
-            "FORCE=${if (force) 1 else 0} APPLY=${if (apply) 1 else 0} " +
-            "sh '${script.absolutePath}'"
+        val plan = SessionPlanner.plan(release, managerPackage, daemon)
+        val command = PostProcessCommand.build(plan, workDir, script, force, apply)
+        Log.d("LSPrivilege", "post-process launcher=" + RootLauncher.command(command, plan))
         Thread({
             val exitCode = runCatching {
-                val process = ProcessBuilder(RootLauncher.command(command, softReboot))
+                val process = ProcessBuilder(RootLauncher.command(command, plan))
                     .redirectErrorStream(true)
                     .start()
+                RootLauncher.feed(process, command, plan)
                 process.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { callback.onLog("<k> $it") }
                 }

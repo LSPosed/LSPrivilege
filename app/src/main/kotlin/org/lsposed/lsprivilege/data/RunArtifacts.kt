@@ -6,23 +6,14 @@ import java.io.File
 internal object RunArtifacts {
     const val ShizukuWorkDir = "/data/local/tmp/lsprivilege"
 
-    private val homePrefixes = listOf(".lsprivilege", "lsprivilege-ksu-")
+    /* The detached session script keeps writing to the per-run log while it
+     * runs, so only the dotfiles are removed here. */
+    private val homePrefixes = listOf(".lsprivilege")
 
     /** Removes the per-run native state, keeping the detached session payloads
      * and logs: the root child's session script may still be running. */
-    fun cleanupWorkDir(directory: File): Boolean {
+    fun cleanup(directory: File): Boolean {
         if (!directory.exists()) return true
-        var ok = true
-        directory.listFiles()?.forEach { file ->
-            if (homePrefixes.any(file.name::startsWith)) {
-                ok = file.deleteRecursively() && ok
-            }
-        }
-        return ok
-    }
-
-    /** Removes the direct-run dotfiles, leaving app preferences and profiles intact. */
-    fun cleanupHome(directory: File): Boolean {
         var ok = true
         directory.listFiles()?.forEach { file ->
             if (homePrefixes.any(file.name::startsWith)) {

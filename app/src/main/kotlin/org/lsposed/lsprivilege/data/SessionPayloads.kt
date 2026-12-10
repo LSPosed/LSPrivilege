@@ -44,11 +44,29 @@ internal object SessionPayloads {
      * A missing/partial Magisk runtime removes `session.sh`, so the native
      * default root/Enforcing script runs instead.
      */
+    /** A PATH entry whose `am` drops the manager-start command while keeping
+     * the upstream force-stop. KernelSU late-load otherwise steals focus. */
+    fun managerNoStartDir(home: File): File {
+        val dir = File(home, "no-manager-start")
+        if (!dir.isDirectory && !dir.mkdirs()) return dir
+        val am = File(dir, "am")
+        if (!am.isFile) {
+            am.writeText(
+                "#!/system/bin/sh\n" +
+                    "if [ \"$1\" = start ]; then exit 0; fi\n" +
+                    "exec /system/bin/am \"$@\"\n",
+            )
+            am.setExecutable(true, false)
+        }
+        return dir
+    }
+
     fun prepare(context: Context, home: File, magiskSession: Boolean): Boolean {
         if (!home.isDirectory && !home.mkdirs()) return false
         /* A status file describes one completed run; never let the previous
          * run's file suppress this run's post-processing prompt. */
         File(home, "session.status").delete()
+        managerNoStartDir(home)
         return try {
             for ((source, target) in commonAssets) {
                 copyAsset(context, home, source, target)
@@ -80,6 +98,8 @@ internal object SessionPayloads {
         output.setExecutable(true, false)
     }
 
+    /* The installed APK is the trusted source by explicit user decision; no
+     * signature allowlist is applied. */
     private fun extractMagisk(context: Context, home: File): Boolean {
         val apk = runCatching {
             context.packageManager.getApplicationInfo(MAGISK_PACKAGE, 0).publicSourceDir

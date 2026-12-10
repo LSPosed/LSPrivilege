@@ -3,6 +3,8 @@ package org.lsposed.lsprivilege.data
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import java.io.File
+import java.io.InputStream
+import java.util.zip.ZipFile
 
 /** Finds root-manager candidates and orders them for ksud resolution. */
 object ManagerScanner {
@@ -32,23 +34,16 @@ object ManagerScanner {
     fun isVisibleInPicker(candidate: Candidate, nonGki: Boolean, showAll: Boolean): Boolean =
         if (candidate.kind == Kind.MAGISK) {
             /* Magisk is usable only on non-GKI. "Show all apps" must still
-             * expose it on GKI as an explicitly unsupported entry; execution
-             * remains gated by nonGki below. */
+             * expose it on GKI as an explicitly unsupported entry. */
             nonGki || showAll
         } else {
-            !(nonGki && !showAll)
+            /* The mirror rule: a non-GKI kernel only offers Magisk. */
+            !nonGki || showAll
         }
 
-    /**
-     * App log prefix for the actual manager. An explicit Magisk selection is
-     * only meaningful with a Magisk session; callers pass that tag directly.
-     * Auto on non-GKI is the Magisk session.
-     */
-    fun managerTag(pkg: String?, ksud: File?, nonGki: Boolean): String = when {
-        pkg.isNullOrBlank() && nonGki -> "[mag]"
-        isApatch(ksud) -> "[apd]"
-        else -> "[ksu]"
-    }
+    /** The picker shows one family; the other family is visible but unselectable. */
+    fun isSelectable(candidate: Candidate, nonGki: Boolean): Boolean =
+        if (candidate.kind == Kind.MAGISK) nonGki else !nonGki
 
     /** Built-in KernelSU-family and APatch managers, priority order. */
     val BUILTIN = listOf(
@@ -83,33 +78,57 @@ object ManagerScanner {
      * Fixed-name daemon first. For SukiSU Nova packages, fall back to locating
      * the randomized-ksud library by its marker (streamed, capped at 64 MB).
      */
-    fun findDaemonBinary(packageName: String, nativeLibDir: String?): File? {
+    fun findDaemonBinary(
+        packageName: String,
+        nativeLibDir: String?,
+        apkPath: String? = null,
+    ): File? {
         findDaemonBinary(nativeLibDir)?.let { return it }
         if (packageName !in NOVA_PACKAGES || nativeLibDir.isNullOrBlank()) return null
-        return File(nativeLibDir).listFiles { f ->
+        File(nativeLibDir).listFiles { f ->
             f.isFile && f.name.startsWith("lib") && f.name.endsWith(".so") && f.length() <= NOVA_LIB_MAX_BYTES
-        }?.firstOrNull { it.containsKsudMarker() }
+        }?.firstOrNull { it.containsKsudMarker() }?.let { return it }
+        /* The manager's nativeLibraryDir is not listable from the app/shell
+         * domain, but its APK is world-readable. Find the randomized ksud by
+         * scanning the APK's lib/<abi>/ entries and map it back to the
+         * installed path (execution by exact path is permitted). */
+        if (apkPath.isNullOrBlank()) return null
+        val abi = File(nativeLibDir).name
+        return runCatching {
+            ZipFile(apkPath).use { zip ->
+                zip.entries().asSequence()
+                    .filter {
+                        !it.isDirectory && it.name.startsWith("lib/") &&
+                            it.name.contains("/$abi/") && it.name.endsWith(".so") &&
+                            (it.size <= 0 || it.size <= NOVA_LIB_MAX_BYTES)
+                    }
+                    .firstNotNullOfOrNull { entry ->
+                        zip.getInputStream(entry).use { if (it.containsKsudMarker()) entry.name.substringAfterLast('/') else null }
+                    }
+            }
+        }.getOrNull()?.let { File(nativeLibDir, it) }
     }
 
-    private fun File.containsKsudMarker(): Boolean = runCatching {
-        inputStream().use { input ->
-            val marker = KSUD_MARKER
-            var carry = ByteArray(marker.size - 1)
-            var carryLen = 0
-            val buf = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buf)
-                if (n <= 0) return false
-                val chunk = if (carryLen > 0) carry.copyOf(carryLen) + buf.copyOf(n) else buf.copyOf(n)
-                if ((0..(chunk.size - marker.size)).any { s ->
-                        marker.indices.all { marker[it] == chunk[s + it] }
-                    }
-                ) return true
-                carryLen = minOf(marker.size - 1, chunk.size)
-                chunk.copyInto(carry, 0, chunk.size - carryLen)
-            }
-            @Suppress("UNREACHABLE_CODE") false
+    private fun File.containsKsudMarker(): Boolean =
+        runCatching { inputStream().use { it.containsKsudMarker() } }.getOrDefault(false)
+
+    private fun InputStream.containsKsudMarker(): Boolean = runCatching {
+        val marker = KSUD_MARKER
+        var carry = ByteArray(marker.size - 1)
+        var carryLen = 0
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = read(buf)
+            if (n <= 0) return false
+            val chunk = if (carryLen > 0) carry.copyOf(carryLen) + buf.copyOf(n) else buf.copyOf(n)
+            if ((0..(chunk.size - marker.size)).any { s ->
+                    marker.indices.all { marker[it] == chunk[s + it] }
+                }
+            ) return true
+            carryLen = minOf(marker.size - 1, chunk.size)
+            chunk.copyInto(carry, 0, chunk.size - carryLen)
         }
+        @Suppress("UNREACHABLE_CODE") false
     }.getOrDefault(false)
 
     /** First manager daemon binary (`libksud.so` / `libapd.so`, or Nova's
@@ -117,7 +136,9 @@ object ManagerScanner {
     fun resolveDaemonBinary(pm: PackageManager, chosen: String?): File? =
         resolvePackages(chosen).firstNotNullOfOrNull { pkg ->
             runCatching {
-                findDaemonBinary(pkg, pm.getApplicationInfo(pkg, 0).nativeLibraryDir)
+                pm.getApplicationInfo(pkg, 0).let { ai ->
+                    findDaemonBinary(pkg, ai.nativeLibraryDir, ai.sourceDir)
+                }
             }.getOrNull()
         }
 
@@ -145,7 +166,7 @@ object ManagerScanner {
             .filter { (pi, _) -> pi.packageName != selfPackage }
             .filter { (_, ai) -> (ai.flags and ApplicationInfo.FLAG_SYSTEM) == 0 }
             .map { (pi, ai) ->
-                val hasKsud = findDaemonBinary(pi.packageName, ai.nativeLibraryDir) != null
+                val hasKsud = findDaemonBinary(pi.packageName, ai.nativeLibraryDir, ai.sourceDir) != null
                 val kind = when {
                     pi.packageName == MAGISK_PACKAGE -> Kind.MAGISK
                     pi.packageName == "me.bmax.apatch" -> Kind.APATCH

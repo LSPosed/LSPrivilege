@@ -96,6 +96,7 @@ data class ProfileConfig(
          * profile never shows another route's knobs.
          */
         val GeneralPaths = listOf(
+            "image_text_base",
             "execution.selected_cpus.main",
             "execution.selected_cpus.consumer",
             "execution.heap.prepare_max_attempts",
@@ -163,10 +164,15 @@ data class SessionStatus(
     val magisk: String = "",
     val zygiskBuiltin: Boolean = false,
     val zygiskModules: Boolean = false,
+    /** A provider is actually serving zygote now, not merely installed. */
+    val zygiskActive: Boolean = false,
     val lspModule: Boolean = false,
     val lspRunning: Boolean = false,
     val enforce: String = "",
 ) {
-    val hasZygiskProvider: Boolean get() = zygiskBuiltin || zygiskModules
+    /* An enabled provider that is still pending zygote injection must also
+     * start the countdown; the disabled-module false positive is excluded by
+     * the provider-module scan, not by requiring active state. */
+    val hasZygiskProvider: Boolean get() = zygiskBuiltin || zygiskModules || zygiskActive
     val needsPostProcess: Boolean get() = !hasZygiskProvider || !lspModule || !lspRunning
 }
