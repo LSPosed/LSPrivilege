@@ -35,6 +35,7 @@ CXX_SRCS := \
   core/route/tcp_zerocopy_route.cpp \
   core/route/select_stack_route.cpp \
   core/route/sigreturn_stack_route.cpp \
+  core/route/sigreturn/sigreturn_holder.cpp \
   core/route/sigreturn/kaslr_slide.cpp \
   core/route/multicast_waiter_route.cpp \
   core/route/posix_timer_route.cpp \
@@ -44,6 +45,7 @@ CXX_SRCS := \
   core/support/util.cpp \
   core/session/exploit_session.cpp \
   core/session/root_child_frontend.cpp \
+  core/session/backend/backend_steps.cpp \
   core/session/backend/cve_2026_43499_backend.cpp \
   core/session/backend/cve_2026_43499_sigreturn_backend.cpp \
   core/session/backend/cve_2026_98260_backend.cpp \
@@ -152,6 +154,7 @@ HOST_ATTACK_DATAFLOW_SOURCES := \
   core/tests/host/victim_stub.cpp \
   core/tests/host/handoff_stub.cpp \
   core/tests/host/glue_stub.cpp \
+  core/session/backend/backend_steps.cpp \
   core/session/backend/cve_2026_43499_backend.cpp \
   core/route/sigreturn_stack_route.cpp \
   core/session/root_child_frontend.cpp \
@@ -235,9 +238,9 @@ $(HOST_BUILD_DIR)/component_catalog_test: core/tests/component_catalog_test.cpp 
 	@mkdir -p $(HOST_BUILD_DIR)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -Icore core/tests/component_catalog_test.cpp -o $@
 
-$(HOST_BUILD_DIR)/route_policy_test: core/tests/route_policy_test.cpp core/route/route_policy.hpp core/route/route_status.h core/profile/model.h core/memory/payload_builder.h core/route/sigreturn_stack_route.cpp
+$(HOST_BUILD_DIR)/route_policy_test: core/tests/route_policy_test.cpp core/route/route_policy.hpp core/route/route_status.h core/profile/model.h core/memory/payload_builder.h
 	@mkdir -p $(HOST_BUILD_DIR)
-	$(HOST_CXX) $(HOST_CXXFLAGS) -ffunction-sections -fdata-sections $(HOST_LD_GC) -Icore core/tests/route_policy_test.cpp core/route/sigreturn_stack_route.cpp -o $@
+	$(HOST_CXX) $(HOST_CXXFLAGS) -ffunction-sections -fdata-sections $(HOST_LD_GC) -Icore core/tests/route_policy_test.cpp -o $@
 
 $(HOST_BUILD_DIR)/sigreturn_stack_route_test: core/tests/sigreturn_stack_route_test.cpp core/route/sigreturn_stack_route.h core/route/sigreturn_stack_route.cpp core/route/route_lifecycle.hpp core/route/route_status.h core/profile/model.h core/memory/payload_builder.h core/race/pi_race.h core/support/native_resource.cpp
 	@mkdir -p $(HOST_BUILD_DIR)

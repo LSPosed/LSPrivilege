@@ -16,32 +16,29 @@ namespace {
         profile::kernel_offsets values = {};
         values.route = profile::kRouteSigreturnStack;
         profile::RouteGeometry &g = values.geometry;
-        g.sig_waiter_shift = 16;
-        g.sig_waiter_off = 0x100;
-        g.sig_probe_low = 0xa1e0;
-        g.sig_probe_high = 0xb500;
-        g.sig_holder_get_fd_set_off = 0x227d70;
-        g.sig_holder_core_select_off = 0x227b68;
-        g.sig_holder_do_select_off = 0x227e78;
-        g.sig_ashmem_misc_fops = 0x25110a8;
-        g.sig_ashmem_fops = 0x17fa350;
-        g.sig_cred_uid_off = 4;
-        g.sig_cred_securebits_off = 36;
-        g.sig_cred_caps_off = 40;
-        g.sig_cred_security_off = 120;
-        g.sig_caps_slots = 3;
-        g.sig_futex_wake_off = 0xfe5b0;
-        g.sig_futex_wake_size = 0x3c8;
-        g.sig_kaslr_align = 0x200000;
-        g.sig_configfs_read_off = 0x2b8d50;
-        g.sig_configfs_write_off = 0x2b9200;
-        g.sig_ashmem_ioctl_off = 0xd89aa8;
-        g.sig_ashmem_compat_ioctl_off = 0xd8a380;
-        g.sig_ashmem_mmap_off = 0xd8a3d0;
-        g.sig_ashmem_open_off = 0xd8a538;
-        g.sig_ashmem_release_off = 0xd8a5b0;
-        g.sig_noop_llseek_off = 0x209488;
-        g.sig_generic_splice_read_off = 0x24c9e0;
+        g.sigreturn.waiter_off = 0x100;
+        g.sigreturn.probe_low = 0xa1e0;
+        g.sigreturn.probe_high = 0xb500;
+        g.sigreturn.holder_get_fd_set_off = 0x227d70;
+        g.sigreturn.holder_core_select_off = 0x227b68;
+        g.sigreturn.holder_do_select_off = 0x227e78;
+        g.sigreturn.ashmem_misc_fops = 0x25110a8;
+        g.sigreturn.ashmem_fops = 0x17fa350;
+        g.sigreturn.cred_uid_off = 4;
+        g.sigreturn.cred_securebits_off = 36;
+        g.sigreturn.cred_caps_off = 40;
+        g.sigreturn.caps_slots = 3;
+        g.sigreturn.futex_wake_off = 0xfe5b0;
+        g.sigreturn.futex_wake_size = 0x3c8;
+        g.sigreturn.kaslr_align = 0x200000;
+        g.sigreturn.configfs_read_off = 0x2b8d50;
+        g.sigreturn.configfs_write_off = 0x2b9200;
+        g.sigreturn.ashmem_ioctl_off = 0xd89aa8;
+        g.sigreturn.ashmem_compat_ioctl_off = 0xd8a380;
+        g.sigreturn.ashmem_mmap_off = 0xd8a3d0;
+        g.sigreturn.ashmem_open_off = 0xd8a538;
+        g.sigreturn.ashmem_release_off = 0xd8a5b0;
+        g.sigreturn.noop_llseek_off = 0x209488;
         return values;
     }
 
@@ -65,25 +62,25 @@ int32_t main(void) {
     assert(ok.userspace_clean == 1 && ok.kernel_disarmed == 1);
 
     profile::kernel_offsets incomplete = complete;
-    incomplete.geometry.sig_ashmem_fops.reset();
+    incomplete.geometry.sigreturn.ashmem_fops.reset();
     const route::RouteStatus rejected = run_once(incomplete);
     assert(rejected.code == route::ROUTE_FALLBACK_SAFE);
     assert(rejected.step == 30);
 
     profile::kernel_offsets bad_waiter = complete;
-    bad_waiter.geometry.sig_waiter_off = 0x1f0;
+    bad_waiter.geometry.sigreturn.waiter_off = 0x1f0;
     const route::RouteStatus waiter_rejected = run_once(bad_waiter);
     assert(waiter_rejected.code == route::ROUTE_FALLBACK_SAFE);
     assert(waiter_rejected.step == 30);
 
     profile::kernel_offsets bad_caps = complete;
-    bad_caps.geometry.sig_caps_slots = 0;
+    bad_caps.geometry.sigreturn.caps_slots = 0;
     const route::RouteStatus caps_rejected = run_once(bad_caps);
     assert(caps_rejected.code == route::ROUTE_FALLBACK_SAFE);
     assert(caps_rejected.step == 30);
 
     profile::kernel_offsets bad_align = complete;
-    bad_align.geometry.sig_kaslr_align = 0x1001;
+    bad_align.geometry.sigreturn.kaslr_align = 0x1001;
     const route::RouteStatus align_rejected = run_once(bad_align);
     assert(align_rejected.code == route::ROUTE_FALLBACK_SAFE);
     assert(align_rejected.step == 30);

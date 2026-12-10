@@ -11,6 +11,7 @@
 #include "route/route_api.hpp"
 #include "session/exploit_session.hpp"
 #include "session/handoff_probe.hpp"
+#include "session/session_markers.h"
 
 #include <unistd.h>
 
@@ -100,8 +101,8 @@ namespace lsprivilege::session::frontend {
                         log.seekg(start_offset);
                         const std::string text((std::istreambuf_iterator<char>(log)),
                                                std::istreambuf_iterator<char>());
-                        if (text.find("session: done") != std::string::npos &&
-                            text.find("enforce=Enforcing") != std::string::npos) {
+                        if (text.find(session::kSessionDoneMarker) != std::string::npos &&
+                            text.find(session::kSessionEnforceMarker) != std::string::npos) {
                             settled = true;
                         }
                     }

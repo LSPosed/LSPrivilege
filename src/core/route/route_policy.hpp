@@ -66,9 +66,6 @@ namespace lsprivilege::route {
         static constexpr bool w3_exact_target = false;
         static constexpr bool tcp_payload_layout = false;
         static constexpr bool allows_fallback = false;
-        /* The backend owns the race entry for this middleware instead of the
-         * generic run_middleware_route (the 4.14 vregs waiter is distinct). */
-        static constexpr bool sigreturn = false;
 
         /* Middleware route hooks (Batch 4, D1=B). Only the route steps with side
          * effects are hooks; pure capability queries stay on the
@@ -85,17 +82,6 @@ namespace lsprivilege::route {
 
         static bool w2_fast_repair_activate(session::ExploitSession &) noexcept {
             return true;
-        }
-
-        /* Device-session hooks. The neutral defaults keep every existing route
-         * byte-identical; the sigreturn route overrides all three. */
-        static bool prepare(session::ExploitSession &) noexcept {
-            return true;
-        }
-
-        static bool write_handoff_script(session::ExploitSession &session) noexcept;
-
-        static void finalize(session::ExploitSession &) noexcept {
         }
     };
 
@@ -162,14 +148,10 @@ namespace lsprivilege::route {
                  const memory::WriteRequest &request) {
             { P::w2_fast_repair_prebuild(exploit_session) } -> std::same_as<bool>;
             { P::w2_fast_repair_activate(exploit_session) } -> std::same_as<bool>;
-            { P::prepare(exploit_session) } -> std::same_as<bool>;
-            { P::write_handoff_script(exploit_session) } -> std::same_as<bool>;
-            P::finalize(exploit_session);
         };
 
     struct SigreturnPolicy : RoutePolicyDefaults {
         static constexpr RouteKind kind = RouteKind::SigreturnStack;
-        static constexpr bool sigreturn = true;
 
         static bool supported(const profile::TargetProfile &profile) noexcept {
             return profile.supports(kind);
@@ -177,18 +159,6 @@ namespace lsprivilege::route {
 
         static RouteStatus run(const memory::WriteRequest *request) {
             return do_sigreturn_fake_lock_route(request);
-        }
-
-        static bool prepare(session::ExploitSession &exploit_session) {
-            return sigreturn_stack::sigreturn_prepare(exploit_session);
-        }
-
-        static bool write_handoff_script(session::ExploitSession &exploit_session) {
-            return sigreturn_stack::sigreturn_write_handoff(exploit_session);
-        }
-
-        static void finalize(session::ExploitSession &exploit_session) {
-            sigreturn_stack::sigreturn_finalize(exploit_session);
         }
     };
 
