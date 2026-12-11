@@ -322,6 +322,9 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
         val command = PostProcessCommand.build(plan, workDir, script, force, apply)
         Log.d("LSPrivilege", "post-process launcher=" + RootLauncher.command(command, plan))
         Thread({
+            /* The detect-only pass may have left a status; only this apply's
+             * fresh write may be treated as its outcome. */
+            File(workDir, "session.status").delete()
             val exitCode = runCatching {
                 val process = ProcessBuilder(RootLauncher.command(command, plan))
                     .redirectErrorStream(true)

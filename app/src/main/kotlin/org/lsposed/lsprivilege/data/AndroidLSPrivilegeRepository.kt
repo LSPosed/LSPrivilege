@@ -488,6 +488,10 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         val command = PostProcessCommand.build(plan, workDir, script, force, apply)
         val tag = plan.logTag
         return withContext(Dispatchers.IO) {
+            /* A status left by the detect-only pass must not be read as this
+             * apply's outcome: the script writes a fresh file when it reaches
+             * the end, and a failure before that point leaves none. */
+            File(workDir, "session.status").delete()
             runCatching {
                 val process = ProcessBuilder(RootLauncher.command(command, plan))
                     .redirectErrorStream(true)
