@@ -15,6 +15,8 @@ data class KernelSnapshot(
     val safeModeEnabled: Boolean,
     /** Skip the pre-attack KernelSU check and run the exploit as a test. */
     val forceAttackTest: Boolean = false,
+    /** Prefer /data/local/tmp/ksud over the manager daemon at handoff. */
+    val preferTmpKsudEnabled: Boolean = false,
     /** Profile/imported offsets force the Shizuku path. */
     val recommendShizuku: Boolean,
     /** User-selected Shizuku path for kernels that do not require it. */

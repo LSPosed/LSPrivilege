@@ -35,16 +35,25 @@ class ProfileMigrationEquivalenceTest {
         try {
             val baseline = controller(root.resolve("baseline"), offsets = null, preferencesName = "baseline")
             val imported = controller(root.resolve("imported"), legacyJson, preferencesName = "imported")
+            /* Profiles carrying route branches the v1 offsets schema cannot
+             * express (posix_timer_uaf, backend cve_2026_98260) are excluded:
+             * LegacyProfileConverter must not grow new-route mappings, so a
+             * v1 fixture entry for them could never round-trip. */
+            val legacyUnrepresentable = setOf(
+                "6.1.145-android14-11-g0f62335d867d-ab16017550",
+                "6.6.127-android15-8-gf0987337fa35-ab15756704-4k",
+            )
             val current6x = baseline.builtinReleases()
                 .filter { release ->
                     !release.endsWith(ProfileConfigController.TemplateSuffix) &&
                         (release.startsWith("6.1.") || release.startsWith("6.6.") ||
                             release.startsWith("6.12."))
                 }
+                .minus(legacyUnrepresentable)
                 .toSortedSet()
 
             assertEquals("fixture must cover every current 6.x builtin", current6x, legacyReleases)
-            assertEquals("remote/main fixture size", 63, legacyReleases.size)
+            assertEquals("remote/main fixture size", 73, legacyReleases.size)
 
             val pair = CpuPair(primary = 0, consumer = 1)
             for (release in legacyReleases) {

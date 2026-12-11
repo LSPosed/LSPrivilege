@@ -25,17 +25,19 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
         consumerCpu: Int,
         safeMode: Boolean,
         forceAttack: Boolean,
+        preferTmpKsud: Boolean,
         profileBlob: ByteArray,
         debugDir: String?,
         callback: ILSPrivilegeCallback,
         statusCallback: ILSPrivilegeStatusCallback,
-    ) = runExploitAsManager(primaryCpu, consumerCpu, safeMode, forceAttack, profileBlob, debugDir, null, callback, statusCallback)
+    ) = runExploitAsManager(primaryCpu, consumerCpu, safeMode, forceAttack, preferTmpKsud, profileBlob, debugDir, null, callback, statusCallback)
 
     override fun runExploitAsManager(
         primaryCpu: Int,
         consumerCpu: Int,
         safeMode: Boolean,
         forceAttack: Boolean,
+        preferTmpKsud: Boolean,
         profileBlob: ByteArray,
         debugDir: String?,
         managerPackage: String?,
@@ -75,7 +77,19 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 callback.onLog("<s> kernel: $release")
                 // Same resolution as the direct path: chosen manager first,
                 // then the built-ins. Native gets the path via LSPRIVILEGE_KSUD.
-                val ksudPath = ManagerScanner.resolveDaemonBinary(context.packageManager, managerPackage)
+                /* The toggle hands the daemon a stable path under the
+                 * shell-writable tmp dir instead of the manager APK's
+                 * randomized lib path; fall back when it is absent. */
+                val tmpKsud = File("/data/local/tmp/ksud")
+                val ksudPath = if (preferTmpKsud && tmpKsud.exists() && tmpKsud.canExecute()) {
+                    callback.onLog("<s> ksud override: ${tmpKsud.absolutePath}")
+                    tmpKsud
+                } else {
+                    if (preferTmpKsud) {
+                        callback.onLog("<s> warning: prefer-tmp-ksud set but /data/local/tmp/ksud missing; using the manager daemon")
+                    }
+                    ManagerScanner.resolveDaemonBinary(context.packageManager, managerPackage)
+                }
                 val isApatch = ManagerScanner.isApatch(ksudPath)
                 val daemonTag = if (isApatch) "[apd]" else "[ksu]"
                 if (ksudPath != null) {

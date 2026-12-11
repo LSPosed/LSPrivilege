@@ -201,6 +201,16 @@ namespace lsprivilege::binary_profile {
             OPT("init_user_ns", geometry.ptimer_init_user_ns),
             OPT("init_ucounts", geometry.ptimer_init_ucounts),
             OPT("init_groups", geometry.ptimer_init_groups),
+            OPT("cred_uid_off", geometry.ptimer_cred_uid_off),
+            OPT("cred_caps_off", geometry.ptimer_cred_caps_off),
+            OPT("cred_security_off", geometry.ptimer_cred_security_off),
+            OPT("cred_user_off", geometry.ptimer_cred_user_off),
+            OPT("cred_user_ns_off", geometry.ptimer_cred_user_ns_off),
+            OPT("cred_ucounts_off", geometry.ptimer_cred_ucounts_off),
+            OPT("cred_groups_off", geometry.ptimer_cred_groups_off),
+            OPT("fake_tsec_off", geometry.ptimer_fake_tsec_off),
+            OPT("selinux_blob_off", geometry.ptimer_selinux_blob_off),
+            OPT("sys_exit_tp_funcs_off", geometry.ptimer_sys_exit_tp_funcs_off),
         };
 
         struct Section {

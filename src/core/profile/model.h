@@ -145,6 +145,16 @@ namespace lsprivilege::profile {
         std::optional<uint64_t> ptimer_init_user_ns;
         std::optional<uint64_t> ptimer_init_ucounts;
         std::optional<uint64_t> ptimer_init_groups;
+        std::optional<uint64_t> ptimer_cred_uid_off;
+        std::optional<uint64_t> ptimer_cred_caps_off;
+        std::optional<uint64_t> ptimer_cred_security_off;
+        std::optional<uint64_t> ptimer_cred_user_off;
+        std::optional<uint64_t> ptimer_cred_user_ns_off;
+        std::optional<uint64_t> ptimer_cred_ucounts_off;
+        std::optional<uint64_t> ptimer_cred_groups_off;
+        std::optional<uint64_t> ptimer_fake_tsec_off;
+        std::optional<uint64_t> ptimer_selinux_blob_off;
+        std::optional<uint64_t> ptimer_sys_exit_tp_funcs_off;
     };
 
     /* Native transport representation of one Kotlin-resolved profile. */

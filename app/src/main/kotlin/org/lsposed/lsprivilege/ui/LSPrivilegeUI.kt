@@ -116,6 +116,7 @@ data class LSPrivilegeUiState(
     val customCpuPair: CpuPair? = null,
     val safeModeEnabled: Boolean = false,
     val forceAttackTestEnabled: Boolean = false,
+    val preferTmpKsudEnabled: Boolean = false,
     val tcpRouteEnabled: Boolean = true,
     val compact: Boolean = false,
     val executionSheetVisible: Boolean = false,
@@ -197,6 +198,7 @@ interface LSPrivilegeActions {
     fun onCpuPairSelected(index: Int)
     fun onSafeModeChanged(enabled: Boolean)
     fun onForceAttackTestChanged(enabled: Boolean)
+    fun onPreferTmpKsudChanged(enabled: Boolean)
     fun onShizukuChanged(enabled: Boolean)
     fun onOpenManagerPicker()
     fun onCloseManagerPicker()
@@ -878,6 +880,12 @@ private fun ControlPanel(
                 onCheckedChange = actions::onSafeModeChanged,
                 title = stringResource(R.string.safe_mode_label),
                 summary = stringResource(R.string.safe_mode_summary),
+            )
+            SwitchPreference(
+                checked = state.preferTmpKsudEnabled,
+                onCheckedChange = actions::onPreferTmpKsudChanged,
+                title = stringResource(R.string.prefer_tmp_ksud_label),
+                summary = stringResource(R.string.prefer_tmp_ksud_summary),
             )
             /* PROFILE-SUGGEST-01: the profile suggestion seeds the toggle but no
              * longer hides it; an explicit user choice overrides either way. */

@@ -17,6 +17,16 @@ data class PosixTimerConfig(
     val initUserNs: ULong? = null,
     val initUcounts: ULong? = null,
     val initGroups: ULong? = null,
+    val credUidOff: UInt? = null,
+    val credCapsOff: UInt? = null,
+    val credSecurityOff: UInt? = null,
+    val credUserOff: UInt? = null,
+    val credUserNsOff: UInt? = null,
+    val credUcountsOff: UInt? = null,
+    val credGroupsOff: UInt? = null,
+    val fakeTsecOff: UInt? = null,
+    val selinuxBlobOff: UInt? = null,
+    val sysExitTpFuncsOff: ULong? = null,
 ) : RouteConfig {
     override fun entries(): List<Pair<String, ULong>> = buildList {
         timerCreateLow?.let { add("timer_create_low" to it) }
@@ -31,6 +41,16 @@ data class PosixTimerConfig(
         initUserNs?.let { add("init_user_ns" to it) }
         initUcounts?.let { add("init_ucounts" to it) }
         initGroups?.let { add("init_groups" to it) }
+        credUidOff?.let { add("cred_uid_off" to it.toULong()) }
+        credCapsOff?.let { add("cred_caps_off" to it.toULong()) }
+        credSecurityOff?.let { add("cred_security_off" to it.toULong()) }
+        credUserOff?.let { add("cred_user_off" to it.toULong()) }
+        credUserNsOff?.let { add("cred_user_ns_off" to it.toULong()) }
+        credUcountsOff?.let { add("cred_ucounts_off" to it.toULong()) }
+        credGroupsOff?.let { add("cred_groups_off" to it.toULong()) }
+        fakeTsecOff?.let { add("fake_tsec_off" to it.toULong()) }
+        selinuxBlobOff?.let { add("selinux_blob_off" to it.toULong()) }
+        sysExitTpFuncsOff?.let { add("sys_exit_tp_funcs_off" to it) }
     }
 
     override fun apply(key: String, value: ULong): RouteConfig = when (key) {
@@ -46,13 +66,25 @@ data class PosixTimerConfig(
         "init_user_ns" -> copy(initUserNs = value)
         "init_ucounts" -> copy(initUcounts = value)
         "init_groups" -> copy(initGroups = value)
+        "cred_uid_off" -> copy(credUidOff = value.toUIntChecked())
+        "cred_caps_off" -> copy(credCapsOff = value.toUIntChecked())
+        "cred_security_off" -> copy(credSecurityOff = value.toUIntChecked())
+        "cred_user_off" -> copy(credUserOff = value.toUIntChecked())
+        "cred_user_ns_off" -> copy(credUserNsOff = value.toUIntChecked())
+        "cred_ucounts_off" -> copy(credUcountsOff = value.toUIntChecked())
+        "cred_groups_off" -> copy(credGroupsOff = value.toUIntChecked())
+        "fake_tsec_off" -> copy(fakeTsecOff = value.toUIntChecked())
+        "selinux_blob_off" -> copy(selinuxBlobOff = value.toUIntChecked())
+        "sys_exit_tp_funcs_off" -> copy(sysExitTpFuncsOff = value)
         else -> this
     }
 
     companion object {
         val EMPTY = PosixTimerConfig()
 
-        /** App validation/editor metadata; keep in sync with [entries]. */
+        /** App validation/editor metadata; keep in sync with [entries].
+         * `sys_exit_tp_funcs_off` is deliberately absent: it is optional
+         * (absent = no vr.ko de-tag stage) and must not be forced non-null. */
         val Fields: List<RouteFieldSpec> = listOf(
             RouteFieldSpec("timer_create_low", true),
             RouteFieldSpec("timer_site_offset", true),
@@ -66,6 +98,15 @@ data class PosixTimerConfig(
             RouteFieldSpec("init_user_ns", true),
             RouteFieldSpec("init_ucounts", true),
             RouteFieldSpec("init_groups", true),
+            RouteFieldSpec("cred_uid_off", false),
+            RouteFieldSpec("cred_caps_off", false),
+            RouteFieldSpec("cred_security_off", false),
+            RouteFieldSpec("cred_user_off", false),
+            RouteFieldSpec("cred_user_ns_off", false),
+            RouteFieldSpec("cred_ucounts_off", false),
+            RouteFieldSpec("cred_groups_off", false),
+            RouteFieldSpec("fake_tsec_off", false),
+            RouteFieldSpec("selinux_blob_off", true),
         )
 
         fun from(value: (String) -> Long?): PosixTimerConfig = PosixTimerConfig(
@@ -81,6 +122,16 @@ data class PosixTimerConfig(
             initUserNs = value("route.posix_timer_uaf.init_user_ns")?.toULong(),
             initUcounts = value("route.posix_timer_uaf.init_ucounts")?.toULong(),
             initGroups = value("route.posix_timer_uaf.init_groups")?.toULong(),
+            credUidOff = value("route.posix_timer_uaf.cred_uid_off")?.toULong()?.toUIntChecked(),
+            credCapsOff = value("route.posix_timer_uaf.cred_caps_off")?.toULong()?.toUIntChecked(),
+            credSecurityOff = value("route.posix_timer_uaf.cred_security_off")?.toULong()?.toUIntChecked(),
+            credUserOff = value("route.posix_timer_uaf.cred_user_off")?.toULong()?.toUIntChecked(),
+            credUserNsOff = value("route.posix_timer_uaf.cred_user_ns_off")?.toULong()?.toUIntChecked(),
+            credUcountsOff = value("route.posix_timer_uaf.cred_ucounts_off")?.toULong()?.toUIntChecked(),
+            credGroupsOff = value("route.posix_timer_uaf.cred_groups_off")?.toULong()?.toUIntChecked(),
+            fakeTsecOff = value("route.posix_timer_uaf.fake_tsec_off")?.toULong()?.toUIntChecked(),
+            selinuxBlobOff = value("route.posix_timer_uaf.selinux_blob_off")?.toULong()?.toUIntChecked(),
+            sysExitTpFuncsOff = value("route.posix_timer_uaf.sys_exit_tp_funcs_off")?.toULong(),
         )
     }
 }

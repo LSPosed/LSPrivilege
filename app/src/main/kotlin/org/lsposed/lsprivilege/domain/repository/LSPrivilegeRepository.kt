@@ -20,6 +20,9 @@ interface LSPrivilegeRepository {
     /** Skip the pre-attack KernelSU check and run the exploit as a test. */
     fun setForceAttackTest(enabled: Boolean)
 
+    /** Prefer /data/local/tmp/ksud over the manager daemon at handoff. */
+    fun setPreferTmpKsud(enabled: Boolean)
+
     fun setShizukuEnabled(enabled: Boolean)
 
     /** User-chosen manager package, or null for auto-detect. */

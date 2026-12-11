@@ -29,8 +29,16 @@ object ProfileMerger {
         pair: CpuPairView,
         routePresets: Map<String, ValueMap>,
     ): ValueMap {
+        /* deepMergeValues and fillRouteExecutionDefaults mutate these layers in
+         * place; callers reuse one parsed tuning/preset map across profiles, so
+         * each resolve must copy them or earlier profiles contaminate later
+         * ones (the exporter loop did exactly that). */
         val defaults = valueMapOf("release" to deviceRelease).apply {
-            if (tuningExecution != null) put("execution", tuningExecution)
+            if (tuningExecution != null) put("execution", tuningExecution.copyValue())
+        }
+        val copiedPresets = routePresets.mapValues { (_, preset) ->
+            @Suppress("UNCHECKED_CAST")
+            preset.copyValue() as ValueMap
         }
         val resolved = mergeSource(
             mergeSource(
@@ -42,7 +50,7 @@ object ProfileMerger {
         resolved["schema_version"] = 1
         resolved["release"] = deviceRelease
         applySelectedCpus(resolved, pair)
-        fillRouteExecutionDefaults(resolved, routePresets)
+        fillRouteExecutionDefaults(resolved, copiedPresets)
         validateResolved(resolved, deviceRelease)
         return resolved
     }

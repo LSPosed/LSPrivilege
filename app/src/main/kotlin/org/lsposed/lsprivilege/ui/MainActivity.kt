@@ -183,6 +183,8 @@ private fun LSPrivilegeRoute(
             override fun onParseImage() = viewModel.parseOffsets()
             override fun onCpuPairSelected(index: Int) = viewModel.selectCpuPair(index)
             override fun onSafeModeChanged(enabled: Boolean) = viewModel.toggleSafeMode(enabled)
+            override fun onPreferTmpKsudChanged(enabled: Boolean) =
+                viewModel.togglePreferTmpKsud(enabled)
             override fun onForceAttackTestChanged(enabled: Boolean) =
                 viewModel.toggleForceAttackTest(enabled)
 

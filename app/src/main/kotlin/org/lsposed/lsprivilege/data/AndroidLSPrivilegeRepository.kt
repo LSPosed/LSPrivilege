@@ -46,6 +46,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         const val ExtractBinaryName = "libextract.so"
         const val DefaultDebugLocation = "Download/lsprivilege-debug-log"
         const val PrefForceAttackTest = "force_attack_test"
+        const val PrefPreferTmpKsud = "prefer_tmp_ksud"
         const val PrefDebugExportEnabled = "debug_export_enabled"
         const val PrefDebugExportLocation = "debug_export_location"
         const val PrefDebugKernelLogEnabled = "debug_kernel_log_enabled"
@@ -91,6 +92,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     private var selectedCpuPair = 0
     private var safeModeEnabled = false
     private var forceAttackTest = false
+    private var preferTmpKsud = false
     private var shizukuEnabled = false
     /** True once the user flipped the toggle; only then does it override the
      * profile suggestion (PROFILE-SUGGEST-01). */
@@ -103,6 +105,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         restoreCpuPair()
         restoreShizukuPreference()
         restoreForceAttackTest()
+        restorePreferTmpKsud()
         dropLegacyOffsetsCache()
         migrateLegacyOffsetsStore()
     }
@@ -166,6 +169,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             selectedCpuPair = selectedCpuPair,
             safeModeEnabled = safeModeEnabled,
             forceAttackTest = forceAttackTest,
+            preferTmpKsudEnabled = preferTmpKsud,
             recommendShizuku = recommendShizuku,
             shizukuEnabled = shizukuActive,
             shizukuStatus = if (shizukuActive) shizukuRunner.status()
@@ -188,6 +192,11 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     override fun setForceAttackTest(enabled: Boolean) {
         forceAttackTest = enabled
         preferences.edit { putBoolean(PrefForceAttackTest, enabled) }
+    }
+
+    override fun setPreferTmpKsud(enabled: Boolean) {
+        preferTmpKsud = enabled
+        preferences.edit { putBoolean(PrefPreferTmpKsud, enabled) }
     }
 
     override fun setShizukuEnabled(enabled: Boolean) {
@@ -447,8 +456,8 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                     archivedLog("<b> starting UserService")
                     resetRunState()
                     shizukuRunner.run(
-                        pair, safeModeEnabled, forceAttackTest, profileBlob, debugDir,
-                        selectedManagerPackage(), archivedLog,
+                        pair, safeModeEnabled, forceAttackTest, preferTmpKsud, profileBlob,
+                        debugDir, selectedManagerPackage(), archivedLog,
                     ) { step, status ->
                         if (status == "disabled") clearRunState() else applyRunStatus(step, status)
                     }
@@ -987,6 +996,10 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         forceAttackTest = preferences.getBoolean(PrefForceAttackTest, false)
     }
 
+    private fun restorePreferTmpKsud() {
+        preferTmpKsud = preferences.getBoolean(PrefPreferTmpKsud, false)
+    }
+
     private fun parseCpuList(value: String): List<Int> = value.split(',').flatMap { part ->
         val range = part.trim().split('-').mapNotNull { it.toIntOrNull() }
         when (range.size) {
@@ -1045,12 +1058,23 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     private fun firstValidProperty(vararg keys: String): String? = keys.asSequence().firstNotNullOfOrNull { validDeviceName(systemProperty(it)) }
 
     /** First manager daemon binary (libksud.so / libapd.so) in resolvePackages order, or null. */
-    private fun resolveKsudPath(onLog: (String) -> Unit): File? =
-        ManagerScanner.resolveDaemonBinary(appContext.packageManager, selectedManagerPackage())
+    private fun resolveKsudPath(onLog: (String) -> Unit): File? {
+        /* The toggle hands the daemon a stable path under the shell-writable
+         * tmp dir; fall back to the manager APK scan when absent. */
+        val tmpKsud = File("/data/local/tmp/ksud")
+        if (preferTmpKsud && tmpKsud.exists() && tmpKsud.canExecute()) {
+            onLog("<k> ksud override: ${tmpKsud.absolutePath}")
+            return tmpKsud
+        }
+        if (preferTmpKsud) {
+            onLog("<k> warning: prefer-tmp-ksud set but /data/local/tmp/ksud missing; using the manager daemon")
+        }
+        return ManagerScanner.resolveDaemonBinary(appContext.packageManager, selectedManagerPackage())
             ?: run {
                 onLog("<k> no manager app with libksud.so / libapd.so found")
                 null
             }
+    }
 
     private suspend fun runProcess(
         builder: ProcessBuilder,

@@ -10,6 +10,11 @@ namespace lsprivilege::session::victim {
     /* Verification contexts handed to retry_write_stage callbacks. */
     struct w2_stage_context {
         VictimContext &pipes;
+        /* 98260 landed-probe: the fake cred is the reclaimed node itself, so
+         * a landed task->cred swap shows up as a uid different from the one
+         * probed before the first write (pointer-fragment garbage, never a
+         * known constant). */
+        uint32_t baseline_uid = 0;
     };
 
     struct w3_stage_context {
@@ -30,6 +35,12 @@ namespace lsprivilege::session::victim {
     int32_t verify_selinux_stage(void *context);
 
     int32_t verify_w2_stage(void *context);
+
+    /* Probe the child once and record the pre-write uid. */
+    int32_t capture_w2_baseline(void *context);
+
+    /* 98260: success = uid differs from baseline (fake cred landed). */
+    int32_t verify_w2_landed_stage(void *context);
 
     int32_t verify_seccomp_probe_stage(void *context);
 
