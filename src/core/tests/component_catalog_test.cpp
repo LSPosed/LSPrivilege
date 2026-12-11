@@ -44,7 +44,9 @@ int32_t main(void) {
 
     /* combination_supported is THE dispatch authority. Every admitted tuple
      * must also pass the per-id pre-check, and the current catalogue admits
-     * exactly root_child x cve_2026_43499 x {tcp, select, multicast}. */
+     * root_child x cve_2026_43499 x {tcp, select, multicast},
+     * root_child x cve_2026_43499_sigreturn x {sigreturn}, and
+     * root_child x cve_2026_98260 x {posix timer}. */
     const FrontendKind frontends[] = {FrontendKind::RootChild, FrontendKind::UmhForward};
     const BackendKind backends[] = {BackendKind::Cve2026_43499, BackendKind::Cve2026_64560,
                                     BackendKind::Cve2026_98260,

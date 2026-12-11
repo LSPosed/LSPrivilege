@@ -38,12 +38,6 @@ internal object SessionPayloads {
         "addon.d.sh",
     )
 
-    /**
-     * Copies the shared detection/post-process scripts and, only when the run
-     * uses Magisk, the session dispatcher and extracted Magisk runtime.
-     * A missing/partial Magisk runtime removes `session.sh`, so the native
-     * default root/Enforcing script runs instead.
-     */
     /** A PATH entry whose `am` drops the manager-start command while keeping
      * the upstream force-stop. KernelSU late-load otherwise steals focus. */
     fun managerNoStartDir(home: File): File {
@@ -61,6 +55,12 @@ internal object SessionPayloads {
         return dir
     }
 
+    /**
+     * Copies the shared detection/post-process scripts and, only when the run
+     * uses Magisk, the session dispatcher and extracted Magisk runtime.
+     * A missing/partial Magisk runtime removes `session.sh`, so the native
+     * default root/Enforcing script runs instead.
+     */
     fun prepare(context: Context, home: File, magiskSession: Boolean): Boolean {
         if (!home.isDirectory && !home.mkdirs()) return false
         /* A status file describes one completed run; never let the previous

@@ -2,6 +2,14 @@
 
 # OnePlus 4.14 follow-up: session routing and review fixes plan (2026-12-09)
 
+> Current-state note (2026-12-11): the GKI built-in-provider recovery recorded in
+> the progress below was traced to the SukiSU Nova randomized `libksud.so` name,
+> not to the manager CLI choice; `ManagerScanner.findDaemonBinary` now resolves
+> it through the installed APK. The "built-in provider uses `setprop ctl.restart
+> zygote`" sentence is superseded and no script change is required. The F4
+> "share one daemon-start helper" item was not implemented; the two start blocks
+> remain. See `post-review-safety-fixes-plan.md`.
+
 Status: approved by the user's "write the plan document, then execute it" directive
 on 2026-12-09. Level: L (session/profile contract, app control plane, and
 attack-adjacent native structure).

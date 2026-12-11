@@ -191,7 +191,7 @@ addresses into runtime addresses.
 | `offset.selinux_enforcing` | `selinux_state.enforcing` offset (W1 writes 0) |
 | `offset.selinux_blob_sizes` / `offset.security_hook_heads` | SELinux / security-hook offsets |
 | `offset.slide_nfulnl_logger` / `offset.slide_boot_id` / `offset.slide_loggers_0_1` | KASLR slide anchors |
-| `image_text_base` | Image-domain base of `_text` used by the sigreturn route to build kernel text pointers (default: compiled `KIMAGE_TEXT_BASE`) |
+| `image_text_base` | Image-domain base of `_text` used by the sigreturn route to build kernel text pointers (default: compiled `KIMAGE_TEXT_BASE`). Other routes resolve through the compiled base and ignore this key |
 | `kernel_phys_load` | Kernel physical load address (0 falls back to the SoC formula) |
 | `kernel_phys_offset` | DRAM base / linear-map `PHYS_OFFSET` used for image→direct-map translation (default: compiled `P0_PHYS_OFFSET = 0x80000000`). Set it for devices whose DRAM base differs (e.g. MTK `0x40000000`). A `boot.img` alone cannot supply it; take it from `/proc/iomem` (the extractor accepts `--iomem`, or a MediaTek `vendor_boot.img`) |
 | `recommend_shizuku` | Whether this kernel recommends the Shizuku path (0/1, default 0 when omitted; advisory only). It is not shown in any editor: for recommended kernels the app **turns the home-screen "Run via Shizuku" switch on at every start**. You can turn it off for the session, and once off the app stops requiring Shizuku for that session |
@@ -279,7 +279,10 @@ don't `include` them:
   and no `routes.multicast_waiter` group. When composing the native document,
   Kotlin fills in missing route groups with the defaults, so native always
   receives a complete `routes` object
-- `handoff`: root handoff and KernelSU load polling
+- `handoff`: root handoff and KernelSU load polling. The same window
+  (pre-dispatch + module poll + enforce poll) is the settled-session budget for
+  routes that wait on a root-side completion marker; the wait polls at
+  `module_poll_interval_ms` and never shortens the window on an early marker
 
 ## 6. Validation and feedback
 

@@ -2,6 +2,12 @@
 
 # OnePlus 4.14 后续：会话路由与审查修复计划（2026-12-09）
 
+> 当前状态说明（2026-12-11）：下文进度中记录的 GKI 内置 provider 掉 recovery，
+> 根因是 SukiSU Nova 随机化的 `libksud.so` 名称识别错误，而不是管理器 CLI 的选择；
+> `ManagerScanner.findDaemonBinary` 现在通过已安装 APK 解析它。“内置 provider 使用
+> `setprop ctl.restart zygote`”一句已被取代，不需要改脚本。F4 的“共享 daemon 启动
+> helper”一项未实现，两处启动块仍并存。见 `post-review-safety-fixes-plan.md`。
+
 状态：已按用户 2026-12-09 的“先写计划文档，然后按文档执行”指示批准。级别：L（会话/profile 契约、App 控制面、攻击相邻的 native 结构）。
 
 ## 当前状态与基线

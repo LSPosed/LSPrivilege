@@ -9,8 +9,8 @@ LSPrivilege compiles each supported frontend/backend/middleware combination as a
 | Component | Available | Unavailable placeholder |
 | --- | --- | --- |
 | Frontend: startup and handoff | `root_child` | `umh_forward` |
-| Backend: vulnerability and write stages | `cve_2026_43499` | `cve_2026_64560` |
-| Middleware: one write's route | `select_stack`, `tcp_zerocopy`, `multicast_waiter` | |
+| Backend: vulnerability and write stages | `cve_2026_43499`, `cve_2026_98260`, `cve_2026_43499_sigreturn` | `cve_2026_64560` |
+| Middleware: one write's route | `select_stack`, `tcp_zerocopy`, `multicast_waiter`, `posix_timer_uaf`, `sigreturn_stack` | |
 
 | File | Responsibility |
 | --- | --- |
@@ -21,7 +21,7 @@ LSPrivilege compiles each supported frontend/backend/middleware combination as a
 | [pipeline.hpp](route/pipeline.hpp) | The execution entry. Checks the combination and contracts at compile time and returns `RunResult`. |
 | [orchestrator.hpp](route/orchestrator.hpp) | `run_orchestrated_pipeline` dispatches each catalogued target to its checked pipeline. |
 | `route/*_route.{h,cpp}` | Route implementations and Android hook bodies. |
-| `session/backend/cve_2026_43499_backend.*` | W1/W2/W3 steps templated on middleware, instantiated for each catalogued route. |
+| `session/backend/*_backend.*` | W1/W2/W3 steps for each backend, templated on middleware and instantiated for each catalogued route. |
 
 ## Directories
 

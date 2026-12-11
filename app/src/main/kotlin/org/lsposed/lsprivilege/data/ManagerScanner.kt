@@ -28,8 +28,9 @@ object ManagerScanner {
     fun isMagisk(pkg: String?): Boolean = pkg == MAGISK_PACKAGE
 
     /**
-     * Picker visibility: non-GKI shows only Magisk until "show all"; GKI never
-     * shows Magisk. Extracted so the rule is unit-testable.
+     * Picker visibility: non-GKI shows only Magisk until "show all"; GKI shows
+     * the KernelSU family until "show all", where Magisk becomes visible but
+     * stays unselectable. Extracted so the rule is unit-testable.
      */
     fun isVisibleInPicker(candidate: Candidate, nonGki: Boolean, showAll: Boolean): Boolean =
         if (candidate.kind == Kind.MAGISK) {

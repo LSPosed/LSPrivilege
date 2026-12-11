@@ -173,7 +173,7 @@ route { sigreturn_stack { waiter_off = 0x100 } }
 | `offset.selinux_enforcing` | `selinux_state.enforcing` 偏移（W1 写 0） |
 | `offset.selinux_blob_sizes` / `offset.security_hook_heads` | SELinux/安全钩子相关偏移 |
 | `offset.slide_nfulnl_logger` / `offset.slide_boot_id` / `offset.slide_loggers_0_1` | 地址滑移（KASLR）定位点 |
-| `image_text_base` | `_text` 的镜像域基址，sigreturn 路由用它构造内核文本指针（缺省用编译期 `KIMAGE_TEXT_BASE`） |
+| `image_text_base` | `_text` 的镜像域基址，sigreturn 路由用它构造内核文本指针（缺省用编译期 `KIMAGE_TEXT_BASE`）。其它路由仍按编译期基址解析，忽略此键 |
 | `kernel_phys_load` | 内核物理加载地址（0 时按 SoC 公式回退） |
 | `kernel_phys_offset` | DRAM 基址 / linear-map `PHYS_OFFSET`，用于 image→direct-map 换算（缺省用编译期 `P0_PHYS_OFFSET = 0x80000000`）。DRAM 基址不同的设备需填写（如 MTK `0x40000000`）。仅凭 `boot.img` 无法取得，取自 `/proc/iomem`（提取器可用 `--iomem`，或 MediaTek 的 `vendor_boot.img`） |
 | `recommend_shizuku` | 该内核是否建议走 Shizuku（0/1，省略时为 0；仅提示不强制）。不在任何编辑器中显示：推荐内核在**每次启动时自动打开**主页“Run via Shizuku”开关，会话内可手动关闭，关闭后本次会话不再要求 Shizuku |
@@ -256,7 +256,9 @@ preset 由 resolver（以及 Gradle exporter）直接加载，设备 profile 不
   `multicast_waiter` 只有几何字段，没有 execution preset，也没有
   `routes.multicast_waiter` 分组。Kotlin 在合成 native 文档时会为缺失的路由组
   补默认值，因此 native 始终收到完整的 `routes` 对象
-- `handoff`：root 交接与 KernelSU 加载轮询
+- `handoff`：root 交接与 KernelSU 加载轮询。同一窗口（pre-dispatch + module 轮询 +
+  enforce 轮询）也是等待 root 侧完成标记的路由所用的会话稳定预算；轮询步长为
+  `module_poll_interval_ms`，标记提前出现也不会缩短窗口
 
 ## 6. 校验与反馈
 

@@ -22,7 +22,7 @@ namespace lsprivilege::session::victim {
         uint32_t egid;
         uint32_t sgid;
         uint32_t securebits;
-        uint32_t reserved;
+        uint32_t reserved; /* align cap_effective to 8 bytes; always zero */
         uint64_t cap_effective;
     };
 

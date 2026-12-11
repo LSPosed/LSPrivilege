@@ -9,8 +9,8 @@ LSPrivilege 将每个受支持的 frontend、backend 和 middleware 组合编译
 | 组件 | 可用实现 | 不可用的占位实现 |
 | --- | --- | --- |
 | Frontend：启动与 handoff | `root_child` | `umh_forward` |
-| Backend：漏洞原语与写入阶段 | `cve_2026_43499` | `cve_2026_64560` |
-| Middleware：一次写入的 route | `select_stack`、`tcp_zerocopy`、`multicast_waiter` | |
+| Backend：漏洞原语与写入阶段 | `cve_2026_43499`、`cve_2026_98260`、`cve_2026_43499_sigreturn` | `cve_2026_64560` |
+| Middleware：一次写入的 route | `select_stack`、`tcp_zerocopy`、`multicast_waiter`、`posix_timer_uaf`、`sigreturn_stack` | |
 
 | 文件 | 职责 |
 | --- | --- |
@@ -21,7 +21,7 @@ LSPrivilege 将每个受支持的 frontend、backend 和 middleware 组合编译
 | [pipeline.hpp](route/pipeline.hpp) | 执行入口。在编译期检查组合与契约，返回 `RunResult`。 |
 | [orchestrator.hpp](route/orchestrator.hpp) | `run_orchestrated_pipeline` 将每个已登记目标分派到经过检查的 pipeline。 |
 | `route/*_route.{h,cpp}` | Route 实现与 Android hook 实现。 |
-| `session/backend/cve_2026_43499_backend.*` | 模板化在 middleware 上的 W1/W2/W3 步骤，为每个已登记 route 实例化。 |
+| `session/backend/*_backend.*` | 各 backend 的 W1/W2/W3 步骤，模板化在 middleware 上，并为每个已登记 route 实例化。 |
 
 ## 目录
 
