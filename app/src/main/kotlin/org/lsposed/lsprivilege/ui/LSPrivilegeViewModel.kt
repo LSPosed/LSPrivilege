@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -92,7 +93,6 @@ class LSPrivilegeViewModel(
     private var pendingConfirmation: PendingConfirmation? = null
     private var postProcessJob: Job? = null
     private var completedRunUseShizuku: Boolean? = null
-    private var pendingPostProcessForce = false
 
     fun initialize() {
         if (initialized) return
@@ -1003,11 +1003,10 @@ class LSPrivilegeViewModel(
 
     /** Card tap: show the cancel / run-now dialog for the manual path. */
     fun onPostProcess() {
-        requestPostProcessConfirm(force = true)
+        requestPostProcessConfirm()
     }
 
     fun onPostProcessNow() {
-        pendingPostProcessForce = false
         appendLog("post-process: run now")
         postProcessJob?.cancel()
         postProcessJob = null
@@ -1021,7 +1020,6 @@ class LSPrivilegeViewModel(
         appendLog("post-process: cancelled")
         postProcessJob?.cancel()
         postProcessJob = null
-        pendingPostProcessForce = false
         mutableState.update {
             it.copy(
                 postProcessDialogVisible = false,
@@ -1037,9 +1035,8 @@ class LSPrivilegeViewModel(
         mutableState.update { it.copy(forcePostProcessEnabled = enabled) }
     }
 
-    private fun requestPostProcessConfirm(force: Boolean, fromCompletion: Boolean = false) {
+    private fun requestPostProcessConfirm(fromCompletion: Boolean = false) {
         if (running && !fromCompletion) return
-        pendingPostProcessForce = force
         mutableState.update {
             it.copy(
                 executionSheetVisible = false,
@@ -1053,7 +1050,6 @@ class LSPrivilegeViewModel(
     /** Scenario B / force switch: ten-second interruptible countdown. */
     private fun startPostProcessCountdown(force: Boolean, fromCompletion: Boolean = false) {
         if (running && !fromCompletion) return
-        pendingPostProcessForce = force
         postProcessJob?.cancel()
         appendLog("post-process: countdown start force=$force")
         mutableState.update {
@@ -1065,13 +1061,17 @@ class LSPrivilegeViewModel(
                 postProcessCountdown = 10,
             )
         }
-        postProcessJob = viewModelScope.launch(Dispatchers.IO) {
+        /* The countdown runs on the main dispatcher: a cancel on the last tick
+         * and the transition to execution are serialized, so a cancelled
+         * countdown cannot fire the restart afterwards. */
+        postProcessJob = viewModelScope.launch {
             try {
                 for (remaining in 10 downTo 1) {
                     mutableState.update { it.copy(postProcessCountdown = remaining) }
                     delay(1000)
                 }
                 mutableState.update { it.copy(postProcessCountdown = 0) }
+                ensureActive()
                 appendLog("post-process: countdown fired")
                 /* The countdown is the user's consent to the advertised restart;
                  * do not let need=0 skip it. */
@@ -1084,7 +1084,6 @@ class LSPrivilegeViewModel(
 
     /** Execute the shared root-side script after countdown or run-now. */
     private fun executePostProcess(force: Boolean) {
-        pendingPostProcessForce = false
         appendLog("post-process: execute force=$force")
         mutableState.update {
             it.copy(
