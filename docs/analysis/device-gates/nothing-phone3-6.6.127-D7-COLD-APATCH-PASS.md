@@ -1,3 +1,5 @@
+[English](nothing-phone3-6.6.127-D7-COLD-APATCH-PASS.md) | [简体中文](nothing-phone3-6.6.127-D7-COLD-APATCH-PASS_ZH.md)
+
 # NOTHING3-6.6.127-D7 device gate: Nothing Phone 3, PASS (cold APatch and SukiSU postprocess)
 
 App `LSPrivilege 1.2+660` (`versionCode=660`), commits

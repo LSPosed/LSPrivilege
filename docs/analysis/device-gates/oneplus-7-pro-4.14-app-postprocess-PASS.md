@@ -1,4 +1,9 @@
+[English](oneplus-7-pro-4.14-app-postprocess-PASS.md) | [简体中文](oneplus-7-pro-4.14-app-postprocess-PASS_ZH.md)
+
 # ONEPLUS-414 app post-processing gate: OnePlus 7 Pro 4.14, PASS
+
+> Provenance (2026-12-11 review): the tested commit was not recorded; the app was
+> `versionCode=660`. This record was added in `ca1e3219` (`docs(session): record the integration plan, audit and post-process gate`).
 
 > Provenance (2026-12-07 review): the preserved record does not state the effective CPU pair; the validated reproduction pair for this device is 4/5. The later C review-fix gate passed 3/3 at 4/5. This historical PASS predates the review fixes.
 

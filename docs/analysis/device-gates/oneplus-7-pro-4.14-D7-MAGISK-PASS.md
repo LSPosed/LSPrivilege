@@ -1,4 +1,9 @@
+[English](oneplus-7-pro-4.14-D7-MAGISK-PASS.md) | [简体中文](oneplus-7-pro-4.14-D7-MAGISK-PASS_ZH.md)
+
 # ONEPLUS7P-4.14-D7 device gate: OnePlus 7 Pro, PASS (Magisk postprocess)
+
+> Provenance (2026-12-11 review): the tested commit was not recorded; the app was
+> `versionCode=660`. This record was added in `57c8b558` (`docs(device): record the D7 cold APatch and Magisk gates`).
 
 App `LSPrivilege 1.2+660` (`versionCode=660`), branch
 `feat/oneplus-414-43499`; date 2026-12-08. The full 4.14 attack completed and

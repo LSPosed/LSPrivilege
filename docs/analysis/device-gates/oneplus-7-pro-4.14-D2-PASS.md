@@ -1,3 +1,5 @@
+[English](oneplus-7-pro-4.14-D2-PASS.md) | [简体中文](oneplus-7-pro-4.14-D2-PASS_ZH.md)
+
 # ONEPLUS-414-D2 device gate: OnePlus 7 Pro 4.14 final review-fix app + C, PASS
 
 Commit `ec00a658` (`test(profile): refresh the stale exporter and legacy fixtures`),

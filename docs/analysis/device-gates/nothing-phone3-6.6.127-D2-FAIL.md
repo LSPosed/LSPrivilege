@@ -1,3 +1,5 @@
+[English](nothing-phone3-6.6.127-D2-FAIL.md) | [简体中文](nothing-phone3-6.6.127-D2-FAIL_ZH.md)
+
 # NOTHING3-6.6.127-D2/D3 device gate: Nothing Phone 3, FAIL (W2 protocol), resolved by D4
 
 Commit `ec00a658` (app `1.2+648`/`1.2+649`); native before `58337bd7`;

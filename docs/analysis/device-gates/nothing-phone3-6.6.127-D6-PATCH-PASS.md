@@ -1,3 +1,5 @@
+[English](nothing-phone3-6.6.127-D6-PATCH-PASS.md) | [简体中文](nothing-phone3-6.6.127-D6-PATCH-PASS_ZH.md)
+
 # NOTHING3-6.6.127-D6 device gate: Nothing Phone 3, PASS (APatch attack + GKI show-all Magisk)
 
 Commit `a33bc1140d` (`feat(app): show unsupported Magisk in the GKI show-all

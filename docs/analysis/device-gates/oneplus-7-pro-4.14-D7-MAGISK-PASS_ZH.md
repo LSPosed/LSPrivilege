@@ -2,6 +2,9 @@
 
 # ONEPLUS7P-4.14-D7 真机门禁：OnePlus 7 Pro，PASS（Magisk 后处理）
 
+> 出处说明（2026-12-11 复核）：当时未记录被测提交；应用为
+> `versionCode=660`。本记录由 `57c8b558`（`docs(device): record the D7 cold APatch and Magisk gates`）加入。
+
 app `LSPrivilege 1.2+660`（`versionCode=660`），分支
 `feat/oneplus-414-43499`；日期 2026-12-08。完整 4.14 攻击完成，handoff
 settle 了 Magisk 会话；`Enforcing` 保持，没有 panic。

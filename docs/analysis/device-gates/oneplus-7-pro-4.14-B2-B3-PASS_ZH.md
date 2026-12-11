@@ -2,6 +2,9 @@
 
 # ONEPLUS-414-B2/B3 真机门禁：OnePlus 7 Pro 4.14 app + Magisk/Zygisk/LSPosed，PASS
 
+> 出处说明（2026-12-11 复核）：当时未记录被测提交；应用为
+> `versionCode=660`。本记录由 `0493dff1`（`docs(gate): record the OnePlus 4.14 app and Magisk/Zygisk/LSPosed pass`）加入。
+
 > 来源注记（2026-12-07 审查）：保留记录未写明实际 CPU 对；本设备验证过的复现对为 4/5。后续 C 修复门禁在 4/5 上 3/3 PASS。本历史 PASS 早于审查修复。
 
 

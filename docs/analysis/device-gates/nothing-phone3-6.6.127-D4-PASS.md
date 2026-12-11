@@ -1,3 +1,5 @@
+[English](nothing-phone3-6.6.127-D4-PASS.md) | [简体中文](nothing-phone3-6.6.127-D4-PASS_ZH.md)
+
 # NOTHING3-6.6.127-D4 device gate: Nothing Phone 3, PASS (GKI smoke)
 
 Commit `58337bd7` (`fix(native): keep the 98260 ptimer W2 uid protocol`); app

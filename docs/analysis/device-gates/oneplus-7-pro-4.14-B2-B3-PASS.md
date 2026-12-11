@@ -1,4 +1,9 @@
+[English](oneplus-7-pro-4.14-B2-B3-PASS.md) | [简体中文](oneplus-7-pro-4.14-B2-B3-PASS_ZH.md)
+
 # ONEPLUS-414-B2/B3 device gate: OnePlus 7 Pro 4.14 app + Magisk/Zygisk/LSPosed, PASS
+
+> Provenance (2026-12-11 review): the tested commit was not recorded; the app was
+> `versionCode=660`. This record was added in `0493dff1` (`docs(gate): record the OnePlus 4.14 app and Magisk/Zygisk/LSPosed pass`).
 
 > Provenance (2026-12-07 review): the preserved record does not state the effective CPU pair; the validated reproduction pair for this device is 4/5. The later C review-fix gate passed 3/3 at 4/5. This historical PASS predates the review fixes.
 

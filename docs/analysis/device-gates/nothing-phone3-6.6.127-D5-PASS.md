@@ -1,3 +1,5 @@
+[English](nothing-phone3-6.6.127-D5-PASS.md) | [简体中文](nothing-phone3-6.6.127-D5-PASS_ZH.md)
+
 # NOTHING3-6.6.127-D5 device gate: Nothing Phone 3, PASS (frontend + enabled-module postprocess)
 
 Commit `58337bd7` (`fix(native): keep the 98260 ptimer W2 uid protocol`); app
