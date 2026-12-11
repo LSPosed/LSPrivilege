@@ -44,7 +44,7 @@ while [ "$i" -lt 30 ]; do
     i=$((i + 1))
 done
 if ! "$M" -v >/dev/null 2>&1; then
-    echo "==> zygisk: daemon startup timed out" >>"$LOG"
+    echo "==> zygisk: daemon startup timed out"
     exit 1
 fi
 "$M" --post-fs-data
