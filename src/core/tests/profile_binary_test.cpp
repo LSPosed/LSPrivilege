@@ -292,7 +292,7 @@ int32_t main(void) {
                {"futex_wake_size", 0x3c8}, {"kaslr_align", 0x200000},
                {"configfs_read_off", 0x2b8d50},
                {"configfs_write_off", 0x2b9200},
-               {"ashmem_ioctl_off", 0xd89aa8}, {"ashmem_compat_ioctl_off", 0xd8a370},
+               {"ashmem_ioctl_off", 0xd89aa8}, {"ashmem_compat_ioctl_off", 0xd8a380},
                {"ashmem_mmap_off", 0xd8a3d0}, {"ashmem_open_off", 0xd8a538},
                {"ashmem_release_off", 0xd8a5b0}, {"noop_llseek_off", 0x209488}}}});
         assert(parse_doc(sigreturn, &parsed, release, sizeof(release)) == 0);
@@ -315,7 +315,7 @@ int32_t main(void) {
         assert(parsed.geometry.sigreturn.configfs_read_off.value_or(0) == 0x2b8d50);
         assert(parsed.geometry.sigreturn.configfs_write_off.value_or(0) == 0x2b9200);
         assert(parsed.geometry.sigreturn.ashmem_ioctl_off.value_or(0) == 0xd89aa8);
-        assert(parsed.geometry.sigreturn.ashmem_compat_ioctl_off.value_or(0) == 0xd8a370);
+        assert(parsed.geometry.sigreturn.ashmem_compat_ioctl_off.value_or(0) == 0xd8a380);
         assert(parsed.geometry.sigreturn.ashmem_mmap_off.value_or(0) == 0xd8a3d0);
         assert(parsed.geometry.sigreturn.ashmem_open_off.value_or(0) == 0xd8a538);
         assert(parsed.geometry.sigreturn.ashmem_release_off.value_or(0) == 0xd8a5b0);
