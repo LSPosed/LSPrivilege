@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.lsposed.lsprivilege.R
 import org.lsposed.lsprivilege.data.ManagerScanner
+import org.lsposed.lsprivilege.data.NativeLogMarks
 import org.lsposed.lsprivilege.data.PostProcessPolicy
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.KernelSnapshot
@@ -937,7 +938,7 @@ class LSPrivilegeViewModel(
         appendLog("cpu pair: ${snapshot.cpuPairLabels.getOrElse(snapshot.selectedCpuPair) { pair.toString() }}")
         var exploitSkipped = false
         val runLog: (String) -> Unit = { line ->
-            if (line.contains("KernelSU already has root") && line.contains("skipping exploit")) {
+            if (NativeLogMarks.exploitSkipped(line)) {
                 exploitSkipped = true
             }
             appendLog(line)
