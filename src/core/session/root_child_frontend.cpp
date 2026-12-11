@@ -88,26 +88,42 @@ namespace lsprivilege::session::frontend {
                     if (end > 0) start_offset = static_cast<std::streamoff>(end);
                 }
             }
-            /* Match the A build's ~23 s post-dispatch window; a marker-only
-             * early exit left the root child/disarm race. Poll for the marker
-             * but always hold the full settle budget. */
-            for (int32_t i = 0; i < 250; i++) {
-                if (!settled) {
-                    std::ifstream log(log_path, std::ios::binary);
-                    if (log) {
-                        log.seekg(0, std::ios::end);
-                        const std::streampos end = log.tellg();
-                        if (static_cast<std::streamoff>(end) < start_offset) start_offset = 0;
-                        log.seekg(start_offset);
-                        const std::string text((std::istreambuf_iterator<char>(log)),
-                                               std::istreambuf_iterator<char>());
-                        if (text.find(session::kSessionDoneMarker) != std::string::npos &&
-                            text.find(session::kSessionEnforceMarker) != std::string::npos) {
-                            settled = true;
+            /* Hold the profile's post-dispatch budget; a marker-only early
+             * exit left the root child/disarm race (variant B panicked 3/3).
+             * The budget is the generic handoff window, so tuning it never
+             * needs a code change. A profile without handoff tuning skips the
+             * settle and keeps the probe fallback. */
+            const uint64_t settle_ms =
+                    session::g_exploit_session.profile.session_settle_ms();
+            uint32_t poll_ms =
+                    session::g_exploit_session.profile.handoff_module_poll_interval_ms();
+            if (settle_ms == 0 || poll_ms == 0) {
+                pr_warning("handoff: session settle tuning missing; using the probe\n");
+            } else {
+                if (poll_ms < 10) poll_ms = 10;
+                if (poll_ms > 1000) poll_ms = 1000;
+                pr_info("handoff: session settle window=%llums poll=%ums\n",
+                        static_cast<unsigned long long>(settle_ms), poll_ms);
+                for (uint64_t waited = 0; waited < settle_ms; waited += poll_ms) {
+                    if (!settled) {
+                        std::ifstream log(log_path, std::ios::binary);
+                        if (log) {
+                            log.seekg(0, std::ios::end);
+                            const std::streampos end = log.tellg();
+                            if (static_cast<std::streamoff>(end) < start_offset)
+                                start_offset = 0;
+                            log.seekg(start_offset);
+                            const std::string text((std::istreambuf_iterator<char>(log)),
+                                                   std::istreambuf_iterator<char>());
+                            if (text.find(session::kSessionDoneMarker) != std::string::npos &&
+                                text.find(session::kSessionEnforceMarker) !=
+                                        std::string::npos) {
+                                settled = true;
+                            }
                         }
                     }
+                    usleep(static_cast<useconds_t>(poll_ms) * 1000U);
                 }
-                usleep(100000);
             }
             if (settled) {
                 pr_info("handoff: Magisk session settled; KernelSU probe skipped\n");

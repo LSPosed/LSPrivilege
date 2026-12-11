@@ -325,6 +325,19 @@ namespace lsprivilege::profile {
         LSPRIVILEGE_EXEC_U32(handoff_enforce_poll_interval_ms)
 #undef LSPRIVILEGE_EXEC_U32
 
+        /* Session settle budget: the same post-dispatch window the generic
+         * handoff probe spends (pre-dispatch plus the module and enforce poll
+         * windows). Zero when the profile carries no handoff tuning, which
+         * keeps the probe fallback instead of guessing a duration. */
+        [[nodiscard]] uint64_t session_settle_ms() const noexcept {
+            if (!loaded_) return 0;
+            return static_cast<uint64_t>(values_.execution.handoff_pre_dispatch_settle_ms) +
+                   static_cast<uint64_t>(values_.execution.handoff_module_poll_attempts) *
+                           values_.execution.handoff_module_poll_interval_ms +
+                   static_cast<uint64_t>(values_.execution.handoff_enforce_poll_attempts) *
+                           values_.execution.handoff_enforce_poll_interval_ms;
+        }
+
         [[nodiscard]] bool has_compact_waiter() const noexcept {
             return loaded_ && values_.misc.compact_waiter.value_or(0) != 0;
         }
