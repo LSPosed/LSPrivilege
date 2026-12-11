@@ -55,6 +55,11 @@ TARGETS = [
         "do_kernel5_fake_lock_route(lsprivilege::memory::WriteRequest const*)",
         "do_kernel5_fake_lock_route(lsprivilege::WriteRequest const*)",
     ]),
+    ("sigreturn_waiter_thread", [
+        "lsprivilege::route::sigreturn_stack::(anonymous namespace)::sigreturn_waiter_thread(void*)",
+        "sigreturn_stack::(anonymous namespace)::sigreturn_waiter_thread(void*)",
+        "sigreturn_waiter_thread(void*)",
+    ]),
     ("do_one_write", [
         "bool lsprivilege::session::backend::Cve2026_43499Policy::attack_write<lsprivilege::route::MulticastPolicy>(lsprivilege::session::ExploitSession&, lsprivilege::memory::WriteRequest const&, char const*)",
         "bool lsprivilege::session::backend::Cve2026_43499Policy::attack_write<lsprivilege::route::SelectPolicy>(lsprivilege::session::ExploitSession&, lsprivilege::memory::WriteRequest const&, char const*)",
