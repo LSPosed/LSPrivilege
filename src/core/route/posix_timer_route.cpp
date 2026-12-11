@@ -34,7 +34,16 @@ namespace lsprivilege::route {
                geometry.ptimer_root_user.has_value() &&
                geometry.ptimer_init_user_ns.has_value() &&
                geometry.ptimer_init_ucounts.has_value() &&
-               geometry.ptimer_init_groups.has_value();
+               geometry.ptimer_init_groups.has_value() &&
+               geometry.ptimer_cred_uid_off.has_value() &&
+               geometry.ptimer_cred_caps_off.has_value() &&
+               geometry.ptimer_cred_security_off.has_value() &&
+               geometry.ptimer_cred_user_off.has_value() &&
+               geometry.ptimer_cred_user_ns_off.has_value() &&
+               geometry.ptimer_cred_ucounts_off.has_value() &&
+               geometry.ptimer_cred_groups_off.has_value() &&
+               geometry.ptimer_fake_tsec_off.has_value() &&
+               geometry.ptimer_selinux_blob_off.has_value();
     }
 
     bool posix_timer_build_config(const profile::TargetProfile &profile,
@@ -74,6 +83,18 @@ namespace lsprivilege::route {
         config->init_groups_off = init_groups;
         config->slide = 0;
         config->fullcap = kPosixTimerFullCap;
+        config->cred_uid_off = geometry.ptimer_cred_uid_off.value_or(0);
+        config->cred_caps_off = geometry.ptimer_cred_caps_off.value_or(0);
+        config->cred_security_off = geometry.ptimer_cred_security_off.value_or(0);
+        config->cred_user_off = geometry.ptimer_cred_user_off.value_or(0);
+        config->cred_user_ns_off = geometry.ptimer_cred_user_ns_off.value_or(0);
+        config->cred_ucounts_off = geometry.ptimer_cred_ucounts_off.value_or(0);
+        config->cred_groups_off = geometry.ptimer_cred_groups_off.value_or(0);
+        config->fake_tsec_off = geometry.ptimer_fake_tsec_off.value_or(0);
+        config->selinux_blob_off = geometry.ptimer_selinux_blob_off.value_or(0);
+        /* Absent = no vr.ko de-tag stage; 0 is never a valid funcs offset. */
+        config->sys_exit_tp_funcs_off =
+                geometry.ptimer_sys_exit_tp_funcs_off.value_or(0);
         /* The core pins its trigger threads to CPU 2 and reads that CPU's
          * raw trace buffer; the config must name the same CPU. */
         config->cpu = 2;

@@ -155,16 +155,21 @@ static int ptimer_spawn_once(const struct ptimer_config *config,
     usleep(50000);
     ptimer_trace_stop();
     {
-        long n = ptimer_read_cpu(ptimer_state()->cpu, ptimer_state()->raw, 48u << 20);
+        long n = ptimer_read_cpu(ptimer_state()->cpu, ptimer_state()->raw, 20u << 20);
         if (n > 0) {
             unsigned long long site = 0;
-            (void)scan_cred_allocs(ptimer_state()->raw, (size_t)n, (int)child, &site, &cred);
-            (void)scan_task_allocs(ptimer_state()->raw, (size_t)n, getpid(), &task);
+            int cred_found = scan_cred_allocs(ptimer_state()->raw, (size_t)n,
+                                              (int)child, &site, &cred);
+            int task_found = scan_task_allocs(ptimer_state()->raw, (size_t)n,
+                                              getpid(), &task);
             if (site && ptimer_state()->site_static)
                 ptimer_state()->slide = site - ptimer_state()->site_static;
             else
                 ptimer_state()->slide = config->slide;
             (void)site;
+            ptimer_logf("[cred] scan child=%d cred_matches=%d task_matches=%d "
+                        "task=%#llx cred=%#llx\n", (int)child, cred_found,
+                        task_found, task, cred);
         }
     }
     {
@@ -256,8 +261,6 @@ void ptimer_child_main(const char *handoff_command, int cpu)
                 pause();
         }
     }
-    if (getuid() != 0)
-        _exit(1);
     {
         struct rlimit nl;
         int32_t fd_limit = 1024;
@@ -271,13 +274,23 @@ void ptimer_child_main(const char *handoff_command, int cpu)
         }
     }
     /* The backend prepares the manager-specific command; this child only
-     * forks a normalized worker and executes it after the frontend's 'G'. */
+     * forks a normalized worker and executes it after the frontend's 'G'.
+     * The fake cred carries garbage uids until the worker's setresuid
+     * (CAP_SETUID is in the planted effective set) normalizes r/e/s and
+     * fsuid; exec-ing without it leaves the worker on fsuid -1. */
     {
         pid_t worker = fork();
         if (worker == 0) {
+            char wrapped[1200];
+            if (setresgid(0, 0, 0) != 0) _exit(3);
+            if (setresuid(0, 0, 0) != 0) _exit(3);
             (void)setsid();
-            execl("/system/bin/sh", "sh", "-c",
-                  handoff_command ? handoff_command : "", (char *)NULL);
+            /* Capture the daemon's output: a silent late-load failure was
+             * invisible in the run log once the worker was setsid'd. */
+            snprintf(wrapped, sizeof(wrapped),
+                     "RUST_LOG=debug %s > /data/local/tmp/ksu-out.log 2>&1",
+                     handoff_command ? handoff_command : "");
+            execl("/system/bin/sh", "sh", "-c", wrapped, (char *)NULL);
             _exit(1);
         }
         if (worker < 0) _exit(2);
