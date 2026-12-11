@@ -831,6 +831,11 @@ class LSPrivilegeViewModel(
         mutableState.update { it.copy(forceAttackTestEnabled = enabled) }
     }
 
+    fun togglePreferTmpKsud(enabled: Boolean) {
+        repository.setPreferTmpKsud(enabled)
+        mutableState.update { it.copy(preferTmpKsudEnabled = enabled) }
+    }
+
     fun toggleShizuku(enabled: Boolean) {
         repository.setShizukuEnabled(enabled)
         mutableState.update { it.copy(shizukuEnabled = enabled) }
@@ -1084,6 +1089,7 @@ class LSPrivilegeViewModel(
                 cpuPairIndex = snapshot.selectedCpuPair,
                 safeModeEnabled = snapshot.safeModeEnabled,
                 forceAttackTestEnabled = snapshot.forceAttackTest,
+                preferTmpKsudEnabled = snapshot.preferTmpKsudEnabled,
                 shizukuEnabled = snapshot.shizukuEnabled,
                 shizukuStatus = snapshot.shizukuStatus,
                 profileInvalidPaths = loaded?.invalidPaths ?: emptySet(),
