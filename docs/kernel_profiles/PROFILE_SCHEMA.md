@@ -138,7 +138,7 @@ route { posix_timer_uaf { timer_create_low = 0x195bac, timer_alloc_size = 0x108 
 | `route.tcp_zerocopy.compact_waiter` / `route.multicast_waiter.compact_waiter` | required | | required | |
 | `route.select_stack.waiter_shift` | | required (0 is valid) | | |
 | `route.multicast_waiter.waiter_off` (>0), `route.multicast_waiter.buffer_size`, `route.multicast_waiter.task_offset`, `route.multicast_waiter.lock_offset`, `offset.empty_zero_page`, `kernelsnitch.mm_struct_sz`, `cred.ref_count` (>0) | | | required | |
-| `route.posix_timer_uaf.timer_create_low`, `.timer_site_offset`, `.timer_alloc_size`, `.cred_req_size`, `.cred_alloc_size`, `.task_alloc_size`, `.copy_process_low`, `.panic_on_warn`, `.root_user`, `.init_user_ns`, `.init_ucounts`, `.init_groups` | | | | required |
+| `route.posix_timer_uaf.timer_create_low`, `.timer_site_offset`, `.timer_alloc_size`, `.cred_req_size`, `.cred_alloc_size`, `.task_alloc_size`, `.copy_process_low`, `.panic_on_warn`, `.root_user`, `.init_user_ns`, `.init_ucounts`, `.init_groups`, `.cred_uid_off`, `.cred_caps_off`, `.cred_security_off`, `.cred_user_off`, `.cred_user_ns_off`, `.cred_ucounts_off`, `.cred_groups_off`, `.fake_tsec_off`, `.selinux_blob_off` | | | | required (`selinux_blob_off` may be 0) |
 
 Credential-template bounds (general): `cred.usage_offset + 4 ≤ cred.copy_size`;
 `cred.caps_offset + cred.caps_count × 8 ≤ cred.copy_size`; `cred.ref_count ≤ 4`;
@@ -224,6 +224,12 @@ values are per-build facts; the extractor does not derive them yet.
 | `copy_process_low` | Low bits of the `copy_process` call site used by the task leak |
 | `panic_on_warn` | Image-relative `panic_on_warn` symbol offset |
 | `root_user` / `init_user_ns` / `init_ucounts` / `init_groups` | Image-relative symbol offsets referenced by the fake credential |
+| `cred_uid_off` | `cred.uid` offset; also anchors the post-plant uid/euid repair writes (`+0x10` reaches `euid`) |
+| `cred_caps_off` | `cred.cap_inheritable` offset; five u64 caps from here (`0x28` on 6.1, `0x30` on 6.6 — `usage` grew to 8 bytes) |
+| `cred_security_off` / `cred_user_off` / `cred_user_ns_off` / `cred_ucounts_off` / `cred_groups_off` | Fake-cred pointer field offsets (`0x78/0x80/0x88/0x90/0x98` on 6.1, `+8` on 6.6) |
+| `fake_tsec_off` | In-page gap hosting the fake `task_security_struct` (`0x150`; slot 0's cred ends before it, slot 1 starts after it) |
+| `selinux_blob_off` | Start inside `task_security_struct` for the two SID words: `0` writes `osid/sid`, `4` writes `sid/exec_sid` |
+| `sys_exit_tp_funcs_off` | Optional `__tracepoint_sys_exit.funcs` offset; when set, a vr.ko de-tag zero write runs before W1. Absent/null = stage skipped |
 
 ### 4.7 KernelSnitch values (`kernelsnitch`)
 

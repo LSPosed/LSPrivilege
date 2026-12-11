@@ -19,6 +19,15 @@ class PosixTimerConfigTest {
         "init_user_ns" to 0x2000uL,
         "init_ucounts" to 0x3000uL,
         "init_groups" to 0x4000uL,
+        "cred_uid_off" to 4uL,
+        "cred_caps_off" to 0x28uL,
+        "cred_security_off" to 0x78uL,
+        "cred_user_off" to 0x80uL,
+        "cred_user_ns_off" to 0x88uL,
+        "cred_ucounts_off" to 0x90uL,
+        "cred_groups_off" to 0x98uL,
+        "fake_tsec_off" to 0x150uL,
+        "selinux_blob_off" to 4uL,
     )
     private val allocationKeys = listOf("timer_alloc_size", "cred_alloc_size", "task_alloc_size")
 
@@ -49,6 +58,17 @@ class PosixTimerConfigTest {
             if (path == "route.posix_timer_uaf.timer_alloc_size") 0L else null
         }
         assertEquals(listOf("timer_alloc_size" to 0uL), config.entries())
+    }
+
+    @Test
+    fun `sys exit tp funcs is optional and wire roundtrips when present`() {
+        val absent = PosixTimerConfig.from { null }
+        assertTrue(absent.entries().none { it.first == "sys_exit_tp_funcs_off" })
+        val present = PosixTimerConfig.from { path ->
+            if (path == "route.posix_timer_uaf.sys_exit_tp_funcs_off") 0x21b10e0L else null
+        }
+        assertEquals(listOf("sys_exit_tp_funcs_off" to 0x21b10e0uL), present.entries())
+        assertEquals(present, PosixTimerConfig.EMPTY.apply("sys_exit_tp_funcs_off", 0x21b10e0uL))
     }
 
     @Test

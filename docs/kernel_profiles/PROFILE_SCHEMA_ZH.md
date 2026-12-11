@@ -123,7 +123,7 @@ route { posix_timer_uaf { timer_create_low = 0x195bac, timer_alloc_size = 0x108 
 | `route.tcp_zerocopy.compact_waiter` / `route.multicast_waiter.compact_waiter` | 必填 | | 必填 | |
 | `route.select_stack.waiter_shift` | | 必填（0 合法） | | |
 | `route.multicast_waiter.waiter_off`（>0）、`route.multicast_waiter.buffer_size`、`route.multicast_waiter.task_offset`、`route.multicast_waiter.lock_offset`、`offset.empty_zero_page`、`kernelsnitch.mm_struct_sz`、`cred.ref_count`（>0） | | | 必填 | |
-| `route.posix_timer_uaf.timer_create_low`、`.timer_site_offset`、`.timer_alloc_size`、`.cred_req_size`、`.cred_alloc_size`、`.task_alloc_size`、`.copy_process_low`、`.panic_on_warn`、`.root_user`、`.init_user_ns`、`.init_ucounts`、`.init_groups` | | | | 必填 |
+| `route.posix_timer_uaf.timer_create_low`、`.timer_site_offset`、`.timer_alloc_size`、`.cred_req_size`、`.cred_alloc_size`、`.task_alloc_size`、`.copy_process_low`、`.panic_on_warn`、`.root_user`、`.init_user_ns`、`.init_ucounts`、`.init_groups`、`.cred_uid_off`、`.cred_caps_off`、`.cred_security_off`、`.cred_user_off`、`.cred_user_ns_off`、`.cred_ucounts_off`、`.cred_groups_off`、`.fake_tsec_off`、`.selinux_blob_off` | | | | 必填（`selinux_blob_off` 可为 0） |
 
 凭据模板边界（通用）：`cred.usage_offset + 4 ≤ cred.copy_size`；
 `cred.caps_offset + cred.caps_count × 8 ≤ cred.copy_size`；`cred.ref_count ≤ 4`；
@@ -206,6 +206,12 @@ extractor 目前不推导它们。
 | `copy_process_low` | 任务泄露使用的 `copy_process` 调用点低位 |
 | `panic_on_warn` | 镜像内 `panic_on_warn` 符号偏移 |
 | `root_user` / `init_user_ns` / `init_ucounts` / `init_groups` | 假凭据引用的镜像内符号偏移 |
+| `cred_uid_off` | `cred.uid` 偏移；同时锚定种入后的 uid/euid 修复写（`+0x10` 到达 `euid`） |
+| `cred_caps_off` | `cred.cap_inheritable` 偏移；由此连续五个 u64 cap（6.1 为 `0x28`，6.6 为 `0x30`——`usage` 变为 8 字节） |
+| `cred_security_off` / `cred_user_off` / `cred_user_ns_off` / `cred_ucounts_off` / `cred_groups_off` | 假凭据指针字段偏移（6.1 为 `0x78/0x80/0x88/0x90/0x98`，6.6 整体 +8） |
+| `fake_tsec_off` | 页内空闲区，承载伪造的 `task_security_struct`（`0x150`；slot 0 的 cred 在它之前结束，slot 1 在它之后开始） |
+| `selinux_blob_off` | `task_security_struct` 内两个 SID 字的起点：`0` 写 `osid/sid`，`4` 写 `sid/exec_sid` |
+| `sys_exit_tp_funcs_off` | 可选的 `__tracepoint_sys_exit.funcs` 偏移；设置后会在 W1 之前执行 vr.ko 去标记零写。缺省/null = 跳过该阶段 |
 
 ### 4.7 KernelSnitch 参数（`kernelsnitch`）
 
