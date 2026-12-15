@@ -90,11 +90,36 @@ internal object SessionPayloads {
         }
     }
 
+    /** Session scripts must reach /system/bin/sh with LF endings even when the
+     * APK was built from a CRLF checkout. */
+    internal fun normalizeLineEndings(bytes: ByteArray): ByteArray {
+        var crlf = false
+        for (i in 0 until bytes.size - 1) {
+            if (bytes[i] == '\r'.code.toByte() && bytes[i + 1] == '\n'.code.toByte()) {
+                crlf = true
+                break
+            }
+        }
+        if (!crlf) return bytes
+        val out = ByteArray(bytes.size)
+        var n = 0
+        var i = 0
+        while (i < bytes.size) {
+            if (bytes[i] == '\r'.code.toByte() && i + 1 < bytes.size &&
+                bytes[i + 1] == '\n'.code.toByte()
+            ) {
+                i++
+            }
+            out[n++] = bytes[i]
+            i++
+        }
+        return out.copyOf(n)
+    }
+
     private fun copyAsset(context: Context, home: File, source: String, target: String) {
         val output = File(home, target)
-        context.assets.open("session/$source").use { input ->
-            output.outputStream().use { input.copyTo(it) }
-        }
+        val bytes = context.assets.open("session/$source").use { it.readBytes() }
+        output.writeBytes(normalizeLineEndings(bytes))
         output.setExecutable(true, false)
     }
 
