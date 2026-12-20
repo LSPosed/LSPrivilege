@@ -4,7 +4,7 @@
 
 ## 0. Authority 与状态
 
-本设计细化 [P-BACKEND-X-002/决策06](../plugin-architecture/design.md#p-backend-x-002-decision-06)，模式为 **CDA EVOLUTION**。它是公开 SDK class/interface、生成合同、manifest 和插件开发体验的唯一 current authority；Host 物理实现只在 host-integration-exact-design 细化。
+本设计细化 [P-BACKEND-X-002/决策06](../plugin-architecture/design.md#p-backend-x-002-decision-06)，模式为 **CDA EVOLUTION**。它拥有既有公开 SDK class/interface、生成合同、manifest 和插件开发体验；Host 物理实现只在host-integration-exact-design细化。较新用户裁定由 [complete-plugin-host-non-ui](../complete-plugin-host-non-ui/design.md#complete-plugin-host-non-ui) 拥有以下增量差异：以`PluginLocalization`取代未完成的`PluginMessages`占位，补`ArtifactStore`/`PluginStorage`/`PluginFiles`/scoped DataStore等此前已批准但未落地的Context面，扩Resource/Artifact/Exporter合同，增加exact `PluginProxy`动态Operation、contract/runtime唯一owner与SDK发布合同，以及仅对声明decision capability的Operation contribution factory注入`RunDecisionClient`的Generated SPI。除此之外typed proxy、Attack/Container、普通Contribution factory、exact binding、可信插件自由和无public Service locator仍以本文为权威；新change不得借增量恢复已删除表面。
 
 实现状态更新（`f953ab22`）：SDK API 及 Android Host path 已落为不带代际 package 名的合同与实现；旧 v1 API/loader 和 Java API 已删除。typed Operation proxy、Attack/Provider/ResourceLibrary、通用 activation 与 AppUid `PreparedPluginRun` execution path 已实现。Android Provider 真实运行、AVD、Shizuku 与 Desktop 仍 `NOT_RUN`。旧草案的结构命名仅作沿革，不能作为当前 package/API 定义。具体源码与门禁见[Host exact design](../host-integration-exact-design/design.md#0-authority-与状态)和[当前 UML](../../../../../docs/development/full-process-uml.md#global-current-view)。
 
@@ -173,7 +173,7 @@ suspend fun <Q : Any, R : Any> execute(
 
 public class RunInfrastructureFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-Container 复用现有 RunHost 的 PFD/private workspace/bind/prepare/start/stop/close/destroy/death physical lifecycle，但不公开 AIDL、PFD、workspace 或 carrier DTO。收到 OperationOutcome<R> 才是业务完成；worker panic/death、transport interruption及dispatch前ref freeze/materialize/decode failure等无法交付结果时，Container 抛出RunInfrastructureFailure，AttackSession.execute向调用者传播，Host只在execute调用边界捕获并释放run占用，再向当前AttackUiScope展示该事实。Host把RunInfrastructureFailure与OperationOutcome分开处理，`onResult`只传入实际收到的OperationOutcome。它不转换成 R 或 OperationOutcome，不新增union、result callback或平行terminal通道。协程取消发送 cooperative stop；Operation 自行清理并退出。Host 不默认强杀，不定义 OperationControl，也不要求每个攻击实现 KRPC 双向控制。Desktop 与高级 decision transport 均远期。
+Container 复用现有 RunHost 的 PFD/private workspace/bind/prepare/start/stop/close/destroy/death physical lifecycle，但不公开 AIDL、PFD、workspace 或 carrier DTO。收到 OperationOutcome<R> 才是业务完成；worker panic/death、transport interruption及dispatch前ref freeze/materialize/decode failure等无法交付结果时，Container 抛出RunInfrastructureFailure，AttackSession.execute向调用者传播，Host只在execute调用边界捕获并释放run占用，再向当前AttackUiScope展示该事实。Host把RunInfrastructureFailure与OperationOutcome分开处理，`onResult`只传入实际收到的OperationOutcome。它不转换成 R 或 OperationOutcome，不新增union、result callback或平行terminal通道。协程取消发送 cooperative stop；Operation 自行清理并退出。Host 不默认强杀，不定义 OperationControl，也不要求每个攻击实现 KRPC 双向控制。Desktop仍远期；高级decision transport已由较新`complete-plugin-host-non-ui`限定为exact contribution显式声明的可选lane，普通Operation继续不依赖它。
 
 generated transport adapter从Q同源生成encoded request及其引用的ResourceRef/ArtifactRef sidecar；Host不反射或解释Q字段。Container在dispatch前冻结sidecar所列exact ref/revision并与request同属一个run snapshot，worker-scoped ResourceLibrary/ArtifactStore只解析该snapshot声明的ref。缺失、revision变化、materialize/decode失败在Operation入口前作为RunInfrastructureFailure结束，不合成R。首个Diagnose闭环只需要ResourceRef；ArtifactRef在后续consumer增量复用同一规则。
 
@@ -284,4 +284,4 @@ dependencies 使用完整 `(groupId, pluginId)` 坐标，依赖版本由 Host �
 
 ## 13. Deferred
 
-Desktop Container、高级 UI↔worker KRPC decision API、完整 Custom Lua/JS/WebUI、Exporter、在线插件仓库/签名与安全附加、发布后数据迁移、D8 单 JAR 工具、日志 writer/post-processing、真实 43499/Extractor 迁移，以及 optional portable native/JNA Diagnose probe。Host 插件管理/exact binding UI 的最小可用链已因 Diagnose 产品纵切进入本批，不再整体列为远期。除非进入对应批次，不预留其它强制抽象。
+原列的decision底层/Generated SPI增量、Custom Host `PluginProxy`、Exporter、在线仓库/签名、发布后数据迁移、D8/package tooling、日志writer/post-processing、公开contract发布和通用Extractor承载已迁入 `complete-plugin-host-non-ui`，不再deferred。具体Lua/JS/WebUI引擎、真实43499/Extractor业务实现、optional portable native/JNA Diagnose probe及Desktop Container/product actual仍deferred/`NOT_RUN`。Host插件管理/exact binding UI的视觉链仍等待非UI闭包完成；新change只实现页面无关业务，不预建UI抽象。

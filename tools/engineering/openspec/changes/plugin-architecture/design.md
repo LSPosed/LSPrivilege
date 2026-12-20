@@ -10,6 +10,8 @@
 
 实现状态更新（`f953ab22`）：旧 v1 RunHost/plugin/catalog/loader/Java API 已从生产树删除；正式源码无 v1/v2 package directories 或 `.java` source，SDK API 与 Host path 不带代际 package 名。bundled Diagnose core 与独立 plan Provider、通用 bootstrap/activation/exact Attack panel、AppUid `PreparedPluginRun` 与 composite KRPC execution/logging 已实现。Android Provider 真实运行、AVD、Shizuku、Desktop、真实攻击 backend 仍 `NOT_RUN` 或后续工作。当前实现与证据见[Host exact design](../host-integration-exact-design/design.md#0-authority-与状态)及[当前 UML](../../../../../docs/development/full-process-uml.md#global-current-view)。
 
+较新用户裁定要求“先完成完整插件系统 Host 侧非 UI 工作，做完后才能继续 UI”。该裁定由 [complete-plugin-host-non-ui](../complete-plugin-host-non-ui/design.md#complete-plugin-host-non-ui) 细化，并**取代本设计 §9 对这些已具名 Host 非 UI 能力的逐 consumer 实施排序**：完整 management/activation/repair、external import、repository/download/update/signing、plugin localization/settings/files/storage/logging、Resource/Artifact/Exporter、Custom Host port、Extractor/data-only/toolchain承载、SDK/contract发布、decision、D8/package tooling及log writer已迁入新change。Diagnose继续是每项适用能力的产品测试者和回归consumer，但不再是开始实现通用Host foundation的授权门；无适用Diagnose用法的distribution/tooling仍需真实external fixture/Android adapter验证。未被取代的typed Operation、Extension、Attack/Container、exact binding、可信插件自由、无全局Service locator、无sandbox及业务outcome不被cleanup改写继续由本文拥有。
+
 ## 1. 能力与不变量
 
 ### 1.1 用户闭环
@@ -123,7 +125,7 @@ KO、boot.img 等大型/原始文件走 `ArtifactStore` 与 `ArtifactRef`，不�
 
 ## 9. 消费者驱动的迁移增量
 
-不得把 SDK/Host 基础设施列成 Diagnose 开始前的串行门槛。每个增量同时交付：真实 Diagnose production caller、它需要的最小最终 public/generated contract、对应 Host 实现和focused fixture；未被当前caller使用的能力不先实现。
+以下是首纵切阶段的原排序，保留作沿革；其中已被上方较新裁定迁入 `complete-plugin-host-non-ui` 的Host非UI能力不再作为现行实施门。当前要求是先完成该change的完整非UI闭包再恢复UI。Diagnose仍逐项真实消费适用的Context/Resource/worker能力并提供产品证据；fixture不能替代产品证据，但repository、SDK publication、D8等没有Diagnose自然调用者的能力以其真实external consumer和platform adapter作为验收者，不为凑consumer把它们塞进Diagnose。
 
 1. 已实现首个可运行增量，直接创建 `bundled-plugins/diagnose`，并同批只冻结/实现 AttackDefinition/Session、一个typed Document/ResourceLibrary、一个Provider UI、一个transported root/App UID Container、Host Run/overlay/final R与统一installer所需shape。
 2. Host 通用化已把 APK bundled 输入收敛为 generated archive index，把 Attack/domain/Operation/Extension 选择收敛到一份 generic per-domain activation record，并让 Host 按 exact contribution ref 枚举/打开 Attack；`NoAttackSelected/Loading/Ready/Unavailable` 是唯一产品运行状态。`AndroidDiagnoseV2Bootstrap`、`DiagnoseAttackBindingStore`、Diagnose-named panel/controller，以及旧业务 catalog/run selector 与 RunViewModel fallback 均已退出生产路径。
@@ -146,10 +148,10 @@ KO、boot.img 等大型/原始文件走 `ArtifactStore` 与 `ArtifactRef`，不�
 
 ## 11. 明确远期
 
-Desktop Container、高级 UI↔worker KRPC decision API、完整 Custom Lua/JS/WebUI、Exporter、在线插件仓库/签名与附加安全、发布后 Resource 数据迁移、D8 单 JAR远期工具、日志 writer/post-processing、真实43499/Extractor，以及 optional native/JNA Diagnose probe。Diagnose 所需最小 Host 插件管理与 exact binding UI 已进入当前纵切，不再整体远期。它们只记录目标与重访触发，不冻结首批接口。
+本段原列的高级UI↔worker decision底层、Custom Host port、Exporter、在线仓库/签名、发布后Resource迁移、D8 tooling、日志writer/post-processing和通用Extractor承载已由较新用户裁定迁入 `complete-plugin-host-non-ui`，不再是远期；具体Lua/JS/WebUI引擎、真实Extractor算法、真实43499与optional native/JNA Diagnose probe仍是后继插件/攻击内容。Desktop Container和产品actual仍可延期并保持`NOT_RUN`。完整Host插件管理/绑定UI与视觉接线仍在非UI闭包验收后恢复。
 
 ## 12. 未关闭验证项
 
-- exact Kotlin 包名、函数名和 Gradle DSL 语法在 SDK exact design 内冻结；不得重开本设计 owner。
+- 既有exact Kotlin包名、函数名和Gradle DSL语法继续由SDK exact design拥有；`complete-plugin-host-non-ui`仅拥有其正文明确列出的新增/修改公开面与Generated SPI差异，批准前不得实施。
 - Android Container 对现有 RunHost 的精确 mapping、真实调用与设备行为仍需实现和验证。
 - Compose/Fluent/JNA/Log4j2 shared runtime 的实际 dependency/classloader 组合需用插件 fixture 验证；失败时调整提供集合，不恢复全局 package ban。

@@ -4,6 +4,8 @@
 
 本设计只定义 Host 如何消费 [SDK exact design](../plugin-sdk-exact-design/design.md#sdk-exact-design)。SDK 类型、Provider/Resource语义与manifest不在此重复定义。
 
+较新用户裁定由 [complete-plugin-host-non-ui](../complete-plugin-host-non-ui/design.md#complete-plugin-host-non-ui) 接管本文此前deferred的完整Host非UI业务与物理增量。它可以细化本文现有installer/Registry/activation/RunHost owner，但不得建立第二authority；本文既有首纵切证据保持原范围。Shizuku仍属于Android Host承诺，必须保留真实进程/PFD/workspace/stop/death门；现有上游client-death阻断不因新计划消失。
+
 2026-12-20 用户纠正当前术语与 i18n owner：本设计的 Host 产品入口统一称“执行页”，指原 Paths 页面改名后的页面，不是已删除的终端式 `RunPage`；历史证据中的 `RunPage` 仍只表示当时源码符号。Host App 文案使用 Compose Multiplatform Resources，plugin i18n 独立且可选 Fluent；旧 Host/plugin 共用消息 registry 的目标不再有效。
 
 设计起点记录（截至 `6ca1e64acd61ba631e8a2e9118cbb12bcd8ffd20`）：真正 bundled Diagnose 已经过标准 package、APK asset、installer、runtime、ResourceLibrary、APP_UID Container 与 RunPage 纵切；JVM/Android 构建证据不等于设备运行。该时点 Android Host 仍通过 `AndroidDiagnoseV2Bootstrap`、`DiagnoseAttackBindingStore`、`DiagnoseV2RunPanel` 按 Diagnose 命名和选择，因此只证明首条纵切，不是可复用 Host；旧业务 catalog/run 投影和 Diagnose v1 loader/API/assets/tests 仍在工作树。本设计要求删除旧产品路径，以 Attack 为唯一产品运行权威，并让通用 App/Shizuku RunHost physical carrier、Binder/PFD/workspace、RPC transport 与日志基础设施由 Host Container 使用。该历史状态由下方实现状态更新覆盖；此前保留的 v1 loader/API 已于 2026-12-14 从生产树删除，当前产品链不保留兼容 loader。
@@ -263,10 +265,10 @@ Host parent loader为SDK及其明确共享依赖提供稳定identity，包括选
 - 通用化 product：generated bundled index中至少有 Diagnose core 与独立 provider 两个真实 archive；通用 bootstrap 不含 Diagnose ID/path/class，exact Attack/default-domain record从 generic store恢复，Provider从另一 installation/classloader产生Document并经 ResourceLibrary/Container得到final report。
 - 通用化 fixtures：0/1/2 Attack first-install seed；missing/index/install failure；generic record round-trip/corruption/missing ref；同一精确安装身份（坐标、`versionCode` 与 target 相同）的内容替换在 active `PluginSet` 保留期间必须拒绝、释放后按 installer policy 替换；不同 `versionCode` 可并存并由 per-domain exact selection 选择，runtime reopen 后保持选择；selected provider 卸载后不得 load-order fallback；`UiCompositionOwner`/App/Host执行面通用签名 fresh compile。
 - 后续Registry/binding：部分安装/升级/多版本、global+domain UI、contract conflict、SINGLE/MULTIPLE与per-caller selection在相应Diagnose consumer到达时验证。
-- 后续UI/Resource/context：existing/import、codec/matcher/editor/CRUD hooks、Artifact、Fluent/settings/files/storage、decision/MinimalRunLog逐项与Diagnose production caller同批验证。
-- 后续Android：Shizuku、PFD/workspace、cooperative stop、host death、panic/no-outcome和logging barrier按相应consumer增量验证，不阻断App UID首闭环。
+- 后续UI/Resource/context：UI呈现仍后继；existing/import、codec/matcher/editor/CRUD hooks、Artifact、localization/settings/files/storage、decision/log writer等非UI能力已迁入`complete-plugin-host-non-ui`，由Diagnose适用consumer、external fixture和failure cases分层验证。
+- 后续Android：Shizuku、PFD/workspace、cooperative stop、host death、panic/no-outcome和logging barrier已迁入`complete-plugin-host-non-ui`的Android Host完成门；不改变历史App UID首闭环证据范围，但在该新change完成前必须关闭其具名物理门。
 - 真实43499 preparation/native/panic风险窗口另按后继真机门验证；Diagnose不标攻击supported。
 
 ## 10. Deferred
 
-完整 Host 插件管理/绑定 UI、与页面结构绑定的action navigation/Compose host/overlay/shortcut、Desktop Container、高级UI↔worker KRPC decision API、完整Custom runtime、Exporter、在线仓库/下载/更新/签名、contract工件对外发布、发布后Resource迁移、D8工具、日志writer、真实43499/Extractor与optional native/JNA Diagnose probe。Registry/cache/reconciliation/runtime-independent management snapshot 已从本段移入 §2.5–§2.8 的首个业务批次；这不提前授权任何 UI 接线或其余远期能力。业务 legacy catalog/run 与 Diagnose v1 产品路径的删除属于既有批次，不是远期项。
+完整Host插件管理/绑定UI、与页面结构绑定的action navigation/Compose host/overlay/shortcut呈现仍deferred到非UI闭包后。原列的decision底层、Custom Host port、Exporter、repository/download/update/signing、contract发布、Resource迁移、D8工具、log writer和通用Extractor承载已迁入`complete-plugin-host-non-ui`；具体Custom引擎、真实43499/Extractor业务、optional native/JNA Diagnose probe及Desktop Container/product actual仍deferred/`NOT_RUN`。Registry/cache/reconciliation/runtime-independent management snapshot已完成基础批并由新change继续扩充，不授权UI接线。业务legacy catalog/run与Diagnose v1产品路径的删除属于既有批次，不是远期项。

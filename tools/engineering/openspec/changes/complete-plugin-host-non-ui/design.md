@@ -1,0 +1,345 @@
+# 完整插件系统 Host 非 UI 设计
+
+<a id="complete-plugin-host-non-ui"></a>
+
+## Context and scope
+
+### Authority、模式与本批结果
+
+本 change 细化 [P-BACKEND-X-002](../plugin-architecture/design.md#p-backend-x-002-decision-06)，采用 **CDA EVOLUTION**。上层 `plugin-architecture` 继续拥有插件系统总体能力和禁止恢复的旧表面，`plugin-sdk-exact-design` 继续拥有 typed Operation、Attack、Extension、Container 与公开值类型，`host-integration-exact-design` 继续拥有已落地的 installer、Registry、PluginSet、activation、ResourceLibrary 首纵切和 Android RunHost。本文只拥有此前 deferred、现在被用户明确拉入的“完整 Android Host 非 UI”闭包及其顺序；不复制或改写已冻结合同。
+
+用户已明确要求：Host 非 UI 业务和基础设施完成并验收前，不继续 Host 页面、视觉、导航或 Compose 接线。因此本 change 的完成结果不是“为 UI 准备几个 DTO”，而是无需 UI 也能由测试/命令调用的完整业务面：扫描和管理安装、导入和更新、建立 exact activation、打开 context 服务、管理 Resource/Artifact、承载不同插件种类、运行 worker decision/logging，并产出可审计结果。后继 UI 只能映射这些业务事实和提交命令，不能重新实现 Registry、版本选择、下载、签名、binding 或 repair。
+
+既有实现基线保留：
+
+- HOCON `plugin.conf`、普通 ZIP package、统一 installer 与版本化安装目录；
+- 安装目录为事实 authority，Registry 是可重建缓存；
+- `PluginManager`、`PluginStoreTransactionLock`、selection/global-enable、generic per-domain activation；
+- 固定 `PluginSet`、exact contribution、typed Operation、caller/domain binding 和 active-directory retention；
+- App UID Container/KRPC、RunHost 单一终结 owner、ResourceRef 首纵切和 bundled Diagnose + 独立 Provider 纵切；
+- 可信 in-process 插件可使用普通 Kotlin/JVM/JNA/JNI/native 能力。本文新增的路径、摘要、签名、预算与生命周期检查只保护 Host-owned store、分发来源和物理 transport，不构成插件 sandbox。
+
+### 真实消费者
+
+本设计按以下真实调用者检查，不以测试 fixture 代替产品 owner：
+
+1. Android composition root 在无 Runtime、Runtime 失败或 activation 损坏时仍读取完整管理快照，并调用 `PluginManager` 命令。
+2. 本地 document/content URI 导入和 repository updater 将固定后的 archive 交给同一 installer。
+3. bundled Diagnose 及后续真实插件从 `PluginContext` 获取 locale、package files、persistent data/cache、DataStore、Resource/Artifact 与 contextual logger。
+4. Operation-only Provider 安装后保持被动，直到另一 exact caller 在 domain activation 中解析并调用它。
+5. data-only/profile package 不含代码，仍能成为 Resource/Artifact 输入。
+6. Custom 只通过公开 Operation 元数据和 exact `PluginProxy` 调用已发布能力。
+7. 本次 selected exact Operation contribution 声明 decision capability 时，该 physical run 的 worker 可请求 Host 决策；Attack/AttackSession 只负责调用、不声明此能力。同一 Attack 调用未声明的 contribution 时，对应 physical run 不创建该 lane。
+8. 外部独立 Gradle fixture 只通过发布坐标消费 API、KSP、package plugin 和共享 contract artifact，并生成 Host 可装载 package。
+
+### 已定约束、暂定假设与明确延期
+
+已定约束：
+
+- Host App 文案和资源使用 Compose Multiplatform Resources；插件可选择 Fluent、自己的 Compose Resources 或其他方案，Host 不建立统一 formatter/catalog。
+- 共享纯 Kotlin/JVM Host core 位于 `jvmSharedMain`；Android 专属能力留在 adapter。不得把 Android API 回流共享 core。
+- Desktop 是架构目标，但产品入口、Container、进程和专属 actual 可延期。本文只保证共享 core 与 target/package 语义可复用；Desktop 实际执行继续 `NOT_RUN`，不以空实现冒充。
+- UI 与业务逻辑分流。与页面结构强相关的 navigation、Compose owner、overlay、picker 呈现和 shortcut 呈现留给 UI；稳定 action descriptor 和 shortcut 持久引用属于本批业务事实。
+- Diagnose 与 SDK/Host 并行演进，是新能力的产品测试者；fixture 负责失败/竞态覆盖，但不能单独证明产品纵切。
+
+暂定实现假设仅限可在实施中等价替换且不改变合同的细节：runtime-state 文件可继续使用当前 JSON codec；repository transport 可使用标准 JVM/Android HTTP 实现或现有依赖库；Resource/Artifact metadata 可用原子文件+journal 或等价持久实现。若替换会改变 owner、原子性、来源信任、失败终态或公开 API，则属于设计差异，不能以实现便利自行更换。
+
+明确不在本 change：Host UI 页面/视觉/navigation、Compose 插件页面宿主与运行 overlay、系统文件 picker 的视觉流程、在线仓库服务端、具体 43499/43284/98260 算法、真实 Extractor 算法/profile 内容、Lua/JS 引擎选型与 WebUI、Desktop 产品 actual、v1 compatibility、sandbox、全局 signer allowlist、以 product ID 分支的 Host 路径。
+
+## Decisions
+
+<a id="host-management-boundary"></a>
+
+### 1. `PluginManager` 是唯一管理应用边界
+
+`PluginManager` 保持一个业务 façade，不新增平行 `CatalogManager`、`ActivationManager` 或 UI repository。其公开给 composition root 的非 UI 命令分为：
+
+- `refreshManagement()`：在 transaction lock 内刷新派生 Registry，读取 selection/global-enable、activation、provenance、repository/update 和 pending deletion，返回一个一致快照；
+- `installFixedArchive(...)`：只接受已经固定、长度/摘要已知且由 Host 私有路径持有的 archive，并提交 installation + provenance；
+- `setGloballyEnabled`、`select`/`unselect`、`putActivation`/`deleteActivation`：修改各自唯一 authority；
+- `requestUninstall`：只登记删除请求并通过 retention 在无 holder 后物理删除；
+- `repair(command)`：只执行具名目标，返回 before/after/unchanged facts；
+- repository refresh/download/update 命令通过同一 façade 调用专责 coordinator，但所有 installation/selection/activation mutation 最终仍在同一个 transaction boundary 线性化。
+
+`PluginManagementSnapshot` 扩展但仍是业务模型，不含 `StringResource`、Compose callback、navigation route、图标对象或页面分组。安装记录包含 exact identity、manifest summary、compatibility、global-enable、selection/LKG、provenance 和 pending-deletion；activation 记录保留完整可编辑 exact record 与 health，而不只返回一个状态枚举。repository/update、repair 和 action descriptor 作为关联事实进入快照。UI 后继批只能把快照映射为显示模型。
+
+外部安装不再隐式 `select`。`installFixedArchive` 的默认语义是“安装并列入管理清单，保持现有 selection/activation 不变”；首次 bundled reconciliation 仍可按现有已批准规则 seed。需要安装后选择时，调用方必须在同一管理 command 中明确给出 selection policy，Manager 在一把锁内验证并提交；失败时 installation 可以作为已成功安装但未选择的事实存在，不能谎称整个安装未发生。repository update 同样先安装，再单独选择。
+
+`PluginStoreTransactionLock` 是跨 Manager 实例/进程的线性化边界；现有 `plugin-state.lock` 只能作为其内部文件写序列化，不形成第二 authority。管理读取不调用 `buildPluginSet()`、不打开 ClassLoader，也不关闭或替换当前 Runtime。Runtime 继续读取同一持久 authority 构造下一份固定 PluginSet；已打开对象只由 retention lease 决定寿命。
+
+#### Activation mutation
+
+`putActivation` 接受完整 `PluginActivationRecord` 和可选 expected revision。Manager在锁内用Registry只定位候选目录，随后由当前`PluginInventoryScanner`/package admission对每个被引用安装重新读取并验证HOCON manifest、file table/path、适用digest、code root、generated operation descriptor和manifest语义，得到与本次exact bytes绑定的`AdmittedPluginPackage`；不信Registry缓存中的manifest summary，也不打开`PluginRuntimeSet`/ClassLoader。Manager只从这组full-admitted package建立`CatalogBindingIndex`，验证：domain ID、execution domain、每个 exact installation兼容并global-enabled、Attack/Operation/Extension ref存在、caller dependency可见、contract shape、point cardinality及无重复selection。通过后原子替换该domain record并递增revision；任一admission/validation失败返回具名facts，旧bytes/revision与当前Runtime不变。
+
+若后续为性能缓存full admission，cache key必须包含exact安装目录身份、`plugin.conf`及所有admission输入的不可变摘要/文件身份，且mutation必须能证明未变化；Registry generation本身不满足这一条件。首实现直接full scan/admit，避免新建第二trust root。测试必须覆盖manifest未变而operation descriptor、code root、payload layout或适用digest被替换/损坏的四类拒绝。
+
+`deleteActivation` 只删除具名 domain record且支持 expected revision；它不 unselect、不 disable、不卸载。管理 refresh 只诊断 dangling/corrupt records，不猜测修复。repair command 至少覆盖：重建 Registry cache、清除一个 corrupt selection record、清除一个 dangling selected/LKG ref、清除一个 corrupt/dangling activation、重建/清除一条 provenance；每条命令只作用指定 key，并保存修改前后摘要和原因。没有目标的“repair all”不进入首版。
+
+#### Action descriptor 与 shortcut business owner
+
+Manager 从已 admission manifest/descriptor 生成 `PluginActionDescriptor`：stable action ID、exact owner、kind（至少可表达Attack/run、公开Operation/script action与管理action）、可选 Attack/Operation ref、所需 domain/capability 和 unavailable reason。它不创建 Runtime，也不含页面 route。`PluginShortcutStore` 只保存 descriptor 的 Host-owned stable/exact reference；执行前通过最新管理/activation 解析，目标缺失即 unavailable，不按同 coordinate 其他版本回退。Android shortcut publisher 属后继 UI/platform 呈现；稳定引用与解析器在本批完成。
+
+<a id="host-distribution"></a>
+
+### 2. 分发、仓库、更新和信任是 installer 前后的业务层
+
+#### 固定输入
+
+新增 `PluginArchiveSource`（content URI/stream/network 只存在于 platform adapter）和共享 `FixedPluginArchive`（Host 私有 regular file、length、sha256、source fact、close/recovery token）。`PluginArchiveStager` 单次流式复制，执行长度预算、SHA-256、fsync/close 和 no-follow regular-file 检查；只有成功关闭后才把固定路径交给 installer。installer 不认识 URI、HTTP 或 UI picker，也不二次读取可变来源。
+
+staging 目录不在 `plugins/` 扫描根内。每个活动对象有 transaction record；取消/失败立即删除，进程死亡由 startup recovery 按 ledger 回收。它是正常产品事务中间物，不复制为 rollback 备份，也不得长期作为第二 archive authority。
+
+#### Provenance
+
+`PluginProvenanceStore` 以 exact installation identity 为 key，记录 `BUNDLED`、`LOCAL_USER` 或 `REPOSITORY(repositoryId)`、固定 archive digest/length、catalog generation、验证 key ID 和安装时间。provenance 与 installation 在 Manager transaction 中共同提交；若 provenance 最终写失败，新的 installation 不进入 selection/activation，installer transaction recovery 删除未提交目录。对启动时发现的历史/损坏 provenance，安装仍可被 Registry 列出，但来源为 UNKNOWN，自动更新资格关闭；Runtime admission 不把 provenance 当代码权限。
+
+#### Repository
+
+repository config 的唯一身份是稳定 `repositoryId`，包含 base URL、enabled、refresh/expiry policy 和该 repository 独有的**至少一个**pinned Ed25519 public key。没有key的配置是invalid，不下载或发布catalog，也没有自动更新资格；不支持“unsigned但仍verified”的repository模式。没有全局signer表。repository transport只负责有界GET、响应元数据、取消和streaming body；catalog coordinator负责固定`catalog.json`与detached signature，按signature携带的key ID从当前repository pinned set取key，在解析前验证raw bytes，再检查schema/version/repositoryId/expiry并原子发布verified generation。missing/unknown key、missing/invalid signature或expired catalog均保留上一verified generation并记录本次failure/stale fact。
+
+key rotation是显式repository config mutation：用户/Host policy先把new key加入pinned set并与old key重叠，catalog可由任一当前key验证且provenance记录实际key ID；确认切换后再显式移除old key。catalog内容不能自行扩大trust set，移除后old-key新catalog按unknown key拒绝。对应测试固定no-key、unknown-key、overlap、removed-old-key、expired和valid-signature-but-package-digest-mismatch向量。
+
+catalog entry 给出 exact package coordinate/version/target、URL、length、sha256 和可选 changelog metadata。catalog signature 已认证 entry；package download 只在 length 和 sha256 与该 verified entry 完全一致后成为 `FixedPluginArchive`。本地导入不经过 repository signature；用户信任本地插件的能力不受 repository policy 影响。
+
+#### Download/update policy
+
+`PluginDownloadCoordinator` 每个下载只有一个 owner job和一个 staging token，提供 immutable progress snapshot与取消；并发上限、连接/读取 deadline和 catalog length 是明确配置。完成后先交 installer，绝不把下载目录暴露给 Registry。
+
+版本比较、downgrade permission、automatic download 和 automatic selection 是四个分开的 policy/fact。默认只报告更高 `versionCode` candidate，不自动下载、不自动选择、不迁移 domain binding。显式 update 可以安装；显式 select 才改变 selection。downgrade 必须携带 exact candidate 和用户/策略事实。每次 decision 保存输入 catalog generation、当前 exact identity、结论与原因；不以“没有 update”吞掉 downgrade/invalid candidate。
+
+active installation 不原地覆盖。相同 exact identity 若 bytes/digest 不同，installer 返回 identity-content conflict；若 digest 相同则 idempotent。卸载或更新后的旧目录由 retention 等待 Runtime、run snapshot、管理 transaction 和 installer holder 全部释放。
+
+<a id="host-context-services"></a>
+
+### 3. `PluginContext` 只组合具名 Host ports，不成为万能 service locator
+
+当前 `PluginContext.messages` 及 Android `frozenAndroidPluginMessages("en-US")` 是未完成占位，不保留为目标。公开 Context 收敛为上层已批准能力：
+
+- `operations`、`extensions`；
+- `localization`：规范化 locale `StateFlow` 与本插件 i18n bundle locator；
+- `resourceLibrary`、`artifacts`；
+- `storage`、`files`；
+- plugin/module scoped `DataStore<Preferences>`；
+- `logger(name)`。
+
+Context 不提供 decision client、Container 或任意 Host service lookup。高级 decision 是显式 contribution factory 注入，见 §6；未声明它的普通插件连该能力实例都不会收到。
+
+#### Locale/i18n
+
+`PluginLocalization` 不格式化 message。它公开当前规范 BCP-47 tag 和 `openBundle(namespace, requestedLocale)`，按 manifest 中当前 exact module 的 i18n entries 做 exact tag → language/script → language → declared default 的确定性查找，返回 `Found(actualLocale, fallback, source)`、`MissingNamespace`、`MissingLocale` 或 `LoadFailure`。source 是只读 stream/reader，不暴露安装目录可写 handle。可选 Fluent SDK adapter 和 generated accessor 只消费该 port；插件也可不用它。Host App 的 CMP resource catalog完全独立。
+
+Android composition root 持有唯一 locale flow；创建 run snapshot 时冻结该 run 的 locale tag并随 physical carrier传到 worker。App 内活跃 Context看到后续 locale flow变化；已经 dispatch 的 run不在中途改变 locale，避免同一结果混用两套文案。
+
+#### Files/storage/settings
+
+`PluginFiles` 只打开 manifest 声明、属于当前 exact module 的 package resource；对声明为directory的resource可再传受约束的relative child，Host逐段no-follow检查。它返回只读reader与metadata，不返回可拼接任意sibling的根路径。`PluginStorage` 提供 coordinate-scoped persistent data、exact/version-scoped cache和scope临时目录的 JVM `Path`/`FileSystem` 入口。Host保证每次port调用选中正确root并对自己解析的child拒绝逃逸/symlink；普通OS `Path`一旦交给可信插件就不可撤销，插件也可用普通JVM/native API继续访问进程本来可见的资源。本文不把Path包装成sandbox FileSystem，也不把Context close误报为撤销已交付Path。
+
+`DataStore<Preferences>` 使用 coordinate+module scope，schema version存于Host sidecar；插件声明的 migration只作用本 scope。migration先生成并验证新bytes，再原子切换；失败保留旧bytes并返回具名诊断。DataStore是便捷入口，不禁止插件在`PluginStorage`中使用JSON、Room或自有数据库，Host不解释业务 key。
+
+#### Context 生命周期
+
+`PluginRuntimeContextFactory` 不再返回没有终结的纯 data class。每个 contribution/Operation/AttackSession/Provider context 绑定 `PluginContextScope` token；新的Context port调用及Host-owned reader、DataStore wrapper、Artifact/Resource session和logger handle每次操作检查scope。已经交付的普通OS Path不在可撤销handle集合。贡献对象 close 的顺序是：停止接受新Host port调用 → 执行贡献对象close → flush/close该scope的Host handles → 释放module/runtime lease。close失败进入 `PluginFailurePhase.CLOSE`/日志，不重开scope，不改写已交付 outcome。
+
+Context仍不含Container。Container只由Host在接受一次Attack run后交给`AttackSession.execute`。
+
+#### Logging
+
+`HostContextualLogger`强制附加Host-owned plugin coordinate/version/module、可选 run/domain字段；插件logger名称只能作为子字段，不能覆盖identity。App process事件进入统一Log4j2；worker事件经现有KRPC logging service到Host writer；native bridge写入同一plugin/run context。敏感字段和级别遵守通用日志规则，不额外记录签名私钥、配置内容或任意payload。
+
+<a id="host-values"></a>
+
+### 4. Resource 与 Artifact 共用 object storage 原语，保留不同业务索引
+
+#### Internal object store
+
+新增内部 `HostObjectStore` 作为 ResourceLibrary、ArtifactStore、archive staging完成后对象的可复用物理原语，只负责流式写入、长度、SHA-256、immutable object、lease、原子publish和recovery ledger。它不是公开万能仓库；Resource、Artifact和Package各自仍有独立metadata/权限/生命周期owner。object key由Host生成并校验，不允许插件传任意路径。
+
+写入顺序固定为：创建ledger PREPARING → 写临时regular file并流式摘要 → fsync/close → 验证预算/摘要 → move为immutable object → 写业务metadata prepared revision → 原子发布index/revision → ledger COMMITTED/删除。崩溃恢复依据ledger决定完成已具备全部verified inputs的metadata commit或回收无引用object；普通query永不返回prepared revision。
+
+#### ResourceLibrary
+
+公开 `ResourceLibrary` 从当前仅 `commit/read/freeze` 扩充为 type-scoped query/create/update(expected revision)/delete(expected revision)/freeze，并返回 typed success/conflict/missing/decode/validation结果。metadata含ResourceRef、type、owner group、origin（package/import/provider/derived）、revision、object digest/length/media type、display metadata和provenance。用户资源按plugin group保存，不位于安装目录；package资源由manifest投影为只读revision并进入同一query视图。
+
+codec、matcher、CRUD hooks继续是普通exact contribution，由 `(caller, domain, ResourceType)` binding选择。Host负责transaction/index/path/revision；codec负责bytes↔T，matcher只判断适配，hooks只做有界pre-commit validation/normalization和post-commit observe。hook失败不能提交index。编辑package resource先复制出user-owned revision，再应用hook；安装bytes永不修改。
+
+external resource importer与package importer复用`FixedInput`物理固定原语，但进入各自业务coordinator。importer冻结stream，解析候选media/name，调用exact codec/validator，只有Resource commit成功才返回新ref；取消/失败不改变AttackSession已有选择。
+
+#### ArtifactStore 与 Exporter
+
+将当前含UI语义的`ArtifactManager.import()/export(): Boolean`拆开。公开`ArtifactStore`只负责observe/ingest/open/snapshot/delete/pin，使用stream而非ByteArray，`ArtifactRecord`增加size、digest、owner、retention和availability reason。平台picker产生的source由`ArtifactImportCoordinator`固定后交store；它不在PluginContext中假设Android picker。
+
+`Exporter`是普通exact contribution或Host built-in sink adapter：输入只能是冻结的ResourceRef/ArtifactRef/run result descriptor，输出到调用方明确选择的平台sink。`ExportCoordinator`记录source identity、exporter identity、destination fact和partial/failure；源对象lease由coordinator持有，Exporter不拥有或删除源。输出失败返回infrastructure result，不改写OperationOutcome。Android MediaStore/SAF写入是adapter；视觉选择留给UI。
+
+#### Migration
+
+Resource/settings/storage migration descriptor明确owner scope、from/to version、idempotency key和实现exact ref。`PluginMigrationCoordinator`采用三段式生命周期，Manager只在显式选择/更新命令要求时启动：
+
+1. **Freeze（Manager锁内）**：读取当前selection/scope authority/input revisions和generation，完成migration implementation的full admission，取得实现installation lease及全部input object leases，写`MigrationLedger(PREPARING, expected...)`；然后释放`PluginStoreTransactionLock`。
+2. **Prepare（锁外）**：在具名、可取消、有deadline的migration-only `PluginRuntimeSet`/module ClassLoader和`PluginContextScope`中构造exact migration contribution，读取冻结snapshot并只写prepared Host objects。插件代码执行期间不持有全局store lock；它不能直接改selection/index/authority。成功后验证output schema/digest并把ledger置为PREPARED；失败/取消/close异常进入唯一failed fact并清理或登记outputs。
+3. **Commit（Manager锁内）**：重新读取selection、scope generation、input revisions和implementation availability，以expected值CAS。全部相同才原子发布新metadata/authority和幂等key；任一改变则记STALE并不覆盖新状态。随后锁外关闭runtime/context/leases，pending uninstall才能继续物理删除。
+
+startup recovery对PREPARING/PREPARED ledger只做确定性处理：已存在完整commit marker则完成幂等发布；否则把未引用prepared outputs回收/登记重试，不重新执行插件代码。相同idempotency key重复请求返回已提交facts。多版本并存时不全局扫描、不按最高版本猜测迁移。测试覆盖prepare中selection改变、input revision改变、卸载请求、process death、close failure和重复key。
+
+<a id="host-runtime-kinds"></a>
+
+### 5. 所有插件种类都由现有 package/module/capability 组合表达
+
+#### data-only/profile
+
+manifest module必须显式区分是否含JVM/code registration。仅含`data/resource/i18n`的module由catalog投影到Resource/Artifact，不进入`PluginModuleRuntime`、不要求generated module class，也不创建ClassLoader。若同package另有code module，只加载该module。data-only的依赖、target、selection和provenance仍与普通安装一致。
+
+#### Extractor
+
+Extractor不新增Host registry。它实现公开Operation、ResourceCodec/Matcher或普通Extension Point；caller/domain activation保存exact selection。文件类型/ResourceType只能筛选候选，不能在多个实现中按加载顺序决定。真正Extractor算法和设备证据由后续插件任务拥有；本批用外部fixture及Diagnose测试普通Host承载。
+
+#### Custom
+
+公开`PluginInstallationRef`和`PluginProxy`只允许枚举该exact installation发布的Operation descriptor并按`OperationRef + OperationValue`调用。Host仍检查installation在Custom caller domain启用、contract shape和transportability；dynamic调用复用同一个generated encoder/dispatcher/OperationOutcome，不反射implementation、不公开ClassLoader或Host internal context。Custom engine（Lua/JS/WebUI）以后只需适配此port；具体引擎不在本批。
+
+#### Tool capability
+
+toolchain由`ToolCapabilityDescriptor`表达：tool ID/version、supported host/target、input/output kinds、executable/artifact ref。`ToolBindingStore`按caller/domain/target保存exact选择；零候选返回missing，多候选无选择返回conflict。共享core只计算target compatibility、exact binding和provenance plan；Android执行器用显式working directory和argv，不从PATH首项或插件名猜测，并记录tool、输入/输出digest、exit/timeout。JVM headless fixture可以计算Desktop Linux x64 plan但不得启动进程或宣称Desktop tool支持；Desktop process adapter继续`NOT_RUN`。D8作为SDK build tool走Gradle provider，不伪装运行期plugin tool；外部Extractor/profile工具可复用同一artifact/provenance语义。
+
+#### SDK与contract发布
+
+发布集合至少包括：
+
+- `lsprivilege-plugin-api`；
+- `lsprivilege-operation-ksp`及KSP provider metadata；
+- `org.lsposed.lsprivilege.plugin-package` Gradle plugin marker/implementation；
+- schema/manifest tooling所需artifact；
+- 每个跨插件Operation合同的独立contract artifact。
+
+它们使用非`unspecified` group/version和一个可配置repository，POM/Gradle metadata声明Java 17/Kotlin兼容性。API dump继续是ABI门；processor/package plugin也有版本一致性测试。`tools/tests`新增真正external fixture：独立settings/build，不引用`:plugin-devel:*` project path或本地未发布JAR，只指向本轮临时Maven repository；生成Provider package和caller package，Host fixture安装后执行跨插件Operation。
+
+“同一contract artifact”同时包含编译期和运行期约束：合同由一个manifest exact module拥有并随该owner payload安装；Provider/caller的其他module以compile-only/external方式消费发布artifact，并在manifest依赖owner module。package verifier拒绝非owner payload重复嵌入这些contract classes。ModuleClassLoader沿已解析exact dependency只加载owner的类，因此caller、proxy和contribution看到同一`Class`；仅仅把相同JAR各复制一份不能通过external fixture。
+
+#### Platform payload与KMP边界
+
+manifest/file table显式标记code payload kind和target。Android ClassLoader只接收验证过的DEX/Android-compatiblepayload，Desktop未来接收JAR/classes；native按platform/architecture验证格式。incompatible package仍可安装/列出，但不能进入该Host activation/ClassLoader。
+
+management/package/registry/activation/resource/artifact/Operation core保持`jvmSharedMain`且architecture gate禁止Android import。Android adapters只实现content URI、private dirs、DataStore路径、ClassLoader、process/KRPC、MediaStore/SAF和Android logger。JVM headless fixture以Desktop target执行compatibility/package/data-only逻辑，证明共享core不依赖Android；不实现Desktop product actual，不把fixture命名为Desktop支持。
+
+<a id="host-worker-services"></a>
+
+### 6. Decision、日志和终结都接入现有 RunHost owner
+
+#### Optional decision lane
+
+唯一声明实体是**exact Operation contribution descriptor**，不是Attack、Operation contract或PluginContext。需要decision的实现以`@Contribution(runCapabilities = [DECISION])`（最终annotation拼写由本change API差异拥有）显式声明，并使用factory参数`RunDecisionClient`；该contribution内所有Operation均视为decision-capable，普通Operation应放在未声明能力的另一个contribution。KSP把capability写进generated contribution/manifest descriptor，Host admission核它与factory签名一致。
+
+每次`Container.execute`形成一份physical run；Host从本次selected exact contribution判断是否建立decision lane。未声明的contribution不创建service/thread/queue，factory签名不变。声明者在APP_UID/Shizuku worker route中于factory construction时获得client；local `Operations.resolve`或transport不支持的domain在构造factory/启动worker前返回具名`RunCapabilityUnavailable`。普通`PluginContext`和Operation contract签名不增加decision字段，也不提供nullable假对象或永久等待。同一AttackSession顺序调用decision contribution与普通contribution时，只有前一份physical run有lane。
+
+Generated contribution SPI扩为接收Host-owned contribution environment；作者可声明的参数仍是有限白名单（`PluginContext`与本段的`RunDecisionClient`），不是Service locator。Host admission核factory签名、manifest capability与生成descriptor三者一致，防止implementation偷偷索取lane。
+
+wire方向固定：worker `RunDecisionClient`发送`DecisionRequest`到Host；Host `RunDecisionCoordinator`登记pending并把request交给business handler；handler提交`DecisionResponse`；coordinator验证identity/terminal后把completion返回worker。request包含protocol/run identity、requestId、kind、schemaVersion、payload、absolute/remaining deadline；response包含同identity/requestId及answered/rejected/cancelled。UI后继批可以成为handler；本批提供Host business handler port和Diagnose scripted consumer验证，不把Compose callback放进wire或SDK。deadline后handler提交的response是late response，不能改写worker已收到的timeout。
+
+run cancel/stop/death先关闭accepting，令所有pending进入cancelled/worker-dead，再拒绝late response。错误run、unknown ID、duplicate response形成诊断且不修改终态。payload使用`PluginValue`预算，不允许任意对象或FD藏入JSON。
+
+#### Log writer
+
+现有`RunHostLoggingRpc`的record/barrier身份保留，`Channel.UNLIMITED`改为显式有界queue。worker appender定义满队列策略：错误级别可在有界deadline内背压，其余按合同丢弃并累计dropped/truncated；无任何无限内存缓存。Host `RunLogWriter`状态为ACCEPTING→DRAINING→FLUSHED或TRUNCATED/FAILED，写入run-scoped产品文件并向现有Log4j2 sink重投。
+
+barrier只证明截至该ID已接收记录的sink flush结果；worker death前没有barrier则标truncated。terminal business outcome和log state作为两个并列事实保存，任何一方不重写另一方。post-processing只消费已关闭writer产物，不持有RunHost process owner。
+
+#### 单一终结顺序
+
+现有RunHost session/controller仍是唯一终结owner。一次run的顺序固定为：停止接受新execution/decision/log输入 → 选择唯一terminal cause/outcome（未知外部效果保持UNKNOWN）→ cancel/finish pending decisions → drain/close log writer到有界终态 → close execution transport/runtime/workspace → 发布一次terminal aggregate。stop、death、deadline和normal result竞态只争同一个terminal transition；decision/log service不得创建第二watchdog或再次发布result。
+
+如果business outcome已交付，后续log/cleanup失败只进入基础设施诊断。若worker在结果前死亡，Host按现有Container合同抛`RunInfrastructureFailure`并保留external effect UNKNOWN；cleanup成功不能把它改为NONE。
+
+#### Physical budgets/version
+
+execution、decision、logging、stop共同携带protocol version和run identity。设计固定可配置但有上限的：KRPC/Binder message bytes、单LogRecord、decision payload、pending decisions、queue records/bytes、FD数量、并发run、connect/request/drain/close deadline及错误code。Android peer在parcel/send前检查，receiver再次检查；超限只关闭受影响lane或按合同终结run，不能让反序列化异常逃成悬挂状态。所有拥有的FD、transport、writer、workspace进入现有resource ledger并各关闭一次。
+
+#### Shizuku parity 与现有 blocked gate
+
+APP_UID与SHIZUKU_SHELL是本change完成门中的两个Android执行域。二者共享同一PluginSet/binding、physical carrier descriptor、request/result/decision/log协议和唯一终结owner；差异只在launcher、真实UID/process连接和平台PFD传递。Shizuku adapter必须证明shell identity、独立worker PID、verified PFD/workspace、cooperative stop、client/host death、transport close和workspace/lease各释放一次，不能以Shizuku service record消失代替目标PID终结。
+
+既有`gl-bvj`已证明部分Shizuku纵切，但client death后daemon(false) worker未物理退出，现保持BLOCKED并继续作为本change Shizuku death验收入口。新worker服务必须接入现有终结owner，禁止为绕过该上游事实新增第二callback/watchdog或定向kill。除非上游行为修复并按原门重验，或用户以后明确知情将Shizuku排除出UI恢复门，否则completion audit不能宣称完整Android Host非UI完成。
+
+<a id="host-sdk-tooling"></a>
+
+### 7. D8/package tooling 从真实producer生成并验证唯一发布物
+
+package Gradle plugin继续是唯一`.glplugin.zip` producer。Android JVM module的compiled classes/JAR由Gradle provider交给D8 task；task从明确Android SDK build-tools或配置artifact定位D8，不扫描PATH。每个target在`build/`内独立staging，输入digest和tool identity成为task inputs，输出必须通过DEX magic/target/重复entry检查。
+
+package task只从provider outputs、HOCON manifest和生成descriptor构建file table；在staging完成schema、manifest语义、path/symlink、payload format、length/digest和最终archive自验证后才原子发布`build/outputs/glplugin/...`. 失败不保留同名final ZIP，不从旧build output补缺失输入。normal Gradle clean/build即可重放，不创建仓库内副本或rollback archive。
+
+外部SDK fixture同时证明published plugin marker能找到processor和D8配置；缺Android SDK/D8时以具名tool-unavailable失败，不能发布data-only假包冒充code package。data-only target完全跳过D8但仍走同一manifest/archive verifier。
+
+<a id="host-non-ui-implementation-batches"></a>
+
+### 8. 实施批次、owner与退出条件
+
+批次按依赖顺序推进；每批单独Beads task、作者自检、适用代码复核和commit。不得因后续批未完成把当前批局部结果写成全系统完成。
+
+1. **Management completion**：扩充`PluginManager`业务快照、activation CRUD、explicit repair、uninstall facts/action descriptors；退出条件是无Runtime也可完整管理，所有mutation在同一锁线性化，UI树零改动。
+2. **Fixed import/provenance**：实现source stager、provenance和install-no-auto-select，Android content URI adapter；退出条件是可变输入只读一次且失败零安装/selection副作用。
+3. **Repository/update/trust**：repository config/catalog/Ed25519 verification/download/update policy与active-object保护；退出条件是verified catalog原子替换、失败保留LKG catalog、本地导入不受签名限制。
+4. **Context services**：公开API和`PluginRuntimeEnvironment/ContextFactory`补locale/bundle、files/storage/DataStore/logger/lifecycle，删除固定en-US占位；Diagnose逐项真实消费。
+5. **Resource/Artifact/Exporter**：object store、完整ResourceLibrary、import/hooks/copy-on-edit、ArtifactStore、ExportCoordinator与migration；退出条件是事务崩溃恢复和source/output failure不改变现有refs/outcome。
+6. **Runtime kinds/toolchain/contracts**：data-only、Extractor普通binding、Custom PluginProxy、tool binding、published SDK/contract external fixture和platform payload validation；Desktop actual保持NOT_RUN。
+7. **Worker services/tooling与双域**：optional decision、bounded log writer、单一terminal集成、D8/package publish，并完成APP_UID/Shizuku真实identity、PFD/workspace、stop/death/close parity；退出条件是真实Android独立进程覆盖两个域在pending decision/log drain时death/stop、`gl-bvj`原Shizuku PID-absence条件关闭，以及external SDK clean build。
+8. **Completion audit**：逐条映射六份spec、既有deferred Beads和真实代码/测试/设备证据；只有所有Android Host非UI要求有直接证据、无UI依赖和无残留占位/假adapter时，才解除UI暂停。
+
+主要owner文件方向如下；实施可在不改变owner的前提下按职责拆文件，不能把全部代码堆回`PluginManager.kt`：
+
+| 责任 | 现有/目标 owner |
+|---|---|
+| 管理/activation/repair/action | `shared/.../plugin/host/PluginManager*`, `PluginActivationStore`, `PluginHostModels` |
+| installer/Registry/retention | 现有 `PluginPackageStorage`, `PluginRegistry`, `InstalledDirectoryRetention`，只扩合同不另建authority |
+| staging/provenance/repository/update | `shared/.../plugin/host/distribution/`；Android URI/HTTP adapter在`androidMain` |
+| Context/files/storage/localization/settings | public types在`plugin-devel/api`；Host实现于`shared/.../plugin/host/context/` |
+| object/resource/artifact/export | public ports在`plugin-devel/api`；Host实现于`shared/.../plugin/host/value/` |
+| runtime kinds/Custom/tool binding | public descriptor/proxy在API；resolution于`plugin/host`，KSP/package plugin负责生成和artifact |
+| decision/log/terminal | wire/共享状态机在`jvmSharedMain`; Android carrier/进程adapter在`androidMain`; 复用现有RunHost终结owner |
+| SDK publication/D8/package | `plugin-devel/api`, `operation-ksp`, `package-gradle-plugin`, `tools/tests` external fixtures |
+
+## Verification and authorization
+
+<a id="host-non-ui-verification"></a>
+
+### 分层验证矩阵
+
+设计阶段只要求合同可行、owner明确和验证方法闭合；以下PASS只有实施后才可记录，当前均不得提前宣称。
+
+| 能力 | 确定性/JVM证据 | Android/物理证据 | 不能证明的更强结论 |
+|---|---|---|---|
+| management | snapshot/mutation interleaving、activation CRUD、repair before/after、retention tests | composition root在activation损坏时仍刷新 | 不证明UI视觉或用户接受 |
+| import/provenance | changing stream、cancel、crash recovery、provenance corrupt tests |真实content URI导入有效/截断archive | 不证明任意第三方provider可靠 |
+| repository/update |签名向量、catalog atomic LKG、digest mismatch、downgrade/update policy、active lease | Android网络下载取消/重启恢复；可用本地受控HTTP fixture | 不证明线上服务端SLA |
+| context | locale fallback locator、path/symlink、DataStore migration、closed scope/logger identity | Diagnose App process与独立worker读取真实files/storage/settings/log | 不证明插件必须使用Fluent |
+| resource/artifact/export | transaction interruption points、revision conflict、copy-on-edit、stream budget、sink partial failure | Android URI/MediaStore或SAF adapter；大文件不整块载入 | 不证明具体Extractor/profile正确 |
+| runtime kinds/contracts | data-only无ClassLoader、Custom exact proxy、tool conflict、external Maven fixture | 外部fixture package在Android Host App UID执行Operation | 不证明Shizuku/Desktop支持 |
+| worker/tooling | decision状态交错、bounded queue、terminal single-publication、D8/package negative cases |真实APP_UID与Shizuku独立worker在pending decision/log drain时stop/death，归档PID/UID/PFD/workspace/终态/cleanup；Shizuku须关闭`gl-bvj`原PID-absence门 | 不证明攻击成功或external effect NONE |
+
+每批运行定点测试后，适用全量入口至少包括：
+
+- `npm --prefix tools/engineering run --silent openspec -- validate complete-plugin-host-non-ui --strict`；
+- `./gradlew :shared:jvmTest --console=plain` 或当前共享JVM全量等价task，并核实际tests/failures/skips；
+- `./gradlew :plugin-devel:api:check :plugin-devel:operation-ksp:test :plugin-devel:package-gradle-plugin:test --console=plain`（触及SDK/tooling时）；
+- `./gradlew :bundled-plugins:diagnose:verifyAndroidArm64GlPluginPackage :bundled-plugins:diagnose-plan-provider:verifyAndroidArm64GlPluginPackage --console=plain`；
+- `./gradlew :androidApp:testDebugUnitTest :androidApp:assembleDebug --console=plain`及现行Allure结果门；
+- architecture classification/forbidden import检查，证明共享Host无Android import、通用Host无Diagnose/具体攻击identity分支、UI package未成为业务owner；
+- 涉及真实Binder/KRPC/process death/FD/DEX/content URI/MediaStore的批次执行对应Android设备门。AVD只按其场景表述；实体攻击路径仍按原真机门，不由本change替代。
+
+### 作者自检反例与需要独立审查的决定
+
+正式送审前，作者至少用以下能区分方案的场景推演：
+
+1. repository新版本下载完成，旧版本仍被Runtime持有，同时用户选择新版本并请求卸载旧版：installation/provenance先提交，selection只在显式命令改变，旧目录由retention等待holder；任何一步失败都不会让当前run加载半包。
+2. worker在decision pending且log queue仍有记录时死亡：RunHost唯一terminal owner先赢得worker-dead，pending decision取消，writer标truncated，runtime/workspace各close一次，Container得到infrastructure failure/UNKNOWN；迟到response和barrier不能复活或改写结果。
+3. activation损坏但Registry有效：management refresh不打开Runtime，仍返回所有安装和corrupt record；repair仅在具名命令后删除该record，不自动选择其他Attack/Provider。
+4. package resource被编辑且codec在commit前失败：安装bytes不变、user revision不可见、Attack当前ref不变，object recovery可回收prepared bytes。
+5. 外部独立Provider与caller复制同名contract源码：external fixture应因class identity/contract artifact规则失败；只有共同依赖发布contract artifact时通过。
+
+这些是设计推演，不是运行证据。若推演显示某一局部组件全PASS而上述消费者结果仍可能违约，必须先修本文或收窄本change并重新批准，不能把问题后移给UI。
+
+### 审查、批准与执行门
+
+这是新的L级实质设计。本文和六份spec完成后，作者按`lsprivilege-author-self-check`直接修正文；随后由非作者使用`lsprivilege-design-critic`只读审查本change。critic阻断按原条件关闭；通过或无阻断也不等于用户批准、实现完成或设备PASS。
+
+设计批准前只允许编辑本OpenSpec和建立对应Beads执行图，不修改生产代码。用户批准后按§8批次实施；每批代码交付由非作者走适用code review、验证并独立commit。设计/计划commit与实现commit分离。push仍需用户明确指令。
+
+UI task保持暂停。只有completion audit逐条证明本change全部Android Host非UI capability完成，并明确列出仍`NOT_RUN`的Desktop/真实攻击/线上服务端边界后，才能恢复Host UI集成；不能以OpenSpec valid、单元测试绿或Diagnose一个纵切代替完整审计。
