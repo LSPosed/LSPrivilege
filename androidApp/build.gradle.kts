@@ -202,6 +202,7 @@ android {
     sourceSets {
         named("main") {
             kotlin.directories.add(buildInfoSrc.get().asFile.absolutePath)
+            res.directories.add(rootProject.file("shared/src/jvmSharedMain/composeResources").absolutePath)
             /* A6-4 finishing script, copied from the repository source. */
         }
     }

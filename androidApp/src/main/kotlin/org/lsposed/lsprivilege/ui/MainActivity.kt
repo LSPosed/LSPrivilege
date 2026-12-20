@@ -82,6 +82,7 @@ import org.lsposed.lsprivilege.ui.screen.home.HomePager
 import org.lsposed.lsprivilege.ui.screen.module.BackendPager
 import org.lsposed.lsprivilege.ui.screen.settings.SettingPager
 import org.lsposed.lsprivilege.ui.theme.LSPrivilegeAppTheme
+import org.lsposed.lsprivilege.LocalUiCompositionOwner
 import org.lsposed.lsprivilege.ui.theme.AppSettings
 import org.lsposed.lsprivilege.ui.theme.ColorMode
 import com.materialkolor.PaletteStyle
@@ -157,6 +158,7 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(
+                LocalUiCompositionOwner provides (application as LSPrivilegeApp),
                 LocalNavigator provides navigator,
                 LocalDensity provides density,
                 LocalColorMode provides appSettings.colorMode.value,

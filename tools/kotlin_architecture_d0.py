@@ -1606,15 +1606,20 @@ def normalized_parameter_types(header: str) -> str:
 
 def component_rows(repo: Path) -> list[dict[str, object]]:
     roots = (
+        repo / "shared/src/jvmSharedMain/kotlin/org/lsposed/lsprivilege/ui/component",
         repo / "shared/src/androidMain/kotlin/org/lsposed/lsprivilege/ui/component",
         repo / "androidApp/src/main/kotlin/org/lsposed/lsprivilege/ui/component",
     )
-    files = sorted(path for root in roots for path in root.rglob("*.kt"))
+    files = [path for root in roots for path in root.rglob("*.kt")]
     d7_target = repo / D7_COMPONENT_TARGET_PATH
     if d7_target.is_file():
         files.append(d7_target)
-    files = sorted(set(files))
+    files = sorted(
+        set(files),
+        key=lambda path: (path.name.endswith(".android.kt"), path.as_posix()),
+    )
     rows: list[dict[str, object]] = []
+    api_keys: set[str] = set()
     for path in files:
         rel = architecture_logical_path(path, repo)
         text = path.read_text(encoding="utf-8")
@@ -1692,6 +1697,9 @@ def component_rows(repo: Path) -> list[dict[str, object]]:
             type_parameters = re.search(r"<([^>]*)>", header.split("(", 1)[0])
             arity = len(split_parameters(type_parameters.group(1))) if type_parameters else 0
             api_key = "|".join((kind, owner, name, receiver, str(arity), parameter_types))
+            if api_key in api_keys:
+                continue
+            api_keys.add(api_key)
             normalized = " ".join(header.split())
             line = text.count("\n", 0, match.start()) + 1
             inputize = any(part in "/" + rel for part in INPUTIZE_COMPONENT_PARTS)
@@ -1727,6 +1735,9 @@ def component_rows(repo: Path) -> list[dict[str, object]]:
             })
             if kind == "class" and "(" in header:
                 constructor_key = "|".join(("constructor", owner + "." + name, "<init>", "", str(arity), parameter_types))
+                if constructor_key in api_keys:
+                    continue
+                api_keys.add(constructor_key)
                 rows.append({
                     "row_type": "api",
                     "path": rel,
@@ -1811,7 +1822,11 @@ def component_rows(repo: Path) -> list[dict[str, object]]:
 
 
 def kotlin_source_paths(repo: Path) -> list[Path]:
-    roots = (repo / "shared/src/androidMain/kotlin", repo / "androidApp/src/main/kotlin")
+    roots = (
+        repo / "shared/src/jvmSharedMain/kotlin",
+        repo / "shared/src/androidMain/kotlin",
+        repo / "androidApp/src/main/kotlin",
+    )
     return sorted(path for root in roots for path in root.rglob("*.kt"))
 
 
@@ -1821,13 +1836,16 @@ def architecture_logical_path(path: Path, repo: Path) -> str:
     if rel == "androidApp/src/main/AndroidManifest.xml":
         return "app/src/main/AndroidManifest.xml"
     for physical_root, logical_root in (
+        ("shared/src/jvmSharedMain/composeResources/", "app/src/main/res/"),
         ("shared/src/androidMain/res/", "app/src/main/res/"),
         ("androidApp/src/main/aidl/", "app/src/main/aidl/"),
         ("androidApp/src/main/res/", "app/src/main/res/"),
+        ("shared/src/jvmSharedMain/kotlin/", "app/src/main/kotlin/"),
         ("shared/src/androidMain/kotlin/", "app/src/main/kotlin/"),
         ("androidApp/src/main/kotlin/", "app/src/main/kotlin/"),
         ("androidApp/src/debug/kotlin/", "app/src/debug/kotlin/"),
         ("androidApp/src/testDebug/kotlin/", "app/src/testDebug/kotlin/"),
+        ("shared/src/jvmTest/kotlin/", "app/src/test/kotlin/"),
         ("shared/src/androidHostTest/kotlin/", "app/src/test/kotlin/"),
         ("androidApp/src/test/", "app/src/test/"),
         ("shared/src/androidDeviceTest/kotlin/", "app/src/androidTest/kotlin/"),
@@ -1841,10 +1859,24 @@ def architecture_logical_path(path: Path, repo: Path) -> str:
 def android_source_path(repo: Path, logical_path: str) -> Path:
     """Resolve one stable Android ledger path to its current physical owner."""
     for logical_root, physical_roots in (
-        ("app/src/main/kotlin/", ("shared/src/androidMain/kotlin", "androidApp/src/main/kotlin")),
+        (
+            "app/src/main/kotlin/",
+            (
+                "shared/src/jvmSharedMain/kotlin",
+                "shared/src/androidMain/kotlin",
+                "androidApp/src/main/kotlin",
+            ),
+        ),
         ("app/src/debug/kotlin/", ("androidApp/src/debug/kotlin",)),
         ("app/src/testDebug/kotlin/", ("androidApp/src/testDebug/kotlin",)),
-        ("app/src/main/res/", ("shared/src/androidMain/res", "androidApp/src/main/res")),
+        (
+            "app/src/main/res/",
+            (
+                "shared/src/jvmSharedMain/composeResources",
+                "shared/src/androidMain/res",
+                "androidApp/src/main/res",
+            ),
+        ),
         ("app/src/main/aidl/", ("androidApp/src/main/aidl",)),
     ):
         if logical_path.startswith(logical_root):
@@ -1858,7 +1890,10 @@ def android_source_path(repo: Path, logical_path: str) -> Path:
         if candidate.is_file():
             return candidate
     for old_root, current_roots in (
-        ("app/src/test/", ("shared/src/androidHostTest", "androidApp/src/test")),
+        (
+            "app/src/test/",
+            ("shared/src/jvmTest", "shared/src/androidHostTest", "androidApp/src/test"),
+        ),
         ("app/src/androidTest/", ("shared/src/androidDeviceTest", "androidApp/src/androidTest")),
         ("app/src/test/resources/", ("androidApp/src/test/resources",)),
     ):
@@ -2563,6 +2598,7 @@ def file_action_rows(repo: Path) -> list[dict[str, object]]:
     paths = kotlin_source_paths(repo)
     paths += sorted((repo / "androidApp/src/test/kotlin").rglob("*.kt"))
     paths += sorted((repo / "androidApp/src/androidTest/kotlin").rglob("*.kt"))
+    paths += sorted((repo / "shared/src/jvmTest/kotlin").rglob("*.kt"))
     paths += sorted((repo / "shared/src/androidHostTest/kotlin").rglob("*.kt"))
     paths += sorted((repo / "shared/src/androidDeviceTest/kotlin").rglob("*.kt"))
     paths += sorted((repo / "androidApp/src/test/resources/architecture").glob("*"))
@@ -2631,10 +2667,12 @@ def file_action_rows(repo: Path) -> list[dict[str, object]]:
     ]
     paths += sorted((repo / "androidApp/src/main/aidl").rglob("*.aidl"))
     paths += sorted((repo / "androidApp/src/main/res").rglob("*.xml"))
+    paths += sorted((repo / "shared/src/jvmSharedMain/composeResources").rglob("*.xml"))
     paths += sorted((repo / "shared/src/androidMain/res").rglob("*.xml"))
     paths += [repo / "androidApp/src/main/AndroidManifest.xml"]
     rows: list[dict[str, object]] = []
     component_roots = (
+        "shared/src/jvmSharedMain/kotlin/org/lsposed/lsprivilege/ui/component/",
         "shared/src/androidMain/kotlin/org/lsposed/lsprivilege/ui/component/",
         "androidApp/src/main/kotlin/org/lsposed/lsprivilege/ui/component/",
     )

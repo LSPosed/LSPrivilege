@@ -37,9 +37,6 @@ internal sealed interface PluginHostBootstrapState {
     data class Unavailable(val reason: String) : PluginHostBootstrapState
 }
 
-internal fun singleAttackForFirstActivation(entries: List<AttackRuntimeEntry>): AttackRuntimeEntry? =
-    entries.singleOrNull()
-
 internal data class PluginHostRuntime(
     val runtime: PluginRuntimeSet,
     val dataRuntime: PluginDataRuntime,

@@ -78,8 +78,13 @@ class AppContainerInitializationTest {
             SettingsViewModel::class.java,
             CreationExtras.Empty,
         )
+        val sharedSettings = container.viewModelFactory.create(
+            SettingsViewModel::class,
+            CreationExtras.Empty,
+        )
 
         assertEquals(ui.uiMode, settings.uiState.value.uiMode)
+        assertEquals(ui.uiMode, sharedSettings.uiState.value.uiMode)
         assertEquals(ui.themeMode, settings.uiState.value.themeMode)
         assertEquals(ui.pageScale, settings.uiState.value.pageScale)
         assertEquals(TerminalLogLevel.entries.indexOf(operational.logLevel), settings.uiState.value.selectedLogLevelIndex)

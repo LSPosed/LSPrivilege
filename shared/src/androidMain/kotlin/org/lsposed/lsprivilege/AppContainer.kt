@@ -57,10 +57,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import org.lsposed.lsprivilege.shared.R
+import org.lsposed.lsprivilege.shared.generated.resources.Res
+import org.lsposed.lsprivilege.shared.generated.resources.run_attack_none_available
+import org.lsposed.lsprivilege.shared.generated.resources.run_attack_select
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -113,9 +115,9 @@ class AppContainer(
                     onRunController(PluginRunController(PluginRunReadiness.NoAttackSelected, PluginRunPhase.Idle))
                 }
                 Column {
-                    Text(stringResource(R.string.run_attack_select))
+                    Text(stringResource(Res.string.run_attack_select))
                     if (selection.isEmpty) {
-                        Text(stringResource(R.string.run_attack_none_available))
+                        Text(stringResource(Res.string.run_attack_none_available))
                     } else {
                         selection.entries.forEach { entry ->
                             TextButton(modifier = Modifier.testTag("plugin.attack.candidate"), onClick = {
@@ -302,7 +304,7 @@ class AppContainer(
     /** Waits the sole application-scoped initialization task without duplicating it across Activities. */
     suspend fun initialize() = initialization.await()
 
-    val viewModelFactory: ViewModelProvider.Factory = AppViewModelFactory(
+    val viewModelFactory: ViewModelProvider.Factory = AndroidViewModelFactoryAdapter(AppViewModelFactory(
         observeUiPreferences = observeUiPreferences,
         observeOperationalPreferences = observeOperationalPreferences,
         saveUiPreferences = saveUiPreferences,
@@ -328,7 +330,7 @@ class AppContainer(
         appVersionName = buildInfo.versionName,
         appVersionCode = buildInfo.versionCode,
         isPrBuild = buildInfo.isPrBuild,
-    )
+    ))
 }
 
 private fun uiProfileLabel(ref: ExactExtensionRef): String =

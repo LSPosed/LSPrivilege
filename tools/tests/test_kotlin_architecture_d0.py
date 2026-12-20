@@ -313,6 +313,18 @@ class ArchitectureInputTests(unittest.TestCase):
                 "shared/src/androidMain/res/values-zh-rCN/strings.xml",
                 "app/src/main/res/values-zh-rCN/strings.xml",
             ),
+            (
+                "shared/src/jvmSharedMain/composeResources/values/strings.xml",
+                "app/src/main/res/values/strings.xml",
+            ),
+            (
+                "shared/src/jvmSharedMain/kotlin/org/lsposed/lsprivilege/ui/MainScreen.kt",
+                "app/src/main/kotlin/org/lsposed/lsprivilege/ui/MainScreen.kt",
+            ),
+            (
+                "shared/src/jvmTest/kotlin/org/lsposed/lsprivilege/ui/icon/IconsTest.kt",
+                "app/src/test/kotlin/org/lsposed/lsprivilege/ui/icon/IconsTest.kt",
+            ),
         )
         for physical, logical in cases:
             with self.subTest(physical=physical):
@@ -320,6 +332,31 @@ class ArchitectureInputTests(unittest.TestCase):
                     logical,
                     d0.architecture_logical_path(self.repo / physical, self.repo),
                 )
+
+    def test_component_inventory_deduplicates_matching_actual_but_keeps_android_api(self):
+        shared = self.repo / "shared/src/jvmSharedMain/kotlin/org/lsposed/lsprivilege/ui/component/PlatformThing.kt"
+        android = self.repo / "shared/src/androidMain/kotlin/org/lsposed/lsprivilege/ui/component/PlatformThing.android.kt"
+        shared.parent.mkdir(parents=True)
+        android.parent.mkdir(parents=True)
+        shared.write_text(
+            "package org.lsposed.lsprivilege.ui.component\nexpect fun PlatformThing(value: String)\n",
+            encoding="utf-8",
+        )
+        android.write_text(
+            "package org.lsposed.lsprivilege.ui.component\n"
+            "actual fun PlatformThing(value: String) = Unit\n"
+            "fun AndroidOnlyOverload(value: Int) = value\n",
+            encoding="utf-8",
+        )
+
+        rows = d0.component_rows(self.repo)
+        files = [row["name"] for row in rows if row["row_type"] == "file"]
+        api_names = [row["name"] for row in rows if row["row_type"] == "api"]
+
+        self.assertIn("PlatformThing.kt", files)
+        self.assertIn("PlatformThing.android.kt", files)
+        self.assertEqual(1, api_names.count("PlatformThing"))
+        self.assertIn("AndroidOnlyOverload", api_names)
 
     def test_superseded_log_completion_rejects_legacy_but_allows_krpc_server(self):
         source = self.repo / "shared/src/androidMain/kotlin/org/lsposed/lsprivilege/data/runhost/RunHostSession.kt"
