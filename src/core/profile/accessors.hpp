@@ -14,6 +14,16 @@ namespace ghostlock::profile {
             4);
     }
 
+    /* Per-SoC spray calibration (see KernelMisc::mm_partials): the profile
+     * value when provided, otherwise the compile-time kernel::MM_PARTIALS. */
+    inline uint32_t mm_partials() {
+        return symbol_u32(
+            [](const kernel_offsets &v) {
+                return v.misc.mm_partials.value_or(0);
+            },
+            kernel::MM_PARTIALS);
+    }
+
     inline uintptr_t slide_nfulnl_logger() {
         return ghostlock::session::g_exploit_session.addresses.data_alias(slide_nfulnl_logger_image());
     }

@@ -104,6 +104,7 @@ int32_t main(void) {
     values.misc.compact_waiter = 1;
     values.misc.kernelsnitch_collisions = 4;
     values.misc.mm_struct_sz = 0x400;
+    values.misc.mm_partials = 9;
     values.execution.w1_attempts = 15;
     values.execution.race_route_done_timeout_ms = 300000;
     values.execution.handoff_enforce_poll_interval_ms = 100;
@@ -126,6 +127,7 @@ int32_t main(void) {
     assert(parsed.misc.compact_waiter.value_or(0) == 1);
     assert(parsed.misc.kernelsnitch_collisions.value_or(0) == 4);
     assert(parsed.misc.mm_struct_sz.value_or(0) == 0x400);
+    assert(parsed.misc.mm_partials.value_or(0) == 9);
     assert(parsed.execution.w1_attempts == 15);
     assert(parsed.execution.race_route_done_timeout_ms == 300000);
     assert(parsed.execution.handoff_enforce_poll_interval_ms == 100);

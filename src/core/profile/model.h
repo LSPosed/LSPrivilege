@@ -118,6 +118,9 @@ namespace ghostlock::profile {
         std::optional<uint8_t> compact_waiter;
         std::optional<uint32_t> kernelsnitch_collisions;
         std::optional<uint32_t> mm_struct_sz;
+        /* Per-SoC spray calibration. Absence keeps the compile-time default
+         * (kernel::MM_PARTIALS); measured per SoC, not per kernel string. */
+        std::optional<uint32_t> mm_partials;
     };
 
     struct RouteGeometry {
