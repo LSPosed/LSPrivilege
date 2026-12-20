@@ -113,6 +113,83 @@ Both archives enter the same generated APK asset index, ordinary installer, Regi
 
 Host tests additionally install two independently admitted versions of the provider. With both domain-enabled, the ONE Provider point fails activation unless the caller/domain extension selection names exactly one contribution. Two domain records may select different provider versions for the same core Attack simultaneously. The selected exact provider survives runtime reopen; removing it leaves the record visible but invalid and does not fall back to another version. This behavior has JVM integration-test evidence; it is not a claim that the complete management UI exists.
 
+<a id="p-backend-x-002-registry-foundation"></a>
+
+### 2.5 Business-first owner split
+
+The plugin-management UI and its business foundation are separate implementation streams. The UI may iterate visually, but the following Host-owned facts do not belong to Compose, navigation or an Android screen:
+
+- `PluginManager` owns installation mutations, selection/global-enable mutations, Registry refresh and one coherent management snapshot;
+- a Host-internal persistent Registry owns only a derived index of installed plugin manifests and scan diagnostics; the versioned installation directories remain the sole installed-fact authority;
+- `PluginSelectionStore` remains the sole owner of selected/LKG/global-enabled state, and `PluginActivationStore` remains the sole owner of exact per-domain enable/binding records;
+- runtime loading consumes those stores but does not own the management inventory;
+- the application/UI layer may later map a business snapshot to display models, but it must not reconstruct installation, compatibility, dangling-reference or activation-health facts.
+
+The current `AppContainer.pluginManagementState()` projection from `PluginHostRuntime.inventory` and `PluginHostRuntime.selections` is therefore not the final owner boundary. It may remain as temporary UI wiring while this business batch is implemented, but it cannot define the business contract and is not modified by this batch.
+
+Items whose contract depends on the eventual page/navigation structure remain after the UI structure is chosen: plugin action navigation, Compose owner/theme/window integration, runtime overlay presentation and OS shortcuts. ResourceSelector presentation and file-picker interaction are also later UI work; existing `ResourceLibrary`, Provider and import ports keep their non-UI owners. Online repository catalog/download/update/trust are business capabilities, but remain a separate later business increment because the current design explicitly defers their source/trust/update contract; they are not folded into the Registry batch.
+
+### 2.6 Persistent rebuildable Registry
+
+The first business batch introduces one Host-internal Registry under the plugin runtime root. Its persisted representation is a versioned cache, not a user configuration or a second installation database. Cache entries are a relative-directory-keyed discriminated union:
+
+- `ValidCatalogRecord` contains the relative installation directory, exact installation identity, decoded and semantically valid manifest metadata needed for catalog/compatibility/dependency decisions, and a digest of the exact `plugin.conf` bytes used to derive it;
+- `InvalidCatalogRecord` contains the relative installation directory, an available manifest digest or read-failure fact, and the diagnostic, but MUST NOT infer an exact identity from directory names.
+
+Operation-descriptor admission and payload verification remain use-time work and are not cached as catalog authority. Duplicate exact identities are invalid only among valid records; a duplicate relative-directory key, including one valid and one invalid entry, makes the whole cache structurally invalid.
+
+Refresh follows one deterministic route under `PluginStoreTransactionLock` for the plugin runtime root:
+
+1. treat an absent installation root as a valid empty inventory; if the root exists it must be a non-symlink directory that can be listed, otherwise return a catalog failure instead of an empty inventory;
+2. enumerate version directories without following symlinks;
+3. require each `plugin.conf` itself to be a `NOFOLLOW_LINKS` regular file inside that version directory before reading or digesting it; a symlink, directory, escaped path or other non-regular manifest produces an invalid record;
+4. read and digest each valid regular `plugin.conf`;
+5. reuse a cached record only when the Registry schema, relative directory and manifest digest all match;
+6. otherwise parse and semantically validate that `plugin.conf`, producing either a valid or invalid record;
+7. discard cache records for directories no longer present and atomically replace the cache with the complete current scan result;
+8. if the cache is absent, truncated, syntactically invalid, has an unsupported schema, contains forbidden duplicate records or points outside the installation root, ignore the entire cache and rebuild from the directories.
+
+Cache read/write failure does not change the authority: a readable installation tree is scanned and returned even when the replacement cache cannot be persisted. The caller receives that persistence diagnostic instead of losing the inventory. An unreadable installation root is a catalog failure and is not converted to an empty installation set.
+
+The Registry cache is never trusted to execute code or open payload files. `PluginDirectoryReader`/runtime admission still validates the current package layout, declared payload set, applicable hashes, operation descriptors and sealed Android code roots before the installation participates in a `PluginSet`. A manifest edit that preserves filesystem timestamps still invalidates the Registry because freshness uses the manifest bytes digest. Payload changes that do not change `plugin.conf` may leave catalog metadata reusable, but cannot bypass the existing use-time admission checks.
+
+### 2.7 Reconciliation and runtime-independent management snapshot
+
+`PluginManager.managementSnapshot()` reads the refreshed Registry plus selection/global-enable state and all persisted activation records while holding `PluginStoreTransactionLock` for the plugin runtime root. That existing reentrant in-process and file-backed cross-instance/process lock is the single linearization boundary for this snapshot. Registry refresh/cache replacement, selection/global-enable reads and writes, activation diagnostic enumeration, and activation strict reads/writes all participate in it. `plugin-state.lock` may remain an inner serialization detail of `PluginManager` mutations but is not a second snapshot authority. `PluginActivationStore` may keep its current direct Android call sites because the store itself acquires `PluginStoreTransactionLock`; nested acquisition on the same root uses the existing reentrant path.
+
+The snapshot returns Host business models only; no Compose annotation, localized string, icon, navigation destination or click callback enters this package.
+
+For every exact installation or persisted reference, the snapshot reports facts rather than silently rewriting authority:
+
+- present/valid manifest, invalid manifest or missing installation;
+- Host compatibility and global-enabled state;
+- selected and last-known-good identity, including dangling or corrupt selection state;
+- per-domain activation health: valid, corrupt record, missing installation, globally disabled installation, incompatible installation, missing contribution or binding conflict;
+- Registry cache condition: reused, rebuilt, or rebuilt but not persisted.
+
+Automatic repair is limited to the derived Registry cache and interrupted installer transactions already owned by the installer. Selection, LKG, global-enable and activation records are user/runtime choices and forensic recovery facts; refresh must not delete, replace, disable or load-order-fallback them. A dangling exact provider/Attack remains visible and invalid, preserving the existing no-fallback contract. Later explicit repair commands may rewrite those stores, but require their own business design and are not smuggled into a catalog read.
+
+`PluginSelectionStore` owns both strict execution reads and a diagnostic management read. The diagnostic result preserves every independently decodable selection and identifies each corrupt coordinate; global-enable is separately represented as valid, missing or corrupt. A missing selections root with no selection entries is a valid fresh empty state. Once any valid or corrupt selection entry exists, a missing global-enable authority is a diagnostic state and MUST NOT be silently reconstructed from selected identities. The strict execution read fails closed for missing/corrupt global-enable authority in that non-empty state; management tolerance does not change or replace strict runtime behavior. Writes determine the prior global-enable state before creating the first selection and, under the same linearization lock, persist the resulting enabled set so normal first-install selection does not depend on the removed read fallback. A crash between atomic store files remains observable as a diagnostic rather than being guessed away.
+
+Runtime construction continues to fail closed for an invalid active domain, but that failure is separate from catalog readability. The Android composition root will later hold management state and run/activation state independently, so an invalid activation can disable execution without erasing the installed inventory. That application/UI integration is outside this business batch; the batch completes when the independent snapshot is callable and fully tested without Compose or Android.
+
+### 2.8 First business implementation batch
+
+Baseline is `65d02934bd708f1619dd3ad44c0fc59de7fcdd7c`. The implementation batch is limited to the following owner closure:
+
+- `shared/src/jvmSharedMain/kotlin/org/lsposed/lsprivilege/plugin/host/PluginRegistry.kt` (new): cache schema, validation, rebuild and atomic persistence;
+- `PluginHostModels.kt`: Registry/reconciliation/management business facts;
+- `PluginHostState.kt`: selection/global-enable diagnostic read, strict execution mapping, first-write ordering and no-fallback semantics while retaining this store as sole owner;
+- `PluginPackageStorage.kt`: split catalog manifest reading from existing use-time full package admission without weakening the latter;
+- `PluginActivationStore.kt`: make strict reads/writes and diagnostic enumeration participate in `PluginStoreTransactionLock`, while retaining strict `read(domainId)` behavior used by execution;
+- `PluginManager.kt`: expose the coherent management snapshot; runtime inventory may consume Registry directory candidates but MUST re-read and fully admit each package before resolution, preserving installer/selection/runtime ownership;
+- focused JVM tests for fresh absent/non-directory/unreadable installation roots; cache missing/corrupt/stale/add/remove/non-persistable; symlink/directory/invalid manifests and invalid records without fabricated identity; corrupt selection, corrupt/missing global-enable with existing selections, unchanged store bytes after diagnostic reads, dangling activation references, no fallback, catalog readability despite activation failure, and a deterministic lock interleaving proving a snapshot observes the complete state before or after an activation mutation but never a torn combination;
+- architecture inventory only where required to register the new/moved Host owner and tests.
+
+Explicitly preserved: `AppContainer`, all Compose/UI files and UI DTOs; navigation/actions/overlay/shortcuts; online repository/download/signing; ResourceSelector presentation/import picker; existing public SDK contracts; plugin manifest format; installer directory authority; runtime payload verification; RunHost/Container/resource execution; Desktop actuals. No compatibility reader, second Registry, background watcher, retry worker or live-update generation is introduced.
+
+Verification for this batch is JVM business behavior plus applicable architecture and Android compile/assembly gates. It does not claim visual acceptance, Android device execution, Shizuku, Desktop, external online update or real attack support. Production implementation starts only after this L-level refinement passes author self-check, non-author design review and user approval.
+
 ## 3. Host App UI 与 AttackSession
 
 Host运行页拥有Attack选择器和统一运行按钮。当前通用化增量从 activation store 读取 exact Attack，枚举模型已经支持以后选择器展示所有 `AttackRuntimeEntry`；完整管理 UI 仍后续。选择一个AttackDefinition并完成domain activation后，Host创建一个core AttackSession，并解析已绑定的 AttackUiProfile/Host最简终端模板；profile切换只销毁UI-local state，保留core preparation。Host不要求每个Attack具备固定的ResourceSelector入口；Attack UI可按需嵌入零个或多个ResourceSelector。
@@ -190,4 +267,4 @@ Host parent loader为SDK及其明确共享依赖提供稳定identity，包括选
 
 ## 10. Deferred
 
-完整 Host 插件管理/绑定 UI、Desktop Container、高级UI↔worker KRPC decision API、完整Custom runtime、Exporter、在线仓库/签名、contract工件对外发布、发布后Resource迁移、D8工具、日志writer、真实43499/Extractor与optional native/JNA Diagnose probe。业务 legacy catalog/run 与 Diagnose v1 产品路径的删除属于本批，不是远期项。它们不阻断本批通用 bootstrap/store/panel 与跨插件 Provider，也不授权预建公共抽象。
+完整 Host 插件管理/绑定 UI、与页面结构绑定的action navigation/Compose host/overlay/shortcut、Desktop Container、高级UI↔worker KRPC decision API、完整Custom runtime、Exporter、在线仓库/下载/更新/签名、contract工件对外发布、发布后Resource迁移、D8工具、日志writer、真实43499/Extractor与optional native/JNA Diagnose probe。Registry/cache/reconciliation/runtime-independent management snapshot 已从本段移入 §2.5–§2.8 的首个业务批次；这不提前授权任何 UI 接线或其余远期能力。业务 legacy catalog/run 与 Diagnose v1 产品路径的删除属于既有批次，不是远期项。
