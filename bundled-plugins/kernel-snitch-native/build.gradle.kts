@@ -22,6 +22,7 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DGLKS_BUILD_TESTS=OFF")
+                targets += listOf("lsprivilege_kernel_snitch", "glks_a301so_device_test")
             }
         }
     }
@@ -46,6 +47,22 @@ val stageKernelSnitchAndroidArm64 = tasks.register<Sync>("stageKernelSnitchAndro
         includeEmptyDirs = false
     }
     into(stagedAndroidArm64)
+}
+
+val deviceTestExecutables = fileTree(layout.buildDirectory.dir("intermediates/cxx")) {
+    include("RelWithDebInfo/**/obj/arm64-v8a/glks_a301so_device_test")
+}
+val stageKernelSnitchA301soDeviceTest = tasks.register<Sync>(
+    "stageKernelSnitchA301soDeviceTest",
+) {
+    group = "verification"
+    description = "Builds and stages the A301SO ARM64 KernelSnitch device-test executable."
+    dependsOn("externalNativeBuildRelease")
+    from(deviceTestExecutables) {
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
+    into(layout.buildDirectory.dir("outputs/deviceTest/androidArm64"))
 }
 
 val kernelSnitchAndroidArm64Elements = configurations.create("kernelSnitchAndroidArm64Elements") {

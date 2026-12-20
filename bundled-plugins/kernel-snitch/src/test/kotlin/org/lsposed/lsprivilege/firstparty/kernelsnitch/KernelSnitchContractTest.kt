@@ -73,7 +73,7 @@ class KernelSnitchContractTest {
     }
 
     @Test
-    fun probeMayContinueAfterCandidateDeadlineAndReturnFirstFoundSize() {
+    fun probeReportsAllNativeMatchesWithoutInferringSlabSize() {
         val calls = mutableListOf<ULong>()
         val outcome = runProbe(probeRequest()) {
             calls += it.mmStructSlabSize
@@ -90,9 +90,14 @@ class KernelSnitchContractTest {
         }
 
         val completed = assertIs<OperationOutcome.Completed<MmStructSlabSizeProbeReport>>(outcome)
-        assertEquals(listOf(768UL, 832UL), calls)
-        assertEquals(832UL, completed.value.mmStructSlabSize)
-        assertEquals(listOf("DEADLINE", "FOUND"), completed.value.attempts.map { it.status })
+        assertEquals(listOf(768UL, 832UL, 896UL), calls)
+        assertEquals("CANDIDATE_MATCHES", completed.value.status)
+        assertEquals(null, completed.value.mmStructSlabSize)
+        assertEquals(listOf(832UL, 896UL), completed.value.matchingCandidates)
+        assertEquals(
+            listOf("DEADLINE", "FOUND", "FOUND"),
+            completed.value.attempts.map { it.status },
+        )
     }
 
     @Test

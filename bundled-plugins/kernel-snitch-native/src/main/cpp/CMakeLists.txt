@@ -15,6 +15,20 @@ if(ANDROID)
         -Wl,--no-undefined
     )
     target_link_libraries(lsprivilege_kernel_snitch PRIVATE log)
+
+    add_executable(
+        glks_a301so_device_test
+        kernel_snitch.c
+        ../../test/cpp/glks_a301so_device_test.c
+    )
+    target_include_directories(glks_a301so_device_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_features(glks_a301so_device_test PRIVATE c_std_11)
+    target_compile_definitions(glks_a301so_device_test PRIVATE _GNU_SOURCE)
+    target_compile_options(glks_a301so_device_test PRIVATE
+        -Wall -Wextra -Werror -Wpedantic
+    )
+    target_link_options(glks_a301so_device_test PRIVATE -Wl,--no-undefined)
+    target_link_libraries(glks_a301so_device_test PRIVATE log)
 endif()
 
 if(GLKS_BUILD_TESTS)

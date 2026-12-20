@@ -41,11 +41,13 @@
 #define GLKS_MEASURE_AVERAGE 8U
 #define GLKS_THRESHOLD_MULTIPLE 10ULL
 #define GLKS_FLAG_MTE_TAG_SWEEP 1U
+#define GLKS_THREAD_REAP_TIMEOUT_NS (100ULL * 1000ULL * 1000ULL)
 
 struct glks_context;
 
 struct glks_waiter_arg {
     struct glks_context *context;
+    atomic_int *tid_slot;
 };
 
 struct glks_scan_arg {
@@ -53,6 +55,7 @@ struct glks_scan_arg {
     uint32_t id;
     uint64_t start;
     uint64_t end;
+    atomic_int *tid_slot;
 };
 
 struct glks_context {
@@ -64,8 +67,10 @@ struct glks_context {
     uint32_t *pile_word;
     uint64_t *collision_addresses;
     pthread_t *waiter_threads;
+    atomic_int *waiter_tids;
     struct glks_thread_owner waiters;
     pthread_t *scan_threads;
+    atomic_int *scanner_tids;
     struct glks_thread_owner scanners;
     struct glks_scan_arg *scan_args;
     cpu_set_t original_affinity;
@@ -82,6 +87,36 @@ static uint64_t glks_now_ns(void) {
     struct timespec value;
     if (clock_gettime(CLOCK_MONOTONIC, &value) != 0) return 0U;
     return (uint64_t)value.tv_sec * 1000000000ULL + (uint64_t)value.tv_nsec;
+}
+
+static int glks_wait_for_thread_task_entries(
+    const atomic_int *tids,
+    uint32_t capacity
+) {
+    if (tids == NULL) return 0;
+    uint64_t start = glks_now_ns();
+    if (start == 0U) return EIO;
+    const struct timespec interval = {.tv_sec = 0, .tv_nsec = 1000000L};
+    for (;;) {
+        int entries_remain = 0;
+        for (uint32_t index = 0U; index < capacity; ++index) {
+            int tid = atomic_load(&tids[index]);
+            if (tid <= 0) continue;
+            char path[64];
+            int length = snprintf(path, sizeof(path), "/proc/self/task/%d", tid);
+            if (length <= 0 || (size_t)length >= sizeof(path)) return EOVERFLOW;
+            if (access(path, F_OK) == 0) {
+                entries_remain = 1;
+                continue;
+            }
+            if (errno != ENOENT) return errno;
+        }
+        if (!entries_remain) return 0;
+        uint64_t now = glks_now_ns();
+        if (now == 0U) return EIO;
+        if (now - start >= GLKS_THREAD_REAP_TIMEOUT_NS) return ETIMEDOUT;
+        (void)nanosleep(&interval, NULL);
+    }
 }
 
 static int glks_deadline_expired(const struct glks_context *context) {
@@ -182,8 +217,12 @@ static int glks_validate_request(
 }
 
 static void *glks_waiter_main(void *opaque) {
+#if defined(__ANDROID__)
+    (void)pthread_setname_np(pthread_self(), "glks-waiter");
+#endif
     struct glks_waiter_arg *argument = opaque;
     struct glks_context *context = argument->context;
+    atomic_store(argument->tid_slot, (int)syscall(SYS_gettid));
     free(argument);
     while (atomic_load(&context->release_waiters) == 0U) {
         int result = glks_futex_wait_bounded(context->pile_word);
@@ -202,6 +241,7 @@ static int glks_start_waiters(struct glks_context *context) {
         struct glks_waiter_arg *argument = calloc(1U, sizeof(*argument));
         if (argument == NULL) return ENOMEM;
         argument->context = context;
+        argument->tid_slot = &context->waiter_tids[context->waiters.count];
         pthread_t thread;
         int error = pthread_create(&thread, NULL, glks_waiter_main, argument);
         if (error != 0) {
@@ -242,6 +282,12 @@ static void glks_cleanup_stop(void *opaque) {
 static int glks_cleanup_join_waiters(void *opaque) {
     struct glks_context *context = opaque;
     int error = glks_thread_owner_join_all(&context->waiters, pthread_join);
+    if (error == 0) {
+        error = glks_wait_for_thread_task_entries(
+            context->waiter_tids,
+            context->request.waiter_count
+        );
+    }
     glks_capture_errno(context, error);
     return error;
 }
@@ -249,6 +295,12 @@ static int glks_cleanup_join_waiters(void *opaque) {
 static int glks_cleanup_join_scanners(void *opaque) {
     struct glks_context *context = opaque;
     int error = glks_thread_owner_join_all(&context->scanners, pthread_join);
+    if (error == 0) {
+        error = glks_wait_for_thread_task_entries(
+            context->scanner_tids,
+            context->request.thread_count
+        );
+    }
     glks_capture_errno(context, error);
     return error;
 }
@@ -284,11 +336,15 @@ static void glks_cleanup_release_allocations(void *opaque) {
     struct glks_context *context = opaque;
     free(context->scan_args);
     free(context->scan_threads);
+    free(context->scanner_tids);
     free(context->waiter_threads);
+    free(context->waiter_tids);
     free(context->collision_addresses);
     context->scan_args = NULL;
     context->scan_threads = NULL;
+    context->scanner_tids = NULL;
     context->waiter_threads = NULL;
+    context->waiter_tids = NULL;
     context->collision_addresses = NULL;
 }
 
@@ -361,8 +417,12 @@ static void glks_try_candidate(struct glks_context *context, uint64_t raw_candid
 }
 
 static void *glks_scan_main(void *opaque) {
+#if defined(__ANDROID__)
+    (void)pthread_setname_np(pthread_self(), "glks-scanner");
+#endif
     struct glks_scan_arg *argument = opaque;
     struct glks_context *context = argument->context;
+    atomic_store(argument->tid_slot, (int)syscall(SYS_gettid));
     uint64_t allocation_size = GLKS_PAGE_SIZE << context->request.mm_slab_order;
     uint64_t stride = context->request.mm_struct_slab_size;
     uint64_t coarse = argument->start & ~(GLKS_COARSE_SIZE - 1U);
@@ -416,6 +476,7 @@ static int glks_scan_direct_map(struct glks_context *context) {
         argument->end = index + 1U == context->request.thread_count
             ? context->request.direct_map_end
             : context->request.direct_map_start + slice * (index + 1U);
+        argument->tid_slot = &context->scanner_tids[index];
         pthread_t thread;
         int error = pthread_create(&thread, NULL, glks_scan_main, argument);
         if (error != 0) {
@@ -456,10 +517,23 @@ static int glks_initialize_context(struct glks_context *context) {
     context->result->futex_table_size = table_size;
     context->collision_addresses = calloc(context->request.collision_count, sizeof(uint64_t));
     context->waiter_threads = calloc(context->request.waiter_count, sizeof(pthread_t));
+    context->waiter_tids = calloc(context->request.waiter_count, sizeof(atomic_int));
     context->scan_threads = calloc(context->request.thread_count, sizeof(pthread_t));
+    context->scanner_tids = calloc(context->request.thread_count, sizeof(atomic_int));
     context->scan_args = calloc(context->request.thread_count, sizeof(struct glks_scan_arg));
+    if (context->waiter_tids != NULL) {
+        for (uint32_t index = 0U; index < context->request.waiter_count; ++index) {
+            atomic_init(&context->waiter_tids[index], 0);
+        }
+    }
+    if (context->scanner_tids != NULL) {
+        for (uint32_t index = 0U; index < context->request.thread_count; ++index) {
+            atomic_init(&context->scanner_tids[index], 0);
+        }
+    }
     if (context->collision_addresses == NULL || context->waiter_threads == NULL ||
-        context->scan_threads == NULL || context->scan_args == NULL) return ENOMEM;
+        context->waiter_tids == NULL || context->scan_threads == NULL ||
+        context->scanner_tids == NULL || context->scan_args == NULL) return ENOMEM;
     context->waiters = (struct glks_thread_owner) {
         .threads = context->waiter_threads,
         .count = 0U,

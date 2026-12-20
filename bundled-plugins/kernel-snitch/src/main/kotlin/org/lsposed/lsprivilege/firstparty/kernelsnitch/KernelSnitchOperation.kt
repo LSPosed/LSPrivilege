@@ -85,6 +85,7 @@ internal fun runProbe(
             )
         }
     val attempts = mutableListOf<SlabSizeAttemptReport>()
+    val matchingCandidates = mutableListOf<ULong>()
     var terminalOwner = RuntimeIdentity.capture()
     for (candidate in generated) {
         val remaining = overallDeadline - nanoTime()
@@ -129,21 +130,8 @@ internal fun runProbe(
             )
         }
         if (report.address != null && report.status == "FOUND") {
-            return OperationOutcome.Completed(
-                MmStructSlabSizeProbeReport(
-                    "FOUND",
-                    candidate.value,
-                    report.address,
-                    report.canonicalAddress,
-                    report.ownerPid,
-                    report.ownerProcessStartTime,
-                    ADDRESS_SCOPE,
-                    request.runtimeIdentityLabel,
-                    elapsedSince(started, nanoTime()),
-                    attempts,
-                ),
-                ExternalEffectState.NONE,
-            )
+            matchingCandidates += candidate.value
+            continue
         }
         if (report.status !in setOf("NOT_FOUND", "DEADLINE", "INVALID_ADDRESS")) {
             return OperationOutcome.Failed(
@@ -161,6 +149,24 @@ internal fun runProbe(
             ExternalEffectState.NONE,
         )
     }
+    if (matchingCandidates.isNotEmpty()) {
+        return OperationOutcome.Completed(
+            MmStructSlabSizeProbeReport(
+                "CANDIDATE_MATCHES",
+                null,
+                null,
+                null,
+                terminalOwner.pid,
+                terminalOwner.startTime,
+                ADDRESS_SCOPE,
+                request.runtimeIdentityLabel,
+                elapsedSince(started, nanoTime()),
+                attempts,
+                matchingCandidates,
+            ),
+            ExternalEffectState.NONE,
+        )
+    }
     return OperationOutcome.Completed(
         MmStructSlabSizeProbeReport(
             "NOT_FOUND",
@@ -173,6 +179,7 @@ internal fun runProbe(
             request.runtimeIdentityLabel,
             elapsedSince(started, nanoTime()),
             attempts,
+            emptyList(),
         ),
         ExternalEffectState.NONE,
     )

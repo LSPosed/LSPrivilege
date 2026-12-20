@@ -98,4 +98,5 @@ data class MmStructSlabSizeProbeReport(
     val runtimeIdentityLabel: String,
     val elapsedNanos: ULong,
     val attempts: List<SlabSizeAttemptReport>,
+    val matchingCandidates: List<ULong>,
 )

@@ -1,4 +1,6 @@
-# KernelSnitch A301SO device gate — NOT_RUN
+# KernelSnitch A301SO device gate — NOT_RUN（已被 USB 复核取代）
+
+> 现状注（2026-12-20）：本记录只检查了当时的无线 ADB shell，因而错误地把“该 transport 不能读取 root-only 真值”外推为“设备没有可用 root”。同一设备的 USB ADB 后续确认可由 KernelSU 提供 root；native exact、步进 size 与 deadline 清理结果见 [20261220-1527-kernel-snitch-a301so-native-pass.md](20261220-1527-kernel-snitch-a301so-native-pass.md)。本记录保留为未运行沿革，不再代表设备当前可用能力。
 
 - Time: `2026-12-20 14:29:43 -0500`
 - Source baseline: `9a15abc14af717e8bea59fcf75d087ea94122bbd` plus the uncommitted P-TOOL-NATIVE-001 implementation in its isolated worktree
@@ -16,7 +18,7 @@ The connected APP_UID shell could not read:
 - `/sys/kernel/slab/mm_struct/order` (`Permission denied`)
 - `/proc/iomem` (`Permission denied`)
 
-The device has no accessible `su`. Therefore this run could not establish an exact SLUB stride/order or a trustworthy direct-map interval. Starting the timing scan with guessed parameters would mix multiple variables and could not satisfy the device causality gate, so no KernelSnitch invocation, APK install, profile update or support claim was made.
+The wireless transport used by this check had no accessible `su`. Therefore this run could not establish an exact SLUB stride/order or a trustworthy direct-map interval. Starting the timing scan with guessed parameters would mix multiple variables and could not satisfy the device causality gate, so no KernelSnitch invocation, APK install, profile update or support claim was made in this check.
 
 ## Software evidence available before the device check
 
