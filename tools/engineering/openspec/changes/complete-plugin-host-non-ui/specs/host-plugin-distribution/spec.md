@@ -65,7 +65,7 @@ Host MUST 将下载写入具名临时对象，支持进度、取消、长度上�
 
 ### Requirement: 更新是安装新 exact identity 后的显式选择
 
-Host MUST 先安装并 admission 新 exact identity，再根据用户/策略显式改变 global enable 或 selection；更新不得覆盖 active directory、原地替换已加载对象或静默改写 per-domain binding。相同 exact identity 的内容替换继续遵守 active object 保护。
+Host MUST 先安装并 admission 新 exact identity，再根据用户/策略显式改变 global enable 或 selection；更新不得覆盖 active directory、原地替换已加载对象或静默改写 per-domain binding。相同 exact identity 只有 archive digest 相同才视为幂等；bytes/digest 不同必须返回 identity-content conflict，不执行内容替换。
 
 #### Scenario: 更新安装成功但 activation 未迁移
 
