@@ -32,7 +32,7 @@ class PluginExtensionRuntime internal constructor(
     private val points: Map<String, List<RuntimePoint>>
     private val contributions: Map<String, List<RuntimeContribution>>
     private val core: MutableMap<String, MutableList<CoreRuntimeContribution>>
-    private val constructed = ArrayList<Any>()
+    private val constructed = ArrayList<ConstructedExtension>()
     private val failures = ArrayList<PluginFailure>()
     private var closed = false
 
@@ -55,7 +55,11 @@ class PluginExtensionRuntime internal constructor(
         pluginSet.moduleOrder.forEachIndexed { moduleIndex, loaded ->
             val contributorId = loaded.runtimeId()
             loaded.module.extensions.forEachIndexed { declarationIndex, model ->
-                if (model.point in CORE_EXTENSION_POINTS) {
+                if (model.point in DIRECT_HOST_EXTENSION_POINTS) {
+                    // Direct Host services resolve these exact contributions themselves. They are
+                    // not public ExtensionArea points and must not be admitted as custom extensions.
+                    return@forEachIndexed
+                } else if (model.point in CORE_EXTENSION_POINTS) {
                     try {
                         coreMap.getOrPut(model.point, ::arrayListOf) += admitCoreContribution(
                             loaded,
@@ -262,11 +266,11 @@ class PluginExtensionRuntime internal constructor(
                 throw failure
             }
             try {
-                val instance = contribution.instancesByDomain[activation.domain] ?: construct(contribution, activation).also {
+                val constructed = contribution.instancesByDomain[activation.domain] ?: construct(contribution, activation).also {
                     contribution.instancesByDomain[activation.domain] = it
                     constructed += it
                 }
-                contribution to instance
+                contribution to constructed.instance
             } catch (error: Throwable) {
                 val failure = contexts.failure(
                     contribution.moduleId,
@@ -289,15 +293,52 @@ class PluginExtensionRuntime internal constructor(
         })
     }
 
-    private fun construct(contribution: RuntimeContribution, activation: OperationActivationScope): Any =
-        when (val factory = contribution.factory) {
-        is ExtensionFactory.Interface -> factory.constructor.newInstance(
-            contexts.context(
+    private fun construct(
+        contribution: RuntimeContribution,
+        activation: OperationActivationScope,
+    ): ConstructedExtension = when (val factory = contribution.factory) {
+        is ExtensionFactory.Interface -> {
+            val context = contexts.context(
                 contribution.moduleId,
                 activation.copy(caller = contribution.exactRef()),
-            ),
+            )
+            try {
+                ConstructedExtension(
+                    factory.constructor.newInstance(context),
+                    context,
+                    contribution.moduleId,
+                    activation.copy(caller = contribution.exactRef()),
+                    "${contribution.model.point}/${contribution.model.id}",
+                )
+            } catch (error: Throwable) {
+                try {
+                    context.close()
+                } catch (cleanup: Throwable) {
+                    contexts.suppressCloseFailure(
+                        error,
+                        context,
+                        "${contribution.model.point}/${contribution.model.id}/construct-context",
+                        cleanup,
+                    )
+                }
+                throw error
+            }
+        }
+        is ExtensionFactory.Bean -> ConstructedExtension(
+            json.decodeFromJsonElement(factory.serializer, contribution.model.properties),
+            null,
+            null,
+            null,
+            "${contribution.model.point}/${contribution.model.id}",
         )
-        is ExtensionFactory.Bean -> json.decodeFromJsonElement(factory.serializer, contribution.model.properties)
+    }
+
+    @Synchronized
+    internal fun openSiblingContext(instance: Any): ScopedPluginContext {
+        check(!closed) { "extension runtime is closed" }
+        val owned = constructed.singleOrNull { it.instance === instance }
+            ?: error("extension instance is not owned by this runtime")
+        return contexts.context(requireNotNull(owned.moduleId), requireNotNull(owned.activation))
     }
 
     private fun admitPoint(owner: RuntimeModuleId, model: ExtensionPointModel): RuntimePoint {
@@ -361,13 +402,21 @@ class PluginExtensionRuntime internal constructor(
         if (closed) return
         closed = true
         val closeFailures = ArrayList<Throwable>()
-        constructed.asReversed().forEach { value ->
-            if (value is AutoCloseable) {
+        constructed.asReversed().forEach { owned ->
+            owned.context?.stopAccepting()
+            if (owned.instance is AutoCloseable) {
                 try {
-                    value.close()
+                    owned.instance.close()
                 } catch (error: Throwable) {
-                    closeFailures += error
+                    closeFailures += contexts.closeFailure(
+                        requireNotNull(owned.context),
+                        "${owned.subject}/instance",
+                        error,
+                    )
                 }
+            }
+            owned.context?.let { context ->
+                contexts.closeContext(context, "${owned.subject}/context", closeFailures)
             }
         }
         constructed.clear()
@@ -437,7 +486,7 @@ private data class RuntimeContribution(
     val moduleIndex: Int,
     val declarationIndex: Int,
 ) {
-    val instancesByDomain = LinkedHashMap<OperationActivationDomain, Any>()
+    val instancesByDomain = LinkedHashMap<OperationActivationDomain, ConstructedExtension>()
     var failure: PluginFailure? = null
 
     fun exactRef(): ExactExtensionRef = ExactExtensionRef(
@@ -447,6 +496,14 @@ private data class RuntimeContribution(
         extensionId = model.id,
     )
 }
+
+private data class ConstructedExtension(
+    val instance: Any,
+    val context: ScopedPluginContext?,
+    val moduleId: RuntimeModuleId?,
+    val activation: OperationActivationScope?,
+    val subject: String,
+)
 
 private sealed interface ExtensionFactory {
     data class Interface(val constructor: Constructor<*>) : ExtensionFactory
@@ -465,8 +522,11 @@ private fun validateCardinality(point: RuntimePoint, size: Int) {
     }
 }
 
-private fun Throwable.unwrapInvocation(): Throwable =
-    (this as? java.lang.reflect.InvocationTargetException)?.targetException ?: this
+private fun Throwable.unwrapInvocation(): Throwable {
+    val target = (this as? java.lang.reflect.InvocationTargetException)?.targetException ?: return this
+    suppressed.forEach(target::addSuppressed)
+    return target
+}
 
 private val CONTRIBUTION_ORDER = compareBy<RuntimeContribution>(
     RuntimeContribution::order,
@@ -480,6 +540,10 @@ private val CORE_EXTENSION_POINTS = mapOf(
     "lsprivilege.extractionCatalog" to CorePointSchema(ExtractionCatalogBeanModel::class.java),
     "lsprivilege.artifactResource" to CorePointSchema(ArtifactResourceBeanModel::class.java),
     "lsprivilege.operationSurface" to CorePointSchema(OperationSurfaceBeanModel::class.java),
+)
+
+private val DIRECT_HOST_EXTENSION_POINTS = setOf(
+    "lsprivilege.settingsMigration",
 )
 
 private fun coreOwnedClassNames(

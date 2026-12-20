@@ -13,6 +13,7 @@ import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
+import com.google.devtools.ksp.symbol.KSFile
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Nullability
@@ -54,46 +55,52 @@ private class LSPrivilegeOperationProcessor(
         val contributions = resolver.getSymbolsWithAnnotation(CONTRIBUTION_ANNOTATION)
             .toList()
         var failed = false
-        val models = mutableListOf<Pair<SurfaceModel, KSDeclaration>>()
+        val models = mutableListOf<ProcessedSurface>()
         annotated.forEach { symbol ->
             try {
-                when (symbol) {
-                    is KSClassDeclaration -> models += symbol.toContractModel(groupId, pluginId, moduleByContract, contributions) to symbol
-                    is KSFunctionDeclaration -> models += symbol.toFunctionModel(groupId, pluginId, moduleByContract, contributions) to symbol
+                val modeled = when (symbol) {
+                    is KSClassDeclaration -> symbol.toContractModel(groupId, pluginId, moduleByContract, contributions)
+                    is KSFunctionDeclaration -> symbol.toFunctionModel(groupId, pluginId, moduleByContract, contributions)
                     else -> fail("@Operation is supported on classes and functions")
                 }
+                models += ProcessedSurface(modeled.first, symbol, modeled.second)
             } catch (failure: ProcessingFailure) {
                 logger.error(failure.message.orEmpty(), symbol)
                 failed = true
             }
         }
-        val merged = models.groupBy { it.first.localId }.mapNotNull { (id, entries) ->
-            val first = entries.first().first
+        val merged = models.groupBy { it.model.localId }.mapNotNull { (id, entries) ->
+            val first = entries.first().model
             if (entries.size == 1) return@mapNotNull entries.single()
-            val sameContract = entries.all { (model, _) ->
+            val sameContract = entries.all { entry ->
+                val model = entry.model
                 model.qualifiedInterfaceName == first.qualifiedInterfaceName &&
                     model.syntheticContract == first.syntheticContract &&
                     model.bindingKind == first.bindingKind &&
                     model.implementationExpression == first.implementationExpression &&
                     model.implementationClassName == first.implementationClassName
             }
-            val callables = entries.flatMap { it.first.callables }
+            val callables = entries.flatMap { it.model.callables }
             if (!sameContract || callables.map(CallableModel::dispatchKey).toSet().size != callables.size) {
-                logger.error("operation contract id $id has conflicting or duplicate callable shape", entries.last().second)
+                logger.error("operation contract id $id has conflicting or duplicate callable shape", entries.last().declaration)
                 failed = true
                 null
             } else {
-                first.copy(
-                    callables = callables.sortedBy(CallableModel::dispatchKey),
-                    operations = entries.flatMap { it.first.operations }.distinctBy(OperationModel::dispatchKey)
-                        .sortedBy(OperationModel::dispatchKey),
-                ) to entries.first().second
+                ProcessedSurface(
+                    model = first.copy(
+                        callables = callables.sortedBy(CallableModel::dispatchKey),
+                        operations = entries.flatMap { it.model.operations }.distinctBy(OperationModel::dispatchKey)
+                            .sortedBy(OperationModel::dispatchKey),
+                    ),
+                    declaration = entries.first().declaration,
+                    origins = entries.flatMapTo(linkedSetOf()) { it.origins },
+                )
             }
         }
         if (!failed) {
             val renderer = OperationRenderer(codeGenerator)
-            merged.forEach { (model, declaration) -> renderer.generate(model, declaration) }
-            renderer.generateModule(merged.map { it.first })
+            merged.forEach { renderer.generate(it.model, it.origins) }
+            renderer.generateModule(merged.map { it.model to it.origins })
             completed = true
         }
         return emptyList()
@@ -104,7 +111,7 @@ private class LSPrivilegeOperationProcessor(
         pluginId: String,
         moduleByContract: Map<String, String>,
         contributions: List<com.google.devtools.ksp.symbol.KSAnnotated>,
-    ): SurfaceModel {
+    ): Pair<SurfaceModel, Set<KSFile>> {
         val qualifiedName = qualifiedName?.asString()
             ?: fail("operation surface must have a qualified name")
         if (classKind !in setOf(ClassKind.INTERFACE, ClassKind.CLASS) || !isPublicApi()) {
@@ -156,7 +163,7 @@ private class LSPrivilegeOperationProcessor(
             syntheticContract = false,
             contractIsClass = contractIsClass,
             implementationIsObject = implementation is KSClassDeclaration && implementation.classKind == ClassKind.OBJECT,
-        )
+        ) to setOfNotNull(containingFile, (implementation as? KSDeclaration)?.containingFile)
     }
 
     private fun KSFunctionDeclaration.toFunctionModel(
@@ -164,7 +171,7 @@ private class LSPrivilegeOperationProcessor(
         pluginId: String,
         moduleByContract: Map<String, String>,
         contributions: List<com.google.devtools.ksp.symbol.KSAnnotated>,
-    ): SurfaceModel {
+    ): Pair<SurfaceModel, Set<KSFile>> {
         val packageName = packageName.asString()
         val annotation = annotations.single { it.qualifiedName() == OPERATION_ANNOTATION }
         val identity = contractIdentity(annotation, packageName, operationContractOwnerName(), moduleByContract)
@@ -174,6 +181,7 @@ private class LSPrivilegeOperationProcessor(
         val shapeKeys = callables.map(CallableModel::dispatchKey).toSet()
         if (shapeKeys.size != callables.size) fail("duplicate operation dispatch key in $localId")
         val kind = functionKind()
+        var contributionOrigin: KSFile? = null
         val binding = when (kind) {
             CallableKind.STATIC, CallableKind.TOP_LEVEL, CallableKind.OBJECT, CallableKind.COMPANION ->
                 Triple(ContributionBindingKind.STATIC_CALL, "", false) to ""
@@ -194,9 +202,12 @@ private class LSPrivilegeOperationProcessor(
                     fail("ordinary member Operation $ownerName has both @Contribution class and factory bindings")
                 }
                 if (factory != null) {
+                    contributionOrigin = factory.declaration.containingFile
                     Triple(ContributionBindingKind.FACTORY, factory.expression, factory.takesContext) to ownerName
                 } else {
-                    val params = matching.single().primaryConstructor?.parameters.orEmpty()
+                    val implementation = matching.single()
+                    contributionOrigin = implementation.containingFile
+                    val params = implementation.primaryConstructor?.parameters.orEmpty()
                     val takesContext = constructorTakesPluginContext(params, ownerName)
                     Triple(ContributionBindingKind.CLASS, ownerName, takesContext) to ownerName
                 }
@@ -222,10 +233,14 @@ private class LSPrivilegeOperationProcessor(
             implementationUsesPluginContext = contribution.third,
             implementationClassName = className,
             syntheticContract = true,
-        )
+        ) to setOfNotNull(containingFile, contributionOrigin)
     }
 
-    private data class FactoryBinding(val expression: String, val takesContext: Boolean)
+    private data class FactoryBinding(
+        val expression: String,
+        val takesContext: Boolean,
+        val declaration: KSFunctionDeclaration,
+    )
 
     private fun findFactory(
         contributions: List<com.google.devtools.ksp.symbol.KSAnnotated>,
@@ -244,7 +259,7 @@ private class LSPrivilegeOperationProcessor(
                 1 -> function.parameters.single().type.resolve().declaration.qualifiedName?.asString() == PLUGIN_CONTEXT_TYPE
                 else -> fail("@Contribution factory ${function.simpleName.asString()} must take no parameters or only PluginContext")
             }
-            FactoryBinding(function.callableExpression(), takesContext)
+            FactoryBinding(function.callableExpression(), takesContext, function)
         }
     }
 
@@ -282,6 +297,12 @@ private class LSPrivilegeOperationProcessor(
     }
 
     private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+    private data class ProcessedSurface(
+        val model: SurfaceModel,
+        val declaration: KSDeclaration,
+        val origins: Set<KSFile>,
+    )
 
     private fun constructorTakesPluginContext(parameters: List<com.google.devtools.ksp.symbol.KSValueParameter>, owner: String): Boolean = when {
         parameters.isEmpty() -> false

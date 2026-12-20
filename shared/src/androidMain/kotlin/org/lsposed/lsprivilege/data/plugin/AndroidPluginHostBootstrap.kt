@@ -2,7 +2,6 @@ package org.lsposed.lsprivilege.data.plugin
 
 import android.content.Context
 import android.os.Build
-import org.lsposed.lsprivilege.data.runhost.frozenAndroidPluginMessages
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginApi
@@ -46,9 +45,24 @@ internal data class PluginHostRuntime(
     val activation: PluginActivationRecord?,
 ) : AutoCloseable {
     override fun close() {
-        attacks.close()
-        dataRuntime.close()
-        runtime.close()
+        closePluginHostRuntimeOwners(attacks, dataRuntime, runtime)
+    }
+}
+
+internal fun closePluginHostRuntimeOwners(vararg owners: AutoCloseable) {
+    val failures = ArrayList<Throwable>()
+    owners.forEach { owner ->
+        try {
+            owner.close()
+        } catch (error: Throwable) {
+            failures += error
+        }
+    }
+    if (failures.isNotEmpty()) {
+        throw org.lsposed.lsprivilege.plugin.host.PluginRuntimeCloseException(
+            "one or more Android plugin Host owners failed to close",
+            failures,
+        )
     }
 }
 
@@ -57,6 +71,7 @@ internal class AndroidPluginHostBootstrap(
     private val runLauncher: PluginRunLauncher,
 ) {
     private val activationStore = PluginActivationStore(runtimeRoot())
+    private val localeSource = AndroidPluginLocaleSource(context)
 
     fun selectAttack(runtime: PluginHostRuntime, exactRef: ExactExtensionRef) {
         val hostDomainId = "default-app-uid"
@@ -95,8 +110,10 @@ internal class AndroidPluginHostBootstrap(
             }
             manager.installBundled(archives)
             val environment = PluginRuntimeEnvironment(
-                frozenAndroidPluginMessages("en-US"),
+                localeSource.locale,
                 { name -> LogManager.getLogger(name) },
+                contextRoot = runtimeRoot().resolve("plugin-context"),
+                preferencesStoreFactory = ::androidPluginPreferencesStore,
             )
             val build = manager.buildRuntime(
                 AndroidModuleClassLoaderFactory(context.codeCacheDir.toPath().resolve("plugin-dex")),
@@ -182,19 +199,7 @@ internal class AndroidPluginHostBootstrap(
         }
     }
 
-    private fun compatibility(): HostCompatibility = HostCompatibility(
-        PlatformModel.ANDROID,
-        when {
-            Build.SUPPORTED_ABIS.any { it == "arm64-v8a" } -> ArchitectureModel.ARM64
-            Build.SUPPORTED_ABIS.any { it == "x86_64" } -> ArchitectureModel.X86_64
-            Build.SUPPORTED_ABIS.any { it == "armeabi-v7a" } -> ArchitectureModel.ARMV7
-            Build.SUPPORTED_ABIS.any { it == "x86" } -> ArchitectureModel.X86
-            else -> error("Android runtime exposes no supported plugin architecture")
-        },
-        Build.VERSION.SDK_INT,
-        PluginApi.MAJOR,
-        PluginApi.MINOR,
-    )
+    private fun compatibility(): HostCompatibility = androidPluginHostCompatibility()
 
     private fun persistActivation(
         manager: PluginManager,
@@ -211,3 +216,17 @@ internal class AndroidPluginHostBootstrap(
 
     private fun runtimeRoot(): Path = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
 }
+
+internal fun androidPluginHostCompatibility(): HostCompatibility = HostCompatibility(
+    PlatformModel.ANDROID,
+    when {
+        Build.SUPPORTED_ABIS.any { it == "arm64-v8a" } -> ArchitectureModel.ARM64
+        Build.SUPPORTED_ABIS.any { it == "x86_64" } -> ArchitectureModel.X86_64
+        Build.SUPPORTED_ABIS.any { it == "armeabi-v7a" } -> ArchitectureModel.ARMV7
+        Build.SUPPORTED_ABIS.any { it == "x86" } -> ArchitectureModel.X86
+        else -> error("Android runtime exposes no supported plugin architecture")
+    },
+    Build.VERSION.SDK_INT,
+    PluginApi.MAJOR,
+    PluginApi.MINOR,
+)

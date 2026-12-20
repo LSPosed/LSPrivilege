@@ -67,44 +67,84 @@ class AttackRuntimeHost internal constructor(
         )
         dataRuntime.activate(activation)
         val context = runtime.contextForAttack(contribution.module, activation)
-        @Suppress("UNCHECKED_CAST")
-        val attackPoint = ExtensionPointName(ATTACK_POINT, AttackDefinition::class.java as Class<AttackDefinition<Any, Any>>)
-        val definition = context.extensions.extensions(attackPoint).singleOrNull { it.id == contribution.entry.id }
-            ?: error("exact Attack contribution is not active in this domain: $exactRef")
-        require(
-            definition.operation.contractId == contribution.operationContractId &&
-                definition.operation.dispatchKey in contribution.operationDispatchKeys,
-        ) { "Attack operation reference is not declared by its manifest operation surface" }
-        @Suppress("UNCHECKED_CAST")
-        val uiPoint = ExtensionPointName(
-            contribution.uiPointId,
-            AttackUiProfile::class.java as Class<AttackUiProfile<Any, Any>>,
-        )
-        val selectedProfiles = bindings.selectedExtensions(caller, contribution.uiPointId)
-            ?: error("Attack UI profiles must be selected by the activation record: $exactRef")
-        require(selectedProfiles.isNotEmpty()) { "Attack activation has no selected UI profile: $exactRef" }
-        val loadedProfiles = context.extensions.extensions(uiPoint)
-        require(loadedProfiles.size == selectedProfiles.size) {
-            "selected Attack UI profile count differs from activation bindings: $exactRef"
-        }
-        val profiles = selectedProfiles.zip(loadedProfiles).map { (profileRef, profile) ->
-            require(profile.attackId == contribution.entry.id) {
-                "Attack UI profile ${profileRef.extensionId} declares attackId=${profile.attackId}, expected ${contribution.entry.id}"
+        var openedSession: AttackSession<Any, Any>? = null
+        var openedContainer: org.lsposed.lsprivilege.plugin.api.Container? = null
+        try {
+            @Suppress("UNCHECKED_CAST")
+            val attackPoint = ExtensionPointName(
+                ATTACK_POINT,
+                AttackDefinition::class.java as Class<AttackDefinition<Any, Any>>,
+            )
+            val definition = context.extensions.extensions(attackPoint).singleOrNull { it.id == contribution.entry.id }
+                ?: error("exact Attack contribution is not active in this domain: $exactRef")
+            require(
+                definition.operation.contractId == contribution.operationContractId &&
+                    definition.operation.dispatchKey in contribution.operationDispatchKeys,
+            ) { "Attack operation reference is not declared by its manifest operation surface" }
+            @Suppress("UNCHECKED_CAST")
+            val uiPoint = ExtensionPointName(
+                contribution.uiPointId,
+                AttackUiProfile::class.java as Class<AttackUiProfile<Any, Any>>,
+            )
+            val selectedProfiles = bindings.selectedExtensions(caller, contribution.uiPointId)
+                ?: error("Attack UI profiles must be selected by the activation record: $exactRef")
+            require(selectedProfiles.isNotEmpty()) { "Attack activation has no selected UI profile: $exactRef" }
+            val loadedProfiles = context.extensions.extensions(uiPoint)
+            require(loadedProfiles.size == selectedProfiles.size) {
+                "selected Attack UI profile count differs from activation bindings: $exactRef"
             }
-            AttackUiProfileEntry(profileRef, profile)
+            val profiles = selectedProfiles.zip(loadedProfiles).map { (profileRef, profile) ->
+                require(profile.attackId == contribution.entry.id) {
+                    "Attack UI profile ${profileRef.extensionId} declares attackId=${profile.attackId}, expected ${contribution.entry.id}"
+                }
+                AttackUiProfileEntry(profileRef, profile)
+            }
+            val session = definition.open(context).also { openedSession = it }
+            val container = coordinator.attackContainer(caller, activationDomain, executionDomain, bindings)
+                .also { openedContainer = it }
+            val handle = AttackRuntimeHandle(
+                contribution.entry,
+                session,
+                profiles,
+                container,
+                context,
+                definition.providerPoints,
+                context.resourceLibrary,
+                runtime.extensions::openSiblingContext,
+                runtime::closeFailure,
+            ) { closed -> synchronized(openHandles) { openHandles.remove(closed) } }
+            openedSession = null
+            openedContainer = null
+            return handle.also { opened -> synchronized(openHandles) { openHandles += opened } }
+        } catch (error: Throwable) {
+            context.stopAccepting()
+            (openedSession as? AutoCloseable)?.let { closeable ->
+                try {
+                    closeable.close()
+                } catch (cleanup: Throwable) {
+                    error.addSuppressed(
+                        runtime.closeFailure(context, "${exactRef.extensionPointId}/${exactRef.extensionId}/rollback-session", cleanup),
+                    )
+                }
+            }
+            (openedContainer as? AutoCloseable)?.let { closeable ->
+                try {
+                    closeable.close()
+                } catch (cleanup: Throwable) {
+                    error.addSuppressed(
+                        runtime.closeFailure(context, "${exactRef.extensionPointId}/${exactRef.extensionId}/rollback-container", cleanup),
+                    )
+                }
+            }
+            try {
+                context.close()
+            } catch (cleanup: Throwable) {
+                error.addSuppressed(
+                    runtime.closeFailure(context, "${exactRef.extensionPointId}/${exactRef.extensionId}/rollback-context", cleanup),
+                )
+            }
+            throw error
         }
-        val session = definition.open(context)
-        val container = coordinator.attackContainer(caller, activationDomain, executionDomain, bindings)
-        return AttackRuntimeHandle(
-            contribution.entry,
-            session,
-            profiles,
-            container,
-            context,
-            definition.providerPoints,
-            context.resourceLibrary,
-        ) { handle -> synchronized(openHandles) { openHandles.remove(handle) } }
-            .also { handle -> synchronized(openHandles) { openHandles += handle } }
     }
 
     /** Builds the first-install bindings for this Attack and all matching exact UI profiles. */
@@ -143,8 +183,12 @@ class AttackRuntimeHost internal constructor(
     }
 
     override fun close() {
-        val handles = synchronized(openHandles) { openHandles.toList() }
-        handles.forEach(AttackRuntimeHandle<*, *>::close)
+        val handles = synchronized(openHandles) { openHandles.toList().asReversed() }
+        val failures = ArrayList<Throwable>()
+        handles.forEach { closeInto(it, failures) }
+        if (failures.isNotEmpty()) {
+            throw PluginRuntimeCloseException("Attack runtime cleanup failed", failures)
+        }
     }
 
     private fun discover(): List<LoadedAttack> = runtime.modules.loaders.entries.flatMap { (module, loader) ->
@@ -289,9 +333,11 @@ class AttackRuntimeHandle<Q : Any, R : Any> internal constructor(
     override val session: AttackSession<Q, R>,
     profiles: List<AttackUiProfileEntry<Q, R>>,
     private val container: org.lsposed.lsprivilege.plugin.api.Container,
-    private val pluginContext: org.lsposed.lsprivilege.plugin.api.PluginContext,
+    private val pluginContext: ScopedPluginContext,
     private val providerPoints: List<ExtensionPointName<ProviderDefinition<*>>>,
     private val resourceLibrary: ResourceLibrary,
+    private val openProviderContext: (Any) -> ScopedPluginContext,
+    private val closeFailure: (ScopedPluginContext, String, Throwable) -> org.lsposed.lsprivilege.plugin.api.PluginFailure,
     private val onClose: (AttackRuntimeHandle<Q, R>) -> Unit,
 ) : AttackUiScope<Q, R>, AutoCloseable {
     val uiProfiles: List<AttackUiProfileEntry<Q, R>> = profiles.toList().also { available ->
@@ -419,10 +465,50 @@ class AttackRuntimeHandle<Q : Any, R : Any> internal constructor(
             val definition = pluginContext.extensions.extensions(point).singleOrNull()
                 ?: throw IllegalStateException("provider point is not active or is ambiguous: $pointId")
             val opened = withLifecycleLock { openedProviders[pointId] } ?: run {
-                val created = OpenedProvider(definition.resourceType, definition.open(pluginContext))
-                withLifecycleLock {
-                    check(!closed && !running) { "provider preparation requires an idle Attack" }
-                    openedProviders[pointId] ?: created.also { openedProviders[pointId] = it }
+                val providerContext = openProviderContext(definition)
+                val created = try {
+                    OpenedProvider(
+                        definition.resourceType,
+                        definition.open(providerContext),
+                        providerContext,
+                    )
+                } catch (error: Throwable) {
+                    try {
+                        providerContext.close()
+                    } catch (cleanup: Throwable) {
+                        error.addSuppressed(
+                            closeFailure(providerContext, "$pointId/rollback-open-context", cleanup),
+                        )
+                    }
+                    throw error
+                }
+                try {
+                    withLifecycleLock {
+                        check(!closed && !running) { "provider preparation requires an idle Attack" }
+                        check(openedProviders.putIfAbsent(pointId, created) == null) {
+                            "provider point was opened concurrently: $pointId"
+                        }
+                        created
+                    }
+                } catch (error: Throwable) {
+                    created.context.stopAccepting()
+                    (created.provider as? AutoCloseable)?.let { closeable ->
+                        try {
+                            closeable.close()
+                        } catch (cleanup: Throwable) {
+                            error.addSuppressed(
+                                closeFailure(created.context, "$pointId/rollback-provider", cleanup),
+                            )
+                        }
+                    }
+                    try {
+                        created.context.close()
+                    } catch (cleanup: Throwable) {
+                        error.addSuppressed(
+                            closeFailure(created.context, "$pointId/rollback-context", cleanup),
+                        )
+                    }
+                    throw error
                 }
             }
             val publisher = PendingResourcePublisher<Any>()
@@ -450,11 +536,13 @@ class AttackRuntimeHandle<Q : Any, R : Any> internal constructor(
         var closeOwner = false
         var active: Job? = null
         var providersToCancel: List<Deferred<Unit>> = emptyList()
+        var providersToClose: List<Pair<String, OpenedProvider>> = emptyList()
         lifecycleLock.lock()
         try {
             if (closeComplete) return
             if (!closed) {
                 closed = true
+                providersToClose = openedProviders.entries.map { it.key to it.value }.asReversed()
                 openedProviders.clear()
                 active = job
                 providersToCancel = providerPreparations.toList()
@@ -467,20 +555,51 @@ class AttackRuntimeHandle<Q : Any, R : Any> internal constructor(
         } finally {
             lifecycleLock.unlock()
         }
-        try {
-            providersToCancel.forEach { it.cancel() }
-            runBlocking { providersToCancel.joinAll() }
-            lifecycleLock.lock()
+        val failures = ArrayList<Throwable>()
+        fun capture(action: () -> Unit) {
             try {
-                while (providerPreparations.isNotEmpty()) lifecycleChanged.awaitUninterruptibly()
-            } finally {
-                lifecycleLock.unlock()
+                action()
+            } catch (error: Throwable) {
+                failures += error
             }
-            providerScope.coroutineContext[Job]?.cancel()
-            runBlocking { active?.cancelAndJoin() }
-            scope.coroutineContext[Job]?.cancel()
-            (container as? AutoCloseable)?.close()
-            onClose(this)
+        }
+        try {
+            providersToCancel.forEach { deferred -> capture { deferred.cancel() } }
+            capture { runBlocking { providersToCancel.joinAll() } }
+            capture {
+                lifecycleLock.lock()
+                try {
+                    while (providerPreparations.isNotEmpty()) lifecycleChanged.awaitUninterruptibly()
+                } finally {
+                    lifecycleLock.unlock()
+                }
+            }
+            capture { providerScope.coroutineContext[Job]?.cancel() }
+            capture { runBlocking { active?.cancelAndJoin() } }
+            capture { scope.coroutineContext[Job]?.cancel() }
+            fun closeOwned(context: ScopedPluginContext, subject: String, close: () -> Unit) {
+                try {
+                    close()
+                } catch (error: Throwable) {
+                    failures += closeFailure(context, subject, error)
+                }
+            }
+            providersToClose.forEach { (pointId, opened) ->
+                opened.context.stopAccepting()
+                (opened.provider as? AutoCloseable)?.let { provider ->
+                    closeOwned(opened.context, "provider/$pointId/instance", provider::close)
+                }
+                closeOwned(opened.context, "provider/$pointId/context", opened.context::close)
+            }
+            pluginContext.stopAccepting()
+            val attackSubject = "${entry.exactRef.extensionPointId}/${entry.exactRef.extensionId}"
+            (session as? AutoCloseable)?.let { closeOwned(pluginContext, "$attackSubject/session", it::close) }
+            (container as? AutoCloseable)?.let { closeOwned(pluginContext, "$attackSubject/container", it::close) }
+            closeOwned(pluginContext, "$attackSubject/context", pluginContext::close)
+            capture { onClose(this) }
+            if (failures.isNotEmpty()) {
+                throw PluginRuntimeCloseException("Attack session cleanup failed", failures)
+            }
         } finally {
             withLifecycleLock {
                 closeComplete = true
@@ -503,6 +622,7 @@ class AttackRuntimeHandle<Q : Any, R : Any> internal constructor(
 private data class OpenedProvider(
     val resourceType: org.lsposed.lsprivilege.plugin.api.ResourceType<*>,
     val provider: ResourceProvider<*>,
+    val context: ScopedPluginContext,
 )
 
 data class AttackUiProfileEntry<Q : Any, R : Any>(

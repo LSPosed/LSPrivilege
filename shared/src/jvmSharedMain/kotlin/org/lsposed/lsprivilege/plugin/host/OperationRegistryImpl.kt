@@ -34,6 +34,7 @@ class OperationRegistryImpl internal constructor(
     private val operationInstances = LinkedHashMap<ExactExtensionRef, Any>()
     private val activatedBindings = LinkedHashMap<ActivatedOperationBindingKey, ActivatedOperationBindings>()
     private val contributionInstances = ArrayList<Any>()
+    private val contributionContexts = IdentityHashMap<Any, ScopedPluginContext>()
     private val recordedFacts = ArrayList<OperationFact>()
     private var nextInvocation = 1L
     private var accepting = true
@@ -135,12 +136,18 @@ class OperationRegistryImpl internal constructor(
         accepting = false
         closed = true
         val failures = ArrayList<Throwable>()
-        dispatchers.values.toList().asReversed().forEach { dispatcher ->
+        contributionContexts.values.toSet().forEach(ScopedPluginContext::stopAccepting)
+        dispatchers.entries.toList().asReversed().forEach { (ref, dispatcher) ->
             if (dispatcher is AutoCloseable) {
                 try {
                     dispatcher.close()
                 } catch (error: Throwable) {
-                    failures += error
+                    val context = requireNotNull(contributionContexts[operationInstances[ref]])
+                    failures += contexts.closeFailure(
+                        context,
+                        "${ref.extensionPointId}/${ref.extensionId}/dispatcher",
+                        error,
+                    )
                 }
             }
         }
@@ -152,14 +159,25 @@ class OperationRegistryImpl internal constructor(
                 try {
                     contribution.close()
                 } catch (error: Throwable) {
-                    failures += error
+                    val context = requireNotNull(contributionContexts[contribution])
+                    val ref = operationInstances.entries.single { it.value === contribution }.key
+                    failures += contexts.closeFailure(
+                        context,
+                        "${ref.extensionPointId}/${ref.extensionId}/contribution",
+                        error,
+                    )
                 }
+            }
+            contributionContexts.remove(contribution)?.let { context ->
+                val ref = operationInstances.entries.single { it.value === contribution }.key
+                contexts.closeContext(context, "${ref.extensionPointId}/${ref.extensionId}/context", failures)
             }
         }
         dispatchers.clear()
         operationInstances.clear()
         activatedBindings.clear()
         contributionInstances.clear()
+        contributionContexts.clear()
         if (failures.isNotEmpty()) throw PluginRuntimeCloseException("operation registry cleanup failed", failures)
     }
 
@@ -170,8 +188,10 @@ class OperationRegistryImpl internal constructor(
             runtime.dispatcherConstructor.newInstance(resources, implementation) as OperationDispatcher
         } catch (error: Throwable) {
             operationInstances.remove(runtime.caller)
-            contributionInstances.remove(implementation)
-            throw (error as? InvocationTargetException)?.targetException ?: error
+            contributionInstances.removeAll { it === implementation }
+            val failure = (error as? InvocationTargetException)?.targetException ?: error
+            closeFailedContribution(runtime.caller, implementation, failure)
+            throw failure
         }
     }
 
@@ -189,8 +209,23 @@ class OperationRegistryImpl internal constructor(
             bindingPlan = bindingPlan,
         )
         val pluginContext = contexts.context(runtime.owner, activation)
-        val implementation = runtime.contributionFactory.create(pluginContext)
+        val implementation = try {
+            runtime.contributionFactory.create(pluginContext)
+        } catch (error: Throwable) {
+            try {
+                pluginContext.close()
+            } catch (cleanup: Throwable) {
+                contexts.suppressCloseFailure(
+                    error,
+                    pluginContext,
+                    "${runtime.caller.extensionPointId}/${runtime.caller.extensionId}/construct-context",
+                    cleanup,
+                )
+            }
+            throw error
+        }
         contributionInstances += implementation
+        contributionContexts[implementation] = pluginContext
         operationInstances[runtime.caller] = implementation
         implementation
     }
@@ -229,13 +264,62 @@ class OperationRegistryImpl internal constructor(
                     route = routeFor(runtime.identity, domain),
                     bindingPlan = bindingPlan,
                 )
-                val created = runtime.factory.create(contexts.context(runtime.owner, activation))
+                val pluginContext = contexts.context(runtime.owner, activation)
+                val created = try {
+                    runtime.factory.create(pluginContext)
+                } catch (error: Throwable) {
+                    try {
+                        pluginContext.close()
+                    } catch (cleanup: Throwable) {
+                        contexts.suppressCloseFailure(
+                            error,
+                            pluginContext,
+                            "${runtime.identity.extensionPointId}/${runtime.identity.extensionId}/construct-context",
+                            cleanup,
+                        )
+                    }
+                    throw error
+                }
                 operationInstances[runtime.identity] = created
                 contributionInstances += created
+                contributionContexts[created] = pluginContext
                 created
             }
         }
         return runtime to implementation
+    }
+
+    private fun closeFailedContribution(ref: ExactExtensionRef, implementation: Any, failure: Throwable) {
+        val context = contributionContexts.remove(implementation)
+        context?.stopAccepting()
+        if (implementation is AutoCloseable) {
+            try {
+                implementation.close()
+            } catch (cleanup: Throwable) {
+                if (context != null) {
+                    contexts.suppressCloseFailure(
+                        failure,
+                        context,
+                        "${ref.extensionPointId}/${ref.extensionId}/rollback-contribution",
+                        cleanup,
+                    )
+                } else {
+                    failure.addSuppressed(cleanup)
+                }
+            }
+        }
+        context?.let {
+            try {
+                it.close()
+            } catch (cleanup: Throwable) {
+                contexts.suppressCloseFailure(
+                    failure,
+                    it,
+                    "${ref.extensionPointId}/${ref.extensionId}/rollback-context",
+                    cleanup,
+                )
+            }
+        }
     }
 
     private fun bindingsFor(

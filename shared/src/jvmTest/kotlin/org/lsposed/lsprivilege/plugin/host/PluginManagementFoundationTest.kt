@@ -21,7 +21,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
-import org.lsposed.lsprivilege.plugin.api.PluginMessages
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class PluginManagementFoundationTest {
@@ -458,13 +457,7 @@ class PluginManagementFoundationTest {
         val built = manager.buildRuntime(
             JvmModuleClassLoaderFactory(),
             PluginRuntimeEnvironment(
-                messages = object : PluginMessages {
-                    override val locale = MutableStateFlow("en-CA")
-                    override fun message(
-                        key: String,
-                        arguments: Map<String, org.lsposed.lsprivilege.plugin.api.PluginValue>,
-                    ) = key
-                },
+                locale = MutableStateFlow("en-CA"),
                 loggerProvider = org.apache.logging.log4j.LogManager::getLogger,
             ),
         )

@@ -70,7 +70,7 @@ class DiagnoseSession(
     }
 
     override suspend fun execute(container: Container): OperationOutcome<DiagnoseReport> =
-        container.execute(operation, getQ())
+        DiagnoseContextServices.prepareApp(context).let { container.execute(operation, getQ()) }
 
     override fun onResult(outcome: OperationOutcome<DiagnoseReport>) {
         report.value = (outcome as? OperationOutcome.Completed)?.value
@@ -100,10 +100,17 @@ class DiagnoseUiProfile(@Suppress("unused") private val pluginContext: PluginCon
         val outcome = scope.outcomeState.value
         val failure = scope.infrastructureFailureState.value
         val inputFailure = scope.inputFailureState.value
+        val report = (outcome as? OperationOutcome.Completed)?.value
         androidx.compose.material3.Text(
             outcome?.toString() ?: failure?.message ?: inputFailure?.message ?: "Waiting",
             modifier = androidx.compose.ui.Modifier.testTag("diagnose.runtime-result"),
         )
+        report?.checks?.forEach { check ->
+            androidx.compose.material3.Text(
+                "${check.id}: ${if (check.passed) "PASS" else "FAIL"} (${check.detail})",
+                modifier = androidx.compose.ui.Modifier.testTag("diagnose.check.${check.id}"),
+            )
+        }
     }
 }
 

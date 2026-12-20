@@ -70,6 +70,25 @@ class ManifestAdmissionTest {
     }
 
     @Test
+    fun `file digest is optional and a different target remains admitted`() {
+        val source = manifest("")
+            .replace(
+                "\"files\":[]",
+                "\"files\":[{\"path\":\"payload.bin\",\"usage\":\"resource\"," +
+                    "\"target\":{\"platform\":\"ANDROID\",\"architecture\":\"ARMV7\",\"minimumPlatformVersion\":31}}]",
+            )
+            .replace(
+                "\"resources\":[]",
+                "\"resources\":[{\"id\":\"payload\",\"path\":\"payload.bin\",\"mediaType\":\"application/octet-stream\"}]",
+            )
+
+        val decoded = PluginMetadataCodec.decodeManifest(source)
+
+        assertEquals(null, decoded.files.single().sha256)
+        assertEquals(ArchitectureModel.ARMV7, decoded.files.single().target?.architecture)
+    }
+
+    @Test
     fun `replacement manifest rejects every retired business point`() {
         val retired = listOf(
             "lsprivilege.backend",

@@ -42,10 +42,14 @@ data class HostApiRangeModel(
     val maxMinor: Int?,
 )
 
+enum class FileKindModel { FILE, DIRECTORY }
+
 data class FileModel(
     val path: String,
     val usage: String,
-    val sha256: String,
+    val kind: FileKindModel,
+    val target: TargetModel?,
+    val sha256: String?,
 )
 
 data class PluginVersionRangeModel(
@@ -72,6 +76,23 @@ data class ModuleModel(
     val nativeLibraries: List<NativeLibraryModel>,
     val resources: List<ResourceModel>,
     val i18n: List<I18nBundleModel>,
+    val settings: SettingsModel?,
+)
+
+enum class SettingsDefaultPolicyModel { FAIL_CLOSED, USE_DEFAULTS }
+
+data class SettingsMigrationModel(
+    val fromVersion: Long,
+    val toVersion: Long,
+    val idempotencyKey: String,
+    val implementationPoint: String,
+    val implementationId: String,
+)
+
+data class SettingsModel(
+    val schemaVersion: Long,
+    val defaultPolicy: SettingsDefaultPolicyModel,
+    val migrations: List<SettingsMigrationModel>,
 )
 
 enum class ExtensionPointCardinalityModel { ONE, ZERO_OR_ONE, MANY }
@@ -109,7 +130,9 @@ data class ResourceModel(
 
 data class I18nBundleModel(
     val namespace: String,
+    val locale: String,
     val path: String,
+    val isDefault: Boolean,
 )
 
 data class AdmittedPluginPackage(

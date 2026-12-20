@@ -353,7 +353,7 @@ class RunHostBinderEndpointTest {
     }
 
     @Test
-    fun nonemptyI18nFailsClosedBeforeExecutionServiceBinding() {
+    fun nonemptyI18nMaterializesAndAllowsExecutionServiceBinding() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val session = testSession(context) {}
         val fixture = i18nExecutionPreparation(context)
@@ -362,8 +362,8 @@ class RunHostBinderEndpointTest {
                 RunHostCode.OK.wireValue,
                 RunHostBinderEndpoint(session).prepareExecution(fixture.first),
             )
-            assertEquals(RunHostCode.IO_FAILURE, session.openLogging(identity, NoopAndroidKrpcPeer()))
-            assertNull(boundExecutionService(session))
+            assertEquals(RunHostCode.OK, session.openLogging(identity, NoopAndroidKrpcPeer()))
+            assertTrue(boundExecutionService(session) != null)
             assertEquals(RunHostCode.OK, session.requestClose(identity))
         } finally {
             fixture.second.forEach { descriptor -> runCatching { descriptor.close() } }
@@ -873,7 +873,7 @@ class RunHostBinderEndpointTest {
             {"format":2,"apiVersion":2,"plugin":{"groupId":"dev.lsprivilege.preparefixture","pluginId":"dev.lsprivilege.preparefixture","versionCode":1,"versionName":"1"},
              "target":{"platform":"ANDROID","architecture":"ARM64","minimumPlatformVersion":31},"hostApi":{"major":2,"minMinor":0},
              "files":[{"path":"i18n/en.json","usage":"i18n","sha256":"$i18nDigest"}],
-             "main":{"id":"main","loading":"REQUIRED","dependencies":[],"codeRoots":[],"extensionPoints":[],"extensions":[],"nativeLibraries":[],"resources":[],"i18n":[{"namespace":"dev.lsprivilege.preparefixture","path":"i18n/en.json"}]},"content":[]}
+             "main":{"id":"main","loading":"REQUIRED","dependencies":[],"codeRoots":[],"extensionPoints":[],"extensions":[],"nativeLibraries":[],"resources":[],"i18n":[{"namespace":"dev.lsprivilege.preparefixture","locale":"en","path":"i18n/en.json","default":true}]},"content":[]}
         """.trimIndent()
         val manifestBytes = manifest.encodeToByteArray()
         val manifestDigest = MessageDigest.getInstance("SHA-256").digest(manifestBytes)

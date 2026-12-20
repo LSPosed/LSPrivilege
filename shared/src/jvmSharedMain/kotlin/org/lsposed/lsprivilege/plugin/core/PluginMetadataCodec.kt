@@ -149,8 +149,24 @@ private object ManifestParser {
     }
 
     private fun file(value: JsonObject): FileModel {
-        val reader = value.reader("file", setOf("path", "usage", "sha256"))
-        return FileModel(reader.path("path"), reader.id("usage"), reader.sha256("sha256"))
+        val reader = value.reader(
+            "file",
+            setOf("path", "usage"),
+            setOf("path", "usage", "kind", "target", "sha256"),
+        )
+        return FileModel(
+            path = reader.path("path"),
+            usage = reader.id("usage"),
+            kind = when (val kind = reader.optionalString("kind")) {
+                null, "file" -> FileKindModel.FILE
+                "directory" -> FileKindModel.DIRECTORY
+                else -> fail("file.kind has unsupported value $kind")
+            },
+            target = reader.optionalObj("target")?.let { target(it, "file.target") },
+            sha256 = reader.optionalString("sha256")?.takeIf(String::isNotBlank)?.also {
+                require(SHA256.matches(it)) { "file.sha256 is not lowercase SHA-256" }
+            },
+        )
     }
 
     private fun module(value: JsonObject, label: String): ModuleModel {
@@ -165,7 +181,7 @@ private object ManifestParser {
             "resources",
             "i18n",
         )
-        val reader = value.reader(label, required, required + "target")
+        val reader = value.reader(label, required, required + setOf("target", "settings"))
         return ModuleModel(
             id = reader.id("id"),
             loading = reader.enum("loading"),
@@ -177,6 +193,31 @@ private object ManifestParser {
             nativeLibraries = reader.array("nativeLibraries").objects("$label.nativeLibraries").map(::nativeLibrary),
             resources = reader.array("resources").objects("$label.resources").map(::resource),
             i18n = reader.array("i18n").objects("$label.i18n").map(::i18n),
+            settings = reader.optionalObj("settings")?.let { settings(it, "$label.settings") },
+        )
+    }
+
+    private fun settings(value: JsonObject, label: String): SettingsModel {
+        val reader = value.reader(
+            label,
+            setOf("schemaVersion", "defaultPolicy", "migrations"),
+        )
+        return SettingsModel(
+            schemaVersion = reader.long("schemaVersion", minimum = 1),
+            defaultPolicy = reader.enum("defaultPolicy"),
+            migrations = reader.array("migrations").objects("$label.migrations").mapIndexed { index, entry ->
+                val migration = entry.reader(
+                    "$label.migrations[$index]",
+                    setOf("fromVersion", "toVersion", "idempotencyKey", "implementationPoint", "implementationId"),
+                )
+                SettingsMigrationModel(
+                    fromVersion = migration.long("fromVersion"),
+                    toVersion = migration.long("toVersion", minimum = 1),
+                    idempotencyKey = migration.stableCode("idempotencyKey"),
+                    implementationPoint = migration.id("implementationPoint"),
+                    implementationId = migration.id("implementationId"),
+                )
+            },
         )
     }
 
@@ -302,8 +343,17 @@ private object ManifestParser {
     }
 
     private fun i18n(value: JsonObject): I18nBundleModel {
-        val reader = value.reader("i18n", setOf("namespace", "path"))
-        return I18nBundleModel(reader.id("namespace"), reader.path("path"))
+        val reader = value.reader(
+            "i18n",
+            setOf("namespace", "locale", "path"),
+            setOf("namespace", "locale", "path", "default"),
+        )
+        return I18nBundleModel(
+            reader.id("namespace"),
+            reader.string("locale"),
+            reader.path("path"),
+            reader.optionalBoolean("default") ?: false,
+        )
     }
 }
 
@@ -333,6 +383,8 @@ internal class ObjectReader(
     }
     fun boolean(name: String): Boolean =
         (element(name) as? JsonPrimitive)?.booleanOrNull ?: fail("$label.$name must be boolean")
+    fun optionalBoolean(name: String): Boolean? =
+        value[name]?.let { (it as? JsonPrimitive)?.booleanOrNull ?: fail("$label.$name must be boolean") }
     fun long(name: String, minimum: Long = 0, maximum: Long = SAFE_INTEGER): Long =
         element(name).asLong("$label.$name").also {
             require(it in minimum..maximum) { "$label.$name is out of range" }

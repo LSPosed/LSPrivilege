@@ -5,6 +5,7 @@ import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
 import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 import org.lsposed.lsprivilege.plugin.api.ExternalEffectState
+import org.lsposed.lsprivilege.plugin.api.PluginContext
 
 @Operation(id = "diagnose.run.v1", domains = [ExecutionDomain.APP_UID])
 interface DiagnoseOperation {
@@ -12,9 +13,10 @@ interface DiagnoseOperation {
 }
 
 @Contribution
-class DiagnoseOperationImpl : DiagnoseOperation {
-    override suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport> =
-        OperationOutcome.Completed(
+class DiagnoseOperationImpl(private val context: PluginContext) : DiagnoseOperation {
+    override suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport> {
+        val contextChecks = DiagnoseContextServices.workerChecks(context)
+        return OperationOutcome.Completed(
             DiagnoseReport(
                 label = request.label,
                 planRevision = request.plan.revision,
@@ -23,8 +25,9 @@ class DiagnoseOperationImpl : DiagnoseOperation {
                     DiagnoseCheckResult("request", request.nonce.isNotBlank(), "Request transport completed"),
                     DiagnoseCheckResult("plan", request.planDocument?.checkIds?.isNotEmpty() == true,
                         request.planDocument?.displayName ?: "Plan snapshot was unavailable"),
-                ),
+                ) + contextChecks,
             ),
             ExternalEffectState.NONE,
         )
+    }
 }

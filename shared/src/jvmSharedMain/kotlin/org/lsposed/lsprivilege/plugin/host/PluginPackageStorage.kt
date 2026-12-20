@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
+import org.lsposed.lsprivilege.plugin.core.FileKindModel
 import org.lsposed.lsprivilege.plugin.core.PLUGIN_MANIFEST_PATH
 import org.lsposed.lsprivilege.plugin.core.PluginMetadataCodec
 import java.io.ByteArrayInputStream
@@ -206,6 +207,8 @@ internal object PluginDirectoryReader {
         val manifestSource = String(manifestBytes, StandardCharsets.UTF_8)
         val decoded = PluginMetadataCodec.decodeManifest(manifestSource)
         val declared = decoded.files.associateBy { it.path }
+        val declaredFiles = declared.values.filter { it.kind == FileKindModel.FILE }.associateBy { it.path }
+        val declaredDirectories = declared.values.filter { it.kind == FileKindModel.DIRECTORY }
         val runtimeProfileSidecars = if (decoded.target.platform == PlatformModel.ANDROID) {
             decoded.modules.flatMap { it.codeRoots }
                 .filter { it in declared && it.endsWith(".jar") }
@@ -226,12 +229,22 @@ internal object PluginDirectoryReader {
                 .toList()
                 .toSet()
         }
-        require(actual == declared.keys) {
-            "installed payload files differ from manifest: missing=${declared.keys - actual}, extra=${actual - declared.keys}"
+        val missingFiles = declaredFiles.keys - actual
+        val missingDirectories = declaredDirectories.filterNot { directory ->
+            actual.any { it.startsWith("${directory.path}/") }
+        }.mapTo(linkedSetOf()) { it.path }
+        val extraFiles = actual.filterNot { path ->
+            path in declaredFiles || declaredDirectories.any { path.startsWith("${it.path}/") }
+        }.toSet()
+        require(missingFiles.isEmpty() && missingDirectories.isEmpty() && extraFiles.isEmpty()) {
+            "installed payload differs from manifest: " +
+                "missingFiles=$missingFiles, missingDirectories=$missingDirectories, extra=$extraFiles"
         }
-        decoded.files.forEach { file ->
-            val actualHash = sha256Hex(Files.readAllBytes(directory.resolve(file.path)))
-            require(actualHash == file.sha256) { "content hash mismatch for ${file.path}" }
+        declaredFiles.values.forEach { file ->
+            file.sha256?.let { expectedHash ->
+                val actualHash = sha256Hex(Files.readAllBytes(directory.resolve(file.path)))
+                require(actualHash == expectedHash) { "content hash mismatch for ${file.path}" }
+            }
         }
         val admitted = PluginMetadataCodec.admitManifest(manifestSource) { moduleId, resourcePath ->
             val module = decoded.modules.singleOrNull { it.id == moduleId } ?: return@admitManifest null

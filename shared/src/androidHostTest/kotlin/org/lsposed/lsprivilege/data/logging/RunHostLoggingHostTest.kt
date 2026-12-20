@@ -1,8 +1,7 @@
 package org.lsposed.lsprivilege.data.logging
 
-import org.lsposed.lsprivilege.data.runhost.frozenAndroidPluginMessages
+import org.lsposed.lsprivilege.data.runhost.frozenAndroidPluginLocale
 import org.lsposed.lsprivilege.data.runhost.StableAndroidRunExecutionEndpoint
-import org.lsposed.lsprivilege.plugin.api.PluginValue
 import org.lsposed.lsprivilege.plugin.host.rpc.OperationRefWire
 import org.lsposed.lsprivilege.plugin.host.rpc.OperationCallerWire
 import org.lsposed.lsprivilege.plugin.host.rpc.OperationValueWire
@@ -127,16 +126,12 @@ class RunHostLoggingHostTest {
     }
 
     @Test
-    fun androidExecutionMessagesKeepFrozenLocaleAndFailClosedWithoutResolver() {
+    fun androidExecutionLocaleRemainsFrozenForTheDispatchedRun() {
         val prior = Locale.getDefault()
-        val messages = frozenAndroidPluginMessages("en-CA")
+        val locale = frozenAndroidPluginLocale("en-CA")
         Locale.setDefault(Locale.JAPAN)
         try {
-            assertEquals("en-CA", messages.locale.value)
-            val failure = assertThrows(IllegalStateException::class.java) {
-                messages.message("must-not-return-key", emptyMap<String, PluginValue>())
-            }
-            assertTrue(failure.message.orEmpty().contains("unsupported in H6 3B-2"))
+            assertEquals("en-CA", locale.value)
         } finally {
             Locale.setDefault(prior)
         }

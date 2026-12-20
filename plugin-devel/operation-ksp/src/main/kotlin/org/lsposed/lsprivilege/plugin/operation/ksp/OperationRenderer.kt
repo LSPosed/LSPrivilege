@@ -2,15 +2,18 @@ package org.lsposed.lsprivilege.plugin.operation.ksp
 
 import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.Dependencies
-import com.google.devtools.ksp.symbol.KSClassDeclaration
-import com.google.devtools.ksp.symbol.KSDeclaration
+import com.google.devtools.ksp.symbol.KSFile
 import java.io.OutputStream
 
 internal class OperationRenderer(
     private val codeGenerator: CodeGenerator,
 ) {
-    fun generateModule(models: List<SurfaceModel>) {
-        val dependencies = Dependencies(false, *emptyArray())
+    fun generateModule(models: List<Pair<SurfaceModel, Set<KSFile>>>) {
+        val dependencies = Dependencies(
+            aggregating = true,
+            *models.flatMap { it.second }.distinct().toTypedArray(),
+        )
+        val surfaces = models.map { it.first }
         val source = buildString {
             appendLine("package org.lsposed.lsprivilege.generated")
             appendLine()
@@ -20,12 +23,12 @@ internal class OperationRenderer(
             appendLine()
             appendLine("public class LSPrivilegeGeneratedOperationModule : GeneratedOperationModule {")
             appendLine("    override fun contracts(): List<GeneratedOperationContract<*>> = listOf(")
-            models.forEach { model ->
+            surfaces.forEach { model ->
                 appendLine("        ${model.packageName}.${model.generatedStem}GeneratedContract(),")
             }
             appendLine("    )")
             appendLine("    override fun contributions(): List<GeneratedOperationContribution<*>> = listOf(")
-            models.forEach { model ->
+            surfaces.forEach { model ->
                 appendLine("        ${model.packageName}.${model.generatedStem}GeneratedContribution(),")
             }
             appendLine("    )")
@@ -40,7 +43,7 @@ internal class OperationRenderer(
             appendLine()
             appendLine("public object LSPrivilegeGeneratedOperationRefs {")
             appendLine("    public val byContractId: Map<String, List<OperationRef<*, *>>> = mapOf(")
-            models.sortedBy(SurfaceModel::localId).forEach { model ->
+            surfaces.sortedBy(SurfaceModel::localId).forEach { model ->
                 val refs = model.operations.joinToString(", ") { operation ->
                     "OperationRef<Any, Any>(${quote(model.localId)}, ${quote(operation.dispatchKey)})"
                 }
@@ -58,8 +61,8 @@ internal class OperationRenderer(
         ).writeUtf8("org.lsposed.lsprivilege.generated.LSPrivilegeGeneratedOperationModule\n")
     }
 
-    fun generate(model: SurfaceModel, declaration: KSDeclaration) {
-        val dependencies = Dependencies(false, requireNotNull(declaration.containingFile))
+    fun generate(model: SurfaceModel, origins: Set<KSFile>) {
+        val dependencies = Dependencies(aggregating = true, *origins.toTypedArray())
         if (model.operations.isNotEmpty()) {
             val transportSource = renderTransportSource(model)
             codeGenerator.createNewFile(dependencies, model.packageName, model.generatedStem + "Transport")

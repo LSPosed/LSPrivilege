@@ -5,7 +5,6 @@ import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExternalEffectState
 import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 import org.lsposed.lsprivilege.plugin.api.OperationValue
-import org.lsposed.lsprivilege.plugin.api.PluginMessages
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -34,6 +33,171 @@ import kotlin.test.assertTrue
 
 class AttackRuntimeHostTest {
     @Test
+    fun `Extension constructor rollback preserves primary and attributes context close`() = runBlocking {
+        withFixtureAttackHost("extension-constructor-rollback") { runtime, installed, host, activation ->
+            setFixtureFlag(
+                runtime,
+                installed,
+                "dev.lsprivilege.hostfixture.HostFixtureAttackUiProfile",
+                "failNextConstructionWithContextClose",
+            )
+
+            val primary = assertFailsWith<org.lsposed.lsprivilege.plugin.api.PluginFailure> {
+                host.open(activation.attack)
+            }
+
+            assertEquals(org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CONSTRUCT, primary.phase)
+            assertTrue(primary.cause?.message?.contains("fixture extension construction failed") == true)
+            val close = assertNotNull(primary.findCloseFailure("construct-context"))
+            assertEquals(org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE, close.phase)
+        }
+    }
+
+    @Test
+    fun `Attack open rollback preserves primary and attributes context close`() = runBlocking {
+        withFixtureAttackHost("attack-open-rollback") { runtime, installed, host, activation ->
+            setFixtureFlag(
+                runtime,
+                installed,
+                "dev.lsprivilege.hostfixture.HostFixtureAttackDefinition",
+                "failNextOpenWithContextClose",
+            )
+
+            val primary = assertFailsWith<IllegalStateException> { host.open(activation.attack) }
+
+            assertTrue(primary.message?.contains("fixture Attack open failed") == true)
+            val close = assertNotNull(primary.findCloseFailure("rollback-context"))
+            assertEquals(org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE, close.phase)
+        }
+    }
+
+    @Test
+    fun `Provider open rollback preserves primary and attributes context close`() = runBlocking {
+        withFixtureAttackHost("provider-open-rollback") { runtime, installed, host, activation ->
+            val handle = host.open(activation.attack)
+            try {
+                setFixtureFlag(
+                    runtime,
+                    installed,
+                    "dev.lsprivilege.hostfixture.HostFixturePrimaryProviderDefinition",
+                    "failNextOpenWithContextClose",
+                )
+
+                val primary = assertFailsWith<IllegalStateException> {
+                    handle.prepareProvider("dev.lsprivilege.hostfixture.provider.primary")
+                }
+
+                assertTrue(primary.message?.contains("fixture Provider open failed") == true)
+                val close = assertNotNull(primary.findCloseFailure("rollback-open-context"))
+                assertEquals(org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE, close.phase)
+            } finally {
+                runCatching { handle.close() }
+            }
+        }
+    }
+
+    @Test
+    fun `Operation constructor rollback preserves primary and attributes context close`() = runBlocking {
+        withFixtureAttackHost("operation-constructor-rollback") { runtime, installed, _, activation ->
+            setFixtureFlag(
+                runtime,
+                installed,
+                "dev.lsprivilege.hostfixture.HostFixtureRunService",
+                "failNextConstructionWithContextClose",
+            )
+            val contextsField = PluginRuntimeSet::class.java.getDeclaredField("contexts").apply { isAccessible = true }
+            val contexts = contextsField.get(runtime) as PluginRuntimeContextFactory
+            val domain = OperationActivationDomain(activation.attack, activation.hostDomainId)
+            val registry = OperationRegistryImpl(runtime.operations, contexts, domain, activation.bindingPlan())
+            val caller = activation.operationSelections.single().caller
+            val operation = runtime.operations.surfaces.single { it.contractId == "attack" }.operations.single().ref
+            val requestClass = runtime.modules.loader(RuntimeModuleId(installed.identity, "main"))
+                .loadClass("dev.lsprivilege.hostfixture.HostFixtureRequest")
+            val request = requestClass.getConstructor(String::class.java).newInstance("fixture-request")
+
+            val primary = assertFailsWith<IllegalStateException> {
+                registry.routeFor(caller, domain).invoke(operation, listOf(request))
+            }
+
+            assertTrue(primary.message?.contains("fixture Operation construction failed") == true)
+            val close = assertNotNull(primary.findCloseFailure("construct-context"))
+            assertEquals(org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE, close.phase)
+            registry.close()
+        }
+    }
+
+    @Test
+    fun `Attack close failure is attributed without rewriting the delivered outcome`() = runBlocking {
+        val root = createTempDirectory("attack-close-failure")
+        val manager = PluginManager(root, ANDROID_ARM64_HOST)
+        val installed = manager.installExternalSelected(packageArchive(root.resolve("fixture.glplugin.zip")))
+        val installedUi = manager.installExternalSelected(packageUiArchive(root.resolve("fixture-ui.glplugin.zip")))
+        val runtime = assertNotNull(
+            manager.buildRuntime(
+                JvmModuleClassLoaderFactory(),
+                PluginRuntimeEnvironment(
+                    locale = MutableStateFlow("en-CA"),
+                    loggerProvider = org.apache.logging.log4j.LogManager::getLogger,
+                ),
+            ).runtime,
+        )
+        val data = runtime.openDataRuntime(object : PluginDataIo {
+            override suspend fun openImport(request: PluginDataImportRequest) = null
+            override suspend fun openExport(request: PluginDataExportRequest): ArtifactWriter? = null
+        })
+        val coordinator = runtime.runCoordinator(
+            data,
+            root.resolve("runs"),
+            PluginRunLauncher(runtime.localRunLauncher(root.resolve("runs"))::start),
+        )
+        val initial = runtime.openAttackHost(
+            data,
+            coordinator,
+            "close-failure-host",
+            ExecutionDomain.APP_UID,
+            OperationBindingPlan(domainEnabledInstallations = setOf(installed.identity, installedUi.identity)),
+        )
+        val activation = initial.defaultActivationRecord(
+            initial.entries().single().exactRef,
+            "close-failure-host",
+            ExecutionDomain.APP_UID,
+        )
+        initial.close()
+        val host = runtime.openAttackHost(
+            data,
+            coordinator,
+            activation.hostDomainId,
+            activation.executionDomain,
+            activation.bindingPlan(),
+        )
+        val handle = host.open(host.entries().single().exactRef)
+        val sessionClass = runtime.modules.loader(RuntimeModuleId(installed.identity, "main"))
+            .loadClass("dev.lsprivilege.hostfixture.HostFixtureAttackSession")
+        val failClose = sessionClass.getField("failClose").get(null) as java.util.concurrent.atomic.AtomicBoolean
+        val closeCount = sessionClass.getField("closeCount").get(null) as java.util.concurrent.atomic.AtomicInteger
+        val before = closeCount.get()
+        try {
+            handle.selectProfile(handle.uiProfiles.first().exactRef)
+            handle.execute()
+            val delivered = assertIs<OperationOutcome.Completed<*>>(handle.outcome)
+            failClose.set(true)
+
+            val close = assertFailsWith<PluginRuntimeCloseException> { handle.close() }
+            val failure = assertIs<org.lsposed.lsprivilege.plugin.api.PluginFailure>(close.failures.single())
+            assertEquals(org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE, failure.phase)
+            assertTrue(failure.subject.endsWith("/session"))
+            assertTrue(handle.outcome === delivered, "close failure must not rewrite the delivered business outcome")
+            assertEquals(before + 1, closeCount.get())
+        } finally {
+            failClose.set(false)
+            runCatching { handle.close() }
+            host.close()
+            data.close()
+            runtime.close()
+        }
+    }
+
+    @Test
     fun closingAttackCancelsProviderThatWouldOtherwiseRemainSuspended() = runBlocking {
         val root = createTempDirectory("attack-provider-cancel")
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
@@ -42,10 +206,7 @@ class AttackRuntimeHostTest {
         val runtimeBuild = manager.buildRuntime(
             JvmModuleClassLoaderFactory(),
             PluginRuntimeEnvironment(
-                messages = object : PluginMessages {
-                    override val locale = MutableStateFlow("en-CA")
-                    override fun message(key: String, arguments: Map<String, org.lsposed.lsprivilege.plugin.api.PluginValue>) = key
-                },
+                locale = MutableStateFlow("en-CA"),
                 loggerProvider = org.apache.logging.log4j.LogManager::getLogger,
             ),
         )
@@ -121,10 +282,7 @@ class AttackRuntimeHostTest {
         val runtimeBuild = manager.buildRuntime(
             JvmModuleClassLoaderFactory(),
             PluginRuntimeEnvironment(
-                messages = object : PluginMessages {
-                    override val locale = MutableStateFlow("en-CA")
-                    override fun message(key: String, arguments: Map<String, org.lsposed.lsprivilege.plugin.api.PluginValue>) = key
-                },
+                locale = MutableStateFlow("en-CA"),
                 loggerProvider = org.apache.logging.log4j.LogManager::getLogger,
             ),
         )
@@ -227,10 +385,7 @@ class AttackRuntimeHostTest {
         val build = manager.buildRuntime(
             JvmModuleClassLoaderFactory(),
             PluginRuntimeEnvironment(
-                messages = object : PluginMessages {
-                    override val locale = MutableStateFlow("en-CA")
-                    override fun message(key: String, arguments: Map<String, org.lsposed.lsprivilege.plugin.api.PluginValue>) = key
-                },
+                locale = MutableStateFlow("en-CA"),
                 loggerProvider = org.apache.logging.log4j.LogManager::getLogger,
             ),
         )
@@ -423,10 +578,7 @@ class AttackRuntimeHostTest {
         store.write(recordB)
 
         fun environment() = PluginRuntimeEnvironment(
-            messages = object : PluginMessages {
-                override val locale = MutableStateFlow("en-CA")
-                override fun message(key: String, arguments: Map<String, org.lsposed.lsprivilege.plugin.api.PluginValue>) = key
-            },
+            locale = MutableStateFlow("en-CA"),
             loggerProvider = org.apache.logging.log4j.LogManager::getLogger,
         )
 
@@ -556,10 +708,7 @@ class AttackRuntimeHostTest {
                 manager.buildRuntime(
                     JvmModuleClassLoaderFactory(),
                     PluginRuntimeEnvironment(
-                        messages = object : PluginMessages {
-                            override val locale = MutableStateFlow("en-CA")
-                            override fun message(key: String, arguments: Map<String, org.lsposed.lsprivilege.plugin.api.PluginValue>) = key
-                        },
+                        locale = MutableStateFlow("en-CA"),
                         loggerProvider = org.apache.logging.log4j.LogManager::getLogger,
                     ),
                 ).runtime,
@@ -643,6 +792,93 @@ class AttackRuntimeHostTest {
                 ExtensionBindingSelection(caller, "dev.lsprivilege.hostfixture.provider.primary", listOf(providerRef)),
             ),
         )
+    }
+
+    private suspend fun withFixtureAttackHost(
+        name: String,
+        block: suspend (
+            PluginRuntimeSet,
+            InstalledPluginPackage,
+            AttackRuntimeHost,
+            PluginActivationRecord,
+        ) -> Unit,
+    ) {
+        val root = createTempDirectory(name)
+        val manager = PluginManager(root, ANDROID_ARM64_HOST)
+        val installed = manager.installExternalSelected(packageArchive(root.resolve("fixture.glplugin.zip")))
+        val installedUi = manager.installExternalSelected(packageUiArchive(root.resolve("fixture-ui.glplugin.zip")))
+        val runtime = assertNotNull(
+            manager.buildRuntime(
+                JvmModuleClassLoaderFactory(),
+                PluginRuntimeEnvironment(
+                    locale = MutableStateFlow("en-CA"),
+                    loggerProvider = org.apache.logging.log4j.LogManager::getLogger,
+                ),
+            ).runtime,
+        )
+        val data = runtime.openDataRuntime(object : PluginDataIo {
+            override suspend fun openImport(request: PluginDataImportRequest) = null
+            override suspend fun openExport(request: PluginDataExportRequest): ArtifactWriter? = null
+        })
+        val coordinator = runtime.runCoordinator(
+            data,
+            root.resolve("runs"),
+            PluginRunLauncher(runtime.localRunLauncher(root.resolve("runs"))::start),
+        )
+        val discovery = runtime.openAttackHost(
+            data,
+            coordinator,
+            name,
+            ExecutionDomain.APP_UID,
+            OperationBindingPlan(domainEnabledInstallations = setOf(installed.identity, installedUi.identity)),
+        )
+        val activation = discovery.defaultActivationRecord(
+            discovery.entries().single().exactRef,
+            name,
+            ExecutionDomain.APP_UID,
+        )
+        discovery.close()
+        val host = runtime.openAttackHost(
+            data,
+            coordinator,
+            activation.hostDomainId,
+            activation.executionDomain,
+            activation.bindingPlan(),
+        )
+        try {
+            block(runtime, installed, host, activation)
+        } finally {
+            runCatching { host.close() }
+            runCatching { data.close() }
+            runCatching { runtime.close() }
+        }
+    }
+
+    private fun setFixtureFlag(
+        runtime: PluginRuntimeSet,
+        installed: InstalledPluginPackage,
+        className: String,
+        fieldName: String,
+    ) {
+        val type = runtime.modules.loader(RuntimeModuleId(installed.identity, "main")).loadClass(className)
+        val flag = type.getField(fieldName).get(null) as java.util.concurrent.atomic.AtomicBoolean
+        flag.set(true)
+    }
+
+    private fun Throwable.findCloseFailure(subjectFragment: String): org.lsposed.lsprivilege.plugin.api.PluginFailure? {
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+        fun visit(error: Throwable?): org.lsposed.lsprivilege.plugin.api.PluginFailure? {
+            if (error == null || !seen.add(error)) return null
+            if (error is org.lsposed.lsprivilege.plugin.api.PluginFailure &&
+                error.phase == org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE &&
+                subjectFragment in error.subject
+            ) {
+                return error
+            }
+            error.suppressed.forEach { visit(it)?.let { found -> return found } }
+            return visit(error.cause)
+        }
+        return visit(this)
     }
 
     private fun packageArchive(path: Path, attackCount: Int = 1): Path {

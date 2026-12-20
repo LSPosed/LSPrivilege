@@ -11,6 +11,7 @@ class PluginRuntimeSet private constructor(
     private val dataRoot: Path,
     private val classLoaders: ModuleClassLoaderFactory,
     private val environment: PluginRuntimeEnvironment,
+    private val compatibility: HostCompatibility,
     private val hostApiMajor: Int,
     private val hostApiMinor: Int,
 ) : AutoCloseable {
@@ -44,7 +45,7 @@ class PluginRuntimeSet private constructor(
     /** Returns a local launcher for callers that explicitly select in-process execution. */
     fun localRunLauncher(workspaceRoot: Path): LocalPluginRunLauncher {
         synchronized(this) { requireOpen("create a local run launcher") }
-        return LocalPluginRunLauncher(workspaceRoot, classLoaders, environment)
+        return LocalPluginRunLauncher(workspaceRoot, classLoaders, environment, compatibility)
     }
 
     fun openDataRuntime(io: PluginDataIo): PluginDataRuntime {
@@ -85,7 +86,13 @@ class PluginRuntimeSet private constructor(
     internal fun contextForAttack(
         module: RuntimeModuleId,
         activation: OperationActivationScope,
-    ): org.lsposed.lsprivilege.plugin.api.PluginContext = contexts.context(module, activation)
+    ): ScopedPluginContext = contexts.context(module, activation)
+
+    internal fun closeFailure(
+        context: ScopedPluginContext,
+        subject: String,
+        error: Throwable,
+    ) = contexts.closeFailure(context, subject, error)
 
     internal fun openAttackHost(
         dataRuntime: PluginDataRuntime,
@@ -120,9 +127,9 @@ class PluginRuntimeSet private constructor(
         }
         val failures = ArrayList<Throwable>()
         closeInto(extensions, failures)
+        closeInto(contexts, failures)
         closeInto(modules, failures)
         closeInto(pluginSet, failures)
-        closeInto(contexts, failures)
         synchronized(this) { state = RuntimeSetState.CLOSED }
         if (failures.isNotEmpty()) {
             throw PluginRuntimeCloseException("one or more PluginSet runtime owners failed to close", failures)
@@ -157,7 +164,28 @@ class PluginRuntimeSet private constructor(
                 val loadedModules = pluginSet.moduleOrder.associateBy {
                     it.runtimeId()
                 }
-                val contexts = PluginRuntimeContextFactory(loadedModules, scopedEnvironment).also(opened::add)
+                val contexts = PluginRuntimeContextFactory(
+                    loadedModules,
+                    scopedEnvironment,
+                    compatibility,
+                    scopedEnvironment.contextRoot ?: stateRoot.toAbsolutePath().normalize().resolve("plugin-context"),
+                    settingsMigrationFactory = { loaded, migration ->
+                        val extension = loaded.module.extensions.single {
+                            it.point == migration.implementationPoint && it.id == migration.implementationId
+                        }
+                        val className = requireNotNull(extension.implementationClass)
+                        val implementation = modules.requireOwnedClass(loaded.runtimeId(), className)
+                        require(org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration::class.java.isAssignableFrom(implementation)) {
+                            "settings migration $className does not implement PluginSettingsMigration"
+                        }
+                        @Suppress("UNCHECKED_CAST")
+                        val constructor = implementation.getDeclaredConstructor()
+                        require(java.lang.reflect.Modifier.isPublic(constructor.modifiers)) {
+                            "settings migration $className must expose a public no-argument constructor"
+                        }
+                        constructor.newInstance() as org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration
+                    },
+                ).also(opened::add)
                 val extensions = PluginExtensionRuntime(pluginSet, modules, contexts).also(opened::add)
                 contexts.extensions = extensions::view
                 val operations = OperationRuntimeAdmission(modules, extensions, contexts)
@@ -170,6 +198,7 @@ class PluginRuntimeSet private constructor(
                     stateRoot.toAbsolutePath().normalize().resolve("plugin-data"),
                     classLoaders,
                     scopedEnvironment,
+                    compatibility,
                     compatibility.hostApiMajor,
                     compatibility.hostApiMinor,
                 )
@@ -204,7 +233,7 @@ class PluginRuntimeBuildResult internal constructor(
     }
 }
 
-private fun closeInto(closeable: AutoCloseable, failures: MutableList<Throwable>) {
+internal fun closeInto(closeable: AutoCloseable, failures: MutableList<Throwable>) {
     try {
         closeable.close()
     } catch (error: Throwable) {

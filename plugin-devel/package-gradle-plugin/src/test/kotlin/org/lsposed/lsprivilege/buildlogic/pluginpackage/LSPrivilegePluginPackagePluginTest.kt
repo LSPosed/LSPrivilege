@@ -56,6 +56,24 @@ class LSPrivilegePluginPackagePluginTest {
     }
 
     @Test
+    fun `settings authoring semantics are preserved in the derived manifest`() {
+        val source = sourceManifest().replace(
+            "\"i18n\":[]",
+            "\"i18n\":[],\"settings\":{\"schemaVersion\":1,\"defaultPolicy\":\"FAIL_CLOSED\",\"migrations\":[]}",
+        )
+        val project = fixture("settings-semantics", source)
+
+        val result = run(project, "packageAndroidArm64GlPlugin")
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":packageAndroidArm64GlPlugin")?.outcome)
+        val settings = manifest(project.resolve("build/outputs/glplugin/androidArm64/fixture.glplugin.zip"))
+            .path("main").path("settings")
+        assertEquals(1, settings.path("schemaVersion").asLong())
+        assertEquals("FAIL_CLOSED", settings.path("defaultPolicy").asText())
+        assertTrue(settings.path("migrations").isArray)
+    }
+
+    @Test
     fun `two targets package isolated outputs and runtime coordinates`() {
         val project = fixture("two-targets", sourceManifest(), targetBlock("androidArm64", "ANDROID", "ARM64", 31) +
             "; " + targetBlock("linuxX64", "DESKTOP_LINUX", "X86_64", null))
@@ -123,6 +141,38 @@ class LSPrivilegePluginPackagePluginTest {
         }
         assertTrue(Files.isDirectory(project.resolve("build/intermediates/glplugin/androidArm64/staging")))
         assertPayloadHashes(archive, manifest)
+    }
+
+    @Test
+    fun `directory resource provider produces one declared tree with constrained children`() {
+        val source = sourceManifest().replace(
+            "\"resources\":[]",
+            "\"resources\":[{\"id\":\"tree\",\"mediaType\":\"application/octet-stream\"}]",
+        )
+        val binding = "register(\"tree\") { moduleId.set(\"main\"); role.set(\"RESOURCE\"); " +
+            "resourceId.set(\"tree\"); from(layout.projectDirectory.dir(\"prebuilt/tree\")) }"
+        val project = fixture(
+            "directory-resource",
+            source,
+            targetBlock("androidArm64", "ANDROID", "ARM64", 31, binding),
+        )
+        Files.createDirectories(project.resolve("prebuilt/tree/nested"))
+        Files.writeString(project.resolve("prebuilt/tree/root.txt"), "root")
+        Files.writeString(project.resolve("prebuilt/tree/nested/child.txt"), "child")
+
+        val result = run(project, "packageAndroidArm64GlPlugin")
+        assertEquals(TaskOutcome.SUCCESS, result.task(":packageAndroidArm64GlPlugin")?.outcome)
+        val archive = project.resolve("build/outputs/glplugin/androidArm64/fixture.glplugin.zip")
+        val manifest = manifest(archive)
+        assertEquals("resources/main/tree", manifest.path("main").path("resources").single().path("path").asText())
+        val declaration = manifest.path("files").single()
+        assertEquals("resources/main/tree", declaration.path("path").asText())
+        assertEquals("directory", declaration.path("kind").asText())
+        assertFalse(declaration.has("sha256"))
+        ZipFile(archive.toFile()).use { zip ->
+            assertEquals("root", zip.getInputStream(zip.getEntry("resources/main/tree/root.txt")).readBytes().decodeToString())
+            assertEquals("child", zip.getInputStream(zip.getEntry("resources/main/tree/nested/child.txt")).readBytes().decodeToString())
+        }
     }
 
     @Test
@@ -423,12 +473,15 @@ class LSPrivilegePluginPackagePluginTest {
         writeSdkLocalProperties(project)
         Files.writeString(project.resolve("settings.gradle.kts"), """
             pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }
-            dependencyResolutionManagement { repositories { mavenCentral() } }
+            dependencyResolutionManagement { repositories { google(); mavenCentral() } }
             rootProject.name = "fixture"
             include(":operationProcessor", ":pluginApi"${if (completeConsumer) ", \":consumer\"" else ""})
         """.trimIndent())
         Files.writeString(project.resolve("operationProcessor/build.gradle.kts"), """
-            plugins { id("org.jetbrains.kotlin.jvm") }
+            plugins {
+                `java-library`
+                id("org.jetbrains.kotlin.jvm")
+            }
             dependencies { compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.14") }
             kotlin { jvmToolchain(21) }
             sourceSets.main {
@@ -439,7 +492,7 @@ class LSPrivilegePluginPackagePluginTest {
         Files.writeString(project.resolve("pluginApi/build.gradle.kts"), """
             buildscript {
                 repositories { mavenCentral() }
-                dependencies { classpath("org.jetbrains.kotlin:kotlin-serialization:2.4.20") }
+                dependencies { classpath("org.jetbrains.kotlin:kotlin-serialization:2.5.0") }
             }
             plugins { id("org.jetbrains.kotlin.jvm") }
             apply(plugin = "org.jetbrains.kotlin.plugin.serialization")
@@ -447,6 +500,7 @@ class LSPrivilegePluginPackagePluginTest {
                 implementation("org.apache.logging.log4j:log4j-api:2.26.1")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-core:1.12.0")
+                api("androidx.datastore:datastore-preferences-core:1.3.0")
             }
             sourceSets.main {
                 kotlin.srcDir("${repo.resolve("plugin-devel/api/src/main/kotlin")}")

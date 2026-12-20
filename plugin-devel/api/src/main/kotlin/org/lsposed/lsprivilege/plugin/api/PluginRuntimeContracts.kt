@@ -1,7 +1,8 @@
 package org.lsposed.lsprivilege.plugin.api
 
 import org.apache.logging.log4j.Logger
-import kotlinx.coroutines.flow.StateFlow
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import kotlinx.serialization.Serializable
 
 data class PluginRuntimeTarget(
@@ -59,19 +60,16 @@ interface ExtensionArea {
     fun <T : Any> extensions(point: ExtensionPointName<T>): List<T>
 }
 
-interface PluginMessages {
-    val locale: StateFlow<String>
-
-    fun message(key: String, arguments: Map<String, PluginValue> = emptyMap()): String
-}
-
 interface PluginContext {
     val plugin: PluginIdentity
     val module: ModuleIdentity
     val operations: Operations
     val extensions: ExtensionArea
-    val messages: PluginMessages
+    val localization: PluginLocalization
     val resourceLibrary: ResourceLibrary
+    val storage: PluginStorage
+    val files: PluginFiles
+    val settings: DataStore<Preferences>
     fun logger(name: String): Logger
 }
 

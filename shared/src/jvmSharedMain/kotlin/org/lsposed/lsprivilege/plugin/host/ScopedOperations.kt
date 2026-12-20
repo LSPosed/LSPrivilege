@@ -12,6 +12,7 @@ internal class ScopedOperations(
     val activationDomain: OperationActivationDomain,
     contracts: Collection<GeneratedOperationContract<*>>,
     private val route: GeneratedOperationRoute,
+    private val requireOpen: () -> Unit,
 ) : Operations {
     private val contractsByType = contracts.associateBy { it.contractClass }.also { indexed ->
         require(indexed.size == contracts.size) { "generated Operation contract class is registered more than once" }
@@ -20,6 +21,7 @@ internal class ScopedOperations(
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : Any> resolve(contract: Class<T>): T {
+        requireOpen()
         return proxies.computeIfAbsent(contract) {
             val generated = requireNotNull(contractsByType[contract]) {
                 "no generated Operation contract is available for ${contract.name}"
@@ -27,7 +29,23 @@ internal class ScopedOperations(
             require(generated.contractId.isNotBlank() && generated.shape.isNotBlank()) {
                 "generated Operation contract metadata is incomplete for ${contract.name}"
             }
-            generated.createProxy(route).also { proxy ->
+            generated.createProxy(object : GeneratedOperationRoute {
+                override suspend fun invoke(
+                    ref: org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>,
+                    arguments: List<Any?>,
+                ): Any? {
+                    requireOpen()
+                    return route.invoke(ref, arguments)
+                }
+
+                override fun invokeBlocking(
+                    ref: org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>,
+                    arguments: List<Any?>,
+                ): Any? {
+                    requireOpen()
+                    return route.invokeBlocking(ref, arguments)
+                }
+            }).also { proxy ->
                 require(contract.isInstance(proxy)) {
                     "generated Operation proxy does not implement ${contract.name}"
                 }

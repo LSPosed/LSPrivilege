@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.buildlogic.pluginpackage
 
 import com.fasterxml.jackson.core.StreamReadFeature
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
@@ -13,6 +14,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
@@ -84,10 +86,11 @@ abstract class PackageGlPluginTask @Inject constructor(
             val source = HoconManifestCodec.parseObject(sourceText, "source manifest")
             validateSourceManifest(source)
             val bindings = parseBindings(bindingsJson.get())
-            val manifest = deriveManifest(source, bindings, stage)
+            val derived = deriveManifest(source, bindings, stage)
+            val manifest = derived.manifest
             stageOperationDescriptors(stage)
             val payloadFiles = collectPayloadFiles(stage)
-            val declarations = fileTable(payloadFiles)
+            val declarations = fileTable(payloadFiles, derived.directoryPaths)
             manifest.set<JsonNode>("files", MAPPER.valueToTree(declarations))
             validateSchema(MAPPER.writeValueAsString(manifest))
             val finalManifestBytes = HoconManifestCodec.renderObject(manifest)
@@ -137,7 +140,7 @@ abstract class PackageGlPluginTask @Inject constructor(
                 "source module must declare loading and dependencies"
             }
             val allowedModule = setOf(
-                "id", "loading", "dependencies", "extensionPoints", "extensions", "resources", "i18n",
+                "id", "loading", "dependencies", "extensionPoints", "extensions", "resources", "i18n", "settings",
             )
             requireBuild(module.fieldNames().asSequence().all { it in allowedModule }) {
                 "source module contains non-authoring or unknown fields"
@@ -153,15 +156,19 @@ abstract class PackageGlPluginTask @Inject constructor(
             }
             val i18n = module.path("i18n")
             if (i18n.isArray) i18n.forEach { locale ->
-                requireBuild(locale.fieldNames().asSequence().toSet() == setOf("namespace", "locale")) {
-                    "source i18n declares namespace/locale only; paths are derived"
+                requireBuild(
+                    locale.fieldNames().asSequence().toSet().let { fields ->
+                        fields == setOf("namespace", "locale") || fields == setOf("namespace", "locale", "default")
+                    },
+                ) {
+                    "source i18n declares namespace/locale and optional default only; paths are derived"
                 }
             }
             requireBuild(!module.has("nativeLibraries")) { "native logicalName belongs to the Gradle artifact binding" }
         }
     }
 
-    private fun deriveManifest(source: JsonNode, bindings: List<Binding>, stage: File): ObjectNode {
+    private fun deriveManifest(source: JsonNode, bindings: List<Binding>, stage: File): DerivedManifest {
         val result = source.deepCopy<ObjectNode>()
         result.put("apiVersion", 2)
         val target = result.putObject("target")
@@ -184,9 +191,36 @@ abstract class PackageGlPluginTask @Inject constructor(
         }
         val seenDestinations = linkedSetOf<String>()
         val bindingSemanticKeys = linkedSetOf<String>()
+        val directoryPaths = linkedSetOf<String>()
         bindings.forEach { binding ->
             val module = moduleNodes[binding.moduleId] ?: fail("artifact binding references undeclared module ${binding.moduleId}")
             requireBuild(binding.files.isNotEmpty()) { "artifact binding has no provider outputs: ${binding.moduleId}/${binding.role}" }
+            val directory = binding.files.singleOrNull()?.let(::File)?.takeIf(File::isDirectory)
+            if (directory != null) {
+                requireBuild(binding.role == "RESOURCE" || binding.role == "DATA") {
+                    "only RESOURCE or DATA artifact bindings may use a directory provider"
+                }
+                requireBuild(!Files.isSymbolicLink(directory.toPath())) {
+                    "artifact provider output is a symbolic-link directory: ${directory.name}"
+                }
+                val id = required(binding.resourceId, "resourceId")
+                val prefix = if (binding.role == "RESOURCE") "resources" else "data"
+                val relative = "$prefix/${binding.moduleId}/$id"
+                validatePackagePath(relative)
+                requireBuild(seenDestinations.add(relative)) {
+                    "two artifact bindings produce the same path: $relative"
+                }
+                copyDirectoryProvider(directory, stage.resolve(relative))
+                val declaration = module.path("resources").firstOrNull { it.path("id").textValue() == id }
+                    ?: fail("resource artifact binding has no source semantic declaration: ${binding.moduleId}/$id")
+                requireBuild(bindingSemanticKeys.add("resource:${binding.moduleId}:$id")) {
+                    "resource has multiple providers: $id"
+                }
+                (declaration as ObjectNode).put("path", relative)
+                declaration.path("mediaType").textValue()?.let { (declaration as ObjectNode).put("mediaType", it) }
+                directoryPaths += relative
+                return@forEach
+            }
             binding.files.map(::File).sortedBy(File::getName).forEach { input ->
                 requireBuild(input.isFile && !Files.isSymbolicLink(input.toPath())) { "artifact provider output is not a regular file: ${input.name}" }
                 val relative = when (binding.role) {
@@ -262,7 +296,34 @@ abstract class PackageGlPluginTask @Inject constructor(
             if (!module.has("nativeLibraries")) module.set<JsonNode>("nativeLibraries", MAPPER.createArrayNode())
         }
         result.putArray("files")
-        return result
+        return DerivedManifest(result, directoryPaths)
+    }
+
+    private fun copyDirectoryProvider(source: File, destination: File) {
+        val sourceRoot = source.toPath().toAbsolutePath().normalize()
+        val files = Files.walk(sourceRoot).use { paths ->
+            paths.peek { path ->
+                requireBuild(!Files.isSymbolicLink(path)) {
+                    "directory artifact provider contains a symbolic link: ${sourceRoot.relativize(path)}"
+                }
+            }.filter { it != sourceRoot }
+                .peek { path ->
+                    requireBuild(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) || Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                        "directory artifact provider contains a non-file entry: ${sourceRoot.relativize(path)}"
+                    }
+                }
+                .filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
+                .sorted()
+                .toList()
+        }
+        requireBuild(files.isNotEmpty()) { "directory artifact provider is empty: ${source.name}" }
+        files.forEach { input ->
+            val child = sourceRoot.relativize(input).joinToString("/")
+            validatePackagePath(child)
+            val output = destination.resolve(child)
+            output.parentFile.mkdirs()
+            Files.copy(input, output.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     private fun dexAndroidCodeRoot(input: File, destination: File, stage: File) {
@@ -373,9 +434,16 @@ abstract class PackageGlPluginTask @Inject constructor(
         fail("artifact bindings are invalid: ${failure.message}", failure)
     }
 
-    private fun fileTable(files: List<File>): List<FileDeclaration> = files.map { file ->
-        val path = file.relativeTo(stagingDirectory.get().asFile).invariantSeparatorsPath
-        FileDeclaration(path, usageFor(path), digest(file))
+    private fun fileTable(files: List<File>, directoryPaths: Set<String>): List<FileDeclaration> {
+        val declarations = files.mapNotNull { file ->
+            val path = file.relativeTo(stagingDirectory.get().asFile).invariantSeparatorsPath
+            if (directoryPaths.any { path.startsWith("$it/") }) null
+            else FileDeclaration(path, usageFor(path), "file", digest(file))
+        }.toMutableList()
+        directoryPaths.sorted().forEach { path ->
+            declarations += FileDeclaration(path, usageFor(path), "directory", null)
+        }
+        return declarations
     }
 
     private fun usageFor(path: String): String = when {
@@ -463,12 +531,25 @@ abstract class PackageGlPluginTask @Inject constructor(
     private fun verifyProducedArchive(archive: File, manifestBytes: ByteArray, declarations: Map<String, FileDeclaration>) {
         ZipFile(archive).use { zip ->
             val entries = zip.entries().asSequence().filterNot(ZipEntry::isDirectory).toList()
-            requireBuild(entries.map(ZipEntry::getName).toSet() == declarations.keys + MANIFEST_PATH) { "produced ZIP entries differ from files[]" }
+            val actual = entries.map(ZipEntry::getName).filterNot { it == MANIFEST_PATH }.toSet()
+            val declaredFiles = declarations.values.filter { it.kind == "file" }.associateBy(FileDeclaration::path)
+            val declaredDirectories = declarations.values.filter { it.kind == "directory" }
+            val missingFiles = declaredFiles.keys - actual
+            val missingDirectories = declaredDirectories.filterNot { directory ->
+                actual.any { it.startsWith("${directory.path}/") }
+            }.mapTo(linkedSetOf(), FileDeclaration::path)
+            val extra = actual.filterNot { path ->
+                path in declaredFiles || declaredDirectories.any { path.startsWith("${it.path}/") }
+            }.toSet()
+            requireBuild(MANIFEST_PATH in entries.map(ZipEntry::getName) && missingFiles.isEmpty() && missingDirectories.isEmpty() && extra.isEmpty()) {
+                "produced ZIP entries differ from files[]: missingFiles=$missingFiles, missingDirectories=$missingDirectories, extra=$extra"
+            }
             requireBuild(zip.getInputStream(zip.getEntry(MANIFEST_PATH)).use { it.readBytes() }.contentEquals(manifestBytes)) {
                 "produced ZIP manifest differs from validated bytes"
             }
-            entries.filterNot { it.name == MANIFEST_PATH }.forEach { entry ->
-                requireBuild(digest(zip.getInputStream(entry)) == declarations.getValue(entry.name).sha256) { "ZIP SHA-256 mismatch: ${entry.name}" }
+            declaredFiles.values.forEach { declaration ->
+                val entry = requireNotNull(zip.getEntry(declaration.path))
+                requireBuild(digest(zip.getInputStream(entry)) == declaration.sha256) { "ZIP SHA-256 mismatch: ${declaration.path}" }
             }
         }
     }
@@ -504,7 +585,9 @@ abstract class PackageGlPluginTask @Inject constructor(
         val i18nLocale: String?,
         val files: List<String>,
     )
-    private data class FileDeclaration(val path: String, val usage: String, val sha256: String)
+    private data class DerivedManifest(val manifest: ObjectNode, val directoryPaths: Set<String>)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private data class FileDeclaration(val path: String, val usage: String, val kind: String, val sha256: String?)
     private data class ElfFacts(val elfClass: Int, val machine: Int)
     private companion object {
         const val MANIFEST_PATH = "plugin.conf"

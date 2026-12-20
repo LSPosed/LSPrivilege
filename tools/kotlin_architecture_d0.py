@@ -208,6 +208,10 @@ KEEP_TESTS = {
 }
 
 ADD_TARGETS = {
+    "app/src/main/kotlin/org/lsposed/lsprivilege/data/plugin/AndroidPluginLocaleSource.kt": "gl-c84.5",
+    "app/src/main/kotlin/org/lsposed/lsprivilege/data/plugin/AndroidPluginPreferences.kt": "gl-c84.5",
+    "app/src/main/kotlin/org/lsposed/lsprivilege/plugin/host/HostObjectStore.kt": "gl-c84.4",
+    "app/src/main/kotlin/org/lsposed/lsprivilege/plugin/host/PluginContextServicesHost.kt": "gl-c84.5",
     "app/src/main/kotlin/org/lsposed/lsprivilege/data/run/AndroidLogSinkFactory.kt": "R4B",
     "app/src/main/kotlin/org/lsposed/lsprivilege/domain/run/LogDocumentFormatter.kt": "R4A",
     "app/src/main/kotlin/org/lsposed/lsprivilege/domain/run/LogSink.kt": "R4B",

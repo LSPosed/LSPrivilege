@@ -14,6 +14,7 @@ import org.junit.After
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import org.lsposed.lsprivilege.logging.runtime.IsolatedLog4jContext
 
@@ -30,9 +31,9 @@ class HostContextualLoggerTest {
         val first = HostLoggerScope("run-a" to 3L)
         val second = HostLoggerScope("run-b" to 8L)
         val anotherModule = HostLoggerScope("run-a" to 3L)
-        val loggerA = first.logger("plugin.a", "module.main", "same.logger", runtime.logger("same.logger"))
-        val loggerB = second.logger("plugin.b", "module.main", "same.logger", runtime.logger("same.logger"))
-        val loggerC = anotherModule.logger("plugin.a", "module.settings", "same.logger", runtime.logger("same.logger"))
+        val loggerA = first.logger("dev:plugin.a", 7, "module.main", "app", "same.logger", runtime.logger("same.logger"))
+        val loggerB = second.logger("dev:plugin.b", 9, "module.main", "shell", "same.logger", runtime.logger("same.logger"))
+        val loggerC = anotherModule.logger("dev:plugin.a", 7, "module.settings", "app", "same.logger", runtime.logger("same.logger"))
 
         val firstThread = Thread {
             ThreadContext.put(PluginLogIdentity.PLUGIN_ID, "spoof.plugin")
@@ -60,15 +61,19 @@ class HostContextualLoggerTest {
         assertTrue(delivered.await(2, TimeUnit.SECONDS))
 
         val byMessage = events.associateBy { it.message.formattedMessage }
-        assertEquals("plugin.a", byMessage.getValue("first").contextMap[PluginLogIdentity.PLUGIN_ID])
+        assertEquals("dev:plugin.a", byMessage.getValue("first").contextMap[PluginLogIdentity.PLUGIN_COORDINATE])
+        assertEquals("7", byMessage.getValue("first").contextMap[PluginLogIdentity.PLUGIN_VERSION_CODE])
         assertEquals("module.main", byMessage.getValue("first").contextMap[PluginLogIdentity.MODULE_ID])
+        assertEquals("app", byMessage.getValue("first").contextMap[PluginLogIdentity.DOMAIN_ID])
         assertEquals("run-a", byMessage.getValue("first").contextMap[PluginLogIdentity.RUN_ID])
         assertEquals("3", byMessage.getValue("first").contextMap[PluginLogIdentity.RUN_GENERATION])
         assertEquals("trace-a", byMessage.getValue("first").contextMap["trace"])
-        assertEquals("plugin.b", byMessage.getValue("second").contextMap[PluginLogIdentity.PLUGIN_ID])
+        assertEquals("dev:plugin.b", byMessage.getValue("second").contextMap[PluginLogIdentity.PLUGIN_COORDINATE])
+        assertEquals("9", byMessage.getValue("second").contextMap[PluginLogIdentity.PLUGIN_VERSION_CODE])
+        assertEquals("shell", byMessage.getValue("second").contextMap[PluginLogIdentity.DOMAIN_ID])
         assertEquals("run-b", byMessage.getValue("second").contextMap[PluginLogIdentity.RUN_ID])
         assertEquals("8", byMessage.getValue("second").contextMap[PluginLogIdentity.RUN_GENERATION])
-        assertEquals("plugin.a", byMessage.getValue("third-module").contextMap[PluginLogIdentity.PLUGIN_ID])
+        assertEquals("dev:plugin.a", byMessage.getValue("third-module").contextMap[PluginLogIdentity.PLUGIN_COORDINATE])
         assertEquals("module.settings", byMessage.getValue("third-module").contextMap[PluginLogIdentity.MODULE_ID])
 
         first.close()
@@ -100,7 +105,7 @@ class HostContextualLoggerTest {
     }
 
     @Test
-    fun `ui logger omits run fields and closed scope ignores retained logger`() {
+    fun `ui logger omits run fields and closed scope rejects retained logger`() {
         val events = Collections.synchronizedList(mutableListOf<LogEvent>())
         val appender = RecordingAppender("ui-context-sink") { events += it }
         val runtime = IsolatedLog4jContext.start("ui-context-test", listOf(appender))
@@ -108,7 +113,7 @@ class HostContextualLoggerTest {
         val logger = scope.logger("plugin.ui", "module.ui", "ui.logger", runtime.logger("ui.logger"))
         logger.info("before-close")
         scope.close()
-        logger.info("after-close")
+        assertFailsWith<IllegalStateException> { logger.info("after-close") }
         assertTrue(runtime.close(3, TimeUnit.SECONDS))
 
         assertEquals(listOf("before-close"), events.map { it.message.formattedMessage })

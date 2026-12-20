@@ -34,6 +34,26 @@ lsprivilegePluginPackage {
                     role.set("CODE")
                     from(tasks.named("jar"))
                 }
+                register("diagnoseFixture") {
+                    moduleId.set("diagnose")
+                    role.set("RESOURCE")
+                    resourceId.set("diagnose.fixture")
+                    from(layout.projectDirectory.file("src/main/pluginResources/diagnose-fixture.txt"))
+                }
+                register("diagnoseEnglish") {
+                    moduleId.set("diagnose")
+                    role.set("I18N")
+                    i18nNamespace.set("diagnose")
+                    i18nLocale.set("en")
+                    from(layout.projectDirectory.file("src/main/pluginResources/diagnose-en.json"))
+                }
+                register("diagnoseChinese") {
+                    moduleId.set("diagnose")
+                    role.set("I18N")
+                    i18nNamespace.set("diagnose")
+                    i18nLocale.set("zh-Hans")
+                    from(layout.projectDirectory.file("src/main/pluginResources/diagnose-zh-Hans.json"))
+                }
             }
         }
     }

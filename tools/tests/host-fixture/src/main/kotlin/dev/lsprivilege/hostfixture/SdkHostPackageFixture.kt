@@ -24,13 +24,23 @@ import androidx.compose.runtime.Composable
 import org.lsposed.lsprivilege.generated.LSPrivilegeGeneratedOperationRefs
 import org.lsposed.lsprivilege.plugin.api.OperationOutcome.Completed
 import java.util.concurrent.CountDownLatch
+import java.nio.file.Files
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.awaitCancellation
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration
 
 private const val PLUGIN_ID = "dev.lsprivilege.hostfixture"
 
 @Serializable
 data class HostFixtureRequest(val value: String)
+
+class HostFixtureSettingsMigration : PluginSettingsMigration {
+    override suspend fun migrate(current: Preferences): Preferences = current.toMutablePreferences().apply {
+        this[stringPreferencesKey("fixture")] = "migrated:${current[stringPreferencesKey("fixture")]}"
+    }
+}
 
 @Operation(id = "attack", displayNameKey = "fixture.attack")
 interface HostFixtureOperations {
@@ -46,7 +56,17 @@ class HostFixtureAttackDefinition(private val plugin: PluginContext) : AttackDef
         providerPoint("dev.lsprivilege.hostfixture.provider.primary"),
         providerPoint("dev.lsprivilege.hostfixture.provider.unused"),
     )
-    override fun open(context: PluginContext): AttackSession<HostFixtureRequest, String> = HostFixtureAttackSession()
+    override fun open(context: PluginContext): AttackSession<HostFixtureRequest, String> {
+        if (failNextOpenWithContextClose.compareAndSet(true, false)) {
+            poisonContextClose(context, "attack-open")
+            error("fixture Attack open failed")
+        }
+        return HostFixtureAttackSession()
+    }
+
+    companion object {
+        @JvmField val failNextOpenWithContextClose = java.util.concurrent.atomic.AtomicBoolean(false)
+    }
 }
 
 class HostFixtureSecondAttackDefinition(private val plugin: PluginContext) : AttackDefinition<HostFixtureRequest, String> {
@@ -59,7 +79,7 @@ class HostFixtureSecondAttackDefinition(private val plugin: PluginContext) : Att
     override fun open(context: PluginContext): AttackSession<HostFixtureRequest, String> = HostFixtureAttackSession()
 }
 
-class HostFixtureAttackSession : AttackSession<HostFixtureRequest, String> {
+class HostFixtureAttackSession : AttackSession<HostFixtureRequest, String>, AutoCloseable {
     var received: OperationOutcome<String>? = null
         private set
     val selectedResources = mutableListOf<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>()
@@ -70,6 +90,16 @@ class HostFixtureAttackSession : AttackSession<HostFixtureRequest, String> {
         selectedResources += ref
     }
     override fun onResult(outcome: OperationOutcome<String>) { received = outcome }
+
+    override fun close() {
+        closeCount.incrementAndGet()
+        if (failClose.compareAndSet(true, false)) error("fixture AttackSession close failed")
+    }
+
+    companion object {
+        @JvmField val failClose = java.util.concurrent.atomic.AtomicBoolean(false)
+        @JvmField val closeCount = java.util.concurrent.atomic.AtomicInteger()
+    }
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -94,6 +124,10 @@ class HostFixturePrimaryProviderDefinition(private val plugin: PluginContext) : 
 
     override fun open(context: PluginContext): ResourceProvider<String> {
         openCount.incrementAndGet()
+        if (failNextOpenWithContextClose.compareAndSet(true, false)) {
+            poisonContextClose(context, "provider-open")
+            error("fixture Provider open failed")
+        }
         return object : ResourceProvider<String> {
             override suspend fun prepare(scope: ResourceProviderScope<String>) {
                 prepareCount.incrementAndGet()
@@ -115,6 +149,7 @@ class HostFixturePrimaryProviderDefinition(private val plugin: PluginContext) : 
         @JvmField val releaseEncode = CountDownLatch(1)
         @JvmField val blockNextPrepare = java.util.concurrent.atomic.AtomicBoolean(false)
         @JvmField val prepareEntered = CountDownLatch(1)
+        @JvmField val failNextOpenWithContextClose = java.util.concurrent.atomic.AtomicBoolean(false)
     }
 }
 
@@ -170,9 +205,19 @@ private fun hostFixtureRunOperation(): OperationRef<HostFixtureRequest, String> 
     LSPrivilegeGeneratedOperationRefs.byContractId.getValue("attack").single() as OperationRef<HostFixtureRequest, String>
 
 class HostFixtureAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<HostFixtureRequest, String> {
+    init {
+        if (failNextConstructionWithContextClose.compareAndSet(true, false)) {
+            poisonContextClose(plugin, "extension-construct")
+            error("fixture extension construction failed")
+        }
+    }
     override val attackId: String = "fixture-attack"
     @Composable override fun Preparation(scope: AttackUiScope<HostFixtureRequest, String>) = Unit
     @Composable override fun Runtime(scope: AttackUiScope<HostFixtureRequest, String>) = Unit
+
+    companion object {
+        @JvmField val failNextConstructionWithContextClose = java.util.concurrent.atomic.AtomicBoolean(false)
+    }
 }
 
 class HostFixtureAlternateAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<HostFixtureRequest, String> {
@@ -195,6 +240,12 @@ class HostFixtureSecondAttackUiProfile(private val plugin: PluginContext) : Atta
 
 @Contribution
 class HostFixtureRunService(private val plugin: PluginContext) : HostFixtureOperations, RunSessionStopHandler, AutoCloseable {
+    init {
+        if (failNextConstructionWithContextClose.compareAndSet(true, false)) {
+            poisonContextClose(plugin, "operation-construct")
+            error("fixture Operation construction failed")
+        }
+    }
     private val logger = plugin.logger("$PLUGIN_ID.run")
     @Volatile private var stopGate: CountDownLatch? = null
     @Volatile private var activeRunId = "unknown"
@@ -220,4 +271,15 @@ class HostFixtureRunService(private val plugin: PluginContext) : HostFixtureOper
     override fun close() {
         logger.info("FIXTURE_CLOSED")
     }
+
+    companion object {
+        @JvmField val failNextConstructionWithContextClose = java.util.concurrent.atomic.AtomicBoolean(false)
+    }
+}
+
+private fun poisonContextClose(context: PluginContext, marker: String) {
+    val temporaryParent = context.storage.temporaryRoot.parent
+    val displaced = temporaryParent.resolveSibling("${temporaryParent.fileName}-$marker-displaced")
+    Files.move(temporaryParent, displaced)
+    Files.createSymbolicLink(temporaryParent, displaced)
 }

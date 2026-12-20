@@ -17,6 +17,7 @@ import org.lsposed.lsprivilege.plugin.api.OperationType
 import org.lsposed.lsprivilege.plugin.api.OperationValue
 import org.lsposed.lsprivilege.plugin.api.PluginTypeId
 import org.lsposed.lsprivilege.plugin.core.ModuleModel
+import org.lsposed.lsprivilege.plugin.core.FileKindModel
 import org.lsposed.lsprivilege.plugin.core.OperationRefModel
 import org.lsposed.lsprivilege.plugin.core.PLUGIN_MANIFEST_PATH
 import org.lsposed.lsprivilege.plugin.api.ReadablePayload
@@ -279,6 +280,7 @@ class LocalPluginRunLauncher internal constructor(
     private val workspaceRoot: Path,
     private val classLoaders: ModuleClassLoaderFactory,
     private val environment: PluginRuntimeEnvironment,
+    private val compatibility: HostCompatibility,
 ) : PluginRunLauncher {
     override fun start(snapshot: FrozenRunSnapshot): PluginRunHandle = startSession(snapshot)
 
@@ -296,7 +298,7 @@ class LocalPluginRunLauncher internal constructor(
         val parts = snapshot.split()
         val workspace = LocalRunMaterializer(workspaceRoot).materialize(parts.physical)
         return try {
-            val runtime = PluginRunRuntime.open(workspace, parts.invocation, classLoaders, environment)
+            val runtime = PluginRunRuntime.open(workspace, parts.invocation, classLoaders, environment, compatibility)
             if (beforeOperationAdmission == null) {
                 runtime.start()
             } else {
@@ -526,7 +528,7 @@ class PluginRunCoordinator internal constructor(
         val artifacts = ArrayList<ArtifactSnapshot>()
         var delegatedCleanup = false
         try {
-            return afterCanonicalFrozenLocale(environment.messages.locale) { locale ->
+            return afterCanonicalFrozenLocale(environment.locale) { locale ->
                 val resources = resourceRefs.map { encoded ->
                     val type = encoded.valueType
                     val owner = source.modules.resolveUniqueModule(type.coordinate, type.moduleId)
@@ -677,17 +679,35 @@ class PluginRunCoordinator internal constructor(
             loaded.module.nativeLibraries.forEach { roles[it.path] = FrozenRunFileRole.NATIVE }
             loaded.module.resources.forEach { roles.putIfAbsent(it.path, FrozenRunFileRole.RESOURCE) }
             loaded.module.i18n.forEach { roles.putIfAbsent(it.path, FrozenRunFileRole.I18N) }
-            val fileIds = roles.map { (relative, role) ->
+            val fileIds = roles.flatMap { (relative, role) ->
                 val declaration = loaded.plugin.admitted.manifest.files.single { it.path == relative }
-                val id = fileId(plugin, relative)
-                val path = loaded.plugin.directory.resolve(relative).normalize()
-                require(path.startsWith(loaded.plugin.directory) && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-                    "run payload is not a regular installed file: $relative"
+                val declaredPath = loaded.plugin.directory.resolve(relative).normalize()
+                val payloadPaths = when (declaration.kind) {
+                    FileKindModel.FILE -> listOf(declaredPath)
+                    FileKindModel.DIRECTORY -> Files.walk(declaredPath).use { paths ->
+                        paths.peek { path ->
+                            require(!Files.isSymbolicLink(path)) {
+                                "run directory payload contains a symbolic link: $relative"
+                            }
+                        }.filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
+                            .sorted()
+                            .toList()
+                    }.also { children ->
+                        require(children.isNotEmpty()) { "run directory payload is empty: $relative" }
+                    }
                 }
-                val frozen = FrozenRunFile(id, plugin, relative, role, Files.size(path), declaration.sha256, path)
-                files[id]?.let { require(it == frozen) { "shared run file declaration differs" } }
-                files.putIfAbsent(id, frozen)
-                id
+                payloadPaths.map { path ->
+                    require(path.startsWith(loaded.plugin.directory) && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                        "run payload is not a regular installed file: $path"
+                    }
+                    val payloadRelative = loaded.plugin.directory.relativize(path).joinToString("/")
+                    val id = fileId(plugin, payloadRelative)
+                    val digest = declaration.sha256?.takeIf { declaration.kind == FileKindModel.FILE } ?: runSha256(path)
+                    val frozen = FrozenRunFile(id, plugin, payloadRelative, role, Files.size(path), digest, path)
+                    files[id]?.let { require(it == frozen) { "shared run file declaration differs" } }
+                    files.putIfAbsent(id, frozen)
+                    id
+                }
             }
             FrozenRunModule(
                 RuntimeModuleId(plugin, loaded.module.id),

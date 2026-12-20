@@ -5,6 +5,7 @@ internal object ManifestSemanticValidator {
         "lsprivilege.extractionCatalog",
         "lsprivilege.artifactResource",
         "lsprivilege.operationSurface",
+        "lsprivilege.settingsMigration",
     )
 
     fun validate(manifest: PluginPackageManifest) {
@@ -23,6 +24,16 @@ internal object ManifestSemanticValidator {
         val files = manifest.files.associateUnique(FileModel::path, "file path")
         require(PLUGIN_MANIFEST_PATH !in files) { "$PLUGIN_MANIFEST_PATH must not be declared in files" }
         require(LEGACY_MANIFEST_PATH !in files) { "$LEGACY_MANIFEST_PATH is not a plugin payload path" }
+        manifest.files.forEach { file ->
+            file.target?.let { target ->
+                validateTarget(target, "file ${file.path} target")
+            }
+            if (file.kind == FileKindModel.DIRECTORY) {
+                require(manifest.files.none { other ->
+                    other !== file && (other.path == file.path || other.path.startsWith("${file.path}/"))
+                }) { "directory ${file.path} overlaps another files entry" }
+            }
+        }
         val modules = manifest.modules.associateUnique(ModuleModel::id, "module id")
         val extensionPoints = manifest.modules.flatMap { module ->
             module.extensionPoints.map { point -> point.id to (module to point) }
@@ -38,8 +49,14 @@ internal object ManifestSemanticValidator {
             .associateUnique(ResourceModel::id, "resource id")
         manifest.modules.flatMap(ModuleModel::nativeLibraries)
             .associateUnique(NativeLibraryModel::logicalName, "native logical name")
-        manifest.modules.flatMap(ModuleModel::i18n)
-            .associateUnique(I18nBundleModel::namespace, "i18n namespace")
+        manifest.modules.forEach { module ->
+            module.i18n.associateUnique({ it.namespace to it.locale }, "i18n namespace/locale")
+            module.i18n.groupBy(I18nBundleModel::namespace).forEach { (namespace, bundles) ->
+                require(bundles.count(I18nBundleModel::isDefault) <= 1) {
+                    "i18n namespace $namespace must not declare multiple default locales"
+                }
+            }
+        }
 
         manifest.modules.forEach { module ->
             validateModule(
@@ -89,7 +106,9 @@ internal object ManifestSemanticValidator {
         }
 
         module.codeRoots.unique("code root").forEach { path ->
-            require(path in files) { "module ${module.id} code root references missing file $path" }
+            require(files[path]?.kind == FileKindModel.FILE) {
+                "module ${module.id} code root references missing or non-file payload $path"
+            }
         }
         module.extensionPoints.forEach { point ->
             require((point.interfaceClass == null) != (point.beanClass == null)) {
@@ -97,8 +116,8 @@ internal object ManifestSemanticValidator {
             }
         }
         module.nativeLibraries.forEach { library ->
-            require(library.path in files) {
-                "native library ${library.logicalName} references missing file ${library.path}"
+            require(files[library.path]?.kind == FileKindModel.FILE) {
+                "native library ${library.logicalName} references missing or non-file payload ${library.path}"
             }
             require(library.platform == PlatformModel.ANDROID || library.platform == PlatformModel.DESKTOP_LINUX) {
                 "native library ${library.logicalName} uses an unsupported platform ${library.platform}"
@@ -138,8 +157,44 @@ internal object ManifestSemanticValidator {
             }
         }
         module.i18n.forEach { bundle ->
-            require(bundle.path in files) {
-                "i18n ${bundle.namespace} references missing file ${bundle.path}"
+            require(java.util.Locale.forLanguageTag(bundle.locale).let { locale ->
+                locale.language.isNotBlank() && locale.toLanguageTag() == bundle.locale
+            }) { "i18n ${bundle.namespace} locale is not a canonical BCP-47 tag" }
+            require(files[bundle.path]?.kind == FileKindModel.FILE) {
+                "i18n ${bundle.namespace}/${bundle.locale} references missing or non-file payload ${bundle.path}"
+            }
+        }
+        module.settings?.let { settings ->
+            require(module.codeRoots.isNotEmpty() || settings.migrations.isEmpty()) {
+                "module ${module.id} cannot declare settings migration code without a code root"
+            }
+            settings.migrations.associateUnique(SettingsMigrationModel::fromVersion, "settings migration fromVersion")
+            settings.migrations.associateUnique(SettingsMigrationModel::idempotencyKey, "settings migration idempotencyKey")
+            settings.migrations.forEach { migration ->
+                require(migration.fromVersion >= 0 && migration.fromVersion < migration.toVersion) {
+                    "settings migration must increase its schema version"
+                }
+                require(migration.toVersion <= settings.schemaVersion) {
+                    "settings migration exceeds the declared schema version"
+                }
+                val implementation = module.extensions.singleOrNull {
+                    it.point == migration.implementationPoint && it.id == migration.implementationId
+                }
+                requireNotNull(implementation) {
+                    "settings migration references a missing exact same-module extension"
+                }
+                require(implementation.point == "lsprivilege.settingsMigration" && implementation.implementationClass != null) {
+                    "settings migration implementation must be a class contribution at lsprivilege.settingsMigration"
+                }
+            }
+            var version = settings.migrations.minOfOrNull(SettingsMigrationModel::fromVersion)
+            val byFrom = settings.migrations.associateBy(SettingsMigrationModel::fromVersion)
+            while (version != null && version < settings.schemaVersion) {
+                val next = byFrom[version] ?: break
+                version = next.toVersion
+            }
+            require(version == null || version == settings.schemaVersion) {
+                "settings migrations must form one contiguous chain to schema ${settings.schemaVersion}"
             }
         }
     }
@@ -234,7 +289,7 @@ internal object ManifestSemanticValidator {
             module.codeRoots.forEach { own(it, "${module.id}:codeRoot") }
             module.nativeLibraries.forEach { own(it.path, "${module.id}:native:${it.logicalName}") }
             module.resources.forEach { own(it.path, "${module.id}:resource:${it.id}") }
-            module.i18n.forEach { own(it.path, "${module.id}:i18n:${it.namespace}") }
+            module.i18n.forEach { own(it.path, "${module.id}:i18n:${it.namespace}:${it.locale}") }
             module.extensions.forEach { extension ->
                 (extension.coreProperties as? OperationSurfaceBeanModel)?.let { registration ->
                     own(registration.descriptorResource, "${module.id}:operation:${registration.contractId}")

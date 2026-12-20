@@ -26,7 +26,7 @@ class LocalCallableGenerationTest {
         write("build.gradle.kts", """
             plugins {
                 application
-                id("org.jetbrains.kotlin.jvm") version "2.4.20"
+                id("org.jetbrains.kotlin.jvm") version "2.5.0"
                 id("com.google.devtools.ksp") version "2.3.14"
             }
             application { mainClass.set("fixture.CheckKt") }
@@ -131,8 +131,11 @@ class LocalCallableGenerationTest {
                     override val module = ModuleIdentity(identity, "main")
                     override val operations get() = error("unused")
                     override val extensions get() = error("unused")
-                    override val messages get() = error("unused")
+                    override val localization get() = error("unused")
                     override val resourceLibrary get() = error("unused")
+                    override val storage get() = error("unused")
+                    override val files get() = error("unused")
+                    override val settings get() = error("unused")
                     override fun logger(name: String) = error("unused")
                 }
                 val generated = contracts.single { it.contractId == "main.fixture.LocalOperations" }
@@ -251,7 +254,7 @@ class LocalCallableGenerationTest {
         """)
         write("build.gradle.kts", """
             plugins {
-                id("org.jetbrains.kotlin.jvm") version "2.4.20"
+                id("org.jetbrains.kotlin.jvm") version "2.5.0"
                 id("com.google.devtools.ksp") version "2.3.14"
             }
             repositories { mavenCentral() }
@@ -299,7 +302,7 @@ class LocalCallableGenerationTest {
         writeAt(shapeProject, "build.gradle.kts", """
             plugins {
                 application
-                id("org.jetbrains.kotlin.jvm") version "2.4.20"
+                id("org.jetbrains.kotlin.jvm") version "2.5.0"
                 id("com.google.devtools.ksp") version "2.3.14"
             }
             application { mainClass.set("fixture.CheckKt") }
@@ -345,6 +348,84 @@ class LocalCallableGenerationTest {
         assertTrue(second.output.contains("BUILD SUCCESSFUL"), second.output)
         val secondIdentity = second.output.lineSequence().single { it.startsWith("identity=") }
         assertTrue(firstIdentity != secondIdentity, "signature change must change shape and dispatch key")
+    }
+
+    @Test
+    fun `incremental generation tracks every callable and contribution source`() {
+        val incremental = project.resolve("incremental-origins")
+        Files.createDirectories(incremental)
+        Files.copy(Path.of(requireNotNull(System.getProperty("lsprivilege.plugin.api.jar"))), incremental.resolve("plugin-api.jar"))
+        Files.copy(Path.of(requireNotNull(System.getProperty("lsprivilege.operation.processor.jar"))), incremental.resolve("operation-ksp.jar"))
+        writeAt(incremental, "settings.gradle.kts", """
+            pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }
+            rootProject.name = "operation-incremental-origins"
+        """)
+        writeAt(incremental, "build.gradle.kts", """
+            plugins {
+                id("org.jetbrains.kotlin.jvm") version "2.5.0"
+                id("com.google.devtools.ksp") version "2.3.14"
+            }
+            repositories { mavenCentral() }
+            dependencies { implementation(files("plugin-api.jar")); ksp(files("operation-ksp.jar")) }
+            ksp {
+                arg("lsprivilege.pluginId", "fixture.sdk")
+                arg("lsprivilege.groupId", "dev.fixture")
+                arg("lsprivilege.moduleId", "main")
+            }
+        """)
+        writeAt(incremental, "src/main/kotlin/fixture/FirstCallable.kt", """
+            package fixture
+            import org.lsposed.lsprivilege.plugin.api.*
+            @Operation(id = "fixture.split") fun first(value: Int): Int = value
+        """)
+        val secondCallable = incremental.resolve("src/main/kotlin/fixture/SecondCallable.kt")
+        writeAt(incremental, "src/main/kotlin/fixture/SecondCallable.kt", """
+            package fixture
+            import org.lsposed.lsprivilege.plugin.api.*
+            @Operation(id = "fixture.split") fun second(value: String): String = value
+        """)
+        writeAt(incremental, "src/main/kotlin/fixture/Contract.kt", """
+            package fixture
+            import org.lsposed.lsprivilege.plugin.api.*
+            @Operation(id = "fixture.bound") interface BoundContract { fun value(): String }
+        """)
+        writeAt(incremental, "src/main/kotlin/fixture/Contribution.kt", contributionFixture(asObject = false))
+
+        val runner = GradleRunner.create().withProjectDir(incremental.toFile())
+        val first = runner.withArguments("kspKotlin", "--no-configuration-cache").build()
+        assertTrue(first.output.contains("BUILD SUCCESSFUL"), first.output)
+        assertTrue(generatedKotlin(incremental).contains("second"))
+        assertTrue(generatedKotlin(incremental).contains("BoundImpl()"))
+
+        Files.delete(secondCallable)
+        val afterDelete = runner.withArguments("kspKotlin", "--no-configuration-cache").build()
+        assertTrue(afterDelete.output.contains("BUILD SUCCESSFUL"), afterDelete.output)
+        assertTrue(!generatedKotlin(incremental).contains("second"), "deleted callable must leave no generated dispatch")
+
+        writeAt(incremental, "src/main/kotlin/fixture/Contribution.kt", contributionFixture(asObject = true))
+        val afterContributionChange = runner.withArguments("kspKotlin", "--no-configuration-cache").build()
+        assertTrue(afterContributionChange.output.contains("BUILD SUCCESSFUL"), afterContributionChange.output)
+        val generated = generatedKotlin(incremental)
+        assertTrue(generated.contains("return fixture.BoundImpl"))
+        assertTrue(!generated.contains("return fixture.BoundImpl()"), "contribution binding must be regenerated from its own source")
+    }
+
+    private fun contributionFixture(asObject: Boolean): String = """
+        package fixture
+        import org.lsposed.lsprivilege.plugin.api.*
+        @Contribution ${if (asObject) "object" else "class"} BoundImpl : BoundContract {
+            override fun value(): String = "bound"
+        }
+    """.trimIndent()
+
+    private fun generatedKotlin(root: Path): String {
+        val generated = root.resolve("build/generated/ksp/main/kotlin")
+        return Files.walk(generated).use { paths ->
+            paths.filter { Files.isRegularFile(it) && it.fileName.toString().endsWith(".kt") }
+                .map(Files::readString)
+                .toList()
+                .joinToString("\n")
+        }
     }
 
     private fun signatureFixture(type: String) = """

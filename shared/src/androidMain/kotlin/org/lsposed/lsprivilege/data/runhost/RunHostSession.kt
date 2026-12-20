@@ -23,12 +23,13 @@ import org.lsposed.lsprivilege.plugin.host.LocalRunMaterializer
 import org.lsposed.lsprivilege.plugin.host.MaterializedRunWorkspace
 import org.lsposed.lsprivilege.plugin.host.AndroidModuleClassLoaderFactory
 import org.lsposed.lsprivilege.plugin.host.PluginRuntimeEnvironment
+import org.lsposed.lsprivilege.data.plugin.androidPluginPreferencesStore
+import org.lsposed.lsprivilege.data.plugin.androidPluginHostCompatibility
 import org.lsposed.lsprivilege.plugin.host.rpc.RunExecutionRpc
 import org.lsposed.lsprivilege.plugin.host.rpc.RunExecutionSessionService
 import org.lsposed.lsprivilege.plugin.host.rpc.RunExecuteRequest
 import org.lsposed.lsprivilege.plugin.host.rpc.RunHostCommand
 import org.lsposed.lsprivilege.plugin.host.rpc.WorkerEvent
-import org.lsposed.lsprivilege.plugin.api.PluginMessages
 import org.lsposed.lsprivilege.plugin.api.PluginValue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,11 +52,8 @@ data class ExecutionPreparationInput(
     val copyTo: (Path) -> Unit,
 )
 
-internal fun frozenAndroidPluginMessages(locale: String): PluginMessages = object : PluginMessages {
-    override val locale = MutableStateFlow(requireCanonicalFrozenLocale(locale))
-    override fun message(key: String, arguments: Map<String, PluginValue>): String =
-        error("Android execution message resolution is unsupported in H6 3B-2")
-}
+internal fun frozenAndroidPluginLocale(locale: String) =
+    MutableStateFlow(requireCanonicalFrozenLocale(locale))
 
 /** Public host-process boundary; execution ownership details remain internal. */
 interface RunHostSession {
@@ -437,14 +435,20 @@ private class AndroidRunHostSession(
         if (claim == null) return checkNotNull(existingBinding).join()
         val opened = try {
             beforeExecutionBindConstruct()
-            require(claim.owner.workspace.modules.all { it.model.i18n.isEmpty() }) {
-                "Android execution i18n is not implemented"
-            }
-            val messages = frozenAndroidPluginMessages(claim.owner.workspace.locale)
+            val locale = frozenAndroidPluginLocale(claim.owner.workspace.locale)
+            val appContext = requireNotNull(contextProvider()) { "Android RunHost context is unavailable" }
             RunExecutionSessionService(
                 claim.owner.workspace,
                 AndroidModuleClassLoaderFactory(claim.owner.workspace.root.resolve(".dex-cache")),
-                PluginRuntimeEnvironment(messages, claim.connector::logger),
+                PluginRuntimeEnvironment(
+                    locale,
+                    claim.connector::logger,
+                    contextRoot = appContext.noBackupFilesDir.toPath()
+                        .resolve("plugin-runtime/plugin-context"),
+                    runIdentity = claim.owner.identity.runId to claim.owner.identity.generation,
+                    preferencesStoreFactory = ::androidPluginPreferencesStore,
+                ),
+                androidPluginHostCompatibility(),
             )
         } catch (_: Throwable) {
             var stoppedCleanup: ExecutionWorkspaceCleanup? = null

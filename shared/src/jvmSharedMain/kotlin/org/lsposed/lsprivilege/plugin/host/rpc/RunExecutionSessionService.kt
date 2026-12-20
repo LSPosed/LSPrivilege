@@ -7,6 +7,7 @@ import org.lsposed.lsprivilege.plugin.host.NativeLibrarySearchPathConfigurer
 import org.lsposed.lsprivilege.plugin.host.PluginRunRuntime
 import org.lsposed.lsprivilege.plugin.host.PluginRunSession
 import org.lsposed.lsprivilege.plugin.host.PluginRuntimeEnvironment
+import org.lsposed.lsprivilege.plugin.host.HostCompatibility
 import org.lsposed.lsprivilege.plugin.host.platformNativeLibrarySearchPathConfigurer
 import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.Job
@@ -22,6 +23,7 @@ internal class RunExecutionSessionService(
     private val workspace: MaterializedRunWorkspace,
     private val classLoaders: ModuleClassLoaderFactory,
     private val environment: PluginRuntimeEnvironment,
+    private val compatibility: HostCompatibility,
     private val testHooks: RunExecutionSessionTestHooks = RunExecutionSessionTestHooks(),
     private val nativeLibrarySearchPathConfigurer: NativeLibrarySearchPathConfigurer =
         platformNativeLibrarySearchPathConfigurer(),
@@ -89,6 +91,7 @@ internal class RunExecutionSessionService(
                 invocation,
                 classLoaders,
                 environment,
+                compatibility,
                 nativeLibrarySearchPathConfigurer,
             )
             if (

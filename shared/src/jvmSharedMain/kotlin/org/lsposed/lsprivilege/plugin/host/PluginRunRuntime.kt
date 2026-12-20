@@ -223,9 +223,9 @@ class PluginRunRuntime private constructor(
         val steps = buildList {
             add("dispatchers" to { registry.close() })
             add("extensions" to { extensions.close() })
+            add("plugin-contexts" to { contexts.close() })
             add("module-loaders" to { modules.close() })
             add("plugin-set" to { pluginSet.close() })
-            add("logger-scope" to { contexts.close() })
             add("workspace" to { workspace.close() })
         }
         cleanupBestEffort(steps, contexts::logCleanupFailure)
@@ -237,6 +237,7 @@ class PluginRunRuntime private constructor(
             invocation: FrozenOperationInvocation,
             classLoaders: ModuleClassLoaderFactory,
             environment: PluginRuntimeEnvironment,
+            compatibility: HostCompatibility,
             nativeLibrarySearchPathConfigurer: NativeLibrarySearchPathConfigurer? = null,
         ): PluginRunRuntime {
             require(workspace.executionDomain == ExecutionDomain.APP_UID) {
@@ -271,7 +272,29 @@ class PluginRunRuntime private constructor(
                 val loaded = pluginSet.moduleOrder.associateBy {
                     it.runtimeId()
                 }
-                val contexts = PluginRuntimeContextFactory(loaded, environment).also(opened::add)
+                val contexts = PluginRuntimeContextFactory(
+                    loaded,
+                    environment,
+                    compatibility,
+                    environment.contextRoot ?: workspace.root.resolve("plugin-context"),
+                    environment.runIdentity,
+                    settingsMigrationFactory = { module, migration ->
+                        val extension = module.module.extensions.single {
+                            it.point == migration.implementationPoint && it.id == migration.implementationId
+                        }
+                        val className = requireNotNull(extension.implementationClass)
+                        val implementation = modules.requireOwnedClass(module.runtimeId(), className)
+                        require(org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration::class.java.isAssignableFrom(implementation)) {
+                            "settings migration $className does not implement PluginSettingsMigration"
+                        }
+                        @Suppress("UNCHECKED_CAST")
+                        val constructor = implementation.getDeclaredConstructor()
+                        require(java.lang.reflect.Modifier.isPublic(constructor.modifiers)) {
+                            "settings migration $className must expose a public no-argument constructor"
+                        }
+                        constructor.newInstance() as org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration
+                    },
+                ).also(opened::add)
                 val extensions = PluginExtensionRuntime(pluginSet, modules, contexts).also(opened::add)
                 contexts.extensions = extensions::view
                 val admission = OperationRuntimeAdmission(modules, extensions, contexts)
