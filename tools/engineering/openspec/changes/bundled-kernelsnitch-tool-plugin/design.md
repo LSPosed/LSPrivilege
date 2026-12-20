@@ -14,7 +14,7 @@ CDA 模式为 `EVOLUTION`。基线是 `dev` 的 `9a15abc14af717e8bea59fcf75d087e
 - `docs/analysis/kernelsnitch-history-audit.md` 记录了可恢复实现、possible-CPU futex table 修复、scan clamp、资源缺陷及真机证据；
 - 用户附件的 Mondrian 实验只证明一次运行中 `768/832/896` 被 preparation 拒绝、`960` 被接受且与 sysfs 相同；它不证明固定 64-byte 对齐、跨 boot 稳定或攻击成功。
 
-目标是在不增加 Host 产品特判的前提下，交付一个 Android ARM64 bundled 工具插件：exact-size Operation 用确定的 slab size 取得经过验证的 `mm_struct` 地址；另一个独立 Operation 按 sysfs、显式列表或 step window 逐个尝试不同 size 以取得 `mm_struct` slab size。两个调用都无状态、同步、阻塞，历史六个 KernelSnitch 步骤只属于 native 内部实现。
+目标是在不增加 Host 产品特判的前提下，交付一个 Android ARM64 bundled 工具插件：exact-size Operation 用调用者已确定的 slab size 取得经过验证的 `mm_struct` 地址；另一个独立 Operation 按 sysfs、显式列表或 step window 逐个尝试全部不同 size，返回每个 candidate 的 native match/miss evidence，但不由 native-only match 取得或确认 SLUB stride。两个调用都无状态、同步、阻塞，历史六个 KernelSnitch 步骤只属于 native 内部实现。
 
 ### 权威与冲突
 
@@ -326,7 +326,7 @@ package task声明：
 | generic Host regression | 当前两个 Diagnose package门 + KernelSnitch archive index/unit tests | Host无plugin-name branch；现有插件不回归 | integration |
 | 全量适用 host/Kotlin | `./gradlew nativeTestHost :androidApp:testDebugUnitTest`及结果统计 | exit 0且结构化结果0 failure/error | regression |
 | 真实 native 查找 | ARM64真机，显式 config | 返回当前 RunHost 的有效地址或可判读失败；无残留thread/mapping、无panic | device behavior |
-| Mondrian stride重放 | 设备/kernel与附件一致时显式 `768,832,896,960` | 前三找不到有效对象、960返回有效地址、sysfs=960、无preparation/route/W阶段 | device experiment |
+| Mondrian stride重放 | 设备/kernel与附件一致时显式 `768,832,896,960` | 按序尝试全部允许 candidate并记录每个match/miss；返回`matchingCandidates`且`mmStructSlabSize=null`；附件历史的前三miss/960 match只作该次observation，sysfs/preparation只作独立authority；不进入payload/route/W阶段 | device experiment |
 | deadline真机 | 在collision与bruteforce各触发一次 | waiter/scan thread被wake/join，阻塞调用有界返回；不伪报成功 | device lifecycle |
 
 NDK/package/host PASS 不证明 native device behavior。没有匹配设备时，最后三项必须记 `NOT_RUN`，不得把插件标成 device-supported 或宣称 stride 功能真机完成。
