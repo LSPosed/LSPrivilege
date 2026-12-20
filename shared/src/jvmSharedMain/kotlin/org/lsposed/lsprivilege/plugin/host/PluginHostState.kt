@@ -27,17 +27,79 @@ internal class PluginSelectionStore(private val root: Path) {
     private val enabledInstallationsPath = selectionsRoot.resolve("enabled-installations.json")
     private val json = Json { ignoreUnknownKeys = false }
 
-    fun readAll(): SelectionSnapshot {
-        if (!Files.isDirectory(selectionsRoot)) return SelectionSnapshot(emptyMap(), emptySet())
+    fun readAll(): SelectionSnapshot = PluginStoreTransactionLock.withLock(root) {
+        val diagnostic = readDiagnosticUnlocked()
+        val enabled = when (val state = diagnostic.globalEnable) {
+            is GlobalEnableDiagnostic.Valid -> state.installations
+            GlobalEnableDiagnostic.Missing -> {
+                check(!diagnostic.hasSelectionEntries) {
+                    "global installation enable state is missing while selection records exist"
+                }
+                emptySet()
+            }
+            is GlobalEnableDiagnostic.Corrupt -> error(
+                "global installation enable state is corrupt: ${state.reason}",
+            )
+        }
+        SelectionSnapshot(
+            selections = diagnostic.selections,
+            corruptCoordinates = diagnostic.corruptRecords.mapNotNullTo(linkedSetOf()) { it.coordinate },
+            globallyEnabledInstallations = enabled,
+        )
+    }
+
+    fun readDiagnostic(): PluginSelectionDiagnosticSnapshot = PluginStoreTransactionLock.withLock(root) {
+        readDiagnosticUnlocked()
+    }
+
+    private fun readDiagnosticUnlocked(): PluginSelectionDiagnosticSnapshot {
         val selections = LinkedHashMap<PluginCoordinate, PluginSelection>()
-        val corrupt = LinkedHashSet<PluginCoordinate>()
-        Files.list(selectionsRoot).use { groups ->
-            groups.filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }.sorted().forEach { groupDirectory ->
-                Files.list(groupDirectory).use { files -> files.sorted().forEach { file ->
+        val corrupt = ArrayList<CorruptSelectionRecord>()
+        if (Files.notExists(selectionsRoot, LinkOption.NOFOLLOW_LINKS)) {
+            return PluginSelectionDiagnosticSnapshot(selections, corrupt, GlobalEnableDiagnostic.Missing)
+        }
+        if (!Files.isDirectory(selectionsRoot, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(selectionsRoot)) {
+            return PluginSelectionDiagnosticSnapshot(
+                selections,
+                listOf(CorruptSelectionRecord(".", null, "selection root is not a regular directory")),
+                GlobalEnableDiagnostic.Corrupt("selection root is not a regular directory"),
+            )
+        }
+        val groupDirectories = try {
+            Files.list(selectionsRoot).use { it.sorted().toList() }
+        } catch (error: Exception) {
+            return PluginSelectionDiagnosticSnapshot(
+                selections,
+                listOf(CorruptSelectionRecord(".", null, error.message ?: "selection root cannot be listed")),
+                GlobalEnableDiagnostic.Corrupt(error.message ?: "selection root cannot be listed"),
+            )
+        }
+        for (groupDirectory in groupDirectories) {
+            if (!Files.isDirectory(groupDirectory, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(groupDirectory)) {
+                if (groupDirectory != enabledInstallationsPath) {
+                    corrupt += CorruptSelectionRecord(
+                        groupDirectory.fileName.toString(),
+                        null,
+                        "selection group is not a regular directory",
+                    )
+                }
+                continue
+            }
+            val files = try {
+                Files.list(groupDirectory).use { it.sorted().toList() }
+            } catch (error: Exception) {
+                corrupt += CorruptSelectionRecord(
+                    groupDirectory.fileName.toString(),
+                    null,
+                    error.message ?: "selection group cannot be listed",
+                )
+                continue
+            }
+            for (file in files) {
                 val pluginId = file.fileName.toString().removeSuffix(".json")
                 val coordinate = runCatching { PluginCoordinate(groupDirectory.fileName.toString(), pluginId) }.getOrNull()
-                    ?: return@forEach
                 try {
+                    require(coordinate != null) { "selection path is not a plugin coordinate" }
                     require(file.fileName.toString().endsWith(".json"))
                     require(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
                         "selection is not a regular file"
@@ -45,34 +107,56 @@ internal class PluginSelectionStore(private val root: Path) {
                     val selection = decode(file.readUtf8Text())
                     require(selection.coordinate == coordinate) { "selection filename differs from plugin coordinate" }
                     selections[coordinate] = selection
-                } catch (_: Exception) {
-                    corrupt += coordinate
+                } catch (error: Exception) {
+                    corrupt += CorruptSelectionRecord(
+                        selectionsRoot.relativize(file).joinToString("/"),
+                        coordinate,
+                        error.message ?: error::class.java.simpleName,
+                    )
                 }
-            } } }
+            }
         }
-        val enabled = readEnabledInstallations(selections.values)
-        return SelectionSnapshot(selections.toMap(), corrupt.toSet(), enabled)
+        return PluginSelectionDiagnosticSnapshot(
+            selections = selections.toMap(),
+            corruptRecords = corrupt.toList(),
+            globalEnable = readEnabledInstallationsDiagnostic(),
+        )
     }
 
-    fun write(selection: PluginSelection) {
+    fun write(selection: PluginSelection) = PluginStoreTransactionLock.withLock(root) {
+        val diagnostic = readDiagnosticUnlocked()
+        val previousEnabled = enabledForMutation(diagnostic)
+        val nextEnabled = selection.selected?.let(previousEnabled::plus) ?: previousEnabled
+        writeEnabledInstallations(nextEnabled)
         atomicWrite(
             selectionsRoot.resolve(selection.coordinate.groupId).resolve("${selection.coordinate.pluginId}.json"),
             encode(selection).toString().encodeToByteArray(),
         )
-        selection.selected?.let { identity ->
-            writeEnabledInstallations(readAll().globallyEnabledInstallations + identity)
-        }
     }
 
-    fun enable(identity: PluginPackageIdentity) {
+    private fun enabledForMutation(diagnostic: PluginSelectionDiagnosticSnapshot): Set<PluginPackageIdentity> =
+        when (val state = diagnostic.globalEnable) {
+            is GlobalEnableDiagnostic.Valid -> state.installations
+            GlobalEnableDiagnostic.Missing -> {
+                check(!diagnostic.hasSelectionEntries) {
+                    "global installation enable state is missing while selection records exist"
+                }
+                emptySet()
+            }
+            is GlobalEnableDiagnostic.Corrupt -> error(
+                "global installation enable state is corrupt: ${state.reason}",
+            )
+        }
+
+    fun enable(identity: PluginPackageIdentity) = PluginStoreTransactionLock.withLock(root) {
         writeEnabledInstallations(readAll().globallyEnabledInstallations + identity)
     }
 
-    fun disable(identity: PluginPackageIdentity) {
+    fun disable(identity: PluginPackageIdentity) = PluginStoreTransactionLock.withLock(root) {
         writeEnabledInstallations(readAll().globallyEnabledInstallations - identity)
     }
 
-    fun disablePlugin(coordinate: PluginCoordinate) {
+    fun disablePlugin(coordinate: PluginCoordinate) = PluginStoreTransactionLock.withLock(root) {
         writeEnabledInstallations(readAll().globallyEnabledInstallations.filterNot { it.coordinate == coordinate }.toSet())
     }
 
@@ -81,8 +165,8 @@ internal class PluginSelectionStore(private val root: Path) {
         bundledIdentities: Set<PluginPackageIdentity>,
         compatibility: HostCompatibility,
         disabled: DisabledPluginsSnapshot,
-    ): List<PluginSelection> {
-        if (disabled is DisabledPluginsSnapshot.FailSafe) return emptyList()
+    ): List<PluginSelection> = PluginStoreTransactionLock.withLock(root) {
+        if (disabled is DisabledPluginsSnapshot.FailSafe) return@withLock emptyList()
         val current = readAll()
         val created = ArrayList<PluginSelection>()
         inventory.packages
@@ -105,7 +189,7 @@ internal class PluginSelectionStore(private val root: Path) {
                 write(selection)
                 created += selection
             }
-        return created
+        created
     }
 
     private fun encode(selection: PluginSelection): JsonObject = JsonObject(
@@ -134,20 +218,24 @@ internal class PluginSelectionStore(private val root: Path) {
         )
     }
 
-    private fun readEnabledInstallations(selections: Collection<PluginSelection>): Set<PluginPackageIdentity> {
+    private fun readEnabledInstallationsDiagnostic(): GlobalEnableDiagnostic {
         if (Files.notExists(enabledInstallationsPath, LinkOption.NOFOLLOW_LINKS)) {
-            return selections.mapNotNullTo(linkedSetOf(), PluginSelection::selected)
+            return GlobalEnableDiagnostic.Missing
         }
-        require(Files.isRegularFile(enabledInstallationsPath, LinkOption.NOFOLLOW_LINKS)) {
-            "global installation enable state is not a regular file"
+        return try {
+            require(Files.isRegularFile(enabledInstallationsPath, LinkOption.NOFOLLOW_LINKS)) {
+                "global installation enable state is not a regular file"
+            }
+            val identities = json.parseToJsonElement(
+                enabledInstallationsPath.readUtf8Text(),
+            ).jsonArray.map { element ->
+                requireNotNull(element.identityOrNull()) { "global enable identity cannot be null" }
+            }
+            require(identities.size == identities.toSet().size) { "duplicate globally enabled installation" }
+            GlobalEnableDiagnostic.Valid(identities.toSet())
+        } catch (error: Exception) {
+            GlobalEnableDiagnostic.Corrupt(error.message ?: error::class.java.simpleName)
         }
-        val identities = json.parseToJsonElement(
-            enabledInstallationsPath.readUtf8Text(),
-        ).jsonArray.mapNotNull { element ->
-            element.identityOrNull()
-        }
-        require(identities.size == identities.toSet().size) { "duplicate globally enabled installation" }
-        return identities.toSet()
     }
 
     private fun writeEnabledInstallations(identities: Set<PluginPackageIdentity>) {

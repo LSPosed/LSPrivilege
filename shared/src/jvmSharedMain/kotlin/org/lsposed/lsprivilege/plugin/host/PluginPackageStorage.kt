@@ -236,11 +236,7 @@ class PluginInventoryScanner(private val root: Path) {
 
 internal object PluginDirectoryReader {
     fun readIdentity(directory: Path): PluginPackageIdentity {
-        val manifestPath = directory.resolve(PLUGIN_MANIFEST_PATH)
-        require(Files.isRegularFile(manifestPath, LinkOption.NOFOLLOW_LINKS)) {
-            "manifest is not a regular file"
-        }
-        val manifest = PluginMetadataCodec.decodeManifest(manifestPath.readUtf8Text())
+        val manifest = readCatalogManifest(directory)
         return PluginPackageIdentity(
             coordinate = manifest.plugin.coordinate,
             versionCode = manifest.plugin.versionCode,
@@ -248,11 +244,27 @@ internal object PluginDirectoryReader {
         )
     }
 
+    fun readCatalogManifestBytes(directory: Path): ByteArray {
+        require(Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            "installed package is not a directory"
+        }
+        val manifestPath = directory.resolve(PLUGIN_MANIFEST_PATH)
+        require(Files.isRegularFile(manifestPath, LinkOption.NOFOLLOW_LINKS)) {
+            "manifest is not a regular file"
+        }
+        return Files.readAllBytes(manifestPath)
+    }
+
+    fun decodeCatalogManifest(bytes: ByteArray) =
+        PluginMetadataCodec.decodeManifest(String(bytes, StandardCharsets.UTF_8))
+
+    fun readCatalogManifest(directory: Path) =
+        decodeCatalogManifest(readCatalogManifestBytes(directory))
+
     fun read(directory: Path, requireSealedAndroidCodeRoots: Boolean = true): InstalledPluginPackage {
         require(Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) { "installed package is not a directory" }
-        val manifestPath = directory.resolve(PLUGIN_MANIFEST_PATH)
-        require(Files.isRegularFile(manifestPath, LinkOption.NOFOLLOW_LINKS)) { "manifest is not a regular file" }
-        val manifestSource = manifestPath.readUtf8Text()
+        val manifestBytes = readCatalogManifestBytes(directory)
+        val manifestSource = String(manifestBytes, StandardCharsets.UTF_8)
         val decoded = PluginMetadataCodec.decodeManifest(manifestSource)
         val declared = decoded.files.associateBy { it.path }
         val runtimeProfileSidecars = if (decoded.target.platform == PlatformModel.ANDROID) {
@@ -279,7 +291,7 @@ internal object PluginDirectoryReader {
             "installed payload files differ from manifest: missing=${declared.keys - actual}, extra=${actual - declared.keys}"
         }
         decoded.files.forEach { file ->
-            val actualHash = sha256(Files.readAllBytes(directory.resolve(file.path)))
+            val actualHash = sha256Hex(Files.readAllBytes(directory.resolve(file.path)))
             require(actualHash == file.sha256) { "content hash mismatch for ${file.path}" }
         }
         val admitted = PluginMetadataCodec.admitManifest(manifestSource) { moduleId, resourcePath ->
@@ -359,7 +371,7 @@ private fun zipEntry(bytes: ByteArray, expected: String): ByteArray? {
     return result
 }
 
-private fun sha256(bytes: ByteArray): String =
+internal fun sha256Hex(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
 internal fun deleteTree(root: Path) {

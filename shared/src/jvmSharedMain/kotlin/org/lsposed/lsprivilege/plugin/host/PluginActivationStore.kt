@@ -56,14 +56,14 @@ internal class PluginActivationStore(private val root: Path) {
     private val json = Json { prettyPrint = false }
 
     @Synchronized
-    fun read(hostDomainId: String): PluginActivationRecord? {
+    fun read(hostDomainId: String): PluginActivationRecord? = PluginStoreTransactionLock.withLock(root) {
         require(hostDomainId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid Host domain ID" }
         val file = pathFor(hostDomainId)
-        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return null
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return@withLock null
         require(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             "activation record is not a regular file: $file"
         }
-        return try {
+        try {
             decode(file.readUtf8Text()).also { record ->
                 require(record.hostDomainId == hostDomainId) { "activation filename differs from its Host domain ID" }
             }
@@ -73,10 +73,50 @@ internal class PluginActivationStore(private val root: Path) {
     }
 
     @Synchronized
-    fun write(record: PluginActivationRecord) {
+    fun write(record: PluginActivationRecord) = PluginStoreTransactionLock.withLock(root) {
         record.bindingPlan()
         val target = pathFor(record.hostDomainId)
         atomicWrite(target, encode(record).toString().toByteArray(StandardCharsets.UTF_8))
+    }
+
+    @Synchronized
+    fun readDiagnostics(): List<ActivationStoreDiagnostic> = PluginStoreTransactionLock.withLock(root) {
+        if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) return@withLock emptyList()
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(directory)) {
+            return@withLock listOf(
+                ActivationStoreDiagnostic.Corrupt(".", "activation root is not a regular directory"),
+            )
+        }
+        try {
+            Files.list(directory).use { paths ->
+                paths.sorted().map { file ->
+                val storageKey = file.fileName.toString()
+                try {
+                    require(storageKey.endsWith(".json")) { "activation record has an unsupported filename" }
+                    require(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                        "activation record is not a regular file"
+                    }
+                    val record = decode(file.readUtf8Text())
+                    require("${record.hostDomainId}.json" == storageKey) {
+                        "activation filename differs from its Host domain ID"
+                    }
+                    ActivationStoreDiagnostic.Valid(storageKey, record)
+                } catch (error: Exception) {
+                    ActivationStoreDiagnostic.Corrupt(
+                        storageKey,
+                        error.message ?: error::class.java.simpleName,
+                    )
+                }
+                }.toList()
+            }
+        } catch (error: Exception) {
+            listOf(
+                ActivationStoreDiagnostic.Corrupt(
+                    ".",
+                    error.message ?: "activation root cannot be listed",
+                ),
+            )
+        }
     }
 
     private fun pathFor(hostDomainId: String): Path = directory.resolve("$hostDomainId.json")
