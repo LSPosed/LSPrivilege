@@ -25,7 +25,7 @@
     <string name="seccomp_status_strict">严格模式</string>
     <string name="seccomp_status_filter">过滤模式</string>
     <string name="seccomp_status_unknown">未知</string>
-    <string name="paths">路径</string>
+    <string name="paths">执行</string>
     <!-- task-21: backend 运行就绪框架（readiness / run gate）文案。 -->
     <string name="backend_readiness_undeclared">该后端未声明运行就绪性</string>
     <string name="backend_readiness_ready">就绪</string>
@@ -75,7 +75,7 @@
     <string name="home_click_to_learn_lsprivilege">点按了解 LSPrivilege 的工作方式</string>
     <string name="home_support_title">关于 LSPrivilege</string>
     <string name="home_support_content">LSPrivilege 是面向 Android 内核级利用链的开放研究项目；当前界面为演示数据。</string>
-    <string name="home_gki_warning">主页状态卡片使用演示数据；后端配置请在 Paths 页面查看。</string>
+    <string name="home_gki_warning">主页状态卡片使用演示数据；后端配置请在执行页查看。</string>
     <string name="about_source_code">源代码</string>
     <string name="profile_default">默认</string>
     <string name="profile_template">模板</string>
@@ -321,7 +321,7 @@
     <string name="privilege_shizuku_missing">未检测到 Shizuku。\n\n1. 安装 Shizuku（应用商店或 github.com/RikkaApps/Shizuku）\n2. 启动服务：root 启动，或用 adb 启动（见 Shizuku 文档）\n3. 回到本页点「请求 Shizuku 授权」完成授权</string>
     <string name="privilege_back">返回</string>
     <string name="home_nav_run">前往执行</string>
-    <string name="home_nav_paths">前往配置路径</string>
+    <string name="home_nav_paths">前往执行</string>
     <string name="privilege_state_available">可用</string>
     <string name="privilege_select_hint">点一行切换执行体</string>
     <string name="finish_title">收尾</string>

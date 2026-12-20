@@ -26,7 +26,7 @@
     <string name="seccomp_status_strict">Strict</string>
     <string name="seccomp_status_filter">Filter</string>
     <string name="seccomp_status_unknown">Unknown</string>
-    <string name="paths">Paths</string>
+    <string name="paths">Execution</string>
     <!-- task-21: backend 运行就绪框架（readiness / run gate）文案。 -->
     <string name="backend_readiness_undeclared">Readiness is not declared for this backend</string>
     <string name="backend_readiness_ready">Ready</string>
@@ -75,7 +75,7 @@
     <string name="home_click_to_learn_lsprivilege">Tap to learn how LSPrivilege works</string>
     <string name="home_support_title">About LSPrivilege</string>
     <string name="home_support_content">LSPrivilege is an open research project for Android kernel-level exploit chains. The interface currently runs on demo data.</string>
-    <string name="home_gki_warning">Home status cards use demo data; backend configuration is available on the Paths page.</string>
+    <string name="home_gki_warning">Home status cards use demo data; backend configuration is available on the Execution page.</string>
     <string name="about_source_code">Source code</string>
     <string name="profile" translatable="false">App Profile</string>
     <string name="profile_default">Default</string>
@@ -703,7 +703,7 @@
     <string name="privilege_shizuku_missing">Shizuku is not detected.\n\n1. Install Shizuku (Play Store or github.com/RikkaApps/Shizuku)\n2. Start its service: root, or via adb shell (see Shizuku docs)\n3. Return here and tap Request Shizuku to grant access</string>
     <string name="privilege_back">Back</string>
     <string name="home_nav_run">Open Run</string>
-    <string name="home_nav_paths">Configure Paths</string>
+    <string name="home_nav_paths">Open Execution</string>
     <string name="privilege_state_available">available</string>
     <string name="privilege_select_hint">Tap a row to switch executor</string>
     <string name="finish_title">Finish</string>
