@@ -1,0 +1,6 @@
+{
+  global:
+    glks_find_mm_struct_exact;
+  local:
+    *;
+};

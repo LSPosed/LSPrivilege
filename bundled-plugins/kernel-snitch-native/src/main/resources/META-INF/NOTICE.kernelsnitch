@@ -1,0 +1,9 @@
+KernelSnitch source provenance
+================================
+
+Fixed upstream: lukasmaar/kernelsnitch@3464f1e136f9ddbc342cb928ed73e51a8e998546
+
+The futex hash implementation embeds the Linux kernel jhash algorithm and
+retains the Bob Jenkins and Jozsef Kadlecsik attribution in futex_hash.h.
+GhostLock local changes add explicit possible-CPU table sizing, bounded scan
+inputs, a versioned exact-size ABI, and invocation-owned thread cleanup.

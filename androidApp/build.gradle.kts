@@ -110,6 +110,7 @@ val buildInfoSrc = layout.buildDirectory.dir("generated/source/buildInfo")
 val bundledPluginProjects = listOf(
     ":bundled-plugins:diagnose",
     ":bundled-plugins:diagnose-plan-provider",
+    ":bundled-plugins:kernel-snitch",
 )
 val bundledPluginArchiveTasks = bundledPluginProjects.map { "$it:packageAndroidArm64GlPlugin" }
 val bundledPluginArchiveInputs = bundledPluginProjects.map { projectPath ->

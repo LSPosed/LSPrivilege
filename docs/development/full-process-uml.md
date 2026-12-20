@@ -25,7 +25,7 @@
 > **本文件是当前时间视点的唯一全局权威 UML**；目标时间视点另见[活跃计划最终目标全局 UML](active-plan-target-uml.md#global-active-plan-target-view)。旧实现 UML 已归档为[历史快照](../archive/20261203-1934-old-full-process-uml.md)（**仅历史对照**，结构与本件不同）。
 > 依据：`rewrite-plan-v2`（A0–A6）· `lua-surface-design`（暴露面 7 条）· `lua-surface-annex-document/-target/-route-switch` · ADR-0008/0009/0010 · `A6-baseline-approval`。日期 2026-10-08。
 
-## 0. 2026-12-15 当前工作树全局视图
+## 0. 2026-12-20 当前工作树全局视图
 
 ### 0.1 组件与 owner
 
@@ -41,6 +41,8 @@ flowchart TB
     PKGPRODUCER[":plugin-devel:package-gradle-plugin<br/>target-aware producer"]
     DIAGNOSEPKG[":bundled-plugins:diagnose<br/>format-2 source manifest · groupId=org.lsposed.lsprivilege.firstparty<br/>pluginId=diagnose · Attack / AttackUiProfile"]
     PLANPROVIDERPKG["independent plan Provider package<br/>pluginId=diagnose-plan-provider"]
+    KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter"]
+    KSNITCHNATIVE[":bundled-plugins:kernel-snitch-native<br/>ARM64 DSO · one exported exact-size primitive"]
     PACKAGE["per-target package task graph<br/>Provider producers → isolated staging → derived apiVersion / files[].usage / hashes → verified temporary ZIP → atomic artifact"]
     APKASSET["androidApp generated assets\nlsprivilege-plugins/index.json\nnumbered archives/*.glplugin.zip"]
     UIAPI[":plugin-devel:ui-api jvmSharedMain\nAndroid + Desktop Compose ABI\nplugin UI contribution contracts"]
@@ -55,6 +57,8 @@ flowchart TB
     OPKSP --> PKGPRODUCER
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE
+    KSNITCHPKG --> PACKAGE
+    KSNITCHNATIVE --> KSNITCHPKG
     PKGPRODUCER --> PACKAGE --> APKASSET
     SDKAPI --> UIAPI
     UIAPI --> HOST
@@ -170,7 +174,8 @@ flowchart TB
 - Attack 候选使用 `ExactExtensionRef` 标识和打开；业务 ID 重复的不同安装不会被当成同一对象。无 activation record 且恰有一个 eligible Attack 时，Host 生成并保存 exact default APP_UID activation，再验证并打开该 Attack；候选为零或多个时进入 `NoAttackSelected`，用户选择 exact ref 后持久化并关闭/重开 runtime。
 - App/RunPage 使用通用 `PluginRunController`；`NoAttackSelected`、`Loading`、`Unavailable` 都不发起攻击，只有 `Ready` 调用保存的 exact Attack。当前源码没有 controller 缺失时回落旧 Run action 的接线。
 - 旧产品 `BackendUiCatalog`、catalog/backend projection/selection/presentation、`RunSessionCoordinator`、`RunViewModel` 与对应旧 UI 已删除；AppContainer 的攻击权威是 `AndroidPluginHostBootstrap` / `PluginRunPanel` / `PluginRunController`。Payload/Finish 选择仍由应用选择仓库提供。`PluginRunLauncher` 已由 Host 显式注入，Android 产品使用 `AppUidPluginRunLauncher` 经物理 RunHost 启动；旧 v1 `RunHostPluginLoader` / API 已从生产树删除。正式源码不含旧 v1/v2 package directories 或 `.java` source，SDK API 与 Host path 均为 generation-neutral。
-- Diagnose core 与 plan Provider 是独立插件包，APK bundled archive 列表现已包含两个包。Android `CODE` code root 由官方 package Gradle 插件转换为含 `classes.dex` 的 JAR，并保留 KSP operation metadata；Diagnose Provider 准备与 plan 提交已有 AVD 纵切。JVM Host 的外部插件证据来自独立非 Diagnose fixture；它覆盖 installer、module loader、AttackHost 与冻结 snapshot，不覆盖 physical worker。
+- Diagnose core 与 plan Provider 是独立插件包；KernelSnitch 也是独立 bundled 工具包，因此 APK bundled archive 列表当前包含三个包。Android `CODE` code root 由官方 package Gradle 插件转换为含 `classes.dex` 的 JAR，并保留 KSP operation metadata；KernelSnitch 包另带 plugin-owned ARM64 `NATIVE` entry。Diagnose Provider 准备与 plan 提交已有 AVD 纵切；KernelSnitch 当前只有 host/NDK/package 证据，真机 native 查找仍为 `NOT_RUN`。JVM Host 的外部插件证据来自独立非 Diagnose fixture；它覆盖 installer、module loader、AttackHost 与冻结 snapshot，不覆盖 physical worker。
+- KernelSnitch 的公开合同只有普通（非 suspend）的 `findMmStruct` 与 `probeMmStructSlabSize`；二者同步阻塞且不共享调用状态。probe 对每个不同 size 调用同一个 exact-size native primitive；正常终态下 candidate context 的 waiter/scan thread 经 stop/wake、join 与 unmap 后才返回或进入下一 size，join 等终结无法证明时则返回 `Unknown/HELD`、保留仍可能被引用的资源到 one-shot RunHost 退出且不继续 probe。native 不公开阶段 handle，不执行 payload preparation、W 阶段或 profile 写入；地址报告绑定当前 RunHost PID/start-time。
 - Binder endpoint在所有prepare出口逆序关闭decode PFD，并只接收只读regular-file物理输入。Prepared execution owner管理workspace、peer death与cleanup barrier；archive 沿当前 App UID PreparedPluginRun/PhysicalRunCarrier 路径使用，不再经过旧独立 loader。
 - 当前 `@Operation` / `@Contribution` 由 KSP 生成合同、代理、`GeneratedOperationModule` 与本地 dispatcher；Host admission 从各 module loader 读取生成模块，因此可登记普通/挂起、多参数与整类 callable。生成的 transport adapter 是独立可选路径，不能运输的 callable 仍可本地代理调用。
 - `PluginSetResolver` 以完整 `PluginPackageIdentity`（plugin ID、versionCode、target）构造安装集合和 module graph；module identity、依赖边和 classloader 索引均保留版本。依赖声明匹配多个已启用版本时报告歧义，不按安装或遍历顺序选择。全局启用集合与 activation domain 的精确成员集合分开；一个安装只有在二者均启用时才进入该 domain。

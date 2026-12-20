@@ -4,6 +4,7 @@ local.properties
 .idea/
 .kotlin/
 cmake-build-*/
+.cxx/
 *.iml
 app/build/
 liblsprivilege.so

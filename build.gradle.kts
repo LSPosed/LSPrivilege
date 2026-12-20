@@ -436,12 +436,36 @@ val nativeTestContractsHost = tasks.register<NativeHostCmakeTestTask>("nativeTes
     outputs.upToDateWhen { false }
 }
 
+val kernelSnitchNativeHost = tasks.register<NativeHostCmakeTestTask>("kernelSnitchNativeHost") {
+    group = "verification"
+    description = "Builds and executes the host-portable KernelSnitch native contract tests."
+    sourceDir.set(layout.projectDirectory.dir("bundled-plugins/kernel-snitch-native/src/main/cpp"))
+    sourceInputs.from(
+        fileTree("bundled-plugins/kernel-snitch-native/src/main/cpp") {
+            include("**/*.c", "**/*.h", "CMakeLists.txt")
+        },
+        fileTree("bundled-plugins/kernel-snitch-native/src/test/cpp") {
+            include("**/*.c", "**/*.h")
+        },
+    )
+    cmakeExecutable.set(glCmake)
+    ctestExecutable.set(glCtest)
+    ninjaExecutable.set(glNinja)
+    configureOptions.set(listOf("-G", "Ninja", "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DGLKS_BUILD_TESTS=ON"))
+    buildOptions.set(listOf("--parallel"))
+    buildTargets.set(listOf("glks_contract_test"))
+    ctestOptions.set(listOf("--output-on-failure"))
+    outputDir.set(layout.buildDirectory.dir("cmake/kernel-snitch-host"))
+    dependsOn(verifyNativeTestInventory)
+    outputs.upToDateWhen { false }
+}
+
 tasks.register<NativeTestHostSummaryTask>("nativeTestHost") {
     group = "verification"
     description = "Runs and reports the complete current-tree host-native aggregate with Allure."
     reportDirectory.set(layout.buildDirectory.dir("reports/allure/host-native"))
-    dependsOn(verifyNativeTestInventory, nativeTestContractsHost, avbcheck)
-    expectedModules.set(listOf(nativeTestContractsHost.name, avbcheck.name))
+    dependsOn(verifyNativeTestInventory, nativeTestContractsHost, avbcheck, kernelSnitchNativeHost)
+    expectedModules.set(listOf(nativeTestContractsHost.name, avbcheck.name, kernelSnitchNativeHost.name))
 }
 
 /**
