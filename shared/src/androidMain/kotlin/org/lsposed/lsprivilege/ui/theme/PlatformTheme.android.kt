@@ -1,6 +1,10 @@
 package org.lsposed.lsprivilege.ui.theme
 
 import android.app.Activity
+import android.graphics.Color as AndroidColor
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -19,7 +23,19 @@ actual fun platformDynamicColorSeed(isDark: Boolean): Color? {
 actual fun PlatformSystemBarAppearance(isDark: Boolean) {
     val context = LocalContext.current
     LaunchedEffect(context, isDark) {
-        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        val activity = context as? Activity ?: return@LaunchedEffect
+        (activity as? ComponentActivity)?.enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT,
+            ) { isDark },
+            navigationBarStyle = SystemBarStyle.auto(
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT,
+            ) { isDark },
+        )
+        val window = activity.window
+        window.isNavigationBarContrastEnforced = false
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = !isDark
             isAppearanceLightNavigationBars = !isDark

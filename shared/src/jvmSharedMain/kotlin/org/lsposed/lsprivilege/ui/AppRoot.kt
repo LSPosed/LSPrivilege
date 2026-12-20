@@ -1,0 +1,107 @@
+package org.lsposed.lsprivilege.ui
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.lsposed.lsprivilege.AppBuildInfo
+import org.lsposed.lsprivilege.LocalUiCompositionOwner
+import org.lsposed.lsprivilege.UiCompositionOwner
+import org.lsposed.lsprivilege.ui.kit.LocalUiKit
+import org.lsposed.lsprivilege.ui.kit.MaterialKit
+import org.lsposed.lsprivilege.ui.kit.MiuixKit
+import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
+import org.lsposed.lsprivilege.ui.navigation3.Route
+import org.lsposed.lsprivilege.ui.navigation3.rememberNavigator
+import org.lsposed.lsprivilege.ui.screen.about.AboutScreen
+import org.lsposed.lsprivilege.ui.screen.colorpalette.ColorPaletteScreen
+import org.lsposed.lsprivilege.ui.theme.LSPrivilegeAppTheme
+import org.lsposed.lsprivilege.ui.theme.LocalColorMode
+import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.ui.theme.LocalEnableFloatingBottomBar
+import org.lsposed.lsprivilege.ui.theme.LocalEnableFloatingBottomBarBlur
+import org.lsposed.lsprivilege.ui.viewmodel.MainScreenViewModel
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
+import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
+
+/** Platform-neutral Compose root; platform entry points only provide ownership and lifecycle. */
+@Composable
+fun LSPrivilegeAppRoot(
+    uiCompositionOwner: UiCompositionOwner,
+    appBuildInfo: AppBuildInfo,
+    viewModel: MainScreenViewModel,
+    onContentReady: () -> Unit = {},
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val selectedMainPage by viewModel.selectedMainPage.collectAsStateWithLifecycle()
+    val appSettings = uiState.appSettings
+    val uiMode = uiState.uiMode
+    val navigator = rememberNavigator(Route.Main)
+    val systemDensity = LocalDensity.current
+    val density = remember(systemDensity, uiState.pageScale) {
+        Density(systemDensity.density * uiState.pageScale, systemDensity.fontScale)
+    }
+
+    CompositionLocalProvider(
+        LocalUiCompositionOwner provides uiCompositionOwner,
+        LocalNavigator provides navigator,
+        LocalDensity provides density,
+        LocalColorMode provides appSettings.colorMode.value,
+        LocalEnableBlur provides uiState.enableBlur,
+        LocalEnableFloatingBottomBar provides uiState.enableFloatingBottomBar,
+        LocalEnableFloatingBottomBarBlur provides uiState.enableFloatingBottomBarBlur,
+        LocalUiMode provides uiMode,
+        LocalUiKit provides if (uiMode == UiMode.Miuix) MiuixKit else MaterialKit,
+    ) {
+        LSPrivilegeAppTheme(appSettings = appSettings, uiMode = uiMode) {
+            val swipeDismiss = if (uiState.enableSwipeDismiss) {
+                if (LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) {
+                    NavSwipeDirection.RightToLeft
+                } else {
+                    NavSwipeDirection.LeftToRight
+                }
+            } else {
+                NavSwipeDirection.None
+            }
+            val mainScreenEntry = @Composable {
+                MainScreen(
+                    appBuildInfo = appBuildInfo,
+                    initialPage = selectedMainPage,
+                    pagerInterceptionMode = uiState.pagerInterceptionMode,
+                    navigationRailExpanded = uiState.navigationRailExpanded,
+                    onPageChanged = viewModel::setSelectedMainPage,
+                    onNavigationRailExpandedChanged = viewModel::updateNavigationRailExpanded,
+                )
+            }
+            val navDisplay = @Composable {
+                NavDisplay(
+                    backStack = navigator.backStack,
+                    effects = NavDisplayEffects(cornerClipRadius = rememberNavSystemCornerRadius()),
+                    onBack = { navigator.pop() },
+                ) {
+                    entry<Route.Main>(swipeDismiss = swipeDismiss) { mainScreenEntry() }
+                    entry<Route.About>(swipeDismiss = swipeDismiss) { AboutScreen() }
+                    entry<Route.ColorPalette>(swipeDismiss = swipeDismiss) { ColorPaletteScreen() }
+                }
+            }
+
+            when (uiMode) {
+                UiMode.Material -> androidx.compose.material3.Scaffold(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ) { navDisplay() }
+
+                UiMode.Miuix -> Scaffold { navDisplay() }
+            }
+            SideEffect(onContentReady)
+        }
+    }
+}

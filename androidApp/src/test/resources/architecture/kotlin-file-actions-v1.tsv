@@ -356,6 +356,7 @@ app/src/main/kotlin/org/lsposed/lsprivilege/runhost/shizukushell/ShizukuShellRun
 app/src/main/kotlin/org/lsposed/lsprivilege/shizuku/ShizukuBackendClient.kt	file	ABSENT	delete	ABSENT	R3	retired-r3-execution-spine	ABSENT
 app/src/main/kotlin/org/lsposed/lsprivilege/shizuku/ShizukuFlowHostClient.kt	file	ABSENT	delete	ABSENT	R3	retired-r3-execution-spine	ABSENT
 app/src/main/kotlin/org/lsposed/lsprivilege/shizuku/host/ShizukuBackendHost.kt	file	ABSENT	delete	ABSENT	R3	retired-r3-execution-spine	ABSENT
+app/src/main/kotlin/org/lsposed/lsprivilege/ui/AppRoot.kt	file	org.lsposed.lsprivilege.ui	added-approved	shared/src/jvmSharedMain/kotlin/org/lsposed/lsprivilege/ui/AppRoot.kt	gl-3nt	kmp-compose-root-owner	PRESENT
 app/src/main/kotlin/org/lsposed/lsprivilege/ui/BuildConfig.kt	file	ABSENT	delete	ABSENT	D1e	deleted-manager-closure	ABSENT
 app/src/main/kotlin/org/lsposed/lsprivilege/ui/KsuApp.kt	file	ABSENT	delete	ABSENT	D3b	deleted-manager-closure	ABSENT
 app/src/main/kotlin/org/lsposed/lsprivilege/ui/KsuService.kt	file	ABSENT	delete	ABSENT	D3b	deleted-manager-closure	ABSENT
