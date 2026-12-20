@@ -82,7 +82,7 @@ internal class PluginProvenanceStore(private val root: Path) {
 
     internal fun encode(record: PluginProvenanceRecord): JsonObject = JsonObject(
         linkedMapOf(
-            "identity" to encodeIdentity(record.identity),
+            "identity" to encodePackageIdentity(record.identity),
             "sourceKind" to JsonPrimitive(record.source.kind.name),
             "repositoryId" to (record.source.repositoryId?.let(::JsonPrimitive) ?: JsonNull),
             "catalogGeneration" to (record.source.catalogGeneration?.let(::JsonPrimitive) ?: JsonNull),
@@ -108,7 +108,7 @@ internal class PluginProvenanceStore(private val root: Path) {
             verifiedKeyId = value.optionalString("verifiedKeyId"),
         )
         return PluginProvenanceRecord(
-            identity = decodeIdentity(value.getValue("identity").jsonObject),
+            identity = decodePackageIdentity(value.getValue("identity").jsonObject),
             source = sourceFact,
             archiveLength = value.getValue("archiveLength").jsonPrimitive.long,
             archiveSha256 = value.requiredString("archiveSha256"),
@@ -121,35 +121,6 @@ internal class PluginProvenanceStore(private val root: Path) {
         .resolve(identity.coordinate.pluginId)
         .resolve("${identity.directoryName}.json")
 
-    private fun encodeIdentity(identity: PluginPackageIdentity): JsonObject = JsonObject(
-        linkedMapOf(
-            "groupId" to JsonPrimitive(identity.coordinate.groupId),
-            "pluginId" to JsonPrimitive(identity.coordinate.pluginId),
-            "versionCode" to JsonPrimitive(identity.versionCode),
-            "platform" to JsonPrimitive(identity.target.platform.name),
-            "architecture" to JsonPrimitive(identity.target.architecture.name),
-            "minimumPlatformVersion" to (
-                identity.target.minimumPlatformVersion?.let(::JsonPrimitive) ?: JsonNull
-                ),
-        ),
-    )
-
-    private fun decodeIdentity(value: JsonObject): PluginPackageIdentity {
-        require(
-            value.keys == setOf(
-                "groupId", "pluginId", "versionCode", "platform", "architecture", "minimumPlatformVersion",
-            ),
-        ) { "provenance identity has missing or unknown fields" }
-        return PluginPackageIdentity(
-            coordinate = PluginCoordinate(value.requiredString("groupId"), value.requiredString("pluginId")),
-            versionCode = value.getValue("versionCode").jsonPrimitive.long,
-            target = TargetModel(
-                platform = PlatformModel.valueOf(value.requiredString("platform")),
-                architecture = ArchitectureModel.valueOf(value.requiredString("architecture")),
-                minimumPlatformVersion = value.optionalLong("minimumPlatformVersion")?.toInt(),
-            ),
-        )
-    }
 }
 
 internal class PluginInstallTransactionStore(
@@ -218,11 +189,41 @@ internal class PluginInstallTransactionStore(
     }
 }
 
-private fun JsonObject.requiredString(name: String): String =
+internal fun encodePackageIdentity(identity: PluginPackageIdentity): JsonObject = JsonObject(
+    linkedMapOf(
+        "groupId" to JsonPrimitive(identity.coordinate.groupId),
+        "pluginId" to JsonPrimitive(identity.coordinate.pluginId),
+        "versionCode" to JsonPrimitive(identity.versionCode),
+        "platform" to JsonPrimitive(identity.target.platform.name),
+        "architecture" to JsonPrimitive(identity.target.architecture.name),
+        "minimumPlatformVersion" to (
+            identity.target.minimumPlatformVersion?.let(::JsonPrimitive) ?: JsonNull
+            ),
+    ),
+)
+
+internal fun decodePackageIdentity(value: JsonObject): PluginPackageIdentity {
+    require(
+        value.keys == setOf(
+            "groupId", "pluginId", "versionCode", "platform", "architecture", "minimumPlatformVersion",
+        ),
+    ) { "package identity has missing or unknown fields" }
+    return PluginPackageIdentity(
+        coordinate = PluginCoordinate(value.requiredString("groupId"), value.requiredString("pluginId")),
+        versionCode = value.getValue("versionCode").jsonPrimitive.long,
+        target = TargetModel(
+            platform = PlatformModel.valueOf(value.requiredString("platform")),
+            architecture = ArchitectureModel.valueOf(value.requiredString("architecture")),
+            minimumPlatformVersion = value.optionalLong("minimumPlatformVersion")?.toInt(),
+        ),
+    )
+}
+
+internal fun JsonObject.requiredString(name: String): String =
     getValue(name).jsonPrimitive.content
 
-private fun JsonObject.optionalString(name: String): String? =
+internal fun JsonObject.optionalString(name: String): String? =
     getValue(name).takeUnless { it is JsonNull }?.jsonPrimitive?.content
 
-private fun JsonObject.optionalLong(name: String): Long? =
+internal fun JsonObject.optionalLong(name: String): Long? =
     getValue(name).takeUnless { it is JsonNull }?.jsonPrimitive?.long

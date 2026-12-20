@@ -115,6 +115,7 @@ internal class PluginArchiveStager(private val root: Path) {
         source: PluginArchiveSource,
         maximumLength: Long,
         isCanceled: () -> Boolean = { false },
+        onProgress: (Long) -> Unit = {},
     ): FixedPluginArchive = PluginStoreTransactionLock.withLock(root) {
         require(maximumLength >= 0) { "plugin archive length limit must not be negative" }
         source.expectedLength?.let { expected ->
@@ -163,6 +164,7 @@ internal class PluginArchiveStager(private val root: Path) {
                                 )
                             }
                             digest.update(buffer, 0, count)
+                            onProgress(length)
                             var bytes = ByteBuffer.wrap(buffer, 0, count)
                             while (bytes.hasRemaining()) output.write(bytes)
                         }

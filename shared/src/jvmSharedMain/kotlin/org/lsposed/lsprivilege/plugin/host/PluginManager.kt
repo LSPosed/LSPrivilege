@@ -27,6 +27,23 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginInstallTransaction
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceDiagnostic
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceRecord
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceStore
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginDownloadTicket
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryAuditStore
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryCatalogCoordinator
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryCatalogStore
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryConfig
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryConfigDiagnostic
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryConfigStore
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryDownloadCoordinator
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryException
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryFailureCode
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryInstallRequest
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryTransport
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdateCandidate
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdateCandidateKind
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdateDecisionFact
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicy
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicyStore
 
 private const val OPERATION_SURFACE_POINT = "lsprivilege.operationSurface"
 private const val ATTACK_POINT = "lsprivilege.attack"
@@ -36,6 +53,8 @@ class PluginManager(
     private val root: Path,
     private val compatibility: HostCompatibility,
     private val retention: InstalledDirectoryRetention = InstalledDirectoryRetention(root.resolve("plugins")),
+    maximumConcurrentPluginDownloads: Int = 2,
+    private val maximumPluginArchiveLength: Long = DEFAULT_MAXIMUM_PLUGIN_ARCHIVE_LENGTH,
 ) {
     private val installer = PluginPackageInstaller(root, compatibility, retention)
     private val scanner = PluginInventoryScanner(root)
@@ -46,11 +65,24 @@ class PluginManager(
     private val archiveStager = PluginArchiveStager(root)
     private val provenance = PluginProvenanceStore(root)
     private val installTransactions = PluginInstallTransactionStore(root, provenance)
+    private val repositoryConfigs = PluginRepositoryConfigStore(root)
+    private val repositoryCatalogs = PluginRepositoryCatalogStore(root)
+    private val repositoryCoordinator = PluginRepositoryCatalogCoordinator(repositoryConfigs, repositoryCatalogs)
+    private val repositoryDownloads = PluginRepositoryDownloadCoordinator(
+        repositoryCoordinator,
+        maximumConcurrentPluginDownloads,
+    )
+    private val updatePolicies = PluginUpdatePolicyStore(root)
+    private val repositoryAudit = PluginRepositoryAuditStore(root)
     private val disabled = DisabledPluginsStore(root)
     private val startup = PluginStartupRecovery(root)
     private val stateLock = root.resolve("plugin-state.lock")
     private val startupAttempts = IdentityHashMap<PluginSet, String>()
     internal var afterRegistryRefreshForTest: (() -> Unit)? = null
+
+    init {
+        require(maximumPluginArchiveLength >= 0) { "plugin archive byte limit must not be negative" }
+    }
 
     fun installExternal(archive: Path): InstalledPluginPackage = installSource(
         PathPluginArchiveSource(
@@ -61,15 +93,114 @@ class PluginManager(
 
     internal fun installSource(
         source: PluginArchiveSource,
-        maximumLength: Long = DEFAULT_MAXIMUM_PLUGIN_ARCHIVE_LENGTH,
+        maximumLength: Long = maximumPluginArchiveLength,
         isCanceled: () -> Boolean = { false },
+        onProgress: (Long) -> Unit = {},
     ): InstalledPluginPackage = mutateState {
         val recoveryFailures = recoverInstallationTransactions()
         require(recoveryFailures.isEmpty()) {
             "pending plugin install transactions must recover before install: ${recoveryFailures.joinToString("; ")}"
         }
-        archiveStager.stage(source, maximumLength, isCanceled).use(::installFixedArchive)
+        archiveStager.stage(source, maximumLength, isCanceled, onProgress).use(::installFixedArchive)
     }
+
+    internal fun putRepositoryConfig(
+        config: PluginRepositoryConfig,
+        expectedRevision: Long? = null,
+    ): PluginRepositoryConfigDiagnostic = mutateState {
+        repositoryCoordinator.putConfig(config, expectedRevision)
+    }
+
+    internal fun deleteRepositoryConfig(repositoryId: String, expectedRevision: Long? = null): Boolean = mutateState {
+        repositoryCoordinator.deleteConfig(repositoryId, expectedRevision)
+    }
+
+    internal fun refreshRepository(
+        repositoryId: String,
+        transport: PluginRepositoryTransport,
+        isCanceled: () -> Boolean = { false },
+    ) = repositoryCoordinator.refresh(repositoryId, transport, isCanceled)
+
+    internal fun setUpdatePolicy(value: PluginUpdatePolicy, expectedRevision: Long): PluginUpdatePolicy = mutateState {
+        updatePolicies.write(value, expectedRevision, System.currentTimeMillis())
+    }
+
+    internal fun prepareRepositoryInstall(request: PluginRepositoryInstallRequest): PluginDownloadTicket = mutateState {
+        val catalog = repositoryCoordinator.currentCatalog(request.repositoryId)
+        val entry = catalog.entries.singleOrNull { it.identity == request.identity }
+        val current = currentIdentity(request.identity)
+        val policy = updatePolicies.read()
+        val automaticProvenanceFailure = if (!request.explicit && current != null) {
+            when (val diagnostic = provenance.read(current)) {
+                is PluginProvenanceDiagnostic.Valid -> if (diagnostic.automaticUpdateEligible) null else
+                    "current installation provenance is not repository-backed"
+                PluginProvenanceDiagnostic.Missing -> "current installation provenance is missing"
+                is PluginProvenanceDiagnostic.Corrupt -> "current installation provenance is corrupt"
+            }
+        } else {
+            null
+        }
+        val rejection = when {
+            catalog.generation != request.catalogGeneration -> "catalog generation is stale"
+            entry == null -> "exact candidate is missing"
+            !compatibility.accepts(request.identity.target) -> "candidate target is incompatible"
+            entry.archiveLength > maximumPluginArchiveLength -> "candidate archive exceeds the Host byte limit"
+            !request.explicit && !policy.automaticDownload -> "automatic download is disabled"
+            automaticProvenanceFailure != null -> automaticProvenanceFailure
+            current != null && request.identity.versionCode < current.versionCode &&
+                !request.allowDowngrade && !policy.allowDowngrade -> "downgrade is not allowed"
+            else -> null
+        }
+        fun decisionFact(accepted: Boolean, reason: String) = PluginUpdateDecisionFact(
+            decisionId = UUID.randomUUID().toString(),
+            repositoryId = request.repositoryId,
+            catalogGeneration = request.catalogGeneration,
+            candidate = request.identity,
+            currentIdentity = current,
+            accepted = accepted,
+            reason = reason,
+            decidedAtEpochMillis = System.currentTimeMillis(),
+        )
+        if (rejection != null) {
+            repositoryAudit.recordDecision(decisionFact(false, rejection))
+            val code = when {
+                rejection == "downgrade is not allowed" -> PluginRepositoryFailureCode.DOWNGRADE_NOT_ALLOWED
+                rejection == "candidate target is incompatible" -> PluginRepositoryFailureCode.INCOMPATIBLE
+                rejection == "candidate archive exceeds the Host byte limit" -> PluginRepositoryFailureCode.LENGTH_LIMIT
+                rejection == "automatic download is disabled" ->
+                    PluginRepositoryFailureCode.AUTOMATIC_DOWNLOAD_DISABLED
+                rejection.startsWith("current installation provenance is") ->
+                    PluginRepositoryFailureCode.PROVENANCE_UNKNOWN
+                else -> PluginRepositoryFailureCode.CANDIDATE_STALE
+            }
+            throw PluginRepositoryException(code, rejection)
+        }
+        val ticket = try {
+            repositoryDownloads.prepare(request)
+        } catch (error: PluginRepositoryException) {
+            repositoryAudit.recordDecision(decisionFact(false, error.message.orEmpty()))
+            throw error
+        }
+        try {
+            repositoryAudit.recordDecision(
+                decisionFact(true, if (request.explicit) "explicit install accepted" else "automatic download accepted"),
+            )
+        } catch (error: Throwable) {
+            repositoryDownloads.releasePrepared(ticket.downloadId)
+            throw error
+        }
+        ticket
+    }
+
+    internal fun installRepository(
+        ticket: PluginDownloadTicket,
+        transport: PluginRepositoryTransport,
+    ): InstalledPluginPackage = repositoryDownloads.downloadAndInstall(ticket, transport) {
+        source, maximumLength, isCanceled, onProgress ->
+        installSource(source, minOf(maximumLength, maximumPluginArchiveLength), isCanceled, onProgress)
+    }
+
+    internal fun cancelRepositoryDownload(downloadId: String): Boolean = repositoryDownloads.cancel(downloadId)
 
     fun installBundled(archives: Collection<Path>): List<InstalledPluginPackage> = PluginStoreTransactionLock.withLock(root) {
         val installed = archives.map { archive ->
@@ -445,7 +576,49 @@ class PluginManager(
             pendingDeletions = retention.pendingDeletions(),
             actions = actionDescriptors(admittedInventory.packages, enabled),
             shortcuts = shortcuts.readAll(),
+            repositories = repositoryCoordinator.managementRecords(),
+            updateCandidates = updateCandidates(admittedInventory, selection),
+            updatePolicy = updatePolicies.read(),
+            updateDecisions = repositoryAudit.readDecisions(),
+            repositoryAudit = updatePolicies.readAuditFacts(),
+            downloads = repositoryDownloads.snapshots(),
         )
+    }
+
+    private fun updateCandidates(
+        inventory: InstalledInventory,
+        selection: PluginSelectionDiagnosticSnapshot,
+    ): List<PluginUpdateCandidate> = repositoryCoordinator.managementRecords().flatMap { repository ->
+        val catalog = repository.catalog ?: return@flatMap emptyList()
+        catalog.entries.map { entry ->
+            val current = selection.selections[entry.identity.coordinate]?.selected
+                ?.takeIf { it.target == entry.identity.target }
+                ?: inventory.packages.asSequence().map(InstalledPluginPackage::identity)
+                    .filter { it.coordinate == entry.identity.coordinate && it.target == entry.identity.target }
+                    .maxByOrNull(PluginPackageIdentity::versionCode)
+            val kind = when {
+                !compatibility.accepts(entry.identity.target) -> PluginUpdateCandidateKind.INCOMPATIBLE
+                current == null -> PluginUpdateCandidateKind.NOT_INSTALLED
+                entry.identity == current -> PluginUpdateCandidateKind.INSTALLED
+                entry.identity.versionCode > current.versionCode -> PluginUpdateCandidateKind.UPDATE
+                else -> PluginUpdateCandidateKind.DOWNGRADE
+            }
+            PluginUpdateCandidate(repository.repositoryId, catalog.generation, entry, current, kind)
+        }
+    }.sortedWith(
+        compareBy<PluginUpdateCandidate> { it.repositoryId }
+            .thenBy { it.entry.identity.coordinate.groupId }
+            .thenBy { it.entry.identity.coordinate.pluginId }
+            .thenByDescending { it.entry.identity.versionCode },
+    )
+
+    private fun currentIdentity(candidate: PluginPackageIdentity): PluginPackageIdentity? {
+        val selected = selections.readAll().selections[candidate.coordinate]?.selected
+            ?.takeIf { it.target == candidate.target }
+        if (selected != null) return selected
+        return scanner.scan().packages.asSequence().map(InstalledPluginPackage::identity)
+            .filter { it.coordinate == candidate.coordinate && it.target == candidate.target }
+            .maxByOrNull(PluginPackageIdentity::versionCode)
     }
 
     internal fun resolveAction(reference: PluginActionReference): PluginActionDescriptor? =

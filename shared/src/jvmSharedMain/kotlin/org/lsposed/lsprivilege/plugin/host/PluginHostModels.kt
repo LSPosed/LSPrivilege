@@ -1,6 +1,12 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceDiagnostic
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginDownloadSnapshot
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryManagementRecord
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryAuditFact
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdateCandidate
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdateDecisionFact
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicy
 
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
@@ -266,6 +272,12 @@ internal data class PluginManagementSnapshot(
     val pendingDeletions: List<PendingPluginDeletion>,
     val actions: List<PluginActionDescriptor>,
     val shortcuts: List<PluginShortcutRecord>,
+    val repositories: List<PluginRepositoryManagementRecord>,
+    val updateCandidates: List<PluginUpdateCandidate>,
+    val updatePolicy: PluginUpdatePolicy,
+    val updateDecisions: List<PluginUpdateDecisionFact>,
+    val repositoryAudit: List<PluginRepositoryAuditFact>,
+    val downloads: List<PluginDownloadSnapshot>,
 )
 
 internal data class PendingPluginDeletion(
