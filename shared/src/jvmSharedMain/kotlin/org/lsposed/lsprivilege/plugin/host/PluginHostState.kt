@@ -134,6 +134,15 @@ internal class PluginSelectionStore(private val root: Path) {
         )
     }
 
+    fun writeRecordOnly(selection: PluginSelection) = PluginStoreTransactionLock.withLock(root) {
+        val diagnostic = readDiagnosticUnlocked()
+        enabledForMutation(diagnostic)
+        atomicWrite(
+            selectionsRoot.resolve(selection.coordinate.groupId).resolve("${selection.coordinate.pluginId}.json"),
+            encode(selection).toString().encodeToByteArray(),
+        )
+    }
+
     private fun enabledForMutation(diagnostic: PluginSelectionDiagnosticSnapshot): Set<PluginPackageIdentity> =
         when (val state = diagnostic.globalEnable) {
             is GlobalEnableDiagnostic.Valid -> state.installations
@@ -158,6 +167,22 @@ internal class PluginSelectionStore(private val root: Path) {
 
     fun disablePlugin(coordinate: PluginCoordinate) = PluginStoreTransactionLock.withLock(root) {
         writeEnabledInstallations(readAll().globallyEnabledInstallations.filterNot { it.coordinate == coordinate }.toSet())
+    }
+
+    fun deleteCorruptRecord(relativePath: String): Boolean = PluginStoreTransactionLock.withLock(root) {
+        require('\\' !in relativePath && '\u0000' !in relativePath) { "invalid corrupt selection path" }
+        val parts = relativePath.split('/')
+        require(parts.size == 2 && parts.none { it.isEmpty() || it == "." || it == ".." }) {
+            "corrupt selection repair requires one exact record"
+        }
+        require(parts[1].endsWith(".json")) { "corrupt selection record must be JSON" }
+        val parent = selectionsRoot.resolve(parts[0])
+        require(Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(parent)) {
+            "corrupt selection parent is not a regular directory"
+        }
+        val target = parent.resolve(parts[1])
+        require(target != enabledInstallationsPath) { "global enable state has a different repair command" }
+        Files.deleteIfExists(target)
     }
 
     fun reconcileBundled(

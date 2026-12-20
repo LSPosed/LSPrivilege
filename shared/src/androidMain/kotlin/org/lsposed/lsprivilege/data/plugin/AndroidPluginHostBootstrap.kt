@@ -7,6 +7,7 @@ import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginApi
 import org.lsposed.lsprivilege.plugin.host.AndroidModuleClassLoaderFactory
+import org.lsposed.lsprivilege.plugin.host.ActivationMutationResult
 import org.lsposed.lsprivilege.plugin.host.AttackRuntimeHost
 import org.lsposed.lsprivilege.plugin.host.AttackRuntimeEntry
 import org.lsposed.lsprivilege.plugin.host.HostCompatibility
@@ -57,35 +58,21 @@ internal class AndroidPluginHostBootstrap(
 ) {
     private val activationStore = PluginActivationStore(runtimeRoot())
 
-    fun selectAttack(runtime: PluginHostRuntime, exactRef: ExactExtensionRef): PluginHostBootstrapState {
+    fun selectAttack(runtime: PluginHostRuntime, exactRef: ExactExtensionRef) {
         val hostDomainId = "default-app-uid"
         val executionDomain = ExecutionDomain.APP_UID
-        try {
-            val activation = runtime.attacks.defaultActivationRecord(exactRef, hostDomainId, executionDomain)
-            activationStore.write(activation)
-        } catch (failure: Throwable) {
-            runCatching { runtime.close() }.onFailure(failure::addSuppressed)
-            throw failure
-        }
+        val activation = runtime.attacks.defaultActivationRecord(exactRef, hostDomainId, executionDomain)
+        persistActivation(PluginManager(runtimeRoot(), compatibility()), activation)
+    }
+
+    fun reloadAfterActivationChange(runtime: PluginHostRuntime): PluginHostBootstrapState {
         runtime.close()
         return open()
     }
 
     fun open(): PluginHostBootstrapState {
         val root = runtimeRoot()
-        val compatibility = HostCompatibility(
-            PlatformModel.ANDROID,
-            when {
-                Build.SUPPORTED_ABIS.any { it == "arm64-v8a" } -> ArchitectureModel.ARM64
-                Build.SUPPORTED_ABIS.any { it == "x86_64" } -> ArchitectureModel.X86_64
-                Build.SUPPORTED_ABIS.any { it == "armeabi-v7a" } -> ArchitectureModel.ARMV7
-                Build.SUPPORTED_ABIS.any { it == "x86" } -> ArchitectureModel.X86
-                else -> error("Android runtime exposes no supported plugin architecture")
-            },
-            Build.VERSION.SDK_INT,
-            PluginApi.MAJOR,
-            PluginApi.MINOR,
-        )
+        val compatibility = compatibility()
         val manager = PluginManager(root, compatibility)
         val archivePaths = BundledPluginArchiveIndex.parse(
             context.assets.open("lsprivilege-plugins/index.json").bufferedReader().use { it.readText() },
@@ -152,7 +139,7 @@ internal class AndroidPluginHostBootstrap(
                             hostDomainId,
                             executionDomain,
                         )
-                        activationStore.write(requireNotNull(activation))
+                        persistActivation(manager, requireNotNull(activation), expectedRevision = 0)
                     } else {
                         manager.markReady(runtime.pluginSet)
                         val opened = PluginHostRuntime(runtime, dataRuntime, coordinator, attacks, null)
@@ -192,6 +179,33 @@ internal class AndroidPluginHostBootstrap(
             }
         } finally {
             archives.forEach(Files::deleteIfExists)
+        }
+    }
+
+    private fun compatibility(): HostCompatibility = HostCompatibility(
+        PlatformModel.ANDROID,
+        when {
+            Build.SUPPORTED_ABIS.any { it == "arm64-v8a" } -> ArchitectureModel.ARM64
+            Build.SUPPORTED_ABIS.any { it == "x86_64" } -> ArchitectureModel.X86_64
+            Build.SUPPORTED_ABIS.any { it == "armeabi-v7a" } -> ArchitectureModel.ARMV7
+            Build.SUPPORTED_ABIS.any { it == "x86" } -> ArchitectureModel.X86
+            else -> error("Android runtime exposes no supported plugin architecture")
+        },
+        Build.VERSION.SDK_INT,
+        PluginApi.MAJOR,
+        PluginApi.MINOR,
+    )
+
+    private fun persistActivation(
+        manager: PluginManager,
+        activation: PluginActivationRecord,
+        expectedRevision: Long? = null,
+    ) {
+        when (val result = manager.putActivation(activation, expectedRevision)) {
+            is ActivationMutationResult.Applied -> Unit
+            is ActivationMutationResult.Rejected -> error(
+                "activation mutation rejected (${result.code}): ${result.diagnostic}",
+            )
         }
     }
 

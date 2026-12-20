@@ -21,8 +21,12 @@ internal class PluginRegistry(private val root: Path) {
     private val cachePath = root.resolve("plugin-registry.json")
     private val json = Json { ignoreUnknownKeys = false }
 
-    fun refresh(): PluginRegistrySnapshot = PluginStoreTransactionLock.withLock(root) {
-        val cached = readCache()
+    fun refresh(): PluginRegistrySnapshot = refresh(forceRebuild = false)
+
+    fun rebuild(): PluginRegistrySnapshot = refresh(forceRebuild = true)
+
+    private fun refresh(forceRebuild: Boolean): PluginRegistrySnapshot = PluginStoreTransactionLock.withLock(root) {
+        val cached = if (forceRebuild) null else readCache()
         val candidates = discoverCandidates()
         var reusedAll = cached != null && cached.keys == candidates.mapTo(linkedSetOf(), Candidate::relativeDirectory)
         val records = ArrayList<PluginCatalogRecord>(candidates.size)

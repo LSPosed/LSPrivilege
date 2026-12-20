@@ -1,10 +1,12 @@
 package org.lsposed.lsprivilege.plugin.host
 
+import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
+import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
 import org.lsposed.lsprivilege.plugin.core.AdmittedPluginPackage
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.lsposed.lsprivilege.plugin.core.PluginPackageManifest
-import org.lsposed.lsprivilege.plugin.core.PluginMetadataCodec
 import org.lsposed.lsprivilege.plugin.core.TargetModel
 import java.nio.file.Path
 
@@ -197,6 +199,7 @@ internal sealed interface ActivationStoreDiagnostic {
     data class Valid(
         override val storageKey: String,
         val record: PluginActivationRecord,
+        val revision: Long,
     ) : ActivationStoreDiagnostic
 
     data class Corrupt(
@@ -209,6 +212,7 @@ internal enum class ActivationHealth {
     VALID,
     CORRUPT_RECORD,
     MISSING_INSTALLATION,
+    INVALID_INSTALLATION,
     GLOBALLY_DISABLED,
     INCOMPATIBLE_INSTALLATION,
     MISSING_CONTRIBUTION,
@@ -221,6 +225,8 @@ internal data class PluginActivationManagementRecord(
     val hostDomainId: String?,
     val health: ActivationHealth,
     val diagnostic: String? = null,
+    val record: PluginActivationRecord? = null,
+    val revision: Long? = null,
 )
 
 internal data class PluginInstallationManagementRecord(
@@ -235,6 +241,7 @@ internal data class PluginInstallationManagementRecord(
 internal enum class ExactReferenceAvailability {
     PRESENT,
     INVALID_MANIFEST,
+    INVALID_INSTALLATION,
     MISSING,
 }
 
@@ -253,4 +260,103 @@ internal data class PluginManagementSnapshot(
     val installations: List<PluginInstallationManagementRecord>,
     val selectionStates: List<PluginSelectionManagementRecord>,
     val activations: List<PluginActivationManagementRecord>,
+    val pendingDeletions: List<PendingPluginDeletion>,
+    val actions: List<PluginActionDescriptor>,
+    val shortcuts: List<PluginShortcutRecord>,
+)
+
+internal data class PendingPluginDeletion(
+    val relativeDirectory: String?,
+    val identity: PluginPackageIdentity?,
+    val retained: Boolean?,
+    val diagnostic: String? = null,
+)
+
+internal enum class PluginActionKind {
+    ATTACK_RUN,
+    OPERATION,
+    MANAGEMENT,
+}
+
+internal data class PluginActionDescriptor(
+    val actionId: String,
+    val exactOwner: ExactExtensionRef,
+    val kind: PluginActionKind,
+    val contractId: String?,
+    val dispatchKey: String?,
+    val requiredDomains: Set<ExecutionDomain>,
+    val unavailableReason: String? = null,
+)
+
+internal data class PluginActionReference(
+    val actionId: String,
+    val exactOwner: ExactExtensionRef,
+    val kind: PluginActionKind,
+    val dispatchKey: String?,
+)
+
+internal data class PluginShortcutRecord(
+    val shortcutId: String,
+    val action: PluginActionReference,
+) {
+    init {
+        require(shortcutId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid shortcut ID" }
+    }
+}
+
+internal data class ResolvedPluginShortcut(
+    val record: PluginShortcutRecord,
+    val descriptor: PluginActionDescriptor?,
+    val unavailableReason: String?,
+)
+
+internal sealed interface ActivationMutationResult {
+    data class Applied(
+        val record: PluginActivationRecord,
+        val revision: Long,
+    ) : ActivationMutationResult
+
+    data class Rejected(
+        val code: PluginManagementFailureCode,
+        val diagnostic: String,
+        val currentRevision: Long?,
+    ) : ActivationMutationResult
+}
+
+internal data class ActivationDeletionResult(
+    val deleted: Boolean,
+    val previous: PluginActivationRecord?,
+    val previousRevision: Long?,
+    val diagnostic: String? = null,
+)
+
+internal enum class PluginManagementFailureCode {
+    REVISION_CONFLICT,
+    CORRUPT_AUTHORITY,
+    MISSING_INSTALLATION,
+    INVALID_INSTALLATION,
+    INCOMPATIBLE_INSTALLATION,
+    GLOBALLY_DISABLED,
+    MISSING_CONTRIBUTION,
+    BINDING_CONFLICT,
+}
+
+internal enum class SelectionReferenceField { SELECTED, LAST_KNOWN_GOOD }
+
+internal sealed interface PluginRepairCommand {
+    data object RebuildRegistry : PluginRepairCommand
+    data class ClearCorruptSelection(val relativePath: String) : PluginRepairCommand
+    data class ClearDanglingSelection(
+        val coordinate: PluginCoordinate,
+        val field: SelectionReferenceField,
+    ) : PluginRepairCommand
+    data class ClearActivation(val storageKey: String) : PluginRepairCommand
+}
+
+internal data class PluginRepairResult(
+    val command: PluginRepairCommand,
+    val changed: Boolean,
+    val before: String,
+    val after: String,
+    val reason: String,
 )

@@ -243,8 +243,14 @@ class AppContainer(
         val candidate = PluginAttackSelectionUiState(runtime.attacks.entries()).requireCandidate(exactRef)
         pluginHostState.value = PluginHostBootstrapState.Loading
         applicationScope.launch {
-            pluginHostState.value = try {
+            try {
                 pluginHostBootstrap.selectAttack(runtime, candidate.exactRef)
+            } catch (_: Throwable) {
+                pluginHostState.value = PluginHostBootstrapState.NoAttackSelected(runtime)
+                return@launch
+            }
+            pluginHostState.value = try {
+                pluginHostBootstrap.reloadAfterActivationChange(runtime)
             } catch (failure: Throwable) {
                 PluginHostBootstrapState.Unavailable(failure.message ?: failure.javaClass.simpleName)
             }

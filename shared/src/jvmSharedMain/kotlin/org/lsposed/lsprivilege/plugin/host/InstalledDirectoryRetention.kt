@@ -80,6 +80,43 @@ class InstalledDirectoryRetention(pluginRoot: Path) {
             }
         }
 
+    internal fun pendingDeletions(): List<PendingPluginDeletion> =
+        PluginStoreTransactionLock.withLock(pluginRoot.parent) {
+            synchronized(this) {
+                if (Files.notExists(markerRoot, LinkOption.NOFOLLOW_LINKS)) return@synchronized emptyList()
+                if (!Files.isDirectory(markerRoot, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(markerRoot)) {
+                    return@synchronized listOf(
+                        PendingPluginDeletion(null, null, null, "pending deletion state is not a regular directory"),
+                    )
+                }
+                Files.list(markerRoot).use { markers ->
+                    markers.filter { it.fileName.toString().endsWith(".pending") }.sorted().map { marker ->
+                        try {
+                            val target = markerTarget(marker)
+                            val identity = if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                                PluginDirectoryReader.readIdentity(target)
+                            } else {
+                                null
+                            }
+                            PendingPluginDeletion(
+                                relativeDirectory = pluginRoot.relativize(target).joinToString("/"),
+                                identity = identity,
+                                retained = retainCounts.getOrDefault(target, 0) > 0,
+                                diagnostic = if (identity == null) "pending deletion target is already absent" else null,
+                            )
+                        } catch (error: Exception) {
+                            PendingPluginDeletion(
+                                relativeDirectory = null,
+                                identity = null,
+                                retained = null,
+                                diagnostic = "${marker.fileName}: ${error.message ?: error::class.java.simpleName}",
+                            )
+                        }
+                    }.toList()
+                }
+            }
+        }
+
     internal fun release(directories: List<Path>) {
         PluginStoreTransactionLock.withLock(pluginRoot.parent) {
             synchronized(this) {

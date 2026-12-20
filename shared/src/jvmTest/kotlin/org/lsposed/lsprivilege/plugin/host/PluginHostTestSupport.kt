@@ -92,6 +92,11 @@ internal fun dependency(pluginId: String, moduleId: String? = null, min: Long = 
 internal fun selection(installed: InstalledPluginPackage, source: PluginSelectionSource = PluginSelectionSource.EXTERNAL) =
     PluginSelection(installed.identity.coordinate, installed.identity, null, source)
 
+internal fun PluginManager.installExternalSelected(archive: Path): InstalledPluginPackage =
+    installExternal(archive).also { installed ->
+        select(installed.identity, PluginSelectionSource.EXTERNAL)
+    }
+
 internal fun runtimeModuleId(pluginId: String, moduleId: String, versionCode: Long = 1) = RuntimeModuleId(
     PluginPackageIdentity(
         PluginCoordinate("dev.fixture", pluginId),

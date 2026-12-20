@@ -37,8 +37,8 @@ class AttackRuntimeHostTest {
     fun closingAttackCancelsProviderThatWouldOtherwiseRemainSuspended() = runBlocking {
         val root = createTempDirectory("attack-provider-cancel")
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val installed = manager.installExternal(packageArchive(root.resolve("fixture.glplugin.zip")))
-        val installedUi = manager.installExternal(packageUiArchive(root.resolve("fixture-ui.glplugin.zip")))
+        val installed = manager.installExternalSelected(packageArchive(root.resolve("fixture.glplugin.zip")))
+        val installedUi = manager.installExternalSelected(packageUiArchive(root.resolve("fixture-ui.glplugin.zip")))
         val runtimeBuild = manager.buildRuntime(
             JvmModuleClassLoaderFactory(),
             PluginRuntimeEnvironment(
@@ -116,8 +116,8 @@ class AttackRuntimeHostTest {
         val archive = packageArchive(root.resolve("fixture.glplugin.zip"))
         val uiArchive = packageUiArchive(root.resolve("fixture-ui.glplugin.zip"))
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val installed = manager.installExternal(archive)
-        val installedUi = manager.installExternal(uiArchive)
+        val installed = manager.installExternalSelected(archive)
+        val installedUi = manager.installExternalSelected(uiArchive)
         val runtimeBuild = manager.buildRuntime(
             JvmModuleClassLoaderFactory(),
             PluginRuntimeEnvironment(
@@ -222,8 +222,8 @@ class AttackRuntimeHostTest {
         val archive = packageArchive(root.resolve("fixture.glplugin.zip"))
         val uiArchive = packageUiArchive(root.resolve("fixture-ui.glplugin.zip"))
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val installed = manager.installExternal(archive)
-        val installedUi = manager.installExternal(uiArchive)
+        val installed = manager.installExternalSelected(archive)
+        val installedUi = manager.installExternalSelected(uiArchive)
         val build = manager.buildRuntime(
             JvmModuleClassLoaderFactory(),
             PluginRuntimeEnvironment(
@@ -405,12 +405,12 @@ class AttackRuntimeHostTest {
     fun activationStoreRestoresExactProviderPerDomainAndMissingSelectionDoesNotFallback() = runBlocking {
         val root = createTempDirectory("attack-activation-runtime-reopen")
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val core = manager.installExternal(packageArchive(root.resolve("core.glplugin.zip")))
-        val ui = manager.installExternal(packageUiArchive(root.resolve("ui.glplugin.zip")))
-        val providerV1 = manager.installExternal(
+        val core = manager.installExternalSelected(packageArchive(root.resolve("core.glplugin.zip")))
+        val ui = manager.installExternalSelected(packageUiArchive(root.resolve("ui.glplugin.zip")))
+        val providerV1 = manager.installExternalSelected(
             packageVersionedProviderArchive(root.resolve("provider-v1.glplugin.zip"), 1),
         )
-        val providerV2 = manager.installExternal(
+        val providerV2 = manager.installExternalSelected(
             packageVersionedProviderArchive(root.resolve("provider-v2.glplugin.zip"), 2),
         )
         manager.setGloballyEnabled(providerV1.identity, true)
@@ -551,7 +551,7 @@ class AttackRuntimeHostTest {
         suspend fun entriesFor(attackCount: Int): List<AttackRuntimeEntry> {
             val root = createTempDirectory("attack-candidates-$attackCount")
             val manager = PluginManager(root, ANDROID_ARM64_HOST)
-            val installed = manager.installExternal(packageArchive(root.resolve("fixture.glplugin.zip"), attackCount))
+            val installed = manager.installExternalSelected(packageArchive(root.resolve("fixture.glplugin.zip"), attackCount))
             val runtime = assertNotNull(
                 manager.buildRuntime(
                     JvmModuleClassLoaderFactory(),

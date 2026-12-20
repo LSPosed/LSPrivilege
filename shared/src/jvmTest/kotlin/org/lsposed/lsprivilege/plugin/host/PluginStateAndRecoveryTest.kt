@@ -41,10 +41,10 @@ class PluginStateAndRecoveryTest {
     fun `same pluginId under different groups retains separate install selection and disable state`() {
         val root = createTempDirectory("plugin-coordinate-collision")
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val alpha = manager.installExternal(dataPluginArchive(
+        val alpha = manager.installExternalSelected(dataPluginArchive(
             root.resolve("alpha.glplugin.zip"), "shared", groupId = "com.alpha",
         ))
-        val beta = manager.installExternal(dataPluginArchive(
+        val beta = manager.installExternalSelected(dataPluginArchive(
             root.resolve("beta.glplugin.zip"), "shared", groupId = "com.beta",
         ))
 
@@ -194,7 +194,7 @@ class PluginStateAndRecoveryTest {
     fun `bundled install failure keeps earlier packages and retry reconciles both`() {
         val root = createTempDirectory("plugin-host-bundle-retry")
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val existing = manager.installExternal(
+        val existing = manager.installExternalSelected(
             dataPluginArchive(root.resolve("existing.glplugin.zip"), "dev.fixture.bundle.existing"),
         )
         val selectionsBefore = manager.selectionSnapshot()
@@ -253,7 +253,7 @@ class PluginStateAndRecoveryTest {
             payload = payloadB,
         )
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val installedA = manager.installExternal(archiveA)
+        val installedA = manager.installExternalSelected(archiveA)
         val active = manager.buildPluginSet()
         val retainedA = active.pluginSet.plugins.single().installed
         val manifestBytesA = Files.readAllBytes(installedA.directory.resolve("plugin.conf"))
@@ -515,7 +515,7 @@ class PluginStateAndRecoveryTest {
             mainMinimumPlatformVersion = 32,
         )
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val installedA = manager.installExternal(archiveA)
+        val installedA = manager.installExternalSelected(archiveA)
         val oldSet = manager.buildPluginSet()
         manager.markReady(oldSet.pluginSet)
         val oldManifest = oldSet.pluginSet.plugins.single().installed.admitted.manifest
@@ -603,7 +603,7 @@ class PluginStateAndRecoveryTest {
             mainMinimumPlatformVersion = 32,
         )
         val firstManager = PluginManager(root, ANDROID_ARM64_HOST)
-        val installedA = firstManager.installExternal(archiveA)
+        val installedA = firstManager.installExternalSelected(archiveA)
         val oldSet = firstManager.buildPluginSet()
         firstManager.markReady(oldSet.pluginSet)
         assertFalse(firstManager.requestUninstall(installedA.identity))
@@ -612,7 +612,7 @@ class PluginStateAndRecoveryTest {
 
         InstalledDirectoryRetention.resetForProcessRestartForTest(root.resolve("plugins"))
         val restartedManager = PluginManager(root, ANDROID_ARM64_HOST)
-        val installedB = restartedManager.installExternal(archiveB)
+        val installedB = restartedManager.installExternalSelected(archiveB)
         val result = restartedManager.buildPluginSet()
 
         assertEquals(installedA.identity, installedB.identity)

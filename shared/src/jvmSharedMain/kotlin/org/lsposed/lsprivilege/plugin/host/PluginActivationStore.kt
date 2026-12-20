@@ -50,13 +50,21 @@ internal fun PluginActivationRecord.requireAvailableAttack(available: Collection
     require(attack in available) { "activation references a missing exact Attack contribution" }
 }
 
+internal data class StoredPluginActivation(
+    val record: PluginActivationRecord,
+    val revision: Long,
+)
+
 /** Persists one exact activation record per Host domain. */
 internal class PluginActivationStore(private val root: Path) {
     private val directory = root.resolve("plugin-activations")
     private val json = Json { prettyPrint = false }
 
     @Synchronized
-    fun read(hostDomainId: String): PluginActivationRecord? = PluginStoreTransactionLock.withLock(root) {
+    fun read(hostDomainId: String): PluginActivationRecord? = readVersioned(hostDomainId)?.record
+
+    @Synchronized
+    fun readVersioned(hostDomainId: String): StoredPluginActivation? = PluginStoreTransactionLock.withLock(root) {
         require(hostDomainId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid Host domain ID" }
         val file = pathFor(hostDomainId)
         if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return@withLock null
@@ -64,8 +72,10 @@ internal class PluginActivationStore(private val root: Path) {
             "activation record is not a regular file: $file"
         }
         try {
-            decode(file.readUtf8Text()).also { record ->
-                require(record.hostDomainId == hostDomainId) { "activation filename differs from its Host domain ID" }
+            decode(file.readUtf8Text()).also { stored ->
+                require(stored.record.hostDomainId == hostDomainId) {
+                    "activation filename differs from its Host domain ID"
+                }
             }
         } catch (error: Exception) {
             throw IllegalStateException("invalid activation record for $hostDomainId: ${error.message}", error)
@@ -73,10 +83,42 @@ internal class PluginActivationStore(private val root: Path) {
     }
 
     @Synchronized
-    fun write(record: PluginActivationRecord) = PluginStoreTransactionLock.withLock(root) {
-        record.bindingPlan()
-        val target = pathFor(record.hostDomainId)
-        atomicWrite(target, encode(record).toString().toByteArray(StandardCharsets.UTF_8))
+    fun write(record: PluginActivationRecord, expectedRevision: Long? = null): StoredPluginActivation =
+        PluginStoreTransactionLock.withLock(root) {
+            record.bindingPlan()
+            val current = readVersioned(record.hostDomainId)
+            if (expectedRevision != null) {
+                require(expectedRevision >= 0) { "expected activation revision must not be negative" }
+                check((current?.revision ?: 0L) == expectedRevision) {
+                    "activation revision conflict: expected=$expectedRevision actual=${current?.revision ?: 0L}"
+                }
+            }
+            val stored = StoredPluginActivation(record, (current?.revision ?: 0L) + 1L)
+            val target = pathFor(record.hostDomainId)
+            atomicWrite(target, encode(stored).toString().toByteArray(StandardCharsets.UTF_8))
+            stored
+        }
+
+    @Synchronized
+    fun delete(hostDomainId: String, expectedRevision: Long? = null): StoredPluginActivation? =
+        PluginStoreTransactionLock.withLock(root) {
+            val current = readVersioned(hostDomainId) ?: return@withLock null
+            if (expectedRevision != null) {
+                require(expectedRevision >= 0) { "expected activation revision must not be negative" }
+                check(current.revision == expectedRevision) {
+                    "activation revision conflict: expected=$expectedRevision actual=${current.revision}"
+                }
+            }
+            Files.delete(pathFor(hostDomainId))
+            current
+        }
+
+    @Synchronized
+    fun deleteStorageKey(storageKey: String): Boolean = PluginStoreTransactionLock.withLock(root) {
+        require(storageKey.matches(Regex("[A-Za-z0-9._-]+\\.json"))) { "invalid activation storage key" }
+        val target = directory.resolve(storageKey).normalize()
+        require(target.parent == directory) { "activation storage key escapes activation root" }
+        Files.deleteIfExists(target)
     }
 
     @Synchronized
@@ -96,11 +138,11 @@ internal class PluginActivationStore(private val root: Path) {
                     require(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
                         "activation record is not a regular file"
                     }
-                    val record = decode(file.readUtf8Text())
-                    require("${record.hostDomainId}.json" == storageKey) {
+                    val stored = decode(file.readUtf8Text())
+                    require("${stored.record.hostDomainId}.json" == storageKey) {
                         "activation filename differs from its Host domain ID"
                     }
-                    ActivationStoreDiagnostic.Valid(storageKey, record)
+                    ActivationStoreDiagnostic.Valid(storageKey, stored.record, stored.revision)
                 } catch (error: Exception) {
                     ActivationStoreDiagnostic.Corrupt(
                         storageKey,
@@ -121,20 +163,21 @@ internal class PluginActivationStore(private val root: Path) {
 
     private fun pathFor(hostDomainId: String): Path = directory.resolve("$hostDomainId.json")
 
-    private fun encode(record: PluginActivationRecord): JsonObject = JsonObject(
+    private fun encode(stored: StoredPluginActivation): JsonObject = JsonObject(
         linkedMapOf(
-            "hostDomainId" to JsonPrimitive(record.hostDomainId),
-            "executionDomain" to JsonPrimitive(record.executionDomain.name),
-            "domainEnabledInstallations" to JsonArray(record.domainEnabledInstallations
+            "revision" to JsonPrimitive(stored.revision),
+            "hostDomainId" to JsonPrimitive(stored.record.hostDomainId),
+            "executionDomain" to JsonPrimitive(stored.record.executionDomain.name),
+            "domainEnabledInstallations" to JsonArray(stored.record.domainEnabledInstallations
                 .sortedWith(PACKAGE_IDENTITY_ORDER).map(::encodeIdentity)),
-            "attack" to encodeRef(record.attack),
-            "operationSelections" to JsonArray(record.operationSelections
+            "attack" to encodeRef(stored.record.attack),
+            "operationSelections" to JsonArray(stored.record.operationSelections
                 .map { selection -> JsonObject(mapOf(
                     "caller" to encodeRef(selection.caller),
                     "contractId" to JsonPrimitive(selection.contractId),
                     "implementation" to encodeRef(selection.implementation),
                 )) }),
-            "extensionSelections" to JsonArray(record.extensionSelections
+            "extensionSelections" to JsonArray(stored.record.extensionSelections
                 .map { selection -> JsonObject(mapOf(
                     "caller" to encodeRef(selection.caller),
                     "extensionPointId" to JsonPrimitive(selection.extensionPointId),
@@ -143,13 +186,18 @@ internal class PluginActivationStore(private val root: Path) {
         ),
     )
 
-    private fun decode(source: String): PluginActivationRecord {
+    private fun decode(source: String): StoredPluginActivation {
         val root = json.parseToJsonElement(source).jsonObject
-        require(root.keys == setOf(
+        val recordKeys = setOf(
             "hostDomainId", "executionDomain", "domainEnabledInstallations", "attack",
             "operationSelections", "extensionSelections",
-        )) { "activation record has missing or unknown fields" }
-        return PluginActivationRecord(
+        )
+        require(root.keys == recordKeys || root.keys == recordKeys + "revision") {
+            "activation record has missing or unknown fields"
+        }
+        val revision = root["revision"]?.jsonPrimitive?.long ?: 1L
+        require(revision > 0) { "activation revision must be positive" }
+        val record = PluginActivationRecord(
             hostDomainId = root.requiredString("hostDomainId"),
             executionDomain = ExecutionDomain.valueOf(root.requiredString("executionDomain")),
             domainEnabledInstallations = root.getValue("domainEnabledInstallations").jsonArray
@@ -177,7 +225,8 @@ internal class PluginActivationStore(private val root: Path) {
                     item.getValue("contributions").jsonArray.map(::decodeRef),
                 )
             },
-        ).also { record -> record.bindingPlan() }
+        ).also { value -> value.bindingPlan() }
+        return StoredPluginActivation(record, revision)
     }
 
     private fun encodeIdentity(identity: PluginPackageIdentity): JsonObject = JsonObject(mapOf(
