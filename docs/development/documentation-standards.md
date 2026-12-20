@@ -161,6 +161,7 @@ P-LOG-IO-001：日志导出（[gl-s7q设计](../../tools/engineering/openspec/ch
 | P-RUN-HANDOFF-001 | common 固定位置脚本 handoff 与 Diagnose 单次 native chain；有效正文在OpenSpec | [gl-obq设计](../../tools/engineering/openspec/changes/diagnose-handoff-foundations/design.md#record-gl-obq) |
 | P-BACKEND-NATIVE-001 | 43284-Glued native carrier 候选；有效正文在OpenSpec | [gl-2u2设计](../../tools/engineering/openspec/changes/plugin-followups/design.md#record-gl-2u2) |
 | P-BACKEND-NATIVE-002 | 98260 native carrier 候选；有效正文在OpenSpec | [gl-2ot设计](../../tools/engineering/openspec/changes/plugin-followups/design.md#record-gl-2ot) |
+| P-TOOL-NATIVE-001 | KernelSnitch bundled 工具插件、阻塞式 mm_struct 查找与隔离 stride 候选探测 | [KernelSnitch 工具插件设计](../../tools/engineering/openspec/changes/bundled-kernelsnitch-tool-plugin/design.md#p-tool-native-001) |
 
 <a id="documentation-diagrams"></a>
 

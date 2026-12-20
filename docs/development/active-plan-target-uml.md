@@ -22,8 +22,10 @@ flowchart LR
   SRC[plugin sources<br/>Kotlin / native C and C++] --> BUILD[Gradle package plugin + KSP]
   BUILD --> CORE[diagnose core glplugin.zip]
   BUILD --> PROVIDER[independent plan-provider glplugin.zip]
+  BUILD --> KSNITCH[kernel-snitch tool glplugin.zip<br/>typed Operation + ARM64 native]
   CORE --> BINDEX[generated APK bundled archive index<br/>paths only]
   PROVIDER --> BINDEX
+  KSNITCH --> BINDEX
   BINDEX --> INSTALL[unified installer]
   IMPORT[external imported package] --> INSTALL
   INSTALL --> DIR[versioned install directories<br/>authority]
@@ -163,3 +165,37 @@ flowchart LR
 ```
 
 已实现的 Host 通用化将 Diagnose 专用接线改为 generic Host，并删除旧业务 catalog/run selector、RunPage fallback 与 diagnostic-v1 产品 loader/API/assets/gates及其专属测试；第二个真实 package 已用于跨插件 contribution。Host Container 直接调用的通用 RunHost physical carrier、RPC 与日志路径保留。后续能力仍按具名 production caller、实现/物理/版本边界与用户可观察作用逐项进入；fixture不能替代consumer。本图陈述活跃计划按依赖完成后的合并目标，不把设计批准或JVM/APK证据冒充 Android device运行。
+
+## 6. P-TOOL-NATIVE-001 KernelSnitch 阻塞查找与 stride 候选目标
+
+```mermaid
+sequenceDiagram
+  participant Caller as typed Operation caller
+  participant Worker as App UID plugin worker
+  participant Adapter as KernelSnitch contribution + JNA
+  participant Native as exact-size native primitive
+  participant Context as fresh candidate context
+
+  Caller->>Worker: findMmStruct(exact size) or probeMmStructSlabSize(step policy)
+  Worker->>Adapter: generated synchronous dispatch
+  alt exact-size find
+    Adapter->>Native: glks_find_mm_struct_exact(size)
+    Native->>Context: fresh context in current RunHost
+    Context->>Context: create/find/scan + wake/join/destroy
+    Context-->>Native: bounded address result
+    Native-->>Adapter: exact-size report after terminal cleanup
+  else stepped slab-size probe
+    loop sysfs / explicit / stepped distinct sizes
+      Adapter->>Native: glks_find_mm_struct_exact(candidate)
+      Native->>Context: fresh context in current RunHost
+      Context->>Context: create/find/scan + wake/join/destroy
+      Context-->>Native: bounded address evidence
+      Native-->>Adapter: exact-size report after terminal cleanup
+    end
+  end
+  Adapter-->>Adapter: probe selects first successful size
+  Adapter-->>Worker: one terminal OperationOutcome
+  Worker-->>Caller: blocking call returns; no handle or profile write
+```
+
+KernelSnitch archive仍由generic bundled index、installer、activation、Operation与native-search合同承载，Host不认识其ID。公开合同有两个互相独立、无状态、同步、阻塞的方法：`findMmStruct`必须显式接收确定size，`probeMmStructSlabSize`按sysfs、显式或seed/BTF起点与`stepBytes`尝试不同size；probe不把结果写成find默认值。native只导出共享的exact-size primitive，历史阶段与session handle均为context内部细节。正常终态每轮waiter/scan thread与mapping终结后才返回或进入下一size；终结无法证明时返回`Unknown/HELD`并保留资源到one-shot RunHost退出，绝不进入下一size。成功报告带当前RunHost owner PID/start-time；同进程root caller可在该physical run内使用地址，standalone地址仅作证据。目标在取得并验证地址后终止：不进入payload preparation、PI route、W1/W2/W3、内核写入或handoff，也不把seed、sysfs值或单次成功直接写成supported profile。本次按用户知情强制越权直接实施，host/NDK/package 状态见当前图；真机行为、后补独立设计审查与合并批准仍须由后续门禁记录证明。
