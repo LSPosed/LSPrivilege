@@ -23,59 +23,53 @@
 
 ###### P-UI-CORE-001/批次01：App KMP shared UI、平台壳与 feature/package 收口（远期目标已记录，exact design待重开）
 
-> 状态（2026-11-18）：用户明确补充“PC可能共享同一套UI”，因此当前纯Android `:app`不能再作为全工程终态。本节只记录后继批的目标结构、当前事实与硬边界；尚未形成逐文件scope、Gradle exact配置、desktop产品承诺或用户production批准。PC/shared-App目标本身不混入当前plugin实现；唯一KMP `I18nRegistry`、共用catalog schema、authenticated package bundle与Host declarative renderer继续作为决策03保持项，但旧`P-BACKEND-X-002/批次01` 240行scope已随runtime替代整体失效，不能直接实施。等决策03获认可并由首个plugin vertical形成真实owner后，本批按L级重新Explore／Design、作者自检、非作者critic与用户批准；未发生的compile／desktop run／UI目视门均`NOT_RUN`。
+> 状态（2026-12-20）：用户确认 Android/JVM 共享 UI、presentation 与纯 Kotlin Host 以 `jvmSharedMain` 为唯一共享 owner；不再使用 `commonMain`。Desktop 是 KMP 目标平台，但 Desktop 产品入口和专属 actual 可以延期，未实现部分保持 `NOT_RUN`，不以空壳 actual 冒充交付。唯一KMP `I18nRegistry`、共用catalog schema、authenticated package bundle与Host declarative renderer仍是后继范围，未因本次 source owner 纠正而自动批准实现。
 
-整体app子系统目标采用一个共享KMP UI／presentation模块和两个独立entry shell；`app/`只作为组织根，不再同时冒充Android leaf project：
+整体app子系统采用根级共享KMP产品库和独立平台 entry shell：
 
 ~~~text
-app/                                             # application subsystem root; no build.gradle.kts in target state
-  shared/                                       # Gradle :app:shared; KMP Android + JVM library
-    build.gradle.kts                            # Kotlin Multiplatform + Android-KMP library + Compose Multiplatform
-    src/commonMain/kotlin/org/lsposed/lsprivilege/
+shared/                                         # Gradle :shared; KMP Android + JVM library
+  build.gradle.kts                              # Kotlin Multiplatform + Android-KMP library + Compose Multiplatform
+  src/jvmSharedMain/
+    kotlin/org/lsposed/lsprivilege/
       presentation/                             # platform-neutral state, intents, presenter/store contracts
       ui/                                       # shared App root, navigation, screens, components, Material/Miuix themes
       platform/                                 # narrow ports only; no Android Context/Activity/PFD/Shizuku
-    src/commonMain/composeResources/
+    composeResources/
       files/i18n/app/en.json                    # app builtin bundle; same schema/resolver as plugin catalogs
       files/i18n/app/zh.json                    # scriptless Chinese fallback; add Hans/Hant only with real translation
       drawable/                                 # icons/images remain ordinary Compose Multiplatform resources
-    src/androidMain/kotlin/                     # Android-only UI and locale-environment adapters
-    src/jvmMain/kotlin/                         # desktop-only UI and locale-environment adapters; no entrypoint here
-    src/commonTest/kotlin/
-    src/jvmTest/kotlin/
-  android/                                      # Gradle :app:android; com.android.application
-    build.gradle.kts
-    src/main/AndroidManifest.xml
-    src/main/aidl/                              # Binder/RunHost wire remains Android-owned
-    src/main/kotlin/org/lsposed/lsprivilege/android/
-      LSPrivilegeAndroidApplication.kt
-      MainActivity.kt                           # only calls shared LSPrivilegeApp composable with Android adapters
-      composition/                              # Android DataStore, SAF/URI, Shizuku, RunHost, plugin install/load
-  desktop/                                      # Gradle :app:desktop; future Kotlin/JVM Compose application
-    build.gradle.kts
-    src/main/kotlin/org/lsposed/lsprivilege/desktop/
-      Main.kt                                   # Window/application entry; calls the same shared LSPrivilegeApp
-      composition/                              # desktop filesystem, chooser, process/plugin-host adapters
+  src/androidMain/kotlin/                       # Android-only actual and platform adapters
+  src/jvmMain/kotlin/                           # JVM actual; no desktop entrypoint here
+  src/jvmTest/kotlin/                           # shared Host/UI behavior on a desktop JVM
+androidApp/                                     # Gradle :androidApp; current Android application shell
+  src/main/AndroidManifest.xml
+  src/main/aidl/                                # Binder/RunHost wire remains Android-owned
+  src/main/kotlin/                              # Application, Activity, Service and Android composition
+desktop/                                        # future Desktop application; implementation deferred
+  src/main/kotlin/org/lsposed/lsprivilege/desktop/
+    Main.kt                                     # future Window entry calling the shared App root
+    composition/                                # future filesystem/process/plugin-host adapters
 ~~~
 
-`:app:shared` targets=`android`与`jvm`，依赖`:plugin:core`的对应target，但`commonMain`不得依赖Java-only`:plugin:api`、Android Host implementation、AIDL、JNA或filesystem。`:app:android`消费`:app:shared` Android target，并继续拥有APK、Activity/Application、Service、AIDL、DataStore、SAF、Shizuku、RunHost、Android plugin verifier／installer／classloader及平台resource adapter；`:app:desktop`消费`:app:shared` JVM target，并在真实PC批次拥有JVM `main()`／Window和desktop adapters。官方[推荐KMP模块结构](https://kotlinlang.org/docs/multiplatform/multiplatform-project-recommended-structure.html)与[Compose平台入口说明](https://kotlinlang.org/docs/multiplatform/compose-platform-specifics.html)要求各平台有独立entry point并从共同代码调用主Composable；新[Android-KMP plugin](https://developer.android.com/kotlin/multiplatform/plugin)只适用于library而不能替代`com.android.application`，所以共享UI与Android APK shell必须是两个leaf project，而不是把Activity塞进`commonMain`。
+`:shared` targets=`android`与`jvm`，`jvmSharedMain`拥有两端共同的 Host、UI、presentation、navigation 与 resources；共享层不得依赖Android Host implementation、AIDL、Context/Activity、PFD或Shizuku。`:androidApp`消费Android target并继续拥有APK、Activity/Application、Service、AIDL、DataStore、SAF、Shizuku和Android carrier；未来`:desktop`消费JVM target并拥有JVM `main()`／Window和desktop adapters。平台差异先用普通共享实现，确实无法共享时才进入窄 `expect/actual` 或platform port。Desktop actual可以延期，但不得以此把共享实现放回Android，亦不得预建无真实行为的actual。平台入口必须从同一共享Composable根进入，Activity不持有可移植的screen/navigation实现。
 
-App可见文案不再建立一个与plugin并行的静态资源authority。`:app:shared`通过[Compose Multiplatform resources](https://kotlinlang.org/docs/multiplatform/compose-multiplatform-resources-usage.html)携带`files/i18n/app/*.json`的raw bytes，但它们在启动时以保留typed identity `HOST_APP`注册进[决策03保留目标](../plugin-architecture/design.md#retained-i18n-goal)中的唯一`I18nRegistry`；common UI与plugin settings均使用`I18nTextRef(bundleIdentity,key,args)`与同一`LocalI18n`，不保存Android `R.string`整数，也不直接以生成的`Res.string`取文案。`Res`继续处理图标、字体与catalog raw files；Android壳的`res/`只保留Manifest label、Service／Notification等Android framework必须按resource ID读取的最小平台壳文案，这些platform-only文案不能被shared UI或plugin引用。原§19.5.47.1属于已被取代的旧exact批；本段只保留统一文案authority与UI目标，registry/formatter的exact API、版本与实现细节随本UI批重新细化，不继承旧240行scope或旧批准。
+App可见文案不再建立一个与plugin并行的静态资源authority。`:shared`通过[Compose Multiplatform resources](https://kotlinlang.org/docs/multiplatform/compose-multiplatform-resources-usage.html)携带`files/i18n/app/*.json`的raw bytes，但它们在启动时以保留typed identity `HOST_APP`注册进[决策03保留目标](../plugin-architecture/design.md#retained-i18n-goal)中的唯一`I18nRegistry`；shared UI与plugin settings均使用`I18nTextRef(bundleIdentity,key,args)`与同一`LocalI18n`，不保存Android `R.string`整数，也不直接以生成的`Res.string`取文案。`Res`继续处理图标、字体与catalog raw files；Android壳的`res/`只保留Manifest label、Service／Notification等Android framework必须按resource ID读取的最小平台壳文案，这些platform-only文案不能被shared UI或plugin引用。原§19.5.47.1属于已被取代的旧exact批；本段只保留统一文案authority与UI目标，registry/formatter的exact API、版本与实现细节随本UI批重新细化，不继承旧240行scope或旧批准。
 
-`:app:shared`只提供`LocalI18n`的Compose adapter：`SYSTEM`跟随platform adapter提供的ordered locale list，或把用户显式选择的canonical BCP-47 tag交给唯一`I18nRegistry`；不再拥有第二locale state。Android和Desktop只实现系统locale读取／变更通知与持久化adapter，不各自维护第二language selection。locale改变或plugin bundle generation变化必须触发shared UI与当前plugin settings surface一起recompose，不要求重启或重新安装plugin。
+`:shared`只提供`LocalI18n`的Compose adapter：`SYSTEM`跟随platform adapter提供的ordered locale list，或把用户显式选择的canonical BCP-47 tag交给唯一`I18nRegistry`；不再拥有第二locale state。Android和Desktop只实现系统locale读取／变更通知与持久化adapter，不各自维护第二language selection。locale改变或plugin bundle generation变化必须触发shared UI与当前plugin settings surface一起recompose，不要求重启或重新安装plugin。
 
-“同一套UI”冻结为同一个`commonMain` composable tree、navigation/presentation state、Material/Miuix theme、字符串／图标资源和用户action合同；不是复制一份desktop screens，也不是要求两个平台具有相同系统能力。Android的root执行、Shizuku、SAF、安装权限和真实设备状态由`:app:android`实现窄port；desktop的文件选择、filesystem、process／toolchain与窗口行为由`:app:desktop`实现。shared UI按Host capability/readiness渲染可用、不可用或未实现状态，不散布`if (desktop)`并且不让PC伪装能运行Android-only backend。
+“同一套UI”冻结为同一个`jvmSharedMain` composable tree、navigation/presentation state、Material/Miuix theme、字符串／图标资源和用户action合同；不是复制一份desktop screens，也不是要求两个平台具有相同系统能力。Android的root执行、Shizuku、SAF、安装权限和真实设备状态由`:androidApp`/`androidMain`实现窄port；desktop的文件选择、filesystem、process／toolchain与窗口行为由后续Desktop批实现。shared UI按Host capability/readiness渲染可用、不可用或未实现状态，不散布`if (desktop)`并且不让PC伪装能运行Android-only backend。
 
-current source侦查基线为`app/src/main/kotlin/org/lsposed/lsprivilege/ui`共133个Kotlin文件，其中至少35个直接引用Android／Activity／Context／`LocalContext`／Lifecycle等平台面，故不能机械整目录搬入`commonMain`；须逐真实caller把纯Compose UI、state与action移入shared，把系统调用留在platform adapter。资源侧目前只有Android `values/strings.xml`与`values-zh-rCN/strings.xml`，build又把locale filter固定为`en`／`zh-rCN`；默认catalog约793项、中文约418项，按name机械比较有375个default key没有中文对应，41个UI Kotlin文件仍直接引用Android `R.string`／`androidx.compose.ui.res.stringResource`。这些数字只是迁移基线，不把缺少翻译本身冒充代码错误；exact P-UI批须验证default key完整、已提供翻译的placeholder/plural签名、unsupported locale fallback、`zh`／`zh-Hans`／`zh-Hant`和RTL布局，并把Android resource ID从shared presentation model清零。current Miuix 0.9.4的`miuix-ui`、`miuix-nav`、`miuix-icons`、`miuix-preference`与`miuix-blur` Gradle metadata均发布desktop variant，证明共用视觉栈有可行入口，但不替代实际desktop compile、交互与目视证据。
+2026-11-18 source侦查基线为旧`app/src/main/kotlin/org/lsposed/lsprivilege/ui`共133个Kotlin文件，其中至少35个直接引用Android／Activity／Context／`LocalContext`／Lifecycle等平台面；该历史数字只解释为何必须逐caller迁移。现行规则是把纯Compose UI、state与action移入`jvmSharedMain`，系统调用留在platform adapter。资源与i18n数字仍只是当时迁移基线，不把缺少翻译本身冒充代码错误；exact P-UI后继批仍须验证default key完整、placeholder/plural签名、locale fallback和RTL布局。Miuix发布desktop variant只证明共用视觉栈有可行入口，不替代后续Desktop compile、交互与目视证据。
 
 原有UI收口需求继续作为该批输入而不是独立并行迁移：
 
 - 删除经最终复扫仍无包外 caller 的 `ui/component/profile`、`rebootlistpopup`、`miuix/effect`；这项新用户要求取代旧 D7 “所有 component 文件一律保留”的历史 fixture 结论；
-- `ui/screen/module` 归为 Backend/Payload/Finish feature；Screen、presentation state与action按feature共置或以中立model单向连接，消除 `ui.screen <-> ui.viewmodel`及Android lifecycle类型进入common；
+- `ui/screen/module` 归为 Backend/Payload/Finish feature；Screen、presentation state与action按feature共置或以中立model单向连接，消除 `ui.screen <-> ui.viewmodel`及Android lifecycle类型进入共享实现；
 - `BackendStatusTone` 移入中立status-card/UI model owner，消除component对backend UI的反向依赖；UI kit可以依赖component，component不反向依赖kit/backend；
 - current `BackendUi.categoryLabelRes/displayNameRes`、`BackendUiCatalog.text(Int)`、`BackendStatusCard`等`@StringRes Int` presentation合同统一改为`I18nTextRef`；App文案用保留的`HOST_APP`，plugin文案用从authenticated `publisherId+packageId`派生的`PLUGIN(...)`，两者经同一registry／active locale／format engine解析，但不按同名key跨bundle fallback；
-- current Android `Application`类`LSPrivilegeApp`迁入`:app:android`并改名为`LSPrivilegeAndroidApplication`；`:app:shared`以`LSPrivilegeApp`作为唯一共享Composable根，由Android Activity与desktop `main()`共同调用，不再让Application与UI根同名。`AppContainer`拆为platform composition owner，Home、Run、Backend、Payload、Finish、Settings、ColorPalette不再各自`LocalContext -> LSPrivilegeApp.container`；
-- 最终结构门要求platform composition↔shared UI service-locator环为0；不新增DI framework、全局singleton或第二catalog。Material/Miuix外观、字符串、多语言、语义icon与页面路由保持，并分别执行shared common/JVM tests、Android UI fixture/目视及真实desktop window交互门；任何一端未运行不得写成共享UI已交付。
+- Android `Application`只作platform composition owner；`jvmSharedMain`中的`LSPrivilegeAppRoot`是唯一共享Composable根，由Android Activity调用，未来由desktop `main()`调用。Home、Run、Backend、Payload、Finish、Settings、ColorPalette不各自通过`LocalContext`寻找Application容器；
+- 最终结构门要求platform composition↔shared UI service-locator环为0；不新增DI framework、全局singleton或第二catalog。Material/Miuix外观、字符串、多语言、语义icon与页面路由保持。当前批只以shared JVM、Android Host/App门证明当前实现；真实desktop window交互门到Desktop actual进入实施批时才成为其验收，不阻断当前Android交付，也不得提前写PASS。
 
 本结构不会让同一个`.glplugin.zip`代码payload自动跨平台：Android package仍可含DEX／Android DSO，desktop package以后按JVM JAR/classes与desktop native variant另行设计；PC首批可以只消费Document、extractor、toolchain或data provider。共享app UI只复用presentation，不取消plugin package的Host runtime／ABI选择。
 

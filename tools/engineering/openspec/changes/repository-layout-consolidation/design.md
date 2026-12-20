@@ -23,13 +23,12 @@ lsprivilege-app/
 ├── shared/                             :shared · KMP 产品库，Android 与 JVM 目标，不出 APK
 │   ├── build.gradle.kts
 │   └── src/
-│       ├── commonMain/kotlin/          平台无关的产品逻辑与插件包模型
-│       ├── androidMain/kotlin/         Android 产品适配、Android 专属界面
-│       ├── jvmMain/kotlin/             JVM 专用实现，不是桌面应用
 │       ├── jvmSharedMain/
-│       │   ├── kotlin/                 Android/JVM 共用且依赖 JVM API 的实现
+│       │   ├── kotlin/                 Android/JVM 共用的产品、Host 与 Compose 实现
+│       │   ├── composeResources/       Android/JVM 共用的 Compose Multiplatform 资源
 │       │   └── resources/              含日志运行时配置
-│       ├── commonTest/kotlin/
+│       ├── androidMain/kotlin/         Android 平台 actual、适配与 Host carrier
+│       ├── jvmMain/kotlin/             JVM 平台 actual；不是桌面应用入口
 │       ├── jvmTest/kotlin/             模型、宿主和日志的 JVM 行为测试
 │       ├── androidHostTest/            KMP 库的 Android 本机测试
 │       └── androidDeviceTest/          KMP 库的设备测试，不替代实际 APK 的测试
@@ -61,14 +60,16 @@ lsprivilege-app/
 └── AGENTS.md、README.md、README_ZH.md、LICENSE、.gitattributes、.gitignore
 ```
 
-库用 KMP 和 Android KMP library 插件，入口用 Android application 插件。目标生产依赖为 `:androidApp → :shared`；共享库中的宿主按需依赖 `:plugin-devel:api` 和 `:plugin-devel:ui-api`，后者依赖前者。SDK 声明双方使用的公共合同，宿主实现或消费合同；两个 SDK 模块均不反向依赖 `:shared`。按 `src/<源码集>/` 发现手写源码，不重定向旧目录、不建空目录凑树。`jvmSharedMain` 是项目原有 Android/JVM 中间源码集，沿用其标准物理位置，不是所有 KMP 项目默认创建的目录。两个模块的 Android 测试按被测对象区分，不为改名删、复制或降级已有用例。保留应用 ID、签名/发布身份、公共包名、API/ABI、插件合同、生成资产与产物交付约定；**Gradle 工程路径会变，外部身份不随目录名重命名**。
+库用 KMP 和 Android KMP library 插件，入口用 Android application 插件。目标生产依赖为 `:androidApp → :shared`；共享库中的宿主按需依赖 `:plugin-devel:api` 和 `:plugin-devel:ui-api`，后者依赖前者。SDK 声明双方使用的公共合同，宿主实现或消费合同；两个 SDK 模块均不反向依赖 `:shared`。按 `src/<源码集>/` 发现手写源码，不重定向旧目录、不建空目录凑树。`jvmSharedMain` 是本项目 Android/JVM 两目标的唯一共享生产源码与 Compose resource owner；不保留手写或生成的 `commonMain`/`commonTest` 内容。`androidMain` 与 `jvmMain` 只承接无法共享的平台 actual、adapter 与 carrier。两个模块的 Android 测试按被测对象区分，不为改名删、复制或降级已有用例。保留应用 ID、签名/发布身份、公共包名、API/ABI、插件合同、生成资产与产物交付约定；**Gradle 工程路径会变，外部身份不随目录名重命名**。
+
+2026-12-20 用户确认：纯 Kotlin Host 的 KMP 目标是可由 Android 与未来 Desktop 共同消费，不能因 Desktop 尚未交付而把 Host 本体或共享 UI 退回 Android owner。Desktop 产品入口、Container 和尚未需要的平台 actual 可以延期；延期状态必须保持 `NOT_RUN`，不得用空壳 actual、虚假能力或 Android import 进入共享层来伪装 Desktop 已支持。某项 `expect` 一旦进入两个已编译 target 的共享合同，两端仍须提供能通过真实编译的对应 `actual`；尚未进入 Desktop 实现批的产品能力不提前建立假合同。
 
 <a id="plugin-cutover"></a>
 
 ## APK、共享代码与插件开发入口（gl-877.1）
 
 - **产品。** 原 `:app` 的 APK 入口、资源装配与打包职责迁至 `:androidApp`；非入口代码按实际平台依赖进入 `:shared`。原 `:plugin:core` 的包模型不对插件作者发布，进入共享库；平台专属实现不降入 common。库不反向引用 APK 的生成类或资源。原 KSP/testkit 对模型的使用仍限测试，不能把整个产品库暴露为 SDK 生产依赖。
-- **宿主边界。** 当前 APK 仅通过 `androidTestImplementation(project(":plugin:host"))` 使用该宿主。目标库中的宿主必须遵守[既有宿主设计与批准边界](../host-integration-exact-design/design.md)：移动到由 APK 依赖的库本身就可能把类带入产品，不能只检查入口有没有调用。若原测试隔离仍需要，保留原测试依赖和独立构件，宿主退役项待原条件满足；不复制实现、不启用或催办已暂停的业务，不把中间布局标成最终完成。
+- **宿主边界。** 旧 `:plugin:host` 测试隔离和 `androidTestImplementation` 入口已被后继 Host 通用化取代，不再是当前模块或依赖。纯 Kotlin Host 的生产 owner 是 `shared/src/jvmSharedMain`，由 Android 与 JVM target 共用；`androidApp`/`androidMain`只持有 Binder、PFD、Service、Shizuku等平台 carrier 与不可共享适配。Host 仍须遵守[既有宿主设计与批准边界](../host-integration-exact-design/design.md)，不得因 Desktop actual 延期复制实现、恢复退役构件或把共享 Host 退回 Android owner；尚未实现的 Desktop Container 继续为 `NOT_RUN`。
 - **对外与对内。** SDK、UI API、KSP 从 `plugin/` 切到 `plugin-devel/`，目标 Gradle 项目为 `:plugin-devel:{api,ui-api,operation-ksp}`；随模块原样迁移 API 基线，不重生成以过门。`native-source/common` 迁到同名新根下，修正实际源码消费者。原 testkit、host-fixture 在 `tools/tests/` 下独立构建；原 packages/diagnose 变为 `:bundled-plugins:diagnose`，交付现有插件包，由 APK 装配，不进产品编译/运行类路径。
 - SDK 四层是 `plugin-devel/api` 内的逻辑 API surfaces/namespaces；不新增 `advanced/` 或 `generated-spi/` Gradle module，KSP processor 仍留在 `operation-ksp`。
 - **打包插件。** 将根 `build-logic/` 迁至 `plugin-devel/package-gradle-plugin/`，仍由根 settings 的 `pluginManagement.includeBuild("plugin-devel/package-gradle-plugin")` 引入；保留插件 ID `org.lsposed.lsprivilege.plugin-package`，不变成 SDK 或产品的运行时依赖。根 `clean` 按迁后的 included build 身份找到其清理任务。KSP 测试的打包器源码输入及测试工程引用改指新目录；打包插件查找处理器改用 `:plugin-devel:operation-ksp`。TestKit 仍读取真实仓库根，不把新目录的父目录当仓库根；从新位置运行原消费者测试，确认仍能用原 ID 打包。不要求 Diagnose 更换打包实现。
@@ -80,7 +81,7 @@ lsprivilege-app/
 
 ## 日志运行时合入 shared（gl-877.2）
 
-消费第一批已经可编译的共享库和 SDK 新入口。将原 `:logging-runtime` 的 JVM 实现、Log4j 配置与 JVM 测试分别并入 `shared/src/jvmSharedMain/{kotlin,resources}/`、`shared/src/jvmTest/kotlin/`；Android/JVM 两个目标都仍能消费它，不移入 commonMain。APK 依赖共享库，不再直接拉旧日志模块；插件 API 仍只依赖公开日志 API，不依赖产品运行时。本批不更换日志系统或改变其行为。
+消费第一批已经可编译的共享库和 SDK 新入口。将原 `:logging-runtime` 的 JVM 实现、Log4j 配置与 JVM 测试分别并入 `shared/src/jvmSharedMain/{kotlin,resources}/`、`shared/src/jvmTest/kotlin/`；Android/JVM 两个目标都仍能消费它，不建立平行 common source owner。APK 依赖共享库，不再直接拉旧日志模块；插件 API 仍只依赖公开日志 API，不依赖产品运行时。本批不更换日志系统或改变其行为。
 
 **实施验收。** 在无旧输出的构建中运行共享库 JVM 测试（核对原日志用例真实执行，能读取迁后的 API 输入）及 APK 装配，核对配置资源在产物中且只装配一份；Android 编译、原行为和设备门保持原判据。移除旧根目录、settings 条目、项目依赖及活动任务引用后，仍从新入口构建和运行；不以编译通过代替运行证据。
 

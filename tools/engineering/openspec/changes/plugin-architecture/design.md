@@ -26,6 +26,7 @@
 - Provider 不知道持久化位置、数据库、CRUD 或当前选择；成功 `publish(T)` 后由 `ResourceSelector` 完成持久化再更新 preparation。
 - 插件是用户主动安装的可信代码；不因假设恶意插件而新增 sandbox、反射/JNA/JNI 禁令或 capability grant。跨进程不能传对象引用是物理限制，不扩大为同进程合同禁令。
 - 当前只承诺 Android App UID 与 Shizuku shell Container；Desktop Container 是远期，不阻断 Android。
+- 纯 Kotlin Host、共享插件模型与共享 UI/领域逻辑以 `jvmSharedMain` 为跨 Android/JVM 的实现 owner；Android carrier 与不可共享能力才进入 `androidMain` 或 Android App 壳。Desktop 是 KMP 架构目标，但其产品入口、Container 与专属 actual 可以延期并保持 `NOT_RUN`；延期不允许 Android import 回流共享 Host，也不允许用空壳 actual 或虚假 capability 冒充 Desktop 支持。某项 `expect` 一旦进入两个已编译 target 的共享合同，两端仍须提供可编译的真实 `actual`；尚未实现的 Desktop 产品能力不提前建假合同。
 
 ## 2. 最简拓扑与 owner
 
