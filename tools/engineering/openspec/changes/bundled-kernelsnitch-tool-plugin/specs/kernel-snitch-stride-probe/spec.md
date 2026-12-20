@@ -8,7 +8,7 @@ The blocking `probeMmStructSlabSize` SHALL accept sysfs, explicit and step-windo
 
 - **WHEN** `/sys/kernel/slab/mm_struct/slab_size` yields a valid positive aligned value and sysfs preference is enabled
 - **THEN** that value is the first candidate and is marked `SYSFS`
-- **AND** it still has to obtain a validated `mm_struct` before success
+- **AND** the probe still records whether that candidate obtains a validated `mm_struct`
 
 #### Scenario: 从 seed 步进生成候选
 
@@ -20,7 +20,7 @@ The blocking `probeMmStructSlabSize` SHALL accept sysfs, explicit and step-windo
 #### Scenario: 显式复现 Mondrian 顺序
 
 - **WHEN** the caller supplies explicit candidates `768, 832, 896, 960`
-- **THEN** the invocation attempts them in exactly that order unless an earlier candidate returns a validated `mm_struct`
+- **THEN** the invocation attempts them in exactly that order unless cleanup becomes unproven, a fatal native failure occurs or the overall deadline expires
 
 ### Requirement: 每个候选使用独立 native context
 
@@ -41,20 +41,31 @@ The probe SHALL call the exact-size primitive once per ordered distinct size usi
 - **AND** continues only when cleanup is proven and the overall deadline permits
 - **AND** otherwise returns `Unknown/HELD` without starting another candidate
 
-### Requirement: 有效 mm_struct 是候选成功的唯一功能判据
+### Requirement: candidate match 必须取得有效 mm_struct
 
-A candidate SHALL succeed only when the same isolated attempt obtains the validated `mm_struct` address required by `kernel-snitch-tool-operations`. Futex collision discovery, seed proximity, sysfs equality or any nonzero address alone SHALL NOT be sufficient. The Operation SHALL stop at the first successful candidate and return it as `mmStructSlabSize` with attempt evidence.
+A candidate SHALL be recorded as a native match only when the same isolated attempt obtains the validated `mm_struct` address required by `kernel-snitch-tool-operations`. Futex collision discovery, seed proximity or any nonzero address alone SHALL NOT be sufficient.
 
 #### Scenario: 只有碰撞成功
 
 - **WHEN** an attempt finds the requested futex collisions but returns no valid direct-map object
 - **THEN** the candidate is rejected
 
-#### Scenario: 首个获得有效地址的候选
+### Requirement: native match 不得推导为 slab size
 
-- **WHEN** one candidate obtains a validated `mm_struct`
-- **THEN** the Operation returns that address, candidate as `mmStructSlabSize`, source and evidence
-- **AND** it does not run later candidates
+Different strides can enumerate the same real object when it lies on a shared candidate boundary. The Operation SHALL attempt every ordered candidate permitted by cleanup and deadline, return all native matches as `matchingCandidates`, and leave `mmStructSlabSize` empty.
+
+#### Scenario: 多个 stride 能命中同一地址
+
+- **WHEN** more than one candidate obtains the same validated `mm_struct`
+- **THEN** the Operation records every matching size, source and attempt evidence
+- **AND** returns `CANDIDATE_MATCHES` with no inferred `mmStructSlabSize`
+- **AND** does not select the first match as slab truth
+
+#### Scenario: 单个候选命中
+
+- **WHEN** exactly one candidate obtains a validated `mm_struct` in one probe call
+- **THEN** the Operation records that candidate in `matchingCandidates`
+- **AND** still leaves `mmStructSlabSize` empty because this plugin does not run an independent preparation validator
 
 ### Requirement: 查找不进入 payload preparation 或攻击阶段
 
@@ -65,7 +76,7 @@ The Operation SHALL NOT execute payload-page preparation, a PI route, W1, W2, W3
 - **WHEN** the Operation returns a validated address
 - **THEN** the report's terminal functional stage is `MM_STRUCT_FOUND`
 - **AND** no payload-preparation, W-stage, route or handoff event exists
-- **AND** the plugin returns the call-scoped `mmStructSlabSize` and evidence only; it does not persist the value into a profile
+- **AND** the plugin returns call-scoped candidate evidence only; it does not infer or persist a slab size into a profile
 
 ### Requirement: 单次成功不被扩大为长期支持
 

@@ -23,9 +23,9 @@ The plugin SHALL expose exactly two non-suspending, blocking methods: exact-size
 - **AND** the report contains a validated address and the exact input size on success, or typed evidence on failure
 - **AND** no follow-up call is needed to continue or clean the operation
 
-#### Scenario: probe 后调用 find
+#### Scenario: probe 后由调用者显式选择 find 的 size
 
-- **WHEN** `probeMmStructSlabSize` returns size `S` and the caller later invokes `findMmStruct` with explicit size `S`
+- **WHEN** `probeMmStructSlabSize` returns candidate match evidence and the caller uses an independent authority to choose explicit size `S` for `findMmStruct`
 - **THEN** find creates a fresh invocation and fresh native context
 - **AND** it cannot observe or reuse the probe's native handle, cursor or result
 - **AND** find would behave identically with explicit size `S` if no probe had run first

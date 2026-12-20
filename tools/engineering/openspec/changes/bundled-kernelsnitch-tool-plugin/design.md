@@ -111,7 +111,7 @@ KSP 生成的 dispatcher 可以在其现有 suspend carrier 内调用这两个�
 
 `MmStructFindReport` 包含 `address: ULong?`、请求使用的 `mmStructSlabSize`、`ownerPid`、`ownerProcessStartTime`、`addressScope=CURRENT_RUNHOST_PROCESS`、runtime identity、内部 stage/status、raw/canonical address、errno、collision-hash evidence、cleanup terminal 与耗时，不提供可继续执行的 token。native `SIZE_MAX/-1` 映射为 `null + NOT_FOUND`，绝不变成 `ULong.MAX_VALUE` 的有效地址。
 
-`MmStructSlabSizeProbeRequest` 包含同一 `KernelSnitchConfig`、`StrideCandidates(preferSysfs, explicitCandidates, StepCandidateWindow)`、`perSizeDeadlineMillis`、`overallDeadlineMillis` 与 identity label。`MmStructSlabSizeProbeReport` 包含 `mmStructSlabSize: ULong?`、成功 attempt 的 `validationAddress: ULong?`、同样的 owner identity、总耗时与有界 attempt reports。命中 size 只能取成功 exact-size primitive 的 candidate，不能取 BTF seed、未验证 sysfs 值或最后尝试值。
+`MmStructSlabSizeProbeRequest` 包含同一 `KernelSnitchConfig`、`StrideCandidates(preferSysfs, explicitCandidates, StepCandidateWindow)`、`perSizeDeadlineMillis`、`overallDeadlineMillis` 与 identity label。`MmStructSlabSizeProbeReport` 包含 `matchingCandidates: List<ULong>`、保留兼容但不由 native-only probe 填充的 `mmStructSlabSize: ULong?`、同样的 owner identity、总耗时与有界 attempt reports。A301SO 真机观测到 768 在一次调用中取得与 exact 1024 相同的有效地址，证明实际对象位于某些 slab slot 时错误 stride 也可能枚举到它；因此 exact primitive 的 `FOUND` 只形成 candidate match，不能独自确定 SLUB stride。
 
 调用流程：
 
@@ -123,10 +123,11 @@ stateDiagram-v2
     Validate --> CandidateContext: probe ordered sizes
     ExactContext --> Cleanup: address/not found/failure/deadline
     CandidateContext --> Cleanup: address/not found/failure/deadline
-    Cleanup --> NextCandidate: probe miss and context terminal
+    Cleanup --> NextCandidate: probe attempt terminal
     NextCandidate --> CandidateContext: distinct size remains and deadline permits
     NextCandidate --> NotFound: sizes exhausted
-    Cleanup --> Completed: find terminal or probe hit
+    Cleanup --> Completed: find terminal
+    NextCandidate --> Completed: probe sizes exhausted with match evidence
     Cleanup --> UnknownHeld: cleanup not provably complete
     Refused --> [*]
     NotFound --> [*]
@@ -209,7 +210,7 @@ sequenceDiagram
         N-->>K: exact-size report
         Note over K: only after terminal cleanup may next size start
       end
-      K-->>K: return first successful size + evidence
+      K-->>K: return all candidate matches + evidence; no slab-size inference
     end
 ```
 
@@ -223,7 +224,7 @@ native call 只运行 KernelSnitch 的 collision discovery 与 address scan；�
 
 exact primitive 先写入 invocation-owned bounded native result slot，只有 context cleanup 完成后才复制到最终 POD：input size、internal stage/status、raw+canonical address、objects per slab、round、errno、created/joined/retained counts、cleanup terminal、elapsed。Kotlin probe 再加 candidate source/order。没有 session pointer、thread ID 或 mapping address进入 DTO。
 
-`findMmStruct` 直接返回这一轮的地址结果。`probeMmStructSlabSize` 把首个满足上述地址判据的 candidate 作为本次 `mmStructSlabSize` 并停止；否则在 exact primitive 已 terminal cleanup 后继续下一个不同 size。一个成功报告只陈述本 device/kernel/call与 owner process；不落 profile，也不成为下一次 find 的隐藏默认。
+`findMmStruct` 直接返回这一轮的地址结果。`probeMmStructSlabSize` 在每个 exact primitive 已 terminal cleanup 后继续下一个不同 size，把所有满足上述地址判据的 candidate 记录到 `matchingCandidates`。它返回 `CANDIDATE_MATCHES` 时 `mmStructSlabSize` 仍为空：没有 sysfs 或附件中的 payload-page preparation 等独立判据，KernelSnitch address match 无法排除错误 stride 恰好枚举到真实对象。报告只陈述本 device/kernel/call 与 owner process；不落 profile，也不成为下一次 find 的隐藏默认。
 
 ### 6. 阻塞、deadline 与 Operation outcome
 
@@ -299,11 +300,11 @@ package task声明：
 
 ### 作者自检判例
 
-判例：Attack root 在同一 RunHost 内先同步调用 `probeMmStructSlabSize` 请求 `768,832,896,960`，probe 返回 960；随后同步调用 `findMmStruct(mmStructSlabSize=960)`。
+判例：Attack root 在同一 RunHost 内先同步调用 `probeMmStructSlabSize` 请求 `768,832,896,960`；probe 返回每个 candidate 的 match/miss 证据，但不从 native-only match 推导确定 stride。调用者只有从 sysfs 或其职责内的额外 preparation 判据取得确定值后，才同步调用 `findMmStruct(mmStructSlabSize=S)`。
 
 - 768/832/896 的 waiter/scan thread、context 与 mapping 均已终结，960 不继承任何 native state；
-- probe 只返回命中 size、validation address 与证据，不调用或报告 payload preparation/W1/Attack supported；
-- 后续 find 新建自己的 context，显式使用 960，不读取 probe 的隐藏状态；即使不先 probe，find 的行为也相同；
+- probe 返回全部 candidate match、validation address 与证据，不调用或报告 payload preparation/W1/Attack supported，也不把 match 写成确定 slab size；
+- 后续 find 新建自己的 context，显式使用调用者另行确定的 size，不读取 probe 的隐藏状态；即使不先 probe，find 的行为也相同；
 - 两份 report 的 owner PID/start-time 与 caller 当前进程相同，因此该 root run 内可使用；若不同则只能作证据；
 - contribution 和 C ABI 都没有 raw handle，因此 find 不能误用 probe 的旧指针或 candidate cursor；
 - Kotlin 方法在所有 thread 已 join、context 已释放且 result 已完整复制后才同步返回。

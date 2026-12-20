@@ -12,7 +12,7 @@
 - 公开两个彼此独立、无状态、同步、阻塞的 typed Operation：`findMmStruct(request)` 只使用确定的 `mmStructSlabSize` 查找地址；`probeMmStructSlabSize(request)` 在一次调用内按步进尝试不同 size。正常终态在返回前完成内部步骤与全部清理；若 join 等终结无法证明，则返回 `Unknown/HELD`、保留仍可能被线程引用的资源并由 one-shot RunHost 进程兜底，不公开状态机、session handle 或可续接 API。
 - native library 只向 JNA adapter 导出一个 exact-size 阻塞 primitive；历史 `create → findCollisions → bruteforce → state → destroy` 作为该 primitive 的内部实现步骤，不能被 Host 或其它插件分别调用。两个 Operation 复用它，不复制 KernelSnitch 算法。
 - slab-size probe 优先把 `/sys/kernel/slab/mm_struct/slab_size` 作为首候选，也接受显式候选，或从调用者提供的 seed/BTF type size、`stepBytes` 与上下步数生成有序候选。每个不同 size 使用全新 invocation-local native context，上一轮的 waiter、scan thread 与 mapping 完整终结后才开始下一轮。
-- 某候选只有在 KernelSnitch 取得非 sentinel、规范化后落在调用者声明 direct-map 区间且满足全部 collision-hash predicate 的 `mm_struct` 地址时成功。报告同时返回地址、`mmStructSlabSize` 与逐候选证据；不执行 payload-page preparation、PI route、W1/W2/W3 或内核写入，也不把一次成功写成设备长期支持。
+- 某候选只有在 KernelSnitch 取得非 sentinel、规范化后落在调用者声明 direct-map 区间且满足全部 collision-hash predicate 的 `mm_struct` 地址时才记为 native match。A301SO 真机证实错误 stride 也可能枚举到位于 slab base 的同一有效对象，因此 native match 不等于已确定 SLUB stride；probe 尝试全部候选并返回 `matchingCandidates` 与逐候选证据，`mmStructSlabSize` 保持空。工具不执行 payload-page preparation、PI route、W1/W2/W3 或内核写入，也不把一次 match 写成设备长期支持。
 - 从 Git 历史定点恢复仍需的 KernelSnitch 与哈希/边界逻辑，保留原许可/署名并按当前 plugin/native 边界改写；不恢复旧 App/JNI、payload preparation、profile、backend、构建脚本或兼容入口。
 
 明确非目标：不实现 43499 Attack、payload preparation、route、payload 或提权；不公开 KernelSnitch 内部函数；不接入 KSE，也不由插件把 BTF size 宣称为 stride；不新增 Host 专用 registry/loader；不实现 UI；不支持 Android ARM64 之外的 target；不新增 profile 或 supported-device 声明；不恢复 v1/旧 JNI 兼容层。
@@ -20,7 +20,7 @@
 ## Capabilities
 
 - `kernel-snitch-tool-operations`：一个 bundled 工具插件以 exact-size `findMmStruct` 返回经过验证的 `mm_struct` 地址；内部阶段不公开，调用间不保存状态。
-- `kernel-snitch-stride-probe`：独立 `probeMmStructSlabSize` 以 sysfs、显式候选或 seed/BTF 起点按显式步长生成不同 size 并逐个尝试，返回本次命中的 `mmStructSlabSize` 与可追溯证据，不进入 payload preparation。
+- `kernel-snitch-stride-probe`：独立 `probeMmStructSlabSize` 以 sysfs、显式候选或 seed/BTF 起点按显式步长生成不同 size 并逐个尝试，返回全部 native match 与可追溯证据，不把单次 KernelSnitch match 伪报为已确定 `mmStructSlabSize`，不进入 payload preparation。
 
 ## Impact
 
