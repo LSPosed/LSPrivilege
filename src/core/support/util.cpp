@@ -321,8 +321,10 @@ namespace ghostlock::support {
         prepare_ctx.childs.assign(8 * mm_objs_per_slab, 0);
         prepare_ctx.memfds.assign(8 * mm_objs_per_slab, 0);
 
-        spray_ctx.childs.assign((1 + kernel::MM_PARTIALS) * mm_objs_per_slab, 0);
-        spray_ctx.memfds.assign((1 + kernel::MM_PARTIALS) * mm_objs_per_slab, 0);
+        /* Per-SoC calibration: profile override when provided, compile-time
+         * kernel::MM_PARTIALS otherwise (see profile::mm_partials()). */
+        spray_ctx.childs.assign((1 + profile::mm_partials()) * mm_objs_per_slab, 0);
+        spray_ctx.memfds.assign((1 + profile::mm_partials()) * mm_objs_per_slab, 0);
 
         pre_ctx.childs.assign(mm_objs_per_slab - 1, 0);
         pre_ctx.memfds.assign(mm_objs_per_slab - 1, 0);
