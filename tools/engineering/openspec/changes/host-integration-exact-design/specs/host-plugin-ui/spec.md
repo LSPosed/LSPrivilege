@@ -2,7 +2,7 @@
 
 ### Requirement: Attack UI is provided by the plugin or explicitly selects a Host template
 
-AttackDefinition MAY contribute one or more selectable UI profiles. It MAY explicitly select the minimal Host terminal template when no dedicated profile is needed. Host MUST NOT silently substitute a profile or impose a new decision/control-flow contract. Host owns the outer attack selection page and unified Run entry while the AttackSession/core owns preparation and execution semantics.
+AttackDefinition MAY contribute one or more selectable UI profiles. It MAY explicitly select the minimal Host terminal template when no dedicated profile is needed. Host MUST NOT silently substitute a profile or impose a new decision/control-flow contract. Host owns the outer attack selection and unified Run entry on the Execution page (the former Paths page), while the AttackSession/core owns preparation and execution semantics. The Execution page is not the removed terminal-style `RunPage`.
 
 #### Scenario: graphical 与 terminal profile 共存
 
@@ -22,12 +22,17 @@ An Attack UI MAY embed zero or more ResourceSelectors according to its own input
 
 ### Requirement: 标准 Compose Multiplatform 环境
 
-Host MUST 为插件 UI 提供 Compose Multiplatform、标准 AndroidX owners、theme/window/locale 与资源访问环境。Fluent MUST 是推荐且可直接使用的 i18n 方案，但不得成为插件强制依赖。
+Host MUST 为插件 UI 提供 Compose Multiplatform、标准 AndroidX owners、theme/window/locale 与资源访问环境。UI SDK MUST 支持 Fluent 作为插件推荐且可直接使用的 i18n 方案，但不得成为插件强制依赖。Host App 自己的文案 MUST 使用自己的 Compose Multiplatform Resources authority，不要求进入 plugin Fluent/message registry。
 
 #### Scenario: 插件使用其他 i18n 库
 
 - **WHEN** 插件不调用 Fluent SDK
 - **THEN** Host 仍加载其标准 Compose UI 与资源
+
+#### Scenario: Host 与 plugin 使用不同 i18n 实现
+
+- **WHEN** Host App 使用生成的 `Res.string`，而当前 plugin 使用 Fluent、自己的 Compose resources 或其他库
+- **THEN** Host 向 plugin UI 提供当前 locale/resource 环境，但不要求双方共享 registry、formatter、bundle identity 或 message key
 
 ### Requirement: Runtime overlay separates decision, logs and final result
 

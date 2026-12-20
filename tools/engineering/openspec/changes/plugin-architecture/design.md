@@ -109,7 +109,7 @@ KO、boot.img 等大型/原始文件走 `ArtifactStore` 与 `ArtifactRef`，不�
 ## 7. Compose、i18n、logging 与 native
 
 - `ui-api` 正式依赖 Compose Multiplatform UI/Foundation/Resources；Host 只对自己确实提供的共享库保持 parent identity，不用整个 `androidx.*` 前缀禁止插件私有依赖。
-- Fluent/fluent-kt 是推荐且由 Host/UI SDK 托管加载的默认 i18n；KSP 生成接近 `R` 的 Messages accessor。插件可使用其他库。纯 worker Operation 默认返回 typed R/exception 并写日志，不需要本地化。
+- Host App 自己的文案与资源使用 Compose Multiplatform Resources，不进入 plugin i18n authority。对 plugin UI，Fluent/fluent-kt 是 Host/UI SDK 支持的推荐方案，KSP 可生成接近 `R` 的 Messages accessor；插件也可使用自己的 Compose resources 或其他库。Host 只提供当前 locale/resource 环境，不要求 Host 与 plugin 共用 registry、formatter 或 bundle。纯 worker Operation 默认返回 typed R/exception 并写日志，不需要本地化。
 - 插件直接取得原生 Log4j2 `Logger`。UI/App logger 进入 App Log4j2；worker logger 经 RPC appender重投到 App；native callback/fd 经 SDK bridge进入插件自己的 native logger。flush barrier 属日志/Container 基础设施，不进入业务 outcome。writer/post-processing 后续设计。
 - SDK/Host 可以共享 JNA runtime 与 `jnidispatch`，Host 为当前目标配置 manifest native search directories；插件照普通 JNA/JNI 代码加载，也可自带/relocate JNA、使用 `System.load` 或传同进程 native reference。Host 不加载或调用插件 binding。
 

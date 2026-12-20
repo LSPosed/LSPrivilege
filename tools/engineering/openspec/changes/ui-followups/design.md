@@ -14,7 +14,7 @@
 
 <!-- migrated-source: 043fdf6a Beads gl-75t description -->
 本节是迁入OpenSpec的现行设计/验收正文；Beads只保存执行状态、原批准和实际证据。历史来源仅作追溯。
-设计待重开：最终plugin owner形成后，冻结app/shared、唯一I18nRegistry、platform shells与feature/presentation；不自动批准Desktop产品或生产实现。
+设计待重开：最终 plugin owner 形成后，冻结 app/shared、Host Compose Multiplatform resources、plugin i18n 边界、platform shells 与 feature/presentation；不自动批准 Desktop 产品或生产实现。
 原始来源（已归档/承接）：docs/archive/20261121-1301-backend-root-execution-unification-plan.md#p-ui-core-001
 
 <!-- migrated-source: design gl-75t -->
@@ -23,7 +23,7 @@
 
 ###### P-UI-CORE-001/批次01：App KMP shared UI、平台壳与 feature/package 收口（远期目标已记录，exact design待重开）
 
-> 状态（2026-12-20）：用户确认 Android/JVM 共享 UI、presentation 与纯 Kotlin Host 以 `jvmSharedMain` 为唯一共享 owner；不再使用 `commonMain`。Desktop 是 KMP 目标平台，但 Desktop 产品入口和专属 actual 可以延期，未实现部分保持 `NOT_RUN`，不以空壳 actual 冒充交付。唯一KMP `I18nRegistry`、共用catalog schema、authenticated package bundle与Host declarative renderer仍是后继范围，未因本次 source owner 纠正而自动批准实现。
+> 状态（2026-12-20）：用户确认 Android/JVM 共享 UI、presentation 与纯 Kotlin Host 以 `jvmSharedMain` 为唯一共享 owner；不再使用 `commonMain`。Desktop 是 KMP 目标平台，但 Desktop 产品入口和专属 actual 可以延期，未实现部分保持 `NOT_RUN`，不以空壳 actual 冒充交付。随后用户纠正 i18n owner：Host App 使用 Compose Multiplatform Resources 管理自己的文案和资源；插件 i18n 独立，Fluent 只是插件友好的推荐方案而非 Host/插件共同 authority。旧唯一 `I18nRegistry`、JSON Host catalog 与统一 `LocalI18n` 目标被本裁定取代；production 实现仍未因设计修订而自动获准。
 
 整体app子系统采用根级共享KMP产品库和独立平台 entry shell：
 
@@ -36,9 +36,9 @@ shared/                                         # Gradle :shared; KMP Android + 
       ui/                                       # shared App root, navigation, screens, components, Material/Miuix themes
       platform/                                 # narrow ports only; no Android Context/Activity/PFD/Shizuku
     composeResources/
-      files/i18n/app/en.json                    # app builtin bundle; same schema/resolver as plugin catalogs
-      files/i18n/app/zh.json                    # scriptless Chinese fallback; add Hans/Hant only with real translation
-      drawable/                                 # icons/images remain ordinary Compose Multiplatform resources
+      values/strings.xml                        # Host App default strings; generated Res.string authority
+      values-zh-rCN/strings.xml                 # Host App locale variant
+      drawable/                                 # Host icons/images remain ordinary Compose Multiplatform resources
   src/androidMain/kotlin/                       # Android-only actual and platform adapters
   src/jvmMain/kotlin/                           # JVM actual; no desktop entrypoint here
   src/jvmTest/kotlin/                           # shared Host/UI behavior on a desktop JVM
@@ -54,9 +54,9 @@ desktop/                                        # future Desktop application; im
 
 `:shared` targets=`android`与`jvm`，`jvmSharedMain`拥有两端共同的 Host、UI、presentation、navigation 与 resources；共享层不得依赖Android Host implementation、AIDL、Context/Activity、PFD或Shizuku。`:androidApp`消费Android target并继续拥有APK、Activity/Application、Service、AIDL、DataStore、SAF、Shizuku和Android carrier；未来`:desktop`消费JVM target并拥有JVM `main()`／Window和desktop adapters。平台差异先用普通共享实现，确实无法共享时才进入窄 `expect/actual` 或platform port。Desktop actual可以延期，但不得以此把共享实现放回Android，亦不得预建无真实行为的actual。平台入口必须从同一共享Composable根进入，Activity不持有可移植的screen/navigation实现。
 
-App可见文案不再建立一个与plugin并行的静态资源authority。`:shared`通过[Compose Multiplatform resources](https://kotlinlang.org/docs/multiplatform/compose-multiplatform-resources-usage.html)携带`files/i18n/app/*.json`的raw bytes，但它们在启动时以保留typed identity `HOST_APP`注册进[决策03保留目标](../plugin-architecture/design.md#retained-i18n-goal)中的唯一`I18nRegistry`；shared UI与plugin settings均使用`I18nTextRef(bundleIdentity,key,args)`与同一`LocalI18n`，不保存Android `R.string`整数，也不直接以生成的`Res.string`取文案。`Res`继续处理图标、字体与catalog raw files；Android壳的`res/`只保留Manifest label、Service／Notification等Android framework必须按resource ID读取的最小平台壳文案，这些platform-only文案不能被shared UI或plugin引用。原§19.5.47.1属于已被取代的旧exact批；本段只保留统一文案authority与UI目标，registry/formatter的exact API、版本与实现细节随本UI批重新细化，不继承旧240行scope或旧批准。
+Host App 可见文案直接使用 [Compose Multiplatform Resources](https://kotlinlang.org/docs/multiplatform/compose-multiplatform-resources-usage.html) 的 `values/strings.xml`、locale variants、生成的 `Res.string`/`StringResource` 与 `stringResource`；图标、字体和其他 Host 资源继续由同一 `Res` 管理。Host 不把自己的文案注册进 plugin message registry，也不要求 plugin settings 使用 Host 的资源键、formatter 或 bundle identity。Android 壳的 `res/` 只保留 Manifest label、Service／Notification 等 Android framework 必须按 resource ID 读取的最小平台壳文案，这些 platform-only 文案不能被 shared UI 或 plugin 引用。
 
-`:shared`只提供`LocalI18n`的Compose adapter：`SYSTEM`跟随platform adapter提供的ordered locale list，或把用户显式选择的canonical BCP-47 tag交给唯一`I18nRegistry`；不再拥有第二locale state。Android和Desktop只实现系统locale读取／变更通知与持久化adapter，不各自维护第二language selection。locale改变或plugin bundle generation变化必须触发shared UI与当前plugin settings surface一起recompose，不要求重启或重新安装plugin。
+Host 的系统语言或用户显式语言选择通过 KMP/platform locale adapter 驱动 Host `Res` 解析；Android 和 Desktop 不各自维护第二份 Host language selection。Host 在 plugin Compose 根暴露当前 locale 与标准 resource 环境，但 plugin 自己决定使用 Fluent、自己的 Compose resources 或其他 i18n 库，并独立定位自己的消息 bundle。Host locale 改变应使当前 plugin surface 获得新 locale 输入，但不要求 Host 与 plugin 经过同一 registry、formatter 或生成器，也不把 plugin bundle generation 变成 Host App 文案重组的前提。
 
 “同一套UI”冻结为同一个`jvmSharedMain` composable tree、navigation/presentation state、Material/Miuix theme、字符串／图标资源和用户action合同；不是复制一份desktop screens，也不是要求两个平台具有相同系统能力。Android的root执行、Shizuku、SAF、安装权限和真实设备状态由`:androidApp`/`androidMain`实现窄port；desktop的文件选择、filesystem、process／toolchain与窗口行为由后续Desktop批实现。shared UI按Host capability/readiness渲染可用、不可用或未实现状态，不散布`if (desktop)`并且不让PC伪装能运行Android-only backend。
 
@@ -64,11 +64,11 @@ App可见文案不再建立一个与plugin并行的静态资源authority。`:sha
 
 原有UI收口需求继续作为该批输入而不是独立并行迁移：
 
-- 删除经最终复扫仍无包外 caller 的 `ui/component/profile`、`rebootlistpopup`、`miuix/effect`；这项新用户要求取代旧 D7 “所有 component 文件一律保留”的历史 fixture 结论；
+- `ui/component/**` 是可复用组件库，当前没有 caller 不是删除依据；Host UI 应优先复用其中组件以保持 Material/Miuix 双主题兼容。完整页面与业务流程在 `ui/screen/**` 等页面 owner 中拼装，不把大页面塞回 component。只有组件已被明确取代或重复、真实消费者已迁移且删除另有授权时才移除；
 - `ui/screen/module` 归为 Backend/Payload/Finish feature；Screen、presentation state与action按feature共置或以中立model单向连接，消除 `ui.screen <-> ui.viewmodel`及Android lifecycle类型进入共享实现；
 - `BackendStatusTone` 移入中立status-card/UI model owner，消除component对backend UI的反向依赖；UI kit可以依赖component，component不反向依赖kit/backend；
-- current `BackendUi.categoryLabelRes/displayNameRes`、`BackendUiCatalog.text(Int)`、`BackendStatusCard`等`@StringRes Int` presentation合同统一改为`I18nTextRef`；App文案用保留的`HOST_APP`，plugin文案用从authenticated `publisherId+packageId`派生的`PLUGIN(...)`，两者经同一registry／active locale／format engine解析，但不按同名key跨bundle fallback；
-- Android `Application`只作platform composition owner；`jvmSharedMain`中的`LSPrivilegeAppRoot`是唯一共享Composable根，由Android Activity调用，未来由desktop `main()`调用。Home、Run、Backend、Payload、Finish、Settings、ColorPalette不各自通过`LocalContext`寻找Application容器；
+- Host navigation、screen 与 reusable component 的文案合同使用 Compose Multiplatform `StringResource`/`Res.string`；plugin 文案保持 plugin-owned，不跨 Host/plugin key fallback，也不为统一类型引入 `I18nTextRef` 或第二个 Host catalog；
+- Android `Application`只作platform composition owner；`jvmSharedMain`中的`LSPrivilegeAppRoot`是唯一共享Composable根，由Android Activity调用，未来由desktop `main()`调用。Home、Execution、Plugins、Settings、ColorPalette及plugin嵌入面不各自通过`LocalContext`寻找Application容器；其中 Execution 是原 Paths 页面改名后的 Host 执行入口，不是已删除的终端式 `RunPage`；
 - 最终结构门要求platform composition↔shared UI service-locator环为0；不新增DI framework、全局singleton或第二catalog。Material/Miuix外观、字符串、多语言、语义icon与页面路由保持。当前批只以shared JVM、Android Host/App门证明当前实现；真实desktop window交互门到Desktop actual进入实施批时才成为其验收，不阻断当前Android交付，也不得提前写PASS。
 
 本结构不会让同一个`.glplugin.zip`代码payload自动跨平台：Android package仍可含DEX／Android DSO，desktop package以后按JVM JAR/classes与desktop native variant另行设计；PC首批可以只消费Document、extractor、toolchain或data provider。共享app UI只复用presentation，不取消plugin package的Host runtime／ABI选择。
@@ -80,7 +80,7 @@ App可见文案不再建立一个与plugin并行的静态资源authority。`:sha
 ### 验收定义与原边界：gl-75t
 
 <!-- migrated-source: acceptance_criteria gl-75t -->
-设计待重开：最终plugin owner形成后，冻结app/shared、唯一I18nRegistry、platform shells与feature/presentation；不自动批准Desktop产品或生产实现。
+设计待重开：最终 plugin owner 形成后，冻结 app/shared、Host Compose Multiplatform resources、plugin i18n 边界、platform shells 与 feature/presentation；不自动批准 Desktop 产品或生产实现。
 
 批准/审核/实际结果：Beads `gl-75t` notes；本段不维护实时勾选或新PASS。
 

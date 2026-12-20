@@ -129,7 +129,7 @@ Host SHALL use `NoAttackSelected`, `Loading`, `Ready(exactAttackRef, domainId)` 
 #### Scenario: Fresh app composition uses the generic owner signature
 
 - **WHEN** the Android app is freshly compiled after Host generalization
-- **THEN** `UiCompositionOwner`, app composition and RunPage use the generic run panel/controller signature
+- **THEN** `UiCompositionOwner`, app composition and the Host Execution surface use the generic run panel/controller signature
 - **AND** they compile without Diagnose-specific panel parameters or a legacy RunViewModel fallback
 
 #### Scenario: Two versions share an Attack ID
