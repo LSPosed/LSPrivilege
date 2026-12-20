@@ -17,9 +17,20 @@ import java.nio.file.StandardOpenOption
 import java.util.IdentityHashMap
 import java.util.UUID
 import kotlinx.serialization.json.jsonPrimitive
+import org.lsposed.lsprivilege.plugin.host.distribution.FixedPluginArchive
+import org.lsposed.lsprivilege.plugin.host.distribution.PathPluginArchiveSource
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSource
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveStager
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginInstallTransactionStore
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceDiagnostic
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceRecord
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceStore
 
 private const val OPERATION_SURFACE_POINT = "lsprivilege.operationSurface"
 private const val ATTACK_POINT = "lsprivilege.attack"
+private const val DEFAULT_MAXIMUM_PLUGIN_ARCHIVE_LENGTH = 512L * 1024L * 1024L
 
 class PluginManager(
     private val root: Path,
@@ -32,18 +43,43 @@ class PluginManager(
     private val selections = PluginSelectionStore(root)
     private val activations = PluginActivationStore(root)
     private val shortcuts = PluginShortcutStore(root)
+    private val archiveStager = PluginArchiveStager(root)
+    private val provenance = PluginProvenanceStore(root)
+    private val installTransactions = PluginInstallTransactionStore(root, provenance)
     private val disabled = DisabledPluginsStore(root)
     private val startup = PluginStartupRecovery(root)
     private val stateLock = root.resolve("plugin-state.lock")
     private val startupAttempts = IdentityHashMap<PluginSet, String>()
     internal var afterRegistryRefreshForTest: (() -> Unit)? = null
 
-    fun installExternal(archive: Path): InstalledPluginPackage = PluginStoreTransactionLock.withLock(root) {
-        installer.install(archive)
+    fun installExternal(archive: Path): InstalledPluginPackage = installSource(
+        PathPluginArchiveSource(
+            archive,
+            PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER),
+        ),
+    )
+
+    internal fun installSource(
+        source: PluginArchiveSource,
+        maximumLength: Long = DEFAULT_MAXIMUM_PLUGIN_ARCHIVE_LENGTH,
+        isCanceled: () -> Boolean = { false },
+    ): InstalledPluginPackage = mutateState {
+        val recoveryFailures = recoverInstallationTransactions()
+        require(recoveryFailures.isEmpty()) {
+            "pending plugin install transactions must recover before install: ${recoveryFailures.joinToString("; ")}"
+        }
+        archiveStager.stage(source, maximumLength, isCanceled).use(::installFixedArchive)
     }
 
     fun installBundled(archives: Collection<Path>): List<InstalledPluginPackage> = PluginStoreTransactionLock.withLock(root) {
-        val installed = archives.map(installer::install)
+        val installed = archives.map { archive ->
+            installSource(
+                PathPluginArchiveSource(
+                    archive,
+                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED),
+                ),
+            )
+        }
         mutateState {
             selections.reconcileBundled(
                 inventory = scanner.scan(),
@@ -272,7 +308,7 @@ class PluginManager(
     fun buildPluginSet(): PluginSetBuildResult = mutateState {
         val attempt = startup.beginStartup()
         try {
-            val cleanupFailures = installer.recoverTransactions()
+            val cleanupFailures = recoverInstallationTransactions() + installer.recoverTransactions()
             val result = PluginSetResolver(compatibility, retention).build(
                 inventory = scanner.scan(),
                 selections = selections.readAll(),
@@ -380,6 +416,7 @@ class PluginManager(
                 globallyEnabled = enabled?.let { installed.identity in it },
                 selected = selection.selections.values.any { it.selected == installed.identity },
                 lastKnownGood = selection.selections.values.any { it.lastKnownGood == installed.identity },
+                provenance = provenance.read(installed.identity),
             )
         }
         val selectionStates = selection.selections.values.map { selected ->
@@ -523,6 +560,30 @@ class PluginManager(
                     after = if (changed) "absent" else "unchanged",
                     reason = "only the named unhealthy activation record was removed",
                 )
+            }
+            is PluginRepairCommand.ClearCorruptProvenance -> {
+                when (val before = provenance.read(command.identity)) {
+                    PluginProvenanceDiagnostic.Missing -> PluginRepairResult(
+                        command, false, "missing", "missing", "named provenance record was not found",
+                    )
+                    is PluginProvenanceDiagnostic.Valid -> PluginRepairResult(
+                        command,
+                        false,
+                        "valid:${before.record.archiveSha256}",
+                        "valid:${before.record.archiveSha256}",
+                        "valid provenance is not changed by a repair command",
+                    )
+                    is PluginProvenanceDiagnostic.Corrupt -> {
+                        val changed = provenance.delete(command.identity)
+                        PluginRepairResult(
+                            command,
+                            changed,
+                            before = "corrupt:${before.reason}",
+                            after = if (changed) "missing" else "unchanged",
+                            reason = "only the named corrupt provenance record was removed",
+                        )
+                    }
+                }
             }
         }
     }
@@ -759,6 +820,77 @@ class PluginManager(
         .resolve(identity.coordinate.groupId)
         .resolve(identity.coordinate.pluginId)
         .resolve(identity.directoryName)
+
+    private fun installFixedArchive(fixed: FixedPluginArchive): InstalledPluginPackage {
+        fixed.requireValid()
+        var transactionToken: String? = null
+        var newProvenance: PluginProvenanceRecord? = null
+        val result = try {
+            installer.installDetailed(fixed.path) { candidate ->
+                val record = PluginProvenanceRecord(
+                    identity = candidate.identity,
+                    source = fixed.source,
+                    archiveLength = fixed.length,
+                    archiveSha256 = fixed.sha256,
+                    installedAtEpochMillis = System.currentTimeMillis(),
+                )
+                newProvenance = record
+                transactionToken = installTransactions.begin(record)
+            }
+        } catch (error: Throwable) {
+            transactionToken?.let(installTransactions::complete)
+            throw error
+        }
+        if (!result.created) {
+            when (val existing = provenance.read(result.installed.identity)) {
+                is PluginProvenanceDiagnostic.Valid -> require(existing.record.archiveSha256 == fixed.sha256) {
+                    "exact plugin identity is already installed from a different archive digest"
+                }
+                PluginProvenanceDiagnostic.Missing -> error(
+                    "exact plugin identity has unknown provenance; idempotent archive digest cannot be proven",
+                )
+                is PluginProvenanceDiagnostic.Corrupt -> error(
+                    "exact plugin identity has corrupt provenance; idempotent archive digest cannot be proven",
+                )
+            }
+            return result.installed
+        }
+        val record = requireNotNull(newProvenance)
+        val token = requireNotNull(transactionToken)
+        try {
+            provenance.write(record)
+        } catch (error: Throwable) {
+            var rollbackComplete = true
+            runCatching { provenance.delete(record.identity) }.onFailure {
+                rollbackComplete = false
+                error.addSuppressed(it)
+            }
+            runCatching {
+                val destination = installationDirectory(record.identity)
+                if (Files.exists(destination)) deleteTree(destination)
+            }.onFailure {
+                rollbackComplete = false
+                error.addSuppressed(it)
+            }
+            if (rollbackComplete) {
+                runCatching { installTransactions.complete(token) }.onFailure(error::addSuppressed)
+            }
+            throw error
+        }
+        // Provenance is the durable commit marker. A leftover transaction record is safe:
+        // startup recovery recognizes the exact committed record and only removes the ledger entry.
+        try {
+            installTransactions.complete(token)
+        } catch (_: Throwable) {
+            // The committed installation/provenance pair remains authoritative; recovery owns ledger cleanup.
+        }
+        return result.installed
+    }
+
+    private fun recoverInstallationTransactions(): List<String> {
+        archiveStager.recoverAbandoned()
+        return installTransactions.recover()
+    }
 
     private fun finishStartupAttempt(pluginSet: PluginSet) {
         val attempt = synchronized(startupAttempts) { startupAttempts.remove(pluginSet) } ?: return

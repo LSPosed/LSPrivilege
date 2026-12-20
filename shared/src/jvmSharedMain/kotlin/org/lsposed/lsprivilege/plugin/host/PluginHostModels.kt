@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host
 
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceDiagnostic
+
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
@@ -236,6 +238,7 @@ internal data class PluginInstallationManagementRecord(
     val globallyEnabled: Boolean?,
     val selected: Boolean,
     val lastKnownGood: Boolean,
+    val provenance: PluginProvenanceDiagnostic,
 )
 
 internal enum class ExactReferenceAvailability {
@@ -351,6 +354,7 @@ internal sealed interface PluginRepairCommand {
         val field: SelectionReferenceField,
     ) : PluginRepairCommand
     data class ClearActivation(val storageKey: String) : PluginRepairCommand
+    data class ClearCorruptProvenance(val identity: PluginPackageIdentity) : PluginRepairCommand
 }
 
 internal data class PluginRepairResult(

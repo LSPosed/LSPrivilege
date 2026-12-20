@@ -25,9 +25,12 @@ class PluginPackageInstaller(
 ) {
     private val pluginsRoot = root.resolve("plugins")
     private val stagingRoot = root.resolve("staging")
-    internal var beforeReplacementPublishForTest: (() -> Unit)? = null
+    fun install(archive: Path): InstalledPluginPackage = installDetailed(archive).installed
 
-    fun install(archive: Path): InstalledPluginPackage = PluginStoreTransactionLock.withLock(root) {
+    internal fun installDetailed(
+        archive: Path,
+        beforeNewPublish: (InstalledPluginPackage) -> Unit = {},
+    ): PluginInstallResult = PluginStoreTransactionLock.withLock(root) {
         val cleanupFailures = recoverTransactions()
         require(cleanupFailures.isEmpty()) {
             "pending plugin deletions must recover before install: ${cleanupFailures.joinToString("; ")}"
@@ -51,40 +54,19 @@ class PluginPackageInstaller(
                 require(existing.identity == installed.identity) {
                     "installed package coordinate differs from $destination"
                 }
-                if (PluginMetadataCodec.canonicalManifest(existing.admitted.manifest) ==
-                    PluginMetadataCodec.canonicalManifest(installed.admitted.manifest)
+                if (Files.readAllBytes(existing.directory.resolve(PLUGIN_MANIFEST_PATH)).contentEquals(
+                        Files.readAllBytes(installed.directory.resolve(PLUGIN_MANIFEST_PATH)),
+                    )
                 ) {
                     deleteTree(staging)
-                    return@withLock existing
+                    return@withLock PluginInstallResult(existing, created = false)
                 }
-                require(!retention.isRetained(destination)) {
-                    "installed package directory is retained by an active PluginSet"
-                }
-                val backup = destination.resolveSibling("${destination.fileName}.replace-${UUID.randomUUID()}")
-                try {
-                    moveDirectory(destination, backup)
-                    beforeReplacementPublishForTest?.invoke()
-                    moveDirectory(staging, destination)
-                    val published = readMatchingDestination(destination)
-                    require(
-                        PluginMetadataCodec.canonicalManifest(published.admitted.manifest) ==
-                            PluginMetadataCodec.canonicalManifest(installed.admitted.manifest),
-                    ) { "replacement package changed before publish" }
-                    deleteTree(backup)
-                    installed = published
-                } catch (error: Throwable) {
-                    val destinationIsReadable = Files.exists(destination) &&
-                        runCatching { readMatchingDestination(destination) }.isSuccess
-                    if (!destinationIsReadable && Files.exists(backup)) {
-                        if (Files.exists(destination)) deleteTree(destination)
-                        runCatching { moveDirectory(backup, destination) }.onFailure(error::addSuppressed)
-                    }
-                    throw error
-                }
+                error("exact plugin identity is already installed with different content")
             } else {
+                beforeNewPublish(installed.copy(directory = destination))
                 moveDirectory(staging, destination)
             }
-            installed.copy(directory = destination)
+            PluginInstallResult(installed.copy(directory = destination), created = true)
         } catch (error: Throwable) {
             if (Files.exists(staging)) deleteTree(staging)
             throw error
@@ -92,55 +74,8 @@ class PluginPackageInstaller(
     }
 
     internal fun recoverTransactions(): List<String> = PluginStoreTransactionLock.withLock(root) {
-        recoverReplacementBackups()
         cleanStaging()
         retention.recoverPendingDeletions()
-    }
-
-    private fun recoverReplacementBackups() {
-        if (!Files.isDirectory(pluginsRoot, LinkOption.NOFOLLOW_LINKS)) return
-        val marker = ".replace-"
-        Files.list(pluginsRoot).use { groupDirs ->
-            groupDirs.filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }.forEach { groupDir ->
-                Files.list(groupDir).use { pluginDirs ->
-                    pluginDirs.filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }.forEach { pluginDir ->
-                        Files.list(pluginDir).use { entries ->
-                            entries.filter { it.fileName.toString().contains(marker) }.sorted().forEach { backup ->
-                        val name = backup.fileName.toString()
-                        val boundary = name.lastIndexOf(marker)
-                        require(boundary > 0) { "invalid package replacement backup name" }
-                        val destination = backup.resolveSibling(name.substring(0, boundary))
-                        val backupValid = runCatching { readMatchingDestination(backup, destination.fileName.toString()) }
-                            .isSuccess
-                        val destinationValid = Files.exists(destination) &&
-                            runCatching { readMatchingDestination(destination) }.isSuccess
-                        when {
-                            destinationValid && backupValid -> deleteTree(backup)
-                            !destinationValid && backupValid -> {
-                                if (Files.exists(destination)) deleteTree(destination)
-                                moveDirectory(backup, destination)
-                            }
-                            else -> error("replacement backup and destination are both unreadable: ${backup.fileName}")
-                        }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun readMatchingDestination(directory: Path, expectedDirectoryName: String? = null): InstalledPluginPackage {
-        val installed = PluginDirectoryReader.read(directory)
-        val expectedName = expectedDirectoryName ?: directory.fileName.toString()
-        require(installed.identity.coordinate.pluginId == directory.parent.fileName.toString() &&
-            installed.identity.coordinate.groupId == directory.parent.parent.fileName.toString()) {
-            "package directory differs from plugin coordinate"
-        }
-        require(installed.identity.directoryName == expectedName) {
-            "package directory differs from version-target coordinate"
-        }
-        return installed
     }
 
     private fun moveDirectory(source: Path, destination: Path) {
@@ -195,6 +130,11 @@ class PluginPackageInstaller(
     }
 }
 
+internal data class PluginInstallResult(
+    val installed: InstalledPluginPackage,
+    val created: Boolean,
+)
+
 class PluginInventoryScanner(private val root: Path) {
     fun scan(): InstalledInventory = PluginStoreTransactionLock.withLock(root) {
         val pluginsRoot = root.resolve("plugins")
@@ -206,9 +146,8 @@ class PluginInventoryScanner(private val root: Path) {
                 Files.list(groupDir).use { pluginDirs ->
                     pluginDirs.filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }.sorted().forEach { pluginDir ->
                         Files.list(pluginDir).use { versions ->
-                            versions.filter {
-                        Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) && ".replace-" !in it.fileName.toString()
-                            }.sorted().forEach { directory ->
+                            versions.filter { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }
+                                .sorted().forEach { directory ->
                         try {
                             val installed = PluginDirectoryReader.read(directory)
                             require(installed.identity.coordinate.pluginId == pluginDir.fileName.toString()) {

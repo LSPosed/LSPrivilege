@@ -3,5 +3,9 @@
         <activity
             android:name="org.lsposed.lsprivilege.testing.SharedComposeTestActivity"
             android:exported="true" />
+        <provider
+            android:name="org.lsposed.lsprivilege.data.plugin.AndroidContentUriPluginArchiveSourceDeviceTestProvider"
+            android:authorities="${applicationId}.plugin-archive-test"
+            android:exported="false" />
     </application>
 </manifest>

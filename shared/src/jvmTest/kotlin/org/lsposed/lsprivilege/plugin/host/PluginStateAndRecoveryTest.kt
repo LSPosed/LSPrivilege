@@ -1,12 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.FutureTask
-import java.util.concurrent.TimeUnit
-import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.io.path.createTempDirectory
@@ -237,8 +232,8 @@ class PluginStateAndRecoveryTest {
     }
 
     @Test
-    fun `same identity replacement waits until active PluginSet releases it`() {
-        val root = createTempDirectory("plugin-host-retained-replacement")
+    fun `same identity with different content conflicts before and after active release`() {
+        val root = createTempDirectory("plugin-host-identity-content-conflict")
         val payloadA = "old-payload".encodeToByteArray()
         val payloadB = "replacement-payload".encodeToByteArray()
         val archiveA = dataPluginArchive(
@@ -255,30 +250,23 @@ class PluginStateAndRecoveryTest {
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
         val installedA = manager.installExternalSelected(archiveA)
         val active = manager.buildPluginSet()
-        val retainedA = active.pluginSet.plugins.single().installed
         val manifestBytesA = Files.readAllBytes(installedA.directory.resolve("plugin.conf"))
         val inventoryA = PluginInventoryScanner(root).scan()
-        val installer = PluginPackageInstaller(
-            root,
-            ANDROID_ARM64_HOST,
-            InstalledDirectoryRetention(root.resolve("plugins")),
-        )
 
-        val failure = assertFailsWith<IllegalArgumentException> { installer.install(archiveB) }
+        val activeFailure = assertFailsWith<IllegalStateException> { manager.installExternal(archiveB) }
 
-        assertTrue(failure.message.orEmpty().contains("retained by an active PluginSet"))
+        assertTrue(activeFailure.message.orEmpty().contains("different content"))
         assertEquals(manifestBytesA.toList(), Files.readAllBytes(installedA.directory.resolve("plugin.conf")).toList())
         assertEquals(payloadA.toList(), Files.readAllBytes(installedA.directory.resolve("payload.bin")).toList())
-        assertEquals(retainedA.admitted.manifest, PluginDirectoryReader.read(installedA.directory).admitted.manifest)
         assertEquals(inventoryA, PluginInventoryScanner(root).scan())
 
         active.pluginSet.close()
-        val installedB = installer.install(archiveB)
+        val releasedFailure = assertFailsWith<IllegalStateException> { manager.installExternal(archiveB) }
 
-        assertEquals(installedA.identity, installedB.identity)
-        assertEquals(32, installedB.admitted.manifest.main.target?.minimumPlatformVersion)
-        assertEquals(payloadB.toList(), Files.readAllBytes(installedB.directory.resolve("payload.bin")).toList())
-        assertEquals(1, PluginInventoryScanner(root).scan().packages.count { it.identity == installedB.identity })
+        assertTrue(releasedFailure.message.orEmpty().contains("different content"))
+        assertEquals(manifestBytesA.toList(), Files.readAllBytes(installedA.directory.resolve("plugin.conf")).toList())
+        assertEquals(payloadA.toList(), Files.readAllBytes(installedA.directory.resolve("payload.bin")).toList())
+        assertEquals(inventoryA, PluginInventoryScanner(root).scan())
     }
 
     @Test
@@ -503,94 +491,6 @@ class PluginStateAndRecoveryTest {
         assertTrue(Files.notExists(tombstone))
         assertTrue(Files.notExists(marker))
         retained.close()
-    }
-
-    @Test
-    fun `install and inventory build serialize across replacement backup`() {
-        val root = createTempDirectory("plugin-host-replacement-race")
-        val archiveA = dataPluginArchive(root.resolve("a.glplugin.zip"), "dev.fixture.race")
-        val archiveB = dataPluginArchive(
-            root.resolve("b.glplugin.zip"),
-            "dev.fixture.race",
-            mainMinimumPlatformVersion = 32,
-        )
-        val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val installedA = manager.installExternalSelected(archiveA)
-        val oldSet = manager.buildPluginSet()
-        manager.markReady(oldSet.pluginSet)
-        val oldManifest = oldSet.pluginSet.plugins.single().installed.admitted.manifest
-        oldSet.pluginSet.close()
-
-        val backupMoved = CountDownLatch(1)
-        val allowPublish = CountDownLatch(1)
-        val installer = PluginPackageInstaller(
-            root,
-            ANDROID_ARM64_HOST,
-            InstalledDirectoryRetention(root.resolve("plugins")),
-        )
-        installer.beforeReplacementPublishForTest = {
-            backupMoved.countDown()
-            check(allowPublish.await(5, TimeUnit.SECONDS))
-        }
-        val install = FutureTask { installer.install(archiveB) }
-        Thread(install, "plugin-coordinate-install").start()
-        assertTrue(backupMoved.await(5, TimeUnit.SECONDS))
-
-        val buildStarted = CountDownLatch(1)
-        val build = FutureTask {
-            buildStarted.countDown()
-            manager.buildPluginSet()
-        }
-        Thread(build, "plugin-set-build").start()
-        assertTrue(buildStarted.await(5, TimeUnit.SECONDS))
-        assertFalse(build.isDone)
-        allowPublish.countDown()
-
-        val installedB = install.get(5, TimeUnit.SECONDS)
-        val newSet = build.get(5, TimeUnit.SECONDS)
-        assertEquals(installedA.identity, installedB.identity)
-        assertEquals(oldManifest, installedA.admitted.manifest)
-        assertNull(oldManifest.main.target?.minimumPlatformVersion)
-        assertEquals(
-            32,
-            newSet.pluginSet.plugins.single().installed.admitted.manifest.main.target?.minimumPlatformVersion,
-        )
-        assertEquals(installedB.admitted.manifest, newSet.pluginSet.plugins.single().installed.admitted.manifest)
-        assertTrue(Files.isRegularFile(installedB.directory.resolve("plugin.conf")))
-        newSet.pluginSet.close()
-    }
-
-    @Test
-    fun `replacement failure restores A and next install recovers a crash backup`() {
-        val root = createTempDirectory("plugin-host-replacement-recovery")
-        val archiveA = dataPluginArchive(root.resolve("recovery-a.glplugin.zip"), "dev.fixture.recovery")
-        val archiveB = dataPluginArchive(
-            root.resolve("recovery-b.glplugin.zip"),
-            "dev.fixture.recovery",
-            mainMinimumPlatformVersion = 32,
-        )
-        val installer = PluginPackageInstaller(root, ANDROID_ARM64_HOST)
-        val installedA = installer.install(archiveA)
-        installer.beforeReplacementPublishForTest = { error("injected publish failure") }
-
-        assertFailsWith<IllegalStateException> { installer.install(archiveB) }
-        assertEquals(
-            installedA.admitted.manifest,
-            PluginDirectoryReader.read(installedA.directory).admitted.manifest,
-        )
-        assertTrue(Files.isRegularFile(installedA.directory.resolve("plugin.conf")))
-
-        installer.beforeReplacementPublishForTest = null
-        val backup = installedA.directory.resolveSibling(
-            "${installedA.directory.fileName}.replace-${UUID.randomUUID()}",
-        )
-        Files.move(installedA.directory, backup, StandardCopyOption.ATOMIC_MOVE)
-        val installedB = installer.install(archiveB)
-
-        assertEquals(installedA.identity, installedB.identity)
-        assertEquals(32, installedB.admitted.manifest.main.target?.minimumPlatformVersion)
-        assertTrue(Files.notExists(backup))
-        assertTrue(Files.isRegularFile(installedB.directory.resolve("plugin.conf")))
     }
 
     @Test

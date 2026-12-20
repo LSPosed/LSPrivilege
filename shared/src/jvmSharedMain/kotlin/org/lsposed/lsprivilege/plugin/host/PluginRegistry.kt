@@ -72,7 +72,6 @@ internal class PluginRegistry(private val root: Path) {
                         return@forEach
                     }
                     list(plugin)
-                        .filterNot { ".replace-" in it.fileName.toString() }
                         .forEach { version -> result += Candidate(relative(version), version) }
                 }
             }
