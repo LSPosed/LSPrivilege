@@ -6,7 +6,7 @@
 
 本设计是插件系统的上层唯一当前架构 authority；`plugin-sdk-exact-design` 细化公开合同，`host-integration-exact-design` 细化 Host 消费与 Android carrier，不得另立平行 SDK。模式为 **CDA EVOLUTION**：复用安装、类加载、App/Shizuku RunHost、Compose、Log4j2 与 Gradle producer 资产，替换未发布且已被用户裁定推翻的旧 v2 表面。
 
-2026-12-13 用户确认本次收缩：typed Operation proxy、普通 Extension Point/Contribution、`AttackDefinition`/`AttackSession`、Host 绑定后注入的 `Container`、`ResourceLibrary`/`ArtifactStore`/`PluginStorage`/`PluginFiles`、Provider 只产出 `T`、Compose Multiplatform UI、Fluent 推荐集成、Log4j2 统一日志、HOCON `plugin.conf` 与独立多版本安装。随后用户明确批准创建真正 bundled [Diagnose](../builtin-diagnose-plugin/design.md)作为第一条产品/SDK纵切，再继续实现。它取代 public `OperationClient`/`OperationExecutor`/`OperationCatalog`、public Service、`ProviderSlot`、`PluginStateComponent`/`PersistentStateStore`、SDK-wide interaction lane、`RunCleanupFact`、aggregate `semanticContentRoot` 及 Diagnose 专用路线。
+2026-12-13 用户确认本次收缩：typed Operation proxy、普通 Extension Point/Contribution、`AttackDefinition`/`AttackSession`、Host 绑定后注入的 `Container`、`ResourceLibrary`/`ArtifactStore`/`PluginStorage`/`PluginFiles`、Provider 只产出 `T`、Compose Multiplatform UI、Fluent 推荐集成、Log4j2 统一日志、HOCON `plugin.conf` 与独立多版本安装。随后用户明确批准创建真正 bundled [Diagnose](../builtin-diagnose-plugin/design.md)作为第一条产品/SDK纵切，再继续实现。它取代 public `OperationClient`/`OperationExecutor`/`OperationCatalog`、public Service、`ProviderSlot`、`PluginStateComponent`/`PersistentStateStore`、SDK-wide interaction lane、`RunCleanupFact`、aggregate `semanticContentRoot` 及 Diagnose 专用路线。2026-12-21 用户纠正该收缩的 Resource 投影：此前已批准的“bytes 是内容权威、type/contract owner 负责格式与语义”没有被取消；Resource 按稳定 contract identity 分类，解析实现声明支持的 contract，格式不同时通过显式 contract converter 转换。该纠正恢复被后续重写遗漏的既有决定，不恢复旧 repository/Service 表面。
 
 实现状态更新（`f953ab22`）：旧 v1 RunHost/plugin/catalog/loader/Java API 已从生产树删除；正式源码无 v1/v2 package directories 或 `.java` source，SDK API 与 Host path 不带代际 package 名。bundled Diagnose core 与独立 plan Provider、通用 bootstrap/activation/exact Attack panel、AppUid `PreparedPluginRun` 与 composite KRPC execution/logging 已实现。Android Provider 真实运行、AVD、Shizuku、Desktop、真实攻击 backend 仍 `NOT_RUN` 或后续工作。当前实现与证据见[Host exact design](../host-integration-exact-design/design.md#0-authority-与状态)及[当前 UML](../../../../../docs/development/full-process-uml.md#global-current-view)。
 
@@ -25,6 +25,7 @@
 - Host 管安装、启用/binding、物理存储、标准 UI 容器和物理执行域；插件管业务语义、Q、R、Provider 输出、native binding 与攻击控制流。
 - `PluginContext` 不含 `Container`。只有 Host 接受一次运行后，才把已绑定执行域的 Container 交给对应 `AttackSession`。
 - Host 不解释、拆分、重写完整 Q；Operation 产生的业务 outcome 不被 Host cleanup 改写。
+- Resource bytes 的格式与语义由其稳定 contract identity 决定；`ResourceType` 只组织 typed 查询和业务用途。caller/domain binding 只能选择声明支持该 contract 的实现，不能改变已存 Resource 的 contract。
 - Provider 不知道持久化位置、数据库、CRUD 或当前选择；成功 `publish(T)` 后由 `ResourceSelector` 完成持久化再更新 preparation。
 - 插件是用户主动安装的可信代码；不因假设恶意插件而新增 sandbox、反射/JNA/JNI 禁令或 capability grant。跨进程不能传对象引用是物理限制，不扩大为同进程合同禁令。
 - 当前只承诺 Android App UID 与 Shizuku shell Container；Desktop Container 是远期，不阻断 Android。
@@ -102,9 +103,11 @@ Host 选择 Attack 后创建一个 core-owned `AttackSession`，并选择一个�
 
 ## 6. Resource、Artifact 与文件
 
-`ResourceLibrary` 是 Host 托管的 typed resource CRUD/query port；实现可用成熟数据库/文件系统，但插件只见 `ResourceRef<T>`、`ResourceType<T>` 与可选 `ResourceCodec<T>`。默认序列化可以由 SDK/KSP 托管，特殊格式由 contribution 提供；Host 不理解字段语义。
+`ResourceLibrary` 是 Host 托管的 typed resource CRUD/query port；实现可用成熟数据库/文件系统，但插件只见 `ResourceRef<T>`、`ResourceType<T>`、稳定 `ResourceContractId` 与普通 codec/converter contribution。每个持久 Resource revision 和 package resource 都记录 exact contract identity；不兼容格式/语义使用新的 contract ID，不借 plugin 版本或当前 binding 推断。默认 codec 可以由 SDK/KSP 生成，其他实现显式声明自己支持的 contract 集合；声明支持即必须能按该 contract 解析、验证并在写入时产生该 contract 的 bytes。Host 不理解字段语义。
 
-`ResourceSelector<T>` 的正常路线是：`ProviderDefinition<T>` ordinary contribution → on-demand Provider `publish(T)` → Library 持久化成功 → 返回 `ResourceRef<T>` → 更新 Attack preparation。失败、取消或迟到结果不得改变当前选择。包内 data-only、用户导入与现场提取进入同一查询视图；包内受保护资源编辑时复制到用户库。用户资源按 plugin group 保存并跨插件更新保留。type-owned codec/matcher/editor/CRUD hooks仍由caller/domain binding解析；Host保持transaction/index/path owner，禁止借hooks恢复Provider repository或public service。
+`ResourceType<T>` 只定义 typed 查询/业务视图及其接受的 contract，不是 bytes 格式权威。Host 按 `(caller, domain, contractId)` 从声明支持该 contract 的 codec 中解析 exact implementation；多个实现仍按普通 exact binding 处理，但 binding 变化不改写已有 revision 的 contract。格式转换由普通 `ResourceContractConverter` contribution 显式声明一个 source contract 和一个 target contract；Host 只执行当前命令选择的 direct converter，不按媒体类型、加载顺序或插件版本猜测转换链。旧 profile → 当前 profile 的 Legacy Profile Converter 属于这种转换，不是 Host 特例。
+
+`ResourceSelector<T>` 的正常路线是：`ProviderDefinition<T>` ordinary contribution → on-demand Provider `publish(T)` → 以明确目标 contract 经支持该 contract 的 codec 持久化成功 → 返回带 contract identity 的 `ResourceRef<T>` → 更新 Attack preparation。失败、取消或迟到结果不得改变当前选择。包内 data-only、用户导入与现场提取进入同一查询视图；包内受保护资源编辑时复制到用户库。用户资源按 plugin group 保存并跨插件更新保留。codec/converter/matcher/editor/CRUD hooks仍是普通 contribution；Host保持transaction/index/path owner，禁止借hooks恢复Provider repository或public service。
 
 KO、boot.img 等大型/原始文件走 `ArtifactStore` 与 `ArtifactRef`，不强迫转换为 ByteArray/Document。`PluginStorage` 提供 scoped FileSystem/install/data/cache 路径；`PluginFiles` 按 manifest path/usage 读取包内文件。Editor 可编辑普通文件或调用 ResourceLibrary 更新 indexed resource；Host 不造 VFS。Exporter 暂不进入首批。
 

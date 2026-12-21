@@ -1,29 +1,73 @@
 ## ADDED Requirements
 
-### Requirement: ResourceLibrary returns typed objects transparently
+### Requirement: ResourceLibrary returns contract-classified typed objects transparently
 
-ResourceLibrary SHALL expose typed query/CRUD through ResourceRef<T> and ResourceType<T>. Host SHALL invoke the registered/default codec so callers read and write T without manually moving serialized bytes; Host SHALL not interpret T fields.
+ResourceLibrary SHALL expose typed query/CRUD through ResourceRef<T> and ResourceType<T>. Every persisted revision, package resource and ResourceRef SHALL carry a stable Resource contract identity that owns its bytes format and semantics. ResourceType SHALL define a typed query/business view and accepted contracts; it SHALL NOT replace or infer the persisted contract.
 
 #### Scenario: Caller reads a saved profile
 
 - **WHEN** a caller opens ResourceRef<ProfileDocument>
 - **THEN** ResourceLibrary returns ProfileDocument or a typed decode failure
+- **AND** the selected parser has declared support for the ref's exact contract
 - **AND** the caller does not manually locate or parse storage bytes
 
-### Requirement: Codec is optional and type-owned
+### Requirement: Host parses Resource values through declared contract support
 
-SDK/KSP SHALL provide a default codec for a ResourceType. A type owner MAY contribute ResourceCodec<T> to override it for a caller/domain binding and SHALL own semantic validation/editor rules. Host SHALL own physical transaction, indexing and file/database placement. Host SHALL resolve one codec by `(ResourceType, domain, caller)`; it SHALL NOT choose by plugin load order.
+Host SHALL invoke a codec that declares support for the exact persisted contract so callers read and write T without manually moving serialized bytes. Host SHALL not interpret T fields.
+
+#### Scenario: ResourceType accepts several contracts
+
+- **WHEN** a ResourceType accepts two contracts and a ref records one of them
+- **THEN** Host selects a codec that declares support for the recorded contract
+- **AND** it does not infer the format from ResourceType
+
+### Requirement: Codec declares supported Resource contracts
+
+SDK/KSP SHALL provide a default codec for a generated Resource contract. A ResourceCodec<T> contribution SHALL declare the exact Resource contracts it can parse and emit. Declaring support means decode and validation accept valid bytes for that contract and encode emits bytes of the requested supported contract.
 
 #### Scenario: Type uses default codec
 
-- **WHEN** a resource type has no custom codec
-- **THEN** SDK uses its generated/default codec
+- **WHEN** a generated Resource contract has no custom codec
+- **THEN** SDK uses the generated/default codec that declares support for that contract
 
 #### Scenario: Multiple plugin versions provide a codec
 
-- **WHEN** multiple ResourceCodec contributions for the same ResourceType are visible to a caller
+- **WHEN** multiple ResourceCodec contributions supporting the same contract are visible to a caller
 - **THEN** Host uses the explicit caller/domain binding if present
 - **AND** otherwise activation reports an unresolved conflict instead of selecting by load order
+
+### Requirement: Host owns Resource persistence and contract codec selection
+
+Host SHALL own physical transaction, indexing and file/database placement. Host SHALL resolve one supporting codec by `(contractId, domain, caller)`; it SHALL NOT select by ResourceType, media type, plugin version or plugin load order. A binding change SHALL NOT reinterpret or rewrite an existing revision's contract.
+
+#### Scenario: Codec binding changes after a revision is stored
+
+- **WHEN** caller/domain selects another codec that supports the same contract
+- **THEN** the existing revision keeps its recorded contract and bytes
+- **AND** Host does not rewrite or reinterpret it as another contract
+
+### Requirement: Resource contract conversion is explicit
+
+A ResourceContractConverter contribution SHALL declare one exact source contract and one exact target contract. Host SHALL only invoke the direct converter selected for the current import or explicit conversion command, then validate the produced bytes through a codec that declares support for the target contract before publishing. Resource migration has its own exact implementation and SHALL NOT implicitly compose this converter pipeline.
+
+#### Scenario: Legacy profile is imported for a current profile consumer
+
+- **WHEN** imported bytes declare a legacy profile contract and the selected ResourceType accepts the current profile contract
+- **THEN** Host invokes the selected direct legacy-to-current converter
+- **AND** validates the output with a codec supporting the current profile contract before commit
+- **AND** the committed ResourceRef records the current profile contract
+
+#### Scenario: No converter is selected
+
+- **WHEN** a resource contract is not accepted by the requested ResourceType and no direct converter is selected
+- **THEN** Host returns unsupported-contract without calling an unrelated codec
+- **AND** no revision is published
+
+#### Scenario: Several indirect converters exist
+
+- **WHEN** no direct converter is selected but several converters could form a chain
+- **THEN** Host does not construct or run that chain
+- **AND** it does not infer conversion from media type, ResourceType, plugin version or codec binding
 
 ### Requirement: Matcher and CRUD hooks preserve Host ownership
 

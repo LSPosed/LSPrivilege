@@ -53,6 +53,26 @@ Host SHALL recognize the standard usages below and apply their minimum loader be
 - **AND** plugin-specific usage entries remain visible to the plugin without changing generic loader behavior
 - **AND** the standard mapping is: `code` = JAR/DEX/multidex class root; `contract` = generated contract artifact; `module-registration` = generated module registration metadata; `native-search` = owning plugin library search directory; `resource` = typed packaged data for ResourceLibrary; `i18n` = plugin localization resources; `data` = plugin-readable packaged data
 
+### Requirement: Packaged Resource declarations declare their exact contract
+
+Each module `resources[]` declaration SHALL reference a `files[]` payload with `usage = resource` and declare the stable Resource contract identity of its bytes. Host SHALL project that identity into the package Resource revision and ResourceRef; it SHALL NOT infer it from the path, media type, plugin version or ResourceType.
+
+#### Scenario: Package contains a legacy profile
+
+- **WHEN** a resource entry declares the legacy profile contract
+- **THEN** Registry records that exact contract for the package revision
+- **AND** a current-profile consumer requires an explicitly selected converter before commit as the current contract
+
+### Requirement: Resource migration declares its contracts and target validator
+
+Each Resource migration declaration SHALL include source contract, target contract and the exact target codec contribution reference in addition to its exact migration implementation. Settings and storage migrations SHALL NOT carry Resource contract or codec fields. Admission SHALL verify that the referenced target codec declares support for the target contract.
+
+#### Scenario: Resource migration names an unsupported target codec
+
+- **WHEN** the declared exact target codec does not support the migration target contract
+- **THEN** manifest/runtime admission rejects that migration
+- **AND** no migration ledger or prepared output is created
+
 ### Requirement: Directory conventions are defaults only
 
 Recommended code, native, resource and i18n directories MAY guide the Gradle plugin, but runtime SHALL use manifest file references. Moving a payload while updating plugin.conf SHALL not change its semantic role.
@@ -73,12 +93,22 @@ Manifest/files SHALL support JAR, DEX and multidex code roots. AAR SHALL be expa
 
 ### Requirement: Generated contributions remain flat
 
-Manifest SHALL describe generated Operation/module registration and flat Extension Point/Contribution facts. It SHALL NOT define public services, ProviderSlot, Consumer/global Source roles, stateComponents, BackendDefinition registry or nested extension trees.
+Manifest SHALL describe generated Operation/module registration and flat Extension Point/Contribution facts. Manifest SHALL NOT define public services, ProviderSlot, Consumer/global Source roles, stateComponents, BackendDefinition registry or nested extension trees.
 
 #### Scenario: Provider contributes core point
 
 - **WHEN** KSP emits a Provider interface implementation
 - **THEN** manifest records it as an ordinary flat contribution
+
+### Requirement: Resource contribution contract facts are static
+
+ResourceCodec contribution facts SHALL include supported contract identities; ResourceContractConverter facts SHALL include exact source and target contract. Host SHALL validate these facts before constructing plugin code, and a runtime implementation SHALL NOT expand them.
+
+#### Scenario: Codec implementation claims another contract at runtime
+
+- **WHEN** a ResourceCodec implementation attempts to use a contract absent from its generated descriptor and manifest facts
+- **THEN** Host rejects that use as unsupported
+- **AND** it does not mutate the admitted support set
 
 ### Requirement: Dependencies and contracts are distinct
 

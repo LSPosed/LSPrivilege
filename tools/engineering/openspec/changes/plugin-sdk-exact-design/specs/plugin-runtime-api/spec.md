@@ -122,12 +122,22 @@ KSP/Gradle SHALL generate contract descriptors, proxies, dispatchers, instance b
 - **WHEN** a plugin author annotates a supported function or class
 - **THEN** generated build output supplies its proxy and dispatcher glue
 
-### Requirement: Resource behavior uses flat ordinary contributions
+### Requirement: Resource behavior uses flat contract-aware contributions
 
-ProviderDefinition, ResourceCodec, ResourceMatcher and ResourceCrudHooks SHALL be ordinary flat Extension Point contributions resolved for the current caller/domain. ProviderDefinition SHALL create an on-demand ResourceProvider UI/session and SHALL NOT own persistence, selection or a nested Provider registry. CRUD hooks SHALL NOT own Host transactions, indexes, physical paths or delete retry.
+ProviderDefinition, ResourceCodec, ResourceContractConverter, ResourceMatcher and ResourceCrudHooks SHALL be ordinary flat Extension Point contributions resolved for the current caller/domain. ResourceCodec SHALL declare supported contract identities; ResourceContractConverter SHALL declare one exact source and target contract.
 
 #### Scenario: Multiple providers serve one type
 
 - **WHEN** a ResourceSelector opens a type with several effective ProviderDefinition contributions
 - **THEN** it lists those definitions under the current caller/domain binding
 - **AND** opens only the Provider selected by the user
+
+### Requirement: Resource contributions do not take Host ownership
+
+ProviderDefinition SHALL create an on-demand ResourceProvider UI/session and SHALL NOT own persistence, selection or a nested Provider registry. CRUD hooks SHALL NOT own Host transactions, indexes, physical paths or delete retry.
+
+#### Scenario: CRUD hook validates an update
+
+- **WHEN** Host invokes a ResourceCrudHooks contribution before commit
+- **THEN** the hook may validate or normalize the proposed value
+- **AND** Host retains transaction, index, physical path and retry ownership

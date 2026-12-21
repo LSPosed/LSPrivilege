@@ -158,11 +158,11 @@ Context仍不含Container。Container只由Host在接受一次Attack run后交�
 
 #### ResourceLibrary
 
-公开 `ResourceLibrary` 从当前仅 `commit/read/freeze` 扩充为 type-scoped query/create/update(expected revision)/delete(expected revision)/freeze，并返回 typed success/conflict/missing/decode/validation结果。metadata含ResourceRef、type、owner group、origin（package/import/provider/derived）、revision、object digest/length/media type、display metadata和provenance。用户资源按plugin group保存，不位于安装目录；package资源由manifest投影为只读revision并进入同一query视图。
+公开 `ResourceLibrary` 从当前仅 `commit/read/freeze` 扩充为 type-scoped query/create/update(expected revision)/delete(expected revision)/freeze，并返回 typed success/conflict/missing/unsupported-contract/decode/validation结果。metadata含ResourceRef、type、exact contract identity、owner group、origin（package/import/provider/derived）、revision、object digest/length/media type、display metadata和provenance。用户资源按plugin group保存，不位于安装目录；package资源由manifest中声明的contract投影为只读revision并进入同一query视图。
 
-codec、matcher、CRUD hooks继续是普通exact contribution，由 `(caller, domain, ResourceType)` binding选择。Host负责transaction/index/path/revision；codec负责bytes↔T，matcher只判断适配，hooks只做有界pre-commit validation/normalization和post-commit observe。hook失败不能提交index。编辑package resource先复制出user-owned revision，再应用hook；安装bytes永不修改。
+codec、converter、matcher、CRUD hooks继续是普通exact contribution。codec声明支持的exact contract集合，Host只按`(caller, domain, contractId)`在支持者中选择实现；`ResourceType`只声明typed view接受的contract，不参与决定持久bytes语义。converter声明一个source contract和一个target contract，由当前导入或显式转换命令选择；Host不按media type、ResourceType、plugin version或加载顺序猜测，不自动拼任意转换链。Host负责transaction/index/path/revision；codec负责所声明contract的bytes↔T与validation，matcher只判断业务适配，hooks只做有界pre-commit normalization/observe。hook失败不能提交index。编辑package resource先复制出user-owned revision，再应用hook；安装bytes永不修改。
 
-external resource importer与package importer复用`FixedInput`物理固定原语，但进入各自业务coordinator。importer冻结stream，解析候选media/name，调用exact codec/validator，只有Resource commit成功才返回新ref；取消/失败不改变AttackSession已有选择。
+external resource importer与package importer复用`FixedInput`物理固定原语，但进入各自业务coordinator。importer冻结stream并读取调用方/manifest声明的source contract；目标type不直接接受时必须显式选择direct converter。转换结果由声明支持target contract的exact codec解析/验证，只有带target contract的Resource commit成功才返回新ref；取消、unsupported contract、转换/验证失败不改变AttackSession已有选择。
 
 #### ArtifactStore 与 Exporter
 
@@ -172,11 +172,11 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 
 #### Migration
 
-Resource/settings/storage migration descriptor明确owner scope、from/to version、idempotency key和实现exact ref。`PluginMigrationCoordinator`采用三段式生命周期，Manager只在显式选择/更新命令要求时启动：
+Resource/settings/storage migration descriptor明确owner scope、from/to version、idempotency key和实现exact ref；Resource scope还必须声明source contract、target contract与唯一exact target codec ref。migration implementation读取source-contract inputs并直接输出descriptor声明的target-contract bytes；Resource migration不隐式调用converter，也没有中间contract。target codec ref只选择本次全局authority迁移的validator implementation，不决定contract语义；它可指向任意已admit、声明支持target contract的codec，因此不需要caller/domain。`PluginMigrationCoordinator`采用三段式生命周期，Manager只在显式选择/更新命令要求时启动：
 
-1. **Freeze（Manager锁内）**：读取当前selection/scope authority/input revisions和generation，完成migration implementation的full admission，取得实现installation lease及全部input object leases，写`MigrationLedger(PREPARING, expected...)`；然后释放`PluginStoreTransactionLock`。
-2. **Prepare（锁外）**：在具名、可取消、有deadline的migration-only `PluginRuntimeSet`/module ClassLoader和`PluginContextScope`中构造exact migration contribution，读取冻结snapshot并只写prepared Host objects。插件代码执行期间不持有全局store lock；它不能直接改selection/index/authority。成功后验证output schema/digest并把ledger置为PREPARED；失败/取消/close异常进入唯一failed fact并清理或登记outputs。
-3. **Commit（Manager锁内）**：重新读取selection、scope generation、input revisions和implementation availability，以expected值CAS。全部相同才原子发布新metadata/authority和幂等key；任一改变则记STALE并不覆盖新状态。随后锁外关闭runtime/context/leases，pending uninstall才能继续物理删除。
+1. **Freeze（Manager锁内）**：读取当前selection/scope authority/input revisions和generation，依据已admit的generated descriptor/manifest static facts验证descriptor指定target codec支持target contract，取得migration implementation与codec两者的exact installation lease及全部input object leases，把exact refs、support fact与expected availability写`MigrationLedger(PREPARING, expected...)`；锁内不构造或调用插件对象，然后释放`PluginStoreTransactionLock`。
+2. **Prepare（锁外）**：在具名、可取消、有deadline的migration-only `PluginRuntimeSet`/module ClassLoader和`PluginContextScope`中构造冻结的exact migration contribution，读取source-contract snapshot并只写声明为target contract的prepared Host objects。插件代码执行期间不持有全局store lock；它不能直接改selection/index/authority。每个output由冻结的target codec完成解析/validation；unsupported contract、错误source/target或decode失败不能进入PREPARED。成功后验证contract/schema/digest并把ledger置为PREPARED；失败/取消/close异常进入唯一failed fact并清理或登记outputs。多输出由output id与冻结input id一一对应；缺失、重复或额外id均失败，不发布部分集合。
+3. **Commit（Manager锁内）**：重新读取selection、scope generation、input revisions、migration implementation availability与target codec exact availability/support fact，以expected值CAS。全部相同才原子发布新metadata/authority和幂等key；任一改变则记STALE并不覆盖新状态。随后锁外关闭runtime/context/leases，pending uninstall才能继续物理删除。
 
 startup recovery对PREPARING/PREPARED ledger只做确定性处理：已存在完整commit marker则完成幂等发布；否则把未引用prepared outputs回收/登记重试，不重新执行插件代码。相同idempotency key重复请求返回已提交facts。多版本并存时不全局扫描、不按最高版本猜测迁移。测试覆盖prepare中selection改变、input revision改变、卸载请求、process death、close failure和重复key。
 
@@ -310,7 +310,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 | import/provenance | changing stream、cancel、crash recovery、provenance corrupt tests |真实content URI导入有效/截断archive | 不证明任意第三方provider可靠 |
 | repository/update |签名向量、catalog atomic LKG、digest mismatch、downgrade/update policy、active lease | Android网络下载取消/重启恢复；可用本地受控HTTP fixture | 不证明线上服务端SLA |
 | context | locale fallback locator、path/symlink、DataStore migration、closed scope/logger identity | Diagnose App process与独立worker读取真实files/storage/settings/log | 不证明插件必须使用Fluent |
-| resource/artifact/export | transaction interruption points、revision conflict、copy-on-edit、stream budget、sink partial failure | Android URI/MediaStore或SAF adapter；大文件不整块载入 | 不证明具体Extractor/profile正确 |
+| resource/artifact/export | contract-aware CRUD/import、unsupported contract、direct converter、target parser、migration CAS、transaction interruption、revision conflict、copy-on-edit、stream budget、sink partial failure | Android URI/MediaStore或SAF adapter；大文件不整块载入 | 不证明具体Extractor/profile正确 |
 | runtime kinds/contracts | data-only无ClassLoader、Custom exact proxy、tool conflict、external Maven fixture | 外部fixture package在Android Host App UID执行Operation | 不证明Shizuku/Desktop支持 |
 | worker/tooling | decision状态交错、bounded queue、terminal single-publication、D8/package negative cases |真实APP_UID与Shizuku独立worker在pending decision/log drain时stop/death，归档PID/UID/PFD/workspace/终态/cleanup；Shizuku须关闭`gl-bvj`原PID-absence门 | 不证明攻击成功或external effect NONE |
 
@@ -332,7 +332,8 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 2. worker在decision pending且log queue仍有记录时死亡：RunHost唯一terminal owner先赢得worker-dead，pending decision取消，writer标truncated，runtime/workspace各close一次，Container得到infrastructure failure/UNKNOWN；迟到response和barrier不能复活或改写结果。
 3. activation损坏但Registry有效：management refresh不打开Runtime，仍返回所有安装和corrupt record；repair仅在具名命令后删除该record，不自动选择其他Attack/Provider。
 4. package resource被编辑且codec在commit前失败：安装bytes不变、user revision不可见、Attack当前ref不变，object recovery可回收prepared bytes。
-5. 外部独立Provider与caller复制同名contract源码：external fixture应因class identity/contract artifact规则失败；只有共同依赖发布contract artifact时通过。
+5. legacy profile import声明legacy contract而consumer只接受current profile contract：命令显式选择legacy→current converter，输出由支持current contract的codec验证后才提交；未选择converter、错误target contract或target decode失败均不产生revision，也不调用按ResourceType猜出的codec。
+6. 外部独立Provider与caller复制同名contract源码：external fixture应因class identity/contract artifact规则失败；只有共同依赖发布contract artifact时通过。
 
 这些是设计推演，不是运行证据。若推演显示某一局部组件全PASS而上述消费者结果仍可能违约，必须先修本文或收窄本change并重新批准，不能把问题后移给UI。
 
