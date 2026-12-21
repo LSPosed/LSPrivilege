@@ -171,10 +171,19 @@ static void run_target(void)
         sched_yield();
 }
 
+static long now_ms(void);
+
+/* A plant has been observed as late as ~974 ms under spray load; a fixed
+ * 200ms * 2000 poll budget (400ms) gives up before the child can become a
+ * zombie.  Mirror upstream's wall-clock timeout so a slow plant is retried
+ * only after it really cannot appear. */
+#define ZOMBIE_TIMEOUT_MS 5000
 static int wait_zombie(pid_t pid, siginfo_t *si)
 {
     struct timespec pause = {.tv_nsec = 200000};
-    for (int i = 0; i < 2000; i++)
+    long start = now_ms();
+
+    while (now_ms() - start < ZOMBIE_TIMEOUT_MS)
     {
         memset(si, 0, sizeof(*si));
         if (waitid(P_PID, (id_t)pid, si, WEXITED | WNOHANG | WNOWAIT))
@@ -601,6 +610,7 @@ static void run_plant(unsigned long long target, int tag, int mode,
     }
 
     siginfo_t si;
+    long go_ms = now_ms();
     if (wait_zombie(T, &si))
     {
         atomic_store(&ptimer_state()->stop_spray, 1);
@@ -608,7 +618,8 @@ static void run_plant(unsigned long long target, int tag, int mode,
         for (int i = 0; i < SPRAY_THREADS; i++)
             pthread_join(th[i], NULL);
         ptimer_trace_stop();
-        ptimer_logf("[-] plant%d no zombie; holding child\n", tag);
+        ptimer_logf("[-] plant%d no zombie after %ldms; holding child\n", tag,
+                    now_ms() - go_ms);
         ptimer_state()->held++;
         return;
     }
