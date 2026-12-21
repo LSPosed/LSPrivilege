@@ -94,6 +94,7 @@ W3 seccomp bypass，即使并非必需，也能节省时间。
 | `6.6.118-android15-8-g21be90ecfb5e-ab15480137-4k`      | Honor Magic V5 (10.0.0.105)                                      |
 | `6.6.118-android15-8-o-ga031df45165f-4k`               | OPPO A78 5G                                                      |
 | `6.6.118-android15-8-o-g178752722809-4k`               | OPPO A78 5G                                                      |
+| `6.6.118-android15-8-g0908354dac1b-ab16143355-4k`      | POCO F7 Ultra · 建议使用 Shizuku                                 |
 | `6.6.127-android15-8-gb947b5758b2a-ab15580855-4k`      | Motorola Edge 40                                                 |
 | `6.6.127-android15-8-gf0987337fa35-ab15756704-4k`      | Nothing Phone (3)（A024）· Shizuku recommended                     |
 | `6.6.127-android15-8-g48ecd0dc7be8-ab16146939-4k`      | Nothing Phone (3)（A024），C5.0-261127-1550 · Shizuku recommended  |
