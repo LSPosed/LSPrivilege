@@ -56,6 +56,7 @@
     <string name="profile_invalid">بارامترات البروفايل غير صالحة. أصلح الحقول المحددة باللون الأحمر أولًا</string>
     <string name="run_blocked_no_profile">لا يوجد بروفايل متوافق مع هذه الكيرنل. استورد بروفايلًا أو اضبط البارامترات يدويًا</string>
     <string name="run_blocked_shizuku">Shizuku غير جاهز. اضغط على بطاقة الحالة لتشغيله أو منحه الإذن</string>
+    <string name="run_blocked_already_ran">سبق بدء تشغيل في هذه الجلسة. أعد تشغيل الجهاز قبل المحاولة مجددًا</string>
     <string name="export_share">مشاركة الأوفستات</string>
     <string name="export_failed">تعذّر التصدير</string>
     <string name="export_current_marker">%1$s (الجهاز الحالي)</string>

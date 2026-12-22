@@ -5,7 +5,9 @@ import android.os.Process
 import androidx.annotation.Keep
 import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.NativeProfileDocument
+import org.lsposed.lsprivilege.data.ParkedChild
 import org.lsposed.lsprivilege.data.RunArtifacts
+import org.lsposed.lsprivilege.data.component.BackendKind
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicBoolean
@@ -61,8 +63,21 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 // PROFILE-SUGGEST-01: recommend_shizuku is a suggestion; the
                 // blob's meta section carries it, and the app already chose the
                 // Shizuku path, so it is logged, never a gate.
-                if (NativeProfileDocument.fromBinary(profileBlob)?.recommendShizuku != 1u) {
+                val document = NativeProfileDocument.fromBinary(profileBlob)
+                if (document?.recommendShizuku != 1u) {
                     callback.onLog("<s> kernel does not require Shizuku; running on user request")
+                }
+                // A 98260 run parks a child whose cred points into reclaimed
+                // pages and leaves the timerqueue dirty; only a reboot clears
+                // that. The app records the run in its prefs, but those are
+                // gone when its data is cleared, so the child itself is checked
+                // here as well.
+                if (document?.backendKind == BackendKind.Cve2026_98260.wire.toUInt()) {
+                    val parked = ParkedChild.find()
+                    require(parked == null) {
+                        "a 98260 run from this boot is still parked (pid $parked); " +
+                            "reboot before running again"
+                    }
                 }
 
                 val binary = File(context.applicationInfo.nativeLibraryDir, "liblsprivilege.so")

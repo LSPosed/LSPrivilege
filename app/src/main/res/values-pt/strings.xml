@@ -220,6 +220,7 @@ Substituí-los pelos novos valores?"</string>
 <string name="route_label">Rota</string>
 <string name="run_blocked_no_profile">Nenhum perfil corresponde a este kernel; importe ou ajuste em Parâmetros</string>
 <string name="run_blocked_shizuku">Shizuku não está pronta; toque no cartão de status para iniciar ou autorizar</string>
+<string name="run_blocked_already_ran">Uma execução já foi iniciada nesta inicialização; reinicie o dispositivo antes de executar de novo</string>
 <string name="run_interrupted_message">O último ataque parou no meio do caminho (o dispositivo pode ter entrado em pânico e reiniciado). Verifique o dispositivo e tente novamente.</string>
 <string name="run_interrupted_title">Execução anterior interrompida</string>
 <string name="safe_mode_label">Modo de segurança</string>

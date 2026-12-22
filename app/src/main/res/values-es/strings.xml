@@ -56,6 +56,7 @@
     <string name="profile_invalid">Los parámetros del perfil no son válidos; corrige primero los campos en rojo</string>
     <string name="run_blocked_no_profile">Ningún perfil coincide con este kernel; impórtalo o ajústalo en Configuración de parámetros</string>
     <string name="run_blocked_shizuku">Shizuku no está listo; toca la tarjeta de estado para iniciarlo o autorizarlo</string>
+    <string name="run_blocked_already_ran">Ya se inició una ejecución en este arranque; reinicia el dispositivo antes de volver a ejecutar</string>
     <string name="export_share">Compartir offsets</string>
     <string name="export_failed">Error al exportar</string>
     <string name="export_current_marker">%1$s (dispositivo actual)</string>
