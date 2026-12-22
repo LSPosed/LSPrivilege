@@ -199,6 +199,38 @@ int ptimer_spawn_child(const struct ptimer_config *config, const char *handoff_c
                              uid_read);
 }
 
+/* Child-side cred sampler.  Never fd 1: that is either the app's status
+ * protocol stream or a pipe nobody is draining, where a blocking write would
+ * stall the 'C' reply the parent waits on.  The log is opened before the cred
+ * swap, since open() may fail once the fake cred is installed. */
+static int child_log_fd = -1;
+
+static void child_sample(const char *note)
+{
+    static uint32_t last[4];
+    static int seen;
+    uint32_t cur[4] = {(uint32_t)getuid(), (uint32_t)geteuid(), (uint32_t)getgid(),
+                       (uint32_t)getegid()};
+
+    if (seen && !note && !memcmp(cur, last, sizeof(cur)))
+        return;
+    memcpy(last, cur, sizeof(cur));
+    seen = 1;
+    {
+        struct timespec ts;
+        char buf[160];
+        int n;
+
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        n = snprintf(buf, sizeof(buf), "[child %llums] uid=%u euid=%u gid=%u egid=%u %s\n",
+                     (unsigned long long)ts.tv_sec * 1000ull +
+                         (unsigned long long)ts.tv_nsec / 1000000ull,
+                     cur[0], cur[1], cur[2], cur[3], note ? note : "");
+        if (n > 0 && child_log_fd >= 0)
+            (void)!write(child_log_fd, buf, (size_t)n);
+    }
+}
+
 static void child_seccomp_probe(void)
 {
     int probe_pipe[2];
@@ -241,19 +273,38 @@ void ptimer_child_main(const char *handoff_command, int cpu)
     ptimer_pin(ptimer_state()->cpu);
     if (write(4, &hello, sizeof(hello)) != (ssize_t)sizeof(hello))
         _exit(130);
+    child_log_fd = open("/data/local/tmp/zjchild.log",
+                        O_WRONLY | O_CREAT | O_APPEND, 0666);
+    child_sample("start");
     for (;;) {
+        struct pollfd pf = {.fd = 3, .events = POLLIN};
+        int pr = poll(&pf, 1, 10);
+
+        if (pr < 0) {
+            if (errno == EINTR)
+                continue;
+            _exit(0);
+        }
+        if (pr == 0) {
+            child_sample(NULL);
+            continue;
+        }
         if (read(3, &ch, 1) != 1)
             _exit(0);
+        child_sample("cmdin");
         if (ch == 'C') {
-            uint32_t uid = (uint32_t)getuid();
-            (void)!write(4, &uid, sizeof(uid));
+            uint32_t ids[4] = {(uint32_t)getuid(), (uint32_t)geteuid(),
+                               (uint32_t)getgid(), (uint32_t)getegid()};
+            (void)!write(4, ids, sizeof(ids));
         } else if (ch == 'F') {
             child_seccomp_probe();
         } else if (ch == 'G' || ch == 'X') {
             break;
         } else if (ch == 'P') {
-            for (;;)
-                pause();
+            for (;;) {
+                child_sample(NULL);
+                usleep(10000);
+            }
         }
     }
     if (getuid() != 0)
