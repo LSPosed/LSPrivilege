@@ -128,6 +128,13 @@ interface LSPrivilegeRepository {
      */
     suspend fun lastRunStuckStep(): String?
 
+    /**
+     * True when an exploit run already started in this boot. A 98260 run
+     * parks a child and leaves reclaimed pages behind; only a reboot clears
+     * that state, so a second run in the same boot is refused.
+     */
+    fun runStartedInThisBoot(): Boolean
+
     fun requestShizukuPermission()
 
     fun setShizukuStatusListener(listener: (() -> Unit)?)

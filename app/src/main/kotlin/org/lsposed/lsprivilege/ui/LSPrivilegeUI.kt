@@ -41,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -110,6 +112,8 @@ data class LSPrivilegeUiState(
     val shizukuEnabled: Boolean = false,
     val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_REQUIRED,
     val running: Boolean = false,
+    /** A run already started in this boot; only a reboot clears the leftovers. */
+    val runStartedThisBoot: Boolean = false,
     val cpuPairLabels: List<String> = emptyList(),
     val cpuPairIndex: Int = 0,
     /** CPU pair from the resolved profile when it differs from the device pick. */
@@ -812,6 +816,7 @@ private fun MainContent(
                         (!state.shizukuEnabled ||
                                 state.shizukuStatus == ShizukuStatus.READY),
                 profileValid = state.profileInvalidPaths.isEmpty(),
+                locked = state.runStartedThisBoot,
                 labelRes = R.string.action_run,
                 onClick = actions::onRun,
                 onBlockedClick = actions::onProfileInvalid,
@@ -1121,22 +1126,27 @@ private fun RunButton(
     running: Boolean,
     supported: Boolean,
     profileValid: Boolean,
+    locked: Boolean,
     labelRes: Int,
     onClick: () -> Unit,
     onBlockedClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
+        /* The blocked reason is only spoken through the toast otherwise. */
+        val lockedReason = stringResource(R.string.run_blocked_already_ran)
         TextButton(
             text = stringResource(if (running) R.string.action_running else labelRes),
-            enabled = supported && profileValid && !running,
+            enabled = supported && profileValid && !locked && !running,
             colors = ButtonDefaults.textButtonColorsPrimary(),
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { if (locked) stateDescription = lockedReason },
         )
         /* A disabled TextButton consumes no pointer input, so this overlay
          * explains why the run is blocked. */
-        if (!running && (!supported || !profileValid)) {
+        if (!running && (!supported || !profileValid || locked)) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
