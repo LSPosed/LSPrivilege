@@ -10,6 +10,8 @@
 #include "support/native_resource.hpp"
 
 #include <array>
+#include <cstdio>
+#include <ctime>
 #include <poll.h>
 
 namespace lsprivilege::session::victim {
@@ -31,6 +33,37 @@ namespace lsprivilege::session::victim {
             (void) write(adj.get(), value, sizeof(value) - 1);
         }
         for (;;) pause();
+    }
+
+    /* Diagnostic: a fake cred makes our own /proc entry unreadable to the
+     * parent (uid mismatch fails ptrace_may_access), so the child samples its
+     * creds itself and appends every change to a file the parent's shell can
+     * read.  Lines carry CLOCK_MONOTONIC ms so they order against the parent's
+     * [t=...] write lines. */
+    static void watch_sample(int32_t fd, const char *note) {
+        static uint32_t last[4] = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu};
+        uint32_t now[4];
+        now[0] = static_cast<uint32_t>(getuid());
+        now[1] = static_cast<uint32_t>(geteuid());
+        now[2] = static_cast<uint32_t>(getgid());
+        now[3] = static_cast<uint32_t>(getegid());
+        const bool changed = now[0] != last[0] || now[1] != last[1] ||
+                             now[2] != last[2] || now[3] != last[3];
+        if (!changed && !note) return;
+        for (int i = 0; i < 4; i++) last[i] = now[i];
+        if (fd < 0) return;
+        struct timespec ts {};
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        char line[160];
+        const int n = std::snprintf(
+                line, sizeof(line), "%llu uid=%u euid=%u gid=%u egid=%u %s\n",
+                static_cast<unsigned long long>(ts.tv_sec) * 1000ULL +
+                        static_cast<unsigned long long>(ts.tv_nsec) / 1000000ULL,
+                now[0], now[1], now[2], now[3], note ? note : "");
+        if (n > 0) {
+            const ssize_t wrote = write(fd, line, static_cast<size_t>(n));
+            (void) wrote;
+        }
     }
 
     static void child_main(VictimContext &p) {
@@ -57,11 +90,25 @@ namespace lsprivilege::session::victim {
         write(p.task_write.get(), &my_task, sizeof(my_task));
         p.task_write.reset();
         if (!my_task) _exit(1);
+        const int32_t watch = open("/data/local/tmp/uidwatch.log",
+                                   O_WRONLY | O_CREAT | O_APPEND, 0666);
+        watch_sample(watch, "start");
         char cmd;
-        while (read(p.cmd_read.get(), &cmd, 1) == 1) {
+        for (;;) {
+            watch_sample(watch, nullptr);
+            struct pollfd pfd {};
+            pfd.fd = p.cmd_read.get();
+            pfd.events = POLLIN;
+            if (poll(&pfd, 1, 10) <= 0) continue;
+            if (read(p.cmd_read.get(), &cmd, 1) != 1) break;
+            watch_sample(watch, "cmdin");
             if (cmd == 'C') {
-                uint32_t uid = getuid();
-                write(p.uid_write.get(), &uid, sizeof(uid));
+                uint32_t ids[4];
+                ids[0] = static_cast<uint32_t>(getuid());
+                ids[1] = static_cast<uint32_t>(geteuid());
+                ids[2] = static_cast<uint32_t>(getgid());
+                ids[3] = static_cast<uint32_t>(getegid());
+                write(p.uid_write.get(), ids, sizeof(ids));
             } else if (cmd == 'F') {
                 /* Forked finit_module probe after W3 cleared TIF_SECCOMP and
              * seccomp.mode: mode==2 re-arms TIF_SECCOMP on fork (probe hits the
@@ -218,19 +265,39 @@ namespace lsprivilege::session::victim {
         return 1;
     }
 
-    int32_t verify_w2_stage(void *context) {
-        auto *stage = static_cast<struct w2_stage_context *>(context);
-        if (write(stage->pipes.cmd_write.get(), "C", 1) != 1) return 0;
+    /* A 'C' whose read timed out still leaves its reply in the pipe; without this
+     * drain the next verify reads that stale value instead of the fresh one. */
+    static void drain_uid_pipe(VictimContext &pipes) {
+        struct pollfd pfd{};
+        pfd.fd = pipes.uid_read.get();
+        pfd.events = POLLIN;
+        char junk[64];
+        while (poll(&pfd, 1, 0) > 0) {
+            if (read(pipes.uid_read.get(), junk, sizeof(junk)) <= 0) break;
+            if ((pfd.revents & POLLIN) == 0) break;
+        }
+    }
 
-        uint32_t child_uid = 9999;
-        if (read_verify_timeout(stage->pipes.uid_read.get(), &child_uid,
-                                sizeof(child_uid)) !=
-            static_cast<ssize_t>(sizeof(child_uid))) {
+    int32_t probe_child_ids(void *context, uint32_t out[4]) {
+        auto *stage = static_cast<struct w2_stage_context *>(context);
+        uint32_t ids[4] = {9999, 9999, 9999, 9999};
+        drain_uid_pipe(stage->pipes);
+        if (write(stage->pipes.cmd_write.get(), "C", 1) != 1) return 0;
+        if (read_verify_timeout(stage->pipes.uid_read.get(), ids, sizeof(ids)) !=
+            static_cast<ssize_t>(sizeof(ids))) {
             pr_warning("child uid read timed out (3s); child silent\n");
             return 0;
         }
-        pr_info("child uid = %u\n", child_uid);
-        if (child_uid != 0) return 0;
+        for (int i = 0; i < 4; i++) out[i] = ids[i];
+        return 1;
+    }
+
+    int32_t verify_w2_stage(void *context) {
+        uint32_t ids[4];
+        if (!probe_child_ids(context, ids)) return 0;
+        pr_info("child ids uid=%u euid=%u gid=%u egid=%u\n", ids[0], ids[1], ids[2],
+                ids[3]);
+        if (ids[0] != 0) return 0;
         pr_success("child is root!\n");
         return 1;
     }

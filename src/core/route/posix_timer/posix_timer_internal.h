@@ -55,6 +55,11 @@ struct ptimer_state
     unsigned long long fullcap;
     unsigned char *raw;
     unsigned long long last_plant;
+    /* Node addresses the fake payloads were planted at.  The kernel fires the
+     * write when it finally reaps the stale node, which can be long after the
+     * plant gave up, so the caller needs every candidate to repair later. */
+    unsigned long long candidates[64];
+    int candidate_n;
 
     _Atomic int go, stop, locker_started, locker_cpu;
     _Atomic int exec_tid, target_tgid;
