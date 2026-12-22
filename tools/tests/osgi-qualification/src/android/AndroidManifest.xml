@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.lsposed.lsprivilege.osgiprobe">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <application android:debuggable="true" android:label="OSGi qualification" android:hasCode="true"/>
+    <instrumentation android:name="qualification.AndroidProbe" android:targetPackage="org.lsposed.lsprivilege.osgiprobe"/>
+</manifest>
