@@ -12,18 +12,45 @@ Host MUST 对 package read-only resource、user resource、Provider publish 和 
 
 ### Requirement: external resource import 保留 provenance
 
-Host MUST 固定外部输入及其声明的source contract；若目标ResourceType不接受该contract，命令必须显式选择一个source→target direct converter。Host随后调用声明支持target contract的codec/validator，并在提交ResourceRef时保存target contract、来源、digest、media type与适用的原始名称。unsupported contract、转换/验证失败或取消不得改变当前选择。
+Host MUST 固定外部输入及其声明的source contract，并通过声明支持source contract的codec完成admission。若目标ResourceType不接受source contract，当前命令必须显式选择一个source→target converter，再通过支持target contract的codec验证输出。成功事务 MUST 保留不可变原始source object并让target Resource revision的provenance引用它，同时记录source/target contract、digest、media type与适用的原始名称；同contract时只保存一份对象。Host不得从converter图自动推断路径。source admission、转换、target validation失败或取消均不得发布revision或改变当前Attack选择。
 
-#### Scenario: contract codec 拒绝导入
+#### Scenario: source contract codec 拒绝导入
 
-- **WHEN** 声明支持 target contract 的 codec 判定输入无效
+- **WHEN** 声明支持 source contract 的 codec 判定原始输入无效
 - **THEN** Host 不创建 revision
 - **AND** 临时输入被回收或登记重试
 - **AND** 当前 Attack preparation ref 不变
 
-### Requirement: Contract codec、converter、Matcher 与 CRUD hooks 由 exact binding 解析
+#### Scenario: source validation后target conversion失败
 
-Host MUST 按 caller、domain、exact contract 和 exact installation binding 解析声明支持该 contract 的 codec；按 caller/domain/ResourceType 解析 matcher、editor/CRUD hooks。converter MUST 声明一个 exact source contract 和 target contract，并只在当前导入或显式转换命令选择时执行。多个支持同一 contract 的 codec 或同一 source/target 的 converter 候选且无 exact selection 时返回 conflict；Host 不得按 ResourceType、media type、plugin version 或加载顺序决定 bytes 格式或转换。Resource migration SHALL 使用 descriptor 单独声明的 exact target codec，不复用或猜测 caller/domain binding。
+- **WHEN** 原始source bytes已经固定并通过source codec，而selected converter或target codec随后失败
+- **THEN** Host不发布Resource revision
+- **AND** 固定source object被回收或登记在同一recovery ledger
+- **AND** 当前Attack preparation ref不变
+
+### Requirement: Resource provenance object graph 具有durable owner
+
+Committed Resource revision MUST own its current content object and any retained original-source object through durable metadata refs. Update and copy-on-edit MUST preserve the original-source ref transitively. A copied revision MAY share the immutable source object but MUST own its new content object independently.
+
+#### Scenario: copy后删除原converted resource
+
+- **WHEN** converted Resource A被copy-on-edit为B，随后A被删除
+- **THEN** B仍可读取current target bytes和original source bytes
+- **AND** GC不得回收B共享的source provenance object
+
+### Requirement: Resource object GC 与 recovery 跟随传递引用闭包
+
+Delete and GC MUST NOT reclaim source or target objects while any committed revision, shared copy, recovery ledger or frozen/export snapshot references them. Recovery MUST compute the same transitive live-object closure. After explicit deletion of the last metadata ref and release of all leases, Host MAY reclaim both objects.
+
+#### Scenario: 删除最后一个owner
+
+- **WHEN** 引用同一source object的最后一个Resource metadata ref已显式删除且所有snapshot/export lease已释放
+- **THEN** recovery或GC MAY回收该source object
+- **AND** 不留下普通query可见的悬空provenance
+
+### Requirement: Contract codec 由 exact binding 解析
+
+Host MUST 按 caller、domain、exact contract 和 exact installation binding 解析普通读写所用的支持codec。多个支持同一contract的候选且无exact selection时返回conflict；Host不得按ResourceType、media type、plugin version或加载顺序决定bytes格式。Group-wide Resource migration不采用任一Attack domain override；Freeze从显式target version的exact dependency closure解析target contract owner静态声明的唯一canonical codec并冻结内部exact facts，descriptor不另带target codec ref。
 
 #### Scenario: 已绑定codec不支持revision contract
 
@@ -31,11 +58,20 @@ Host MUST 按 caller、domain、exact contract 和 exact installation binding �
 - **THEN** Host返回unsupported-contract而不调用该codec
 - **AND** 不按ResourceType寻找任意fallback实现
 
+### Requirement: Converter 与 type helper 分别按其 owner 解析
+
+Converter MUST 声明 exact source contract 和 target contract，并只在当前命令显式选择时执行。多个同source/target候选且无exact selection时返回conflict；Host不得从converter可达图推断路径。Matcher、editor和CRUD hooks MUST 按caller/domain/ResourceType解析，且不得取得Host transaction、index或path ownership。
+
 #### Scenario: 两个 matcher 同时可用
 
 - **WHEN** ONE 语义的 matcher point 存在两个 domain-enabled contribution 且无 selection
 - **THEN** Host 返回 binding conflict
 - **AND** 不调用任一 matcher
+
+#### Scenario: 多个converter形成间接路径
+
+- **WHEN** 当前命令没有给出转换步骤，而已安装converter可以组成间接路径
+- **THEN** Host返回unsupported-contract而不搜索或执行该路径
 
 ### Requirement: package resource 编辑使用 copy-on-edit
 
@@ -61,7 +97,7 @@ Host MUST 为 boot image、KO、archive 和其他大对象提供 stream/path/ref
 
 ### Requirement: Exporter 只消费已冻结 ref
 
-Host MUST 让 Exporter 从冻结的 ResourceRef/ArtifactRef/Run result 读取，并将目标写入 platform export sink；Exporter 不拥有源对象生命周期，也不得通过输出失败重写业务 OperationOutcome。
+Host MUST 让 Exporter 从冻结的 ResourceRef/ArtifactRef/Run result 读取，并将目标写入 platform export sink。Resource export MUST 显式记录`CURRENT_CONTENT`或`ORIGINAL_SOURCE` view；默认前者，后者仅在revision保留source provenance时有效。冻结快照 MUST 持有所选object及metadata lease直到输出终结。Exporter不拥有源对象生命周期，也不得通过输出失败重写业务OperationOutcome。
 
 #### Scenario: destination 写入失败
 
@@ -70,9 +106,15 @@ Host MUST 让 Exporter 从冻结的 ResourceRef/ArtifactRef/Run result 读取，
 - **AND** 源 Resource/Artifact 和 run result 不变
 - **AND** 不把部分输出报告为成功
 
+#### Scenario: 导出converted resource的原始输入
+
+- **WHEN** caller对converted ResourceRef选择`ORIGINAL_SOURCE`
+- **THEN** Exporter读取source contract的原始bytes而非target bytes
+- **AND** 并发删除只能移除可见metadata，直到export lease释放后才允许GC source object
+
 ### Requirement: 发布后迁移可恢复且按 scope 执行
 
-Resource/settings/storage schema migration MUST 声明输入版本、输出版本、scope 和幂等标识；Resource migration 还 MUST 声明 source contract、target contract 和 exact target codec ref。它的 exact migration implementation MUST 直接把 source-contract inputs 变成 target-contract outputs；Host 不得在此管线中隐式调用 converter。Host MUST 在切换 authority 前用 descriptor 指定且声明支持 target contract 的 codec 解析/验证新对象并保留恢复事实。不得全局扫描后静默猜测插件业务迁移，也不得以当前 caller/domain codec 反推持久对象 contract。
+Resource/settings/storage schema migration MUST 声明输入版本、输出版本、scope 和幂等标识；Resource migration 还 MUST 声明 source contract 与 target contract。它的 exact migration implementation MUST 直接把 source-contract inputs 变成 target-contract outputs；Host不得隐式调用import converter。显式命令MUST先选定target plugin version与exact dependency closure；Freeze MUST 从该closure中的target contract owner解析并冻结唯一canonical codec，在切换authority前用它验证新对象。不得使用某个Attack domain override、ResourceType或加载顺序猜validator。
 
 #### Scenario: 多版本并存时迁移
 
@@ -87,15 +129,21 @@ Resource/settings/storage schema migration MUST 声明输入版本、输出版�
 - **AND** 当前Resource authority与existing refs保持不变
 - **AND** prepared output被回收或登记在同一recovery ledger
 
-#### Scenario: target codec存在多个支持者
+#### Scenario: 多个domain绑定不同supporting codec
 
-- **WHEN** 多个 codec 声明支持 target contract
-- **THEN** Host 只 admit 并冻结 descriptor 的 exact target codec ref
-- **AND** descriptor 未指定、ref 不可用或不支持 target contract 时 migration 在 Freeze 失败
+- **WHEN** 多个Attack domain为同一target contract绑定不同supporting codec
+- **THEN** group-wide migration仍冻结target contract owner的canonical codec
+- **AND** 不按任一domain覆盖分裂或重复迁移
+
+#### Scenario: target closure中的canonical codec不唯一
+
+- **WHEN** selected target contract owner没有且只有一个支持该contract的canonical codec
+- **THEN** migration在Freeze前或Freeze阶段返回conflict
+- **AND** 不创建prepared output或选择任意supporter
 
 ### Requirement: Migration 使用冻结实现和 prepare/commit 生命周期
 
-Migration MUST 在锁内冻结输入 identity/revision/generation、exact migration implementation、descriptor 指定的 target codec 及其 contract support fact，并取得相应 installation/object lease。ledger MUST 记录这些 exact refs 和 expected availability。它 MUST 在锁外的具名有界 Runtime/Context scope 执行插件 migration 与冻结的 validator，再在锁内以 CAS 重新验证 selection、generation、输入 revision 及两个 exact implementation 的 availability/support 后提交。
+Migration MUST 在锁内冻结selected target version/dependency closure、输入identity/revision/generation、exact migration implementation、contract owner、canonical target codec及其support fact，并取得相应installation/object lease。ledger MUST记录这些exact refs和expected availability。它 MUST 在锁外的具名有界Runtime/Context scope执行插件migration与冻结validator，再在锁内以CAS重新验证selection/closure、generation、输入revision及exact implementations的availability/support后提交。
 
 #### Scenario: migration进行中selection改变
 
