@@ -76,23 +76,30 @@ L 级改动**必须**先给出设计并获得用户认可，再写代码。计�
 
 <a id="engineering-verification-levels"></a>
 
-### 1.3 验证门槛（按级别）
+### 1.3 验证门槛（按改动面与交付边界）
 
-本表用于实现后的验证，不作为设计阶段必须已有 PASS 的条件。纯文档批验证规则一致性、链接和差异，不运行无关 native/设备门；关键可行性缺证仍按审查原则补证。
+**S/M/L 决定设计与批准要求，不直接决定测试套餐。** 本节统一定义验证的时机与范围；OpenSpec 工件齐备、阶段变化、Beads 进度同步本身不触发产品全套测试。
 
-| 改动 | 主机测试 | NDK 构建 | lint-tidy | `cmp_disasm` | 真机门禁 |
-|---|---|---|---|---|---|
-| S/M 非攻击路径实现 | 必须 | 必须零警告 | 必须 0 findings | 可跳过 | 设备依赖行为/端到端结论须真机，否则不需要 |
-| M 触及攻击路径 | 必须 | 必须零警告 | 必须 0 findings | 可选诊断 | 必须，按 [§8.3](#engineering-device-gate) 归档 |
-| L 实现 | 按改动面，适用门不得省略 | 涉及 native/构建时必须零警告 | 按改动面 | 可选诊断 | 设备依赖行为/攻击路径/端到端结论必须，且归档证据 |
+- **设计与文档更新**：检查受影响内容的一致性、链接及适用的工件格式，不索取尚未实现的运行 PASS。关键可行性缺证时，按[阶段规则](design-review-principles.md#review-stage-blockers)用最小补证回答当前未知，不提前执行后续完整验收。
+- **持续开发**：在已批准范围内连续修改接口、调用者和测试时，按需要用相关编译、定点测试或静态检查发现错误，不把每个文件、内部步骤或子任务切换当成一次完整交付。中间状态不据此宣称完成；连续失败仍按原停批条件处理。
+- **真实依赖点**：后继批次确需消费前置产出时，先验证它实际依赖的合同；不把无关的整体验收提前搬来。未取得必要证据时不越过对应依赖或准入门；不依赖该结论的工作可在原授权内继续。
+- **交付与关闭**：交付可独立验收的结果、关闭任务或提交已完成批次前，对累计的最终差异完成下表中适用的验证；整合时还须覆盖组合后的合同，不以各子任务通过替代整体通过。作者自检、非作者复核仍按原触发，不因内部推进反复送审；合并、发布和设备结论仍须满足其原验收条件。
+- **证据复用**：相关实现、测试、依赖、配置和必要环境未变，且满足该门的产物身份、当前 producer 与重复试验要求时，可引用已有证据；变更只使受影响证据失效。复用不是读取旧结果冒充本轮执行，也不把定点通过改报全量通过。未运行保持 `NOT_RUN`，失败和跳过照实记录。
 
-现行命令只在 [§8.1](#engineering-gate-commands) 维护，证据与设备条件见 §8.0/§8.3；AGENTS §8 只保留触发与入口。2026-11-05 沿革：同步 AGENTS 已有 cmp_disasm 可选口径；取代按 L 标签一律索取真机、对纯文档索取构建的旧表述。现有产品门禁与欠账不由本次规则修订自动关闭。
+| 改动面 | 适用验证 |
+|---|---|
+| 仅设计、文档、进度或证据补录 | 上述文档检查；不运行无关产品构建、native 或设备门 |
+| 普通逻辑、Kotlin/API、脚本或测试 | 相关单元/回归测试、编译与适用静态检查；公共或跨层合同还须核对实际消费者。不涉及 native/打包时不附送 NDK 构建或 lint-tidy |
+| native、打包、构建或依赖变化 | 按受影响目标选择主机测试、目标构建、包/ABI/双侧合同检查及 lint-tidy；适用构建仍须零警告，适用 lint-tidy 仍须 0 findings |
+| 攻击关键路径、设备依赖行为或端到端成功结论 | 保留相关主机测试、构建、静态检查及必要集成验证，并须满足 [§8.3 真机门禁](#engineering-device-gate)；不能由主机或文档结果替代 |
+
+命令只在 [§8.1](#engineering-gate-commands) 维护，证据口径见 [§8.0](#engineering-evidence)；`cmp_disasm` 仍为可选诊断。已批准的具名准入条件、验收判据、批准状态和原欠账不因验证调度调整而改变或自动关闭。
 
 <a id="engineering-batches"></a>
 
 ### 1.4 批次化与"明确保留"
 
-- 一批一类事；依赖本批结果的后继工作须等所需产出通过适用门并留结论，不串行化无依赖的兄弟任务，连续失败停批按 AGENTS §2。
+- 一批一类事；连续开发的内部拆项不各自增加验收边界，真实依赖与交付验证按 [§1.3](#engineering-verification-levels)。不串行化无依赖的兄弟任务，连续失败停批按 AGENTS §2。
 - 计划必须列“明确保留（不做）”；未列入改动清单的代码冻结。现有保留项见 [§2.5](#engineering-preserved) / §5.4，不在各流程重复列清单。
 
 <a id="engineering-commits"></a>
@@ -101,7 +108,7 @@ L 级改动**必须**先给出设计并获得用户认可，再写代码。计�
 
 - **本地提交与对外操作分开**：完成已授权批次并满足下述前提后，主动做本地 commit，不等待用户再次要求；用户明确要求暂不提交时遵守该停止条件。push / 建 PR 按 [AGENTS §10](../../AGENTS.md#agents-submit) 另行触发，分支 `very-not-stable-dev` → `main`；不提交 `build/`、`*.so`、`local.properties`。只暂存本批已核对的路径/差异，不使用全仓暂存夹带其他对话、既有暂存或未完成改动；第三方工具的自动提交也必须满足相同范围要求。
 - **设计与计划单独提交**：每次形成可核对的设计或计划变动，完成该变动的适用验证后即单独做本地 Git 提交，不等实现完成，也不与代码、测试或无关任务混提。同一决定若同时改变 OpenSpec 正文和 Beads 任务、依赖或记录，相关正文与[由 CLI 导出的任务快照](development-environment.md#planning-tools)放在同一提交；只变一侧就只提交该侧。快照含其他人的未交付改动时先协调归属，不手改快照或整库夹带。提交草案不代表批准，提交任务状态不代表验收。
-- **最终树两个前提**：适用门全绿且检查退出码；被提交文件没有活动 writer（[writer 判定方法](#engineering-writer-state)）。中间态假红不据此提交，须等 writer 停手，或隔离 worktree 按提交重跑。
+- **最终树两个前提**：按 [§1.3](#engineering-verification-levels) 选定的适用门通过且核对退出码；被提交文件没有活动 writer（[writer 判定方法](#engineering-writer-state)）。中间态假红不据此提交，须等 writer 停手，或隔离 worktree 按提交重跑。
 - **提交表达**：一个提交一个意图，不夹带无关格式化；大改动按批次拆小提交。格式 `type(scope): summary`，type 为 `feat/fix/docs/refactor/test/chore/build/revert`；body 写行为差异、不变量及验证结论。
 - **交付与审查**：作者先按 [自检规则](design-review-principles.md#review-author-self-check) 检查原交付；主库变更应由至少一名非作者复核。L 级设计阶段留计划与验证策略，实现交付留适用测试和门禁证据，不混用阶段准入条件；普通代码评审不额外触发 design-critic，其触发仍由 [AGENTS §7](../../AGENTS.md#agents-review) 定义。
 
@@ -535,8 +542,8 @@ setup → W1（SELinux）→ W2（凭据）→ W3（seccomp）→ handoff（root
 
 | 对象 | 命令 / 证据 |
 |---|---|
-| 普通改动的 host 测试 | `./gradlew nativeTestHost --console=plain`：current-tree host CTest 聚合 |
-| 普通改动的 Android plugin package 构建 | `./gradlew :bundled-plugins:diagnose:verifyAndroidArm64GlPluginPackage :bundled-plugins:diagnose-plan-provider:verifyAndroidArm64GlPluginPackage --console=plain`：构建并自验证两个当前 bundled v2 `.glplugin.zip`；不证明 RunHost DCL、App／Shizuku 进程行为、真机加载或攻击成功 |
+| 受影响的 host native 测试 | `./gradlew nativeTestHost --console=plain`：current-tree host CTest 聚合 |
+| 涉及 Android plugin package 的构建 | `./gradlew :bundled-plugins:diagnose:verifyAndroidArm64GlPluginPackage :bundled-plugins:diagnose-plan-provider:verifyAndroidArm64GlPluginPackage --console=plain`：构建并自验证两个当前 bundled v2 `.glplugin.zip`；不证明 RunHost DCL、App／Shizuku 进程行为、真机加载或攻击成功 |
 | Kotlin 单测 | `./gradlew :androidApp:testDebugUnitTest`；全量结果门沿用 `:androidApp:verifyDebugUnitTestXml` / `:androidApp:verifyReleaseUnitTestXml`（名称兼容，统计与报告由 Allure 负责） |
 | Legacy Rust extractor | 已于 2026-12-02 删除；暂无对应命令 |
 | 攻击路径诊断 / 真机 | [§8.2 可选形状诊断](#engineering-diagnostic) / [§8.3 必要设备证据](#engineering-device-gate)，两者不互相替代 |

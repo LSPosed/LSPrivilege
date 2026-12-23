@@ -10,7 +10,7 @@ metadata:
 
 # 同步已验证的行为合同
 
-仅在所属行为变更已经完成并满足原批准与适用门禁时，将 change 的 delta specs 合入 OpenSpec 主 specs，保持 requirement/scenario身份及唯一权威；当前设计和验收定义不留两份并行维护。
+仅在所属行为变更已经完成并满足原批准与适用门禁时，将 change 的 delta specs 合入 OpenSpec 主 specs，保持 requirement/scenario身份及唯一权威；当前设计和验收定义不留两份并行维护。沿[证据复用与验证边界](../../../../docs/development/engineering-standards.md#engineering-verification-levels)核对已有结果，纯文档同步不重跑未受影响的产品测试。
 
 未实现或未过真机门的 B1 等增量仍在所属 change，不因用户认可设计、Beads decision.closed、validate成功而提前发布为主规范。纯工具/状态迁移不补造产品合同。
 

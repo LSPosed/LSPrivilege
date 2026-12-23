@@ -10,7 +10,7 @@ metadata:
 
 # 修订同一设计
 
-先区分内容：格式、代号、链接或原证据补录只就地整理，不启用 CDA／critic；只有进度变化时直接更新 Beads。普通 S/M 没有设计工件时按[原分级](../../../../docs/development/engineering-standards.md#engineering-change-levels)处理，不补建 change。纯实施转 [apply](../openspec-apply-change/SKILL.md)；确需新主题设计才转 [propose](../openspec-propose/SKILL.md)。
+先区分内容：格式、代号、链接或原证据补录只就地整理，不启用 CDA／critic；只有进度变化时直接更新 Beads。验证仅按[受影响内容与交付边界](../../../../docs/development/engineering-standards.md#engineering-verification-levels)，不因修订工件重跑无关产品门。普通 S/M 没有设计工件时按[原分级](../../../../docs/development/engineering-standards.md#engineering-change-levels)处理，不补建 change。纯实施转 [apply](../openspec-apply-change/SKILL.md)；确需新主题设计才转 [propose](../openspec-propose/SKILL.md)。
 
 实质修订时用[会话清单](../../../../AGENTS.md#agents-session-plan)跟踪被重新打开的问题；涉及方案取舍时按[作者选型](../../../../docs/development/design-review-principles.md#review-design-choice)判断。从 Beads spec_id 或 OpenSpec change 直达当前 proposal/design/specs，按原大纲就地更新；不追加一串替代章节、不回写旧 Markdown 计划，也不在 Beads 保存第二份正文。共享合同只在它的唯一位置修正。
 

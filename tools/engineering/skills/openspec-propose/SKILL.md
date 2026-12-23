@@ -12,7 +12,7 @@ metadata:
 
 先按[改动分级](../../../../docs/development/engineering-standards.md#engineering-change-levels)选路：普通 S/M 沿原任务处理，M 用简短改动说明，不为使用工具新建 change；已有设计修订转 [update](../openspec-update-change/SKILL.md)，按已批准设计实施转 [apply](../openspec-apply-change/SKILL.md)。新 L 必须形成设计；不能按代码行数或“小修”标签降级。
 
-先从 OpenSpec 当前 change 与工程代号入口定位已有主题，避免重复设计。`npm --prefix tools/engineering run --silent openspec -- new change <name>` 使用项目 lsprivilege schema；按 `status --change <name> --json` / `instructions <artifact> --change <name> --json` 创建当前需要的 proposal/design/specs。
+先从 OpenSpec 当前 change 与工程代号入口定位已有主题，避免重复设计。`npm --prefix tools/engineering run --silent openspec -- new change <name>` 使用项目 lsprivilege schema；按 `status --change <name> --json` / `instructions <artifact> --change <name> --json` 创建当前需要的 proposal/design/specs。工件推进不触发产品全套测试，文档检查与可行性补证按[验证边界](../../../../docs/development/engineering-standards.md#engineering-verification-levels)。
 
 选型前用[会话清单](../../../../AGENTS.md#agents-session-plan)跟踪待答问题，按[作者选型](../../../../docs/development/design-review-principles.md#review-design-choice)形成方案。完整目标、范围、技术设计和验收定义只写 OpenSpec；共享合同链接现行 OpenSpec 唯一位置，不用旧 Markdown 或 Beads design 字段代替正文。真正无行为 delta 的变更用 skip_specs:true，待分析需求不补造完整 spec。
 

@@ -10,7 +10,7 @@ metadata:
 
 # 归档已完成变更
 
-先从 proposal 的 Beads 任务入口核对该变更的实施、原批准及适用验收已经关闭；decision.closed可能只是设计收录，不能代替相关运行任务。真实设备/产品验收未关闭时不归档整个变更为完成。
+先从 proposal 的 Beads 任务入口核对该变更的实施、原批准及适用验收已经关闭；decision.closed可能只是设计收录，不能代替相关运行任务。按[证据复用与验证边界](../../../../docs/development/engineering-standards.md#engineering-verification-levels)核对已有结果，不为归档重跑未受影响的产品测试；真实设备/产品验收未关闭时不归档整个变更为完成。
 
 实际合同变更先按需同步主 specs，再用 `npm --prefix tools/engineering run --silent openspec -- archive <name> --yes`。没有 Markdown tasks、工具all_done或源码完成均不是归档依据；不伪造PASS，也不恢复旧计划系统。
 

@@ -12,7 +12,7 @@ metadata:
 
 在关联工作树中先按[子树任务库入口](../../../../docs/development/development-environment.md#beads-linked-worktree)选择 Beads 前缀；主工作树沿用下述命令。已有任务先用 `npm --prefix tools/engineering run --silent bd -- show <id> --json --brief-deps` 的 spec_id 读取相关 OpenSpec 设计与原批准/证据。没有设计时先按[改动分级](../../../../docs/development/engineering-standards.md#engineering-change-levels)判断：普通 S/M 直接按原任务处理，不补造 change/spec_id；需要新 L 设计则转 [propose](../openspec-propose/SKILL.md)，未过原设计／审查／批准门不进入实施。工具 ready 不等于获准。
 
-只认领获准的当前任务，实施与适用验证沿原分级/门禁；进度、依赖、实际命令/结果写同一 Beads。未执行仍是 NOT_RUN，关闭按该任务原判据，不因工件齐备或没有 tasks.md 提前关闭。
+只认领获准的当前任务；验证与证据复用按[改动面、真实依赖和交付边界](../../../../docs/development/engineering-standards.md#engineering-verification-levels)，不随每次内部推进重跑全套。进度、依赖、实际命令/结果写同一 Beads；未执行仍是 NOT_RUN，关闭按该任务原判据，不因工件齐备或没有 tasks.md 提前关闭。
 
 **按已批准设计实施，包括 L 级计划的实施，不重跑 CDA 或 design-critic。** 交付前仍做[作者自检](../lsprivilege-author-self-check/SKILL.md)、[编码审查](../lsprivilege-code-review/SKILL.md)与适用验证；委派时带上[可选优化短提示](../../../../docs/development/design-review-principles.md#review-code-optional-ideas)。出现实质设计偏离时停止受影响实施，转 [update](../openspec-update-change/SKILL.md)处理原差异审查/批准；不以“只是实现”绕过 [AGENTS §7](../../../../AGENTS.md#agents-review)。
 
