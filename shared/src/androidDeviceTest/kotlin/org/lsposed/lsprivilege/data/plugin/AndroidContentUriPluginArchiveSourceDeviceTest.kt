@@ -16,6 +16,9 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
+import org.lsposed.lsprivilege.plugin.host.osgi.AndroidStandardPluginHost
+import org.lsposed.lsprivilege.plugin.host.osgi.StandardHostManagement
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
@@ -47,17 +50,13 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
         try {
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(archive)
             val manager = PluginManager(root, compatibility())
-            val installed = manager.installDistribution(
-                AndroidContentUriPluginArchiveSource(
-                    resolver = context.contentResolver,
-                    uri = uri,
-                    expectedLength = archive.size.toLong(),
-                    expectedSha256 = sha256(archive),
-                ),
-            )
+            val host = AndroidStandardPluginHost(context, manager)
+            host.installDistribution(uri, archive.size.toLong(), sha256(archive))
+            val installed = (host.management.value as StandardHostManagement.Available).snapshot.standardDistributions.single()
             val selection = manager.selectionSnapshot()
             assertTrue(selection.selections.isEmpty())
             val reopened = PluginManager(root, compatibility())
+            val reopenedHost = AndroidStandardPluginHost(context, reopened)
             val before = reopened.refreshManagement()
             val standard = before.standardDistributions.single()
             assertEquals(installed.archiveSha256, standard.archiveSha256)
@@ -75,17 +74,13 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertEquals(setOf(identity), (PluginManager(root, compatibility()).refreshManagement()
                 .standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled)
 
+            reopenedHost.refreshManagement()
+            val hostBeforeFailure = reopenedHost.management.value
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(archive.copyOf(archive.size / 2))
             val failure = runCatching {
-                reopened.installDistribution(
-                    AndroidContentUriPluginArchiveSource(
-                        resolver = context.contentResolver,
-                        uri = uri,
-                        expectedLength = archive.size.toLong(),
-                        expectedSha256 = sha256(archive),
-                    ),
-                )
+                reopenedHost.installDistribution(uri, archive.size.toLong(), sha256(archive))
             }.exceptionOrNull()
+            assertSame(hostBeforeFailure, reopenedHost.management.value)
             assertTrue(failure is PluginArchiveStagingException)
             assertEquals(
                 PluginArchiveStagingFailureCode.LENGTH_MISMATCH,
@@ -122,8 +117,9 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertTrue(Files.isRegularFile(standard.bundleFile(standard.bundles.single())))
             assertTrue(Files.isRegularFile(replacement.bundleFile(replacement.bundles.single())))
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(archive)
-            val restored = reopened.installDistribution(AndroidContentUriPluginArchiveSource(context.contentResolver, uri,
-                archive.size.toLong(), identity.archiveSha256))
+            reopenedHost.installDistribution(uri, archive.size.toLong(), identity.archiveSha256)
+            val restored = (reopenedHost.management.value as StandardHostManagement.Available).snapshot.standardDistributions
+                .single { it.archiveSha256 == identity.archiveSha256 }
             assertEquals(standard.source, restored.source)
             assertEquals(FeatureManagementState(emptySet(), setOf(replacementIdentity)),
                 (PluginManager(root, compatibility()).refreshManagement().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state)

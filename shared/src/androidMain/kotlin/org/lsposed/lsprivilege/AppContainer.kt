@@ -40,6 +40,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
@@ -87,6 +88,10 @@ class AppContainer(
 
     /** Non-UI ordinary-object entry. The caller owns the attempt before input/framework side effects. */
     fun preparePluginCaller(domainId: String, expectedRevision: Long? = null) = plugins.prepareCaller(domainId, expectedRevision)
+
+    /** Non-UI standard import; URI reads and installation storage work stay off the calling dispatcher. */
+    suspend fun installPluginDistribution(uri: android.net.Uri, expectedLength: Long? = null, expectedSha256: String? = null) =
+        withContext(Dispatchers.IO) { plugins.installDistribution(uri, expectedLength, expectedSha256) }
 
     fun refreshPlugins() { applicationScope.launch { plugins.refreshManagement() } }
 

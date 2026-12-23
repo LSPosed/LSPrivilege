@@ -1,6 +1,8 @@
 package org.lsposed.lsprivilege.plugin.host.osgi
 
 import android.content.Context
+import android.net.Uri
+import org.lsposed.lsprivilege.data.plugin.AndroidContentUriPluginArchiveSource
 import java.nio.file.Path
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +28,11 @@ internal class AndroidStandardPluginHost(context: Context, val manager: PluginMa
     fun refreshManagement() {
         state.value = try { StandardHostManagement.Available(manager.refreshManagement()) }
         catch (error: Exception) { StandardHostManagement.Failed(error.message ?: error.toString()) }
+    }
+    /** Imports standard bytes without enabling a Feature or constructing a caller. Installation errors propagate unchanged. */
+    fun installDistribution(uri: Uri, expectedLength: Long? = null, expectedSha256: String? = null) {
+        manager.installDistribution(AndroidContentUriPluginArchiveSource(application.contentResolver, uri, expectedLength, expectedSha256))
+        refreshManagement()
     }
     fun prepareCaller(domainId: String, expectedRevision: Long? = null,
         workRoot: Path = application.cacheDir.toPath(),

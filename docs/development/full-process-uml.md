@@ -103,7 +103,7 @@ flowchart TB
   subgraph APPHOST["Android app-process standard ordinary-object path"]
     APKPLUGIN["正常distribution ZIP / 标准Feature身份"]
     STANDARDHOST["AndroidStandardPluginHost
-同一Manager管理与capture"]
+同一Manager管理与capture\ncontent URI → installDistribution → 成功refresh"]
     BINDING["PluginActivationStore标准domain
 精确Feature可见集合 / caller publication
 单一publication配置map / revision"]
@@ -142,7 +142,7 @@ copy → resolve/metadata → StandardBindingPlan"]
 
   subgraph MAIN["Android main process · 当前产品装配"]
     direction LR
-    HOSTCONTAINER["AppContainer\nAndroidStandardPluginHost + 管理快照\npreparePluginCaller / Run面板未接入"]
+    HOSTCONTAINER["AppContainer\nAndroidStandardPluginHost + 管理快照\npreparePluginCaller / installPluginDistribution\nRun面板未接入"]
     MANAGE["PluginManager.refreshManagement
 标准安装/声明/E-W快照；不持普通图"]
     RUN["PluginRunController
