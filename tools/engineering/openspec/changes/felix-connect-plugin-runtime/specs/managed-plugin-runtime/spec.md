@@ -42,6 +42,38 @@ Plugins SHALL be able to declare named typed extension points and contribute cod
 - **AND** if B registers and the owner activates before C registers, preparation uses standard DS activation/rebinding mechanisms and verifies that the final aggregate call actually consumes both B and C rather than only checking registry counts
 - **AND** later management changes do not add, remove or replace entries in that execution; required service loss follows the existing failure and resource-owner contract
 
+### Requirement: Contribution authoring uses standard metadata tooling
+
+The preferred code contribution declaration SHALL combine standard DS Component with a thin ComponentPropertyType annotation for point, contribution identity and display metadata. Standard bnd processing SHALL generate component descriptions; the project SHALL NOT require a component generator, runtime annotation scan, handwritten DS XML or duplicate Feature contribution list for that path. Equivalent standard DS properties SHALL remain valid input.
+
+#### Scenario: Author adds an independent contribution
+
+- **WHEN** an author implements the published interface and supplies Component plus Contribution properties
+- **THEN** bnd produces the service and property descriptions without an Operation declaration, generated factory or project-specific DS XML generator
+- **AND** the contribution can be discovered without loading its implementation
+
+### Requirement: Point contracts and consumer APIs avoid duplicate runtime authorities
+
+A typed point SHALL be a lightweight API value for point identity, type and cardinality, without registration, instance ownership or collection caching. Ordinary code points SHALL NOT require a second manually maintained Feature definition of the same contract. Standard DS references SHALL remain the direct path for aggregate owners; a thin external query/borrow facade SHALL be limited to actual typed discovery and owner-lifetime needs.
+
+#### Scenario: Owner aggregates without a custom collection container
+
+- **WHEN** an owner needs all applicable contribution instances
+- **THEN** standard multiple references supply the instances and the owner provides the ordinary aggregate service
+- **AND** the final caller invokes that service without knowing provider identities, point metadata or OSGi release operations
+
+#### Scenario: Host selects a contribution lazily
+
+- **WHEN** a Host view queries declared metadata and selects an execution contribution
+- **THEN** selection uses a precise entry key and instance access uses the existing execution borrow owner with paired standard service acquisition and release
+- **AND** synchronous use remains synchronous and suspending use can actually suspend, without a second lease protocol or per-method proxy
+
+#### Scenario: Two versions share an author contribution identifier
+
+- **WHEN** two artifact versions or distinct configurations expose the same contribution id
+- **THEN** their exact entry keys remain distinct and selection never resolves by display label or contribution id alone
+- **AND** an effective runtime configuration that changes the static point or contribution identity fails preparation instead of silently moving the service to another point
+
 ### Requirement: Standard artifacts have single authorities
 
 Bundle manifests and DS XML SHALL own module/component facts; Feature SHALL describe independently managed plugin contents and configurations; Repository resources SHALL own generic artifact capabilities and content metadata. Business extensions MUST NOT duplicate those authorities or embed the entire old plugin manifest.

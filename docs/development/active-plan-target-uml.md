@@ -203,26 +203,30 @@ KernelSnitch archive仍由generic bundled index、installer、activation、Opera
 
 ## 标准插件运行时目标（重设计待裁定）
 
-本视图表示最新用户要求下的候选目标，不代表实施批准或产品已实现。原“调用者API必须不变、统一holder、每domain永久framework”等前提已重开；上方涉及这些机制的旧目标以[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)的取代范围为准。业务需求与裁定记录归Beads gl-l4k，实施gl-luo保持暂停。
+本视图表示最新用户要求下的候选目标，不代表实施批准或产品已实现。核心主线为点声明→贡献→发现/使用→owner聚合→caller；原“统一holder、每domain永久framework”等前提由[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)在其取代范围内重审。业务需求与裁定记录归Beads gl-l4k，实施gl-luo继续暂停。
 
 ~~~mermaid
 flowchart TD
-  SRC[普通API工件 / 原生DS组件] --> BND[bnd标准Bundle与DS描述]
-  BND --> DIST[Feature + Repository index + 平台工件]
+  POINT[点owner发布接口与typed point] --> AUTHOR[独立插件实现接口]
+  AUTHOR --> DECL[标准Component + 薄Contribution属性]
+  DECL --> BND[bnd生成Bundle / DS描述]
+  BND --> DIST[Feature + Repository + 平台工件]
+  DIST --> CATALOG[只读声明目录 / 无需构造插件]
+  CATALOG --> SELECT[用户选择 / 全部适用贡献]
   DIST --> STORE[Host信任 / 原子store / 工件保留]
-  SELECT[用户选择 / 允许默认政策] --> SESSION[执行会话 / 固定配置与工件]
+  SELECT --> SESSION[执行会话 / 固定集合与配置]
   STORE --> SESSION
   SESSION --> FELIX[参与进程中的Felix framework]
   FELIX --> JVM[原生JVM loader]
   FELIX --> ANDROID[公开Android Connect后端]
   FELIX --> DS[SCR + Configuration Admin]
-  DS --> CONTRIB[具名扩展点的全部适用贡献]
-  CONTRIB --> AGG[点owner聚合服务]
-  AGG --> CALL[注入后普通接口调用 / 作用域借用]
-  DS --> CALL
-  CALL --> BIZ[业务实现 / Provider / codec / UI服务]
-  SESSION --> WORKER[显式Container / UID-PID / 输入资源交付]
-  BIZ --> DATA[Resource与Artifact事务 / 数据与native owner]
+  DS --> CONTRIB[标准多重引用 / 按需实例]
+  CONTRIB --> AGG[点owner业务聚合]
+  AGG --> CALL[最终caller普通方法调用]
+  SESSION --> BORROW[外部caller薄借用 / 复用执行owner]
+  BORROW --> CONTRIB
+  SESSION --> WORKER[显式Container / UID-PID / 输入交付]
+  AGG --> DATA[Resource与Artifact事务 / 数据与native owner]
 ~~~
 
-普通Operation代理/dispatcher/holder、手写JVM模块图、专有通用发行模型是删除目标；Android、物理执行与数据业务责任保留。独立ServiceLoader方案的比较、具体文件映射和原设备门见设计正文，不由本图另立合同。
+保留薄点/贡献声明，删除普通Operation代理/dispatcher/holder、独立实例容器、手写JVM模块图及专有通用发行模型。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。

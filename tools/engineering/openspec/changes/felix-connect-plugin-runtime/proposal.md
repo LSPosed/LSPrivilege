@@ -4,13 +4,15 @@
 
 ## What Changes
 
-候选目标为普通接口 + 原生DS组件/注入 + Felix模块框架 + ConfigAdmin配置 + Feature/Repository标准工件。普通调用不再要求Operation/Contribution注解、全方法shape/proxy/dispatcher或generated holder。跨插件API由作者作为独立标准工件发布，不自动从任意实现代码抽取合同。具名扩展点→多个声明贡献→owner收集全部适用项并提供聚合服务是核心模型，以DS Whiteboard承接；声明目录与按需实例化分开，第三方也可定义点。Host保留必要扩展点业务schema/目录薄适配，以及真实业务选择、执行借用/冻结/工件保留、Android Connect、物理worker及数据/UI适配。
+候选目标以具名扩展点→独立contribution→发现/按需实例化→owner聚合→普通caller为核心。保留typed ExtensionPoint与薄Contribution属性注解；后者采用标准ComponentPropertyType，配合Component/Reference由bnd生成DS描述。普通服务不要求Operation注解、全方法shape/proxy/dispatcher或generated holder；标准多重引用承接聚合，只有管理选择与外部调用提供只读目录和作用域借用薄适配。
+
+运行底座保持Felix + SCR/DS + ConfigAdmin，分发使用Feature/Repository。跨插件API独立发布，代码点无需双写Feature定义，贡献属性不用另一份手工注册清单。Host保留业务选择、执行冻结/工件保留、Android Connect、显式worker及数据/UI适配，不保留第二组件容器或通用聚合引擎。
 
 放开默认选择阶段的标准ranking/版本范围、声明式注入、受信任高级API；执行开始后仍固定实际实现和产物。domain不预设为framework单位，推荐按执行会话在参与进程创建framework。离线ZIP只是容器，旧.glplugin/plugin.conf/catalog通用协议退出；项目扩展不得复制旧通用模型。
 
 ## Capabilities
 
-- 修改 managed-plugin-runtime：标准组件与分发、最简本地调用、实际类空间、选择/执行分离、冻结与物理边界。
+- 修改 managed-plugin-runtime：以点作者、贡献作者和最终caller的连续用法验收扩展能力，标准组件/分发、精确选择及冻结为其支撑。
 - 保留数据原始bytes与事务、Provider保存顺序、native自由、显式Container和业务结果语义；具体类型可重新设计。
 - 无实现上下文agent独立提出ServiceLoader/工厂方案，差异与真实自研成本在design.md §8比较，不以已有实现成本决定选型。
 

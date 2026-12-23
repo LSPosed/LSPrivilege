@@ -9,6 +9,7 @@
 | 仍需交付的结果 | 来源与证据性质 | 不据此保留的旧机制 |
 | --- | --- | --- |
 | 可信插件，builtin/外部同路径；独立安装启用、多版本共存 | 需求账本 USER-STATED | 专有包协议、固定模块类层级、sandbox |
+| 插件自定义具名扩展点→独立贡献→全部适用贡献聚合→普通服务；静态发现与按需激活分离 | 用户重申IDEA/VSCode参考；AttackContracts的providerPoints等真实consumer | 删除旧EP容器不等于删除扩展机制 |
 | 普通同步/suspend本地调用最简；不同业务caller可选择不同provider | 用户原要求、Diagnose/Provider及binding消费者 | 强制Operation注解、每方法dispatcher、全局禁止默认选择 |
 | 选定执行的代码、配置、资源不随管理升级/卸载变化 | 用户冻结要求；晚加载native反例 | 第二份模块求解器、每持久domain一framework |
 | 显式App UID/Shizuku等物理执行；业务终态与未交付终态区分 | 需求账本用户纠正、Diagnose session | 普通方法透明RPC、固定OperationRef格式 |
@@ -24,7 +25,7 @@
 
 <a id="capabilities"></a>
 
-### 1. 支持的插件模型
+### 1. 核心主线与作者体验
 
 推荐底座为 Felix Framework + SCR/DS + Configuration Admin；bnd负责标准bundle/DS构建，Feature描述独立业务插件，Repository XML描述工件。Android仅自研公开Connect后端。Host保留选择、运行owner、工件保留与物理执行适配。Feature Runtime、Subsystem、Region、Atomos不作为必需层；不是因为迁移成本，而是没有替代Android安装和执行owner，且增加管理政策。
 
@@ -42,21 +43,16 @@
 
 完整OSGi发行平台不是本轮需求；fragment、weaving、运行中refresh等没有具名消费者时不预建，也不声称Android已支持所有可选特性。这里撤销的是无依据的全局禁令，实际支持矩阵仍由平台与消费者资格确定。
 
-无需沿用所有旧作者语法。最小普通组件示意（不是已编译证据）：
+设计从三个使用者出发：点owner发布合同并组合贡献；贡献作者只实现合同并声明身份；最终调用者只调用聚合服务。普通服务不必成为扩展点，所有接口也不必成为Operation。目标不是消灭项目注解，而是避免作者声明背后再运行一套自研容器。
 
-~~~kotlin
-interface Inspector { suspend fun inspect(input: InspectInput): InspectReport }
+| 使用者 | 最小必需操作 | 不要求其承担 |
+| --- | --- | --- |
+| 点owner | API接口 + 一个具名typed point；需要全部实例时标准多重Reference，需先展示后选择时使用薄目录/借用入口；实现自己的聚合业务 | 注册全局单例、手动构造贡献、编写运行时依赖图 |
+| 贡献作者 | 实现接口，标准Component + 薄Contribution属性注解；实际依赖用Reference | 手写DS XML、重复填写实现类/构造器、Operation注解、逐方法schema |
+| 最终业务caller | diagnostics.inspect(input)等普通方法；Host外部入口取得一次执行作用域 | 解析点属性、认识每个贡献插件、每次方法resolve、手工释放OSGi引用 |
+| 管理/选择UI | 读取声明条目，保留所选条目的精确身份，再交执行入口使用 | 为列清单启动所有贡献、按显示名猜版本、把管理目录当活对象集合 |
 
-@Component(service = [Inspector::class], configurationPolicy = ConfigurationPolicy.REQUIRE)
-class InspectorImpl @Activate constructor(
-    @Reference private val decoder: Decoder,
-    @Reference private val resources: ResourceLibrary,
-) : Inspector {
-    override suspend fun inspect(input: InspectInput) = decoder.inspect(input)
-}
-~~~
-
-普通插件间调用就是注入后的 decoder.inspect(input)，无resolve、method key、dispatcher、值转换。同步接口仍同步，suspend仍自然挂起。Kotlin参数注解和bnd产物需要V1验证；suspend Activate/Deactivate不属于DS生命周期签名，不以协程ABI假装支持。
+§4给出从点声明到真实调用的连续示例。源码写法可以改变；同步保持同步，suspend保持挂起，普通路径无method key/dispatcher/值转换。Kotlin参数注解及bnd产物须V1验证；suspend Activate/Deactivate不属于DS生命周期签名。
 
 ### 2. 唯一选择权威、打包与合同Class身份
 
@@ -64,6 +60,8 @@ class InspectorImpl @Activate constructor(
 
 | 信息 | 唯一拥有者 | 删除的重复描述 |
 | --- | --- | --- |
+| 具名代码扩展点的类型/基数合同 | API中的typed point及接口 | 无消费需求的第二份Feature点声明/自研点编译器 |
+| 代码贡献point/id/label | ComponentPropertyType或等价标准属性 → bnd DS描述 | 手工注册表、重复Feature贡献清单 |
 | 类、包、imports/exports/uses、bundle版本、组件描述 | 源码/API工件 + bnd生成Manifest/DS XML | plugin.conf里的模块连接/实现位置，以及手写OSGi镜像 |
 | 一个独立安装/启用业务插件所含bundles和默认配置 | 标准Feature | 专有通用插件发行模型；group仍仅分发组合 |
 | 工件内容摘要、大小、URL、capabilities/requirements | Repository XML / osgi.content | catalog.json工件列表模型 |
@@ -90,42 +88,84 @@ Feature只含代码bundle项；data-only Feature可没有bundle，数据/native�
 
 冻结记录包含精确Feature与工件摘要、实际使用的bundle identities、业务选择、配置值、Resource/Artifact revision及物理执行输入。wires为解析结果证据/恢复校验，不是另一个手工求解权威。worker只消费该记录及交付工件；不能回读实时目录再选。管理更新/禁用/卸载改变新会话可选集合；已有会话不update/refresh bundle，也不更新其ConfigAdmin配置。冻结集合的所有可能晚加载资源/native在会话结束前保留，不仅统计已打开文件。执行中必需provider消失或激活失败是本次执行失败，不重新按ranking选择替代；DS的自动重激活不被当作恢复原有有状态业务的证据。SCR可以自行停用组件，失败通知不能阻止已发生的停用；在途资源安全按§4的独立owner规则保持。
 
-### 4. DS桥接与真实调用链
+### 4. 扩展点、contribution与真实调用链
 
-**扩展点是核心产品模型，普通服务注入不能替代其语义。** 用户重申的主线是：插件A声明具名扩展点，B/C声明贡献，A取得全部适用贡献并提供聚合服务，最终调用者只使用A的服务。第三方插件同样可以定义扩展点；不是Host预置类型白名单。现有AttackContracts的providerPoints、codecPoint、matcherPoint、hooksPoint证明同一接口可对应多个具名点，不能只按Java接口混合查询。
+<a id="contribution-authoring"></a>
 
-采用OSGi Whiteboard：代码贡献是标准DS服务；扩展点owner以多重Reference收集匹配服务并实现业务聚合。点的合同由owner API公开（稳定限定名称、接口、ALL/SINGLE及必要顺序/失败规则）；数据schema与无需激活即可展示的点声明使用具名Feature业务扩展。代码贡献的point/id及简单展示属性唯一写在DS component properties，由bnd产生XML；发现读取该标准描述，不再手写第二份实现类注册表。数据贡献唯一写Feature业务扩展，按point/schema声明，不为纯数据制造DS组件。需要展示的代码属性必须是静态描述，运行配置可补实例身份但不得改写声明身份。
+**主线：插件A声明具名扩展点 → B/C声明贡献 → A收集全部适用贡献并提供服务 → 调用者直接使用A。** 第三方插件同样可以定义点，不设Host类型白名单。现有AttackContracts的providerPoints、codecPoint、matcherPoint、hooksPoint是具名点的真实消费者；相同接口可以有不同点，不能仅按接口混合查询。
 
-最小代码贡献示意（候选Kotlin语法；bnd/DEX资格仍待V1）：
+**点作者。** 保留普通typed token，推荐作者用法如下；这是待资格验证的API形态，不是已实现/已编译证据：
 
 ~~~kotlin
-interface DiagnosticProvider { suspend fun inspect(input: InspectInput): InspectReport }
-object DiagnosticPoints { const val PROVIDERS = "example.diagnostics.providers" }
+interface DiagnosticProvider {
+    suspend fun inspect(input: InspectInput): InspectReport
+}
 
-@Component(service = [DiagnosticProvider::class], property = [
-    "extension.point=" + DiagnosticPoints.PROVIDERS,
-    "contribution.id=example.network",
-])
-class NetworkProvider : DiagnosticProvider { /* ordinary implementation */ }
+object DiagnosticPoints {
+    const val PROVIDERS_ID = "example.diagnostics.providers"
+    val providers = extensionPoint<DiagnosticProvider>(PROVIDERS_ID, cardinality = ALL)
+    const val PROVIDERS_TARGET = "(contribution.point=" + PROVIDERS_ID + ")"
+}
+~~~
 
+token只包含点身份、接口及ALL/SINGLE合同，不注册对象，不拥有组件实例；现有providerPoints/codecPoint等需要将具名合同传给Host，保留token可避免每个caller分别传ID和Class再自行cast，只有固定DS内部引用的owner可直接使用ID常量。target是同一ID的常量表达式，不是另一份手写身份。采用常量是因为注解参数不能直接接受普通token对象。点接口与token在API工件公开，点作者只维护一次ID；不新增ExtensionPoint注解处理器。点需要非空、排序、失败继续等行为时由点合同/owner明确，默认ALL允许空集合，示例聚合遇异常直接向调用者传播。
+
+代码点的合同权威是该API工件，不再强制把相同点名/接口/基数重抄到Feature。管理目录可以从贡献描述读取点名及服务接口，不运行点token初始化，不需要为了发现贡献先枚举所有点；空点在owner自己的API/UI中仍可表达。只有确需离线解释的数据schema、资源用途、业务展示等独立信息进入Feature扩展。需要通用管理页展示尚无贡献的第三方点或离线校验其业务政策时才需要额外静态点描述，这不是本次已具名consumer的前置，不预建另一个点注册协议。
+
+**贡献作者。** 推荐标准Component + 一个标准ComponentPropertyType形式的Contribution注解，不做替代全部DS声明的组合注解：
+
+~~~kotlin
+@Component(service = [DiagnosticProvider::class])
+@Contribution(point = DiagnosticPoints.PROVIDERS_ID,
+    id = "example.network", label = "网络诊断")
+class NetworkProvider @Activate constructor(
+    @Reference private val resources: ResourceLibrary,
+) : DiagnosticProvider {
+    override suspend fun inspect(input: InspectInput): InspectReport = /* business result */
+}
+~~~
+
+SDK内的Contribution定义采用Java注解以直接使用标准常量字段：ComponentPropertyType、Retention(CLASS)、Target(TYPE)，PREFIX_ = "contribution."，成员point/id/label。bnd据此产生contribution.point、contribution.id、contribution.label属性及标准DS XML，无需项目KSP、运行时注解扫描或XML生成器。注解不能独自创建DS组件，Component仍是标准构造/服务权威。Contribution用于代码贡献的便利声明；熟悉OSGi的作者可用等价标准属性，不把项目注解设为唯一合法输入。展示label可换成资源键，沿既有i18n能力解析，不新增翻译系统。同一实现要贡献给不同点时可以发布不同普通DS组件/委托，或明确多服务注册；不为重复注解/所有组合预建通用生成器。
+
+**点owner聚合。** 当确实需要所有实例时，直接使用DS多重Reference，不要求绕过标准集合再调用SDK：
+
+~~~kotlin
 @Component(service = [Diagnostics::class])
 class DiagnosticsImpl @Activate constructor(
-    @Reference(cardinality = ReferenceCardinality.MULTIPLE,
-        target = "(extension.point=" + DiagnosticPoints.PROVIDERS + ")")
+    @Reference(name = "providers", cardinality = ReferenceCardinality.MULTIPLE,
+        target = DiagnosticPoints.PROVIDERS_TARGET)
     private val providers: List<DiagnosticProvider>,
 ) : Diagnostics {
     override suspend fun inspect(input: InspectInput) = providers.map { it.inspect(input) }
 }
+
+// 调用方已经注入Diagnostics：
+val report = diagnostics.inspect(input)
 ~~~
 
-示例表达的是ALL：所有适用贡献参与，绝不按ranking偷换成一个。代码片段省略业务结果类型及配置生成，不代表已编译证明。真实consumer的target由本会话点/consumer选择生成，限定所选bundle/configuration身份；示例常量只展示点匹配，不代替冻结。SINGLE需明确一个有效选择或允许的默认政策；多候选不靠偶然service.id选一个。ALL的可选空集合返回空，要求非空的点在准备时失败。业务顺序及单贡献失败后是否继续由点合同指定；需要可复现顺序时冻结稳定贡献身份序列，不依赖注册时序。SDK可提供基于标准ComponentPropertyType的属性注解和typed point token以减少字符串；仅声明/类型/过滤便利，不生成实例工厂或全方法代理。
+这里是ALL，不按ranking偷换为最高的一项。Reference名称providers同时用于标准providers.target配置；Host根据本次选择收紧该target，最终核对bundle/revision与配置身份。无需自动从任意源码推导业务绑定边；真实业务选择记录明确指向点owner组件及具名reference，普通内部依赖保持DS原生路径。标准多重集合不承诺产品排序；需要顺序的owner使用引用属性/薄贡献条目按冻结的稳定身份序列处理，不能用List<T>的偶然顺序冒充业务顺序。
 
-**声明目录、可用引用、实际对象是三个不同结果：** 管理目录读取Feature及DS描述，可列出所有已声明贡献及管理启用/禁用政策，无须启动framework或构造插件对象；实际缺配置/缺引用等SCR状态在会话启动后从ServiceComponentRuntime DTO关联，离线推测不冒称运行诊断。运行中SCR发布的ServiceReference仅覆盖当前满足的服务，不等于全部已声明贡献。真正消费全部对象可直接注入List<T>，这会请求实例；只列元数据/按用户选择运行时则注入多重ServiceReference<T>（或用标准ServiceTracker追踪引用），借用选中项时才getService并配对ungetService；prototype按标准ServiceObjects处理。不能把getService失败或激活失败静默过滤成成功的更短列表。纯数据点直接读取schema校验后的数据，聚合解释器由点owner提供。
+<a id="contribution-discovery"></a>
 
-冻结执行先确定该点全部适用贡献的精确身份/配置及顺序，再建立会话，同时核对registry可用集合以及点owner实际持有并用于聚合的绑定集合都与期望集合相等，才开放入口；不能见到第一项就把0..n集合当完整。准备阶段先让贡献满足，再通过标准DS启用/配置使聚合组件可激活；如owner此前已激活，使用标准重激活并核对最终实际绑定，之后才开放入口。默认static reluctant可能保留早到的[B]而漏掉晚到的C，registry已有[B,C]不构成成功；不能只查注册数量。延迟对象激活可保留，但选中贡献激活失败必须具名报告。管理增删不改变旧会话集合；必需贡献运行中丢失按下述失活/owner规则使会话失败，不自动缩短列表或补入新版本。static Reference本身不是冻结证明。完整声明目录与运行适用子集均需可观察，不能把被caller政策排除的贡献误报为不存在。
+**先展示后使用。** 只有管理选择和Host/脚本等非DS入口需要薄适配：
 
-这里自研的是具名点合同、声明式业务schema、配置选择与轻量作者便利；标准registry/SCR负责注册、引用、构造、scope及停用。无需恢复ExtensionArea实例缓存或独立装配图。IDEA的interface/bean扩展点是最贴近的产品语义参考；VSCode的contributes及activation是声明和激活分离的参考，不宣称VSCode为第三方任意新contributes键提供相同公共机制。
+~~~kotlin
+val declared = catalog.contributions(DiagnosticPoints.providers) // 声明元数据
+val candidates = execution.contributions(DiagnosticPoints.providers) // 本次固定适用集合
+val selected = candidates.first { it.key == selection.contributionKey }
+val report = selected.withInstance { it.inspect(input) } // suspend
+// 同步接口使用selected.useInstance { ... }，不以runBlocking实现
+~~~
 
+catalog是安装目录的只读投影，不持有实例；typed查询适用于已引用API的caller，通用管理页用描述中的字符串ID列出未知插件，不为了枚举加载其API或实现。execution.contributions返回普通不可变List的轻量条目视图，底层关联标准ServiceReference/ComponentServiceObjects；不另建可变ContributionRegistry、ContributionSet容器或生命周期树。DS owner若只需要延迟对象可直接注入List<ComponentServiceObjects<T>>，无须必须使用SDK包装。两者都调用标准getService并配对ungetService；SDK入口复用已有执行借用许可/错误归属，不另有第二租约协议，按DS scope使用ServiceObjects类API。
+
+条目持久选择使用精确key（工件内容身份、组件/贡献声明身份以及适用配置身份），id与label用于作者命名/展示；不能仅用contribution.id定位同时存在的两个版本。两个版本是两个可区分条目，同一声明的不同配置实例亦不能碰撞。配置可补实例身份但不能偷偷改写point/id静态声明；会话准备需核对最终服务属性与原描述，不信任CM覆盖后的身份。取得对象失败必须具名报告，不静默过滤为成功的较短列表；服务对象不得逃逸执行owner，资源规则仍见本节后半。
+
+**声明、引用和实例分开。** 代码贡献属性唯一写在源码注解/标准属性，bnd产生DS描述；安装目录通过Service-Component列出的标准描述投影业务字段，不手写第二份实现注册表，也不自研通用DS执行模型。项目只读取需要的静态属性及标准属性文件；未知合法DS细节保留给SCR，若另一个成熟构建器产生标准XML也不因未使用项目注解而拒绝。引用缺失/配置未满足等实际状态来自运行时ServiceComponentRuntime DTO，不能将离线推测冒充SCR事实。延迟服务引用仅覆盖已满足、已发布的服务，并不代表全部声明。List<T>会请求实例；只展示时必须用静态声明或引用属性，不调用业务describe()来偷偷构造所有贡献。纯数据贡献放Feature业务扩展，由点owner解释，不制造虚假DS组件。
+
+**选择、完整性与冻结。** SINGLE要求一个明确选择，或点业务允许的默认政策；ALL要求全部适用项，不能按service.id/排名隐式丢弃。适用集由点/consumer选择确定，声明目录同时可看到被排除条目。开执行时冻结精确集合/配置及必要顺序；先使贡献满足，再通过标准DS启用/配置/重激活聚合组件，核对registry可用集合及owner实际绑定集合都等于期望，才开放入口。可以用ServiceComponentRuntime配置DTO的boundServices关联精确身份；不由Host读取反射字段或重造对象图。B先就绪而owner已持有[B]、C后就绪时，默认static reluctant可能漏C，故必须观测最终聚合消费B/C，不能只数registry。实际需要实例的聚合入口还必须取得服务并确认可激活；纯引用/按需入口允许延迟实例，首次激活失败具名返回。
+
+管理增删不改变旧会话集合；必需贡献丢失使本次失败并按下述owner规则收尾，不缩短列表、不加入新版本、不重选。贡献集合、普通服务借用与物理worker复用同一执行owner；标准Reference本身不等于冻结。IDEA是插件自定义点/代码与数据贡献的体验参考，VSCode是声明/激活分离的参考；二者自身实现底座不构成项目复制其容器的理由。
 
 DS/SCR拥有组件实例、引用满足、作用域和停用。无需通用generated holder、Contribution工厂缓存或新的ServiceContainer。普通内部依赖直接Reference；只有需要业务差异化选择的组件边界进入Host配置映射。
 
@@ -176,7 +216,8 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 
 | 层/路径 | 目标 | 必须留的项目责任 |
 | --- | --- | --- |
-| plugin-devel/api中的Operation/Contribution/ExtensionPoint及GeneratedOperation*常规服务SPI | 退役普通调用面，标准接口/DS替代 | 扩展点及贡献声明、显式入口和资源schema；删除机制不删除扩展能力 |
+| plugin-devel/api中的Operation及GeneratedOperation*常规服务SPI | 退役普通方法协议，普通接口/DS替代 | 显式物理入口与必要schema |
+| 同目录Contribution/ExtensionPoint | 重定义为薄ComponentPropertyType与typed point；不以删除注解数为目标 | 点身份/类型/集合合同、贡献元数据；不得携带构造/分发职责 |
 | plugin-devel/operation-ksp中proxy/dispatcher/shape/module/holder/XML生成 | 删除常规服务生成路径；bnd生成DS | 仅必要Container schema/ref提取、资源/语言accessor；逐consumer决定是否还需KSP |
 | shared/.../host/ExtensionAreaImpl.kt | 删除反射构造、缓存、通用装配 | 具名扩展点/贡献目录/聚合合同保留；实例职责交SCR，选择转配置政策 |
 | 同目录ScopedOperations.kt、OperationRegistryImpl.kt、OperationBindingPlan.kt、OperationRuntimeAdmission.kt | 删除普通方法路由/registry/shape与构造职责 | 选择记录、作用域借用、显式边界准入；不保留原类名作为兼容层 |
@@ -191,7 +232,21 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 
 新增/必须自研包括扩展点业务合同/声明目录薄适配，以及具名适配而非“所有旧层缩小”：业务选择→DS配置、执行会话/工件保留、Android Connect/native、显式worker边界、项目数据/UI/脚本适配。每项都有消费者；不另写通用DI、模块求解、普通RPC、标准Feature/Repository codec。
 
-### 8. 取舍、独立方案比对与推翻条件
+### 8. 自研删减、独立方案比对与推翻条件
+
+本轮针对作者与调用者体验做以下收敛，不把简化转移成插件作者的手工负担：
+
+| 比较项 | 选定方案 | 不采用的额外机制及代价 |
+| --- | --- | --- |
+| 贡献声明 | 标准Component + 薄Contribution CPT；bnd生成描述 | 单注解替代所有DS需要维护组合/生成语义；手写属性虽零注解代码却增加重复字符串 |
+| 点定义 | API中typed token；普通点不用新编译器或重复Feature定义 | KSP生成全套点/代理/索引，或强制双写token/manifest |
+| 全量聚合 | 标准List<T>或List<ComponentServiceObjects<T>>，owner自己的业务方法 | 通用ContributionSet、聚合调度引擎、实例镜像缓存 |
+| 目录 | 标准产物的只读业务投影；需要时按内容身份缓存可重建结果 | 单独持久注册库、通用DS解析/执行系统 |
+| Host按需调用 | 普通条目+sync/suspend借用，复用执行owner | 第二套lease manager、每方法proxy、动态caller thread-local |
+| 精确选择配置 | 仅将具名业务边映射到标准reference target/CM身份 | 自动推导所有依赖或为所有普通组件建立配置实例 |
+
+自研维护面仍包括这些薄API和业务投影；不能声称“零自研”。若真实用例显示SDK条目仅重复标准API且没有类型/寿命收益，则该consumer直接用标准引用；反过来若双注解/字符串仍造成真实重复错误，再比较成熟bnd能力与最小生成，不预先恢复Operation KSP。
+
 
 用户要求的独立agent使用fork_turns=none，只收到需求，不读取仓库/现有方案/附件；初稿推荐平台ClassLoader + ServiceLoader + 显式工厂，复用Resolver/Repository。其原结论保留，不伪造两人一致。随后只询问其方案的责任归属，作者确认最初“三个机制”分组漏显了跨插件实例容器和类空间执行成本。
 
@@ -219,19 +274,19 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 
 | 门 | 真实消费者/输入 | 必须观察的结果 |
 | --- | --- | --- |
-| V1 标准构建与安装 | 具名扩展点+两个独立贡献+owner聚合服务；声明目录枚举时构造计数为零；真正Kotlin直接DS实现+独立API，bnd→Feature/Repository→JVM/Android最终工件；data-only/ABI/unknown usage | 无旧通用manifest依赖；XML/DEX对应；普通/真挂起suspend可调用；普通类无holder；Feature/Repository/CM Android基础资格分列 |
+| V1 标准构建与安装 | 具名扩展点+两个独立贡献+owner聚合服务；声明目录枚举时构造计数为零；真正Kotlin直接DS实现+独立API，bnd→Feature/Repository→JVM/Android最终工件；data-only/ABI/unknown usage | Contribution CPT属性由bnd生成，无项目组件生成器或手写XML/重复贡献清单；只取一项仅构造该项；无旧通用manifest依赖；XML/DEX对应；普通/真挂起suspend可调用；普通类无holder；Feature/Repository/CM Android基础资格分列 |
 | V2 类空间与资源 | 两版不同业务内容、共享API+DTO、私有依赖、MR/multiroot/multidex；Host编译API | 两版同时可调用；Class身份与实际wires正确；资源首选/枚举符合标准；API演进不靠旧shape等值；Android31及当前37分别验 |
-| V3 选择与直接注入 | A/B consumer不同provider配置，provider再引用自身codec；未选默认、显式、冲突 | DS实际注入正确对象；provider不继承根caller；ranking只用于允许默认阶段；普通调用无生成dispatcher/RPC；同component配置身份可诊断；同接口不同点不串项，ALL不丢项，缺依赖声明可见但不得冒充可用实例，lazy失败不静默跳过；B先就绪且owner已激活、C后就绪时，最终调用实际消费B和C，不能只断言registry数量 |
+| V3 选择与直接注入 | A/B consumer不同provider配置，provider再引用自身codec；未选默认、显式、冲突 | DS实际注入正确对象；provider不继承根caller；ranking只用于允许默认阶段；普通调用无生成dispatcher/RPC；同component配置身份可诊断；同接口不同点不串项，ALL不丢项，缺依赖声明可见但不得冒充可用实例，lazy失败不静默跳过；B先就绪且owner已激活、C后就绪时，最终调用实际消费B和C，不能只断言registry数量；相同contribution.id的两个版本/两个配置通过精确key区分；CM改写身份须在Ready前失败 |
 | V4 冻结与关闭 | 扩展点新增/删除贡献不改变旧快照；新版本安装/禁用/卸载、旧调用挂起、嵌套调用、close、后台工作、Deactivate失败；A挂起调用B时撤销B的必需C并触发SCR自动停用 | 新借用拒绝而旧链收尾；旧配置/资源/native晚加载成功；Host主动停用在业务工作后；SCR自发停用可以先发生，但在途业务资源仍由执行owner保留、会话失败并合作取消，不能提前回收；cleanup不改写结果；逃逸对象不宣称逐方法拦截 |
 | V5 真实产品纵切 | bundled Diagnose+独立Provider→资源保存→准备/显示→显式App UID/Shizuku Container→worker直接DS入口 | Feature/Repository定位生产工件，Android实际进入connector；UID/PID/输入/结果与选择一致；不依赖旧Operation生成链；原物理退出门保留 |
 | V6 native/数据/高级能力 | JNI/JNA两版本同名依赖、共享/私有JNA、原始bytes与转换、并行旧版数据写者、UI切换、Custom实际引擎 | native不串版本、保留到真正终结；格式/事务/Provider保存顺序不丢；迁移不破坏旧writer；Custom不透明跨进程，未选引擎不冒称完成 |
-| V7 回收与维护面 | 重复打开/关闭执行会话及失败注入；标准产物构建 | 无不可归属FD/线程/lease增长；记录启动/RSS趋势；删除映射各有最终consumer和证据；标准模型不另有镜像权威 |
+| V7 回收与维护面 | 重复打开/关闭执行会话及失败注入；标准产物构建 | 无不可归属FD/线程/lease增长；记录启动/RSS趋势；删除映射各有最终consumer和证据；标准模型不另有镜像权威；作者无需自定义XML/实例工厂/方法schema；点owner无需手工get/unget即可用标准注入或薄借用，最终caller只普通调用 |
 
 JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检查不等于Connect加载。没有完整退出证据不能以framework STOPPED或无异常替代。Desktop完整UI/worker支持仍按原范围，不因标准JVM资格通过而扩张声明。
 
 ### 10. 实施顺序与删除条件
 
-本版待用户裁定，本轮只交设计。获准后依赖顺序为：标准工件及直接DS真实纵切（V1/V3最小实例）→ Android/类资源与双版本（V2）→ 执行owner/冻结关闭（V4）→ 实际Container/native/数据消费者（V5/V6）→ 删除旧层并验证V7。先用真实产品消费者贯通，不先造完整新SDK再找消费者。
+本版待用户裁定，本轮只交设计。获准后依赖顺序为：扩展点API→两个独立Contribution→静态目录/按需调用→owner聚合→最终caller的真实纵切（V1/V3；先贯通JVM标准工件）→ Android/类资源与双版本（V2）→ 执行owner/冻结关闭（V4）→ 实际Container/native/数据消费者（V5/V6）→ 删除旧层并验证V7。先用真实产品消费者贯通，不先造完整新SDK再找消费者。
 
 独立可验证的标准工具集成可以先做，但删除旧生产层须对应最终consumer同批接通；不存在长期legacy fallback。当前未提交规范化实现不继续验证或提交为新方向成果，后续按是否服务新设计处理，保全他人工作树差异。
 
@@ -239,4 +294,4 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 唯一设计/审查/授权记录为Beads gl-l4k；实施及暂停为gl-luo。作者自检与原非作者critic只审本版实质差异；本轮调研与设计审查不代表实施批准。目标图标记本版待裁定，当前实现图不提前改变。
 
-一手依据：[IDEA扩展点](https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html)、[VSCode贡献声明](https://code.visualstudio.com/api/references/contribution-points)、[OSGi Whiteboard](https://docs.osgi.org/whitepaper/whiteboard-pattern/Listeners-Considered-Harmful-The-Whiteboard-Pattern-201904.pdf)、[DS](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.component.html)、[ConfigAdmin](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.cm.html)、[Feature](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.feature.html)、[Repository](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.repository.html)、[Connect](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.connect.html)、[bnd组件](https://bnd.bndtools.org/chapters/200-components.html)、[bnd基线](https://bnd.bndtools.org/chapters/180-baselining.html)、[Eclipse Feature Runtime实现](https://github.com/eclipse-osgi-technology/feature-launcher)、[Aries Subsystems](https://aries.apache.org/documentation/modules/subsystems.html)。版本来源为Maven Central各工件的maven-metadata.xml，不把主分支SNAPSHOT写成稳定发行。
+一手依据：[IDEA扩展点](https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html)、[VSCode贡献声明](https://code.visualstudio.com/api/references/contribution-points)、[OSGi Whiteboard](https://docs.osgi.org/whitepaper/whiteboard-pattern/Listeners-Considered-Harmful-The-Whiteboard-Pattern-201904.pdf)、[DS](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.component.html)、[ConfigAdmin](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.cm.html)、[Feature](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.feature.html)、[Repository](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.repository.html)、[Connect](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.connect.html)、[ComponentPropertyType](https://docs.osgi.org/javadoc/osgi.cmpn/8.0.0/org/osgi/service/component/annotations/ComponentPropertyType.html)、[bnd组件](https://bnd.bndtools.org/chapters/200-components.html)、[bnd基线](https://bnd.bndtools.org/chapters/180-baselining.html)、[Eclipse Feature Runtime实现](https://github.com/eclipse-osgi-technology/feature-launcher)、[Aries Subsystems](https://aries.apache.org/documentation/modules/subsystems.html)。版本来源为Maven Central各工件的maven-metadata.xml，不把主分支SNAPSHOT写成稳定发行。
