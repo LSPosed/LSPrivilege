@@ -17,4 +17,4 @@ includeBuild("sdk") {
 }
 
 rootProject.name = "scan-android-plugins"
-include("scan-api", "scan-trailing", "scan-todo", "scan-owner")
+include("scan-api", "scan-trailing", "scan-todo", "scan-owner", "scan-caller")
