@@ -276,7 +276,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 
 ### 8. 实施批次、owner与退出条件
 
-批次按依赖顺序推进；每批单独Beads task、作者自检、适用代码复核和commit。不得因后续批未完成把当前批局部结果写成全系统完成。
+本节原批次编号保留作范围映射；最新恢复顺序与旧root合同取代范围以[H6后继路线图](../felix-connect-plugin-runtime/design.md#roadmap)为准，不再把gl-luo整体完成设为所有业务子任务前置。批次按具名依赖顺序推进；每批单独Beads task、作者自检、适用代码复核和commit。不得因后续批未完成把当前批局部结果写成全系统完成。
 
 1. **Management completion**：扩充`PluginManager`业务快照、activation CRUD、explicit repair、uninstall facts/action descriptors；退出条件是无Runtime也可完整管理，所有mutation在同一锁线性化，UI树零改动。
 2. **Fixed import/provenance**：实现source stager、provenance和install-no-auto-select，Android content URI adapter；退出条件是可变输入只读一次且失败零安装/selection副作用。

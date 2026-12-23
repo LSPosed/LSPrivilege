@@ -226,7 +226,7 @@ flowchart TD
   AGG --> CALL[最终caller原API调用 / Operation准入桥]
   SESSION --> CONTRIB
   CALL --> LAMBDA[通用Container.execute lambda / 普通方法亦可]
-  LAMBDA --> IR[Kotlin IR生成入口与捕获 / 原R映射]
+  LAMBDA --> IR[执行适配候选 / 捕获与原R映射]
   IR --> WORKER[显式Container / UID-PID / 冻结代码交付]
   SESSION --> WORKER
   WORKER --> GRAPH[成熟对象图codec / SDK与资源身份适配]
@@ -236,3 +236,5 @@ flowchart TD
 保留简单作者API和必要调用准入桥；优先验证构造注入与一次贡献声明的实际收益。删除typed本地通用dispatcher、普通class统一holder、独立实例容器、手写JVM模块图及专有通用发行模型；特殊factory发布适配仍需项目维护。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。
 
 Container新合同不要求Operation root、OperationCalls、Request/Report或Serializable；Attack/session随之去掉仅为传输存在的root/Q。上文旧root Operation图只代表被本节重审的历史目标；新候选在此范围优先，不能合并成双重必需合同。Kryo为首选资格候选，不代表Android release已通过。
+
+本目标的实施依赖见[H6后继路线图](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#roadmap)：JVM插件纵切与通用Container资格并行起步；Android→冻结后，与Container资格共同解锁Host业务接入，再做native/整体删除审计，最后恢复UI。IR/字节码/反射属待验证机制，不是本图的强制前置；上图执行适配节点表示候选职责，执行能力的对外合同不随选型改名。

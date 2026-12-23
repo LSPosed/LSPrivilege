@@ -10,7 +10,7 @@
 
 放开默认选择阶段的标准ranking/版本范围、声明式注入、受信任高级API；执行开始后仍固定实际实现和产物。domain不预设为framework单位，推荐按执行会话在参与进程创建framework。离线ZIP只是容器，旧.glplugin/plugin.conf/catalog通用协议退出；项目扩展不得复制旧通用模型。
 
-Container按用户纠正改为通用`execute { ... }`，可执行普通/suspend代码，不要求Operation root。Kotlin IR工具生成入口、捕获及原返回类型映射；作者不写OperationCalls、ScanRun、Request/Report或Serializable。Attack/session同步移除仅为传输存在的root/Q约束。成熟免注解对象图首选资格候选Kryo，Fory作为比较；代码运输、SDK句柄重绑定及精确类身份仍需自研适配，未验证能力不宣称可用。
+Container按用户纠正改为通用`execute { ... }`，可执行普通/suspend代码，不要求Operation root。工具承担入口、捕获及原返回类型映射；IR是候选，运行时/打包字节码路线留给资格任务比较；作者不写OperationCalls、ScanRun、Request/Report或Serializable。Attack/session同步移除仅为传输存在的root/Q约束。成熟免注解对象图首选资格候选Kryo，Fory作为比较；代码运输、SDK句柄重绑定及精确类身份仍需自研适配，未验证能力不宣称可用。
 
 ## Capabilities
 
@@ -21,3 +21,5 @@ Container按用户纠正改为通用`execute { ... }`，可执行普通/suspend�
 ## Impact
 
 影响plugin-devel公共API/生成与构建、Host模块/组件/安装分发/执行owner、Android Connect、Container与数据/脚本适配。删除/保留清单、未知、验证与替代条件见design.md。当前代码不改变；原规范中被重审的技术限制不能作为新方案前提。新方案待审查和用户裁定，原实施批准不自动覆盖；Beads gl-l4k记录沿革与审查，gl-luo及上层继续暂停。
+
+H6后继路线图以design.md#roadmap为唯一顺序入口：JVM插件纵切与通用Container资格可并行，随后Android/冻结、Host业务接入、整体删除审计与UI。Beads同步具名依赖，生产继续暂停；具体工具变化不重开整条路线。

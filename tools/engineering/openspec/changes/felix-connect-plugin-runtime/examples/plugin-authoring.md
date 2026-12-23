@@ -183,7 +183,7 @@ Host创建session，用户点击运行后才提供所选Container，调用sessio
 
 准备固定：owner版本、两项贡献的精确工件/配置、所有调用方及provider自己的binding、lambda来源代码及类型表。通用Container不要求root Operation；平台已有模块依赖/冻结选择提供执行闭包，生成入口只是代码定位。未调用插件服务的普通lambda不需虚构一个Operation或插件扩展点。
 
-生成路径：源码lambda → Kotlin IR转换生成入口/捕获布局 → JVM字节码或D8/R8工件 → 执行消息的入口ID+精确工件身份+捕获图 → worker装载同版本代码并重绑定SDK句柄 → 新协程运行body → 编码原R或交付异常。KSP只做声明生成，不能把lambda body转换藏在KSP名下；不直接序列化Android SerializedLambda。
+以下为IR候选路径，不是作者使用Container的强制构建要求；运行时/打包字节码路线在主设计§10的M2比较，作者接口及验收保持一致。源码lambda → Kotlin IR转换生成入口/捕获布局 → JVM字节码或D8/R8工件 → 执行消息的入口ID+精确工件身份+捕获图 → worker装载同版本代码并重绑定SDK句柄 → 新协程运行body → 编码原R或交付异常。KSP只做声明生成，不能把lambda body转换藏在KSP名下；不直接序列化Android SerializedLambda。
 
 对象图首选资格候选Kryo，开启references，捕获整体成图以保留跨捕获别名/环。无参缺失/final字段的重建路径仍需release真机资格；不是宣称反射万能。类型ID使用精确Class与冻结工件，不能同名类串版本。SDK句柄和资源专用适配不由通用反射猜测；其他普通业务对象不要求作者添加注解。
 
@@ -205,6 +205,6 @@ Host创建session，用户点击运行后才提供所选Container，调用sessio
 | 非Operation能力演示，另计 | 5 |
 | SDK接口，非插件作者代码 | 11 |
 
-代码计数只统计Kotlin块非空非纯注释行；SDK接口块另计，通用能力演示与插件主链分列；不包含import/package、构建发布、UI、测试和Host实现。新IR插件、SDK身份适配与类型表是实际自研成本，Kryo/Fory都不能自动消除它们。
+代码计数只统计Kotlin块非空非纯注释行；SDK接口块另计，通用能力演示与插件主链分列；不包含import/package、构建发布、UI、测试和Host实现。选定的执行适配、SDK身份适配与类型表是实际自研成本；若采用IR路线，其编译器插件也计入成本，Kryo/Fory都不能自动消除它们。
 
 未验证项必须如实列出：literal/已存函数值/方法引用/第三方预编译lambda的覆盖，Kotlin编译器升级及插件组合，Android release-minified对象图、无参缺失data class、同FQN双版本、返回异常、取消及外部资源适配。普通body不受Operation白名单限制；尚未解决的函数值来源不得以“拒绝加载成功”计入任意lambda支持。当前为设计示例，所有编译/进程/设备资格NOT_RUN。
