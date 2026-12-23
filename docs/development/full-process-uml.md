@@ -2652,3 +2652,19 @@ flowchart TB
 2026-12-02 用户明确要求移除 `LegacyProfileConverter`、`ValueModel`、App profile fixtures/assets、旧 native source 与 Rust extractor。当前没有替代 profile authoring/import/extraction 实现；后续须从备份基线或上游重建。
 
 旧 converter 与 ValueModel 已按用户于 2026-12-02 的明确要求删除。后续恢复 profile 能力时，应由活跃 plugin/profile 设计确定新的唯一 owner 与实际 consumer，而不是恢复无 owner 的 generic pipeline。
+
+
+## Android Connect 后端当前接线
+
+```mermaid
+flowchart LR
+  INPUT[冻结工件记录<br/>完整有序DEX根与native目录] --> RUNTIME[AndroidFelixRuntime create / start / resolve]
+  RUNTIME --> FELIX[Felix 8.1.0公开Connect启动]
+  FELIX --> CONNECT[AndroidModuleConnector / ArchiveContent]
+  CONNECT --> DEX[AndroidWireDexClassLoader]
+  DEX --> WIRES[公开resolved package / Require-Bundle wires]
+  DEX --> RES[Bundle.getResources标准资源委派]
+  CONNECT --> ZIP[不可变标准Bundle内容]
+```
+
+这些是现有源码中的新后端入口，尚未替换AndroidPluginHostBootstrap及旧安装运行路径。执行owner需先持有runtime，再start/resolve；stop返回框架事件，不代表业务/native已终结，也不删除冻结文件。content与每个wiring的loader身份被保留，资源查询前后核对revision，避免跳到更新后的内容。动态Import-Package首次类解析触发、完整多root/MR物化、native目录准备及Host真实consumer接线仍待实施；当前不宣称Android设备或整个OSGi能力已验证。

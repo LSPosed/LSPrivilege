@@ -140,6 +140,7 @@ kotlin {
         getByName("androidMain") {
             dependsOn(jvmSharedMain)
             dependencies {
+                implementation("org.apache.felix:org.apache.felix.framework:8.1.0")
                 compileOnly("net.java.dev.jna:jna:5.19.1")
                 implementation("androidx.activity:activity-compose:1.13.0")
                 implementation("org.luaj:luaj-jse:3.0.1")
