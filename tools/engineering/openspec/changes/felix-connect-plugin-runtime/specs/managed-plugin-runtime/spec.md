@@ -2,27 +2,27 @@
 
 ### Requirement: Standard runtime integration preserves simple developer entry points
 
-Existing Operation, Contribution, PluginContext, resolve, extensions and Container entry points SHALL remain the default usability baseline. Framework adoption MUST NOT require cosmetic renaming or mandatory DS annotations. Limited declaration translation and invocation admission bridges MAY remain; a second generic instance container MUST NOT be introduced.
+Existing Operation, Contribution, PluginContext, resolve, extensions and Container entry points SHALL remain the default usability baseline. Framework adoption MUST NOT require cosmetic renaming or mandatory DS annotations. Limited declaration translation, instantiation/injection adapters and necessary identity proxies MAY remain; a second generic instance container or ordinary per-method close-admission bridge MUST NOT be introduced.
 
 #### Scenario: Existing context constructor
 
 - **WHEN** a public contribution class takes PluginContext and uses existing SDK annotations
-- **THEN** generated standard DS constructor-reference metadata lets SCR create the original class without requiring the author to add Component or Activate annotations
+- **THEN** the framework instantiates and injects the original class, then hands ownership to the caller without requiring Component or Activate annotations or retaining the business instance as a framework-owned service
 
 #### Scenario: Existing singleton or factory capability
 
 - **WHEN** an existing contribution uses an object or author factory
-- **THEN** a limited adapter may publish the target through standard service registration while explicitly owning creation and release responsibilities that SCR does not provide for that target
+- **THEN** a limited adapter may publish a stateless construction factory through standard service registration and return the target to its caller without registering or caching that business target as a DS-owned instance
 - **AND** the framework is not claimed to natively construct arbitrary factory results
 
 ### Requirement: Business roles and explicit service publication remain distinct
 
-Operation SHALL directly mark a business implementation class without a required interface or Contribution annotation. ExtensionPoint SHALL mark an extension contract and Contribution its implementation. Default authors SHALL retain these roles. Thin translation SHALL emit explicit DS publication and construction metadata; SCR SHALL own ordinary construction, binding and lifecycle. Translation MUST NOT add a second container or generic method dispatcher.
+Operation SHALL mark a business implementation without a required interface or Contribution annotation. ExtensionPoint SHALL mark an extension contract and Contribution its implementation. The framework SHALL instantiate, inject and provide necessary proxies; callers SHALL own delivered business instances. Thin declaration translation MUST NOT add a second container or generic method dispatcher.
 
 #### Scenario: Implementation also has an internal helper interface
 
 - **WHEN** an Operation class or an extension-point Contribution also implements an unmarked helper interface
-- **THEN** generated DS service declarations publish only the declared Operation concrete type or selected extension-point contract and do not infer publication of the helper interface
+- **THEN** generated business publication declares only the Operation concrete type or selected extension-point contract and do not infer publication of the helper interface
 - **AND** this rule is not treated as caller authorization or package export policy
 
 #### Scenario: No declared business contract
@@ -34,15 +34,15 @@ Operation SHALL directly mark a business implementation class without a required
 #### Scenario: Standard DS qualification does not remove product semantics
 
 - **WHEN** an ordinary class can be created and called through standard DS
-- **THEN** caller/domain selection, invocation admission, the actual complete contribution set, frozen identity and resource ownership remain required
+- **THEN** caller/domain selection, caller-owned instances, the actual complete contribution set, frozen identity and resource ownership remain required
 - **AND** business authors are not required to duplicate equivalent Component and business annotations
 
-#### Scenario: Final concrete Operation and suspend admission
+#### Scenario: Final concrete Operation and ordinary Kotlin calls
 
-- **WHEN** an author declares a default-final Operation class and callers use resolve of that concrete class
-- **THEN** ordinary and suspend methods retain transparent admission without requiring an interface, Contribution, open modifier or handwritten wrapper
-- **AND** cached references reject calls after closing while accepted suspend work retains its owner until logical completion, not merely COROUTINE_SUSPENDED return
-- **AND** qualification must prove concrete-class behavior rather than reuse interface-proxy results
+- **WHEN** an author declares a default-final Operation class and callers resolve its concrete type
+- **THEN** callers retain the original resolve-and-call syntax and ordinary Kotlin method semantics without an interface, Contribution, open modifier, call block or handwritten lifetime wrapper
+- **AND** final, inherited, inline and suspend methods are not rewritten merely to intercept calls after execution close
+- **AND** an existing caller-held object remains usable with its fixed dependencies after management changes or an execution boundary closes
 
 ### Requirement: API changes have demonstrable author benefit
 
@@ -51,7 +51,7 @@ Further simplification MAY add fixed-dependency constructor injection, single-so
 #### Scenario: Fixed service dependency
 
 - **WHEN** a contribution declares an unambiguous service dependency as a constructor parameter
-- **THEN** the proposed translation uses standard DS references rather than a new injection container
+- **THEN** the framework injects the selected dependency without creating a second generic injection container or taking ownership of the delivered business instance
 - **AND** qualification demonstrates the selected caller binding and diagnoses missing or ambiguous dependencies without exposing LDAP filters to ordinary authors
 
 #### Scenario: One contribution declaration
@@ -61,7 +61,7 @@ Further simplification MAY add fixed-dependency constructor injection, single-so
 
 ### Requirement: Named extension points aggregate contributions
 
-Plugins SHALL be able to declare named typed extension points and contribute code or declarative data to points owned by other plugins. An owner SHALL be able to consume all applicable contributions and expose an ordinary aggregate service. Standard services SHALL own registration and references; SCR SHALL construct ordinary classes, with special factories using the stated adapter. Point semantics SHALL remain explicit without a second instance container.
+Plugins SHALL be able to declare named typed extension points and contribute code or declarative data to points owned by other plugins. An owner SHALL be able to consume all applicable contributions and expose an ordinary aggregate service. Standard services MAY publish factories and declarations. Created and injected business objects SHALL belong to their callers, not SCR instance maps. Point semantics SHALL remain explicit without a second instance container.
 
 #### Scenario: Two contributions to a plugin-owned point
 
@@ -78,14 +78,14 @@ Plugins SHALL be able to declare named typed extension points and contribute cod
 #### Scenario: Lazy use and incomplete activation
 
 - **WHEN** a consumer selects a delayed contribution from metadata or service references
-- **THEN** it obtains the object within its execution owner and reports activation failure explicitly rather than silently omitting the contribution
+- **THEN** it receives the caller-owned object and reports construction/injection failure explicitly rather than silently omitting the contribution
 
 #### Scenario: Complete frozen contribution set
 
 - **WHEN** an execution opens an ALL point
-- **THEN** readiness verifies both registry availability and the aggregate owner's actual bound contribution/configuration set against the exact expected set before admitting calls, including the point's empty-set and ordering policy
-- **AND** if B registers and the owner activates before C registers, preparation uses standard DS activation/rebinding mechanisms and verifies that the final aggregate call actually consumes both B and C rather than only checking registry counts
-- **AND** later management changes do not add, remove or replace entries in that execution; required service loss follows the existing failure and resource-owner contract
+- **THEN** preparation verifies factory availability and the actual caller-owned contribution/configuration set against the exact selected set, including empty-set and ordering policy
+- **AND** if B is available before C, preparation verifies that the final aggregate call actually consumes both selected objects; DS factory-service activation and registry counts alone do not prove the business object set or ownership
+- **AND** later management changes do not add, remove or replace entries in that execution; loss of a creation service does not invalidate previously delivered business objects; failures to obtain a still-required dependency are explicit
 
 ### Requirement: SDK declarations have one metadata authority
 
@@ -94,7 +94,7 @@ SDK source declarations SHALL be translated into standard component descriptions
 #### Scenario: Host queries contributions with the existing API
 
 - **WHEN** a caller uses ExtensionArea.extensions with an ExtensionPointName
-- **THEN** it receives the complete selected ordinary object list and its execution owner retains and releases standard service usage, without requiring per-call borrow blocks
+- **THEN** it receives and owns the complete selected ordinary object list, without framework retention of business targets or per-call borrow blocks; any factory-service usage is distinct from business instance ownership
 - **AND** querying a management metadata catalog remains separate and does not instantiate contributions
 
 #### Scenario: Two versions share an author contribution identifier
@@ -128,7 +128,7 @@ Shared API types SHALL have explicit artifact and Class identity. Operation auth
 
 ### Requirement: Selection is distinct from frozen execution
 
-Discovery MAY use compatible ranges and declared default ranking policies. Explicit user selection and already frozen execution MUST NOT be replaced by ranking, installation order or management changes. Standard DS configuration identities and target filters SHALL perform component binding, without a duplicate generic service container.
+Discovery MAY use compatible ranges and declared default ranking policies. Explicit user selection and already frozen execution MUST NOT be replaced by ranking, installation order or management changes. Creation and injection SHALL use exact selected identities without a duplicate generic service container. DS configuration targets apply only to DS-owned factory/infrastructure services.
 
 #### Scenario: Provider owns its nested selection
 
@@ -138,33 +138,35 @@ Discovery MAY use compatible ranges and declared default ranking policies. Expli
 #### Scenario: Different callers require different references
 
 - **WHEN** consumers require different static references for the same service contract
-- **THEN** they use different component configuration instances rather than pretending a single object's static reference changes with its caller
+- **THEN** they receive objects with the appropriate fixed dependency/configuration identity rather than pretending one object changes its dependencies with the current caller
 
-### Requirement: Execution scopes own borrowed services and work
+### Requirement: Callers own ordinary business instances
 
-Existing typed Operation invocation SHALL retain admission checks through a minimal call bridge. The execution owner SHALL retain selected services and artifacts through accepted calls, nested work and declared background owners. Ordinary extension objects SHALL retain their documented object lifetime without a new universal proxy contract.
+Callers SHALL own Operation and Contribution instances through ordinary references. Framework bookkeeping MUST NOT retain delivered business graphs in a default long-lived registry or instance cache. Unreachable graphs SHALL be eligible for JVM/ART GC, without an immediate-collection guarantee. Explicit shared objects SHALL retain their documented identity without making all objects framework-owned singletons.
 
-#### Scenario: Close during a suspended service call
+#### Scenario: Caller retains an object across a management change
 
-- **WHEN** close begins during an accepted suspended call
-- **THEN** new external borrows fail, existing nested work retains its permission and resources, and Host-initiated component disposal waits for business work to finish or cooperatively cancel
+- **WHEN** a caller retains a resolved Operation or a contribution while its plugin is disabled, updated or removed from future eligibility
+- **THEN** the retained object remains usable with its selected code, configuration and dependencies
+- **AND** new selection follows the new management state without mutating or disposing the old object
 
-#### Scenario: SCR deactivates a component during an accepted call
+#### Scenario: All business owners release their references
 
-- **WHEN** A is suspended while calling B and removal of B's mandatory reference C causes SCR to deactivate B
-- **THEN** the session stops accepting work and cooperatively cancels affected work without choosing another provider
-- **AND** B's deactivation may occur immediately, but resources still used by accepted work remain owned by the execution resource owner until that work actually ends
-- **AND** Deactivate only signals invalidation and performs synchronous cleanup that cannot invalidate resources still in use; service reference counts are not treated as preventing SCR deactivation
+- **WHEN** no caller, active task or other legitimate object still strongly references the business instance graph
+- **THEN** framework publication and construction bookkeeping do not themselves keep that graph alive
+- **AND** a prototype scope, explicit service-use count, weak wrapper or Cleaner is not accepted as proof if another framework path still strongly retains the referent
+- **AND** validation distinguishes object reachability from class-loader unloading and native-resource termination instead of demanding an immediate System.gc result
 
-#### Scenario: Cached Operation proxy after close
+#### Scenario: Actual work and external resources outlive a local call
 
-- **WHEN** a caller retains an Operation proxy and invokes it after its execution stops accepting work
-- **THEN** the new invocation is rejected while already accepted nested work retains its existing permission
-- **AND** a raw extension object is not thereby promised the same per-method interception
+- **WHEN** a coroutine, background worker, thread, process or native activity still uses an external resource
+- **THEN** its real owner retains that resource until the work ends under its existing cancellation and termination contract
+- **AND** garbage collection of a business object is not treated as proof of physical termination
+- **AND** these resource requirements do not add a universal close method, call block or per-method admission proxy to ordinary business objects
 
 ### Requirement: Frozen artifacts survive management changes
 
-A running session SHALL retain its exact selected code, configuration and potentially late-loaded resources/native artifacts. Persistent domains SHALL represent business policy rather than necessarily owning separate permanent frameworks. Framework granularity SHALL not be mistaken for native or Host-static-state isolation.
+Caller-held objects and actual running work SHALL retain their exact selected code, configuration and potentially late-loaded resources/native artifacts for as long as they can use them. A session boundary MUST NOT prematurely invalidate an existing caller-owned object. Persistent domains SHALL represent business policy rather than necessarily owning separate permanent frameworks. Framework granularity SHALL not be mistaken for native or Host-static-state isolation.
 
 #### Scenario: Late load after uninstall
 
@@ -210,7 +212,7 @@ Host SHALL retain data transactions, original bytes, revisions, explicit convers
 
 ### Requirement: Cleanup facts are not inferred from component disappearance
 
-DS SHALL own generic component release. Execution resource owners SHALL report completion and failures of business/asynchronous cleanup. Deactivate logs or Framework STOPPED alone MUST NOT establish that native handles, background work or artifact retention are fully released.
+DS SHALL release only its factory/infrastructure components. Ordinary business instances SHALL follow caller reference reachability. Actual task/resource owners SHALL report completion and failures of asynchronous or external-resource cleanup. Deactivate logs or Framework STOPPED alone MUST NOT establish that native handles, background work or artifact retention are fully released.
 
 #### Scenario: Cleanup fails after a delivered result
 

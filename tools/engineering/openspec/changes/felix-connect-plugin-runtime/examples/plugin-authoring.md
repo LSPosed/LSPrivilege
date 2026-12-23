@@ -82,7 +82,7 @@ class ScanOperations(private val context: PluginContext) {
 }
 ```
 
-Operation只在实现上标一次，不拆接口、不加Contribution；调用者编译依赖其公开具体类型。具体类型的DS服务发布、final方法透明准入及suspend完整在途持有仍需联合资格，当前接口代理测试不证明此目标已实现。此处保留既有具名点查询；唯一类型点可简化为`context.extensions<TextCheck>()`，多用途歧义仍显式指定点，不靠类型猜选择。
+Operation只在实现上标一次，不拆接口、不加Contribution；调用者编译依赖其公开具体类型。框架负责实例化/注入，业务实例归调用者持有；整个对象图不可达后按JVM/ART GC回收，不再为final/suspend方法生成关闭准入桥，也不要求call块。现有对象及其冻结依赖不因管理变化而强制失效；具体框架持有关系仍须验证。此处保留既有具名点查询；唯一类型点可简化为`context.extensions<TextCheck>()`，多用途歧义仍显式指定点，不靠类型猜选择。
 
 排序/过滤是业务代码；SDK负责完整固定集合与服务使用关系，不让owner手写OSGi引用释放。某贡献抛异常时本例直接失败，不忽略；MULTIPLE空集合可返回空，但已选必需贡献丢失不能静默缩短集合。
 
@@ -109,7 +109,7 @@ val remote: List<Finding> = container.execute {
 
 input/includeTodo是捕获快照；workerContext是已知SDK句柄，工具/运行时按冻结caller身份重绑定为worker Context，不序列化App runtime。worker取得自己的scanner和两项贡献，Host scanner实例不会被复制或远程代理调用。两次结果都应包含todo和trailing，排序一致；includeTodo=false只留下trailing。
 
-捕获已有SDK Operation proxy也应通过已知身份适配重绑定，但不能假装它把原业务对象可变状态搬过去；需状态时传普通数据。示例在body里resolve让执行位置最清楚，并非限制必须这么写。
+捕获已有SDK Operation实例也应通过已知身份适配重绑定，但不能假装它把原业务对象可变状态搬过去；需状态时传普通数据。示例在body里resolve让执行位置最清楚，并非限制必须这么写。
 
 Container完全不依赖Operation的例子：
 
