@@ -168,6 +168,10 @@ resolve仍按当前caller/domain已选择的binding返回对应合同句柄；pr
 
 **静态目录与身份。** 原Operation/EP/Contribution声明是源码权威，构建时生成标准DS描述与必要业务元数据投影；不得让作者再手写同一份注册信息。标准DS XML里包含构造/服务事实，必要点/入口业务描述归Feature具名扩展；投影可重建而非另一个手工权威。精确身份仍包含工件内容、组件/贡献声明与配置，不靠contribution.id或显示名区分两版本。CM不得静默改写声明身份；准备阶段核对标准服务实际属性/所在revision。缺配置/缺引用的运行诊断来自ServiceComponentRuntime，静态声明目录不冒称可运行实例。
 
+**静态承载候选的实践取舍。** 曾比较直接使用标准`@Capability`/`@Attribute`→bnd `Provide-Capability`→Repository来省去声明JSON与Feature聚合。固定bnd 7.5.0的正常Bundle/D8/Index资格实际读回4条而非3条：首项同时含宏样文本原值和展开值。源码核对表明AnnotationHeaders首次header seed在后续getProperty再展开，与raw条目合并造成重复；空header初值虽可避开此第二轮，第一轮宏处理仍能改变合法自由文本中的builtin宏样内容，因此不能用此配置宣称任意字段保真。日志formatter对引号的展示不是字段丢失证据，未据此新增失败结论。该annotation-only候选撤回，不限制作者合法字符串、不删断言造PASS、不实施生产投影。
+
+公开`ManifestPlugin.mainSet`结合成熟Attrs/Parameters可以另设最终header投影，但仍需项目新增钩子、输入与资格，现阶段不比既有FeatureService和小型业务schema更少维护。因此继续原已批准Feature具名扩展方案；标准Feature/Repository codec仍交成熟库，项目只维护业务字段及同一符号事实的投影。仅有Repository正确content hash也不证明其附加声明属性等于Bundle Manifest；已撤回候选的目录来源反例及失败实证归gl-luo.6，不将其称为生产目录或Android验证通过。后续若工具提供无需额外投影钩子的保真公开通路，再据新证据重访，不维护并行实现。
+
 **冻结与完整集合。** 准备阶段按既有选择固定所有适用贡献及配置，Felix解析类空间，SCR只构造/发布适用的工厂与基础服务；业务实例经创建/注入交付caller，SDK门面返回准确集合。核验实际消费的业务实例及其声明/配置/工件身份；DS boundServices只证明它拥有的工厂/基础服务绑定，不代替业务图所有权与完整集合证据。B先就绪、C后就绪时不得因早期0..n已满足而漏C；最终调用要实际消费B/C。延迟取得失败具名报告，不静默缩短集合。管理更新/禁用/卸载不改变旧会话，旧配置及所有可能晚加载的资源/native保留，尚未取得的必需依赖创建失败时具名报告，不自动重选或把基础服务重激活当业务状态恢复；已交付对象不因工厂管理变化而失效。
 
 **生命周期与失败。** OPEN→CLOSING→CLOSED仅描述Container/显式任务及其资源owner：停止接纳该任务入口的新工作，等待实际后台/物理工作完成或合作取消，按该资源合同收尾。它不控制普通Operation/贡献对象的可调用性。即使本次任务已结束，只要caller仍持有普通对象，就不能因此停用其依赖、停止所需framework或释放可能晚加载的工件。模块退役/工件释放必须同时尊重仍有效的对象引用和实际工作，具体承接在局部设计中确定，不能以framework STOPPED代替物理终结。DS Deactivate仅约束DS拥有的工厂/基础设施，不表示caller-owned业务图可销毁；清理失败单独报告，不覆盖已交付业务结果。
