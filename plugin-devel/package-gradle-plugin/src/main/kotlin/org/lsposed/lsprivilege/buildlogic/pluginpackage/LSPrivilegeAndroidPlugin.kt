@@ -113,9 +113,23 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
                 type = publishedAndroid.extension
             }
         }
-        val bundleArtifacts = android.flatMap { it.androidBundle }.map { ownFile ->
-            val (group, artifact, version) = coordinates.get()
-            val all = listOf(AndroidBundleArtifact(group, artifact, version, ownFile.asFile)) + resolvedAndroidBundles(members)
+        // Classifier/extension are only exposed by Gradle's legacy artifact API. Snapshot
+        // these facts when resolution completes, keeping Configuration out of task providers.
+        val memberMetadata = objects.mapProperty(String::class.java, AndroidArtifactMetadata::class.java)
+        members.incoming.afterResolve {
+            memberMetadata.set(members.resolvedConfiguration.resolvedArtifacts.associate { artifact ->
+                artifact.id.displayName to AndroidArtifactMetadata(artifact.classifier, artifact.extension)
+            })
+        }
+        val memberArtifacts = members.incoming.artifacts.resolvedArtifacts.map { artifacts ->
+            resolvedAndroidBundles(artifacts, memberMetadata.get())
+        }
+        val ownArtifact = android.flatMap { it.androidBundle }.zip(coordinates) { ownFile, coordinate ->
+            val (group, artifact, version) = coordinate
+            AndroidBundleArtifact(group, artifact, version, ownFile.asFile)
+        }
+        val bundleArtifacts = ownArtifact.zip(memberArtifacts) { own, additional ->
+            val all = listOf(own) + additional
             val grouped = all.groupBy { it.featureId }
             require(grouped.values.all { values -> values.map { it.file.canonicalFile }.distinct().size == 1 }) {
                 "Different files claim the same Android bundle coordinate"
@@ -125,10 +139,11 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
         val releaseDirectory = layout.buildDirectory.dir("android-plugin/repository")
         val mavenPath = coordinates.map { (group, artifact, version) -> "${group.replace('.', '/')}/$artifact/$version" }
         val feature = tasks.register("androidPluginFeature", AndroidPluginFeatureTask::class.java) {
+            dependsOn(android, members)
             groupId.set(coordinates.map { it.first })
             artifactId.set(coordinates.map { it.second })
             artifactVersion.set(coordinates.map { it.third })
-            bundleIds.set(bundleArtifacts.map { artifacts -> artifacts.map { it.featureId } })
+            bundles.set(bundleArtifacts.map { artifacts -> artifacts.map { AndroidFeatureBundleInput(it.featureId, it.file) } })
             featureFile.set(layout.buildDirectory.file(coordinates.map { (_, artifact, version) -> "android-plugin/feature/$artifact-$version-android.osgifeature" }))
         }
         val publish = tasks.register("stageAndroidPluginRepository", Sync::class.java) {

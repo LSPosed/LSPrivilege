@@ -35,6 +35,7 @@ class LocalCallableGenerationTest {
                 implementation(files("plugin-api.jar"))
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                 ksp(files("operation-ksp.jar"))
+                ksp("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
             }
             ksp {
                 arg("lsprivilege.pluginId", "fixture.sdk")
@@ -261,6 +262,7 @@ class LocalCallableGenerationTest {
             dependencies {
                 implementation(files("plugin-api.jar"))
                 ksp(files("operation-ksp.jar"))
+                ksp("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
             }
             ksp {
                 arg("lsprivilege.pluginId", "fixture.sdk")
@@ -307,7 +309,7 @@ class LocalCallableGenerationTest {
             }
             application { mainClass.set("fixture.CheckKt") }
             repositories { mavenCentral() }
-            dependencies { implementation(files("plugin-api.jar")); ksp(files("operation-ksp.jar")) }
+            dependencies { implementation(files("plugin-api.jar")); ksp(files("operation-ksp.jar")); ksp("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0") }
             ksp {
                 arg("lsprivilege.pluginId", "fixture.sdk")
                 arg("lsprivilege.groupId", "dev.fixture")
@@ -366,7 +368,7 @@ class LocalCallableGenerationTest {
                 id("com.google.devtools.ksp") version "2.3.14"
             }
             repositories { mavenCentral() }
-            dependencies { implementation(files("plugin-api.jar")); ksp(files("operation-ksp.jar")) }
+            dependencies { implementation(files("plugin-api.jar")); ksp(files("operation-ksp.jar")); ksp("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0") }
             ksp {
                 arg("lsprivilege.pluginId", "fixture.sdk")
                 arg("lsprivilege.groupId", "dev.fixture")

@@ -204,7 +204,10 @@ class AndroidPluginBuildTest {
             plugins { kotlin("jvm") version "$kotlinVersion" }
             group = "org.lsposed.lsprivilege.test"
             version = "1.0"
-            dependencies { compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.14") }
+            dependencies {
+                compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.14")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+            }
             kotlin { jvmToolchain(21) }
             kotlin.sourceSets.named("main") { kotlin.srcDir("$processorSources/kotlin") }
             sourceSets.named("main") { resources.srcDir("$processorSources/resources") }
