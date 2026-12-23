@@ -2669,6 +2669,10 @@ flowchart LR
   CONTEXT --> EXTENSIONS[OsgiExtensionArea<br/>借用已选择的精确registry服务引用]
   SERVICES --> SCR_COMPONENTS[SCR创建业务Operation与Contribution]
   SCR_COMPONENTS --> EXTENSIONS
+  subgraph HOST_ADMISSION[Host准入基础：尚未接入生产bootstrap]
+    OPERATIONS[OsgiOperations<br/>精确Class与ServiceReference / 标准服务借用] --> ADMISSION[OperationAdmission<br/>固定会话许可 / 关闭新准入 / 等待排空]
+    ADMISSION --> GATE_SPI[内部OperationCallGate SPI<br/>blocking / suspending / enterBlocking]
+  end
   FELIX --> CONNECT[AndroidModuleConnector / ArchiveContent]
   CONNECT --> DEX[AndroidWireDexClassLoader]
   DEX --> WIRES[公开resolved package / Require-Bundle wires]
@@ -2678,4 +2682,4 @@ flowchart LR
 
 这些是现有源码中的新后端入口，尚未替换AndroidPluginHostBootstrap及旧安装运行路径。执行owner需先持有runtime，再start/resolve；stop返回框架事件，不代表业务/native已终结，也不删除冻结文件。content与每个wiring的loader身份被保留，资源查询前后核对revision，避免跳到更新后的内容。物化owner保留外层、嵌套和目录class/resource根及选定ABI native派生目录，源保留句柄仅由执行owner释放；不在Connect loader资源回调中重入Bundle.getResource(s)。动态Import-Package首次类/loader资源解析触发、MR有效视图、fragment附加根、标准native选择和Host真实consumer接线仍待实施；当前验证范围以gl-luo.2的实际证据为准，不将局部Android运行验证当作整个OSGi能力通过。
 
-普通组件由SCR创建；Context配置使用独占PID与精确service.id target，ExtensionArea仅持有标准服务使用关系。正常scan工件已接入设备测试，测试边界跨loader反射调用聚合方法；这段链路尚未提供具体类typed resolve、逐方法准入或完整冻结生命周期，旧调用路径仍未删除。
+普通组件由SCR创建；Context配置使用独占PID与精确service.id target，ExtensionArea仅持有标准服务使用关系。正常scan工件已接入设备测试，测试边界跨loader反射调用聚合方法。Host已有固定会话准入、精确服务解析及可选gate target基础，执行owner仍须先关准入、排空，再释放服务与配置；这些基础尚未接入生产bootstrap。具体类生成调用桥仍在独立资格，不能据此宣称当前聚合链已提供完整缓存对象准入或冻结生命周期，旧调用路径仍未删除。
