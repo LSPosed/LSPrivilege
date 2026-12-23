@@ -186,3 +186,29 @@ The deletion map SHALL be executed only after corresponding real consumers and d
 
 - **WHEN** an earlier KSP-holder fixture or API35 Connect experiment passed
 - **THEN** it does not close the current SDK-to-DS translation, Feature/Repository, platform or real product gates of this revised architecture
+
+### Requirement: Local Kotlin signatures are independent of transport mapping
+
+Local Operations SHALL preserve Kotlin method semantics to the extent supported by the project compiler and qualified invocation bridge. Parameter counts, result wrappers and serializability MUST NOT be restricted by Container or script transport. Container SHALL own explicit argument/result mapping and resource delivery at physical boundaries.
+
+#### Scenario: Rich local method signature
+
+- **WHEN** a local contract uses multiple parameters, nullable results, callbacks, suspend, generics or other qualified Kotlin signature features
+- **THEN** local calls retain those semantics without a universal Request, Outcome or OperationValue conversion
+- **AND** unsupported compiler or bridge features receive specific diagnostics rather than being claimed as already supported
+
+#### Scenario: Explicit physical entry mapping
+
+- **WHEN** a local method is exposed through Container
+- **THEN** the boundary declares and validates argument/result mapping and transferable resources
+- **AND** lack of such mapping does not invalidate local use or turn infrastructure failure into a business outcome
+
+#### Scenario: Multiple implementations and factory subtypes
+
+- **WHEN** multiple contributions implement a contract or a factory returns a compatible subtype
+- **THEN** selection and type compatibility determine validity rather than a global one-implementation rule or exact type-name equality
+
+#### Scenario: Work outlives a method return
+
+- **WHEN** a returned Flow, callback relationship or native handle remains in use after the method returns
+- **THEN** the documented execution owner retains the associated work/resources until actual completion rather than treating method return as termination

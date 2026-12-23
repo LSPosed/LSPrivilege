@@ -179,6 +179,26 @@ resolve仍按当前caller/domain已选择的binding返回对应合同句柄；pr
 
 **显式Container与动态入口。** 保留OperationRef<Q,R>、Container.execute(ref,Q)、OperationOutcome和RunInfrastructureFailure；边界内映射到冻结服务/工件，worker建立Felix/DS runtime并通过现有Operation调用面执行。只在真实物理边界编码Q/R及资源引用；普通方法不会透明RPC。Operation surfaces/精确PluginProxy的公开动态能力若已有消费者，保留其目录与调用合同，内部分发仅服务这些动态/物理边界，不成为所有typed本地调用的必经层。具体语言引擎仍未选，不据此恢复全部通用OperationValue协议。
 
+**本地Kotlin签名与Container映射分离（用户最新要求）。** 普通本地Operation尽量保持完整Kotlin方法表达：零/多参数、普通或suspend、Unit/可空/任意可见返回类型、重载、默认参数、vararg、泛型方法及泛型合同、扩展接收者和工具链支持的context parameters。回调、Flow及native对象不要求可序列化，不统一包装Request/OperationOutcome，不经过OperationValue。这里是支持目标而非现已编译通过；泛型擦除、value class装箱、默认参数桥接、继承/重载和suspend ABI须逐项资格。reified inline依赖调用点内联，不能冒称普通虚方法服务支持；Kotlin自身可见性、继承及JVM签名规则仍适用。
+
+跨进程参数/返回值映射、编码、资源交付和解码全部归Container边界；可由构建工具生成边界适配，但不能由本地Operation可编码性决定本地合同是否合法。Container.execute(ref,Q)可继续保留单一交付输入及OperationOutcome业务终态，Q如何映射到目标方法参数由明确入口适配定义，返回值映射不得把进程中断伪造为业务结果。普通本地方法即使无法传输也合法；只有试图暴露为物理入口时报告边界能力不足。回调/指针跨进程需要明确协议，不能透明复制。动态脚本引擎的表达限制同样不倒灌到全部本地接口。
+
+生成器逐项重判（源码LSPrivilegeOperationProcessor的当前检查是实现证据，不是需求）：
+
+| 旧检查/机制 | 新判定及保留边界 |
+| --- | --- |
+| 泛型方法、泛型合同一律拒绝 | 解除产品禁令；保留类型参数/上界/variance，不能把擦除后的同Class误当不同泛型实例选择已解决；类型与绑定身份另验 |
+| context parameters一律拒绝 | 按项目Kotlin工具链及生成桥能力支持，显式传递调用上下文，不映射为thread-local caller或隐式DS服务 |
+| 合同必须top-level | 允许具名且可访问的嵌套合同；inner类若需外部实例必须有明确来源，不隐式构造outer |
+| 每合同恰好一个Contribution/factory | 改为允许多候选；运行按caller/domain精确选择，MULTIPLE保留全部；不能按编译扫描顺序挑一个 |
+| 构造/factory仅无参或PluginContext | 扩展到可明确映射的服务依赖；primitive业务值和多点选择不猜；作者factory结果仍由限定发布适配管理 |
+| factory返回声明必须与合同名称字符串完全相等 | 以类型可赋值及泛型兼容判定；不能因名称不同拒绝合法子类型，也不跳过真实类型检查 |
+| 本地合同whole-shape必须完全一致 | 标准API包版本/实际wiring承接兼容；不因无关新增方法强迫重定义所有已有调用 |
+| 单参数+OperationOutcome及可编码类型 | 当前仅toTransportModel的适配条件；不得提升为本地Operation限制，映射职责迁至Container |
+| public/唯一身份/实际实例来源 | 保留跨插件可访问性、无歧义身份及实例来源；局部/匿名不可寻址对象不因“完整Kotlin”自动成为发布合同 |
+
+生命周期随返回对象的实际使用延续：Flow收集、回调和native句柄可能在方法返回后继续工作，执行owner按明确合同登记/保留，不能只用方法返回推断终结。不以生命周期便利禁止这些类型，也不自动给所有返回对象再生成代理。V1加入签名矩阵与合法/不合法边界，V3加入多实现/子类型factory，V4加入异步返回对象使用期间关闭，分别验证已开始的Flow收集和取得冷Flow但尚未收集：后者不能因创建方法曾被接纳就视为既有在途工作，启动须按明确owner合同接纳或拒绝，V5证明同一签名本地不编码而Container显式映射。默认参数由Kotlin调用语义处理，不能丢失参数名/默认行为或自行发明远端缺省规则。
+
 **维护取舍。** 选择“保持简单SDK + 限定声明编译/调用桥 + 标准运行时”，不是原系统原封不动套Felix。普通class不再统一holder；factory发布适配、调用准入代理与边界metadata保留实际必要自研。模块求解、JVM loader、标准服务注册事实、普通class组件构造/作用域由成熟框架接管。标准DS注解可作为高级输入，但不是普通作者必须学习的新概念。
 
 ### 5. Android Connect后端与标准管理工具
