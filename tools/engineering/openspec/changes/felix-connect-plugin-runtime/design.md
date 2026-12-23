@@ -81,6 +81,10 @@ Feature只含代码bundle项；data-only Feature可没有bundle，数据/native�
 
 现有SDK声明经限定构建适配产生DS描述，标准DS源码由bnd处理；源JVM字节码和标准描述经bnd打包，再D8得到Android工件，保留DS XML和平台对应内容身份。优先使用现成bnd Gradle插件/Indexer，不继续扩建通用ModuleBundleNormalizer。标准Bundle-ClassPath及MR语义交JVM框架；Android需验证对应有效视图，不能按minSdk猜Java release。是否需要构建期展开、有效视图选择必须由目标工具链规则确定；现有未提交规范化代码仅研究素材。
 
+**Android产物接线细化（步骤1）。** 工具端采用bnd公开AnalyzerPlugin与Parameters追加SDK描述和环境要求，保留作者已有Require-Capability、Service-Component及同namespace的不同条件；不自行解析或重写通用Manifest语法。使用`-noee: true`禁止由源class版本自动推导JavaSE，不删除作者显式EE要求。Android工件声明`org.lsposed.lsprivilege.android;filter:="(sdk>=<minSdk>)"`，数值同D8的minSdk配置；步骤2后端通过公开FRAMEWORK_SYSTEMCAPABILITIES_EXTRA按真实Build.VERSION.SDK_INT发布Long类型sdk，并核查实际system capabilities，不用targetSdk或伪造JavaSE能力放行。该条件只表达平台最低API，不证明所有引用API已兼容；Android API检查、脱糖和真机门继续保留。实现依据：[bnd noee](https://bnd.bndtools.org/instructions/noee.html)、[公开AnalyzerPlugin](https://github.com/bndtools/bnd/blob/7.5.0/biz.aQute.bndlib/src/aQute/bnd/service/AnalyzerPlugin.java)、[OSGi启动属性](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.lifecycle.html)。
+
+首个发行接线以每工程一个bundle/独立Feature为最小实现：FeatureService写标准Feature，Android bundle采用jar/android坐标、Feature采用osgifeature/android坐标；工件按Maven目录布局，bnd Index只索引最终DEX工件，Gradle Zip组合工件与相对URL的Repository。此实现不代表多bundle Feature、data-only或完整外部发布已完成；后续按原需求扩展同一标准模型，不新增自研catalog。发行测试证明描述与最终bytes一致，不替代Android resolve/run证据。
+
 ### 3. runtime owner与冻结
 
 持久domain只是用户选择/权限目标/配置的名称，不等于一个永久framework。推荐以**执行会话**作为冻结与组件寿命单位：从需插件代码参与的preparation开始，到业务工作和子worker终结结束；每个参与进程为该会话创建一个framework。同一会话可包含多个caller配置和多个实现版本，不按caller或service创建framework。未打开会话的管理页从标准描述读取目录，不为了列清单创建framework。
