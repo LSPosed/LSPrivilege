@@ -133,6 +133,13 @@ Bundle manifests and DS XML SHALL own module/component facts; Feature SHALL desc
 - **AND** when verification succeeds, installing candidate F1 restores only exact F1 without enabling it or restoring withdrawn F2 from the same ZIP
 - **AND** an explicit replacement preserves the existing from/to atomic management rules and does not migrate caller bindings
 
+#### Scenario: Valid content has missing or corrupt origin
+
+- **WHEN** installed distribution content independently verifies but its origin is missing or corrupt
+- **THEN** management retains the valid content identity with an explicit origin diagnostic and no fabricated source or installation time
+- **AND** automatic update is refused while explicit installation retains its existing permission, candidate verification and downgrade checks
+- **AND** ambiguous current installations or corrupt management state are diagnosed rather than treated as no current installation
+
 #### Scenario: Data-only and unfamiliar usages
 
 - **WHEN** a Feature has no code bundles and carries data, multiple ABI artifacts or unknown usages

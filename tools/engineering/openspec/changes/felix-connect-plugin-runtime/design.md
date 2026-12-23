@@ -279,6 +279,8 @@ Repository osgi.content负责摘要/URL/大小；Host保留来源信任、过期
 
 本批替换PluginRepositoryCatalog私有entries解码及Repository候选→ticket→下载→安装中的旧PluginPackageIdentity/versionCode/InstalledPluginPackage分支，不加未投产协议迁移层。保留配置、信任、新鲜度、transport、取消/并发、审计与provenance；旧bootstrap等仍有消费者的结构不冒称已删。复用MultiBundlePublicationTest核最终Feature/ZIP Resource及关联，PluginRepositoryDistributionTest保留信任/新鲜度/失败和精确管理范围断言，AndroidPluginRepositoryTransportDeviceTest使用正常scan ZIP实际URLConnection下载、安装并读回管理目录；API31同时验证新增成熟版本比较依赖。此批不前置UI、不改变普通对象寿命，也不关闭选择/冻结/物理回收。
 
+来源承接保留原行为：实际归档摘要/长度、目录内容地址和标准内容验证独立建立有效安装身份，原origin文件单独返回Valid(source, installedAt)、Missing或Corrupt(reason)。缺失、坏JSON或origin身份与实际内容不符，不伪造来源/时间，也不把仍有效的内容当成不存在；payload损坏仍失败。自动更新仅接受符合原政策的有效Repository来源；来源未知时显式新候选安装仍可用，但不豁免降级、候选核验及精确替换规则。新安装原子写入正常origin，幂等重装不覆盖未知旧来源，不恢复旧旁表。当前Feature匹配多项或E/W损坏分别具名AMBIGUOUS/INVALID_STATE，不折成null/NOT_INSTALLED；有歧义时需要精确replaceFrom，不借歧义绕过自动来源或降级判断。原来源用例实际删除/损坏origin，不能改成LOCAL_USER来替代缺失/损坏覆盖。
+
 ### 6. native、数据与其他业务边界
 
 native仍按精确内容、目标ABI和加载owner准备不可变搜索目录及DT_NEEDED依赖；JNI/System.load/loadLibrary/JNA自由保留。Host不绑定业务symbols，JVM共享JNA与插件私有JNA对象不可混用。framework/类加载器隔离不保证链接器namespace、JNA缓存或同名依赖隔离；Framework STOPPED不证明native unload。必须测试同版本跨会话、不同内容同SONAME/传递依赖、私有/共享JNA及晚加载。
