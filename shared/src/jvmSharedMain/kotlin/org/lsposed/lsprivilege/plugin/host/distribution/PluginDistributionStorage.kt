@@ -10,6 +10,7 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.ServiceLoader
+import java.util.UUID
 import java.util.jar.JarFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipFile
@@ -63,10 +64,19 @@ internal data class InstalledPluginDistribution(
     }
 }
 
+internal enum class DistributionReclamationStatus { RETAINED, RETIRE_FAILED, PENDING_DELETE, RECLAIMED }
+internal data class DistributionReclamationResult(
+    val archiveSha256: String,
+    val directory: Path,
+    val status: DistributionReclamationStatus,
+    val detail: String? = null,
+)
+
 /** Called under the Manager's existing store transaction lock. */
 internal class PluginDistributionStorage(private val root: Path) {
     private val published = root.resolve("distributions")
     private val staging = root.resolve("distribution-staging")
+    private val pendingDelete = root.resolve("distribution-pending-delete")
     private val json = Json { ignoreUnknownKeys = false }
 
     fun install(archive: FixedPluginArchive): InstalledPluginDistribution {
@@ -99,6 +109,39 @@ internal class PluginDistributionStorage(private val root: Path) {
         if (Files.notExists(published, LinkOption.NOFOLLOW_LINKS)) return emptyList()
         return Files.list(published).use { entries ->
             entries.iterator().asSequence().sortedBy { it.fileName.toString() }.map(::read).toList()
+        }
+    }
+
+    /** Transfers the exact complete installation out of inventory; the Manager has checked every Feature. */
+    fun retire(installed: InstalledPluginDistribution): Path {
+        val expected = published.resolve(installed.archiveSha256).toAbsolutePath().normalize()
+        require(installed.directory.toAbsolutePath().normalize() == expected) { "Retirement source differs from the installed directory" }
+        require(Files.isDirectory(expected, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(expected)) { "Retirement source is missing or invalid" }
+        Files.createDirectories(pendingDelete)
+        require(Files.isDirectory(pendingDelete, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(pendingDelete)) { "Invalid pending-delete root" }
+        val destination = pendingDelete.resolve("${installed.archiveSha256}-${UUID.randomUUID()}")
+        require(Files.notExists(destination, LinkOption.NOFOLLOW_LINKS)) { "Pending-delete destination already exists" }
+        Files.move(expected, destination, StandardCopyOption.ATOMIC_MOVE)
+        return destination
+    }
+
+    /** Recovers actual retired paths, including partial deletes. Never derives a published target from SHA. */
+    fun reclaimPending(): List<DistributionReclamationResult> {
+        if (Files.notExists(pendingDelete, LinkOption.NOFOLLOW_LINKS)) return emptyList()
+        require(Files.isDirectory(pendingDelete, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(pendingDelete)) { "Invalid pending-delete root" }
+        val owned = Files.list(pendingDelete).use { entries -> entries.iterator().asSequence().sortedBy { it.fileName.toString() }.map { path ->
+            require(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) { "Invalid pending-delete directory: $path" }
+            val name = path.fileName.toString()
+            require(name.matches(Regex("[0-9a-f]{64}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))) { "Invalid pending-delete identity: $path" }
+            path to name.take(64)
+        }.toList() }
+        return owned.map { (path, sha) ->
+            try {
+                Files.walk(path).use { entries -> entries.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+                DistributionReclamationResult(sha, path, DistributionReclamationStatus.RECLAIMED)
+            } catch (failure: Exception) {
+                DistributionReclamationResult(sha, path, DistributionReclamationStatus.PENDING_DELETE, failure.message ?: failure::class.java.simpleName)
+            }
         }
     }
 

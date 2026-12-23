@@ -51,6 +51,8 @@ import org.apache.maven.artifact.versioning.ComparableVersion
 import org.lsposed.lsprivilege.plugin.host.distribution.RepositoryFeatureIdentity
 import org.lsposed.lsprivilege.plugin.host.distribution.StaticPluginDeclaration
 import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
+import org.lsposed.lsprivilege.plugin.host.distribution.DistributionReclamationResult
+import org.lsposed.lsprivilege.plugin.host.distribution.DistributionReclamationStatus
 
 private const val OPERATION_SURFACE_POINT = "lsprivilege.operationSurface"
 private const val ATTACK_POINT = "lsprivilege.attack"
@@ -238,6 +240,29 @@ internal class PluginManager(
         if (identity !in state.withdrawn) requireInstalledFeature(identity)
         selections.updateFeatureManagement { it.copy(enabled = it.enabled - identity, withdrawn = it.withdrawn + identity) }
         FeatureUninstallResult.PendingReclamation(identity)
+    }
+
+    /** Explicit original-material reclamation. Running preparations own independent verified copies. */
+    internal fun reclaimWithdrawnDistributions(): List<DistributionReclamationResult> = mutateState {
+        val state = selections.featureManagementForMutation()
+        // Read the complete standard inventory before moving anything; corrupt input is never an empty set.
+        val inventory = distributions.inventory()
+        val results = arrayListOf<DistributionReclamationResult>()
+        inventory.forEach { installed ->
+            val members = installed.features.map { InstalledFeatureIdentity(installed.archiveSha256, it.id) }
+            if (members.any { it !in state.withdrawn || it in state.enabled }) {
+                results += DistributionReclamationResult(installed.archiveSha256,
+                    installed.directory, DistributionReclamationStatus.RETAINED,
+                    "Not every Feature in this archive is withdrawn")
+            } else try {
+                distributions.retire(installed)
+            } catch (failure: Exception) {
+                results += DistributionReclamationResult(installed.archiveSha256,
+                    installed.directory, DistributionReclamationStatus.RETIRE_FAILED,
+                    failure.message ?: failure::class.java.simpleName)
+            }
+        }
+        results + distributions.reclaimPending()
     }
 
     internal fun replaceFeatureInstallation(

@@ -24,7 +24,7 @@ import kotlinx.serialization.json.*
 class PluginDistributionStorageTest {
     @get:Rule val temporary = TemporaryFolder()
 
-    @Test fun exactFeatureManagementPersistsReplacementsAndPendingUninstallsWithoutDeletingContent() {
+    @Test fun exactFeatureManagementPersistsAndExplicitlyReclaimsOnlyWithdrawnOriginals() {
         val root = temporary.newFolder("feature-enable").toPath()
         val manager = manager(root)
         val archive = normalArchive()
@@ -35,15 +35,19 @@ class PluginDistributionStorageTest {
         val otherId = service.getID(feature.id.groupId, "scan-other", feature.id.version, "osgifeature", "android")
         val otherFeature = service.builderFactory.newFeatureBuilder(otherId).addBundles(*feature.bundles.toTypedArray()).build()
         val otherJson = StringWriter().also { service.writeFeature(otherFeature, it) }.toString().toByteArray(Charsets.UTF_8)
+        val dataId = service.getID(feature.id.groupId, "scan-data", feature.id.version, "osgifeature", "android")
+        val dataFeature = service.builderFactory.newFeatureBuilder(dataId).build()
+        val dataJson = StringWriter().also { service.writeFeature(dataFeature, it) }.toString().toByteArray(Charsets.UTF_8)
         val combinedArchive = temporary.newFile("combined.zip").toPath()
-        rewrite(archive, combinedArchive, mapOf("other.osgifeature" to otherJson)) { _, bytes -> bytes }
+        rewrite(archive, combinedArchive, mapOf("other.osgifeature" to otherJson, "data.osgifeature" to dataJson)) { _, bytes -> bytes }
         val combined = manager.installDistribution(PathPluginArchiveSource(combinedArchive, sourceFact))
         assertNotEquals(first.archiveSha256, combined.archiveSha256)
         assertTrue(combined.features.any { it.id == feature.id })
-        assertEquals(2, combined.features.size)
+        assertEquals(3, combined.features.size)
         val firstKey = InstalledFeatureIdentity(first.archiveSha256, feature.id)
         val combinedOwner = InstalledFeatureIdentity(combined.archiveSha256, feature.id)
         val combinedOther = InstalledFeatureIdentity(combined.archiveSha256, otherId)
+        val combinedData = InstalledFeatureIdentity(combined.archiveSha256, dataId)
         assertTrue(manager.refreshManagement().standardFeatureManagement is FeatureManagementDiagnostic.Missing)
         val legacyBefore = manager.selectionSnapshot()
         manager.setFeatureGloballyEnabled(firstKey, true)
@@ -189,23 +193,79 @@ class PluginDistributionStorageTest {
         assertEquals(FeatureManagementState(emptySet(), setOf(firstKey)), state())
         assertEquals(legacyBefore, reopened.selectionSnapshot())
 
+        // The data-only Feature also owns this shared ZIP, even with no bundle or declaration.
+        reopened.requestFeatureUninstall(combinedOwner)
+        reopened.requestFeatureUninstall(combinedOther)
+        val beforeReclaim = Files.readAllBytes(statePath)
+        val reclaimed = reopened.reclaimWithdrawnDistributions()
+        assertEquals(DistributionReclamationStatus.RETAINED, reclaimed.single { it.archiveSha256 == combined.archiveSha256 }.status)
+        assertEquals(DistributionReclamationStatus.RECLAIMED, reclaimed.single { it.archiveSha256 == first.archiveSha256 }.status)
+        assertFalse(Files.exists(first.directory))
+        assertTrue(Files.exists(combined.directory))
+        assertArrayEquals(beforeReclaim, Files.readAllBytes(statePath))
+        assertArrayEquals(domainBytes, Files.readAllBytes(domainPath))
+        val staleDestination = temporary.newFolder("stale-capture").toPath()
+        assertEquals(StandardPreparationFailureCode.INPUT_UNAVAILABLE,
+            assertThrows(StandardPreparationException::class.java) { reopened.copyStandardPreparation(captureA, staleDestination) {} }.code)
+
+        reopened.requestFeatureUninstall(combinedData)
+        val allWithdrawn = Files.readAllBytes(statePath)
+        // A crash after the actual atomic move is recovered from that exact directory, not reconstructed by SHA.
+        val retired = PluginStoreTransactionLock.withLock(root) {
+            PluginDistributionStorage(root).retire(reopened.distributionInventory().single())
+        }
+        assertFalse(Files.exists(combined.directory))
+        val blocked = Files.createDirectories(retired.resolve("blocked"))
+        Files.write(blocked.resolve("bytes"), byteArrayOf(1))
+        check(blocked.toFile().setReadable(false, false))
+        check(blocked.toFile().setExecutable(false, false))
+        try {
+            val failed = manager(root).reclaimWithdrawnDistributions().single()
+            assertEquals(retired, failed.directory)
+            assertEquals(DistributionReclamationStatus.PENDING_DELETE, failed.status)
+            assertNotNull(failed.detail)
+            assertArrayEquals(allWithdrawn, Files.readAllBytes(statePath))
+            val installStarted = System.currentTimeMillis()
+            val newSource = PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)
+            val fresh = reopened.installDistribution(PathPluginArchiveSource(combinedArchive, newSource))
+            assertEquals(newSource, fresh.source)
+            assertTrue(requireNotNull(fresh.installedAtEpochMillis) >= installStarted)
+            val origin = Files.readAllBytes(fresh.directory.resolve("origin.json"))
+            val stillPending = manager(root).reclaimWithdrawnDistributions()
+            assertEquals(DistributionReclamationStatus.RETAINED, stillPending.single { it.directory == fresh.directory }.status)
+            assertEquals(DistributionReclamationStatus.PENDING_DELETE, stillPending.single { it.directory == retired }.status)
+            assertArrayEquals(origin, Files.readAllBytes(fresh.directory.resolve("origin.json")))
+        } finally {
+            check(blocked.toFile().setReadable(true, true))
+            check(blocked.toFile().setExecutable(true, true))
+        }
+        val retried = manager(root).reclaimWithdrawnDistributions()
+        assertEquals(DistributionReclamationStatus.RECLAIMED, retried.single { it.directory == retired }.status)
+        assertFalse(Files.exists(retired))
+        assertTrue(Files.isRegularFile(combined.directory.resolve("archive.zip")))
+        assertEquals(FeatureManagementState(emptySet(), setOf(firstKey)), state())
+        assertArrayEquals(domainBytes, Files.readAllBytes(domainPath))
+
         val corrupt = "{not-json".toByteArray()
         Files.write(statePath, corrupt)
         assertEquals(StandardPreparationFailureCode.CORRUPT_FEATURE_STATE,
             assertThrows(StandardPreparationException::class.java) { manager.captureStandardPreparation("scan") }.code)
         assertArrayEquals(domainBytes, Files.readAllBytes(domainPath))
         assertTrue(manager(root).refreshManagement().standardFeatureManagement is FeatureManagementDiagnostic.Corrupt)
-        assertThrows(IllegalStateException::class.java) { reopened.setFeatureGloballyEnabled(firstKey, true) }
+        assertThrows(IllegalStateException::class.java) { reopened.setFeatureGloballyEnabled(combinedOwner, true) }
         assertThrows(IllegalStateException::class.java) { reopened.setFeatureGloballyEnabled(firstKey, false) }
         assertThrows(IllegalStateException::class.java) { reopened.requestFeatureUninstall(firstKey) }
         assertThrows(IllegalStateException::class.java) { reopened.replaceFeatureInstallation(combinedOwner, firstKey, source(archive)) }
         assertThrows(IllegalStateException::class.java) { reopened.installDistribution(source(archive)) }
+        assertThrows(IllegalStateException::class.java) { reopened.reclaimWithdrawnDistributions() }
+        assertTrue(Files.isRegularFile(combined.directory.resolve("archive.zip")))
         assertArrayEquals(corrupt, Files.readAllBytes(statePath))
         assertEquals(legacyBefore, reopened.selectionSnapshot())
         Files.write(domainPath, corrupt)
         assertTrue(reopened.standardDomain("scan") is StandardDomainDiagnostic.Corrupt)
         assertEquals(StandardPreparationFailureCode.CORRUPT_DOMAIN,
-            assertThrows(StandardPreparationException::class.java) { reopened.putStandardDomain(changedDomain, 2) }.code)
+            assertThrows(StandardPreparationException::class.java) { reopened.putStandardDomain(StandardDomainRecord(
+                domain.hostDomainId, domain.executionDomain, setOf(combinedOwner), caller.copy(installation = combinedOwner)), 2) }.code)
         assertEquals(StandardPreparationFailureCode.CORRUPT_DOMAIN,
             assertThrows(StandardPreparationException::class.java) { reopened.captureStandardPreparation("scan") }.code)
         assertArrayEquals(corrupt, Files.readAllBytes(domainPath))
@@ -272,6 +332,11 @@ class PluginDistributionStorageTest {
             assertEquals(before, manager.selectionSnapshot())
             assertArrayEquals(source, Files.readAllBytes(installed.directory.resolve("origin.json")))
         }
+        val candidatesBeforeCorruption = manager.distributionInventory()
+        candidatesBeforeCorruption.forEach { candidate -> candidate.features.forEach { feature ->
+            manager.requestFeatureUninstall(InstalledFeatureIdentity(candidate.archiveSha256, feature.id))
+        } }
+        val managementBytes = Files.readAllBytes(root.resolve("selections/feature-state.json"))
         val installedFeature = Files.walk(installed.directory.resolve("content")).use { paths ->
             paths.filter { it.fileName.toString().endsWith(".osgifeature") }.findFirst().get()
         }
@@ -280,6 +345,9 @@ class PluginDistributionStorageTest {
             .addBundles(*installed.features.single().bundles.toTypedArray()).build()
         Files.newBufferedWriter(installedFeature, Charsets.UTF_8).use { service.writeFeature(changed, it) }
         assertThrows(IllegalArgumentException::class.java) { manager(root).distributionInventory() }
+        assertThrows(IllegalArgumentException::class.java) { manager(root).reclaimWithdrawnDistributions() }
+        assertTrue(candidatesBeforeCorruption.all { Files.isDirectory(it.directory) })
+        assertArrayEquals(managementBytes, Files.readAllBytes(root.resolve("selections/feature-state.json")))
         assertArrayEquals(source, Files.readAllBytes(installed.directory.resolve("origin.json")))
         assertArrayEquals(Files.readAllBytes(archive), Files.readAllBytes(installed.directory.resolve("archive.zip")))
     }

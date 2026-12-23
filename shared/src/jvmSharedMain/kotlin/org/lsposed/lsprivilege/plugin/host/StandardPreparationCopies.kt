@@ -43,7 +43,8 @@ internal fun copyStandardPreparationInputs(
         require(group.map { it.archiveLength }.distinct().size == 1) { "Conflicting captured archive lengths" }
         val expected = storeRoot.resolve("distributions/$sha/archive.zip").toAbsolutePath().normalize()
         require(group.all { it.archive.toAbsolutePath().normalize() == expected }) { "Captured archive belongs to a different store" }
-        require(Files.isRegularFile(expected, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(expected)) { "Captured archive is missing: $expected" }
+        if (!Files.isRegularFile(expected, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(expected)) throw StandardPreparationException(
+            StandardPreparationFailureCode.INPUT_UNAVAILABLE, "Captured archive is missing or unavailable: $expected")
         val copy = archives.resolve("$sha.zip")
         Files.copy(expected, copy)
         verifyPreparationFile(copy, group.first().archiveLength, sha)

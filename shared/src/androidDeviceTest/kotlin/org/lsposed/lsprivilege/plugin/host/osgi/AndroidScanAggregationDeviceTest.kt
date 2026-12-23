@@ -20,6 +20,7 @@ import org.lsposed.lsprivilege.plugin.host.StandardPublicationRef
 import org.lsposed.lsprivilege.plugin.host.standardId
 import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
 import org.lsposed.lsprivilege.plugin.host.distribution.PathPluginArchiveSource
+import org.lsposed.lsprivilege.plugin.host.distribution.DistributionReclamationStatus
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
 import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
@@ -91,6 +92,22 @@ class AndroidScanAggregationDeviceTest {
             // The product entry performs acquisition, metadata, plan and transfer itself.
             val operation = callerAttempt.createCaller()
             callerAttempt.close() // The old metadata handle relinquishes its references, never the delivered materials.
+            manager.setFeatureGloballyEnabled(ownerPublication.installation, false)
+            manager.putStandardDomain(StandardDomainRecord(domain.hostDomainId, domain.executionDomain, identities, callerPublication,
+                mapOf(ownerPublication to configuration("later"))), 1)
+            identities.forEach { manager.requestFeatureUninstall(it) }
+            assertTrue(installations.all { Files.isDirectory(it.directory) }) // Requests alone never delete.
+            val domainPath = root.toPath().resolve("store/plugin-activations/standard/${domain.hostDomainId}.json")
+            val statePath = root.toPath().resolve("store/selections/feature-state.json")
+            val domainBytes = Files.readAllBytes(domainPath)
+            val stateBytes = Files.readAllBytes(statePath)
+            val reclaimed = manager.reclaimWithdrawnDistributions()
+            assertEquals(5, reclaimed.size)
+            assertTrue(reclaimed.all { it.status == DistributionReclamationStatus.RECLAIMED })
+            assertTrue(installations.none { Files.exists(it.directory) })
+            assertTrue(manager.distributionInventory().isEmpty())
+            assertArrayEquals(domainBytes, Files.readAllBytes(domainPath))
+            assertArrayEquals(stateBytes, Files.readAllBytes(statePath))
             fun field(receiver: Any, name: String): Any? = receiver.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(receiver)
             val callerContext = field(operation, "context") as PluginContext
             // Inspect existing authored fields, never reflectively dispatch a business method.
@@ -150,9 +167,6 @@ class AndroidScanAggregationDeviceTest {
             assertEquals(2, all.size)
             assertTrue(all[0].contains("ruleId=todo"))
             assertTrue(all[1].contains("ruleId=trailing"))
-            manager.setFeatureGloballyEnabled(ownerPublication.installation, false)
-            manager.putStandardDomain(StandardDomainRecord(domain.hostDomainId, domain.executionDomain, identities, callerPublication,
-                mapOf(ownerPublication to configuration("later"))), 1)
             host.refreshManagement()
             assertTrue(host.management.value is StandardHostManagement.Available)
             assertEquals(configuration("owner"), ownerContext.configuration)

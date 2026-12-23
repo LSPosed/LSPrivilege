@@ -59,7 +59,7 @@ internal sealed interface StandardDomainDiagnostic {
 
 internal enum class StandardPreparationFailureCode {
     DOMAIN_MISSING, REVISION_CONFLICT, CORRUPT_DOMAIN, CORRUPT_FEATURE_STATE,
-    MISSING_INSTALLATION, CALLER_NOT_SELECTED, CALLER_INELIGIBLE, CALLER_DECLARATION_UNAVAILABLE,
+    MISSING_INSTALLATION, CALLER_NOT_SELECTED, CALLER_INELIGIBLE, CALLER_DECLARATION_UNAVAILABLE, INPUT_UNAVAILABLE,
 }
 internal class StandardPreparationException(val code: StandardPreparationFailureCode, detail: String) : IllegalStateException(detail)
 

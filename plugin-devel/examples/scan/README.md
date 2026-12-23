@@ -76,3 +76,8 @@ refreshPlugins只刷新同一Manager的管理快照，不关闭已交付对象�
 
 TodoCheck仍使用源码默认参数的callBy路径。API31 kotlin-reflect的Class缓存是已知loader/token root；
 队列清理机制与文件删除/失败重试的局部资格不代表此scan整图已经不可达或完整退休，也不承诺GC时间。
+
+原安装材料另由Manager显式reclaim处理：同ZIP全部真实Feature（含data-only）撤出后，
+完整目录在store锁内原子移出published，再按唯一pending路径清理/重试，W/domain保持。
+原scan资格在交付普通caller并关闭旧准备handle后，请求撤出五个Feature并实际回收原安装，
+随后继续原资源、locale、设置及typed聚合读取；它使用自己的核验副本，不以此宣称私有副本GC或native/worker退休。

@@ -2679,6 +2679,8 @@ flowchart LR
   DIST_STORE --> DIST_CATALOG[distributionInventory / managementSnapshot / refreshManagement<br/>standardDistributions.declarationCatalog<br/>shared唯一业务schema解码<br/>Feature副本与实际bundle投影核对<br/>Available / Missing / Unsupported / Malformed<br/>不启动业务Class或SCR；不做选择冻结]
   DIST_STORE --> FEATURE_ENABLE[PluginManager启停 / replace / requestFeatureUninstall<br/>精确Feature ID + archiveSha256<br/>同一PluginSelectionStore / 原锁与atomicWrite<br/>FeatureManagementState enabled / withdrawn<br/>selections/feature-state.json；Missing / Valid / Corrupt<br/>替换先纯内容准备再一次状态提交<br/>卸载PendingReclamation；显式重装恢复精确身份但不启用<br/>不删bytes、不迁移caller绑定、不触碰已交付对象]
   FEATURE_ENABLE --> DIST_CATALOG
+  FEATURE_ENABLE --> RECLAIM[显式reclaimWithdrawnDistributions<br/>同store锁核全部真实Feature均W且非E<br/>原安装原子移到唯一pending-delete真实路径<br/>逐原路径删除/重开重试；不改W/domain<br/>同SHA新安装不受旧路径清理影响]
+  RECLAIM -. 原安装退出不删除私有运行副本 .-> MATERIAL_TOKEN
   DIST_CATALOG --> STD_DOMAIN[既有PluginActivationStore<br/>plugin-activations/standard/ 精确Feature可见集合<br/>可选caller publication / 原生revision<br/>单一精确publication→configuration map<br/>未全局启用也可配置；不复制声明type]
   STD_DOMAIN --> PREP_FACTS[PluginManager.captureStandardPreparation<br/>原事务同读domain / E-W / 已验证安装与目录<br/>请求集合 / 有效交集 / 排除原因<br/>独立配置与目录副本 / 原Feature bytes受控副本<br/>只捕获管理事实：无pin、无provider路由、无Ready实例]
   FEATURE_ENABLE --> PREP_FACTS
