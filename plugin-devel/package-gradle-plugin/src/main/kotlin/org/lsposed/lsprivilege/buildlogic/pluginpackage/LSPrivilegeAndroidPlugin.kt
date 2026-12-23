@@ -13,6 +13,7 @@ import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
+import org.jetbrains.kotlin.allopen.gradle.AllOpenExtension
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.bundling.Zip
 import org.gradle.api.tasks.Sync
@@ -31,6 +32,8 @@ abstract class AndroidPluginExtension @Inject constructor() {
 class LSPrivilegeAndroidPlugin : Plugin<Project> {
     override fun apply(project: Project): Unit = with(project) {
         pluginManager.apply("org.jetbrains.kotlin.jvm")
+        pluginManager.apply("org.jetbrains.kotlin.plugin.allopen")
+        extensions.configure(AllOpenExtension::class.java) { annotation("org.lsposed.lsprivilege.plugin.api.Operation") }
         pluginManager.apply("com.google.devtools.ksp")
         pluginManager.apply("biz.aQute.bnd.builder")
         pluginManager.apply("maven-publish")

@@ -24,6 +24,40 @@ class AndroidPluginBuildTest {
     @TempDir lateinit var directory: Path
 
     @Test
+    fun `convention opens and publishes an explicitly marked concrete Operation class only`() {
+        fixture()
+        write("owner/bnd.bnd", "")
+        Files.delete(directory.resolve("owner/src/main/resources/OSGI-INF/native.xml"))
+        val source = """
+            package example.scan.owner
+            import org.lsposed.lsprivilege.plugin.api.Operation
+            @Operation class ConcreteTask {
+                fun value(): Int = Helper().value()
+                suspend fun suspended(): Int = 2
+            }
+            class Helper { fun value(): Int = 1 }
+        """
+        assertFalse(Regex("\\bopen\\b|@Contribution").containsMatchIn(source))
+        write("owner/src/main/kotlin/example/scan/owner/Owner.kt", source)
+        run(":owner:androidPluginBundle")
+        val jvm = directory.resolve("owner/build/libs/owner-1.0.0.jar").toFile()
+        java.net.URLClassLoader(arrayOf(jvm.toURI().toURL()), javaClass.classLoader).use { loader ->
+            val type = loader.loadClass("example.scan.owner.ConcreteTask")
+            assertFalse(java.lang.reflect.Modifier.isFinal(type.modifiers))
+            assertFalse(java.lang.reflect.Modifier.isFinal(type.getMethod("value").modifiers))
+        }
+        ZipFile(directory.resolve("owner/build/outputs/android-plugin/owner-1.0.0-android.jar").toFile()).use { jar ->
+            assertNotNull(jar.getEntry("classes.dex"))
+            val manifest = jar.getInputStream(jar.getEntry("META-INF/MANIFEST.MF")).use(::Manifest)
+            val paths = manifest.mainAttributes.getValue("Service-Component").split(',').map(String::trim)
+            assertEquals(listOf("OSGI-INF/lsprivilege/example.scan.owner.ConcreteTask.xml"), paths)
+            val xml = jar.getInputStream(jar.getEntry(paths.single())).bufferedReader().use { it.readText() }
+            assertTrue(xml.contains("example.scan.owner.ConcreteTask"))
+            assertFalse(xml.contains("GeneratedContribution"))
+        }
+    }
+
+    @Test
     fun `normal four project author build creates distinct bnd and Android bundles without legacy manifest`() {
         fixture()
         run("androidPluginDistribution")

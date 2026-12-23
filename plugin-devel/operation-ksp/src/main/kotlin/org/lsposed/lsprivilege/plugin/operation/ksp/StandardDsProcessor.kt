@@ -20,7 +20,9 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
     private val emitted = hashSetOf<String>()
 
     override fun process(resolver: com.google.devtools.ksp.processing.Resolver): List<KSAnnotated> {
-        val symbols = resolver.getSymbolsWithAnnotation(CONTRIBUTION).toList()
+        val symbols = (resolver.getSymbolsWithAnnotation(CONTRIBUTION) +
+            resolver.getSymbolsWithAnnotation(OPERATION).filter { it is KSClassDeclaration && it.classKind != ClassKind.INTERFACE })
+            .distinct().toList()
         val deferred = symbols.filterNot { it.validate(apiFeatures = apiFeatures) }
         symbols.filterNot { it in deferred }.forEach { symbol ->
             try {
@@ -33,8 +35,9 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
                     "standard DS class adapter is not implemented for $className (${declaration.classKind})"
                 }
                 require(declaration.isPublic()) { "standard DS implementation must be publicly accessible: $className" }
-                val contribution = declaration.annotation(CONTRIBUTION)!!
-                val point = contribution.string("point")
+                val contribution = declaration.annotation(CONTRIBUTION)
+                val point = contribution?.string("point").orEmpty()
+                val directOperation = declaration.annotation(OPERATION) != null
                 val contracts = declaration.getAllSuperTypes().mapNotNull { it.declaration as? KSClassDeclaration }
                     .distinctBy { it.qualifiedName?.asString() }.filter {
                         it.classKind == ClassKind.INTERFACE && (it.annotation(POINT) != null || it.annotation(OPERATION) != null)
@@ -42,10 +45,11 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
                 val selected = contracts.filter { contract ->
                     point.isEmpty() || contract.contractId() == point
                 }
-                require(selected.size == 1) {
+                require(directOperation || selected.size == 1) {
                     "standard DS contribution $className needs one unambiguous declared contract; specify point (found ${selected.size})"
                 }
-                val contract = selected.single()
+                val contract = if (directOperation) declaration else selected.single()
+                require(point.isEmpty() || contract.contractId() == point) { "explicit point does not match published Operation: $className" }
                 require(contract.isPublic()) { "standard DS service contract must be publicly accessible: ${contract.binaryName()}" }
                 val extension = contract.annotation(POINT)
                 val operation = contract.annotation(OPERATION)
@@ -72,7 +76,7 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
                 val origins = (listOfNotNull(declaration.containingFile, contract.containingFile)).distinct()
                 StandardDsRenderer(environment.codeGenerator).generate(
                     StandardDsComponent(className, contract.binaryName(), contractId,
-                        contribution.string("id").ifEmpty { className }, extension != null, usesContext, cardinality),
+                        contribution?.string("id").orEmpty().ifEmpty { className }, extension != null, usesContext, cardinality),
                     Dependencies(aggregating = false, *origins.toTypedArray()),
                 )
                 emitted += className

@@ -118,6 +118,27 @@ class StandardDsGenerationTest {
     }
 
     @Test
+    fun `Operation class explicitly publishes itself without Contribution and does not publish helpers`() {
+        fixture()
+        write("todo/src/main/kotlin/example/scan/todo/TodoCheck.kt", """
+            package example.scan.todo
+            import org.lsposed.lsprivilege.plugin.api.Operation
+            @Operation class ConcreteTask {
+                fun run(): Int = Helper().value()
+                suspend fun suspended(): Int = 2
+            }
+            class Helper { fun value(): Int = 1 }
+        """)
+        runner(":todo:jar").build()
+        val component = component("todo", "example.scan.todo.ConcreteTask")
+        assertEquals("example.scan.todo.ConcreteTask", property(component, "lsprivilege.operation.id"))
+        assertEquals("example.scan.todo.ConcreteTask", component.getElementsByTagName("provide").item(0).attributes.getNamedItem("interface").nodeValue)
+        ZipFile(project.resolve("todo/build/libs/todo.jar").toFile()).use { jar ->
+            assertEquals(1, jar.entries().asSequence().count { it.name.endsWith(".xml") && it.name.startsWith("OSGI-INF/") })
+        }
+    }
+
+    @Test
     fun `Java package visibility on a constructor class or enclosing class is not public`() {
         fixture()
         Files.delete(project.resolve("todo/src/main/kotlin/example/scan/todo/TodoCheck.kt"))
