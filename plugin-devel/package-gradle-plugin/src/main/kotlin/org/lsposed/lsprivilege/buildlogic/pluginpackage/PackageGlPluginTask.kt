@@ -86,6 +86,9 @@ abstract class PackageGlPluginTask @Inject constructor(
             val source = HoconManifestCodec.parseObject(sourceText, "source manifest")
             validateSourceManifest(source)
             val bindings = parseBindings(bindingsJson.get())
+            bindings.filter { it.role == "CODE" }.groupBy { it.moduleId }.forEach { (moduleId, roots) ->
+                PluginCodeProfile.validate(moduleId, roots.flatMap { it.files }.map(::File))
+            }
             val derived = deriveManifest(source, bindings, stage)
             val manifest = derived.manifest
             stageOperationDescriptors(stage)

@@ -21,6 +21,42 @@ class LSPrivilegePluginPackagePluginTest {
     @TempDir lateinit var temporaryDirectory: Path
 
     @Test
+    fun `unsupported OSGi inputs fail before Android strips headers and before JVM publication`() {
+        val targets = targetBlock("androidArm64", "ANDROID", "ARM64", 31) + "; " +
+            targetBlock("linuxX64", "DESKTOP_LINUX", "X86_64", null)
+        val project = fixture("unsupported-osgi", sourceManifest(), targets)
+        val manifest = project.resolve("code-input/META-INF/MANIFEST.MF")
+        Files.createDirectories(manifest.parent)
+        Files.writeString(manifest, "Manifest-Version: 1.0\r\nDynamicImport-Package: *\r\n\r\n")
+
+        listOf("androidArm64", "linuxX64").forEach { target ->
+            val result = runAndFail(project, "package${target.replaceFirstChar(Char::uppercase)}GlPlugin")
+            assertTrue(result.output.contains("DynamicImport-Package is outside the managed plugin profile"), result.output)
+            assertFalse(Files.exists(project.resolve("build/outputs/glplugin/$target/fixture.glplugin.zip")))
+        }
+    }
+
+    @Test
+    fun `duplicate classes across code roots fail before artifact publication`() {
+        val binding = "register(\"classes\") { moduleId.set(\"main\"); role.set(\"CODE\"); " +
+            "from(tasks.named(\"produceCode\")); from(layout.projectDirectory.file(\"duplicate.jar\")) }"
+        val project = fixture("duplicate-code", sourceManifest(),
+            targetBlock("linuxX64", "DESKTOP_LINUX", "X86_64", null, binding))
+        ZipOutputStream(Files.newOutputStream(project.resolve("duplicate.jar"))).use { zip ->
+            Files.walk(project.resolve("code-input")).use { paths ->
+                paths.filter { Files.isRegularFile(it) && it.toString().endsWith(".class") }.forEach { path ->
+                    zip.putNextEntry(ZipEntry(project.resolve("code-input").relativize(path).toString().replace('\\', '/')))
+                    Files.copy(path, zip)
+                    zip.closeEntry()
+                }
+            }
+        }
+        val result = runAndFail(project, "packageLinuxX64GlPlugin")
+        assertTrue(result.output.contains("module main: duplicate class"), result.output)
+        assertFalse(Files.exists(project.resolve("build/outputs/glplugin/linuxX64/fixture.glplugin.zip")))
+    }
+
+    @Test
     fun `manifest codec accepts HOCON syntax and rejects includes`() {
         val parsed = HoconManifestCodec.parseObject(
             """
@@ -715,7 +751,7 @@ class LSPrivilegePluginPackagePluginTest {
             outputs.dir(operationsDirectory)
             doLast {
                 fragmentOutput.get().asFile.apply { parentFile.mkdirs(); writeText("{\"moduleId\":\"main\",\"point\":\"lsprivilege.operationSurface\",\"id\":\"ops\",\"properties\":{\"contractId\":\"ops\",\"contributionClass\":\"fixture.${generatedOpsStem}GeneratedContribution\",\"dispatcherClass\":\"fixture.${generatedOpsStem}Dispatcher\",\"requestEncoderClass\":\"fixture.${generatedOpsStem}RequestEncoder\",\"descriptorResource\":\"META-INF/lsprivilege/operation-descriptors/dev.fixture_main_ops.json\"}}") }
-                descriptorOutput.get().asFile.apply { parentFile.mkdirs(); writeText("{\"contractId\":\"ops\",\"contributionClass\":\"fixture.${generatedOpsStem}GeneratedContribution\",\"displayNameKey\":\"ops.title\",\"operations\":[]}") }
+                descriptorOutput.get().asFile.apply { parentFile.mkdirs(); writeText("{\"contractId\":\"ops\",\"shape\":\"ops-fixture-shape\",\"contributionClass\":\"fixture.${generatedOpsStem}GeneratedContribution\",\"displayNameKey\":\"ops.title\",\"operations\":[{\"dispatchKey\":\"fixture.run\",\"displayNameKey\":\"ops.title\",\"domains\":[\"APP_UID\"],\"requestType\":{\"kind\":\"BUILTIN\",\"builtin\":\"UNIT\",\"nullable\":false},\"successValueType\":{\"kind\":\"BUILTIN\",\"builtin\":\"UNIT\",\"nullable\":false}}]}") }
             }
         }
         lsprivilegePluginPackage {
