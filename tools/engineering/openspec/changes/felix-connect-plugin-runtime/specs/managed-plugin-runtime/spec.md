@@ -15,6 +15,35 @@ Existing Operation, Contribution, PluginContext, resolve, extensions and Contain
 - **THEN** a limited adapter may publish the target through standard service registration while explicitly owning creation and release responsibilities that SCR does not provide for that target
 - **AND** the framework is not claimed to natively construct arbitrary factory results
 
+### Requirement: Business roles and explicit service publication remain distinct
+
+Operation SHALL directly mark a business implementation class without a required interface or Contribution annotation. ExtensionPoint SHALL mark an extension contract and Contribution its implementation. Default authors SHALL retain these roles. Thin translation SHALL emit explicit DS publication and construction metadata; SCR SHALL own ordinary construction, binding and lifecycle. Translation MUST NOT add a second container or generic method dispatcher.
+
+#### Scenario: Implementation also has an internal helper interface
+
+- **WHEN** an Operation class or an extension-point Contribution also implements an unmarked helper interface
+- **THEN** generated DS service declarations publish only the declared Operation concrete type or selected extension-point contract and do not infer publication of the helper interface
+- **AND** this rule is not treated as caller authorization or package export policy
+
+#### Scenario: No declared business contract
+
+- **WHEN** an implementation has only unmarked interfaces and has not explicitly declared a standard internal service
+- **THEN** the default business pipeline does not publish those interfaces merely because the implementation exists
+- **AND** ambiguous marked contracts require explicit selection rather than publishing every directly implemented interface
+
+#### Scenario: Standard DS qualification does not remove product semantics
+
+- **WHEN** an ordinary class can be created and called through standard DS
+- **THEN** caller/domain selection, invocation admission, the actual complete contribution set, frozen identity and resource ownership remain required
+- **AND** business authors are not required to duplicate equivalent Component and business annotations
+
+#### Scenario: Final concrete Operation and suspend admission
+
+- **WHEN** an author declares a default-final Operation class and callers use resolve of that concrete class
+- **THEN** ordinary and suspend methods retain transparent admission without requiring an interface, Contribution, open modifier or handwritten wrapper
+- **AND** cached references reject calls after closing while accepted suspend work retains its owner until logical completion, not merely COROUTINE_SUSPENDED return
+- **AND** qualification must prove concrete-class behavior rather than reuse interface-proxy results
+
 ### Requirement: API changes have demonstrable author benefit
 
 Further simplification MAY add fixed-dependency constructor injection, single-source contribution declarations and unambiguous collection injection. Such changes SHALL reduce author responsibilities without guessing named-point selection or weakening lifetime semantics. Existing dynamic lookup SHALL remain available where injection does not express the consumer's need.

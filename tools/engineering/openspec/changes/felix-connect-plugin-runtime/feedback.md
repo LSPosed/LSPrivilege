@@ -1,6 +1,45 @@
 # 设计意见
 
-## 接口作为扩展点，标准 DS 组件作为贡献
+## 最新方向：保留业务概念，底层使用 DS Component
+
+状态：用户明确要求据此重新评估设计。本节取代下文直接以标准 DS 注解替换业务声明的推荐；下文资格证据保留，不因方向调整失效。本意见不直接修改正式设计或授权删除生产接口。
+
+- **保留清晰区分**：`@Operation` 直接标记供调用者使用的业务实现，不强制拆成接口与实现，也不额外标 `@Contribution`；extension point 定义插件参与的扩展合同，`@Contribution` 标记该扩展点的贡献实现。不能为了统一底层，把开发者面对的概念全部改成无差别的 Component。
+- **保留显式发布规则**：仅发布明确声明的 Operation 能力或扩展点贡献；实现类额外实现的普通接口不能自动成为公开服务。薄适配明确生成发布类型列表，不能沿用裸 `@Component` 默认发布全部直接实现接口的行为，也不能把 Operation 的发布前提改成必须存在单独接口。此处指服务发布，不等同包导出或不可信代码隔离。
+- **底层交给 DS**：组件创建、依赖注入、绑定、激活和停用由 SCR 承担；作者默认使用业务注解，不必重复填写等价的标准组件声明。
+- **KSP 只保留必要薄适配**：业务声明翻译为标准 DS 描述、显式发布接口选择和必要的 Kotlin 构造形态适配；不再以删光 KSP 为目标，也不因此保留重复的实例容器、生命周期系统或通用方法分发器。
+- **调用体验保持简单**：保留 `resolve<T>()` 后普通方法调用，以及清楚的贡献集合获取入口。Host 继续负责 caller/domain 选择、调用准入、完整集合、冻结及资源 owner；通用 Container 独立评估。
+
+主线评估要求：以真实 Kotlin 的 Operation、扩展点、多贡献聚合和 PluginContext 注入示例，重新核对作者理解成本、重复声明及最小适配职责，列出可删与必留逻辑后再决定正式设计调整。既有标准 DS 资格测试可作为底层可行性证据，不能作为必须删除业务标记的理由。
+
+### 补充纠正：Operation 直接标记实现
+
+旁支上一版示例把 Operation 写成接口，再用 `@Contribution` 发布实现，增加了用户不要求的拆分；用户明确纠正为直接标记实现。目标示意如下，不代表当前工具链已验证支持：
+
+```kotlin
+@ExtensionPoint
+interface TextCheck {
+    fun inspect(text: String): List<Finding>
+}
+
+@Contribution
+class TodoCheck : TextCheck {
+    override fun inspect(text: String): List<Finding> = TODO("业务检查")
+}
+
+@Operation
+class ScanOperations(private val context: PluginContext) {
+    suspend fun scan(text: String): List<Finding> =
+        context.extensions<TextCheck>().flatMap { it.inspect(text) }
+}
+
+// 调用者不需要额外合同接口或显式调用包装。
+val findings = context.operations.resolve<ScanOperations>().scan(text)
+```
+
+主线须验证具体类服务发布、类型化 resolve 和调用准入如何共同成立，特别是 Kotlin 默认 final 的类/方法、suspend 真正完成前的在途持有及关闭后拒绝新调用。不能直接套用接口代理结论，也不能为方便代理强制作者拆接口、额外标 Contribution 或手写准入包装。底层实现选择、必要薄适配及尚未证明的形态应明确列出；冻结、选择和资源 owner 要求不降低。
+
+## 先前意见：接口作为扩展点，标准 DS 组件作为贡献（推荐已被取代）
 
 状态：旁支讨论提出，待主线评估；不代表已修改设计或实施授权。
 
@@ -12,7 +51,7 @@
 
 评估重点：用真实 Kotlin 作者工程验证标准注解、聚合和调用体验，比较剩余自研量；不为了保留现有 KSP 而强制保留重复声明。
 
-## 主线评估与资格结果
+## 先前主线评估与资格结果（保留证据，推荐按最新方向重评）
 
 结论：推荐下一次作者合同修订采用标准 DS 作为普通贡献的默认入口。此处记录建议与证据，不修改当前已批准作者合同，不授权删除生产 API/KSP。标准 Bundle、Feature、Repository、Android发行链继续适用。
 

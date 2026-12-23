@@ -1,11 +1,10 @@
 ## Context and scope
 
-> 当前执行授权：用户已明确要求按本版Android-first路线图开始实施，批准记录归Beads gl-l4k，执行归gl-luo；先推进步骤1，后继按依赖推进，Desktop actual最后。下文此前设计阶段的暂停/待裁定说明保留沿革，不再阻断本次获准实施；未通过的产品门不因此关闭。
+> 当前执行授权：Android-first路线图已获实施批准，执行归gl-luo。用户最新纠正保留Operation、扩展点与Contribution业务标记及显式发布规则；本次按此重评薄适配职责，不再推进默认裸Component替换业务注解或删光KSP的草案。发行/发布等已批准工作继续；新细化经过适用审查后实施，未通过产品门不因此关闭。
 
 <a id="scope"></a>
 
-本版采用 CDA GREENFIELD重选底层，以现有简洁开发者接口为体验基线；最新用户澄清关注能否借Felix进一步简化，而非要求所有API原样保留。旧实现和迁移成本不是约束，每项接口变化须带来可说明的作者收益，不能仅换名或暴露底层细节。用户最新授权是重新设计、调研和独立审查；调用者体验可以变化但必须最简，最大化采用成熟标准、减少自研；本轮禁止继续改生产代码。此前 8ecb3148 的实施批准及 Require-Bundle 资格证据保留在 Beads gl-l4k，但不构成本版实施批准。gl-luo 及受影响上层继续暂停；中断的完整构建 exit 130 不记 PASS。
-
+本次使用CDA REVIEW增量重评业务概念与底层机制的分工。feedback.md最新用户方向取代先前默认标准DS作者推荐；9ecac523资格仍证明底层Kotlin/DS可行，不作为删除业务标记的理由。旧实现、迁移成本与生成文件数量都不是目标；以作者理解成本、显式发布和成熟框架接管范围判断。此前批准及资格来源保留在Beads，Felix底座、通用Container和Android优先顺序不重开。
 两份用户材料是重审输入，不是每条建议的自动批准。真实需求从[当前需求账本](../plugin-architecture/design.md#current-requirements-ledger)、[SDK业务场景](../plugin-sdk-exact-design/design.md)、[Host非UI消费者](../complete-plugin-host-non-ui/design.md)及实际 Diagnose/独立Provider恢复。旧文档中的实现限制在下表逐项重判，不沿用“既有合同一律不可改”的前提。
 
 | 仍需交付的结果 | 来源与证据性质 | 不据此保留的旧机制 |
@@ -33,11 +32,11 @@
 
 | 能力/旧限制 | 本版决定 |
 | --- | --- |
-| 普通服务接口 | 保留现有Operation/ExtensionPoint声明及普通Kotlin方法；普通内部接口仍不必加注解 |
-| 组件实现与依赖 | 作者保留Contribution/PluginContext写法；构建适配生成标准DS描述，普通class由SCR直接构造；标准DS注解为可选高级路径 |
-| 构造参数 | 现有无参/PluginContext构造保留；无需让作者拆成多个Reference；新增构造能力不在本轮强制扩张 |
-| object、companion、顶层函数、已有factory | 保留原声明形态，限定生成适配；SCR不原生接管任意factory结果，明确此部分仍有自研所有权责任 |
-| 原Operation/Contribution/ExtensionPoint | 保留开发者声明；缩减生成职责，底层以标准DS/registry承接；不以删除注解/所有代理为目标 |
+| 业务服务类型 | Operation标识供caller直接使用的业务能力；ExtensionPoint标识插件参与的扩展合同；普通内部接口不因被实现而自动发布 |
+| 组件实现与依赖 | Operation实现单标记，扩展点合同与Contribution分别声明；薄适配生成明确service列表与标准DS描述，SCR创建/注入/绑定/激活/停用 |
+| 构造参数 | 原无参/PluginContext构造保持简单；固定服务或集合构造按业务合同明确映射后由DS承接，不复制注入容器 |
+| object、companion、顶层函数、已有factory | 能力保留；仅对DS不能原生构造的形态保留限定发布/语言桥接及其所有权职责 |
+| 原Operation/Contribution/ExtensionPoint | 保留显眼业务区分；KSP保留必要声明翻译、发布接口选择、Kotlin构造适配，不以删光KSP为目标 |
 | 默认选择/ranking | 未显式选择且业务声明允许默认政策时，可在开执行前选择并记录；显式及冻结选择永不被ranking覆盖。需人裁定的业务入口仍呈现歧义，不随机运行 |
 | 动态服务 | 非冻结管理/发现或明确可变辅助服务可用DS动态策略；执行图的业务引用固定，不把static reluctant误当快照 |
 | 反射/公开Service API/Custom禁令 | 删除泛化禁令。受信任插件可用OSGi和JVM能力；默认SDK只暴露方便使用的入口，不宣称隔离恶意代码 |
@@ -45,17 +44,16 @@
 
 完整OSGi发行平台不是本轮需求；fragment、weaving、运行中refresh等没有具名消费者时不预建，也不声称Android已支持所有可选特性。这里撤销的是无依据的全局禁令，实际支持矩阵仍由平台与消费者资格确定。
 
-设计从现有开发者用法出发，而非让作者选择DS/目录/借用层。源码实证是OperationAnnotations、OperationIdentity、PluginRuntimeContracts、AttackContracts以及DiagnoseOperation；现行SDK设计还规定ExtensionPoint注解与factory等作者形态，未落地部分不伪称现有实现通过。
+默认作者不必同时标记业务注解和等价Component/Activate/Reference，也不手写DS XML、实现类清单或普通用途的LDAP。标准组件是底层实例模型，不替代Operation与扩展参与两种开发概念。只有业务选择/具名用途/稳定身份确需作者说明的信息才保留显式参数。
 
-| 使用者 | 保持的入口 | 底层替换不要求的改动 |
+| 使用者 | 默认入口 | 底层承接 |
 | --- | --- | --- |
-| Operation作者 | Operation接口/函数 + Contribution类或factory | 不强制Component/Activate/Reference双注解、不改成ExecutionEntry |
-| 普通调用者 | context.operations.resolve<T>()后普通同步/suspend调用 | 不改名get，不强制withService/useService包围每段代码 |
-| 点owner | ExtensionPoint声明、ExtensionPointName<T>、context.extensions.extensions(point) | 不另造extensionPoint DSL、ALL新枚举或手写LDAP filter |
-| 贡献作者 | 现有统一Contribution及具名贡献声明、PluginContext构造 | 不要求重复填写CPT属性/DS XML/Feature组件清单 |
-| 物理执行caller | container.execute { 普通或suspend代码 }，返回原R | 无OperationCalls/引用/DTO/Serializable；显式Container边界不变 |
-
-上层接口保留不是因为迁移成本，而是既有写法已隐藏底层复杂度。§4逐项区分源码、行为、Generated SPI与产物兼容；没有证据表明Felix要求上述公开入口改名。普通/挂起调用保持原形，运行系统的简化不能转嫁给每个插件作者。
+| Operation作者 | Operation直接标记实现class；原有其他形态逐项资格 | 发布明确具体类型；final/suspend透明准入需构建变换资格 |
+| 点owner | ExtensionPoint合同、ExtensionPointName与extensions(point) | 完整适用贡献集合由Host选择与冻结，不按ranking缩为一个 |
+| 贡献作者 | Contribution类/已承诺factory；唯一业务合同可推导point，id默认实现名 | 薄适配写显式service列表，非业务辅助接口不附带发布 |
+| 普通调用者 | resolve<T>()后普通同步/suspend调用 | 不强制改名get、withService或逐段借用块 |
+| 需要context的作者 | 原PluginContext构造 | 生成标准constructor reference，Host配置精确context target |
+| 物理执行caller | container.execute { 普通或suspend代码 }，返回原R | Container独立，不要求OperationCalls/DTO/Serializable |
 
 ### 2. 唯一选择权威、打包与合同Class身份
 
@@ -63,9 +61,9 @@
 
 | 信息 | 唯一拥有者 | 删除的重复描述 |
 | --- | --- | --- |
-| 具名扩展点的类型/基数合同 | 现有API声明及具名点定义；必要静态投影由构建适配产生 | 作者重复填写同一合同 |
-| 代码贡献身份与构造描述 | 现有贡献声明 → 标准DS描述；高级标准DS输入走bnd | 第二份手工组件注册表；同一组件不得由两条生成路径重复注册 |
-| 类、包、imports/exports/uses、bundle版本、组件描述 | 源码/API工件 + 构建适配生成DS描述、bnd生成Manifest/处理原生DS输入 | plugin.conf里的模块连接/实现位置，以及手写OSGi镜像 |
+| 扩展点类型、用途与消费基数 | ExtensionPoint业务合同、具名点与consumer需求；必要投影写入标准描述 | 作者重复填写同一业务事实或维护第二份实例图 |
+| 代码贡献身份与构造描述 | 业务注解 → 明确发布接口/标准DS描述；显式标准DS为高级输入 | 双写业务注解与等价Component、手工实现类注册表 |
+| 类、包、imports/exports/uses、bundle版本、组件描述 | 源码/API工件 + 薄适配生成DS描述、bnd处理标准Bundle/原生DS输入 | plugin.conf里的模块连接/实现位置，以及手写OSGi镜像 |
 | 一个独立安装/启用业务插件所含bundles和默认配置 | 标准Feature | 专有通用插件发行模型；group仍仅分发组合 |
 | 工件内容摘要、大小、URL、capabilities/requirements | Repository XML / osgi.content | catalog.json工件列表模型 |
 | 业务入口展示、Resource contract/迁移、平台native/data/i18n文件用途 | 小型具名Feature扩展或独立schema工件 | 不把旧plugin.conf原样嵌入扩展 |
@@ -79,7 +77,7 @@
 
 Feature只含代码bundle项；data-only Feature可没有bundle，数据/native作为扩展工件引用Repository内容，安装保留所有ABI和未知usage。平台选择固定为本次启动的Feature物化结果，不能让Android/JVM互相误用工件。离线ZIP包含Feature、Repository index及工件，布局是产品分发约定，不冒称OSGi标准归档；旧.glplugin专有协议退出。
 
-现有SDK声明经限定构建适配产生DS描述，标准DS源码由bnd处理；源JVM字节码和标准描述经bnd打包，再D8得到Android工件，保留DS XML和平台对应内容身份。优先使用现成bnd Gradle插件/Indexer，不继续扩建通用ModuleBundleNormalizer。标准Bundle-ClassPath及MR语义交JVM框架；Android需验证对应有效视图，不能按minSdk猜Java release。是否需要构建期展开、有效视图选择必须由目标工具链规则确定；现有未提交规范化代码仅研究素材。
+普通贡献业务声明由限定适配投影为标准DS描述；bnd处理Bundle与明确的标准DS输入，特殊形态适配不成为普通类的必经层；源JVM字节码和标准描述经bnd打包，再D8得到Android工件，保留DS XML和平台对应内容身份。优先使用现成bnd Gradle插件/Indexer，不继续扩建通用ModuleBundleNormalizer。标准Bundle-ClassPath及MR语义交JVM框架；Android需验证对应有效视图，不能按minSdk猜Java release。是否需要构建期展开、有效视图选择必须由目标工具链规则确定；现有未提交规范化代码仅研究素材。
 
 **Android产物接线细化（步骤1）。** 工具端采用bnd公开AnalyzerPlugin与Parameters追加SDK描述和环境要求，保留作者已有Require-Capability、Service-Component及同namespace的不同条件；不自行解析或重写通用Manifest语法。使用`-noee: true`禁止由源class版本自动推导JavaSE，不删除作者显式EE要求。Android工件声明`org.lsposed.lsprivilege.android;filter:="(sdk>=<minSdk>)"`，数值同D8的minSdk配置；步骤2后端通过公开FRAMEWORK_SYSTEMCAPABILITIES_EXTRA按真实Build.VERSION.SDK_INT发布Long类型sdk，并核查实际system capabilities，不用targetSdk或伪造JavaSE能力放行。该条件只表达平台最低API，不证明所有引用API已兼容；Android API检查、脱糖和真机门继续保留。实现依据：[bnd noee](https://bnd.bndtools.org/instructions/noee.html)、[公开AnalyzerPlugin](https://github.com/bndtools/bnd/blob/7.5.0/biz.aQute.bndlib/src/aQute/bnd/service/AnalyzerPlugin.java)、[OSGi启动属性](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.lifecycle.html)。
 
@@ -101,79 +99,44 @@ Feature只含代码bundle项；data-only Feature可没有bundle，数据/native�
 
 <a id="contribution-authoring"></a>
 
-**本次重评结论：没有必须改名的公开入口，但DS可以让依赖声明和贡献注册更简单。** 撤回上一版默认要求作者使用Component + CPT、另建typed point DSL、改用List注入与withInstance借用的主路径。这些可以作为内部/高级标准能力，但不替换已经简洁的SDK默认入口。保留接口不等于保留原模块加载器、全部Generated SPI或所有历史限制。
-
-作者和调用者继续使用已有形态（以实际Diagnose及API为基线，省略业务体）：
+**最新重评结论：保留业务概念与最简默认作者接口，底层组件职责交给DS。** Operation、extension point和contribution不合并成无差别Component。Operation表示供caller直接调用的能力，ExtensionPoint表示供其他插件参与的合同，Contribution把具体实现提供给扩展点合同；Operation直接标记业务实现，不强制拆接口，也不额外加Contribution。普通接口用于内部组织时不因类实现它而自动成为服务。
 
 ~~~kotlin
 @Operation(id = "diagnose.run.v1", domains = [ExecutionDomain.APP_UID])
-interface DiagnoseOperation {
-    suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport>
-}
-
-@Contribution
-class DiagnoseOperationImpl(private val context: PluginContext) : DiagnoseOperation {
-    override suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport> = /* business result */
+class DiagnoseOperation(private val context: PluginContext) {
+    suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport> = TODO("business result")
 }
 
 val operation = context.operations.resolve<DiagnoseOperation>()
-val outcome = operation.run(request) // 本地调用；不隐式创建物理run
-
-val providers = context.extensions.extensions(providerPoint)
-// 点owner在自身业务方法中消费所有providers，再向最终caller提供普通服务
-
-val physicalResult = container.execute { ordinaryFunction(input) } // 通用显式执行，不要求Operation
+val outcome = operation.run(request)
+val physicalResult = container.execute { ordinaryFunction(input) }
 ~~~
 
-ExtensionPointName<T>(name,type)、ExtensionArea.extensions(point):List<T>使用现有类型，不新增同义token/ContributionSet；现行设计中的ExtensionPoint(cardinality=SINGLE/MULTIPLE)及统一Contribution形态继续作为声明基线。OperationOutcome继续可作业务返回值；OperationRef不再是Container必需输入，内部入口身份由工具生成。执行事实、资源引用和PluginContext便利属性保留。普通内部服务不强制Operation；不把每个函数都公开为可选任务。
+**显式发布。** Operation以已标记的具体实现类型发布；Contribution从已声明扩展点中选择发布合同，DS XML的provide列表必须明确列出该选择。未标Operation或ExtensionPoint的helper接口不会因为被实现而加入列表，包括继承链上附带的内部接口。实现多个已标合同但发布意图不明确时需明确point/合同选择，不能把“所有直接接口”当默认答案；这不是限制类只能实现一个接口。普通Contribution的ID可默认实现FQCN，需跨重命名稳定身份才显式指定；实际精确身份仍包含工件/revision/配置。
 
-**必要性评估：**
-
-| 变更 | 是否由底层替换必需 | 最小承接及实际代价 |
-| --- | --- | --- |
-| resolve改为get/withService，extensions改为all/withInstance | 否 | 保留SDK门面，内部取得标准服务及固定集合，owner统一持有/释放使用关系 |
-| Contribution改为标准Component + 自定义CPT | 否 | 保留原注解；限定编译适配输出标准DS XML，不要求作者手写或加标准注解 |
-| PluginContext拆成若干Reference | 否 | Host发布精确上下文服务，SCR按标准构造引用注入；上下文仍是业务便利门面 |
-| ExtensionPointName改成新的DSL/token | 否 | 保留现有带类型名称，合同与静态元数据来自已有声明 |
-| Container限制为OperationRef/Q/Outcome | 用户最新明确撤销该限制 | 通用lambda→原R；内部类型化引用/捕获/结果映射由工具生成，Outcome仅在业务主动返回时存在 |
-| 全部删除KSP、proxy、holder | 否，不能作为预设目标 | 保留必要声明翻译、语言形态桥接与Operation调用准入；删除重复容器/通用分发职责 |
-| 自研模块图/JVM loader换Felix wires；包与组件描述换标准产物 | 是，属于选定底层的接入 | 构建与Host内部调整；源码接口不因此必须改变 |
-| 同包合同自动抽取、所有方法shape等值、旧包格式完全兼容 | 不是当前作者调用面必然要求 | 仍按标准API工件/包版本/Feature与Repository方案；构建布局影响需明确列出，不借“API不变”冒称零改动 |
+该规则是业务服务发布规则，不是caller访问控制、包导出规则或恶意插件隔离。高级标准DS输入用于业务发布时仍须明确service与业务角色，不以裸Component默认接口推断替代业务声明；可信内部基础服务可显式使用标准服务API，但不能因此自动进入Operation/扩展目录。两条输入不得重复注册同一组件。默认作者不为同一事实补Component或手写XML。
 
 <a id="contribution-discovery"></a>
 
-**进一步简化的优先改法。** 保留简单调用入口只是基线，不是结论。以下为本轮推荐的增量体验方向，源码兼容/二进制兼容不作为绝对目标；只有收益明确且技术资格成立才纳入实现。
+**聚合与注入。** 具名ExtensionPointName及extensions(point)继续明确用途；唯一合同的Contribution不重复point，多个同类型用途必须显式选择。固定Operation/Host能力或集合构造可由薄适配映射为DS reference，集合基数来自业务点与consumer需求。原PluginContext查询始终可用，不强迫作者为省生成器而改写全部构造器。无法唯一映射的服务或任意String/Int不按类型猜注入；具名业务配置仍归现有入口。
 
-| 优先级 | 真正减少的作者工作 | 对外变化 | Felix/DS贡献与自研代价 |
-| --- | --- | --- | --- |
-| 首选：构造注入 | 不必保存整个context并在内部resolve每项固定依赖 | Contribution允许constructor(decoder: Decoder, resources: ResourceLibrary)；原context构造仍可用于动态需要 | SCR按静态Reference准备依赖并构造；SDK编译适配输出parameter/reference，Host映射现有caller选择，不自研注入容器 |
-| 首选：一次贡献声明 | 不再在plugin.conf重复实现类名与代码身份 | 现有Contribution可增加可选point/id等元数据；唯一可推导合同不必重写，具名多点时明确指定 | 编译器看到类符号，输出标准DS描述/必要业务元数据；不是Felix自动识别项目注解 |
-| 适用时：集合注入 | 点owner不必调用extensions再保存固定列表 | 唯一明确MULTIPLE合同可用constructor(providers: List<Provider>)；相同类型多点需明确点提示或保留现有查询 | DS多重引用承接；Host核实际完整集合与冻结，不能自动推断业务顺序 |
-| 保留：原resolve/extensions/Container | 动态选择或非组件caller仍然简单 | 不强制迁移get/all、借用块、ExecutionEntry名称 | 原门面内部使用标准服务；改名没有框架收益 |
-| 不作为默认：让作者写Component/Reference/filter | 只减少项目编译适配，未必减少所有插件的工作 | 高级作者可直接标准DS，普通作者不必学OSGi | 成熟标准可选，不用项目便利层阻断标准能力 |
+KSP只读取符号并输出发布/构造事实，不自行创建、缓存或关闭普通组件。SCR负责实例创建、引用绑定、激活和停用；Host把caller/domain选择与精确context目标翻译为标准配置。需要的Kotlin构造形态适配应以实际字节码和标准DS可表达性为据，不把当前处理器只支持无参/context的实现范围升格成需求。
 
-第一项的目标用法（候选，尚未编译资格）是：
+9ecac523已证明真实Kotlin标准Component/Activate/Reference可生成描述并由主机SCR构造调用，因此可以复用这套底层语义。它不证明业务标记应该删除，也不证明Android执行、精确context绑定或Host完整集合。A先到、owner激活后B到的反例要求Host在对外准入前核对实际boundServices/SDK实际取得集合；registry数量和static reluctant不能替代冻结准备。准备阶段重新绑定不是运行中有状态恢复。
 
-~~~kotlin
-// 原用法仍简洁：context.operations.resolve<Decoder>().decode(bytes)
-// 固定依赖可进一步直接表达为构造参数：
-@Contribution
-class Importer(private val decoder: Decoder, private val resources: ResourceLibrary) {
-    fun import(bytes: ByteArray) = decoder.decode(bytes)
-}
-~~~
+**普通Operation仍有独立调用责任。** resolve(Class<T>)/reified门面继续普通调用；最小桥承接关闭后拒绝新调用、在途许可、结果/异常语义。DS取得原始服务对象不提供这些语义，因此不以KSP行数决定是否删代理。typed本地通用method-key dispatcher、OperationValue转换和旧运输限制仍应按原目标退出；具体桥实现按完整Kotlin签名资格确定。Container工具保持独立。
 
-这里只允许可明确映射的服务合同/Host能力作为注入引用，任意String/Int等业务值不按类型猜注入，沿现有配置入口处理。同一接口有多个具名点或业务选择时不按排名猜意图；SDK需要明确绑定信息，无法唯一确定则诊断，不能为省一个声明改变语义。直接注入的内部对象与resolve返回的准入代理不必是相同包装对象：内部调用受所属组件/执行owner寿命约束，对外Operation入口继续负责准入；不承诺注入裸对象逃逸后可逐方法拒绝。若某consumer要求同等逐方法准入，仍使用原resolve门面；不能默默把其调用换成裸对象。
+直接DS注入的内部对象由组件及执行owner寿命管理；需要对外逐方法准入的consumer使用resolve门面，不能静默换成裸调用。普通扩展对象不新增全局代理合同。资源终结与SCR先行失活继续遵守下文执行owner规则。
 
-源码实证的重复注册在diagnose-plan-provider/plugin.conf：extensions条目手写point、id和implementationClass，而实现类已在源码中存在。该consumer适合由一次Contribution声明生成实现类注册；point/id是业务身份仍需声明，不能宣称框架能凭类名推断所有意图。已有Operation注解能推导的事实则继续复用，不为了标准化再加相同Component元数据。对注解的增量不要求简单class先改写成新容器API。
+**可删与必留。** 普通声明扫描、明确service选择、构造/标准XML投影保留为薄适配；普通class统一holder、第二实例缓存/依赖图/生命周期管理、重复模块注册与通用本地dispatcher删除。特殊发布适配与调用准入不能被这一删除清单吞掉。作者成本为Operation实现上的一个标记，或扩展点合同标记加各贡献实现的标记；只有具名用途/稳定ID需要额外值，不重复标准组件声明。
 
-这三项以真实纵切验证收益：对照作者需维护的独立事实、重复字符串、运行API概念和失败定位，不以减少几行SDK代码替代作者体验。当前未证明全量构造注入/点提示语法，V1先验证原context类和一个固定服务依赖；失败时保留简单现有入口，不能立刻要求所有作者改写标准注解。
+**object/factory是明确例外。** DS的ComponentFactory不等于任意作者工厂，不能用XML直接令SCR把factory返回对象当组件本体。保留object/companion/static/顶层factory能力，针对具体形态提供限定的标准发布或生成适配；推荐只对这些形态生成一个DS管理的发布适配器：调用已知factory/取得既有object，通过标准registerService发布原对象；配置身份和上下文来自DS。适配器持有这一项发布的registration与目标引用，不建全局构造缓存，不通过每方法dispatcher发布。停用撤销注册；目标资源清理由原所有权及执行owner承担，不因看到AutoCloseable就擅自关闭借来的singleton。SCR拥有适配器的寿命，原对象的创建/清理桥接仍是项目责任，不能宣称所有组件管理零自研。未涉及实例创建的顶层函数按现有生成调用面作直接静态转发；具体Generated SPI可以改变，作者声明不变。若实际形态必须生成forwarder，需列明对象身份及final class限制，不用“普通factory”一笔带过；V1每种已承诺形态独立资格，未通过前不删原路径。
 
-**普通class直接交SCR。** DS规范消费的是XML，Component/Activate/Reference注解只是生成XML的一条输入路径。现有public无参类生成init=0；public class(PluginContext)生成init=1及reference parameter=0，PluginContext作为标准服务由精确target选定，并非DS内建activation object。因此无需改动DiagnoseOperationImpl构造器即可由SCR创建原实例。Kotlin实际JVM构造器的可见性、同参数数重载和默认参数桥接必须验证，不能只看源码。限定适配可复用现有KSP符号读取与成熟XML写入库；只翻译已有声明，不恢复手写DI、构造缓存或独立实例图。bnd继续负责标准打包/imports/exports及原生DS输入，不声称bnd直接识别项目Operation注解。
+**Operation调用门面与待验证实现。** 最简目标是`@Operation class ScanOperations`和`resolve<ScanOperations>().scan(...)`，包括默认final类/方法、普通完整Kotlin签名与suspend；作者不必拆接口、加Contribution、写open或手写准入包装。现有ScopedOperations接口代理只能作为旧关闭语义的证据，不能证明具体类目标。返回SCR原对象也不自动具备逐方法准入；KSP生成新类型不能修改已有final类方法，不能用“生成typed桥”掩盖这一缺口。
 
-**object/factory是明确例外。** DS的ComponentFactory不等于任意作者工厂，不能用XML直接令SCR把factory返回对象当组件本体。保留现有object/companion/static/顶层factory用法，推荐只对这些形态生成一个DS管理的发布适配器：调用已知factory/取得既有object，通过标准registerService发布原对象；配置身份和上下文来自DS。适配器持有这一项发布的registration与目标引用，不建全局构造缓存，不通过每方法dispatcher发布。停用撤销注册；目标资源清理由原所有权及执行owner承担，不因看到AutoCloseable就擅自关闭借来的singleton。SCR拥有适配器的寿命，原对象的创建/清理桥接仍是项目责任，不能宣称所有组件管理零自研。未涉及实例创建的顶层函数按现有生成调用面作直接静态转发；具体Generated SPI可以改变，作者声明不变。若实际形态必须生成forwarder，需列明对象身份及final class限制，不用“普通factory”一笔带过；V1每种已承诺形态独立资格，未通过前不删原路径。
+需要在第1步资格中明确具体类调用桥的实现和维护成本：候选为构建期方法变换，IR与字节码处理先比较，不提前锁定或宣称KSP足够。准入必须覆盖已缓存引用，在执行关闭后拒绝新调用；suspend必须持有至真正完成或异常，不能在返回COROUTINE_SUSPENDED时提前释放。已接纳调用的嵌套链沿同一许可完成，取消不能提前释放仍使用的资源。具体类服务与消费者必须来自同一已冻结类身份；多版本及caller/domain语义不变。同一具体对象不能仅靠实例字段模拟不同调用者身份：必须资格验证配置/实例与执行owner的关联，跨caller共享政策及嵌套许可传播，不能借thread-local重绑同一服务。资格同时覆盖原类身份、真实挂起/取消/抛错、缓存对象关闭后调用、嵌套收尾，以及重载/继承/属性/default参数/generic bridge/inline入口范围；变换后类须实际进入bnd和D8，并由Android加载执行。
 
-**Operation调用门面。** ScopedOperations当前返回typed proxy并在每次调用检查requireOpen；只保持resolve签名却返回裸对象会丢失已存在的关闭语义。本版撤回“删除全部普通代理/仅对外借用块准入”的推论，保留最小生成typed调用桥：绑定精确目标与执行owner，普通方法直接typed转发，suspend原样挂起，入口使用同一owner准入/在途计数。底层目标来自标准服务，不再走通用arguments:List<Any?>→method key→dispatcher链；普通本地值不编解码。生成代理是调用句柄，不是第二份组件实例容器。已缓存代理在关闭后拒绝新调用；已接纳调用的嵌套链按同一许可完成，取消/关闭不得通过改变原签名或强迫caller加块来实现。object/factory身份要求针对实际target而非承诺proxy===target；现有支持形态的生成调用面逐项保持，不新承诺对任意final concrete class做可继承代理。
+标准DS负责目标构造/引用/生命周期；调用桥只承接owner准入和在途持有，不建第二容器，不复活method-key dispatcher或本地编解码。普通扩展对象不因此强制代理。object/factory的对象身份和发布适配仍须逐形态资格。当前具体类透明准入未验证，不能据此前接口资格删除旧调用路径；Container通用闭包工具选型仍独立在第8步。
 
 resolve仍按当前caller/domain已选择的binding返回对应合同句柄；provider内部使用自己的PluginContext身份，不能继承外部caller或用thread-local改绑同一对象。需要不同上下文/配置的组件用CM factory configuration；取得句柄可以与实际服务取得分离，以保留构造期持有句柄的用法，首次调用必须满足原激活/就绪合同。隐藏在业务代码里的resolve不是DS静态Reference，不能声称SCR自动看见所有依赖；已声明业务选择由Host检查，运行查询使用标准registry，实际调用未就绪目标具名失败，不补建另一套通用依赖求解器或自动换provider。
 
@@ -200,7 +163,7 @@ val result = container.execute {
 
 这是编译支持的普通Kotlin lambda，不是只允许一条Operation调用的DSL。body可调用普通/泛型/suspend方法，使用局部变量、分支、循环和多次调用；以lambda最后表达式返回原R，包括Unit/nullable。非inline边界遵循Kotlin return规则，允许return@execute，不承诺跳回另一进程的调用栈。只有显式execute跨进程；body里resolve后的Operation调用仍是worker本地调用。实现目标也包括已存函数值/方法引用，不能只完成字面量就宣称“任意lambda”通过；未使用工具构建的第三方函数值是明确待资格项，不缩成永久仅Operation白名单。
 
-**代码生成与代码交付。** KSP不能读取/修改函数体，不能完成捕获分析和body转换。本版需要限定的Kotlin backend IR编译插件：识别Container.execute，生成可寻址的远端入口、捕获布局、返回映射与内部类型化引用；作者不看这些类型。入口与源代码一起编译到各平台工件，内部ID限定在不可变工件身份内，不靠匿名类编号或全局类名猜代码。worker先装载冻结的同版本代码与依赖，再创建全新协程执行入口；不传输已运行中的Continuation/Job/线程栈。不用直接Java SerializedLambda，也不假定Android支持序列化编译后lambda对象；不fork Kotlin编译器，使用官方插件扩展，但编译器API版本维护仍由项目承担。
+**代码生成与代码交付。** KSP不能读取/修改函数体，不能完成捕获分析和body转换。限定的Kotlin backend IR编译插件是第8步待资格的候选：识别Container.execute，生成可寻址的远端入口、捕获布局、返回映射与内部类型化引用；作者不看这些类型。入口与源代码一起编译到各平台工件，内部ID限定在不可变工件身份内，不靠匿名类编号或全局类名猜代码。worker先装载冻结的同版本代码与依赖，再创建全新协程执行入口；不传输已运行中的Continuation/Job/线程栈。不用直接Java SerializedLambda，也不假定Android支持序列化编译后lambda对象；若选用IR，不fork Kotlin编译器，使用官方插件扩展，但编译器API版本维护仍由项目承担；反射、打包字节码处理与IR的最终选择仍按路线图第8步核验，不作为所有插件的既定构建前提。
 
 字面量、局部保存函数值、参数传入函数值、方法引用及嵌套closure必须分别验证。生成协议可用于经工具编译的函数值；第三方JAR/运行时构造函数值若不能定位代码与捕获，须报告具体来源与缺口，不能本地回退冒充远端，也不能在验收中略过。直接序列化lambda的便捷性不构成采用它作为Android通用底座的证据。
 
@@ -293,13 +256,13 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 | PluginRuntimeSet/PluginRunRuntime/PluginRuntimeContext | 缩为执行会话owner和标准framework装配入口 | 借用许可、配置、保留、失败事实，不再维护通用实例图 |
 | Container/PhysicalRunCarrier/RunHost及Resource/Artifact/数据事务/Compose宿主 | Container改通用lambda，删除强制OperationRef/Q/root适配；保留物理职责 | UID/PID、输入交付、死亡/取消、数据不变量、真实业务state |
 
-新增必须自研还包括限定Kotlin IR闭包转换、冻结入口/类型表、服务/资源身份适配；通用对象图交成熟库。新增/必须自研包括扩展点业务合同/声明目录薄适配，以及具名适配而非“所有旧层缩小”：业务选择→DS配置、执行会话/工件保留、Android Connect/native、显式worker边界、项目数据/UI/脚本适配。每项都有消费者；不另写通用DI、模块求解、普通RPC、标准Feature/Repository codec。
+Container仍需冻结入口/类型映射、服务/资源身份适配；闭包处理采用反射、打包字节码或限定Kotlin IR的范围待第8步资格决定，通用对象图优先交成熟库。新增/必须自研包括必要的业务用途/声明目录薄适配，以及具名适配而非“所有旧层缩小”：业务选择→DS配置、执行会话/工件保留、Android Connect/native、显式worker边界、项目数据/UI/脚本适配。每项都有消费者；不另写通用DI、模块求解、普通RPC、标准Feature/Repository codec。
 
 ### 8. 自研删减、独立方案比对与推翻条件
 
-本轮重新评估后的方案以现有SDK为默认体验，并优先验证构造注入、一次贡献声明及适用的集合注入。上版标准双注解/显式借用方案虽减少项目生成代码，却让每个作者理解框架和寿命细节，也丢失缓存proxy的调用准入；该改动不是Felix的技术要求，故撤回。get/all/ExecutionEntry/OperationCalls等同义新入口不进入作者API；Container.execute lambda是用户明确的通用能力纠正，替代旧Operation-only边界。
+最新用户纠正明确保留业务概念与显式发布。默认裸Component虽可删除声明翻译，却隐去Operation/扩展参与的区分，并默认发布全部直接接口；因此不再采用。保留薄KSP的代价是有限符号读取、service列表与构造投影维护，收益是作者仍只写业务意图，成熟SCR承接实例机制。不恢复已撤销的自研容器/生命周期或通用分发，也不把“全删KSP”当成功标准。
 
-对照三条真实用法，保留有限编译适配与调用代理比让全部开发者改写接口更符合本项目目标；自研成本不能只按注解/生成文件数量衡量。接受的代价是DS描述翻译、特殊形态发布适配和Operation调用桥仍需维护与验证。若某种形态确实无法保持行为，应给出该形态的最小反例、可选适配代价与必要变化，再做实质差异裁定；不能以“框架标准写法”直接要求全局API重做。
+若某种Kotlin形态不能由DS直接表达，应给出该形态的最小反例与限定适配，不限制所有普通方法或降低Container/native目标。标准DS资格保留作为框架能力证据；业务发布的正反例、Android调用、完整集合/冻结和资源终结仍需各自证据。
 
 用户要求的独立agent使用fork_turns=none，只收到需求，不读取仓库/现有方案/附件；初稿推荐平台ClassLoader + ServiceLoader + 显式工厂，复用Resolver/Repository。其原结论保留，不伪造两人一致。随后只询问其方案的责任归属，作者确认最初“三个机制”分组漏显了跨插件实例容器和类空间执行成本。
 
@@ -351,7 +314,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 | 顺序 / 任务 | 实现功能和主要模块 | 前置 | 本步完成后可用的结果 |
 | --- | --- | --- | --- |
-| 1 / gl-luo.1 | **公共SDK与Android插件构建**：plugin-devel/api、ui-api的最小合同；Operation/扩展点/Contribution、PluginContext、通用Container/Attack声明；声明适配、标准Bundle/DS/Feature/Repository产物、Android DEX与发布集成；完整作者示例作为构建输入 | 需求及本路线获实施授权 | API+两个独立贡献+聚合插件能从正常工程构建为Android可加载工件；Container先定对外合同，内部机制未锁；不制造JVM产品前置 |
+| 1 / gl-luo.1 | **公共SDK与Android插件构建**：plugin-devel/api、ui-api的最小合同；Operation/ExtensionPoint/Contribution业务声明、PluginContext、通用Container/Attack声明；薄声明及必要特殊形态适配、标准Bundle/DS/Feature/Repository产物、Android DEX与发布集成；完整作者示例作为构建输入 | 需求及本路线获实施授权 | API+两个独立贡献+聚合插件能从正常工程构建为Android可加载工件；Container先定对外合同，内部机制未锁；不制造JVM产品前置 |
 | 2 / gl-luo.2先段 | **Android模块加载**：Android Connect后端、Felix启动、工件/资源定位、合同Class身份、私有依赖及多版本类空间 | 1 | Android进程能加载真实独立插件与资源，同名不同版本不串类；取代对应旧自研模块加载职责，不fork核心 |
 | 3 / gl-luo.2后段 | **组件与开发者调用面**：SCR/ConfigAdmin、Contribution注册、普通class创建与必要factory适配、resolve、extensions、最小Operation准入桥、完整集合聚合 | 2 | 在Android实际声明一个点、安装两项贡献、聚合并普通调用；新增贡献不改Host实现列表；对应旧holder/实例缓存/通用dispatcher退出 |
 | 4 / gl-luo.6 | **插件管理与分发接线**：PluginManager、声明目录、builtin/外部导入、content URI、安装/启停/更新/卸载、Repository发现/下载/信任、原子store、设置/选择持久化 | 3；复核旧gl-c84.1–.3已有成果 | 能管理真实插件，显示声明而不必构造实例；失败不破坏当前安装/选择；标准分发接管旧专有通用包模型，保留Host业务事务 |
@@ -377,8 +340,8 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 ### 11. 授权与证据入口
 
-唯一设计/审查/授权记录为Beads gl-l4k；实施及暂停为gl-luo。作者自检与原非作者critic只审本版实质差异；本轮调研与设计审查不代表实施批准。目标图标记本版待裁定，当前实现图不提前改变。
+设计批准沿革归Beads gl-l4k，实施与本次差异审查证据归gl-luo/gl-luo.1。本次按最新用户方向细化业务声明/显式发布与薄适配边界，原已批准实施继续；未裁定细节不自动扩大实现。独立critic只审本次实质差异，当前实现图不提前删除生成器。
 
 一手依据：[IDEA扩展点](https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html)、[VSCode贡献声明](https://code.visualstudio.com/api/references/contribution-points)、[OSGi Whiteboard](https://docs.osgi.org/whitepaper/whiteboard-pattern/Listeners-Considered-Harmful-The-Whiteboard-Pattern-201904.pdf)、[DS](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.component.html)、[ConfigAdmin](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.cm.html)、[Feature](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.feature.html)、[Repository](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.repository.html)、[Connect](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.connect.html)、[ComponentPropertyType](https://docs.osgi.org/javadoc/osgi.cmpn/8.0.0/org/osgi/service/component/annotations/ComponentPropertyType.html)、[bnd组件](https://bnd.bndtools.org/chapters/200-components.html)、[bnd基线](https://bnd.bndtools.org/chapters/180-baselining.html)、[Eclipse Feature Runtime实现](https://github.com/eclipse-osgi-technology/feature-launcher)、[Aries Subsystems](https://aries.apache.org/documentation/modules/subsystems.html)。版本来源为Maven Central各工件的maven-metadata.xml，不把主分支SNAPSHOT写成稳定发行。
 
-本轮Container一手来源：[KSP边界](https://kotlinlang.org/docs/ksp-overview.html)、[编译器插件](https://kotlinlang.org/docs/custom-compiler-plugins.html)、[Android lambda限制](https://developer.android.com/studio/write/java8-support)、[Kryo](https://github.com/EsotericSoftware/kryo)、[Fory固定1.7.8 Android合同](https://github.com/apache/fory/blob/v1.7.8/docs/object-serialization/java/android.md)、[Fory Android测试](https://github.com/apache/fory/blob/v1.7.8/integration_tests/android_tests/README.md)。本轮为规范/源码核验，未运行项目资格。
+本轮Container一手来源：[KSP边界](https://kotlinlang.org/docs/ksp-overview.html)、[编译器插件](https://kotlinlang.org/docs/custom-compiler-plugins.html)、[Android lambda限制](https://developer.android.com/studio/write/java8-support)、[Kryo](https://github.com/EsotericSoftware/kryo)、[Fory固定1.7.8 Android合同](https://github.com/apache/fory/blob/v1.7.8/docs/object-serialization/java/android.md)、[Fory Android测试](https://github.com/apache/fory/blob/v1.7.8/integration_tests/android_tests/README.md)。Container部分仍为规范/源码核验，未运行跨进程项目资格；普通标准DS资格的范围见§4和gl-luo.1。

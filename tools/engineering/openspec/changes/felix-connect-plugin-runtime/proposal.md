@@ -1,12 +1,12 @@
 ## Why
 
-原方案把既有API、构造限制、通用生成holder和专有分发模型都当作必须保持的约束，限制了成熟框架能接管的职责。用户现已明确要求按真实需求重新设计：调用者体验可变但最简，不考虑迁移成本，最大采用成熟标准、减少自研；本轮只设计、调研和审查，不继续生产代码。
+原方案把既有API、构造限制、通用生成holder和专有分发模型都当作必须保持的约束，限制了成熟框架能接管的职责。用户现已明确要求按真实需求重新设计：调用者体验可变但最简，不考虑迁移成本，最大采用成熟标准、减少自研；Android-first路线图已获实施批准；最新作者方向保留业务标记与显式发布，按此重评薄适配。
 
 ## What Changes
 
 候选目标以扩展点→独立contribution→发现/使用→owner聚合→普通caller为核心，以现有开发者API为简单基线。Felix/DS没有迫使resolve或extensions改名；上版默认要求双注解与借用块的方向撤回。进一步简化优先评估固定依赖构造注入、一次贡献声明生成注册、适用的集合注入，而非保留一切或只换名字。
 
-作者仍可用Operation/Contribution/PluginContext及已有查询。限定构建适配将现有声明转换成标准DS；普通class由SCR直接构造，特殊factory/object保留必要发布适配；Operation保留调用准入桥，typed本地路径删除通用method-key dispatcher。底层为Felix + SCR/DS + ConfigAdmin，分发为Feature/Repository。Host继续负责选择/冻结/执行owner、Android Connect、显式worker及数据业务；不声称零自研、不复制完整旧运行系统。
+作者保留Operation、ExtensionPoint与Contribution的显眼业务区分及PluginContext/已有查询。Operation直接标记实现，不强制接口或Contribution；具体类final/suspend透明准入单独资格。未声明为业务合同的辅助接口不因被实现而自动发布；薄适配生成明确service列表。限定构建适配将现有声明转换成标准DS；普通class由SCR直接构造，特殊factory/object保留必要发布适配；Operation保留调用准入桥，typed本地路径删除通用method-key dispatcher。底层为Felix + SCR/DS + ConfigAdmin，分发为Feature/Repository。Host继续负责选择/冻结/执行owner、Android Connect、显式worker及数据业务；不声称零自研、不复制完整旧运行系统。
 
 放开默认选择阶段的标准ranking/版本范围、声明式注入、受信任高级API；执行开始后仍固定实际实现和产物。domain不预设为framework单位，推荐按执行会话在参与进程创建framework。离线ZIP只是容器，旧.glplugin/plugin.conf/catalog通用协议退出；项目扩展不得复制旧通用模型。
 
@@ -20,6 +20,6 @@ Container按用户纠正改为通用`execute { ... }`，可执行普通/suspend�
 
 ## Impact
 
-影响plugin-devel公共API/生成与构建、Host模块/组件/安装分发/执行owner、Android Connect、Container与数据/脚本适配。删除/保留清单、未知、验证与替代条件见design.md。当前代码不改变；原规范中被重审的技术限制不能作为新方案前提。新方案待审查和用户裁定，原实施批准不自动覆盖；Beads gl-l4k记录沿革与审查，gl-luo及上层继续暂停。
+影响plugin-devel公共API/生成与构建、Host模块/组件/安装分发/执行owner、Android Connect、Container与数据/脚本适配。删除/保留清单、未知、验证与替代条件见design.md。原规范中被重审的技术限制不能作为新方案前提。Beads gl-l4k保留批准沿革，gl-luo及子任务按路线实施；本次重评不授权删业务标记或全部KSP，未裁定细节只暂停受影响决策。
 
-H6后继路线图以design.md#roadmap为唯一顺序入口，按SDK/Android产物、加载、组件、管理、冻结、context、数据、Container、其他插件能力、双域worker、native/审计、Android UI逐模块交付；全部Android功能完成后才补Desktop actual。主机JVM测试不构成Desktop产品前置，工具选择留在Container任务内。生产继续暂停。
+H6后继路线图以design.md#roadmap为唯一顺序入口，按SDK/Android产物、加载、组件、管理、冻结、context、数据、Container、其他插件能力、双域worker、native/审计、Android UI逐模块交付；全部Android功能完成后才补Desktop actual。主机JVM测试不构成Desktop产品前置，工具选择留在Container任务内。后继严格按已验依赖推进。

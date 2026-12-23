@@ -1,6 +1,6 @@
 # 通用lambda Container与插件贡献：完整调用链设计示例
 
-本例只修改设计文档，不是已编译可安装产物。它取代先前手写ScanRun、ScanRequest/ScanReport及OperationRef查表的示例；没有v1 Flow/BackendSpec，也不依赖协程Flow。Container是通用执行环境，不是Operation专用执行器。
+本例是目标完整用法，不代表整条链已实现。普通业务声明到Android产物已有局部构建资格，通用Container与完整Host调用链仍待验证。它取代先前手写ScanRun、ScanRequest/ScanReport及OperationRef查表的示例；没有v1 Flow/BackendSpec，也不依赖协程Flow。Container是通用执行环境，不是Operation专用执行器。
 
 ## 0. 作者只需要知道的模型
 
@@ -9,7 +9,7 @@
 - 原返回类型直接返回。普通数据类不写Serializable、不手写传输DTO、方法引用或入口类。
 - 工具生成代码入口、捕获/返回映射；对象图交成熟库。捕获值是副本，SDK运行句柄按冻结身份在目标环境重绑定，不是共享Host堆。
 
-已有API是Operation、PluginContext、resolve、ExtensionPointName、extensions等。候选待实现的是ExtensionPoint的id/cardinality、Contribution的point/id、通用lambda Container，以及下面同步精简的Attack接口。不能把这些片段当当前仓库可编译API。
+Operation、ExtensionPoint、Contribution明确区分业务能力、扩展合同和具体贡献；普通内部接口不自动发布。已有SDK包含这些业务标记及PluginContext/resolve/具名extensions入口；通用lambda Container与下面精简的Attack合同尚待接线，不能把完整片段当当前可运行产品。默认作者不重复写Component/Activate/Reference，薄适配把明确发布列表和构造事实交给DS。
 
 ## 1. 插件与文件
 
@@ -18,12 +18,12 @@
 | scan-api | Contracts.kt，example.scan.api | SDK |
 | scan-trailing | TrailingSpacesCheck.kt，example.scan.trailing | scan-api |
 | scan-todo | TodoCheck.kt，example.scan.todo | scan-api |
-| scan-owner | ScanOperationsImpl.kt、ScanAttack.kt，example.scan.owner | scan-api、SDK |
-| Host或另一个插件 | 调用片段 | scan-api、SDK |
+| scan-owner | ScanOperations.kt、ScanAttack.kt，example.scan.owner | scan-api、SDK |
+| Host或另一个插件 | 调用片段 | scan-api、scan-owner的公开Operation类型、SDK |
 
-各实现导入example.scan.api.*与org.lsposed.lsprivilege.plugin.api.*；省略package/import，不把API和实现放同包。两个检查插件各自构建和独立安装。标准Feature/Repository描述、DS XML和平台工件由构建集成生成；作者维护正常项目身份和依赖，不另写组件类名注册清单。通用lambda需要工具编译其来源模块；新Gradle集成/编译插件尚待实现，不编造可复制的已发布插件版本。
+各实现导入example.scan.api.*与org.lsposed.lsprivilege.plugin.api.*；省略package/import，不把API和实现放同包。两个检查插件各自构建和独立安装。标准Feature/Repository描述与平台工件由成熟构建集成生成，业务声明只薄投影为明确DS描述；作者维护正常项目身份和依赖，不另写组件类名注册清单。通用lambda需要工具编译其来源模块；标准Android构建入口已有实现；Container执行适配尚待资格，不把KSP声明翻译当lambda body转换，也不编造已发布插件版本。
 
-## 2. 共享合同：一个点、一个普通Operation、普通数据类
+## 2. 共享合同：一个扩展点、普通数据类
 
 ```kotlin
 const val CHECKS_ID = "example.scan.checks"
@@ -37,10 +37,6 @@ interface TextCheck {
 
 val CHECKS = ExtensionPointName(CHECKS_ID, TextCheck::class.java)
 
-@Operation(id = "example.scan.local")
-interface ScanOperations {
-    fun scan(text: String, includeTodo: Boolean): List<Finding>
-}
 ```
 
 Finding既可本地使用，也作为lambda结果跨进程返回，不加Serializable/Parcelize/ForyStruct等传输标记。无参缺失的val data class是codec必测正例，不以拒绝它算通过。
@@ -71,18 +67,22 @@ class TodoCheck : TextCheck {
 
 新增第三个贡献不修改owner实现列表或Host源码；新执行采用新管理选择，旧执行保持冻结集合。
 
+若TodoCheck另实现内部DebugDetails接口，发布列表仍只有已声明的TextCheck；不自动发布DebugDetails。接口导出和服务发布是两件事，薄适配不据此控制包可见性。一个实现有多个已声明合同但意图不明确时，用point等现有明确选择信息消歧，不把所有接口一起发布。此说明不增加作者默认代码。
+
 ## 4. 聚合服务：沿用现有具名点查询
 
 ```kotlin
-@Contribution
-class ScanOperationsImpl(private val context: PluginContext) : ScanOperations {
-    override fun scan(text: String, includeTodo: Boolean): List<Finding> =
+@Operation(id = "example.scan.local")
+class ScanOperations(private val context: PluginContext) {
+    suspend fun scan(text: String, includeTodo: Boolean): List<Finding> =
         context.extensions.extensions(CHECKS)
             .flatMap { it.inspect(text) }
             .filter { includeTodo || it.ruleId != "todo" }
             .sortedBy { it.ruleId }
 }
 ```
+
+Operation只在实现上标一次，不拆接口、不加Contribution；调用者编译依赖其公开具体类型。具体类型的DS服务发布、final方法透明准入及suspend完整在途持有仍需联合资格，当前接口代理测试不证明此目标已实现。此处保留既有具名点查询；唯一类型点可简化为`context.extensions<TextCheck>()`，多用途歧义仍显式指定点，不靠类型猜选择。
 
 排序/过滤是业务代码；SDK负责完整固定集合与服务使用关系，不让owner手写OSGi引用释放。某贡献抛异常时本例直接失败，不忽略；MULTIPLE空集合可返回空，但已选必需贡献丢失不能静默缩短集合。
 
@@ -183,7 +183,7 @@ Host创建session，用户点击运行后才提供所选Container，调用sessio
 
 准备固定：owner版本、两项贡献的精确工件/配置、所有调用方及provider自己的binding、lambda来源代码及类型表。通用Container不要求root Operation；平台已有模块依赖/冻结选择提供执行闭包，生成入口只是代码定位。未调用插件服务的普通lambda不需虚构一个Operation或插件扩展点。
 
-以下为IR候选路径，不是作者使用Container的强制构建要求；运行时/打包字节码路线在主设计§10的M2比较，作者接口及验收保持一致。源码lambda → Kotlin IR转换生成入口/捕获布局 → JVM字节码或D8/R8工件 → 执行消息的入口ID+精确工件身份+捕获图 → worker装载同版本代码并重绑定SDK句柄 → 新协程运行body → 编码原R或交付异常。KSP只做声明生成，不能把lambda body转换藏在KSP名下；不直接序列化Android SerializedLambda。
+以下为IR候选路径，不是作者使用Container的强制构建要求；运行时/打包字节码路线在主设计§10的M2比较，作者接口及验收保持一致。源码lambda → Kotlin IR转换生成入口/捕获布局 → JVM字节码或D8/R8工件 → 执行消息的入口ID+精确工件身份+捕获图 → worker装载同版本代码并重绑定SDK句柄 → 新协程运行body → 编码原R或交付异常。KSP只做必要业务声明、发布选择与构造投影，不能把lambda body转换藏在KSP名下；不直接序列化Android SerializedLambda。
 
 对象图首选资格候选Kryo，开启references，捕获整体成图以保留跨捕获别名/环。无参缺失/final字段的重建路径仍需release真机资格；不是宣称反射万能。类型ID使用精确Class与冻结工件，不能同名类串版本。SDK句柄和资源专用适配不由通用反射猜测；其他普通业务对象不要求作者添加注解。
 
@@ -195,16 +195,16 @@ Host创建session，用户点击运行后才提供所选Container，调用sessio
 
 | 部分 | 行数 |
 | --- | ---: |
-| 共享合同/扩展点/普通数据 | 11 |
+| 共享合同/扩展点/普通数据 | 7 |
 | 两个独立贡献 | 6 + 6 |
 | 聚合服务 | 8 |
 | 普通caller | 2 |
 | 直接Container调用演示 | 7 |
 | AttackDefinition/Session（已含Container调用） | 23 |
-| 主链含Attack与普通caller（不重复计直接Container演示） | 56 |
+| 主链含Attack与普通caller（不重复计直接Container演示） | 52 |
 | 非Operation能力演示，另计 | 5 |
 | SDK接口，非插件作者代码 | 11 |
 
 代码计数只统计Kotlin块非空非纯注释行；SDK接口块另计，通用能力演示与插件主链分列；不包含import/package、构建发布、UI、测试和Host实现。选定的执行适配、SDK身份适配与类型表是实际自研成本；若采用IR路线，其编译器插件也计入成本，Kryo/Fory都不能自动消除它们。
 
-未验证项必须如实列出：literal/已存函数值/方法引用/第三方预编译lambda的覆盖，Kotlin编译器升级及插件组合，Android release-minified对象图、无参缺失data class、同FQN双版本、返回异常、取消及外部资源适配。普通body不受Operation白名单限制；尚未解决的函数值来源不得以“拒绝加载成功”计入任意lambda支持。当前为设计示例，所有编译/进程/设备资格NOT_RUN。
+未验证项必须如实列出：literal/已存函数值/方法引用/第三方预编译lambda的覆盖，Kotlin编译器升级及插件组合，Android release-minified对象图、无参缺失data class、同FQN双版本、返回异常、取消及外部资源适配。普通body不受Operation白名单限制；尚未解决的函数值来源不得以“拒绝加载成功”计入任意lambda支持。该完整示例的Container/进程/设备链仍NOT_RUN；已执行的业务声明生成、标准发行及主机DS资格只按各自范围记录在gl-luo.1。

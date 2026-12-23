@@ -203,13 +203,14 @@ KernelSnitch archive仍由generic bundled index、installer、activation、Opera
 
 ## 标准插件运行时目标（重设计待裁定）
 
-本视图表示最新用户要求下的候选目标，不代表实施批准或产品已实现。核心主线为点声明→贡献→发现/使用→owner聚合→caller；原“统一holder、每domain永久framework”等前提由[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)在其取代范围内重审。业务需求与裁定记录归Beads gl-l4k，实施gl-luo继续暂停。
+本视图表示最新用户要求下的候选目标，不代表实施批准或产品已实现。核心主线为点声明→贡献→发现/使用→owner聚合→caller；原“统一holder、每domain永久framework”等前提由[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)在其取代范围内重审。批准沿革归Beads gl-l4k，gl-luo按Android-first路线实施；最新作者细化保留业务标记、显式发布与薄KSP，不采用裸Component统一业务概念。
 
 ~~~mermaid
 flowchart TD
-  POINT[现有Operation / EP接口与具名点] --> AUTHOR[独立插件实现接口]
-  AUTHOR --> DECL[现有Contribution / 可选简化声明]
-  DECL --> ADAPT[限定声明适配 / 标准DS描述]
+  POINT[ExtensionPoint接口与具名点] --> AUTHOR[独立Contribution实现]
+  OP[Operation直接标记业务实现] --> DECL
+  AUTHOR --> DECL[Operation / EP / Contribution业务声明]
+  DECL --> ADAPT[薄KSP：明确service列表 / 构造与DS投影]
   ADAPT --> BND[bnd打包标准Bundle]
   BND --> DIST[Feature + Repository + 平台工件]
   DIST --> CATALOG[只读声明目录 / 无需构造插件]
@@ -233,7 +234,7 @@ flowchart TD
   AGG --> DATA[Resource与Artifact事务 / 数据与native owner]
 ~~~
 
-保留简单作者API和必要调用准入桥；优先验证构造注入与一次贡献声明的实际收益。删除typed本地通用dispatcher、普通class统一holder、独立实例容器、手写JVM模块图及专有通用发行模型；特殊factory发布适配仍需项目维护。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。
+保留显眼业务标记、简单调用API和必要准入桥；未声明业务接口不自动发布，DS负责组件机制，KSP仅保留必要薄适配。删除typed本地通用dispatcher、普通class统一holder、独立实例容器、手写JVM模块图及专有通用发行模型；特殊factory发布适配仍需项目维护。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。
 
 Container新合同不要求Operation root、OperationCalls、Request/Report或Serializable；Attack/session随之去掉仅为传输存在的root/Q。上文旧root Operation图只代表被本节重审的历史目标；新候选在此范围优先，不能合并成双重必需合同。Kryo为首选资格候选，不代表Android release已通过。
 
