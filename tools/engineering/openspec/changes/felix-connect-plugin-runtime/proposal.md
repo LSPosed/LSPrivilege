@@ -1,0 +1,18 @@
+## Why
+
+现有插件 runtime 自研模块连接、两平台加载和组件装配。资格实验已证明当前 Felix 8.1.0/SCR 2.3.0 可通过公开 Connect SPI 在 Android 承载外部 DEX、多版本、独立冻结 framework 与具体 native 依赖链，无需 fork。真实消费者是普通 typed Operation caller、扩展贡献作者、Host domain activation 与 Container worker。
+
+本变更是独立的底层架构替换决定，承接而不复写 [SDK精确合同](../plugin-sdk-exact-design/design.md)、[Host runtime合同](../host-integration-exact-design/specs/host-runtime-loading/spec.md)和[非UI完成设计](../complete-plugin-host-non-ui/design.md)。与原设计的差异仅在模块/组件实现及打包生成物；原合同、执行授权和未关闭门保持。用户明确不考虑迁移成本，本方案不设计旧runtime双轨兼容。
+
+## What Changes
+
+本批仅交付设计、能力边界、删除映射与验证定义，不改生产代码、不启动产品实现或设备实验。目标为当前Felix+DS、标准JVM原生加载、Android公开Connect后端；Atomos不是必需依赖。设计定稿不等于实施批准。实现获准时，本设计替代旧设计中自研通用模块连接和实例容器的实现选择；调用者合同仍由原SDK设计唯一维护。
+
+## Capabilities
+
+- 新增 `managed-plugin-runtime`：受限模块模型、exact绑定、DS生命周期、平台加载/native与冻结执行的可观察约束。
+- 不新增调用者API，不把普通Operation变为远程调用，不改变Outcome/基础设施失败合同。
+
+## Impact
+
+涉及plugin-devel打包/KSP、Host模块与组件runtime、Android/JVM加载后端、Container内runtime装配；具体scope与验收定义见design.md。当前图不改；目标图仅增加明确标注未获实施批准的候选视图。执行与审查记录使用Beads `gl-l4k` 关联此设计，不创建tasks.md。
