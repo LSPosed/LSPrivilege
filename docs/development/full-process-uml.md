@@ -2684,6 +2684,10 @@ flowchart LR
   INPUT[Android scan资格显式固定工件输入<br/>实际使用保留尚未接线] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
   MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve]
   RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]
+  PREP_FACTS --> PREP_OWNER[AndroidProviderPreparation 无副作用handle先交caller<br/>acquireInputs：Manager事务复制eligible精确归档与Feature bytes<br/>正常平台ZIP / index / derivation核验<br/>各child独立只读source；不回读live E-W]
+  PREP_OWNER --> MATERIALIZER
+  PREP_OWNER --> PREP_METADATA[startMetadata：副本再验 → materializer → Felix / SCR<br/>等齐captured known publication全集<br/>精确component / resolved Class / wires元数据<br/>未知目录保留诊断；不调用definition/create、不建SDK Context]
+  PREP_METADATA --> PREP_CLOSE[metadata阶段close可重试<br/>前置cleanup全成功且framework STOPPED才清child/source<br/>父根最后；失败留handle与所需文件<br/>不代表普通对象生命周期或native/worker终结]
   RUNTIME --> COMPONENTS[AndroidComponentServices<br/>启动选定CA与SCR / 精确provider tracker]
   COMPONENTS --> SERVICES[类型化ConfigurationAdmin / ServiceComponentRuntime]
   SERVICES --> CONTEXT_BINDING[OsgiContextBinding<br/>独占CM factory configuration / 不注册caller Context]

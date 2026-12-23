@@ -157,6 +157,10 @@ class PluginManager(
     internal fun standardDomain(hostDomainId: String): StandardDomainDiagnostic =
         PluginStoreTransactionLock.withLock(root) { activations.readStandard(hostDomainId) }
 
+    internal fun copyStandardPreparation(input: StandardPreparationInput, destination: Path, register: (StandardBundleCopy) -> Unit) = mutateState {
+        copyStandardPreparationInputs(root, input, destination, register)
+    }
+
     internal fun captureStandardPreparation(hostDomainId: String, expectedRevision: Long? = null): StandardPreparationInput = mutateState {
         val stored = when (val diagnostic = activations.readStandard(hostDomainId)) {
             StandardDomainDiagnostic.Missing -> throw StandardPreparationException(StandardPreparationFailureCode.DOMAIN_MISSING, "standard domain is missing: $hostDomainId")

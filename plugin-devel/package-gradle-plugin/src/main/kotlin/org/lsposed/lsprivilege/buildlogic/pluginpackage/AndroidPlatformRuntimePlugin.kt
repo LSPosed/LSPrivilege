@@ -85,6 +85,11 @@ class AndroidPlatformRuntimePlugin : Plugin<Project> {
             isPreserveFileTimestamps = false
             isReproducibleFileOrder = true
         }
+        configurations.create("androidPlatformDistributionElements") {
+            isCanBeResolved = false
+            isCanBeConsumed = true
+            outgoing.artifact(distribution.flatMap { it.archiveFile }) { this.extension = "zip" }
+        }
         tasks.named("assemble") { dependsOn(distribution) }
     }
 }

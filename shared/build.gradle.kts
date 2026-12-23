@@ -8,14 +8,17 @@ plugins {
     id("kotlin-parcelize")
 }
 
+val androidPlatformDistribution = configurations.create("androidPlatformDistribution") { isCanBeConsumed = false; isTransitive = false }
 val androidScrBundle = configurations.create("androidScrBundle") { isCanBeConsumed = false; isTransitive = false }
 val androidConfigAdminBundle = configurations.create("androidConfigAdminBundle") { isCanBeConsumed = false; isTransitive = false }
 dependencies {
+    add(androidPlatformDistribution.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidPlatformDistributionElements")))
     add(androidScrBundle.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidScrBundleElements")))
     add(androidConfigAdminBundle.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidConfigAdminBundleElements")))
 }
 val androidComponentTestResources = layout.buildDirectory.dir("generated/android-component-test-bundles/resources")
 val stageAndroidComponentTestBundles = tasks.register<Sync>("stageAndroidComponentTestBundles") {
+    from(androidPlatformDistribution) { rename { "platform-runtime-android.zip" } }
     from(androidScrBundle) { rename { "scr.jar" } }
     from(androidConfigAdminBundle) { rename { "configadmin.jar" } }
     into(androidComponentTestResources.map { it.dir("osgi-runtime") })

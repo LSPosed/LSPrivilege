@@ -191,17 +191,8 @@ internal class PluginDistributionStorage(private val root: Path) {
         require(sha256(featureContent(installed, id)) == expectedSha256) { "Feature JSON differs from its verified Repository content identity" }
     }
 
-    fun featureContent(installed: InstalledPluginDistribution, id: ID): ByteArray {
-        val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
-        val matching = ZipFile(installed.directory.resolve("archive.zip").toFile()).use { zip ->
-            zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".osgifeature") }.mapNotNull { entry ->
-                val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                if (bytes.toString(Charsets.UTF_8).reader().use(service::readFeature).id == id) bytes else null
-            }.toList()
-        }
-        require(matching.size == 1) { "Distribution does not contain the exact requested Feature" }
-        return matching.single()
-    }
+    fun featureContent(installed: InstalledPluginDistribution, id: ID): ByteArray =
+        distributionFeatureContent(installed.directory.resolve("archive.zip"), id)
 
     private fun relativeContentPath(value: String): String {
         val uri = URI(value)
@@ -262,4 +253,17 @@ internal fun parsePluginRepositoryXml(bytes: ByteArray): StaxParser.XmlRepositor
         }
     } finally { reader.close() }
     return StaxParser.parse(null, ByteArrayInputStream(bytes))
+}
+
+/** Reads exact original Feature bytes from a fixed archive, without installed-source metadata. */
+internal fun distributionFeatureContent(archive: Path, id: ID): ByteArray {
+    val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
+    val matching = ZipFile(archive.toFile()).use { zip ->
+        zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".osgifeature") }.mapNotNull { entry ->
+            val bytes = zip.getInputStream(entry).use { it.readBytes() }
+            if (bytes.toString(Charsets.UTF_8).reader().use(service::readFeature).id == id) bytes else null
+        }.toList()
+    }
+    require(matching.size == 1) { "Distribution does not contain the exact requested Feature" }
+    return matching.single()
 }
