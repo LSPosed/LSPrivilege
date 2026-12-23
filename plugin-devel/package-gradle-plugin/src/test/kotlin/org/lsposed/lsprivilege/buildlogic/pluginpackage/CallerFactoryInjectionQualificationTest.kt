@@ -116,14 +116,20 @@ class CallerFactoryInjectionQualificationTest {
                     check(options.marker == "source-default" && ordinaryList.isEmpty())
                     return listOf(context.module.id, b.value()) + checks.flatMap { it.inspect("") }.map { it.rule }
                 }
+                fun defaultValues(a: Int = 1, b: Int = 2): String = "${'$'}a/${'$'}b"
             }
             object TypedCaller {
                 @JvmStatic fun call(value: Any): List<String> = (value as Owner).value()
+                @JvmStatic fun checkNativeDefaults(value: Any): List<String> {
+                    val owner = value as Owner
+                    return listOf(owner.defaultValues(), owner.defaultValues(7), owner.defaultValues(b = 9), owner.defaultValues(b = 8, a = 7))
+                }
                 @JvmStatic fun checkFactory(value: Any): String = (value as FactoryCheck).value()
                 @JvmStatic fun checkShared(value: Any): String = (value as SharedOperation).value()
             }
 
             @Operation fun addValues(left: Int, right: Int): Int = left + right
+            @Operation(id = "explicit-defaults") fun explicitDefaults(a: Int = 1, b: Int = 2): String = "${'$'}a/${'$'}b"
             @Operation suspend fun pauseValues(value: Int): Int { kotlinx.coroutines.delay(10); return value + 1 }
             @Operation fun classify(value: Int): String = "number:" + value
             @Operation fun classify(value: String): String = "text:" + value
@@ -173,6 +179,7 @@ class CallerFactoryInjectionQualificationTest {
             package example.scan.consumer
             import org.lsposed.lsprivilege.plugin.api.Operations
             import example.scan.owner.addValues
+            import example.scan.owner.explicitDefaults
             import example.scan.owner.pauseValues
             import example.scan.owner.classify
             import example.scan.owner.sumVarargs
@@ -201,7 +208,7 @@ class CallerFactoryInjectionQualificationTest {
                         operations.sumVarargs(values = intArrayOf(1, 2, 3)).toString(), operations.wordsVarargs(values = arrayOf("a", "b")),
                         operations.genericValue<String>("generic"), operations.decorate("text", receiver = "!", __function0 = "?"),
                         with(Prefix("prefix/")) { operations.contextValue("body") },
-                        operations.memberDecoration("text", receiver = "!", __operationReceiver = "?"))
+                        operations.memberDecoration("text", receiver = "!", __operationReceiver = "?"), operations.explicitDefaults(b = 8, a = 7))
                 }
             }
         """)
@@ -282,7 +289,7 @@ class CallerFactoryInjectionQualificationTest {
                     file.inputStream().use { registry.installBundle(file.toURI().toString(), it) }.also { it.start() }
                 }
                 val deadline = System.nanoTime() + 10_000_000_000L
-                while (registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size != 31) {
+                while (registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size != 32) {
                     check(System.nanoTime() < deadline) { "Definition providers did not publish" }; Thread.sleep(10)
                 }
                 val refs = registry.getServiceReferences(PluginDefinitionProvider::class.java, null).associateBy {
@@ -305,7 +312,7 @@ class CallerFactoryInjectionQualificationTest {
                         "example.scan.owner.ObjectFunctions.triple", "example.scan.owner.ObjectFunctions.pauseTriple",
                         "example.scan.owner.CompanionFunctions.Companion.cube", "example.scan.owner.CompanionFunctions.Companion.pauseCube",
                         "example.scan.owner.CompanionFunctions.square", "example.scan.owner.CompanionFunctions.pauseSquare",
-                        "member-functions", "factory-member", "vararg-functions", "generic-functions", "extension-functions", "context-functions", "member-extension")
+                        "member-functions", "factory-member", "vararg-functions", "generic-functions", "extension-functions", "context-functions", "member-extension", "explicit-defaults")
                     fun binding(key: String, type: String, dependencies: Map<String, String> = emptyMap(), collections: Map<String, List<String>> = emptyMap()): OsgiDefinitionBinding =
                         OsgiDefinitionBinding(key, refs.getValue(type), { operations, extensions ->
                             val identity = PluginIdentity(PluginCoordinate("example.scan", key), 1, PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.UNIVERSAL, 31))
@@ -341,6 +348,7 @@ class CallerFactoryInjectionQualificationTest {
                     check(result == listOf("a-provider", "b-v2-provider/c-provider", "trailing-provider", "todo-provider")) { result.toString() }
                     check(made == listOf("C", "Bv2", "trailing", "todo", "A")) { made.toString() }
                     val typedCaller = bundles.getValue("owner").loadClass("example.scan.owner.TypedCaller")
+                    check(typedCaller.getMethod("checkNativeDefaults", Any::class.java).invoke(null, operation) == listOf("1/2", "7/2", "1/9", "7/8"))
                     val shared = graph.get("shared-operation")
                     check(shared === graph.get("shared-operation"))
                     check(typedCaller.getMethod("checkShared", Any::class.java).invoke(null, shared) == "shared-operation")
@@ -388,7 +396,7 @@ class CallerFactoryInjectionQualificationTest {
                         .getMethod("call", Operations::class.java).invoke(null, functions)
                     check(functionResult == listOf("9", "6", "number:8", "text:x", "12", "15", "27", "8", "25", "36",
                         "member-functions/c-provider/normal", "member-functions/c-provider/suspended", "factory-member/c-provider/factory", "6", "a|b",
-                        "generic", "text!?", "prefix/body", "member-extension/c-provider/text!?")) { functionResult.toString() }
+                        "generic", "text!?", "prefix/body", "member-extension/c-provider/text!?", "7/8")) { functionResult.toString() }
                     check(functionEvents == listOf("object", "companion", "receiver", "receiver", "receiver-factory", "receiver")) { functionEvents.toString() }
                     selectedFunctions.forEach { (type, _) -> collectable += WeakReference<Any>(functions.resolve(type)) }
                     check(registry.getServiceReference(PluginContext::class.java) == null)
@@ -401,7 +409,7 @@ class CallerFactoryInjectionQualificationTest {
                     System.gc(); ByteArray(1024 * 1024); Thread.sleep(25)
                 }
                 check(references.all { it.get() == null }) { "Caller graph/factory product collection was not observed while registry remained live" }
-                check(registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size == 31)
+                check(registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size == 32)
                 println("CALLER_FACTORY_INJECTION_OK")
             } finally { framework.stop(); check(framework.waitForStop(5000).type != org.osgi.framework.FrameworkEvent.WAIT_TIMEDOUT) }
         }
