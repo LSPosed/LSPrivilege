@@ -15,6 +15,8 @@ internal data class StandardDsComponent(
     val shape: String?,
     val shapeGaps: List<String>,
     val definitionProvider: String,
+    val declaredProductType: String,
+    val factory: Boolean,
 )
 
 internal class StandardDsRenderer(private val codeGenerator: CodeGenerator) {
@@ -41,7 +43,8 @@ internal class StandardDsRenderer(private val codeGenerator: CodeGenerator) {
             }
             property("lsprivilege.contribution.id", component.contributionId)
             property("lsprivilege.service.type", component.service)
-            property("lsprivilege.implementation.type", component.implementation)
+            property(if (component.factory) "lsprivilege.factory" else "lsprivilege.implementation.type", component.implementation)
+            property("lsprivilege.declared.product.type", component.declaredProductType)
             property(if (component.extension) "lsprivilege.extension.point" else "lsprivilege.operation.id", component.contractId)
             property("lsprivilege.contract.shape.format", "canonical-callable-v1")
             property("lsprivilege.contract.shape.status", if (component.shape == null) "UNAVAILABLE" else "AVAILABLE")

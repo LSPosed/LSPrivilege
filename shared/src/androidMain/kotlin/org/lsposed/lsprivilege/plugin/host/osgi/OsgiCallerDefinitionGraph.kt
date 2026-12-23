@@ -4,6 +4,7 @@ import org.lsposed.lsprivilege.plugin.api.ExtensionArea
 import org.lsposed.lsprivilege.plugin.api.Operations
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph
+import org.lsposed.lsprivilege.plugin.api.internal.CallerDefinition
 import org.lsposed.lsprivilege.plugin.api.internal.DefinitionInput
 import org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider
 import org.osgi.framework.BundleContext
@@ -33,7 +34,7 @@ internal object OsgiCallerDefinitionGraph {
             }
             bindings.forEach { binding ->
                 val provider = providers.getValue(binding.exactKey)
-                check(provider.serviceType.isAssignableFrom(provider.implementationType)) { "Definition class space mismatch: ${binding.exactKey}" }
+                check(provider.serviceType.isAssignableFrom(provider.declaredProductType)) { "Definition declared product class space mismatch: ${binding.exactKey}" }
                 provider.dependencies.forEach { dependency ->
                     val keys = if (dependency.point == null) listOf(checkNotNull(binding.dependencyKeys[dependency.parameter]) {
                         "Missing frozen dependency ${binding.exactKey}/${dependency.parameter}"
@@ -63,8 +64,14 @@ internal object OsgiCallerDefinitionGraph {
                 val operations = OsgiOperations({ graph }, binding.operations)
                 val extensions = OsgiExtensionArea({ graph }, binding.extensions)
                 val input = DefinitionInput(binding.exactKey, binding.context(operations, extensions), binding.dependencyKeys, binding.collectionKeys)
-                providers.getValue(binding.exactKey).definition(input).also {
-                    check(it.exactKey == binding.exactKey) { "Definition provider changed the selected key" }
+                val provider = providers.getValue(binding.exactKey)
+                val serviceType = provider.serviceType
+                val definition = provider.definition(input)
+                check(definition.exactKey == binding.exactKey) { "Definition provider changed the selected key" }
+                CallerDefinition(definition.exactKey) {
+                    definition.create(this).also { product ->
+                        check(serviceType.isInstance(product)) { "Created product does not implement ${serviceType.name}: ${definition.exactKey}" }
+                    }
                 }
             }
             graph = CallerDefinitionGraph(definitions)

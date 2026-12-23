@@ -35,6 +35,8 @@ val findings = scanner.scan("TODO  ", includeTodo = true)
 
 这里的 `resolve` 扩展来自 SDK；调用发生在挂起上下文。两个贡献均已绑定时，结果规则为 `todo`、`trailing`；`includeTodo=false` 时仅有 `trailing`。排序和筛选由业务代码负责，owner 没有硬编码贡献实现列表。
 
+`scan-trailing` 使用普通贡献类，`scan-todo` 使用带源码默认参数的 `@Contribution` factory；后者返回公开 `TextCheck` 合同，具体实现类可保持私有。生成器精确绑定该 factory，默认值由 Kotlin `callBy` 执行，作者无需手写调用包装。该路径已在 API31/37 模拟器完成相同聚合用例。
+
 `scan-caller` 的 `ScanCaller` 使用上面的真实类型化调用，并在自身对象中保留 scanner 引用。它实现共享 Kotlin suspend 函数类型，将结果转换为字符串列表；Host 的 Android 纵切可直接调用该函数，无需反射业务方法或把 `ScanOperations` 编译进 Host。caller 自己的 Context 精确选择 owner，owner 自己的 Context 提供完整贡献集合。
 
 根应用构建通过 `includeBuild` 消费同一组正常产物。消费者显式声明五项
