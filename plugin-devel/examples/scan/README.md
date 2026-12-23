@@ -35,4 +35,15 @@ val findings = scanner.scan("TODO  ", includeTodo = true)
 
 这里的 `resolve` 扩展来自 SDK；调用发生在挂起上下文。两个贡献均已绑定时，结果规则为 `todo`、`trailing`；`includeTodo=false` 时仅有 `trailing`。排序和筛选由业务代码负责，owner 没有硬编码贡献实现列表。
 
+根应用构建通过 `includeBuild` 消费同一组正常产物。消费者显式声明四项
+`example.scan:<module>:1.0.0` 依赖，并请求 `Category.LIBRARY`、
+`Usage.JAVA_RUNTIME`、`LibraryElements.JAR`、`TargetJvmEnvironment.ANDROID`。
+四个模块的 `androidPluginBundleElements` 提供这些标准属性，Gradle 选择最终
+DEX JAR 并保留其构建任务依赖；无需读取固定 build 路径或手动复制发布 JAR。
+运行输入集合应设为非传递，不把 JVM 编译依赖自动当作安装插件。
+
+`sdk` composite 的真实 API/KSP 源码仍位于原目录，但其输出位于本示例的
+`sdk/build/projects/`，与根应用相同源码项目的默认 build 目录分离。
+这只是两个构建的输出所有权划分，不复制源码，不改变插件业务代码。
+
 当前交付范围是正常工程的声明、标准 bundle/DS/Feature/Repository 与 DEX 构建输入。构建成功不证明 Android Host 已实现该示例的发现、选择、完整集合冻结、调用准入、`PluginContext` 注入或服务调用；这些由后继运行时步骤接线与验证。本例不实现 Container、Attack 或跨进程执行，也不要求作者增加传输 DTO、`Serializable` 或入口类。作者构建是否通过及运行证据由实际验证结果记录，本文不预先宣称通过。

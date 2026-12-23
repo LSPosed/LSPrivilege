@@ -31,6 +31,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "LSPrivilege"
+includeBuild("plugin-devel/examples/scan")
 include(":androidApp")
 include(":shared")
 include(":plugin-devel:api")
