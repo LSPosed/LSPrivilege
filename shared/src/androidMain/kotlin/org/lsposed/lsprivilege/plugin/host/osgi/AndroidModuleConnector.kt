@@ -3,7 +3,7 @@ package org.lsposed.lsprivilege.plugin.host.osgi
 import dalvik.system.DexClassLoader
 import org.osgi.framework.BundleActivator
 import org.osgi.framework.BundleContext
-import org.osgi.framework.BundleException
+import org.osgi.framework.Bundle
 import org.osgi.framework.connect.ConnectContent
 import org.osgi.framework.connect.ConnectModule
 import org.osgi.framework.connect.ModuleConnector
@@ -42,7 +42,11 @@ internal class AndroidBundleRevision(
 /** Connects exact installed locations. It does not download, resolve or select plugin versions. */
 internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevision>) : ModuleConnector {
     private val revisions = revisions.associateBy { it.location }.also { require(it.size == revisions.size) }
-    @Volatile private var context: BundleContext? = null
+    private val graph = AndroidClassSpaceGraph()
+    private val loaders = linkedMapOf<String, AndroidWireDexClassLoader>()
+    private val suppliedLoaders = IdentityHashMap<BundleWiring, ClassLoader>()
+    @Volatile private var captureContext: BundleContext? = null
+    @Volatile private var frozen = false
     private lateinit var storage: File
 
     override fun initialize(storage: File, configuration: Map<String, String>) {
@@ -50,9 +54,42 @@ internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevisio
     }
 
     override fun newBundleActivator(): Optional<BundleActivator> = Optional.of(object : BundleActivator {
-        override fun start(context: BundleContext) { this@AndroidModuleConnector.context = context }
-        override fun stop(context: BundleContext) { this@AndroidModuleConnector.context = null }
+        override fun start(context: BundleContext) { captureContext = context }
+        override fun stop(context: BundleContext) { captureContext = null }
     })
+
+    @Synchronized private fun ownedLoader(revision: AndroidBundleRevision): AndroidWireDexClassLoader =
+        loaders.getOrPut(revision.location) {
+            revision.classPathFiles.forEach { file ->
+                if (file.canWrite()) check(file.setReadOnly()) { "Cannot prepare read-only Android code: $file" }
+            }
+            AndroidWireDexClassLoader(revision, storage, graph, AndroidModuleConnector::class.java.classLoader!!)
+        }
+
+    fun freezeResolvedClassSpaces(bundles: Collection<Bundle>, host: Bundle) {
+        val inputs = bundles.associateWith { bundle ->
+            checkNotNull(revisions[bundle.location]) { "UnmappedResolvedProvider: no frozen input for ${bundle.location}" }
+        }
+        // Build every unique loader before requesting any framework loader or traversing edges.
+        inputs.values.forEach(::ownedLoader)
+        val targets = linkedMapOf<BundleWiring, AndroidClassSpaceTarget>()
+        inputs.forEach { (bundle, revision) ->
+            val wiring = checkNotNull(bundle.adapt(BundleWiring::class.java)) { "Unresolved input ${bundle.location}" }
+            checkNotNull(wiring.classLoader) { "Resolved input has no loader: ${bundle.location}" }
+            check(synchronized(this) { suppliedLoaders[wiring] === ownedLoader(revision) }) {
+                "UnmappedResolvedProvider: Connect did not supply its owned loader for resolved revision ${bundle.location}"
+            }
+            targets[wiring] = AndroidClassSpaceTarget(bundle.location, ownedLoader(revision))
+        }
+        targets[checkNotNull(host.adapt(BundleWiring::class.java))] =
+            AndroidClassSpaceTarget("host", AndroidModuleConnector::class.java.classLoader!!)
+        graph.capture(targets)
+        synchronized(this) {
+            frozen = true
+            suppliedLoaders.clear()
+            captureContext = null
+        }
+    }
 
     override fun connect(location: String): Optional<ConnectModule> {
         val revision = revisions[location] ?: return Optional.empty()
@@ -62,7 +99,6 @@ internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevisio
 
     private inner class ArchiveContent(private val revision: AndroidBundleRevision) : ConnectContent {
         private var archive: JarFile? = null
-        private val loaders = IdentityHashMap<BundleWiring, ClassLoader>()
 
         @Synchronized override fun open() {
             if (archive == null) archive = JarFile(revision.archive)
@@ -108,16 +144,14 @@ internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevisio
 
         @Synchronized override fun getClassLoader(): Optional<ClassLoader> {
             opened()
-            val bundle = checkNotNull(context).getBundle(revision.location)
-                ?: throw BundleException("Connect bundle is not installed: ${revision.location}")
-            val wiring = checkNotNull(bundle.adapt(BundleWiring::class.java)) { "Connect bundle is not resolved" }
-            loaders[wiring]?.let { return Optional.of(it) }
-            revision.classPathFiles.forEach { file ->
-                if (file.canWrite()) check(file.setReadOnly()) { "Cannot prepare read-only Android code: $file" }
+            val loader = ownedLoader(revision)
+            if (!frozen) {
+                val bundle = captureContext?.getBundle(revision.location)
+                val wiring = bundle?.adapt(BundleWiring::class.java)
+                synchronized(this@AndroidModuleConnector) {
+                    if (!frozen) suppliedLoaders[checkNotNull(wiring) { "Connect input is not resolved: ${revision.location}" }] = loader
+                }
             }
-            val platform = AndroidModuleConnector::class.java.classLoader!!
-            val loader = AndroidWireDexClassLoader(revision, storage, wiring, platform)
-            loaders[wiring] = loader
             return Optional.of(loader)
         }
 
@@ -128,7 +162,7 @@ internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevisio
 private class AndroidWireDexClassLoader(
     revision: AndroidBundleRevision,
     storage: File,
-    wiring: BundleWiring,
+    graph: AndroidClassSpaceGraph,
     platform: ClassLoader,
 ) : DexClassLoader(
     revision.classPathFiles.joinToString(File.pathSeparator) { it.absolutePath },
@@ -136,7 +170,7 @@ private class AndroidWireDexClassLoader(
     revision.nativeLibraryDirectories.joinToString(File.pathSeparator) { it.absolutePath },
     platform,
 ) {
-    private val classSpace = AndroidBundleClassSpace(wiring, platform)
+    private val classSpace = AndroidBundleClassSpace(graph, revision.location, platform)
 
     override fun loadClass(name: String, resolve: Boolean): Class<*> = classSpace.loadClass(name) {
         // Android has no getClassLoadingLock API. Lock only this loader's local definition;

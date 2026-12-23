@@ -17,7 +17,7 @@ class AndroidBundleClassSpaceTest {
     @Test fun importedPackageMissDoesNotUsePrivateDuplicate() {
         val provider = WiringFixture("provider", setOf("sample"))
         val consumer = WiringFixture("consumer")
-        consumer.imports += wire(provider, "sample")
+        consumer.importFrom(provider, "sample")
         var localCalls = 0
         val error = runCatching {
             consumer.space().loadClass("sample.Missing") { localCalls++; String::class.java }
@@ -33,8 +33,8 @@ class AndroidBundleClassSpaceTest {
         val visited = mutableListOf<String>()
         first.lookup = { visited += "first"; throw ClassNotFoundException(it) }
         second.lookup = { visited += "second"; String::class.java }
-        consumer.required += wire(first)
-        consumer.required += wire(second)
+        consumer.require(first)
+        consumer.require(second)
         assertSame(String::class.java, consumer.space().loadClass("sample.Type") { error("local duplicate") })
         assertEquals(listOf("first", "second"), visited)
         visited.clear()
@@ -47,28 +47,32 @@ class AndroidBundleClassSpaceTest {
         val facade = WiringFixture("facade")
         val consumer = WiringFixture("consumer")
         facade.lookup = { String::class.java }
-        consumer.required += wire(facade)
-        facade.required += wire(leaf, reexport = false)
+        consumer.require(facade)
+        facade.require(leaf, reexport = false)
         assertSame(Int::class.java, consumer.space().loadClass("sample.Type") { Int::class.java })
         facade.required.clear()
-        facade.required += wire(leaf, reexport = true)
+        facade.require(leaf, reexport = true)
         assertSame(String::class.java, consumer.space().loadClass("sample.Type") { error("private fallback") })
     }
 
-    @Test fun resourcesUseFrameworkOrderAndRejectARevisionChangeDuringEnumeration() {
+    @Test fun resourcesKeepFrozenOrderWithoutConsultingTheCurrentRevision() {
         val consumer = WiringFixture("consumer")
         val first = URL("file:/provider/resource")
         val second = URL("file:/local/resource")
         consumer.resources = { listOf(first, second) }
         assertEquals(listOf(first, second), consumer.space().getResources("sample/resource") { Collections.enumeration(consumer.resources(it)) }.toList())
         assertEquals(first, consumer.space().getResource("sample/resource") { consumer.resources(it).firstOrNull() })
+        val retained = consumer.space()
         consumer.resources = { consumer.current = WiringFixture("replacement").wiring; listOf(second) }
-        assertTrue(runCatching { consumer.space().getResources("sample/resource") { Collections.enumeration(consumer.resources(it)) } }.exceptionOrNull() is IllegalStateException)
+        assertEquals(listOf(second), retained.getResources("sample/resource") { Collections.enumeration(consumer.resources(it)) }.toList())
     }
 
     private class WiringFixture(val name: String, val exports: Set<String> = emptySet()) {
         val imports = mutableListOf<BundleWire>()
         val required = mutableListOf<BundleWire>()
+        private val providers = linkedSetOf<WiringFixture>()
+        fun importFrom(provider: WiringFixture, packageName: String) { imports += wire(provider, packageName); providers += provider }
+        fun require(provider: WiringFixture, reexport: Boolean = false) { required += wire(provider, reexport = reexport); providers += provider }
         var lookup: (String) -> Class<*> = { throw ClassNotFoundException(it) }
         var resources: (String) -> List<URL> = { emptyList() }
         var current: BundleWiring? = null
@@ -82,6 +86,7 @@ class AndroidBundleClassSpaceTest {
             }
         }
         private val loader = object : ClassLoader(javaClass.classLoader) {
+            override fun loadClass(name: String): Class<*> = lookup(name)
             override fun getResource(name: String): URL? = resources(name).firstOrNull()
             override fun getResources(name: String): java.util.Enumeration<URL> = Collections.enumeration(resources(name))
         }
@@ -94,7 +99,14 @@ class AndroidBundleClassSpaceTest {
                 else -> error("Unexpected wiring operation $method")
             }
         }.also { current = it }
-        fun space() = AndroidBundleClassSpace(wiring, javaClass.classLoader!!)
+        fun space(): AndroidBundleClassSpace {
+            val fixtures = linkedSetOf<WiringFixture>()
+            fun collect(fixture: WiringFixture) { if (fixtures.add(fixture)) fixture.providers.forEach(::collect) }
+            collect(this)
+            val graph = AndroidClassSpaceGraph()
+            graph.capture(fixtures.associate { it.wiring to AndroidClassSpaceTarget(it.name, it.loader) })
+            return AndroidBundleClassSpace(graph, name, javaClass.classLoader!!)
+        }
     }
 
     companion object {

@@ -14,6 +14,7 @@ import org.osgi.framework.connect.ModuleConnector
 import org.osgi.framework.launch.Framework
 import org.osgi.framework.wiring.BundleWiring
 import org.osgi.framework.wiring.FrameworkWiring
+import java.util.jar.JarFile
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -29,19 +30,21 @@ import java.util.jar.Manifest
 /** Real Felix wiring, with only the device DEX definition replaced by ordinary JVM class bytes. */
 class AndroidClassSpaceFelixTest {
     @get:Rule val temporary = TemporaryFolder()
+    private lateinit var connector: FixtureConnector
     private val fixturePackage = "org.lsposed.lsprivilege.plugin.host.osgi.fixture"
 
     @Test fun exportFiltersConstrainImportedAndRequiredConsumersButNotProviderItself() {
         withFramework { framework ->
-            val provider = framework.bundleContext.installBundle("provider", ByteArrayInputStream(providerJar()))
+            val provider = installJar(framework, "provider", providerJar())
             val imported = install(framework, "imported", mapOf(Constants.IMPORT_PACKAGE to fixturePackage))
             val required = install(framework, "required", mapOf(Constants.REQUIRE_BUNDLE to "provider"))
             assertTrue(framework.adapt(FrameworkWiring::class.java).resolveBundles(listOf(provider, imported, required)))
+            connector.freeze(framework)
             val allowed = provider.loadClass("$fixturePackage.Allowed")
             assertEquals("$fixturePackage.AllowedHidden", provider.loadClass("$fixturePackage.AllowedHidden").name)
             assertEquals("$fixturePackage.Other", provider.loadClass("$fixturePackage.Other").name)
             for (bundle in listOf(imported, required)) {
-                val space = AndroidBundleClassSpace(bundle.adapt(BundleWiring::class.java), javaClass.classLoader!!)
+                val space = connector.space(bundle.location)
                 assertSame(allowed, space.loadClass("$fixturePackage.Allowed") { error("unexpected local lookup") })
                 for (hidden in listOf("AllowedHidden", "Other")) {
                     var localCalls = 0
@@ -63,7 +66,7 @@ class AndroidClassSpaceFelixTest {
             "own/late.txt" to "late".toByteArray(),
         )
         withConnectedConsumer(mapOf(Constants.IMPORT_PACKAGE to fixturePackage), entries, { framework ->
-            framework.bundleContext.installBundle("provider", ByteArrayInputStream(providerJar()))
+            installJar(framework, "provider", providerJar())
         }) { framework, consumer, loader ->
             val provider = framework.bundleContext.getBundle("provider")
             assertSame(provider.loadClass("$fixturePackage.Allowed"), consumer.loadClass("$fixturePackage.Allowed"))
@@ -85,11 +88,11 @@ class AndroidClassSpaceFelixTest {
         withConnectedConsumer(mapOf(Constants.REQUIRE_BUNDLE to "facade,second"), mapOf(
             "$path/shared.txt" to "local".toByteArray(), "$path/local.txt" to "local only".toByteArray(),
         ), { framework ->
-            framework.bundleContext.installBundle("provider", ByteArrayInputStream(providerJar()))
+            installJar(framework, "provider", providerJar())
             install(framework, "facade", mapOf(Constants.REQUIRE_BUNDLE to "provider;visibility:=reexport"))
-            framework.bundleContext.installBundle("second", ByteArrayInputStream(jar(
+            installJar(framework, "second", jar(
                 headers("second") + (Constants.EXPORT_PACKAGE to fixturePackage), mapOf("$path/shared.txt" to "second".toByteArray()),
-            )))
+            ))
         }) { _, consumer, loader ->
             assertEquals("provider", text(consumer.getResource("$path/shared.txt")))
             assertEquals("provider", text(loader.getResource("$path/shared.txt")))
@@ -105,7 +108,7 @@ class AndroidClassSpaceFelixTest {
         withConnectedConsumer(mapOf(Constants.REQUIRE_BUNDLE to "privateFacade"), mapOf(
             "$path/shared.txt" to "local".toByteArray(),
         ), { framework ->
-            framework.bundleContext.installBundle("provider", ByteArrayInputStream(providerJar()))
+            installJar(framework, "provider", providerJar())
             install(framework, "privateFacade", mapOf(Constants.REQUIRE_BUNDLE to "provider"))
         }) { _, consumer, loader ->
             assertEquals("local", text(consumer.getResource("$path/shared.txt")))
@@ -122,59 +125,84 @@ class AndroidClassSpaceFelixTest {
         installProviders: (Framework) -> Unit,
         action: (Framework, Bundle, ClassLoader) -> Unit,
     ) {
-        val localArchive = temporary.newFile().apply { writeBytes(jar(headers("connected") + extraHeaders, entries)) }
-        lateinit var loader: URLClassLoader
-        val content = object : ConnectContent {
-            override fun open() = Unit
-            override fun close() = Unit
-            override fun getHeaders(): Optional<Map<String, String>> = Optional.of(headers("connected") + extraHeaders)
-            override fun getEntries(): Iterable<String> = entries.keys
-            override fun getEntry(path: String): Optional<ConnectContent.ConnectEntry> {
-                val bytes = entries[path] ?: return Optional.empty()
-                return Optional.of(object : ConnectContent.ConnectEntry {
-                    override fun getName() = path
-                    override fun getContentLength() = bytes.size.toLong()
-                    override fun getLastModified() = 0L
-                    override fun getInputStream() = ByteArrayInputStream(bytes)
-                })
-            }
-            override fun getClassLoader(): Optional<ClassLoader> = Optional.of(loader)
-        }
-        val connector = object : ModuleConnector {
-            override fun initialize(storage: File, configuration: Map<String, String>) = Unit
-            override fun newBundleActivator(): Optional<BundleActivator> = Optional.empty()
-            override fun connect(location: String): Optional<ConnectModule> =
-                if (location == "connected") Optional.of(ConnectModule { content }) else Optional.empty()
-        }
-        val framework = FrameworkFactory().newFramework(mapOf(Constants.FRAMEWORK_STORAGE to temporary.newFolder().path), connector)
-        try {
-            framework.start()
+        withFramework { framework ->
             installProviders(framework)
-            val consumer = framework.bundleContext.installBundle("connected")
+            val consumer = installJar(framework, "connected", jar(headers("connected") + extraHeaders, entries))
             assertTrue(framework.adapt(FrameworkWiring::class.java).resolveBundles(framework.bundleContext.bundles.toList()))
-            val space = AndroidBundleClassSpace(consumer.adapt(BundleWiring::class.java), javaClass.classLoader!!)
-            loader = object : URLClassLoader(arrayOf(localArchive.toURI().toURL()), javaClass.classLoader) {
-                override fun loadClass(name: String, resolve: Boolean): Class<*> = space.loadClass(name) { findClass(it) }
-                override fun getResource(name: String): URL? = space.getResource(name) { super.findResource(it) }
-                override fun getResources(name: String): Enumeration<URL> = space.getResources(name) { super.findResources(it) }
-            }
-            try {
-                assertSame(loader, consumer.adapt(BundleWiring::class.java).classLoader)
-                action(framework, consumer, loader)
-            } finally { loader.close() }
-        } finally {
-            framework.stop()
-            framework.waitForStop(10_000)
+            connector.freeze(framework)
+            val loader = connector.owned("connected")
+            action(framework, consumer, loader)
         }
     }
 
     private fun withFramework(action: (Framework) -> Unit) {
-        val framework = FrameworkFactory().newFramework(mapOf(Constants.FRAMEWORK_STORAGE to temporary.newFolder().path))
-        try { framework.start(); action(framework) } finally { framework.stop(); framework.waitForStop(10_000) }
+        connector = FixtureConnector()
+        val framework = FrameworkFactory().newFramework(mapOf(Constants.FRAMEWORK_STORAGE to temporary.newFolder().path), connector)
+        try { framework.start(); action(framework) } finally {
+            framework.stop(); framework.waitForStop(10_000)
+            connector.close()
+        }
     }
 
     private fun install(framework: Framework, name: String, extra: Map<String, String>): Bundle =
-        framework.bundleContext.installBundle(name, ByteArrayInputStream(jar(headers(name) + extra, emptyMap())))
+        installJar(framework, name, jar(headers(name) + extra, emptyMap()))
+
+    private fun installJar(framework: Framework, name: String, bytes: ByteArray): Bundle {
+        connector.add(name, bytes)
+        return framework.bundleContext.installBundle(name)
+    }
+
+    /** JVM byte definition substitutes only DEX; every non-Host target is fixture-connector owned. */
+    private inner class FixtureConnector : ModuleConnector, AutoCloseable {
+        private val graph = AndroidClassSpaceGraph()
+        private val archives = linkedMapOf<String, File>()
+        private val loaders = linkedMapOf<String, URLClassLoader>()
+        fun add(location: String, bytes: ByteArray) { archives[location] = temporary.newFile().apply { writeBytes(bytes) } }
+        fun space(location: String) = AndroidBundleClassSpace(graph, location, javaClass.classLoader!!)
+        fun owned(location: String): URLClassLoader = loaders.getOrPut(location) {
+            val space = space(location)
+            object : URLClassLoader(arrayOf(archives.getValue(location).toURI().toURL()), javaClass.classLoader) {
+                override fun loadClass(name: String, resolve: Boolean): Class<*> = space.loadClass(name) {
+                    synchronized(this) { findLoadedClass(it) ?: findClass(it) }
+                }
+                override fun getResource(name: String): URL? = space.getResource(name) { super.findResource(it) }
+                override fun getResources(name: String): Enumeration<URL> = space.getResources(name) { super.findResources(it) }
+            }
+        }
+        fun freeze(framework: Framework) {
+            archives.keys.forEach(::owned)
+            val targets = archives.keys.associate { location ->
+                framework.bundleContext.getBundle(location).adapt(BundleWiring::class.java) to AndroidClassSpaceTarget(location, owned(location))
+            } + (framework.adapt(BundleWiring::class.java) to AndroidClassSpaceTarget("host", javaClass.classLoader!!))
+            graph.capture(targets)
+        }
+        override fun initialize(storage: File, configuration: Map<String, String>) = Unit
+        override fun newBundleActivator(): Optional<BundleActivator> = Optional.empty()
+        override fun connect(location: String): Optional<ConnectModule> {
+            val archive = archives[location] ?: return Optional.empty()
+            val content = object : ConnectContent {
+                override fun open() = Unit
+                override fun close() = Unit
+                override fun getHeaders(): Optional<Map<String, String>> = Optional.of(JarFile(archive).use { jar ->
+                    jar.manifest.mainAttributes.entries.associate { it.key.toString() to it.value.toString() }
+                })
+                override fun getEntries(): Iterable<String> = JarFile(archive).use { jar -> jar.entries().toList().map { it.name } }
+                override fun getEntry(path: String): Optional<ConnectContent.ConnectEntry> {
+                    val bytes = JarFile(archive).use { jar -> jar.getJarEntry(path)?.let { jar.getInputStream(it).use { input -> input.readBytes() } } }
+                        ?: return Optional.empty()
+                    return Optional.of(object : ConnectContent.ConnectEntry {
+                        override fun getName() = path
+                        override fun getContentLength() = bytes.size.toLong()
+                        override fun getLastModified() = 0L
+                        override fun getInputStream() = ByteArrayInputStream(bytes)
+                    })
+                }
+                override fun getClassLoader(): Optional<ClassLoader> = Optional.of(owned(location))
+            }
+            return Optional.of(ConnectModule { content })
+        }
+        override fun close() { loaders.values.forEach { it.close() } }
+    }
 
     private fun providerJar(): ByteArray {
         val entries = listOf("Allowed", "AllowedHidden", "Other").associate { name ->
