@@ -4,28 +4,25 @@ import org.lsposed.lsprivilege.plugin.api.Operations
 import org.osgi.framework.BundleContext
 import org.osgi.framework.ServiceReference
 
-/** Exact selected DS services. SCR constructs the assignable generated subclass, not this resolver. */
+/** Temporary exact DS service borrowing; caller-owned instance factories have not replaced this path yet. */
 internal class OsgiOperations(
     private val context: BundleContext,
     selected: Map<Class<*>, ServiceReference<*>>,
-    private val admission: OperationAdmission,
 ) : Operations, AutoCloseable {
     private val selected = selected.toMap()
     private val borrowed = ArrayList<ServiceReference<*>>()
     private var closed = false
 
-    override fun <T : Any> resolve(contract: Class<T>): T = admission.blocking {
-        synchronized(this) {
-            check(!closed) { "Operation service uses are closed" }
-            val reference = checkNotNull(selected[contract]) { "No selected Operation for ${contract.name}" }
-            val instance = checkNotNull(context.getService(reference)) { "Selected Operation is unavailable: $reference" }
-            borrowed += reference
-            check(contract.isInstance(instance)) { "Selected Operation is not assignable to ${contract.name}" }
-            contract.cast(instance)
-        }
+    override fun <T : Any> resolve(contract: Class<T>): T = synchronized(this) {
+        check(!closed) { "Operation service uses are closed" }
+        val reference = checkNotNull(selected[contract]) { "No selected Operation for ${contract.name}" }
+        val instance = checkNotNull(context.getService(reference)) { "Selected Operation is unavailable: $reference" }
+        borrowed += reference
+        check(contract.isInstance(instance)) { "Selected Operation is not assignable to ${contract.name}" }
+        checkNotNull(contract.cast(instance))
     }
 
-    /** Execution owner calls after admission is closed and all admitted work has drained. */
+    /** Releases this temporary resolver's standard service uses. */
     @Synchronized override fun close() {
         if (closed) return
         closed = true

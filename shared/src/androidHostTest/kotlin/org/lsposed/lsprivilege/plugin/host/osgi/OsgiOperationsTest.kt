@@ -18,8 +18,7 @@ class OsgiOperationsTest {
             val context = framework.bundleContext
             val selected = Runnable { }
             val registration = context.registerService(Runnable::class.java, selected, null)
-            val admission = OperationAdmission()
-            val operations = OsgiOperations(context, mapOf(Runnable::class.java to registration.reference), admission)
+            val operations = OsgiOperations(context, mapOf(Runnable::class.java to registration.reference))
             try {
                 context.registerService(Runnable::class.java, Runnable { }, Hashtable<String, Any>().apply {
                     put(Constants.SERVICE_RANKING, Int.MAX_VALUE)
@@ -27,8 +26,6 @@ class OsgiOperationsTest {
                 assertSame(selected, operations.resolve(Runnable::class.java))
                 assertSame(selected, operations.resolve(Runnable::class.java))
                 registration.unregister()
-                assertTrue(runCatching { operations.resolve(Runnable::class.java) }.exceptionOrNull() is IllegalStateException)
-                admission.closeAdmission()
                 assertTrue(runCatching { operations.resolve(Runnable::class.java) }.exceptionOrNull() is IllegalStateException)
             } finally { operations.close() }
         } finally { framework.stop(); framework.waitForStop(10_000) }
