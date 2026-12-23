@@ -37,7 +37,7 @@ flowchart TB
     SCHEMA["approved manifest 2.0 JSON Schema\nOpenSpec single source"]
     COREPKG[":shared jvmSharedMain\nmanifest 2 static package admission\nPluginCoordinate(groupId, pluginId) · module/package metadata"]
     SDKAPI["plugin/module/extension identity + scoped runtime\nOperation / Attack / Provider contracts and generated proxy ABI\nPluginContext · ResourceLibrary · committed API dump"]
-    OPKSP[":plugin-devel:operation-ksp\ncontract shape + dispatch key generation\nclass/function · overload · normal/suspend · instance forms\ntyped proxy + GeneratedOperationModule + local dispatcher\noptional transport adapter + package descriptors"]
+    OPKSP[":plugin-devel:operation-ksp\ncontract shape + dispatch key generation\nclass/function · overload · normal/suspend · instance forms\ntyped proxy + GeneratedOperationModule + local dispatcher\nmanaged Operation holder + DS XML/index generation\noptional transport adapter + package descriptors"]
     PKGPRODUCER[":plugin-devel:package-gradle-plugin<br/>target-aware producer"]
     DIAGNOSEPKG[":bundled-plugins:diagnose<br/>format-2 source manifest · groupId=org.lsposed.lsprivilege.firstparty<br/>pluginId=diagnose · Attack / AttackUiProfile"]
     PLANPROVIDERPKG["independent plan Provider package<br/>pluginId=diagnose-plan-provider"]
@@ -55,6 +55,7 @@ flowchart TB
     HOST --> LOGADAPTER
     SDKAPI -. generated code target ABI .-> OPKSP
     OPKSP --> PKGPRODUCER
+    OPKSP -. "generated internal SPI; product Host not switched" .-> MANAGEDSPI["api.internal ManagedOperationContext / Instance<br/>exact context check + owner cleanup collector"]
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE
     KSNITCHPKG --> PACKAGE

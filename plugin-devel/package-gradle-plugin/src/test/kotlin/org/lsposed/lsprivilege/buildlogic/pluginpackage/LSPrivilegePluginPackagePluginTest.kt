@@ -278,6 +278,7 @@ class LSPrivilegePluginPackagePluginTest {
             ZipFile(codeFile.toFile()).use { code ->
                 assertTrue(code.getEntry("META-INF/lsprivilege/operations/dev.fixture_main_ops.json") != null)
                 assertTrue(code.getEntry("META-INF/lsprivilege/operation-descriptors/dev.fixture_main_ops.json") != null)
+                assertManagedOperationResources(code, android = true)
             }
         }
         assertPayloadHashes(archive, manifest)
@@ -323,6 +324,7 @@ class LSPrivilegePluginPackagePluginTest {
             ZipFile(codeFile.toFile()).use { code ->
                 assertTrue(code.getEntry("classes.dex") == null)
                 assertTrue(code.getEntry("fixture/OpsImpl.class") != null)
+                assertManagedOperationResources(code, android = false)
             }
         }
         assertPayloadHashes(archive, manifest)
@@ -477,6 +479,45 @@ class LSPrivilegePluginPackagePluginTest {
         val classFile = project.resolve("code-input").resolve(classEntry)
         Files.createDirectories(classFile.parent)
         Files.write(classFile, classBytes)
+    }
+
+    /** Checks KSP resources after packaging; this does not assert product Service-Component generation. */
+    private fun assertManagedOperationResources(code: ZipFile, android: Boolean) {
+        val indices = code.entries().asSequence().filter {
+            it.name.startsWith("META-INF/lsprivilege/managed-operations/") && it.name.endsWith(".json")
+        }.toList()
+        assertEquals(1, indices.size)
+        val index = HoconManifestCodec.parseObject(
+            code.getInputStream(indices.single()).bufferedReader().readText(), "packaged managed operation index",
+        )
+        assertEquals(1, index.path("schemaVersion").asInt())
+        assertEquals("main", index.path("moduleId").asText())
+        assertEquals("ops", index.path("contractId").asText())
+        assertTrue(index.path("shape").asText().isNotBlank())
+        val holder = index.path("holderClass").asText()
+        val contribution = index.path("contributionClass").asText()
+        assertTrue(holder.startsWith("fixture.") && holder.endsWith("ManagedOperationHolder"))
+        assertTrue(contribution.startsWith("fixture.") && contribution.endsWith("GeneratedContribution"))
+        val component = index.path("componentResource").asText()
+        assertTrue(component.startsWith("OSGI-INF/lsprivilege/") && component.endsWith(".xml"))
+        val xmlEntry = requireNotNull(code.getEntry(component)) { "missing packaged DS resource $component" }
+        val xml = code.getInputStream(xmlEntry).bufferedReader().readText()
+        assertTrue(xml.contains("factory=\"$holder\""))
+        assertTrue(xml.contains("<implementation class=\"$holder\""))
+        assertTrue(xml.contains("bind=\"bindConstructionContext\""))
+        assertTrue(xml.contains("org.lsposed.lsprivilege.plugin.api.internal.ManagedOperationInstance"))
+        listOf(holder, contribution).forEach { className ->
+            if (android) {
+                val descriptor = "L" + className.replace('.', '/') + ";"
+                val dexContainsClass = code.entries().asSequence().filter { it.name.matches(Regex("classes[0-9]*\\.dex")) }
+                    .any { entry -> code.getInputStream(entry).use { input ->
+                        input.readBytes().toString(Charsets.ISO_8859_1).contains(descriptor)
+                    } }
+                assertTrue(dexContainsClass, "missing generated class in final DEX: $className")
+            } else {
+                assertTrue(code.getEntry(className.replace('.', '/') + ".class") != null)
+            }
+        }
     }
 
     private fun assertAndroidCodeRoot(archive: Path, codePath: String) {

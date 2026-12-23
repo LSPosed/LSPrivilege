@@ -63,6 +63,7 @@ internal class OperationRenderer(
 
     fun generate(model: SurfaceModel, origins: Set<KSFile>) {
         val dependencies = Dependencies(aggregating = true, *origins.toTypedArray())
+        ManagedOperationRenderer(codeGenerator).generate(model, dependencies)
         if (model.operations.isNotEmpty()) {
             val transportSource = renderTransportSource(model)
             codeGenerator.createNewFile(dependencies, model.packageName, model.generatedStem + "Transport")

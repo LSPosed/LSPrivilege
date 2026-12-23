@@ -22,7 +22,6 @@ dependencies {
     compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.14")
 
     testImplementation(gradleTestKit())
-    testImplementation(project(":shared"))
     testImplementation("org.junit.jupiter:junit-jupiter:6.0.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.0.1")
