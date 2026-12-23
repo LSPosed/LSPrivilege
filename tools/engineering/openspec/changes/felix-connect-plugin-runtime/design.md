@@ -168,6 +168,12 @@ resolve仍按当前caller/domain已选择的binding返回对应合同句柄；pr
 
 **静态目录与身份。** 原Operation/EP/Contribution声明是源码权威，构建时生成标准DS描述与必要业务元数据投影；不得让作者再手写同一份注册信息。标准DS XML里包含构造/服务事实，必要点/入口业务描述归Feature具名扩展；投影可重建而非另一个手工权威。精确身份仍包含工件内容、组件/贡献声明与配置，不靠contribution.id或显示名区分两版本。CM不得静默改写声明身份；准备阶段核对标准服务实际属性/所在revision。缺配置/缺引用的运行诊断来自ServiceComponentRuntime，静态声明目录不冒称可运行实例。
 
+**静态目录的当前实施切口。** 在上述已批准Feature方向内，每个编译bundle输出一份`META-INF/lsprivilege/declarations.json`：`schemaVersion: 1`与`declarations`数组。KSP用成熟JSON tree API写出已计算的不可变符号事实，DS XML与投影共用合同/发布/shape事实；不读取生成XML反推业务，不引SDK的Koin/JNA到构建工具，也不新增共享model模块。独立本地ExtensionPoint、接口Operation同样收集，零贡献点仍可见；外部合同只作引用。跨轮按源声明身份收集，finish聚合一次并使用aggregating依赖，错误不输出半份，增量删除以真实重建验证。
+
+v1记录的`kind`区分operation、extension-point、contribution；保留id、type、displayNameKey、domains、cardinality及必要contract引用。`shape`保留format/status/value/gaps，未知精确shape仍UNAVAILABLE；`publication`仅对真实发布项记录sourceKind/source、declaredProductType、definitionProvider、componentName/componentResource，纯合同为null，factory不伪称已知实际concrete Class。函数合同聚合保留各callable的name/signature/displayNameKey/domains，signature只是静态声明描述，不是新dispatcher句柄；不把方法domains取union变成合同权限。现有注解的有效默认/覆盖语义沿用，不另创权限政策。
+
+Feature task从实际最终DEX bundle读取完整投影tree，使用已解析的标准FeatureBundle ID包装，不从文件名猜归属；扩展为`lsprivilege.declarations`、JSON、OPTIONAL，其外层`schemaVersion: 1`与`bundles`数组每项为`id`及`projection`（缺失为null）。构建端使用已有Jackson搬运tree和FeatureService标准codec，不复制Host业务验证器。shared拥有业务schema解码与目录诊断。Manager目录按Feature/bundle关联已验证内容身份，返回Available、MissingProjection、UnsupportedVersion或MalformedProjection；未知/缺失不是已确认的零声明，也不是可运行对象。对可解释的v1，Feature副本必须与实际已验证bundle内投影按成熟JSON tree结构核对，或直接以bundle投影为声明权威；不符只归目录Malformed，不把正确bundle摘要当作另一份metadata一致的证明。此类目录状态不改既有标准安装失败语义，仍保留原Feature/Repository模型，不启动Class、SCR或provider，不承担后续选择/冻结。资格复用正常SDK产物、原storage主机用例与API31安装聚合单例，覆盖字段保真、零贡献点、外部合同归属、多bundle、删除重建及未知/不符状态。
+
 **静态承载候选的实践取舍。** 曾比较直接使用标准`@Capability`/`@Attribute`→bnd `Provide-Capability`→Repository来省去声明JSON与Feature聚合。固定bnd 7.5.0的正常Bundle/D8/Index资格实际读回4条而非3条：首项同时含宏样文本原值和展开值。源码核对表明AnnotationHeaders首次header seed在后续getProperty再展开，与raw条目合并造成重复；空header初值虽可避开此第二轮，第一轮宏处理仍能改变合法自由文本中的builtin宏样内容，因此不能用此配置宣称任意字段保真。日志formatter对引号的展示不是字段丢失证据，未据此新增失败结论。该annotation-only候选撤回，不限制作者合法字符串、不删断言造PASS、不实施生产投影。
 
 公开`ManifestPlugin.mainSet`结合成熟Attrs/Parameters可以另设最终header投影，但仍需项目新增钩子、输入与资格，现阶段不比既有FeatureService和小型业务schema更少维护。因此继续原已批准Feature具名扩展方案；标准Feature/Repository codec仍交成熟库，项目只维护业务字段及同一符号事实的投影。仅有Repository正确content hash也不证明其附加声明属性等于Bundle Manifest；已撤回候选的目录来源反例及失败实证归gl-luo.6，不将其称为生产目录或Android验证通过。后续若工具提供无需额外投影钩子的保真公开通路，再据新证据重访，不维护并行实现。
