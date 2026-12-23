@@ -1,0 +1,1 @@
+Scan API: shared TextCheck contract and Finding values.
