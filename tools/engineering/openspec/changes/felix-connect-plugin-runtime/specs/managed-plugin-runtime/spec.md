@@ -197,11 +197,11 @@ Local Operations SHALL preserve Kotlin method semantics to the extent supported 
 - **THEN** local calls retain those semantics without a universal Request, Outcome or OperationValue conversion
 - **AND** unsupported compiler or bridge features receive specific diagnostics rather than being claimed as already supported
 
-#### Scenario: Explicit physical entry mapping
+#### Scenario: Explicit generic Container execution
 
-- **WHEN** a local method is exposed through Container
-- **THEN** the boundary declares and validates argument/result mapping and transferable resources
-- **AND** lack of such mapping does not invalidate local use or turn infrastructure failure into a business outcome
+- **WHEN** a caller uses Container.execute with a Kotlin lambda invoking ordinary or suspend methods
+- **THEN** tools generate the code entry, capture mapping and original result type mapping without author-written OperationCalls, root interfaces, transport DTOs or Serializable
+- **AND** the body is not restricted to registered Operations; missing boundary capability does not invalidate local use
 
 #### Scenario: Multiple implementations and factory subtypes
 
@@ -212,3 +212,56 @@ Local Operations SHALL preserve Kotlin method semantics to the extent supported 
 
 - **WHEN** a returned Flow, callback relationship or native handle remains in use after the method returns
 - **THEN** the documented execution owner retains the associated work/resources until actual completion rather than treating method return as termination
+
+
+### Requirement: Container is a generic execution environment
+
+Container SHALL expose a generic suspend execute(block: suspend () -> R): R boundary. Attack definitions and sessions SHALL NOT require an Operation root or Q solely for transport. Host SHALL supply the selected Container at execution time and retain the established execution owner and frozen artifact identities. A plain function invocation without plugin services SHALL NOT require an artificial Operation or extension point.
+
+#### Scenario: Ordinary method without Operation
+
+- **WHEN** a lambda normalizes a string, invokes an ordinary library method and returns Int
+- **THEN** execution occurs in the selected worker and returns Int directly without any Operation declaration
+- **AND** observed worker PID differs from Host PID for a cross-process test; no silent local fallback is permitted
+
+#### Scenario: Generated closure delivery
+
+- **WHEN** a supported compiled lambda, stored function value or method reference is submitted
+- **THEN** the tool-generated entry is resolved against its immutable code artifact and the worker starts a new coroutine with mapped captures
+- **AND** no live Host continuation, Job or stack is copied; Android SerializedLambda is not presumed available
+- **AND** stored and third-party function values remain required qualification cases; rejecting an unresolved case does not count as support
+
+### Requirement: Mature object graph mapping preserves explicit boundary semantics
+
+Ordinary data graphs SHALL NOT require author serialization annotations or marker interfaces. The implementation SHALL delegate graph traversal, allocation and field encoding to a qualified mature library. The generated entry and exact artifact-aware type registration, SDK identity adapters, resource delivery and lifecycle remain project integration responsibilities. Runtime types SHALL resolve through the frozen class space, not solely by qualified name.
+
+#### Scenario: Shared captures and same-name classes
+
+- **WHEN** captures share an object, contain cycles or contain different classes with the same qualified name from distinct bundle revisions
+- **THEN** the whole capture envelope preserves intra-message aliases and cycles, and each decoded class has the correct exact revision identity
+- **AND** capture mutations in the worker do not automatically write back to Host; callers avoid concurrent writes during snapshot encoding
+
+#### Scenario: SDK handles inside a graph
+
+- **WHEN** captured objects contain PluginContext, an SDK Operation handle or a resource reference
+- **THEN** explicit built-in adapters rebind known identities in the target frozen execution environment, including nested occurrences
+- **AND** Host runtime state, arbitrary services and native addresses are not silently copied or presumed remotely usable; unavailable mappings identify the actual object path
+
+#### Scenario: Result or failure delivery
+
+- **WHEN** the body returns R or throws
+- **THEN** Container returns R directly or delivers a reconstructable body exception, otherwise a remote exception preserving type/message/stack
+- **AND** bootstrap, transport, worker death and result encoding failures are distinct infrastructure failures, do not prove absence of side effects and do not cause automatic retry
+- **AND** cancellation is cooperative; execution resources remain owned until actual termination, without promising finally after process death
+
+#### Scenario: Failure origin and cancellation race
+
+- **WHEN** the body throws a type named RunInfrastructureFailure, or caller cancellation races with normal worker completion
+- **THEN** the envelope preserves failure origin independently of the exception class, and the execution owner arbitrates one outward delivery
+- **AND** cancellation does not imply absence of execution or side effects; worker completion and resource termination remain tracked after the waiter is cancelled
+
+#### Scenario: Android release qualification
+
+- **WHEN** the serializer and compiler integration are evaluated
+- **THEN** JVM and Android release-minified tests cover immutable data classes without no-arg constructors, aliases/cycles, nested SDK handles, same-name versions, generated entries and returned original types
+- **AND** library documentation or design review does not replace compiler, process or device evidence

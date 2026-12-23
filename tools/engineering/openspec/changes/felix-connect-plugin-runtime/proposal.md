@@ -4,11 +4,13 @@
 
 ## What Changes
 
-候选目标以扩展点→独立contribution→发现/使用→owner聚合→普通caller为核心，以现有开发者API为简单基线。Felix/DS没有迫使resolve、extensions、OperationRef或Container改名；上版默认要求双注解与借用块的方向撤回。进一步简化优先评估固定依赖构造注入、一次贡献声明生成注册、适用的集合注入，而非保留一切或只换名字。
+候选目标以扩展点→独立contribution→发现/使用→owner聚合→普通caller为核心，以现有开发者API为简单基线。Felix/DS没有迫使resolve或extensions改名；上版默认要求双注解与借用块的方向撤回。进一步简化优先评估固定依赖构造注入、一次贡献声明生成注册、适用的集合注入，而非保留一切或只换名字。
 
 作者仍可用Operation/Contribution/PluginContext及已有查询。限定构建适配将现有声明转换成标准DS；普通class由SCR直接构造，特殊factory/object保留必要发布适配；Operation保留调用准入桥，typed本地路径删除通用method-key dispatcher。底层为Felix + SCR/DS + ConfigAdmin，分发为Feature/Repository。Host继续负责选择/冻结/执行owner、Android Connect、显式worker及数据业务；不声称零自研、不复制完整旧运行系统。
 
 放开默认选择阶段的标准ranking/版本范围、声明式注入、受信任高级API；执行开始后仍固定实际实现和产物。domain不预设为framework单位，推荐按执行会话在参与进程创建framework。离线ZIP只是容器，旧.glplugin/plugin.conf/catalog通用协议退出；项目扩展不得复制旧通用模型。
+
+Container按用户纠正改为通用`execute { ... }`，可执行普通/suspend代码，不要求Operation root。Kotlin IR工具生成入口、捕获及原返回类型映射；作者不写OperationCalls、ScanRun、Request/Report或Serializable。Attack/session同步移除仅为传输存在的root/Q约束。成熟免注解对象图首选资格候选Kryo，Fory作为比较；代码运输、SDK句柄重绑定及精确类身份仍需自研适配，未验证能力不宣称可用。
 
 ## Capabilities
 

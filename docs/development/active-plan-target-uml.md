@@ -225,8 +225,14 @@ flowchart TD
   CONTRIB --> AGG[点owner业务聚合]
   AGG --> CALL[最终caller原API调用 / Operation准入桥]
   SESSION --> CONTRIB
-  SESSION --> WORKER[显式Container / UID-PID / 输入交付]
+  CALL --> LAMBDA[通用Container.execute lambda / 普通方法亦可]
+  LAMBDA --> IR[Kotlin IR生成入口与捕获 / 原R映射]
+  IR --> WORKER[显式Container / UID-PID / 冻结代码交付]
+  SESSION --> WORKER
+  WORKER --> GRAPH[成熟对象图codec / SDK与资源身份适配]
   AGG --> DATA[Resource与Artifact事务 / 数据与native owner]
 ~~~
 
 保留简单作者API和必要调用准入桥；优先验证构造注入与一次贡献声明的实际收益。删除typed本地通用dispatcher、普通class统一holder、独立实例容器、手写JVM模块图及专有通用发行模型；特殊factory发布适配仍需项目维护。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。
+
+Container新合同不要求Operation root、OperationCalls、Request/Report或Serializable；Attack/session随之去掉仅为传输存在的root/Q。上文旧root Operation图只代表被本节重审的历史目标；新候选在此范围优先，不能合并成双重必需合同。Kryo为首选资格候选，不代表Android release已通过。

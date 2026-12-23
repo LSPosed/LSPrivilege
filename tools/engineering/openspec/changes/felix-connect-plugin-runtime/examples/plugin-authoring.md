@@ -1,37 +1,33 @@
-# 文本检查插件：开发者用法纵切
+# 通用lambda Container与插件贡献：完整调用链设计示例
 
-这是当前候选设计的完整调用链示例，不是已编译或可直接安装的插件。只包含文档内代码，不修改生产代码。没有v1 Flow/BackendSpec，也不使用kotlinx.coroutines Flow。后者是库类型，与已废弃的产品编排模型不同；本例不以流式能力作为前提。
+本例只修改设计文档，不是已编译可安装产物。它取代先前手写ScanRun、ScanRequest/ScanReport及OperationRef查表的示例；没有v1 Flow/BackendSpec，也不依赖协程Flow。Container是通用执行环境，不是Operation专用执行器。
 
-## 0. 证据和语法状态
+## 0. 作者只需要知道的模型
 
-已有API：Operation、标记式Contribution、PluginContext、Operations.resolve、ExtensionPointName、ExtensionArea.extensions、OperationRef、Container、AttackDefinition/AttackSession、OperationOutcome及RunInfrastructureFailure。
+- 普通接口/Operation照常本地调用，扩展点由多个贡献实现。
+- 跨进程写`container.execute { ... }`；lambda可调用任意目标环境可执行的普通方法，不要求Operation注解。
+- 原返回类型直接返回。普通数据类不写Serializable、不手写传输DTO、方法引用或入口类。
+- 工具生成代码入口、捕获/返回映射；对象图交成熟库。捕获值是副本，SDK运行句柄按冻结身份在目标环境重绑定，不是共享Host堆。
 
-当前设计目标但尚未落地：ExtensionPoint注解；Contribution的point/id参数；固定依赖构造注入；源码声明到标准DS/Feature的构建适配。本例将点ID显式放在ExtensionPoint注解中，是为闭合具名点声明提出的候选语法，不冒称现有API。MULTIPLE来自拟议扩展点基数枚举；不引入新的ALL同义枚举。编译适配应从同一声明产生点元数据，不要求另一份手工注册。
+已有API是Operation、PluginContext、resolve、ExtensionPointName、extensions等。候选待实现的是ExtensionPoint的id/cardinality、Contribution的point/id、通用lambda Container，以及下面同步精简的Attack接口。不能把这些片段当当前仓库可编译API。
 
-不虚构一个现成的自动ContainerMapper DSL。物理入口目前用已有Q→OperationOutcome形态，手写很小的边界适配，参数/返回映射只发生在这里。通用自动映射语法尚未确定，本例会计入这部分作者代码。
+## 1. 插件与文件
 
-为展示现有成本，OperationRef保留当前生成的byContractId查表及显式cast；typed生成引用是可改进项，不伪装为已经存在的ScanRunRefs.run。
-
-Kotlin包分别为scan-api的example.scan.api、两个贡献的example.scan.trailing/example.scan.todo、owner的example.scan.owner、caller的example.scan.caller，避免API与实现同包引入split-package。片段省略package/import：各实现导入example.scan.api.*及org.lsposed.lsprivilege.plugin.api.*，DTO导入kotlinx.serialization.Serializable，owner另导入org.lsposed.lsprivilege.generated.LSPrivilegeGeneratedOperationRefs。插件按下表分开编译，绝不把两个贡献放在一个插件来冒充独立安装。
-
-| 工件/插件 | 作者维护的源码 | 依赖与职责 |
+| 工件 | 源码/包 | 依赖 |
 | --- | --- | --- |
-| scan-api | Contracts.kt | 公共接口、点名、跨进程DTO；作为唯一共享API工件 |
-| scan-trailing | TrailingSpacesCheck.kt | 依赖scan-api，贡献尾空格检查 |
-| scan-todo | TodoCheck.kt | 依赖scan-api，贡献TODO检查 |
-| scan-owner | ScanOperationsImpl.kt、ScanRunImpl.kt、ScanAttack.kt | 依赖scan-api与SDK，聚合服务及可执行任务 |
-| Host/已有插件caller | LocalCaller.kt | 使用scan-api及已给定PluginContext |
+| scan-api | Contracts.kt，example.scan.api | SDK |
+| scan-trailing | TrailingSpacesCheck.kt，example.scan.trailing | scan-api |
+| scan-todo | TodoCheck.kt，example.scan.todo | scan-api |
+| scan-owner | ScanOperationsImpl.kt、ScanAttack.kt，example.scan.owner | scan-api、SDK |
+| Host或另一个插件 | 调用片段 | scan-api、SDK |
 
-四个逻辑插件身份/版本（api可作为owner Feature依赖工件）由构建工程发布为各自Feature；每个例子版本为1.0.0。Gradle依赖API及SDK，Kotlin序列化插件只处理下面DTO。最终DS XML、Manifest、Repository内容摘要、DEX、调用桥及边界编码由构建工具生成；Host在执行前选择精确内容版本。当前新Gradle打包DSL尚未定稿，本文不编造可复制的插件配置块，也不把构建集成算作零工作。
+各实现导入example.scan.api.*与org.lsposed.lsprivilege.plugin.api.*；省略package/import，不把API和实现放同包。两个检查插件各自构建和独立安装。标准Feature/Repository描述、DS XML和平台工件由构建集成生成；作者维护正常项目身份和依赖，不另写组件类名注册清单。通用lambda需要工具编译其来源模块；新Gradle集成/编译插件尚待实现，不编造可复制的已发布插件版本。
 
-## 1. 点owner发布合同
-
-Contracts.kt：点合同负责单项检查，聚合Operation有两个普通参数和普通List返回；只有物理输入/输出使用可传输DTO。
+## 2. 共享合同：一个点、一个普通Operation、普通数据类
 
 ```kotlin
 const val CHECKS_ID = "example.scan.checks"
 
-@Serializable
 data class Finding(val ruleId: String, val message: String)
 
 @ExtensionPoint(id = CHECKS_ID, cardinality = MULTIPLE)
@@ -45,22 +41,11 @@ val CHECKS = ExtensionPointName(CHECKS_ID, TextCheck::class.java)
 interface ScanOperations {
     fun scan(text: String, includeTodo: Boolean): List<Finding>
 }
-
-@Serializable
-data class ScanRequest(val text: String, val includeTodo: Boolean)
-
-@Serializable
-data class ScanReport(val findings: List<Finding>)
-
-@Operation(id = "example.scan.run", domains = [ExecutionDomain.APP_UID])
-interface ScanRun {
-    suspend fun run(request: ScanRequest): OperationOutcome<ScanReport>
-}
 ```
 
-Finding标Serializable是因为它也出现在物理结果中；本地List返回本身不要求此注解。两个Operation的角色不同：ScanOperations是普通本地业务，ScanRun是Container入口适配，后者不是所有Operation必须模仿的形状。
+Finding既可本地使用，也作为lambda结果跨进程返回，不加Serializable/Parcelize/ForyStruct等传输标记。无参缺失的val data class是codec必测正例，不以拒绝它算通过。
 
-## 2. 两个独立插件各贡献一个实现
+## 3. 两个独立contribution
 
 TrailingSpacesCheck.kt：
 
@@ -84,11 +69,9 @@ class TodoCheck : TextCheck {
 }
 ```
 
-新增第三个插件只需要再实现TextCheck并声明贡献。无需修改owner的实现列表或Host源码；新执行按管理选择得到新的适用集合，旧执行保持冻结集合。点名是业务合同、贡献id是稳定声明身份，不能由实现类重命名悄悄改变；精确版本及配置身份由Host补充，不要求作者拼进id。
+新增第三个贡献不修改owner实现列表或Host源码；新执行采用新管理选择，旧执行保持冻结集合。
 
-## 3. owner聚合全部贡献
-
-ScanOperationsImpl.kt先用现有、无歧义的具名点查询，不用尚未定稿的具名集合注入语法：
+## 4. 聚合服务：沿用现有具名点查询
 
 ```kotlin
 @Contribution
@@ -101,127 +84,127 @@ class ScanOperationsImpl(private val context: PluginContext) : ScanOperations {
 }
 ```
 
-extensions的使用关系由context所属执行owner保持；每次查询都得到同一次冻结选择的完整集合，不构造第二套实例。业务排序由owner明确写在这里。任何一项抛异常时本次调用失败，本例不静默忽略；没有贡献时返回空列表，这是MULTIPLE允许空的合同，不表示必需的已选贡献丢失也可成功。
+排序/过滤是业务代码；SDK负责完整固定集合与服务使用关系，不让owner手写OSGi引用释放。某贡献抛异常时本例直接失败，不忽略；MULTIPLE空集合可返回空，但已选必需贡献丢失不能静默缩短集合。
 
-若未来已验证唯一具名点的集合注入，可把context替换为List<TextCheck>并去掉查询这一行；并不能因此省去排序/聚合业务。当前例子不为此强加另一种引用注解。
+## 5. 普通调用与Container调用
 
-## 4. 普通调用者：两行
-
-LocalCaller.kt中的业务方法体，context由Host或所属插件已有寿命提供：
+本地两行，无编码、无进程创建：
 
 ```kotlin
 val scanner = context.operations.resolve<ScanOperations>()
-val findings = scanner.scan("TODO  ", includeTodo = true)
+val local = scanner.scan("TODO  ", includeTodo = true)
 ```
 
-结果应为todo和trailing两项，按ruleId排序；includeTodo=false只返回trailing。没有Request包装、OperationOutcome、序列化、Container或物理进程创建。这是本地调用者的全部业务调用代码，不包含应用启动/上下文构造。
-
-## 5. Container入口：显式参数与结果映射
-
-ScanRunImpl.kt使用当前设计候选的固定依赖注入，减少保存context和resolve。若该能力尚未实现，同等行为可由现有PluginContext构造加一行resolve完成。
+显式跨进程，仍调用同一个普通方法：
 
 ```kotlin
-@Contribution
-class ScanRunImpl(private val scanner: ScanOperations) : ScanRun {
-    override suspend fun run(request: ScanRequest): OperationOutcome<ScanReport> {
-        val findings = scanner.scan(request.text, request.includeTodo)
-        return OperationOutcome.Completed(
-            ScanReport(findings),
-            ExternalEffectState.NONE,
-        )
-    }
+val input = "TODO  "
+val includeTodo = true
+val workerContext = context
+val remote: List<Finding> = container.execute {
+    val scanner = workerContext.operations.resolve<ScanOperations>()
+    scanner.scan(input, includeTodo)
 }
 ```
 
-该代码在目标进程运行；request展开和结果包装是这个Container入口的适配，不污染ScanOperations。构建工具只为明确的物理入口生成Q/R编码，Container负责发送Q、在worker解析OperationRef与冻结binding、调用ScanRun并解码结果。例子没有文件/native输入，不需要ResourceRef交付。
+input/includeTodo是捕获快照；workerContext是已知SDK句柄，工具/运行时按冻结caller身份重绑定为worker Context，不序列化App runtime。worker取得自己的scanner和两项贡献，Host scanner实例不会被复制或远程代理调用。两次结果都应包含todo和trailing，排序一致；includeTodo=false只留下trailing。
 
-这是一个可推演的保守闭环，但仍要手写10行入口类和两个DTO。若要省掉入口类，须另行给出明确的声明式映射合同/生成方式；本例不把尚无语法的自动映射当作已经完成。
+捕获已有SDK Operation proxy也应通过已知身份适配重绑定，但不能假装它把原业务对象可变状态搬过去；需状态时传普通数据。示例在body里resolve让执行位置最清楚，并非限制必须这么写。
 
-## 6. 接入现有AttackDefinition/AttackSession
+Container完全不依赖Operation的例子：
 
-ScanAttack.kt：保留原产品模型。文本输入代替ResourceProvider UI，让示例集中于请求的调用链；不新增旧Flow或流程编排DSL。任务发布到已存在的Attack扩展点。
+```kotlin
+fun wordCount(text: String): Int = text.split(' ').count { it.isNotEmpty() }
+
+val count: Int = container.execute {
+    val normalized = "one  two".trim()
+    wordCount(normalized)
+}
+```
+
+结果是2。wordCount无需任何注解；lambda多语句、局部变量和普通库调用照常。普通/suspend方法、可空/泛型返回按同一工具链资格验证，不是只许一条Operation调用的DSL。
+
+## 6. Attack入口同步减负
+
+旧AttackDefinition<Q,R>.operation及AttackSession.getQ不是通用Container的前提，不能在别处强迫作者补RootOperation。候选SDK合同如下（SDK代码，不算每个插件作者手写成本）：
+
+```kotlin
+interface Container {
+    suspend fun <R> execute(block: suspend () -> R): R
+}
+interface AttackDefinition<R> {
+    val id: String
+    fun open(context: PluginContext): AttackSession<R>
+}
+interface AttackSession<R> {
+    suspend fun execute(container: Container): R
+    fun onResult(result: R)
+}
+```
+
+与资源选择相关的既有业务入口在正式API中按需保留；这里只列本例需要的最小合同。UI类型从Q/R调整为结果R及实际session的preparation状态，同批接线，不把旧强制Q留作隐藏负担。业务确需OperationOutcome时可令R为该类型，Container不替业务猜副作用状态。
+
+插件作者写：
 
 ```kotlin
 @Contribution(point = "lsprivilege.attack", id = "example.scan.attack")
-class ScanAttackDefinition : AttackDefinition<ScanRequest, ScanReport> {
+class ScanAttackDefinition : AttackDefinition<List<Finding>> {
     override val id = "example.scan.attack"
-    @Suppress("UNCHECKED_CAST")
-    override val operation: OperationRef<ScanRequest, ScanReport> =
-        LSPrivilegeGeneratedOperationRefs.byContractId
-            .getValue("example.scan.run").single() as OperationRef<ScanRequest, ScanReport>
-
-    override fun open(context: PluginContext): AttackSession<ScanRequest, ScanReport> =
-        ScanSession(operation)
+    override fun open(context: PluginContext) = ScanSession(context)
 }
 
-class ScanSession(
-    private val operation: OperationRef<ScanRequest, ScanReport>,
-) : AttackSession<ScanRequest, ScanReport> {
+class ScanSession(private val context: PluginContext) : AttackSession<List<Finding>> {
     var text: String = ""
     var includeTodo: Boolean = true
-    var outcome: OperationOutcome<ScanReport>? = null
+    var findings: List<Finding>? = null
         private set
 
-    override fun getQ(): ScanRequest {
+    override suspend fun execute(container: Container): List<Finding> {
         if (text.isBlank()) throw AttackInputException("请输入待检查文本")
-        return ScanRequest(text, includeTodo)
+        val input = text
+        val include = includeTodo
+        val workerContext = context
+        return container.execute {
+            workerContext.operations.resolve<ScanOperations>().scan(input, include)
+        }
     }
 
-    override suspend fun execute(container: Container): OperationOutcome<ScanReport> =
-        container.execute(operation, getQ())
-
-    override fun onResult(outcome: OperationOutcome<ScanReport>) {
-        this.outcome = outcome
+    override fun onResult(result: List<Finding>) {
+        findings = result
     }
 }
 ```
 
-本例没有Compose页面实现；实际产品接入仍需显式绑定对应AttackUiProfile或作者选择的允许模板，不能因为示例省去UI就让Host凭空生成默认流程。下节给的是Host已有生命周期中的调用草图，不宣称一个无UI profile的插件已能在当前完整产品启动。
+预先取局部值是在示例中明确输入快照，避免隐式捕获整个UI session；不是要求所有lambda作者手拆DTO。捕获this若只是普通数据图可按图映射，若间接包含平台对象则给出具体路径/适配需求，不静默剪掉字段或把有副作用getter提前到Host。
 
-## 7. Host的物理执行草图与冻结选择
+## 7. Host、生成工具与物理证据
 
-Host在准备阶段绑定以下明确集合，不让业务作者手写DS target：ScanAttack→ScanRunImpl，ScanRunImpl→ScanOperationsImpl，ScanOperationsImpl的CHECKS→TrailingSpacesCheck与TodoCheck。各边按精确安装内容与配置身份固定；provider若有自己的依赖，以provider自己的caller配置解析。代码没有传递自定义collector来代替Host选择。
+Host创建session，用户点击运行后才提供所选Container，调用session.execute并将正常返回交给onResult。此Container仍不进入PluginContext。传回的body异常与RunInfrastructureFailure分开记录；不把worker死亡变成空List，不在失败时调用onResult。Host负责运行占用、取消和finally后的资源收尾。示例不实现Compose页面；实际产品必须绑定作者UI profile或明确模板，不能以缺少UI冒充可运行完整App。
 
-打开Attack时Host调用definition.open(context)，UI操作的是该session。用户点击运行后，Host才按显式选择创建APP_UID的物理Container，并调用session.execute。APP_UID不等于同进程：该验收需选择/启动实际worker进程，记录不同PID；若只是进程内实现则只能证明本地Container路径。
+准备固定：owner版本、两项贡献的精确工件/配置、所有调用方及provider自己的binding、lambda来源代码及类型表。通用Container不要求root Operation；平台已有模块依赖/冻结选择提供执行闭包，生成入口只是代码定位。未调用插件服务的普通lambda不需虚构一个Operation或插件扩展点。
 
-```kotlin
-// 以下变量由Host生命周期提供，非插件作者重新实现：session、container。
-// 真实Host还负责取消、运行占用与关闭；此处仅展开结果交接。
-try {
-    val outcome = session.execute(container)
-    session.onResult(outcome)
-} catch (failure: RunInfrastructureFailure) {
-    // Host记录基础设施失败，不调用onResult，也不伪造Completed/Failed业务结果。
-}
-```
+生成路径：源码lambda → Kotlin IR转换生成入口/捕获布局 → JVM字节码或D8/R8工件 → 执行消息的入口ID+精确工件身份+捕获图 → worker装载同版本代码并重绑定SDK句柄 → 新协程运行body → 编码原R或交付异常。KSP只做声明生成，不能把lambda body转换藏在KSP名下；不直接序列化Android SerializedLambda。
 
-没有可交付业务终态的worker异常由Container转为RunInfrastructureFailure；本例不吞掉插件异常后返回空报告。Host无论成功、失败、取消都按执行owner协议清理worker/引用/保留；准入代理不能阻止SCR自发停用，在途资源仍遵循主设计的所有权规则。
+对象图首选资格候选Kryo，开启references，捕获整体成图以保留跨捕获别名/环。无参缺失/final字段的重建路径仍需release真机资格；不是宣称反射万能。类型ID使用精确Class与冻结工件，不能同名类串版本。SDK句柄和资源专用适配不由通用反射猜测；其他普通业务对象不要求作者添加注解。
 
-实际物理链：session.getQ → Container编码ScanRequest → worker建立同一冻结插件集合 → 取得ScanRun → 注入本worker的ScanOperations → 本worker解析CHECKS两项 → 聚合得到ScanReport → Container交付OperationOutcome → session.onResult。Host预览得到的scanner对象不会被送进worker，worker不回读实时管理目录重新选择。
+实际跨进程必须观察Host PID与worker PID不同；APP_UID标签本身不证明这一点。worker不回读实时目录，不传Host continuation/Job；取消是合作stop，不保证强杀时finally执行。mutable捕获在worker修改不会自动写回Host，需返回修改后的值。不存在有副作用任务的自动重试或无声本地fallback。异常按envelope来源区分，body抛同名基础设施异常仍属body失败；取消/正常返回竞态由执行owner只交付一次，等待方取消后仍跟踪worker终结与资源清理。
 
-## 8. 生成与作者成本、暴露的设计缺口
+## 8. 成本与资格边界
 
-| 角色/部分 | 非空、非纯注释行 |
+不再有ScanRun接口/实现、ScanRequest/Report、OperationRef查表/cast、OperationCalls或Serializable。这些内部运输结构由工具/成熟对象图库承担；不是把同样的作者代码换名藏到另一个文件。
+
+| 部分 | 行数 |
 | --- | ---: |
-| 共享合同、点声明及DTO | 20 |
+| 共享合同/扩展点/普通数据 | 11 |
 | 两个独立贡献 | 6 + 6 |
 | 聚合服务 | 8 |
-| 普通本地caller | 2 |
-| Container边界适配 | 10 |
-| AttackDefinition与Session | 27 |
-| 作者/调用者小计 | 79 |
-| Host结果交接草图（另计） | 5 |
+| 普通caller | 2 |
+| 直接Container调用演示 | 7 |
+| AttackDefinition/Session（已含Container调用） | 23 |
+| 主链含Attack与普通caller（不重复计直接Container演示） | 56 |
+| 非Operation能力演示，另计 | 5 |
+| SDK接口，非插件作者代码 | 11 |
 
-代码统计按本文Kotlin代码块非空、非纯注释行计算；不计import/package/Gradle/Feature发布配置、Host基础设施、Compose页面和单元测试，因此不是完整可发行插件的总行数。共享合同只写一次，两个贡献插件分别统计，单次调用者与平台编排分开。
+代码计数只统计Kotlin块非空非纯注释行；SDK接口块另计，通用能力演示与插件主链分列；不包含import/package、构建发布、UI、测试和Host实现。新IR插件、SDK身份适配与类型表是实际自研成本，Kryo/Fory都不能自动消除它们。
 
-构建负责：点/贡献元数据、标准DS XML、普通class构造引用、typed准入桥、OperationRef索引、明确物理入口编码、Bundle Manifest/Repository摘要、Android DEX。Felix/SCR负责模块与组件；Host负责选择、完整集合Ready、执行寿命、物理进程和结果交接。作者不写这些实现，但这些不是零维护成本。
-
-本例暴露的必要后续细化：
-
-1. ExtensionPoint的具名ID和Contribution的point/id参数需要最终API与生成实现；不能只在演示里假设它们存在。
-2. 现有生成OperationRef索引需要single+cast，不优雅。适合生成具名、带Q/R类型的引用，保留底层OperationRef类型；不能把dispatchKey硬写成方法名代替生成身份。
-3. Container通用自动参数/返回映射尚无最终作者语法。当前最小可解释方案是显式边界类；本例显示其真实成本，为是否进一步生成提供依据。
-4. 具名集合注入不能仅凭List<T>解决同接口多点；本例使用既有extensions(CHECKS)，不靠未定推断。
-5. 发布配置和UI绑定尚未在新标准产物链贯通。此设计示例能核查作者调用链，不能当作已编译/安装/真机成功。
-
-资格用例：两个独立包被发现但不构造；启动后两项都参与；B先C后Ready不漏项；同接口不同点不串项；local scan不编码；Container实际跨PID且只运行冻结版本；旧运行在新版本安装后结果不变；worker中断只产生基础设施事实；普通缓存Operation代理关闭后拒绝新调用。所有运行资格本轮NOT_RUN。
+未验证项必须如实列出：literal/已存函数值/方法引用/第三方预编译lambda的覆盖，Kotlin编译器升级及插件组合，Android release-minified对象图、无参缺失data class、同FQN双版本、返回异常、取消及外部资源适配。普通body不受Operation白名单限制；尚未解决的函数值来源不得以“拒绝加载成功”计入任意lambda支持。当前为设计示例，所有编译/进程/设备资格NOT_RUN。
