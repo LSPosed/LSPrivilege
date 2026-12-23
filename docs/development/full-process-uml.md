@@ -2658,13 +2658,14 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-  INPUT[冻结工件记录<br/>完整有序DEX根与native目录] --> RUNTIME[AndroidFelixRuntime create / start / resolve]
-  RUNTIME --> FELIX[Felix 8.1.0公开Connect启动]
+  INPUT[冻结工件记录与源工件保留] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
+  MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve]
+  RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]
   FELIX --> CONNECT[AndroidModuleConnector / ArchiveContent]
   CONNECT --> DEX[AndroidWireDexClassLoader]
   DEX --> WIRES[公开resolved package / Require-Bundle wires]
-  DEX --> RES[Bundle.getResources标准资源委派]
+  DEX --> RES[resolved wires资源委派<br/>DexClassLoader.findResource / findResources本地读取]
   CONNECT --> ZIP[不可变标准Bundle内容]
 ```
 
-这些是现有源码中的新后端入口，尚未替换AndroidPluginHostBootstrap及旧安装运行路径。执行owner需先持有runtime，再start/resolve；stop返回框架事件，不代表业务/native已终结，也不删除冻结文件。content与每个wiring的loader身份被保留，资源查询前后核对revision，避免跳到更新后的内容。动态Import-Package首次类解析触发、完整多root/MR物化、native目录准备及Host真实consumer接线仍待实施；当前不宣称Android设备或整个OSGi能力已验证。
+这些是现有源码中的新后端入口，尚未替换AndroidPluginHostBootstrap及旧安装运行路径。执行owner需先持有runtime，再start/resolve；stop返回框架事件，不代表业务/native已终结，也不删除冻结文件。content与每个wiring的loader身份被保留，资源查询前后核对revision，避免跳到更新后的内容。物化owner保留外层、嵌套和目录class/resource根及选定ABI native派生目录，源保留句柄仅由执行owner释放；不在Connect loader资源回调中重入Bundle.getResource(s)。动态Import-Package首次类/loader资源解析触发、MR有效视图、fragment附加根、标准native选择和Host真实consumer接线仍待实施；当前不宣称Android设备或整个OSGi能力已验证。

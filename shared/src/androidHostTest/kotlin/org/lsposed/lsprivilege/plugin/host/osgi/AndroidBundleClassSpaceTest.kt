@@ -60,10 +60,10 @@ class AndroidBundleClassSpaceTest {
         val first = URL("file:/provider/resource")
         val second = URL("file:/local/resource")
         consumer.resources = { listOf(first, second) }
-        assertEquals(listOf(first, second), consumer.space().getResources("sample/resource").toList())
-        assertEquals(first, consumer.space().getResource("sample/resource"))
+        assertEquals(listOf(first, second), consumer.space().getResources("sample/resource") { Collections.enumeration(consumer.resources(it)) }.toList())
+        assertEquals(first, consumer.space().getResource("sample/resource") { consumer.resources(it).firstOrNull() })
         consumer.resources = { consumer.current = WiringFixture("replacement").wiring; listOf(second) }
-        assertTrue(runCatching { consumer.space().getResources("sample/resource") }.exceptionOrNull() is IllegalStateException)
+        assertTrue(runCatching { consumer.space().getResources("sample/resource") { Collections.enumeration(consumer.resources(it)) } }.exceptionOrNull() is IllegalStateException)
     }
 
     private class WiringFixture(val name: String, val exports: Set<String> = emptySet()) {
@@ -81,9 +81,14 @@ class AndroidBundleClassSpaceTest {
                 else -> error("Unexpected bundle operation $method")
             }
         }
+        private val loader = object : ClassLoader(javaClass.classLoader) {
+            override fun getResource(name: String): URL? = resources(name).firstOrNull()
+            override fun getResources(name: String): java.util.Enumeration<URL> = Collections.enumeration(resources(name))
+        }
         val wiring: BundleWiring = proxy(BundleWiring::class.java) { method, arguments ->
             when (method) {
                 "getBundle" -> bundle
+                "getClassLoader" -> loader
                 "getRequiredWires" -> if (arguments[0] == PackageNamespace.PACKAGE_NAMESPACE) imports else required
                 "getCapabilities" -> exports.map { capability(it) }
                 else -> error("Unexpected wiring operation $method")

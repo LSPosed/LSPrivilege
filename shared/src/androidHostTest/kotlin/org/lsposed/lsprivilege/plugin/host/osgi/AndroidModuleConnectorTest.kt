@@ -50,7 +50,7 @@ class AndroidModuleConnectorTest {
         val native = mutableListOf(nativeDirectory)
         val revision = AndroidBundleRevision("frozen:one", archive, code, native)
         code.clear(); native.clear()
-        assertEquals(listOf(archive.canonicalFile, other.canonicalFile), revision.dexFiles)
+        assertEquals(listOf(archive.canonicalFile, other.canonicalFile), revision.classPathFiles)
         assertEquals(listOf(nativeDirectory.canonicalFile), revision.nativeLibraryDirectories)
         assertTrue(listOf(archive, other).all(File::isFile))
     }

@@ -19,22 +19,22 @@ import java.util.jar.JarFile
 
 /**
  * The installation materializer supplies the complete Android Bundle-ClassPath in manifest order.
- * The current producer uses the outer archive; nested roots need their own prepared DEX files.
+ * Resource-only roots remain in this ordered path even though they contain no DEX.
  * Files and native directories remain retained by the execution owner, including after framework close.
  */
 internal class AndroidBundleRevision(
     val location: String,
     archive: File,
-    dexFiles: List<File>,
+    classPathFiles: List<File>,
     nativeLibraryDirectories: List<File> = emptyList(),
 ) {
     val archive: File = archive.canonicalFile
-    val dexFiles: List<File> = dexFiles.map { it.canonicalFile }
+    val classPathFiles: List<File> = classPathFiles.map { it.canonicalFile }
     val nativeLibraryDirectories: List<File> = nativeLibraryDirectories.map { it.canonicalFile }
     init {
         require(location.isNotBlank())
         require(archive.isFile) { "Missing frozen bundle: $archive" }
-        require(dexFiles.isNotEmpty() && dexFiles.all(File::isFile)) { "Missing Android code path for $location" }
+        require(classPathFiles.all(File::isFile)) { "Missing Android class/resource path for $location" }
         require(nativeLibraryDirectories.all(File::isDirectory)) { "Missing native directory for $location" }
     }
 }
@@ -81,13 +81,17 @@ internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevisio
         @Synchronized override fun getEntries(): Iterable<String> = opened().entries().toList().map { it.name }
 
         @Synchronized override fun getEntry(path: String): Optional<ConnectContent.ConnectEntry> {
-            val entry = opened().getJarEntry(path) ?: return Optional.empty()
+            val source = opened()
+            val entry = source.getJarEntry(path) ?: if (path.endsWith("/") &&
+                source.entries().asSequence().any { it.name.startsWith(path) }
+            ) java.util.jar.JarEntry(path) else return Optional.empty()
             return Optional.of(object : ConnectContent.ConnectEntry {
                 override fun getName(): String = entry.name
                 override fun getContentLength(): Long = entry.size
                 override fun getLastModified(): Long = entry.time
                 override fun getInputStream(): InputStream {
                     // A resource stream owns its descriptor. Framework close cannot invalidate an active read.
+                    if (entry.isDirectory) return java.io.ByteArrayInputStream(byteArrayOf())
                     val source = JarFile(revision.archive)
                     return try {
                         val content = requireNotNull(source.getJarEntry(entry.name))
@@ -108,7 +112,7 @@ internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevisio
                 ?: throw BundleException("Connect bundle is not installed: ${revision.location}")
             val wiring = checkNotNull(bundle.adapt(BundleWiring::class.java)) { "Connect bundle is not resolved" }
             loaders[wiring]?.let { return Optional.of(it) }
-            revision.dexFiles.forEach { file ->
+            revision.classPathFiles.forEach { file ->
                 if (file.canWrite()) check(file.setReadOnly()) { "Cannot prepare read-only Android code: $file" }
             }
             val platform = AndroidModuleConnector::class.java.classLoader!!
@@ -127,7 +131,7 @@ private class AndroidWireDexClassLoader(
     wiring: BundleWiring,
     platform: ClassLoader,
 ) : DexClassLoader(
-    revision.dexFiles.joinToString(File.pathSeparator) { it.absolutePath },
+    revision.classPathFiles.joinToString(File.pathSeparator) { it.absolutePath },
     storage.absolutePath,
     revision.nativeLibraryDirectories.joinToString(File.pathSeparator) { it.absolutePath },
     platform,
@@ -142,6 +146,6 @@ private class AndroidWireDexClassLoader(
         }
     }.also { if (resolve) resolveClass(it) }
 
-    override fun getResource(name: String): URL? = classSpace.getResource(name)
-    override fun getResources(name: String): Enumeration<URL> = classSpace.getResources(name)
+    override fun getResource(name: String): URL? = classSpace.getResource(name) { super.findResource(it) }
+    override fun getResources(name: String): Enumeration<URL> = classSpace.getResources(name) { super.findResources(it) }
 }
