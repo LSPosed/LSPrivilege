@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(lsprivilege_kernel_snitch LANGUAGES C)
 
-option(GLKS_BUILD_TESTS "Build host-portable contract tests" OFF)
+option(KS_BUILD_TESTS "Build host-portable contract tests" OFF)
 
 if(ANDROID)
     add_library(lsprivilege_kernel_snitch SHARED kernel_snitch.c)
@@ -17,25 +17,25 @@ if(ANDROID)
     target_link_libraries(lsprivilege_kernel_snitch PRIVATE log)
 
     add_executable(
-        glks_a301so_device_test
+        kernel_snitch_a301so_device_test
         kernel_snitch.c
-        ../../test/cpp/glks_a301so_device_test.c
+        ../../test/cpp/kernel_snitch_a301so_device_test.c
     )
-    target_include_directories(glks_a301so_device_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_compile_features(glks_a301so_device_test PRIVATE c_std_11)
-    target_compile_definitions(glks_a301so_device_test PRIVATE _GNU_SOURCE)
-    target_compile_options(glks_a301so_device_test PRIVATE
+    target_include_directories(kernel_snitch_a301so_device_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_features(kernel_snitch_a301so_device_test PRIVATE c_std_11)
+    target_compile_definitions(kernel_snitch_a301so_device_test PRIVATE _GNU_SOURCE)
+    target_compile_options(kernel_snitch_a301so_device_test PRIVATE
         -Wall -Wextra -Werror -Wpedantic
     )
-    target_link_options(glks_a301so_device_test PRIVATE -Wl,--no-undefined)
-    target_link_libraries(glks_a301so_device_test PRIVATE log)
+    target_link_options(kernel_snitch_a301so_device_test PRIVATE -Wl,--no-undefined)
+    target_link_libraries(kernel_snitch_a301so_device_test PRIVATE log)
 endif()
 
-if(GLKS_BUILD_TESTS)
+if(KS_BUILD_TESTS)
     enable_testing()
-    add_executable(glks_contract_test ../../test/cpp/glks_contract_test.c)
-    target_include_directories(glks_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_compile_features(glks_contract_test PRIVATE c_std_11)
-    target_compile_options(glks_contract_test PRIVATE -Wall -Wextra -Werror -Wpedantic -UNDEBUG)
-    add_test(NAME glks_contract_test COMMAND glks_contract_test)
+    add_executable(kernel_snitch_contract_test ../../test/cpp/kernel_snitch_contract_test.c)
+    target_include_directories(kernel_snitch_contract_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_features(kernel_snitch_contract_test PRIVATE c_std_11)
+    target_compile_options(kernel_snitch_contract_test PRIVATE -Wall -Wextra -Werror -Wpedantic -UNDEBUG)
+    add_test(NAME kernel_snitch_contract_test COMMAND kernel_snitch_contract_test)
 endif()

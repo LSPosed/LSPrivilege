@@ -21,8 +21,8 @@ android {
         }
         externalNativeBuild {
             cmake {
-                arguments += "-DGLKS_BUILD_TESTS=OFF"
-                targets += listOf("lsprivilege_kernel_snitch", "glks_a301so_device_test")
+                arguments += "-DKS_BUILD_TESTS=OFF"
+                targets += listOf("lsprivilege_kernel_snitch", "kernel_snitch_a301so_device_test")
             }
         }
     }
@@ -80,7 +80,7 @@ val stageKernelSnitchAndroidArm64 = tasks.register<Sync>("stageKernelSnitchAndro
 }
 
 val deviceTestExecutables = fileTree(layout.buildDirectory.dir("intermediates/cxx")) {
-    include("RelWithDebInfo/**/obj/arm64-v8a/glks_a301so_device_test")
+    include("RelWithDebInfo/**/obj/arm64-v8a/kernel_snitch_a301so_device_test")
 }
 val stageKernelSnitchA301soDeviceTest = tasks.register<Sync>(
     "stageKernelSnitchA301soDeviceTest",

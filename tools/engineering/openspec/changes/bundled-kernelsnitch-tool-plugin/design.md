@@ -170,9 +170,9 @@ stateDiagram-v2
 plugin-owned library 只导出一个前缀化 C ABI：
 
 ```c
-int glks_find_mm_struct_exact(
-    const struct glks_find_request *request,
-    struct glks_find_result *result
+int ks_find_mm_struct_exact(
+    const struct ks_find_request *request,
+    struct ks_find_result *result
 );
 ```
 
@@ -221,7 +221,7 @@ sequenceDiagram
     participant KS as Candidate context
     participant T as owned waiter/scan threads
     alt findMmStruct(exact size)
-        K->>N: glks_find_mm_struct_exact(size)
+        K->>N: ks_find_mm_struct_exact(size)
         N->>KS: create one fresh context
         KS->>T: find collisions + scan with deadline checks
         T-->>KS: joined result
@@ -229,7 +229,7 @@ sequenceDiagram
         N-->>K: address report
     else probeMmStructSlabSize(step policy)
       loop ordered distinct sizes
-        K->>N: glks_find_mm_struct_exact(candidate)
+        K->>N: ks_find_mm_struct_exact(candidate)
         N->>KS: create fresh context for current process
         KS->>T: find collisions + scan with deadline checks
         T-->>KS: joined result
@@ -349,7 +349,7 @@ package task声明：
 | 候选政策 | Kotlin/native host unit tests | sysfs/explicit/BTF顺序、去重、ceil、溢出/非法拒绝 | host logic |
 | 历史 hash/scan/state 修复 | native host CTest | possible CPU vectors、2048/4096区分、bounds、sentinel/state全绿 | host native |
 | 资源终结顺序 | fake syscall/thread tests + fault injection | success/not-found/fail/deadline各 context 终结一次；wake→join→unmap→return | host native contract |
-| native export surface | host/Android ELF dynamic-symbol inspection | 只有 `glks_find_mm_struct_exact` 属于本插件公共 symbol；无 session/stage entry | native contract |
+| native export surface | host/Android ELF dynamic-symbol inspection | 只有 `ks_find_mm_struct_exact` 属于本插件公共 symbol；无 session/stage entry | native contract |
 | Android native build | plugin native Gradle task | NDK ARM64 build零 warning；ELF class/machine正确 | build |
 | package | `verifyAndroidArm64GlPluginPackage` | code/native/operation entries及archive自验通过 | package |
 | generic Host regression | 当前两个 Diagnose package门 + KernelSnitch archive index/unit tests | Host无plugin-name branch；现有插件不回归 | integration |

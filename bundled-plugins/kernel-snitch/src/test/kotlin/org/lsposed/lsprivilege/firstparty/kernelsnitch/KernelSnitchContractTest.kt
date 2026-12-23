@@ -37,8 +37,8 @@ class KernelSnitchContractTest {
 
     @Test
     fun jnaStructuresMatchTheVersionedCAbi() {
-        val request = GlksFindRequest()
-        val result = GlksFindResult()
+        val request = KernelSnitchFindRequest()
+        val result = KernelSnitchFindResult()
         assertEquals(88, request.size())
         assertEquals(8, request.offsetOf("mmStructSlabSize"))
         assertEquals(48, request.offsetOf("directMapStart"))
@@ -117,7 +117,7 @@ class KernelSnitchContractTest {
 
     @Test
     fun invalidAddressRemainsAReachableFatalExactStatus() {
-        assertEquals("INVALID_ADDRESS", glksStatusName(6))
+        assertEquals("INVALID_ADDRESS", kernelSnitchStatusName(6))
         assertIs<OperationOutcome.Failed>(exactOutcomeFor(report("INVALID_ADDRESS", stage = "SCAN")))
     }
 

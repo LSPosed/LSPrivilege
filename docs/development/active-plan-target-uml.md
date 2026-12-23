@@ -179,14 +179,14 @@ sequenceDiagram
   Caller->>Worker: findMmStruct(exact size) or probeMmStructSlabSize(step policy)
   Worker->>Adapter: generated synchronous dispatch
   alt exact-size find
-    Adapter->>Native: glks_find_mm_struct_exact(size)
+    Adapter->>Native: ks_find_mm_struct_exact(size)
     Native->>Context: fresh context in current RunHost
     Context->>Context: create/find/scan + wake/join/destroy
     Context-->>Native: bounded address result
     Native-->>Adapter: exact-size report after terminal cleanup
   else stepped slab-size probe
     loop sysfs / explicit / stepped distinct sizes
-      Adapter->>Native: glks_find_mm_struct_exact(candidate)
+      Adapter->>Native: ks_find_mm_struct_exact(candidate)
       Native->>Context: fresh context in current RunHost
       Context->>Context: create/find/scan + wake/join/destroy
       Context-->>Native: bounded address evidence

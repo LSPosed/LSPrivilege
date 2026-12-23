@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-#ifndef GLKS_CLEANUP_H
-#define GLKS_CLEANUP_H
+#ifndef KS_CLEANUP_H
+#define KS_CLEANUP_H
 
-struct glks_cleanup_ops {
+struct ks_cleanup_ops {
     void (*stop)(void *opaque);
     int (*wake_waiters)(void *opaque);
     int (*join_waiters)(void *opaque);
@@ -17,9 +17,9 @@ struct glks_cleanup_ops {
  * A failed wake/join/restore keeps every mapping and allocation reachable by
  * an unproven thread; the one-shot RunHost process remains the final owner.
  */
-static inline int glks_cleanup_coordinate(
+static inline int ks_cleanup_coordinate(
     void *opaque,
-    const struct glks_cleanup_ops *ops
+    const struct ks_cleanup_ops *ops
 ) {
     ops->stop(opaque);
     int wake_error = ops->wake_waiters(opaque);

@@ -22,7 +22,7 @@ import java.io.File
     "canonicalAddressValue",
     "deadlineMonotonicNanos",
 )
-internal class GlksFindRequest : Structure() {
+internal class KernelSnitchFindRequest : Structure() {
     @JvmField var structSize: Int = size()
     @JvmField var abiVersion: Int = 1
     @JvmField var mmStructSlabSize: Long = 0
@@ -59,7 +59,7 @@ internal class GlksFindRequest : Structure() {
     "collisionCount",
     "reserved",
 )
-internal class GlksFindResult : Structure() {
+internal class KernelSnitchFindResult : Structure() {
     @JvmField var structSize: Int = size()
     @JvmField var abiVersion: Int = 1
     @JvmField var status: Int = 0
@@ -80,13 +80,13 @@ internal class GlksFindResult : Structure() {
 }
 
 internal interface KernelSnitchNativeLibrary : Library {
-    fun glks_find_mm_struct_exact(request: GlksFindRequest, result: GlksFindResult): Int
+    fun ks_find_mm_struct_exact(request: KernelSnitchFindRequest, result: KernelSnitchFindResult): Int
 }
 
 internal object KernelSnitchNativeRunner {
     fun run(request: ExactMmStructFindRequest): MmStructFindReport {
         val started = System.nanoTime()
-        val nativeRequest = GlksFindRequest().apply {
+        val nativeRequest = KernelSnitchFindRequest().apply {
             mmStructSlabSize = request.mmStructSlabSize.toLong()
             mmSlabOrder = request.config.mmSlabOrder
             threadCount = request.config.threadCount
@@ -102,15 +102,15 @@ internal object KernelSnitchNativeRunner {
             deadlineMonotonicNanos = deadlineAfter(started, request.deadlineMillis)
             write()
         }
-        val nativeResult = GlksFindResult().apply { write() }
+        val nativeResult = KernelSnitchFindResult().apply { write() }
         val transport = runCatching {
             Native.load("lsprivilege_kernel_snitch", KernelSnitchNativeLibrary::class.java)
-                .glks_find_mm_struct_exact(nativeRequest, nativeResult)
+                .ks_find_mm_struct_exact(nativeRequest, nativeResult)
         }.getOrElse { throwable ->
             return failedLoadReport(request, started, throwable)
         }
         nativeResult.read()
-        val status = if (transport == 0) glksStatusName(nativeResult.status) else "ABI_ERROR"
+        val status = if (transport == 0) kernelSnitchStatusName(nativeResult.status) else "ABI_ERROR"
         val hasCandidate = status == "FOUND" || status == "INVALID_ADDRESS"
         val nativeCanonicalAddress = nativeResult.canonicalMmStructAddress.toULong().takeIf { hasCandidate }
         val address = nativeResult.mmStructAddress.toULong().takeIf { hasCandidate }
@@ -177,7 +177,7 @@ internal object KernelSnitchNativeRunner {
     }
 }
 
-internal fun glksStatusName(status: Int): String = when (status) {
+internal fun kernelSnitchStatusName(status: Int): String = when (status) {
     0 -> "FOUND"
     1 -> "NOT_FOUND"
     2 -> "INVALID_REQUEST"
