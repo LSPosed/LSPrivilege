@@ -101,6 +101,14 @@ Feature只含代码bundle项；data-only Feature可没有bundle，数据/native�
 
 执行准备：读取已验证Feature/工件 → 应用显式选择/允许默认政策 → 固定平台工件并取得保留 → 创建framework/基础服务 → Felix resolve并核验实际wires → 发布本会话Host服务及DS配置 → 必需服务Ready → 对外开放执行。缺失或歧义在业务入口前具名失败，不发布半Ready。根与provider的业务绑定身份分别持久化；配置生成只翻译业务边，不复制通用依赖求解。
 
+**步骤5首批只捕获标准管理准备输入。** 标准安装、E/W与Repository已具备可消费输入，但旧PluginActivationStore的domain仍是PluginPackageIdentity，旧SDK PluginIdentity也仍要求Long versionCode。不得把任意Feature版本伪成整数或从旧启动包虚构Feature；先沿现有Manager/ActivationStore补标准准备输入，再接固定工件/provider准备，进入真实Context创建时收口标准ID及其直接消费者的必要编译闭包。公共身份切换不机械等待步骤6，也不以本批管理输入宣称typed scan或运行冻结完成；不新增公开Legacy/Feature双身份体系。
+
+复用PluginManager原事务锁、PluginActivationStore及atomicWrite，在`plugin-activations/standard/`保留子目录存储StandardDomainRecord；旧记录枚举识别该目录，不将其解成旧Attack activation。记录仅含hostDomainId、executionDomain、精确visibleFeatures、可选caller与callerConfiguration，外层保留原生递增revision和expectedRevision比较。caller引用精确installation、bundle ID/摘要、声明kind/ID及componentName，实际type和完整声明来自唯一匹配的现有目录，不另复制业务schema。写入核结构、精确安装及已选caller publication，允许配置尚未全局启用的Feature；domain可无caller，不增加必须Operation root的全局要求。Missing/Valid/Corrupt具名诊断，普通修改不覆盖损坏记录。
+
+内部入口为putStandardDomain、standardDomain与captureStandardPreparation。捕获在同一事务读取domain/revision、E/W及已验证安装/目录，计算visibleFeatures与实际安装及E的交集，再排除W。StandardPreparationInput保留独立的domain/配置副本、请求集合与有效集合/排除原因、精确Feature ID及归档摘要/长度、原Feature JSON身份与受控原字节副本、bundle ID/摘要/长度/路径事实、既有目录诊断及匹配后的caller声明。不得把可变Resource attributes直接作为不可变快照。domain缺失、revision冲突、domain或E/W损坏、CallerNotSelected、caller不在有效集合、caller publication不唯一或不可解释时具名拒绝，不改状态、不换默认caller；无关Feature的排除/目录诊断保留，不伪成空声明也不要求它们全部Ready。管理变化不能改已返回输入。
+
+该输入只固定管理事实，不取得runtime使用保留，也不保证路径永远可读。后续标准runtime准备器只消费该输入，先取得真实工件保留再交materializer；同一固定候选内读取无状态provider.dependencies、核Class/wires并补齐路由，不回读live E/W重选。普通scan只需domain允许集合与caller入口，Operation/EP override可为空：唯一候选默认、MULTIPLE完整集合、SINGLE歧义报告，provider使用自身配置，不分析body或逐边手填。当前静态投影不含constructor依赖，不以移动测试硬编码代替通用接线。原PluginDistributionStorageTest管理用例覆盖捕获A后修改E/W或domain得B、A内容不变、revision冲突保全；不提前扩runtime/GC/设备矩阵。实际资源保留、provider准备、真实Context与typed调用仍是后续具名交付。
+
 冻结记录包含精确Feature与工件摘要、实际使用的bundle identities、业务选择、配置值、Resource/Artifact revision及物理执行输入。wires为解析结果证据/恢复校验，不是另一个手工求解权威。worker只消费该记录及交付工件；不能回读实时目录再选。管理更新/禁用/卸载改变新会话可选集合；已有会话不update/refresh bundle，也不更新其ConfigAdmin配置。冻结集合的所有可能晚加载资源/native在仍有业务实例引用或实际工作使用期间保留，不仅统计已打开文件。尚未取得的必需依赖创建失败时具名失败，不按ranking替换已选实现；已交付的普通对象不因工厂服务的管理变化自动失效。DS基础服务的自动重激活不代表恢复原业务状态，SCR只能停用其自己拥有的基础设施/工厂实例，不能据此提前破坏调用者持有的业务图或资源。
 
 ### 4. 开发者接口必要性与进一步简化

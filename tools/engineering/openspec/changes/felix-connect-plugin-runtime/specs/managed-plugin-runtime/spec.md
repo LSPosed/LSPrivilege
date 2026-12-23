@@ -158,6 +158,15 @@ Shared API types SHALL have explicit artifact and Class identity. Operation auth
 
 Discovery MAY use compatible ranges and declared default ranking policies. Explicit user selection and already frozen execution MUST NOT be replaced by ranking, installation order or management changes. Creation and injection SHALL use exact selected identities without a duplicate generic service container. DS configuration targets apply only to DS-owned factory/infrastructure services.
 
+#### Scenario: Standard domain management input is captured
+
+- **WHEN** Manager captures preparation input from a standard domain record
+- **THEN** it reads domain revision, exact visible installations, global enable/withdrawal state and verified standard content under the same store transaction
+- **AND** it preserves exact eligible content and exclusion diagnostics in an independent snapshot that later management changes do not mutate
+- **AND** missing or corrupt authority, revision conflict or an unavailable selected caller produces a named failure rather than a substituted caller or an apparently empty valid domain
+- **AND** a domain may be stored without a caller, while a caller preparation request requires an actual unambiguous publication
+- **AND** this management snapshot alone is not reported as runtime retention, resolved wiring, ready business instances or completed execution freezing
+
 #### Scenario: Provider owns its nested selection
 
 - **WHEN** consumers A and B choose different provider configurations, each of which depends on a codec
