@@ -76,6 +76,7 @@ class ManagedOperationGenerationTest {
             dependencies {
                 implementation(files(rootProject.file("plugin-api.jar")))
                 ksp(files(rootProject.file("operation-ksp.jar")))
+                ksp("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
             }
             ksp {
                 arg("lsprivilege.pluginId", "fixture.sdk")

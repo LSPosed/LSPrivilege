@@ -17,6 +17,8 @@ import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.lsposed.lsprivilege.plugin.host.distribution.*
 import org.osgi.service.feature.FeatureService
+import org.osgi.service.feature.FeatureExtension
+import kotlinx.serialization.json.*
 
 /** The same normal producer ZIP used by instrumentation, with no SCR or business object creation. */
 class PluginDistributionStorageTest {
@@ -41,7 +43,43 @@ class PluginDistributionStorageTest {
         val reopened = manager(root).distributionInventory().single()
         assertEquals(installed.source, reopened.source)
         assertEquals(bundle.path, reopened.bundles.single().path)
+        assertTrue(reopened.declarationCatalog.single().bundles.single().state is DeclarationCatalogState.Available)
         assertTrue(manager.inventory().packages.isEmpty())
+        val before = manager.selectionSnapshot()
+        for (variant in listOf("unknown", "missing", "mismatch")) {
+            val file = temporary.newFile("$variant.zip").toPath()
+            rewrite(archive, file) { name, bytes -> if (!name.endsWith(".osgifeature")) bytes else {
+                val featureService = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
+                val feature = featureService.readFeature(bytes.toString(Charsets.UTF_8).reader())
+                val factory = featureService.builderFactory
+                val builder = factory.newFeatureBuilder(feature.id).addBundles(*feature.bundles.toTypedArray())
+                if (variant != "missing") {
+                    val raw = Json.parseToJsonElement(feature.extensions.getValue(DECLARATION_EXTENSION).json).jsonObject
+                    val altered = if (variant == "unknown") JsonObject(raw + ("schemaVersion" to JsonPrimitive(99))) else {
+                        val entries = raw.getValue("bundles").jsonArray.toMutableList()
+                        val entry = entries.first().jsonObject
+                        val projection = entry.getValue("projection").jsonObject
+                        val declarations = projection.getValue("declarations").jsonArray.toMutableList()
+                        declarations[0] = JsonObject(declarations[0].jsonObject + ("id" to JsonPrimitive("fixture.changed")))
+                        entries[0] = JsonObject(entry + ("projection" to JsonObject(projection + ("declarations" to JsonArray(declarations)))))
+                        JsonObject(raw + ("bundles" to JsonArray(entries)))
+                    }
+                    builder.addExtensions(factory.newExtensionBuilder(DECLARATION_EXTENSION, FeatureExtension.Type.JSON, FeatureExtension.Kind.OPTIONAL)
+                        .setJSON(altered.toString()).build())
+                }
+                StringWriter().also { featureService.writeFeature(builder.build(), it) }.toString().toByteArray(Charsets.UTF_8)
+            } }
+            val changed = manager.installDistribution(PathPluginArchiveSource(file, PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            assertEquals(installed.bundles.single().sha256, changed.bundles.single().sha256)
+            val state = changed.declarationCatalog.single().bundles.single().state
+            when (variant) {
+                "unknown" -> assertTrue(state is DeclarationCatalogState.UnsupportedVersion)
+                "missing" -> assertTrue(state is DeclarationCatalogState.MissingProjection)
+                "mismatch" -> assertTrue(state is DeclarationCatalogState.MalformedProjection)
+            }
+            assertEquals(before, manager.selectionSnapshot())
+            assertArrayEquals(source, Files.readAllBytes(installed.directory.resolve("origin.json")))
+        }
         val installedFeature = Files.walk(installed.directory.resolve("content")).use { paths ->
             paths.filter { it.fileName.toString().endsWith(".osgifeature") }.findFirst().get()
         }

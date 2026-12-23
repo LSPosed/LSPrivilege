@@ -19,6 +19,7 @@ tasks.withType<JavaCompile>().configureEach {
 
 dependencies {
     implementation(kotlin("stdlib"))
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
     compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.14")
 
     testImplementation(gradleTestKit())

@@ -21,6 +21,7 @@ import org.lsposed.lsprivilege.plugin.host.PluginManager
 import org.lsposed.lsprivilege.plugin.host.distribution.PathPluginArchiveSource
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
+import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.osgi.framework.FrameworkEvent
@@ -59,6 +60,18 @@ class AndroidScanAggregationDeviceTest {
                     .use { input -> archive.outputStream().use(input::copyTo) }
                 val installed = manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
                 assertEquals(name, installed.features.single().id.artifactId)
+                val state = installed.declarationCatalog.single().bundles.single().state
+                assertTrue("$name declaration state: $state", state is DeclarationCatalogState.Available)
+                val declarations = (state as DeclarationCatalogState.Available).declarations
+                when (name) {
+                    "scan-api" -> assertTrue(declarations.any { it.kind == "extension-point" && it.id == "example.scan.checks" && it.publication == null })
+                    "scan-owner" -> {
+                        assertTrue(declarations.any { it.kind == "operation" && it.id == "example.scan.local" && it.publication?.sourceKind == "class" })
+                        assertTrue(declarations.any { it.kind == "operation" && it.id == "example.scan.describe" && it.publication?.sourceKind == "function" })
+                        assertFalse(declarations.any { it.kind == "extension-point" })
+                    }
+                    "scan-trailing", "scan-todo" -> assertTrue(declarations.any { it.kind == "contribution" && it.contract?.id == "example.scan.checks" })
+                }
                 val bundle = installed.bundles.single()
                 prepared += AndroidBundleMaterializer.materialize(name, installed.bundleFile(bundle).toFile(), File(root, "prepared"),
                     android.os.Build.SUPPORTED_ABIS.first(), retainedInputs = AutoCloseable { })

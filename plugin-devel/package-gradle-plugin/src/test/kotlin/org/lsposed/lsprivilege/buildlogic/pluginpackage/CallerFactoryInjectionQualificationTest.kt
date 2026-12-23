@@ -15,8 +15,18 @@ class CallerFactoryInjectionQualificationTest {
     @Test fun `selected dynamic providers construct their own contexts and complete ALL without registry retaining the caller graph`() {
         val author = AndroidPluginBuildTest().apply { directory = this@CallerFactoryInjectionQualificationTest.directory }
         author.fixture()
-        author.write("owner/bnd.bnd", "")
+        val display = "comma, semicolon; quote\" backslash\\ macro=\${declaration.literal}; builtin=\${sum;1;2}"
+        author.write("owner/bnd.bnd", "declaration.literal=EXPANSION_MUST_NOT_REPLACE_TEXT")
+        val ownerBuild = directory.resolve("owner/build.gradle.kts")
+        Files.writeString(ownerBuild, Files.readString(ownerBuild) + "\ndependencies { add(\"androidPluginBundles\", project(mapOf(\"path\" to \":scan-api\", \"configuration\" to \"androidPluginBundleElements\"))) }\n")
         Files.delete(directory.resolve("owner/src/main/resources/OSGI-INF/native.xml"))
+        author.write("scan-api/src/main/kotlin/example/scan/api/CatalogOnly.kt", """
+            package example.scan.api
+            import org.lsposed.lsprivilege.plugin.api.*
+            @ExtensionPoint(id = "fixture.empty", cardinality = ExtensionCardinality.MULTIPLE) interface EmptyPoint
+            @Operation(id = "fixture.contract-only", displayNameKey = "contract.only.title", domains = [ExecutionDomain.SHIZUKU_SHELL])
+            interface ContractOnly { fun value(): String }
+        """)
         val api = directory.resolve("scan-api/src/main/kotlin/example/scan/api/Contracts.kt")
         Files.writeString(api, Files.readString(api) + """
 
@@ -109,7 +119,7 @@ class CallerFactoryInjectionQualificationTest {
                     }
                 }
             }
-            @Operation class Owner(private val context: PluginContext, private val b: B, private val checks: List<Check>,
+            @Operation(displayNameKey = ${literal(display)}, domains = [ExecutionDomain.APP_UID]) class Owner(private val context: PluginContext, private val b: B, private val checks: List<Check>,
                 private val options: Options = Options(), private val ordinaryList: List<String> = emptyList()) {
                 init { Made.entries += "A" }
                 @Operation fun value(): List<String> {
@@ -158,8 +168,8 @@ class CallerFactoryInjectionQualificationTest {
             }
             class FunctionReceiver(private val context: PluginContext, private val c: C) {
                 init { FunctionEvents.entries += "receiver" }
-                @Operation(id = "member-functions") fun memberValue(value: String): String = context.module.id + "/" + c.value() + "/" + value
-                @Operation(id = "member-functions") suspend fun pauseMember(value: String): String {
+                @Operation(id = "member-functions", displayNameKey = "member.normal", domains = [ExecutionDomain.SHIZUKU_SHELL]) fun memberValue(value: String): String = context.module.id + "/" + c.value() + "/" + value
+                @Operation(id = "member-functions", displayNameKey = "member.suspend", domains = [ExecutionDomain.APP_UID]) suspend fun pauseMember(value: String): String {
                     kotlinx.coroutines.delay(10); return memberValue(value)
                 }
                 @Operation(id = "member-extension")
@@ -243,6 +253,55 @@ class CallerFactoryInjectionQualificationTest {
                     assertTrue(xml.contains("PluginDefinitionProvider"), xml)
                     assertFalse(xml.contains("name=\"pluginContext\""), xml)
                 }
+            }
+        }
+        val projections = featureProjections()
+        val apiProjection = projections.getValue("example.scan:scan-api:jar:android:1.0.0").get("declarations").toList()
+        val emptyPoint = apiProjection.single { it.get("id").asText() == "fixture.empty" }
+        assertEquals("MULTIPLE", emptyPoint.get("cardinality").asText())
+        assertTrue(emptyPoint.get("publication").isNull)
+        val contractOnly = apiProjection.single { it.get("id").asText() == "fixture.contract-only" }
+        assertEquals(listOf("SHIZUKU_SHELL"), contractOnly.get("domains").map { it.asText() })
+        assertTrue(contractOnly.get("publication").isNull)
+        val ownerProjection = projections.getValue("example.scan:owner:jar:android:1.0.0").get("declarations").toList()
+        assertFalse(ownerProjection.any { it.get("kind").asText() == "extension-point" || it.get("id").asText() == "fixture.contract-only" })
+        val operation = ownerProjection.single { it.get("id").asText() == "example.scan.owner.Owner" }
+        assertEquals(display, operation.get("displayNameKey").asText())
+        val members = ownerProjection.single { it.get("id").asText() == "member-functions" }
+        assertTrue(members.get("domains").isEmpty)
+        assertEquals(listOf("SHIZUKU_SHELL"), members.get("callables").single { it.get("name").asText() == "memberValue" }.get("domains").map { it.asText() })
+        assertEquals("member.suspend", members.get("callables").single { it.get("name").asText() == "pauseMember" }.get("displayNameKey").asText())
+        assertEquals("example.scan.api.FactoryCheck", ownerProjection.single { it.get("id").asText() == "top-factory" }.get("publication").get("declaredProductType").asText())
+        Files.delete(directory.resolve("scan-api/src/main/kotlin/example/scan/api/CatalogOnly.kt"))
+        author.run(":owner:androidPluginDistribution")
+        val rebuilt = featureProjections().getValue("example.scan:scan-api:jar:android:1.0.0").get("declarations")
+        assertFalse(rebuilt.any { it.get("id").asText() in setOf("fixture.empty", "fixture.contract-only") })
+    }
+
+    private fun literal(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + "\""
+
+    private fun featureProjections(): Map<String, com.fasterxml.jackson.databind.JsonNode> {
+        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+        val service = java.util.ServiceLoader.load(org.osgi.service.feature.FeatureService::class.java, org.osgi.service.feature.FeatureService::class.java.classLoader).single()
+        ZipFile(directory.resolve("owner/build/outputs/android-plugin/owner-1.0.0-android.zip").toFile()).use { zip ->
+            val feature = zip.getInputStream(zip.getEntry("example/scan/owner/1.0.0/owner-1.0.0-android.osgifeature")).reader().use(service::readFeature)
+            val extension = feature.extensions.getValue("lsprivilege.declarations")
+            assertEquals(org.osgi.service.feature.FeatureExtension.Kind.OPTIONAL, extension.kind)
+            val entries = mapper.readTree(extension.json).get("bundles")
+            assertEquals(feature.bundles.map { it.id.toString() }.toSet(), entries.map { it.get("id").asText() }.toSet())
+            return entries.associate { entry ->
+                val id = service.getIDfromMavenCoordinates(entry.get("id").asText())
+                val path = "${id.groupId.replace('.', '/')}/${id.artifactId}/${id.version}/${id.artifactId}-${id.version}-${id.classifier.get()}.${id.type.get()}"
+                val actual = java.util.zip.ZipInputStream(zip.getInputStream(zip.getEntry(path))).use { jar ->
+                    var tree: com.fasterxml.jackson.databind.JsonNode? = null
+                    while (true) {
+                        val resource = jar.nextEntry ?: break
+                        if (resource.name == "META-INF/lsprivilege/declarations.json") { tree = mapper.readTree(jar.readBytes()); break }
+                    }
+                    requireNotNull(tree)
+                }
+                assertEquals(actual, entry.get("projection"))
+                id.toString() to actual
             }
         }
     }

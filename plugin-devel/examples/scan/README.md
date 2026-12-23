@@ -46,7 +46,9 @@ val findings = scanner.scan("TODO  ", includeTodo = true)
 发行 ZIP 并保留其构建任务依赖；无需读取固定 build 路径或手动复制发布 JAR。
 运行输入集合应设为非传递，不把 JVM 编译依赖自动当作安装插件。
 
-Android 聚合输入先经既有 `PluginManager.installDistribution` 安装，复用 archive source/stager 和事务锁；标准 Feature、Repository 内容引用、最终 bundle 摘要/大小与 manifest 身份均在 staging 验证。原归档、解包内容和来源事实一起原子发布到 `distributions/<archiveSha256>/`，重装保留首次来源；materializer 使用安装后的 bundle 路径。安装目录只提供 Feature/bundle 静态事实，不启动 SCR、不伪造旧 manifest 或 Operation 目录，也不改变现有业务选择。该安装纵切已通过两项主机测试及 API 31 模拟器上的原聚合调用单例，覆盖标准解析依赖的实际 Android 初始化与安装后加载；这不是产品 bootstrap、完整管理或冻结/native 能力已完成的证明。
+Android 聚合输入先经既有 `PluginManager.installDistribution` 安装，复用 archive source/stager 和事务锁；标准 Feature、Repository 内容引用、最终 bundle 摘要/大小与 manifest 身份均在 staging 验证。原归档、解包内容和来源事实一起原子发布到 `distributions/<archiveSha256>/`，重装保留首次来源；materializer 使用安装后的 bundle 路径。既有安装纵切已通过两项主机测试及 API 31 模拟器上的原聚合调用单例，覆盖标准解析依赖的实际 Android 初始化与安装后加载；这不是产品 bootstrap、完整管理或冻结/native 能力已完成的证明。
+
+KSP 从同一份声明/shape 事实生成 `META-INF/lsprivilege/declarations.json`，不要求作者再填写目录；接口 Operation、零贡献 EP 也会单独记录，引用外部合同的贡献不会重复声明该合同。Feature task 从最终 DEX JAR 逐项读取资源，按真实 Feature bundle ID 搬运到 `lsprivilege.declarations` OPTIONAL JSON 扩展；多 bundle 与独立 Feature 的归属仍各自保留。Host 通过 `distributionInventory().flatMap { it.declarationCatalog }` 做静态解释，并将 Feature 副本与已验证 bundle 的实际 JSON 投影核对。`Available` 仅表示 schema 可读，不表示 shape 完整或实例 Ready；缺投影、未知版本、格式错误/副本不一致分别保留诊断，不改变标准安装失败语义，不启动业务 Class/SCR，也不做选择、冻结或回退。该投影/目录链已通过真实 SDK 多 bundle 与增量删除资格、两项安装主机测试，以及 API 31 原聚合调用单例；配置缓存保存与复用也已验证。此证据不表示产品 bootstrap、业务选择、冻结或 native 退休已经完成。
 
 `sdk` composite 的真实 API/KSP 源码仍位于原目录，但其输出位于本示例的
 `sdk/build/projects/`，与根应用相同源码项目的默认 build 目录分离。

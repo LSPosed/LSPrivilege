@@ -25,13 +25,28 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
         override val enableContextParameters: Boolean = true
     }
     private val emitted = hashSetOf<String>()
+    private val projection = DeclarationProjectionWriter(environment.codeGenerator)
+    private var failed = false
+    private var pending = false
 
     @OptIn(KspExperimental::class)
     override fun process(resolver: com.google.devtools.ksp.processing.Resolver): List<KSAnnotated> {
-        val symbols = (resolver.getSymbolsWithAnnotation(CONTRIBUTION) +
-            resolver.getSymbolsWithAnnotation(OPERATION).filter { it !is KSClassDeclaration || it.classKind != ClassKind.INTERFACE })
+        projection.sources(resolver.getAllFiles())
+        val allSymbols = (resolver.getSymbolsWithAnnotation(CONTRIBUTION) + resolver.getSymbolsWithAnnotation(OPERATION) + resolver.getSymbolsWithAnnotation(POINT))
             .distinct().toList()
-        val deferred = symbols.filterNot { it.validate(apiFeatures = apiFeatures) }
+        val deferred = allSymbols.filterNot { it.validate(apiFeatures = apiFeatures) }
+        pending = deferred.isNotEmpty()
+        allSymbols.filterIsInstance<KSClassDeclaration>().filter { it !in deferred && it.containingFile != null &&
+            (it.annotation(POINT) != null || (it.classKind == ClassKind.INTERFACE && it.annotation(OPERATION) != null)) }.forEach { contract ->
+            try {
+                val id = contract.contractId()
+                require(id.isNotBlank()) { "Business contract id must not be blank: ${contract.qualifiedName}" }
+                projection.contract(contract, id, contract.binaryName(), contractShapeFacts(contract, id, contract.binaryName(), resolver))
+            } catch (failure: IllegalArgumentException) { failed = true; environment.logger.error(failure.message.orEmpty(), contract) }
+              catch (failure: IllegalStateException) { failed = true; environment.logger.error(failure.message.orEmpty(), contract) }
+        }
+        val symbols = allSymbols.filter { it.annotation(CONTRIBUTION) != null ||
+            (it.annotation(OPERATION) != null && (it !is KSClassDeclaration || it.classKind != ClassKind.INTERFACE)) }
         val operationFunctions = symbols.filterIsInstance<KSFunctionDeclaration>().filter {
             it.annotation(OPERATION) != null && (it.parentDeclaration as? KSClassDeclaration)?.annotation(OPERATION) == null
         }
@@ -58,11 +73,13 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
             if (functions.any { it in deferred } || factories.any { it in deferred }) return@forEach
             val identity = "function:$id"
             if (identity !in emitted) try {
-                FunctionOperationRenderer(environment.codeGenerator).generate(functions, factories, resolver, id)
+                FunctionOperationRenderer(environment.codeGenerator).generate(functions, factories, resolver, id, projection)
                 emitted += identity
             } catch (failure: IllegalArgumentException) {
+                failed = true
                 environment.logger.error(failure.message.orEmpty(), functions.first())
             } catch (failure: IllegalStateException) {
+                failed = true
                 environment.logger.error(failure.message.orEmpty(), functions.first())
             }
         }
@@ -116,41 +133,7 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
                 require(extension == null || operation == null) { "contract cannot be both ExtensionPoint and Operation: ${contract.binaryName()}" }
                 val contractId = contract.contractId()
                 require(contractId.isNotBlank()) { "extension point id must not be blank: ${contract.binaryName()}" }
-                val shapeGaps = mutableListOf<String>()
-                if (contract.typeParameters.isNotEmpty()) shapeGaps += "contract type parameters: ${contract.binaryName()}"
-                contract.getAllProperties().filter { it.isPublic() }.forEach {
-                    shapeGaps += "public property accessors: ${contract.binaryName()}.${it.simpleName.asString()}"
-                }
-                val functions = contract.getAllFunctions().filter { function ->
-                    function.simpleName.asString() != "<init>" && function.isPublic() &&
-                        (function.parentDeclaration as? KSClassDeclaration)?.qualifiedName?.asString() !in setOf("kotlin.Any", "java.lang.Object") &&
-                        Modifier.JAVA_STATIC !in function.modifiers
-                }.toList()
-                functions.filter { it.typeParameters.isNotEmpty() || it.contextParameters.isNotEmpty() || it.extensionReceiver != null }.forEach {
-                    shapeGaps += "generic/context/extension callable: ${contract.binaryName()}.${it.simpleName.asString()}"
-                }
-                val entries = if (shapeGaps.isNotEmpty()) emptyList() else functions.mapNotNull { function ->
-                    val subject = "${contract.binaryName()}.${function.simpleName.asString()}"
-                    val member = function.asMemberOf(contract.asStarProjectedType())
-                    val types = member.parameterTypes.filterNotNull()
-                    val resultType = member.returnType
-                    if (member.isError || types.size != function.parameters.size || resultType == null ||
-                        (types + listOfNotNull(resultType)).any { it.hasUnmappedShapeType() }) {
-                        shapeGaps += "unresolved/value-class/member type mapping: $subject"
-                        null
-                    } else {
-                        val mapped = CanonicalOperationSignatures.jvmDescriptor(resolver, function)
-                        val jvmName = resolver.getJvmName(function)
-                        if (mapped == null || !mapped.startsWith('(') || ')' !in mapped || "<ERROR>" in mapped || jvmName == null) {
-                            shapeGaps += "KSP JVM signature mapping: $subject"
-                            null
-                        } else {
-                            CanonicalOperationSignatures.entry(contractId, function, "INSTANCE", mapped,
-                                types, resultType, jvmName) { error("DS shape return type is unresolved: $subject") }
-                        }
-                    }
-                }
-                val shape = if (shapeGaps.isNotEmpty()) null else CanonicalOperationSignatures.shape(entries.distinct())
+                val shape = contractShapeFacts(contract, contractId, contract.binaryName(), resolver)
                 val constructor = if (factory != null || declaration.classKind == ClassKind.OBJECT) null else {
                     val constructors = declaration.getConstructors().filter { it.isPublic() }.toList()
                     declaration.primaryConstructor?.takeIf { it.isPublic() } ?: constructors.singleOrNull()
@@ -166,21 +149,25 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
                 val origins = (listOfNotNull(source.containingFile, declaration.containingFile, contract.containingFile)).distinct()
                 val dependencies = Dependencies(aggregating = false, *origins.toTypedArray())
                 val provider = DefinitionProviderRenderer(environment.codeGenerator).generate(declaration, contract, constructor, dependencies, className, factory)
-                StandardDsRenderer(environment.codeGenerator).generate(
-                    StandardDsComponent(className, contract.binaryName(), contractId,
-                        contribution?.string("id").orEmpty().ifEmpty { className }, extension != null, cardinality, shape, shapeGaps.sorted(), provider,
-                        declaration.binaryName(), factory != null),
-                    dependencies,
-                )
+                val component = StandardDsComponent(className, contract.binaryName(), contractId,
+                    contribution?.string("id").orEmpty().ifEmpty { className }, extension != null, cardinality, shape.value, shape.gaps, provider,
+                    declaration.binaryName(), factory != null)
+                StandardDsRenderer(environment.codeGenerator).generate(component, dependencies)
+                projection.publication(component, source, contract, shape.functions)
                 emitted += className
             } catch (failure: IllegalArgumentException) {
+                failed = true
                 environment.logger.error(failure.message.orEmpty(), symbol)
             } catch (failure: IllegalStateException) {
+                failed = true
                 environment.logger.error(failure.message.orEmpty(), symbol)
             }
         }
         return deferred
     }
+
+    override fun finish() { if (!failed && !pending) projection.finish() }
+    override fun onError() { failed = true }
 
     private fun KSAnnotated.annotation(name: String): KSAnnotation? = annotations.singleOrNull {
         it.annotationType.resolve().declaration.qualifiedName?.asString() == name
@@ -194,10 +181,6 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
 
     private fun KSClassDeclaration.contractId(): String = annotation(POINT)?.string("id")
         ?: annotation(OPERATION)!!.string("id").ifEmpty { binaryName() }
-
-    private fun KSType.hasUnmappedShapeType(): Boolean = isError || declaration is KSTypeParameter ||
-        declaration.annotation("kotlin.jvm.JvmInline") != null ||
-        arguments.any { it.type?.resolve()?.hasUnmappedShapeType() == true }
 
     private fun KSClassDeclaration.binaryName(): String = (parentDeclaration as? KSClassDeclaration)?.let {
         it.binaryName() + "$" + simpleName.asString()

@@ -348,6 +348,7 @@ class StandardDsGenerationTest {
                     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                     $apiDependency
                     ksp(files(rootProject.file("operation-ksp.jar")))
+                    ksp("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
                 }
                 ksp { arg("lsprivilege.generation", "ds") }
             """)

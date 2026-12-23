@@ -1,7 +1,7 @@
 package org.lsposed.lsprivilege.buildlogic.pluginpackage
 
 import java.io.File
-import org.gradle.api.artifacts.Configuration
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 
@@ -14,21 +14,23 @@ internal data class AndroidBundleArtifact(
     val path: String get() = "${group.replace('.', '/')}/$artifact/$version/$fileName"
 }
 
-internal fun resolvedAndroidBundles(configuration: Configuration): List<AndroidBundleArtifact> {
-    val variants = configuration.incoming.artifacts.artifacts.associateBy { it.id }
-    return configuration.resolvedConfiguration.resolvedArtifacts.map { artifact ->
-        require(artifact.classifier == "android" && artifact.extension == "jar") {
-            "androidPluginBundles requires an Android-classified JAR: ${artifact.id}"
+internal data class AndroidArtifactMetadata(val classifier: String?, val extension: String?)
+
+internal fun resolvedAndroidBundles(
+    artifacts: Set<ResolvedArtifactResult>,
+    metadata: Map<String, AndroidArtifactMetadata>,
+): List<AndroidBundleArtifact> = artifacts.map { result ->
+    val artifact = requireNotNull(metadata[result.id.displayName]) { "No resolved artifact metadata for ${result.id}" }
+    require(artifact.classifier == "android" && artifact.extension == "jar") {
+        "androidPluginBundles requires an Android-classified JAR: ${result.id}"
+    }
+    when (val component = result.id.componentIdentifier) {
+        is ModuleComponentIdentifier -> AndroidBundleArtifact(component.group, component.module, component.version, result.file)
+        is ProjectComponentIdentifier -> {
+            val capability = result.variant.capabilities.singleOrNull()
+                ?: error("Android project bundle needs one publication-coordinate outgoing capability: $component")
+            AndroidBundleArtifact(capability.group, capability.name, requireNotNull(capability.version), result.file)
         }
-        val result = requireNotNull(variants[artifact.id]) { "No resolved variant for ${artifact.id}" }
-        when (val component = result.id.componentIdentifier) {
-            is ModuleComponentIdentifier -> AndroidBundleArtifact(component.group, component.module, component.version, artifact.file)
-            is ProjectComponentIdentifier -> {
-                val capability = result.variant.capabilities.singleOrNull()
-                    ?: error("Android project bundle needs one publication-coordinate outgoing capability: $component")
-                AndroidBundleArtifact(capability.group, capability.name, requireNotNull(capability.version), artifact.file)
-            }
-            else -> error("Android bundle needs published module/project coordinates: $component")
-        }
+        else -> error("Android bundle needs published module/project coordinates: $component")
     }
 }

@@ -34,9 +34,10 @@ internal data class DistributionBundle(
     val sha256: String,
     val size: Long,
     val resource: Resource,
+    internal val declarationProjection: ByteArray?,
 )
 
-/** Static standard models only; this is not an Operation catalog or an activated plugin set. */
+/** Static standard models and declaration diagnostics; no activated plugin set or Ready instance. */
 internal data class InstalledPluginDistribution(
     val directory: Path,
     val archiveSha256: String,
@@ -46,6 +47,9 @@ internal data class InstalledPluginDistribution(
     val features: List<Feature>,
     val bundles: List<DistributionBundle>,
 ) {
+    val declarationCatalog: List<FeatureDeclarationCatalog> get() = PluginDeclarationCatalog.read(this)
+
+    fun bundleFor(id: ID): DistributionBundle = bundles.single { it.path == distributionBundlePath(id) }
     fun bundleFile(bundle: DistributionBundle): Path {
         require(bundle in bundles) { "Bundle is not in this distribution" }
         return directory.resolve("content").resolve(requireArchivePath(bundle.path))
@@ -150,14 +154,15 @@ internal class PluginDistributionStorage(private val root: Path) {
             require(Files.size(file) == size && digest(file) == sha256) { "Repository content digest/size mismatch: $relative" }
             val identity = resource.getCapabilities("osgi.identity").single().attributes
             require(identity["type"] in setOf("osgi.bundle", "osgi.fragment")) { "Repository content is not a bundle: $relative" }
-            JarFile(file.toFile()).use { jar ->
+            val projection = JarFile(file.toFile()).use { jar ->
                 val manifest = requireNotNull(jar.manifest) { "Bundle manifest is missing: $relative" }.mainAttributes
                 require(manifest.getValue("Bundle-SymbolicName")?.substringBefore(';')?.trim() == identity["osgi.identity"] &&
                     Version.parseVersion(manifest.getValue("Bundle-Version")) == identity["version"]) {
                     "Bundle manifest differs from Repository identity: $relative"
                 }
+                jar.getJarEntry(DECLARATION_RESOURCE)?.let { entry -> jar.getInputStream(entry).use { it.readBytes() } }
             }
-            DistributionBundle(relative, sha256, size, resource)
+            DistributionBundle(relative, sha256, size, resource, projection)
         }
         require(bundles.map { it.path }.distinct().size == bundles.size) { "Repository repeats a content path" }
         val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
@@ -166,7 +171,7 @@ internal class PluginDistributionStorage(private val root: Path) {
         require(features.isNotEmpty() && features.map { it.id }.distinct().size == features.size) { "Distribution needs distinct standard Features" }
         val indexed = bundles.associateBy { it.path }
         features.forEach { feature -> feature.bundles.forEach { bundle ->
-            require(mavenPath(bundle.id) in indexed) { "Feature bundle is not in this Repository: ${bundle.id}" }
+            require(distributionBundlePath(bundle.id) in indexed) { "Feature bundle is not in this Repository: ${bundle.id}" }
         } }
         features to bundles
     }
@@ -175,13 +180,6 @@ internal class PluginDistributionStorage(private val root: Path) {
         val uri = URI(value)
         require(!uri.isAbsolute && uri.rawAuthority == null && uri.rawQuery == null && uri.rawFragment == null) { "Offline content URL must be relative: $value" }
         return requireArchivePath(requireNotNull(uri.normalize().path)).toString().replace('\\', '/')
-    }
-
-    /** Maven2 layout is projected from the standard ID, never inferred from a filename. */
-    private fun mavenPath(id: ID): String {
-        val classifier = id.classifier.orElse("").let { if (it.isEmpty()) "" else "-$it" }
-        val type = id.type.orElse("jar")
-        return relativeContentPath("${id.groupId.replace('.', '/')}/${id.artifactId}/${id.version}/${id.artifactId}-${id.version}$classifier.$type")
     }
 
     private fun requireRegular(path: Path) {
@@ -227,4 +225,12 @@ internal class PluginDistributionStorage(private val root: Path) {
             installedAt, features, bundles,
         )
     }
+}
+
+/** Maven2 layout is projected from the standard ID, never inferred from a filename. */
+private fun distributionBundlePath(id: ID): String {
+    val classifier = id.classifier.orElse("").let { if (it.isEmpty()) "" else "-$it" }
+    val uri = URI("${id.groupId.replace('.', '/')}/${id.artifactId}/${id.version}/${id.artifactId}-${id.version}$classifier.${id.type.orElse("jar")}")
+    require(!uri.isAbsolute && uri.rawAuthority == null && uri.rawQuery == null && uri.rawFragment == null) { "Offline bundle ID must have a relative Maven path" }
+    return requireArchivePath(requireNotNull(uri.normalize().path)).toString().replace('\\', '/')
 }

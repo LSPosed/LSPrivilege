@@ -20,7 +20,7 @@ import java.util.HexFormat
 internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
     @OptIn(KspExperimental::class)
     fun generate(functions: List<KSFunctionDeclaration>, factories: List<KSFunctionDeclaration>,
-        resolver: Resolver, contractId: String) {
+        resolver: Resolver, contractId: String, projection: DeclarationProjectionWriter) {
         val definitions = DefinitionProviderRenderer(generator)
         fun sourceSignature(function: KSFunctionDeclaration): String = buildString {
             append(function.simpleName.asString())
@@ -209,11 +209,13 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
             } else CanonicalOperationSignatures.entry(contractId, function, function.kind(), descriptor,
                 mappedJvmName = jvmName) { error("Operation function return type is unresolved: $subject") }
         }
-        StandardDsRenderer(generator).generate(StandardDsComponent(
+        val component = StandardDsComponent(
             "$packageName.$adapterName", "$packageName.$contractName", contractId, contractId, false, null,
             if (shapeGaps.isEmpty()) CanonicalOperationSignatures.shape(entries) else null, shapeGaps.distinct().sorted(),
             "$packageName.$providerName", "$packageName.$adapterName", false,
-        ), dependencies)
+        )
+        StandardDsRenderer(generator).generate(component, dependencies)
+        projection.publication(component, ordered.first(), null, ordered)
     }
 
     private fun KSFunctionDeclaration.instanceMember(): Boolean = parentDeclaration is KSClassDeclaration &&
