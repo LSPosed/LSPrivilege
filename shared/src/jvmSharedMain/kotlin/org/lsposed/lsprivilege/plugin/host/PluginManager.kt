@@ -49,6 +49,8 @@ import org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribut
 import org.osgi.service.feature.ID
 import org.apache.maven.artifact.versioning.ComparableVersion
 import org.lsposed.lsprivilege.plugin.host.distribution.RepositoryFeatureIdentity
+import org.lsposed.lsprivilege.plugin.host.distribution.StaticPluginDeclaration
+import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
 
 private const val OPERATION_SURFACE_POINT = "lsprivilege.operationSurface"
 private const val ATTACK_POINT = "lsprivilege.attack"
@@ -136,6 +138,85 @@ class PluginManager(
 
     internal fun distributionInventory(): List<InstalledPluginDistribution> =
         PluginStoreTransactionLock.withLock(root) { distributions.inventory() }
+
+    internal fun putStandardDomain(record: StandardDomainRecord, expectedRevision: Long): StoredStandardDomain = mutateState {
+        val inventory = distributions.inventory()
+        val installed = standardFeatureInstallations(inventory)
+        record.visibleFeatures.forEach { identity ->
+            if (identity !in installed) throw StandardPreparationException(StandardPreparationFailureCode.MISSING_INSTALLATION,
+                "standard domain references an absent Feature: $identity")
+        }
+        record.caller?.let { caller ->
+            if (caller.installation !in record.visibleFeatures) throw StandardPreparationException(StandardPreparationFailureCode.CALLER_INELIGIBLE,
+                "caller is outside the domain visible Features")
+            standardCallerDeclaration(caller, installed)
+        }
+        activations.writeStandard(record, expectedRevision)
+    }
+
+    internal fun standardDomain(hostDomainId: String): StandardDomainDiagnostic =
+        PluginStoreTransactionLock.withLock(root) { activations.readStandard(hostDomainId) }
+
+    internal fun captureStandardPreparation(hostDomainId: String, expectedRevision: Long? = null): StandardPreparationInput = mutateState {
+        val stored = when (val diagnostic = activations.readStandard(hostDomainId)) {
+            StandardDomainDiagnostic.Missing -> throw StandardPreparationException(StandardPreparationFailureCode.DOMAIN_MISSING, "standard domain is missing: $hostDomainId")
+            is StandardDomainDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_DOMAIN, diagnostic.reason)
+            is StandardDomainDiagnostic.Valid -> diagnostic.stored
+        }
+        if (expectedRevision != null && expectedRevision != stored.revision) throw StandardPreparationException(
+            StandardPreparationFailureCode.REVISION_CONFLICT, "expected standard domain revision $expectedRevision but found ${stored.revision}")
+        val management = when (val diagnostic = selections.readFeatureManagementDiagnostic()) {
+            FeatureManagementDiagnostic.Missing -> FeatureManagementState()
+            is FeatureManagementDiagnostic.Valid -> diagnostic.state
+            is FeatureManagementDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_FEATURE_STATE, diagnostic.reason)
+        }
+        val caller = stored.record.caller ?: throw StandardPreparationException(StandardPreparationFailureCode.CALLER_NOT_SELECTED,
+            "standard domain has no selected plugin caller")
+        val installed = standardFeatureInstallations(distributions.inventory())
+        val excluded = stored.record.visibleFeatures.mapNotNull { identity ->
+            val reason = when {
+                identity !in installed -> StandardFeatureExclusionReason.MISSING_INSTALLATION
+                identity in management.withdrawn -> StandardFeatureExclusionReason.WITHDRAWN
+                identity !in management.enabled -> StandardFeatureExclusionReason.NOT_GLOBALLY_ENABLED
+                else -> null
+            }
+            reason?.let { StandardFeatureExclusion(identity, it) }
+        }
+        val eligible = stored.record.visibleFeatures - excluded.map { it.installation }.toSet()
+        if (caller.installation !in eligible) throw StandardPreparationException(StandardPreparationFailureCode.CALLER_INELIGIBLE,
+            "selected caller is not in the installed, globally enabled domain intersection")
+        val declaration = standardCallerDeclaration(caller, installed)
+        val features = stored.record.visibleFeatures.filter { it in installed }
+            .sortedWith(compareBy<InstalledFeatureIdentity> { it.featureId.toString() }.thenBy { it.archiveSha256 }).map { identity ->
+            val distribution = installed.getValue(identity)
+            val feature = distribution.features.single { it.id == identity.featureId }
+            val catalog = distribution.declarationCatalog.single { it.featureId == identity.featureId.toString() }
+            StandardPreparationFeature(identity, distribution.archiveLength, distribution.directory.resolve("archive.zip"),
+                distributions.featureContent(distribution, identity.featureId), feature.bundles.map { member ->
+                    val bundle = catalog.bundles.single { it.bundleId == member.id.toString() }
+                    StandardPreparationBundle(member.id, bundle.bundle.sha256, bundle.bundle.size, bundle.bundle.path,
+                        distribution.bundleFile(bundle.bundle), bundle.state)
+                }, distribution.origin)
+        }
+        StandardPreparationInput(stored, management, features, eligible, excluded, declaration)
+    }
+
+    private fun standardFeatureInstallations(inventory: List<InstalledPluginDistribution>): Map<InstalledFeatureIdentity, InstalledPluginDistribution> =
+        inventory.flatMap { distribution -> distribution.features.map { feature ->
+            InstalledFeatureIdentity(distribution.archiveSha256, feature.id) to distribution
+        } }.toMap()
+
+    private fun standardCallerDeclaration(caller: StandardPublicationRef,
+        installed: Map<InstalledFeatureIdentity, InstalledPluginDistribution>): StaticPluginDeclaration {
+        val distribution = installed[caller.installation] ?: throw StandardPreparationException(
+            StandardPreparationFailureCode.CALLER_DECLARATION_UNAVAILABLE, "caller Feature installation is missing")
+        val catalog = distribution.declarationCatalog.single { it.featureId == caller.installation.featureId.toString() }
+        val bundle = catalog.bundles.singleOrNull { it.bundleId == caller.bundleId.toString() && it.bundle.sha256 == caller.bundleSha256 }
+        val declarations = (bundle?.state as? DeclarationCatalogState.Available)?.declarations.orEmpty()
+        return declarations.singleOrNull { it.kind == caller.kind && it.id == caller.declarationId && it.publication?.componentName == caller.componentName }
+            ?: throw StandardPreparationException(StandardPreparationFailureCode.CALLER_DECLARATION_UNAVAILABLE,
+                "caller publication is absent, ambiguous, or its declaration is not interpretable")
+    }
 
     internal fun setFeatureGloballyEnabled(identity: InstalledFeatureIdentity, enabled: Boolean) = mutateState {
         if (enabled) {

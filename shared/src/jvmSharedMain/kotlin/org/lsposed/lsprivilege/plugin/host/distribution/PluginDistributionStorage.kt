@@ -188,6 +188,10 @@ internal class PluginDistributionStorage(private val root: Path) {
     }
 
     fun requireFeatureContent(installed: InstalledPluginDistribution, id: ID, expectedSha256: String) {
+        require(sha256(featureContent(installed, id)) == expectedSha256) { "Feature JSON differs from its verified Repository content identity" }
+    }
+
+    fun featureContent(installed: InstalledPluginDistribution, id: ID): ByteArray {
         val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
         val matching = ZipFile(installed.directory.resolve("archive.zip").toFile()).use { zip ->
             zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".osgifeature") }.mapNotNull { entry ->
@@ -196,8 +200,7 @@ internal class PluginDistributionStorage(private val root: Path) {
             }.toList()
         }
         require(matching.size == 1) { "Distribution does not contain the exact requested Feature" }
-        val actual = MessageDigest.getInstance("SHA-256").digest(matching.single()).joinToString("") { "%02x".format(it) }
-        require(actual == expectedSha256) { "Feature JSON differs from its verified Repository content identity" }
+        return matching.single()
     }
 
     private fun relativeContentPath(value: String): String {
