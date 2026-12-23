@@ -154,6 +154,10 @@ KSP只读取符号并输出发布/构造事实，不自行创建、缓存或关�
 
 **object/factory能力保留。** 作者显式声明的object、companion或已有factory仍可使用；构造适配取得该对象并交给调用者，不把返回的业务实例再次注册为DS服务。DS只可拥有用于发现/创建的无业务缓存工厂服务；不是调用ComponentFactory.newInstance后把显式dispose伪装成GC。作者显式共享singleton的身份按其声明保留，不因框架看到AutoCloseable就关闭借来的对象，也不把所有普通class提升为singleton。顶层函数维持普通静态调用/必要语言入口，不引入通用method-key分发。工厂的创建/注入接线与对象身份需实际资格，不能把DS工厂服务的成功注册当作caller-owned实例交付成功。
 
+**默认参数factory的精确调用。** 不同重载的声明身份必须对应其实际调用；例如`make()`与`make(options: Options = Options())`不能在省略参数后都生成无类型约束的`make()`。对于含可选参数的factory，生成完整参数类型约束的真实Kotlin callable reference，在创建闭包内通过公开`KFunction.callBy`提供已注入参数并省略可选项，让原编译实现执行默认表达式。不使用实验性lambda反射、不复制源码默认表达式、不手写`$default`掩码ABI。普通无默认参数factory继续直接调用。bound object/companion引用也在实际create内首次建立，不提前初始化业务对象；参数map、Context及产物不存入DS provider或全局缓存。[Kotlin callBy](https://kotlinlang.org/api/latest/jvm/stdlib/kotlin.reflect/-k-callable/call-by.html)。
+
+该限定适配采用与当前Kotlin工具链一致的正式kotlin-reflect，需验证真实bnd/D8及Android调用。固定2.4.20源码的`CacheByClass`在无`ClassValue`时回退库级强`Class`缓存；Android的ClassValue从API34提供，因此API31–33会额外保留插件声明Class/ClassLoader。该事实不等于保存一次factory调用的Context或业务产物，但也不能把业务图GC证据当作模块可退役证明。此成本属于尚未完成的模块退役接线：步骤5必须核对反射元数据root与冻结工件/资源释放，必要时换有限构建期适配；不以缓存仍在为由永久占用工件lease、提高minSdk或宣称卸载完成。不得调用kotlin-reflect内部清缓存API作为隐含支持合同。[固定反射源码](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/2.4.20/kotlin-reflect-2.4.20-sources.jar)、[Android ClassValue](https://developer.android.com/reference/java/lang/ClassValue)。
+
 **Operation调用与冻结保留。** `@Operation class ScanOperations`以及`resolve<ScanOperations>().scan(...)`继续是默认接口，方法签名按普通Kotlin能力表达。普通调用没有额外逐方法准入/在途计数；final、继承、inline和suspend不再因关闭拦截而需要专门变换。此前桥资格仅保留历史证据，不再作为当前交付门，也不能以旧测试要求恢复该机制。对象仍可调用时，所依赖的冻结代码、配置、资源和可能晚加载native输入必须保留；管理变化只改变后续选择，不能提前破坏现有对象。对象/ClassLoader的引用、模块注册及工件保留的具体承接仍须实证，单看一个WeakReference或一次System.gc()不能证明整个图可回收。
 
 GC不等于确定的进程/线程/native终结。Container与显式后台工作的取消、等待和物理退出仍由各自owner管理；需要明确释放的外部资源使用其既有资源合同，不向所有普通业务对象强加close、调用块或统一代理。普通扩展/Contribution实例同样归实际调用者持有；标准DS高级基础服务只能在其明确的框架服务生命周期内使用，不可冒充caller-owned业务对象。
