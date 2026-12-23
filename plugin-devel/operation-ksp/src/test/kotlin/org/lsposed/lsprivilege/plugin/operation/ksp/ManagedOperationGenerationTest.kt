@@ -14,6 +14,16 @@ class ManagedOperationGenerationTest {
 
     @Test
     fun `KSP holder is constructed only by exact SCR context and preserves local calls and cleanup`() {
+        runFixture(splitContract = false)
+    }
+
+    /** Qualification of a proposed design difference; Require-Bundle remains forbidden in product packages. */
+    @Test
+    fun `private exact Require-Bundle candidate preserves mixed package implementation and canonical contract`() {
+        runFixture(splitContract = true)
+    }
+
+    private fun runFixture(splitContract: Boolean) {
         Files.copy(Path.of(requireNotNull(System.getProperty("lsprivilege.plugin.api.jar"))), project.resolve("plugin-api.jar"))
         Files.copy(Path.of(requireNotNull(System.getProperty("lsprivilege.operation.processor.jar"))), project.resolve("operation-ksp.jar"))
         write("settings.gradle.kts", """
@@ -48,6 +58,7 @@ class ManagedOperationGenerationTest {
                         file.name.startsWith("org.osgi.service.component-") -> 2
                         else -> 3
                     } }.map { it.absolutePath })
+                    if ($splitContract) args("--split-contract")
                 }
             }
         """)
@@ -93,6 +104,7 @@ class ManagedOperationGenerationTest {
         val result = GradleRunner.create().withProjectDir(project.toFile())
             .withArguments("run", "--stacktrace", "--no-configuration-cache").build()
         assertTrue(result.output.contains("MANAGED_SCR_OK"), result.output)
+        if (splitContract) assertTrue(result.output.contains("MIXED_PACKAGE_REQUIRE_BUNDLE_CANDIDATE_OK"), result.output)
 
         // Remove the only contribution source without clean: KSP must remove generated resources too.
         Files.delete(project.resolve("plugin/src/main/kotlin/fixture/Managed.kt"))
@@ -127,6 +139,9 @@ class ManagedOperationGenerationTest {
         import kotlinx.coroutines.runBlocking
         import org.apache.felix.framework.FrameworkFactory
         import org.osgi.framework.Constants
+        import org.osgi.framework.namespace.BundleNamespace
+        import org.osgi.framework.namespace.PackageNamespace
+        import org.osgi.framework.wiring.BundleWiring
         import org.lsposed.lsprivilege.plugin.api.*
         import org.lsposed.lsprivilege.plugin.api.internal.*
 
@@ -146,21 +161,44 @@ class ManagedOperationGenerationTest {
                 .map { it.name }.toList() }
             check(xmls.size == 1) { xmls }
             val bundlePath = raw.resolveSibling("managed-test-bundle.jar")
-            val manifest = Manifest().apply { mainAttributes.apply {
-                put(Attributes.Name.MANIFEST_VERSION, "1.0")
-                putValue("Bundle-ManifestVersion", "2")
-                putValue("Bundle-SymbolicName", "fixture.managed")
-                putValue("Bundle-Version", "1.0.0")
-                putValue("Import-Package", shared.joinToString(","))
-                putValue("Service-Component", xmls.joinToString(","))
-            } }
-            JarOutputStream(Files.newOutputStream(bundlePath), manifest).use { out ->
-                JarFile(raw.toFile()).use { jar -> jar.entries().asSequence()
-                    .filter { !it.isDirectory && !it.name.equals("META-INF/MANIFEST.MF", true) }.forEach { entry ->
-                        out.putNextEntry(JarEntry(entry.name))
-                        jar.getInputStream(entry).use { it.copyTo(out) }
-                        out.closeEntry()
-                    } }
+            val splitContract = args.lastOrNull() == "--split-contract"
+            fun writeBundle(path: Path, name: String, version: String = "1.0.0", imports: String = shared.joinToString(","),
+                exports: String? = null, requires: String? = null, components: Boolean = false,
+                include: (String) -> Boolean = { false }) {
+                val manifest = Manifest().apply { mainAttributes.apply {
+                    put(Attributes.Name.MANIFEST_VERSION, "1.0")
+                    putValue("Bundle-ManifestVersion", "2")
+                    putValue("Bundle-SymbolicName", name)
+                    putValue("Bundle-Version", version)
+                    putValue("Import-Package", imports)
+                    if (exports != null) putValue("Export-Package", exports)
+                    if (requires != null) putValue("Require-Bundle", requires)
+                    if (components) putValue("Service-Component", xmls.joinToString(","))
+                } }
+                JarOutputStream(Files.newOutputStream(path), manifest).use { out ->
+                    JarFile(raw.toFile()).use { jar -> jar.entries().asSequence()
+                        .filter { !it.isDirectory && !it.name.equals("META-INF/MANIFEST.MF", true) && include(it.name) }
+                        .forEach { entry ->
+                            out.putNextEntry(JarEntry(entry.name))
+                            jar.getInputStream(entry).use { it.copyTo(out) }
+                            out.closeEntry()
+                        } }
+                }
+            }
+            val requiredContract = "fixture.contract;bundle-version=\"[1.0.0,1.0.0]\";visibility:=private"
+            writeBundle(bundlePath, "fixture.managed", requires = if (splitContract) requiredContract else null,
+                components = true, include = { !splitContract || it != "fixture/Managed.class" })
+            val canonicalPath = raw.resolveSibling("canonical-contract.jar")
+            val negativePath = raw.resolveSibling("package-import-negative.jar")
+            val consumerPath = raw.resolveSibling("canonical-consumer.jar")
+            val secondPath = raw.resolveSibling("managed-v2.jar")
+            if (splitContract) {
+                writeBundle(canonicalPath, "fixture.contract", exports = "fixture", include = { it == "fixture/Managed.class" })
+                writeBundle(negativePath, "fixture.package-import-negative", imports = "fixture," + shared.joinToString(","),
+                    include = { it != "fixture/Managed.class" })
+                writeBundle(consumerPath, "fixture.consumer", imports = "fixture")
+                writeBundle(secondPath, "fixture.managed", version = "2.0.0", requires = requiredContract,
+                    components = true, include = { it != "fixture/Managed.class" })
             }
             try {
                 Class.forName("fixture.Managed")
@@ -174,10 +212,11 @@ class ManagedOperationGenerationTest {
             framework.start()
             try {
                 val bc = framework.bundleContext
-                val dependencies = args.drop(1).map { bc.installBundle(Path.of(it).toUri().toString()).also { it.start() } }
+                val dependencies = args.drop(1).filter { it != "--split-contract" }.map { bc.installBundle(Path.of(it).toUri().toString()).also { it.start() } }
                 val component = dependencies.single { it.symbolicName == "org.osgi.service.component" }
                 val factoryType = component.loadClass("org.osgi.service.component.ComponentFactory")
                 val instanceType = component.loadClass("org.osgi.service.component.ComponentInstance")
+                val canonical = if (splitContract) bc.installBundle(canonicalPath.toUri().toString()).also { it.start() } else null
                 val bundle = bc.installBundle(bundlePath.toUri().toString()).also { it.start() }
                 val state = bundle.loadClass("fixture.State")
                 fun count(name: String) = state.getField(name).getInt(null)
@@ -199,9 +238,33 @@ class ManagedOperationGenerationTest {
                     check(xml.contains("factory=\"" + name + "\""))
                     name
                 }
+                if (splitContract) {
+                    val negative = bc.installBundle(negativePath.toUri().toString()).also { it.start() }
+                    val importedFixture = negative.adapt(BundleWiring::class.java)
+                        .getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE).single {
+                            it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == "fixture"
+                        }
+                    check(importedFixture.providerWiring.bundle === canonical)
+                    val requiredWire = bundle.adapt(BundleWiring::class.java)
+                        .getRequiredWires(BundleNamespace.BUNDLE_NAMESPACE).single()
+                    check(requiredWire.providerWiring.bundle === canonical)
+                    check(requiredWire.providerWiring.bundle.version.toString() == "1.0.0")
+                    for (privateName in listOf("fixture.Target", holder)) {
+                        try { negative.loadClass(privateName); error("package import failed to shadow local implementation: " + privateName) }
+                        catch (_: ClassNotFoundException) { }
+                    }
+                    negative.uninstall()
+                    val consumer = bc.installBundle(consumerPath.toUri().toString()).also { it.start() }
+                    check(consumer.loadClass("fixture.Managed") === canonical!!.loadClass("fixture.Managed"))
+                    check(bundle.loadClass("fixture.Managed") === canonical.loadClass("fixture.Managed"))
+                    for (privateName in listOf("fixture.Target", holder)) {
+                        try { consumer.loadClass(privateName); error("consumer accessed private implementation: " + privateName) }
+                        catch (_: ClassNotFoundException) { }
+                    }
+                }
                 bundle.loadClass(holder)
                 noConstruction()
-                fun factories() = bc.getServiceReferences(factoryType.name, "(component.factory=" + holder + ")")?.toList().orEmpty()
+                fun factories() = bc.getServiceReferences(factoryType.name, "(component.factory=" + holder + ")")?.toList().orEmpty().filter { it.bundle == bundle }
                 check(factories().isEmpty()) { "mandatory context must gate factory registration" }
                 val hostContext = object : PluginContext {
                     override val plugin get() = error("unused")
@@ -283,6 +346,29 @@ class ManagedOperationGenerationTest {
                 catch (expected: IllegalStateException) { check(expected.message!!.contains("not active")) }
                 instanceType.getMethod("dispose").invoke(instance)
                 check(released == 1)
+                if (splitContract) {
+                    val second = bc.installBundle(secondPath.toUri().toString()).also { it.start() }
+                    check(second.loadClass("fixture.Target") !== bundle.loadClass("fixture.Target"))
+                    check(second.loadClass(holder) !== bundle.loadClass(holder))
+                    check(second.loadClass("fixture.Managed") === canonical!!.loadClass("fixture.Managed"))
+                    fun secondFactories() = bc.getServiceReferences(factoryType.name, "(component.factory=" + holder + ")")
+                        ?.toList().orEmpty().filter { it.bundle == second }
+                    val secondDeadline = System.nanoTime() + 10_000_000_000L
+                    while (secondFactories().isEmpty() && System.nanoTime() < secondDeadline) Thread.sleep(10)
+                    val secondRef = secondFactories().single()
+                    val secondInstance = newInstance.invoke(bc.getService(secondRef), properties("expected", "expected"))
+                    val secondManaged = instanceType.getMethod("getInstance").invoke(secondInstance) as ManagedOperationInstance
+                    check(secondManaged.target.javaClass !== target.javaClass)
+                    check(secondManaged.contribution.contractClass === contribution.contractClass)
+                    check(secondManaged.target.javaClass.getMethod("getContext").invoke(secondManaged.target) === hostContext)
+                    check(second.loadClass("fixture.State").getField("constructors").getInt(null) == 1)
+                    check(second.loadClass("fixture.State").getField("factories").getInt(null) == 1)
+                    check(count("constructors") == 1)
+                    instanceType.getMethod("dispose").invoke(secondInstance)
+                    check(released == 2 && cleanup.size == 2 && cleanup.all { it === releaseFailure })
+                    bc.ungetService(secondRef)
+                    println("MIXED_PACKAGE_REQUIRE_BUNDLE_CANDIDATE_OK")
+                }
                 bc.ungetService(reference)
                 decoy.unregister()
                 good.unregister()
