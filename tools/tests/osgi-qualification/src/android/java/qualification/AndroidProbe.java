@@ -6,7 +6,8 @@ import java.io.*;
 
 /** Runs the same external-bundle probe under an application UID and target SDK. */
 public final class AndroidProbe extends Instrumentation {
-    @Override public void onCreate(Bundle arguments) { super.onCreate(arguments); start(); }
+    private String backend;
+    @Override public void onCreate(Bundle arguments) { backend = arguments.getString("backend", "knopflerfish"); super.onCreate(arguments); start(); }
     @Override public void onStart() {
         Bundle result = new Bundle();
         File root = new File(getTargetContext().getFilesDir(), "run-" + System.nanoTime());
@@ -31,7 +32,7 @@ public final class AndroidProbe extends Instrumentation {
                 }
                 System.out.println("APP_CONTEXT targetSdk=" + getTargetContext().getApplicationInfo().targetSdkVersion
                     + " uid=" + android.os.Process.myUid());
-                System.setProperty("probe.framework", "knopflerfish");
+                System.setProperty("probe.framework", backend);
                 System.setProperty("probe.scr", "felix");
                 try { RuntimeProbe.main(new String[]{root.getPath()}); result.putString("result", "complete"); }
                 catch (Throwable failure) { failure.printStackTrace(log); result.putString("result", failure.toString()); }

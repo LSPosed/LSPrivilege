@@ -79,3 +79,52 @@ org.apache.felix.framework-8.1.0.jar 85759407c5fab4e020d753e7e32c038c2317cee70ec
 ```
 
 机制来源：[KF 原生 DexArchive](https://github.com/knopflerfish/knopflerfish.org/blob/6.1.5/osgi/framework/src/org/knopflerfish/framework/bundlestorage/dex/DexArchive.java)、[官方 DEX EE 转换](https://github.com/knopflerfish/knopflerfish.org/blob/6.1.5/tools/android/bundledexify/src/org/knopflerfish/tools/bundledexify/Dexifier.java)、[Android target 34+ 动态代码只读要求](https://developer.android.com/about/versions/14/behavior-changes-14#safer-dynamic-code-loading)、[OSGi DS 规范](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.component.html)。
+
+## 当前 Felix + DS 的公开 Connect 适配（2026-12-22）
+
+本轮另行验证 Maven 发布版 Felix framework 8.1.0 + SCR 2.3.0（查询 metadata 时的 release）。未修改框架/SCR，未使用 Felix 内部接口；`DexConnector` 实现公开 `ModuleConnector` / `ConnectContent`，通过 `ConnectFrameworkFactory` 注入。版本和 package wire 由 Felix resolver 决定；适配器读取公开 `BundleWiring.getRequiredWires()` 执行 DEX 父委派。标准 JVM 仍使用 Felix 原生加载，18 项原观察重新完成。
+
+Android 使用同一 API 35 / targetSdk 35 / 16 KiB AVD 的独立应用 UID，最终 `connect-app.log` 为 `QUALIFICATION_COMPLETE checks=24 platform=Dalvik`，`connect-instrumentation.log` 为 `result=complete` / code=-1。日志位于仓库根 `build/osgi-qualification/`。其中包含原先18项正例/反例和6项新增观察：
+
+- 管理 framework 的 v1 在卸载前实际调用 JNI。
+- v2、v3 的同名实现分别调用自己的 native 版本。
+- 管理侧卸载 v1 后，冻结 framework 才首次调用同一个 v1 的 JNI；没有“该库已被另一 ClassLoader 加载”的失败。
+- 多个版本使用同一 SONAME 后，再调用 v2 仍得到2。
+- consumer 不能加载未导入的 provider 私有实现类。
+
+JNI 并非直接返回宏：`libprobe.so` 调用独立 `libprobe_dependency.so` 的函数，返回值由后者提供；两层库在各版本中均有相同 SONAME。`llvm-readelf -d` 已确认 `DT_NEEDED=libprobe_dependency.so`。适配器为每个 framework/bundle 提取独立路径，通过 Android `DexClassLoader` 的 native search path 加载。已覆盖的是 arm64 上这个具体依赖链，不是所有 linker namespace、全局状态、JNI/JNA 或卸载行为。
+
+复现（额外依赖 NDK 28.2.13676358）：
+
+```sh
+gradle --no-daemon -p tools/tests/osgi-qualification qualifyJvm assembleAndroidProbe \
+  -PconnectProbe -PandroidSdk=/path/to/Android/sdk -PdebugKeystore=/path/to/debug.keystore
+adb -s YOUR_TEST_DEVICE install --no-incremental -r \
+  tools/tests/osgi-qualification/build/android-connect/qualification.apk
+adb -s YOUR_TEST_DEVICE shell am instrument -w -e backend connect \
+  org.lsposed.lsprivilege.osgiprobe/qualification.AndroidProbe
+adb -s YOUR_TEST_DEVICE shell run-as org.lsposed.lsprivilege.osgiprobe cat files/qualification.log
+```
+
+Connect 适配仍沿用只读 DEX、EE 元数据转换，并根据实际 SDK_INT 声明 Android capability。APK 顶层只有 Felix 和测试驱动；DS/合同/provider/consumer 是外部 DEX。native 文件在创建模块 ClassLoader 时提取，测试中的“首次加载”指首次执行 System.loadLibrary，不表示卸载后才从包中提取文件。
+
+### 公开接口的边界与维护责任
+
+[Connect §60.3.3.3](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.connect.html) 明确：提供自有 ClassLoader 后，framework 不再替该 loader 执行完整 OSGi 委派规则。这个资格适配器约100行，不是生产实现或工期估算：
+
+- 当前仅覆盖 package-import 路线；未实现 Require-Bundle、fragment、dynamic import、依赖资源委派、refresh/update 后 loader 重建。
+- 父委派失败后 DexClassLoader 可能回退本地；未证明重复嵌入合同/导入包缺类时的严格拒绝语义。不能把“未导入实现不可见”外推为所有类空间规则通过。
+- ABI与库名固定于夹具；生产仍需根据精确产物身份选择ABI、提取库、保留路径、处理失败及最终回收。DS stop不保证native卸载。
+- Content资源开关使用Connect回调；长期泄漏、重入、并发加载、失败回收、进程重启缓存及旧revision回收没有验证。
+- 冻结通过独立framework实现，仍需Host冻结选择与文件lease；未删除源包后验证延迟加载。
+- 真实 `Operations.resolve<T>()`、KSP生成代理、suspend、取消和IPC仍未接通；本轮通过的是编译期typed consumer的直接调用、精确绑定和隔离，不是现有Host全链路验收。
+
+[Atomos API与实现](https://github.com/apache/felix-atomos) 的现成Android路线使用索引/classpath；classpath模式的addLayer并非外部DEX后端。没有发现可以直接注入DEX loader并同时代管上述行为的现成Atomos公开后端。**本次运行成功的是直接OSGi Connect，不是Atomos运行成功。** 引入Atomos不能凭空消除这个适配器，也无须为了本次方案额外引入它。
+
+### 对现有层的影响
+
+可转交：模块版本/包依赖解析与wiring、标准JVM模块加载、服务注册、DS组件创建/注入/激活/销毁。Android加载器职责不会消失，而是缩为公开Connect后端，原自研依赖解析不应再保留为第二权威。
+
+必须保留：调用者门面与生成代理、exact caller/domain选择、shape/owner准入、冻结闭包和产物lease、调用排空/取消与失败归因、进程与native资源终结。`PluginModuleRuntime`、`PluginExtensionRuntime` 混有这些职责，不能按文件名整块删除。
+
+维护成本判断：相对fork核心框架更可控，消除了私有实现合并责任；相对简单DI接入仍是中到高复杂度的平台集成。主要持续成本是Android/ART/linker与框架版本矩阵、类身份/资源委派及生命周期反例，不是SPI接口数量。未进行生产实现或长期维护测量，不提供节省比例或确定人周。建议将“当前Felix+DS+受限Connect后端”作为可行候选，先明确插件支持子集，再完成真实调用链和native产品路径验证；不承诺自研模块加载整体为零。

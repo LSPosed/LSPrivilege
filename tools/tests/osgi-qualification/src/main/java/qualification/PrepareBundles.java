@@ -17,6 +17,7 @@ public final class PrepareBundles {
                 public interface TextService {
                     String call(String text);
                     String domain();
+                    int nativeValue();
                     int count();
                     boolean closed();
                     String hold(java.util.concurrent.CountDownLatch entered, java.util.concurrent.CountDownLatch release) throws Exception;
@@ -38,6 +39,11 @@ public final class PrepareBundles {
                     public void deactivate() { closed = true; System.out.println("DEACTIVATE provider=VERSION domain=" + domain); }
                     public String call(String text) { count++; return "VERSION:" + domain + ":" + text; }
                     public String domain() { return domain; }
+                    public int nativeValue() { return Native.value(); }
+                    private static final class Native {
+                        static { System.loadLibrary("probe"); }
+                        static native int value();
+                    }
                     public int count() { return count; }
                     public boolean closed() { return closed; }
                     public String hold(CountDownLatch entered, CountDownLatch release) throws Exception {
@@ -102,6 +108,13 @@ public final class PrepareBundles {
             for (Path file : files.filter(Files::isRegularFile).toList()) {
                 out.putNextEntry(new JarEntry(classes.relativize(file).toString().replace('\\', '/')));
                 Files.copy(file, out); out.closeEntry();
+            }
+            for (String libraryName : new String[]{"libprobe.so", "libprobe_dependency.so"}) {
+                Path nativeLibrary = root.resolve("native/" + fileName + "/" + libraryName);
+                if (Files.isRegularFile(nativeLibrary)) {
+                    out.putNextEntry(new JarEntry("lib/arm64-v8a/" + libraryName));
+                    Files.copy(nativeLibrary, out); out.closeEntry();
+                }
             }
             if (component != null) {
                 out.putNextEntry(new JarEntry("OSGI-INF/component.xml"));

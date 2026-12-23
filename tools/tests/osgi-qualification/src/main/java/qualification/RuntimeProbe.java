@@ -46,7 +46,16 @@ public final class RuntimeProbe {
                 "osgi.ee;osgi.ee=Android;version:Version=" + sdk + ".0.0");
         }
         String factory = knopflerfish ? "org.knopflerfish.framework.FrameworkFactoryImpl" : "org.apache.felix.framework.FrameworkFactory";
-        framework = ((org.osgi.framework.launch.FrameworkFactory) Class.forName(factory).getConstructor().newInstance()).newFramework(config);
+        if (System.getProperty("probe.framework", "felix").equals("connect")) {
+            config.put(Constants.FRAMEWORK_SYSTEMPACKAGES_EXTRA,
+                "javax.xml.parsers,org.xml.sax,org.xml.sax.helpers");
+            config.put(Constants.FRAMEWORK_SYSTEMCAPABILITIES_EXTRA,
+                "osgi.ee;osgi.ee=Android;version:Version=" + Class.forName("android.os.Build$VERSION").getField("SDK_INT").getInt(null) + ".0.0");
+            framework = ((org.osgi.framework.connect.ConnectFrameworkFactory) Class.forName(factory).getConstructor().newInstance())
+                .newFramework(config, new DexConnector());
+        } else {
+            framework = ((org.osgi.framework.launch.FrameworkFactory) Class.forName(factory).getConstructor().newInstance()).newFramework(config);
+        }
             framework.start();
             context = framework.getBundleContext();
             pass("FRAMEWORK_START");
@@ -121,6 +130,9 @@ public final class RuntimeProbe {
             check("v3:A:default".equals(clientCall.invoke(target(ambiguous), "default")), "DEFAULT_DS_SELECTS_RANK_INSTEAD_OF_REPORTING_AMBIGUITY");
             dispose(b1);
             check(Boolean.TRUE.equals(call(targetB1, "closed")) && Boolean.FALSE.equals(call(targetA1, "closed")), "DISPOSE_ONE_DOMAIN_LEAVES_OTHER_DOMAIN_OPEN");
+            if (System.getProperty("probe.framework", "felix").equals("connect")) {
+                check(((Integer) call(targetA1, "nativeValue")) == 1, "NATIVE_V1_MANAGEMENT_BEFORE_UNINSTALL");
+            }
             CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
             FutureTask<Object> pending = new FutureTask<>(() -> api.getMethod("hold", CountDownLatch.class, CountDownLatch.class).invoke(targetA1, entered, release));
             Thread inFlight = new Thread(pending, "osgi-in-flight"); inFlight.start();
@@ -134,6 +146,14 @@ public final class RuntimeProbe {
             p1.uninstall();
             check("v1:frozen:retained".equals(frozen.call(frozenTarget, "call", "retained")) &&
                 Boolean.FALSE.equals(frozen.call(frozenTarget, "closed")), "MANAGEMENT_UNINSTALL_DOES_NOT_STOP_FROZEN_FRAMEWORK");
+            if (System.getProperty("probe.framework", "felix").equals("connect")) {
+                check(((Integer) call(targetA2, "nativeValue")) == 2, "NATIVE_V2");
+                check(((Integer) next.call(next.target(nextComponent), "nativeValue")) == 3, "NATIVE_V3_IN_NEW_FRAMEWORK");
+                check(((Integer) frozen.call(frozenTarget, "nativeValue")) == 1, "FROZEN_NATIVE_FIRST_LOAD_AFTER_MANAGEMENT_UNINSTALL");
+                check(((Integer) call(targetA2, "nativeValue")) == 2, "NATIVE_SAME_SONAME_REMAINS_ISOLATED");
+                try { consumer.loadClass("probe.impl.Provider"); throw new AssertionError("private implementation leaked"); }
+                catch (ClassNotFoundException expected) { pass("UNIMPORTED_IMPLEMENTATION_IS_HIDDEN"); }
+            }
             frozen.dispose(frozenComponent); next.dispose(nextComponent);
             dispose(client1); dispose(client2); dispose(ambiguous); dispose(a1); dispose(a2); dispose(a3);
 
