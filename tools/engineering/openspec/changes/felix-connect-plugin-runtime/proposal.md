@@ -4,7 +4,7 @@
 
 ## What Changes
 
-候选目标为普通接口 + 原生DS组件/注入 + Felix模块框架 + ConfigAdmin配置 + Feature/Repository标准工件。普通调用不再要求Operation/Contribution注解、全方法shape/proxy/dispatcher或generated holder。跨插件API由作者作为独立标准工件发布，不自动从任意实现代码抽取合同。Host只保留真实业务选择、执行借用/冻结/工件保留、Android Connect、物理worker及数据/UI适配。
+候选目标为普通接口 + 原生DS组件/注入 + Felix模块框架 + ConfigAdmin配置 + Feature/Repository标准工件。普通调用不再要求Operation/Contribution注解、全方法shape/proxy/dispatcher或generated holder。跨插件API由作者作为独立标准工件发布，不自动从任意实现代码抽取合同。具名扩展点→多个声明贡献→owner收集全部适用项并提供聚合服务是核心模型，以DS Whiteboard承接；声明目录与按需实例化分开，第三方也可定义点。Host保留必要扩展点业务schema/目录薄适配，以及真实业务选择、执行借用/冻结/工件保留、Android Connect、物理worker及数据/UI适配。
 
 放开默认选择阶段的标准ranking/版本范围、声明式注入、受信任高级API；执行开始后仍固定实际实现和产物。domain不预设为framework单位，推荐按执行会话在参与进程创建framework。离线ZIP只是容器，旧.glplugin/plugin.conf/catalog通用协议退出；项目扩展不得复制旧通用模型。
 

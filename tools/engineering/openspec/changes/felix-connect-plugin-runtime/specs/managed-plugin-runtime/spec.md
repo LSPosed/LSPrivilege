@@ -14,6 +14,34 @@ Ordinary Kotlin/Java services SHALL use plain interface contracts and standard D
 - **WHEN** an author delegates a DS component to an object, top-level function or an existing factory
 - **THEN** the capability remains available through ordinary language composition without requiring a universal generated holder framework
 
+### Requirement: Named extension points aggregate contributions
+
+Plugins SHALL be able to declare named typed extension points and contribute code or declarative data to points owned by other plugins. An owner SHALL be able to consume all applicable contributions and expose an ordinary aggregate service. Standard DS/Whiteboard SHALL own code contribution registration, construction and references; point identity, schema and aggregation policy SHALL remain explicit product contracts without a second instance container.
+
+#### Scenario: Two contributions to a plugin-owned point
+
+- **WHEN** independent plugins B and C contribute to plugin A's ALL point
+- **THEN** A receives both applicable contributions and provides its aggregate service, without callers knowing B or C and without ranking reducing the set to one
+- **AND** a second point using the same interface does not receive these contributions unless they explicitly target it
+
+#### Scenario: Discovery without construction
+
+- **WHEN** a management view lists declared code and data contributions
+- **THEN** it reads standard DS descriptions and business Feature extensions without constructing plugin objects
+- **AND** an unavailable declared contribution remains distinguishable from an available service reference and an instantiated object
+
+#### Scenario: Lazy use and incomplete activation
+
+- **WHEN** a consumer selects a delayed contribution from metadata or service references
+- **THEN** it obtains the object within its execution owner and reports activation failure explicitly rather than silently omitting the contribution
+
+#### Scenario: Complete frozen contribution set
+
+- **WHEN** an execution opens an ALL point
+- **THEN** readiness verifies both registry availability and the aggregate owner's actual bound contribution/configuration set against the exact expected set before admitting calls, including the point's empty-set and ordering policy
+- **AND** if B registers and the owner activates before C registers, preparation uses standard DS activation/rebinding mechanisms and verifies that the final aggregate call actually consumes both B and C rather than only checking registry counts
+- **AND** later management changes do not add, remove or replace entries in that execution; required service loss follows the existing failure and resource-owner contract
+
 ### Requirement: Standard artifacts have single authorities
 
 Bundle manifests and DS XML SHALL own module/component facts; Feature SHALL describe independently managed plugin contents and configurations; Repository resources SHALL own generic artifact capabilities and content metadata. Business extensions MUST NOT duplicate those authorities or embed the entire old plugin manifest.

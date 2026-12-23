@@ -216,7 +216,10 @@ flowchart TD
   FELIX --> JVM[原生JVM loader]
   FELIX --> ANDROID[公开Android Connect后端]
   FELIX --> DS[SCR + Configuration Admin]
-  DS --> CALL[注入后普通接口调用 / 作用域借用]
+  DS --> CONTRIB[具名扩展点的全部适用贡献]
+  CONTRIB --> AGG[点owner聚合服务]
+  AGG --> CALL[注入后普通接口调用 / 作用域借用]
+  DS --> CALL
   CALL --> BIZ[业务实现 / Provider / codec / UI服务]
   SESSION --> WORKER[显式Container / UID-PID / 输入资源交付]
   BIZ --> DATA[Resource与Artifact事务 / 数据与native owner]
