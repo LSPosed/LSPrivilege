@@ -95,16 +95,9 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
                     }
                 }
                 val shape = if (shapeGaps.isNotEmpty()) null else CanonicalOperationSignatures.shape(entries.distinct())
-                val constructors = declaration.getConstructors().filter { it.isPublic() }.filter { constructor ->
-                    constructor.parameters.isEmpty() ||
-                        (constructor.parameters.size == 1 && constructor.parameters.single().type.resolve().declaration.qualifiedName?.asString() == CONTEXT) ||
-                        (constructor.parameters.all { it.hasDefault } &&
-                            (constructor == declaration.primaryConstructor || constructor.annotation("kotlin.jvm.JvmOverloads") != null))
-                }.toList()
-                require(constructors.size == 1) {
-                    "standard DS constructor adapter needs one public no-argument or PluginContext constructor: $className; other constructor injection adapters are not implemented yet"
-                }
-                val usesContext = constructors.single().parameters.singleOrNull()?.type?.resolve()?.declaration?.qualifiedName?.asString() == CONTEXT
+                val constructors = declaration.getConstructors().filter { it.isPublic() }.toList()
+                val constructor = declaration.primaryConstructor?.takeIf { it.isPublic() } ?: constructors.singleOrNull()
+                require(constructor != null) { "Definition adapter needs an unambiguous public constructor: $className" }
                 val cardinality = extension?.arguments?.singleOrNull { it.name?.asString() == "cardinality" }?.value?.let { value ->
                     when (value) {
                         is com.google.devtools.ksp.symbol.KSType -> value.declaration.simpleName.asString()
@@ -113,10 +106,12 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
                     }
                 }
                 val origins = (listOfNotNull(declaration.containingFile, contract.containingFile)).distinct()
+                val dependencies = Dependencies(aggregating = false, *origins.toTypedArray())
+                val provider = DefinitionProviderRenderer(environment.codeGenerator).generate(declaration, contract, constructor, dependencies)
                 StandardDsRenderer(environment.codeGenerator).generate(
                     StandardDsComponent(className, contract.binaryName(), contractId,
-                        contribution?.string("id").orEmpty().ifEmpty { className }, extension != null, usesContext, cardinality, shape, shapeGaps.sorted()),
-                    Dependencies(aggregating = false, *origins.toTypedArray()),
+                        contribution?.string("id").orEmpty().ifEmpty { className }, extension != null, cardinality, shape, shapeGaps.sorted(), provider),
+                    dependencies,
                 )
                 emitted += className
             } catch (failure: IllegalArgumentException) {
@@ -154,6 +149,5 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
         const val CONTRIBUTION = API + "Contribution"
         const val POINT = API + "ExtensionPoint"
         const val OPERATION = API + "Operation"
-        const val CONTEXT = API + "PluginContext"
     }
 }

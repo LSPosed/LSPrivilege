@@ -21,8 +21,9 @@ class StandardDsGenerationTest {
         listOf("trailing" to "example.scan.trailing.TrailingCheck", "todo" to "example.scan.todo.TodoCheck").forEach { (module, implementation) ->
             val component = component(module, implementation)
             assertEquals(implementation, component.getAttribute("name"))
-            assertEquals(implementation, component.getElementsByTagName("implementation").item(0).attributes.getNamedItem("class").nodeValue)
-            assertEquals("example.scan.api.TextCheck", component.getElementsByTagName("provide").item(0).attributes.getNamedItem("interface").nodeValue)
+            assertEquals(implementation + "__Definitions", component.getElementsByTagName("implementation").item(0).attributes.getNamedItem("class").nodeValue)
+            assertEquals("org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider", component.getElementsByTagName("provide").item(0).attributes.getNamedItem("interface").nodeValue)
+            assertEquals("example.scan.api.TextCheck", property(component, "lsprivilege.service.type"))
             assertEquals(0, component.getElementsByTagName("reference").length)
             assertEquals("example.scan.checks", property(component, "lsprivilege.extension.point"))
             assertEquals("MULTIPLE", property(component, "lsprivilege.extension.cardinality"))
@@ -30,12 +31,11 @@ class StandardDsGenerationTest {
             assertFalse(property(component, "lsprivilege.extension.shape").contains("nonContractHelper"))
         }
         val owner = component("owner", "example.scan.owner.ScanOperationsImpl")
-        assertEquals("1", owner.getAttribute("init"))
-        assertEquals("example.scan.api.ScanOperations", owner.getElementsByTagName("provide").item(0).attributes.getNamedItem("interface").nodeValue)
+        assertEquals("0", owner.getAttribute("init"))
+        assertEquals("org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider", owner.getElementsByTagName("provide").item(0).attributes.getNamedItem("interface").nodeValue)
+        assertEquals("example.scan.api.ScanOperations", property(owner, "lsprivilege.service.type"))
         assertEquals("example.scan.local", property(owner, "lsprivilege.operation.id"))
-        val reference = owner.getElementsByTagName("reference").item(0).attributes
-        assertEquals("0", reference.getNamedItem("parameter").nodeValue)
-        assertEquals("org.lsposed.lsprivilege.plugin.api.PluginContext", reference.getNamedItem("interface").nodeValue)
+        assertEquals(0, owner.getElementsByTagName("reference").length)
         listOf("trailing", "todo", "owner").forEach { module ->
             ZipFile(project.resolve("$module/build/libs/$module.jar").toFile()).use { jar ->
                 val names = jar.entries().asSequence().map { it.name }.toList()
@@ -53,7 +53,7 @@ class StandardDsGenerationTest {
         Files.delete(project.resolve("todo/src/main/kotlin/example/scan/todo/TodoCheck.kt"))
         runner(":todo:jar").build()
         ZipFile(project.resolve("todo/build/libs/todo.jar").toFile()).use { jar ->
-            assertFalse(jar.entries().asSequence().any { it.name.endsWith("TodoCheck.class") || it.name.endsWith("example.scan.todo.TodoCheck.xml") })
+            assertFalse(jar.entries().asSequence().any { it.name.endsWith("TodoCheck.class") || it.name.endsWith("TodoCheck__Definitions.class") || it.name.endsWith("example.scan.todo.TodoCheck.xml") })
         }
     }
 
@@ -70,7 +70,7 @@ class StandardDsGenerationTest {
             }
         """)
         val result = runner(":todo:jar").buildAndFail()
-        assertTrue(result.output.contains("standard DS constructor adapter"), result.output)
+        assertTrue(result.output.contains("explicit configuration adapter"), result.output)
         assertTrue(result.output.contains("example.scan.todo.TodoCheck"), result.output)
         assertFalse(result.output.contains("lsprivilege.groupId is required"), result.output)
     }
@@ -134,7 +134,8 @@ class StandardDsGenerationTest {
         runner(":todo:jar").build()
         val component = component("todo", "example.scan.todo.ConcreteTask")
         assertEquals("example.scan.todo.ConcreteTask", property(component, "lsprivilege.operation.id"))
-        assertEquals("example.scan.todo.ConcreteTask", component.getElementsByTagName("provide").item(0).attributes.getNamedItem("interface").nodeValue)
+        assertEquals("org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider", component.getElementsByTagName("provide").item(0).attributes.getNamedItem("interface").nodeValue)
+        assertEquals("example.scan.todo.ConcreteTask", property(component, "lsprivilege.service.type"))
         ZipFile(project.resolve("todo/build/libs/todo.jar").toFile()).use { jar ->
             assertEquals(1, jar.entries().asSequence().count { it.name.endsWith(".xml") && it.name.startsWith("OSGI-INF/") })
         }
@@ -247,7 +248,7 @@ class StandardDsGenerationTest {
         fixture()
         Files.delete(project.resolve("todo/src/main/kotlin/example/scan/todo/TodoCheck.kt"))
         val cases = listOf(
-            javaContribution("public class TodoCheck", "TodoCheck() {}") to "constructor adapter",
+            javaContribution("public class TodoCheck", "TodoCheck() {}") to "unambiguous public constructor",
             javaContribution("class TodoCheck", "public TodoCheck() {}") to "publicly accessible",
             """
                 package example.scan.todo;
@@ -291,7 +292,8 @@ class StandardDsGenerationTest {
                 runner(":todo:jar").build()
                 val component = component("todo", "example.scan.todo.TodoCheck")
                 assertEquals(point, property(component, "lsprivilege.operation.id"))
-                assertEquals(service, component.getElementsByTagName("provide").item(0).attributes.getNamedItem("interface").nodeValue)
+                assertEquals("org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider", component.getElementsByTagName("provide").item(0).attributes.getNamedItem("interface").nodeValue)
+                assertEquals(service, property(component, "lsprivilege.service.type"))
             }
         write("todo/src/main/kotlin/example/scan/todo/TodoCheck.kt", implementation(""))
         val result = runner(":todo:jar").buildAndFail()
@@ -310,6 +312,10 @@ class StandardDsGenerationTest {
     """
 
     private fun fixture() {
+        val apiRuntime = requireNotNull(System.getProperty("lsprivilege.plugin.api.runtime.classpath"))
+            .split(java.io.File.pathSeparator).joinToString(", ") {
+                "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+            }
         Files.copy(Path.of(requireNotNull(System.getProperty("lsprivilege.plugin.api.jar"))), project.resolve("plugin-api.jar"))
         Files.copy(Path.of(requireNotNull(System.getProperty("lsprivilege.operation.processor.jar"))), project.resolve("operation-ksp.jar"))
         // TestKit reuses its daemon across these multi-project KSP builds; its default
@@ -338,6 +344,7 @@ class StandardDsGenerationTest {
                 }
                 dependencies {
                     implementation(files(rootProject.file("plugin-api.jar")))
+                    implementation(files($apiRuntime))
                     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                     $apiDependency
                     ksp(files(rootProject.file("operation-ksp.jar")))
