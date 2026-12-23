@@ -95,6 +95,8 @@ Feature只含代码bundle项；data-only Feature可没有bundle，数据/native�
 
 此粒度是降低冻结与类空间管理复杂度的实现选择，不是静态状态隔离需求；先不实现framework池、Region或共享可变执行容器。未来若测量显示成本不可接受，比较同framework多配置与执行级隔离的实际收益，再改粒度；不能用共享DS实例悄悄改变绑定。平台进程、Host导出的类及native全局状态不因framework分离自动隔离。
 
+**步骤4全局启停的实施切口。** 精确安装Feature以归档内容摘要与标准Feature ID组成身份，保留ID的version/type/classifier；同归档多Feature、同ID不同内容分别记录，不转换旧versionCode。沿用PluginManager、PluginSelectionStore、存储事务锁与atomicWrite，在保留文件`selections/enabled-features.json`保存schemaVersion 1的显式启用集合，旧selection枚举识别该保留文件而不另建通用store。安装不自动改该集合；启用核验精确已安装Feature，禁用允许移除已缺失安装的残留key。管理快照区分Missing、Valid与Corrupt：Missing表示尚无显式启用，Corrupt不冒称全部禁用且普通修改不得静默覆盖。原子替换后父目录force失败仍沿用已有错误语义，调用者须重读，不承诺必然回滚。此批仅提供后续候选的管理输入，不启动SCR、不等同Ready、不改变已交付普通对象；domain绑定、冻结、卸载工件保留及显式损坏修复仍由对应后继接通。
+
 执行准备：读取已验证Feature/工件 → 应用显式选择/允许默认政策 → 固定平台工件并取得保留 → 创建framework/基础服务 → Felix resolve并核验实际wires → 发布本会话Host服务及DS配置 → 必需服务Ready → 对外开放执行。缺失或歧义在业务入口前具名失败，不发布半Ready。根与provider的业务绑定身份分别持久化；配置生成只翻译业务边，不复制通用依赖求解。
 
 冻结记录包含精确Feature与工件摘要、实际使用的bundle identities、业务选择、配置值、Resource/Artifact revision及物理执行输入。wires为解析结果证据/恢复校验，不是另一个手工求解权威。worker只消费该记录及交付工件；不能回读实时目录再选。管理更新/禁用/卸载改变新会话可选集合；已有会话不update/refresh bundle，也不更新其ConfigAdmin配置。冻结集合的所有可能晚加载资源/native在仍有业务实例引用或实际工作使用期间保留，不仅统计已打开文件。尚未取得的必需依赖创建失败时具名失败，不按ranking替换已选实现；已交付的普通对象不因工厂服务的管理变化自动失效。DS基础服务的自动重激活不代表恢复原业务状态，SCR只能停用其自己拥有的基础设施/工厂实例，不能据此提前破坏调用者持有的业务图或资源。
