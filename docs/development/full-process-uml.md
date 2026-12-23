@@ -2687,6 +2687,8 @@ flowchart LR
   PREP_FACTS --> PREP_OWNER[AndroidProviderPreparation 无副作用handle先交caller<br/>acquireInputs：Manager事务复制eligible精确归档与Feature bytes<br/>正常平台ZIP / index / derivation核验<br/>各child独立只读source；不回读live E-W]
   PREP_OWNER --> MATERIALIZER
   PREP_OWNER --> PREP_METADATA[startMetadata：副本再验 → materializer → Felix / SCR<br/>等齐captured known publication全集<br/>精确component / resolved Class / wires元数据<br/>未知目录保留诊断；不调用definition/create、不建SDK Context]
+  PREP_METADATA --> BINDING_PLAN[StandardBindingPlan 不可变业务路由<br/>自身publication caller / 精确keys / 构造边与动态查询诊断<br/>合同与shape先于Class和wires；无override不选first<br/>MULTIPLE全集；未知目录不伪成完整<br/>无Context、无实例；Koin仍负责创建]
+  BINDING_PLAN -. 原scan资格实际消费plan替代手填边 .-> GRAPH
   PREP_METADATA --> PREP_CLOSE[metadata阶段close可重试<br/>前置cleanup全成功且framework STOPPED才清child/source<br/>父根最后；失败留handle与所需文件<br/>不代表普通对象生命周期或native/worker终结]
   RUNTIME --> COMPONENTS[AndroidComponentServices<br/>启动选定CA与SCR / 精确provider tracker]
   COMPONENTS --> SERVICES[类型化ConfigurationAdmin / ServiceComponentRuntime]

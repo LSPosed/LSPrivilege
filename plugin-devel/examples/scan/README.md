@@ -59,3 +59,5 @@ KSP 从同一份声明/shape 事实生成 `META-INF/lsprivilege/declarations.jso
 顶层 `describeFindings` 的具名 Operation 入口已在 API31 模拟器通过同一聚合用例。caller 实际只直接导入 owner 包，owner 和贡献连接共享 API；不要求不存在的 caller→API 直接 wire。此证据不代表所有函数签名形态已经实现。
 
 标准准备输入另有 metadata 阶段接线：`captureStandardPreparation` 捕获后，caller 先持有无副作用的 `AndroidProviderPreparation` handle，再由 `acquireInputs` 在 Manager 事务中核验并复制 eligible 归档、原 Feature bytes 和 bundle。平台使用正常 `androidPlatformDistributionElements` ZIP 与标准 index/derivation；`startMetadata` 只消费私有只读副本，等齐已知 publication 并核对组件、实际 Class 和 wires，不创建 SDK Context 或普通业务对象。metadata close 在前置服务清理成功且 framework 安全停止后才清 child/source，父根最后；失败保留 handle 可重试。此有限准备链已通过 API31 原组件服务单例：取得副本后删除临时原来源，仍能准备五项 publication、读取资源并完成 ConfigAdmin 更新/读取/删除及准备目录清理；详细证据见 gl-luo.3。不表示普通对象交付或完整物理退休已接通。
+
+冻结路由的当前接线由 `StandardBindingPlan` 消费同一捕获输入及已核验 provider metadata，按每个 provider 自身身份计算 Operation 路由、EP 完整集合和必需构造依赖。原 Android scan 资格从该计划生成 Koin binding，已删除手填 caller→owner/格式化函数及 owner→两贡献的边；歧义、shape 冲突和不可解释候选目录保留冻结诊断，不按发现顺序换候选。该资格暂保留明确标识的旧 SDK 测试 Context 身份；标准公共身份、产品 Context 与普通对象交付前 owner 转移仍未接通，metadata close 不成为普通对象失效条件。

@@ -9,7 +9,6 @@ import java.util.UUID
 import java.util.jar.JarFile
 import java.util.zip.ZipFile
 import kotlinx.serialization.json.*
-import org.lsposed.lsprivilege.plugin.api.internal.ConstructorDependency
 import org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider
 import org.lsposed.lsprivilege.plugin.host.*
 import org.lsposed.lsprivilege.plugin.host.distribution.*
@@ -26,12 +25,6 @@ internal class PackagedAndroidPlatformRuntime(val source: String, bytes: ByteArr
     val size: Long = archive.size.toLong()
     internal fun writeTo(path: Path) = Files.newOutputStream(path, StandardOpenOption.CREATE_NEW).use { it.write(archive) }
 }
-
-internal data class PreparedPackageWire(val packageName: String, val providerLocation: String)
-internal data class PreparedProviderMetadata(
-    val location: String, val componentName: String, val serviceType: Class<*>, val declaredProductType: Class<*>,
-    val dependencies: List<ConstructorDependency>, val wires: List<PreparedPackageWire>,
-)
 
 /** Metadata-stage owner only. Keep this handle after any failed acquire/start/close and retry close. */
 internal class AndroidProviderPreparation(
@@ -52,6 +45,7 @@ internal class AndroidProviderPreparation(
     private var components: AndroidComponentServices? = null
     private var tracker: ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>? = null
     private var result: List<PreparedProviderMetadata>? = null
+    private var providerReferences = emptyMap<Pair<String, String>, org.osgi.framework.ServiceReference<PluginDefinitionProvider>>()
     val metadata: List<PreparedProviderMetadata> get() = checkNotNull(result) { "Provider metadata has not been prepared" }
     val componentServices: AndroidComponentServices get() = checkNotNull(components) { "Component services have not started" }
     val platformSource: String get() = platform.source
@@ -178,6 +172,9 @@ internal class AndroidProviderPreparation(
                     PreparedProviderMetadata(publication.location, facts.componentName, service, product,
                         Collections.unmodifiableList(dependencies), Collections.unmodifiableList(wires))
                 }
+                providerReferences = expected.zip(matched).associate { (publication, references) ->
+                    (publication.location to publication.declaration.publication!!.componentName) to references.single()
+                }
                 result = Collections.unmodifiableList(metadata)
                 return
             }
@@ -196,6 +193,22 @@ internal class AndroidProviderPreparation(
         }
     }.distinctBy { it.location to it.declaration.publication!!.componentName }
 
+    val registry: org.osgi.framework.BundleContext get() = checkNotNull(runtime).framework.bundleContext
+    fun bundle(location: String): Bundle = checkNotNull(runtime).bundles.getValue(location)
+
+    fun bindingPlan(): StandardBindingPlan = StandardBindingPlan.create(input, metadata) { location, name ->
+        try { checkNotNull(runtime).bundles.getValue(location).loadClass(name) } catch (_: ClassNotFoundException) { null }
+    }
+
+    fun providerReference(provider: StandardProviderRoutes): org.osgi.framework.ServiceReference<PluginDefinitionProvider> {
+        check(metadata.any { it.location == provider.metadata.location && it.componentName == provider.metadata.componentName })
+        val reference = providerReferences.getValue(provider.metadata.location to provider.metadata.componentName)
+        check(reference.bundle != null && checkNotNull(tracker).getService(reference) != null) {
+            "FrozenProviderUnavailable: ${provider.exactKey}"
+        }
+        return reference
+    }
+
     fun resource(location: String, path: String): ByteArray = checkNotNull(runtime).bundles.getValue(location)
         .getResource(path).let { checkNotNull(it) { "Missing captured bundle resource $path" }.openStream().use { stream -> stream.readBytes() } }
 
@@ -212,7 +225,7 @@ internal class AndroidProviderPreparation(
         if (failures.isEmpty() && (runtime == null || stopped)) {
             materialized.toList().asReversed().forEach { value -> attempt { value.close(); materialized.remove(value) } }
             if (failures.isEmpty() && ownsDirectory) attempt { deleteMaterializedDirectory(directory.toFile()); ownsDirectory = false }
-            if (failures.isEmpty()) { result = null; runtime = null; closed = true }
+            if (failures.isEmpty()) { result = null; providerReferences = emptyMap(); runtime = null; closed = true }
         }
         if (failures.isNotEmpty()) throw IllegalStateException("Provider preparation cleanup incomplete; retain this handle and retry", failures.first()).apply {
             failures.drop(1).forEach(::addSuppressed)
