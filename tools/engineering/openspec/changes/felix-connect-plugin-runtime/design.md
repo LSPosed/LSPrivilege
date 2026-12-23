@@ -91,6 +91,8 @@ Feature只含代码bundle项；data-only Feature可没有bundle，数据/native�
 
 ### 4. 开发者接口必要性与进一步简化
 
+完整作者用法见[文本检查插件纵切](examples/plugin-authoring.md)：明确区分已有API、候选语法、生成职责、Host责任及尚未闭合的发布/UI部分。v1 Flow/BackendSpec已废弃，不恢复；本文语言签名处的Flow仅指kotlinx.coroutines库类型，不是产品编排模型，示例不依赖它。
+
 <a id="contribution-authoring"></a>
 
 **本次重评结论：没有必须改名的公开入口，但DS可以让依赖声明和贡献注册更简单。** 撤回上一版默认要求作者使用Component + CPT、另建typed point DSL、改用List注入与withInstance借用的主路径。这些可以作为内部/高级标准能力，但不替换已经简洁的SDK默认入口。保留接口不等于保留原模块加载器、全部Generated SPI或所有历史限制。
