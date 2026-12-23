@@ -51,8 +51,8 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
         val contracts = mutableSetOf<String>()
         ordered.forEach { function ->
             require(function.publiclyAccessible()) { "Operation function is not publicly accessible: ${function.qualifiedName}" }
-            require(function.parameters.none { it.hasDefault } && function.typeParameters.none { it.isReified } && Modifier.INLINE !in function.modifiers) {
-                "Default-argument/inline/reified Operation function entrance is not implemented: ${function.qualifiedName}"
+            require(function.typeParameters.none { it.isReified } && Modifier.INLINE !in function.modifiers) {
+                "Inline/reified Operation function entrance is not implemented: ${function.qualifiedName}"
             }
             require(function.contextParameters.all { it.name != null && it.name!!.asString() != "_" }) {
                 "Anonymous context parameter forwarding is not implemented: ${function.qualifiedName}"
