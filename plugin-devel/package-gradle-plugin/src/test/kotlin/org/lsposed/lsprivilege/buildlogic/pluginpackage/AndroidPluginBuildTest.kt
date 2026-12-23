@@ -121,7 +121,7 @@ class AndroidPluginBuildTest {
         }
     }
 
-    private fun fixture() {
+    internal fun fixture() {
         val repository = Path.of(requireNotNull(System.getProperty("lsprivilege.repository.root")))
         val kotlinVersion = org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion(
             org.gradle.api.logging.Logging.getLogger(AndroidPluginBuildTest::class.java),
@@ -239,10 +239,10 @@ class AndroidPluginBuildTest {
         """)
     }
 
-    private fun run(vararg tasks: String) = GradleRunner.create().withProjectDir(directory.toFile()).withPluginClasspath()
+    internal fun run(vararg tasks: String) = GradleRunner.create().withProjectDir(directory.toFile()).withPluginClasspath()
         .withArguments(*tasks, "--stacktrace", "--max-workers=1").build()
 
-    private fun write(path: String, content: String) {
+    internal fun write(path: String, content: String) {
         val target = directory.resolve(path)
         Files.createDirectories(target.parent)
         Files.writeString(target, content.trimIndent() + "\n")
