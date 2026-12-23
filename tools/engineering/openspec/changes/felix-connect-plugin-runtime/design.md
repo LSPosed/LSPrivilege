@@ -4,6 +4,8 @@
 
 本版为从零选择底层实现的架构设计（CDA GREENFIELD，以现有SDK合同为约束），不是兼容迁移。用户已选择Felix+DS+Android Connect方向；设计交付后已明确批准按本设计实施，并要求先暂停受影响上层任务。设计/审查/授权记录为Beads `gl-l4k`，实施主任务为 `gl-luo`，执行状态与依赖以Beads为准。本设计不改Shizuku原物理退出门，原证据继续归原任务。
 
+当前修订仅对§1/2/5的同包合同与实现提出工具生成的精确私有Require-Bundle例外，及§9对应验收，尚待独立审查与用户批准；原实施授权不自动覆盖此差异。批准前继续执行原profile禁令，不实施依赖本差异的生产合同拆分。原批准版本及本次差异证据由关联Beads保留。
+
 唯一共享合同：[SDK设计§1–8](../plugin-sdk-exact-design/design.md)、[Host runtime specs](../host-integration-exact-design/specs/host-runtime-loading/spec.md)。本文只规定如何承接，不复制完整API。若父设计更新了调用合同，本设计需定点复核，不按旧实验反推需求。
 
 | 事实与约束 | 证据分类 | 设计影响 |
@@ -34,7 +36,8 @@
 | native-search、JNI/System.loadLibrary/System.load、共享或私有/relocated JNA | 支持原SDK边界，见§6 | 不从原始指针自动生成wire；Host不绑定业务symbols |
 | 新安装影响新activation，旧运行冻结 | 支持新建runtime，旧runtime保留至终结 | 不执行运行中的bundle update/refresh |
 | OSGi package Import/Export、uses约束 | 内部生成并由Felix解析；exact选择约束见§2 | 外部作者不手写第二份OSGi依赖真相 |
-| Require-Bundle、Fragment-Host、DynamicImport、weaving、lazy activation、嵌套Bundle-ClassPath | 插件发行物首版不开放 | 构建/准入给出具体不支持项，不到运行期降级；构建期flatten不改变发布合同 |
+| 工具生成的canonical合同Require-Bundle | 仅同包合同与实现需要split package时，生成精确版本、private visibility的合同依赖；不允许业务bundle reexport | 作者源码/原始JAR不得提供任意Require-Bundle；安装核对生成依赖和canonical owner，见§2（本轮待批准差异） |
+| 作者提供的Require-Bundle、Fragment-Host、DynamicImport、weaving、lazy activation、嵌套Bundle-ClassPath | 插件发行物首版不开放 | 构建/准入给出具体不支持项，不到运行期降级；构建期flatten不改变发布合同 |
 | 第三方OSGi基础库 | 受控基础bundle白名单，与业务插件profile分开 | SCR自身optional/dynamic管理依赖必须固定预装或显式禁用；不能假设插件禁令等于SCR已满足 |
 | arbitrary APK Activity/Service/Resources注入、跨进程透明Operation、热升级native、不可信sandbox | 不支持本轮扩展 | 原有Compose/UI与显式Container保持；不是删除已承诺能力 |
 
@@ -46,11 +49,15 @@ Host保留global/domain enable与caller→exact contribution的权威。activati
 
 每个代码module形成一个bundle；bundle identity与revision关联安装身份、module及平台产物身份，versionCode通过可逆生成映射形成内部版本，不推断语义兼容。位置使用不可变artifact身份，不覆盖已加载内容。HOCON+源码合同是唯一输入；MANIFEST.MF、DS XML、导入导出、class/resource ownership索引由打包/KSP生成，安装时验证与原manifest一致。不增加人工维护的第二份注册表。
 
-同runtime中，每个公开合同包只有一个canonical提供者。合同ID/shape先核验，冲突在构造业务对象前失败；相同ID/shape的重复声明归并到冻结记录中的canonical contracts产物，调用者/provider只import，不在实现DEX内重复定义。SDK与Host提供的Kotlin/coroutines/Compose/Log4j/JNA等实际共享包通过受控system exports映射到Host已有ClassLoader；不使用全局boot-delegation通配。插件自带且未共享的库保留模块私有身份。私有/relocated JNA与共享JNA不能混用对象类型。
+同runtime中，每个公开合同包只有一个canonical提供者。合同ID/shape先核验，冲突在构造业务对象前失败；相同ID/shape的重复声明归并到冻结记录中的canonical contracts产物，调用者/provider引用canonical合同，不在实现DEX内重复定义。纯合同包使用Import-Package；若现有合同与实现/生成holder位于同一包，provider对canonical合同bundle使用工具生成的精确私有Require-Bundle，并且不再Import-Package同一混合包。canonical bundle仅export合同及其共享类型包，业务实现bundle不export私有实现包；普通外部consumer仍只import合同包。SDK与Host提供的Kotlin/coroutines/Compose/Log4j/JNA等实际共享包通过受控system exports映射到Host已有ClassLoader；不使用全局boot-delegation通配。插件自带且未共享的库保留模块私有身份。私有/relocated JNA与共享JNA不能混用对象类型。
 
 canonical选择只决定类字节来源，不选择业务provider：优先显式合同owner，等价副本按稳定完整artifact身份排序固定；产物集合、owner及shape随snapshot保存。若两个合同的DTO引用需共享同一个外部类型，生成uses/import约束把该类型的canonical owner一并固定；无法形成一致类空间则activation失败。Host直接编译依赖的合同只能来自Host明确提供的合同工件并作为system export；禁止再装第二份同名合同类。
 
-Host exact依赖不能被resolver改选：生成import的provider约束，并用公开ResolverHookFactory按requirer revision的冻结owner允许集过滤候选；对最终BundleWiring复核所有provider身份。hook只过滤候选，不写解析器。不同caller选择不同服务实现但共享同一合同，不要求同一ClassLoader随调用切换私有依赖。一个module需要两份同包私有库时必须构建期relocate或拆为独立module，不能按调用现场改变类身份。
+实际Diagnose及KSP生成器把接口、实现和holder放在同包；按OSGi包导入规则，Import-Package会遮蔽本地整个包，即使canonical缺少实现类也不能回退。因此纯Import-Package不能承接当前用法。选择标准Require-Bundle的split-package语义，保留源码和JVM/JNI类名；不自动重定位实现，不要求作者拆包，不写类级JVM解析器。该例外只改变内部连接方式，不开放跨插件私有访问。
+
+Require-Bundle由规范化器从canonical owner生成，版本使用闭区间精确值，visibility为private；同名同版本仍以不可变artifact/revision身份校验，不能只比较字符串。canonical bundle不得再导出业务实现或形成required-bundle转发链；同一provider同一包只允许一个canonical owner。导入/required wires不能重叠争夺同一包；多canonical工件之间的DTO/shared类型引用仍由uses/import保持一致。合同抽取须覆盖实际字节码引用、签名、默认实现及编译器生成辅助类，不能只复制interface.class。若抽取导致原有包私有访问失效、共享类型闭包混入版本私有业务实现或无法保持现有行为，不能靠拒绝已支持源码形态关闭V1；停止受影响拆分并回本设计解决。
+
+Host exact依赖不能被resolver改选：生成import/require的provider约束，并用公开ResolverHookFactory按requirer revision的冻结owner允许集过滤package和bundle两类候选；对最终BundleWiring复核两类wire的所有provider身份。hook只过滤候选，不写解析器。不同caller选择不同服务实现但共享同一合同，不要求同一ClassLoader随调用切换私有依赖。一个module需要两份同包私有库时必须构建期relocate或拆为独立module，不能按调用现场改变类身份。
 
 ### 3. runtime owner与冻结
 
@@ -103,9 +110,9 @@ sequenceDiagram
 
 使用公开ConnectContent/ModuleConnector/BundleWiring/ResolverHook与Android公开ClassLoader API，不引用Felix impl类或patch。ConnectContent按revision持有可重开的只读工件，open/close平衡；loader绑定已resolve的不可变revision/wires，不按当前Bundle重新查可变wiring。首版不允许update/refresh，版本切换新建framework；重复refresh请求在Host内部管理入口拒绝。
 
-生产loader不能直接沿用实验的“parent CNFE后Dex自动本地fallback”：实现明确顺序——已加载类；声明的共享系统包；已绑定import包仅向exact provider委派（缺类直接失败）；本module ownership范围的DEX查找；否则CNFE。不得扫描任意邻接bundle择首个成功者。包内部导入/导出替代、uses约束与重复定义在准入和Felix解析时处理，未通过不启动DS。类加载并发/循环不得持有跨loader全局锁；用Android支持的加载同步规则并通过互相引用与并发测试验证。
+生产loader不能直接沿用实验的“parent CNFE后Dex自动本地fallback”：实现明确顺序——已加载类；声明的共享系统包；已绑定import包仅向exact provider委派（缺类直接失败）；已绑定required canonical bundle实际export包中的合同类；本module ownership范围的DEX查找；否则CNFE。required分支仅在没有同包import时使用，canonical不存在该类时才继续本地查找；链接/校验失败不得伪装成类不存在后回退。此标准split-package分支不放宽import缺类即失败的规则；不能按任意邻接bundle扫描择首个成功者。canonical ownership索引与resolved bundle wire共同确定该分支，不另建依赖求解器。包内部导入/导出替代、uses约束与重复定义在准入和Felix解析时处理，未通过不启动DS。类加载并发/循环不得持有跨loader全局锁；用Android支持的加载同步规则并通过互相引用与并发测试验证。
 
-资源规则区分：PluginFiles按manifest精确访问自身产物；Bundle entry使用ConnectContent自身entry；ClassLoader.getResource(s)对包内资源按共享/import/local包可见性委派，无包前缀的资源仅本module（除显式Host共享资源入口），枚举顺序稳定且去重。META-INF/services如有消费，按同一可见性生成索引，不全局扫描。多code roots/multidex由打包器保留索引并规范化，DEX只读在写入前设定；entry路径规范化且不得越过产物根。安装后的模块不能通过内容变化替换revision。
+资源规则区分：PluginFiles按manifest精确访问自身产物；Bundle entry使用ConnectContent自身entry；ClassLoader.getResource(s)对包内资源按共享/import/required canonical/local包可见性委派，无包前缀的资源仅本module（除显式Host共享资源入口），required canonical仅暴露其export包，getResource取首个可见条目，getResources按canonical再本地顺序枚举并按实际资源身份去重；有import的包仍不本地回退。枚举顺序稳定且去重。META-INF/services如有消费，按同一可见性生成索引，不全局扫描。多code roots/multidex由打包器保留索引并规范化，DEX只读在写入前设定；entry路径规范化且不得越过产物根。安装后的模块不能通过内容变化替换revision。
 
 标准JVM不复制Android实现，使用原生Felix；两端共用profile准入和exact身份/wiring验收。OSGi capability只声明实际平台能力，不能伪造JavaSE兼容来过resolver。受控SCR等基础bundle的Android EE转换与平台包exports由构建工具生成并逐版本验证。
 
@@ -151,13 +158,15 @@ native搜索、提取、内容身份、只读、ABI/页尺寸、依赖闭包和l
 
 | 门 | 操作与消费者 | 成功判据及反例 | 环境/证明范围 |
 | --- | --- | --- | --- |
-| V1 生成与准入 | 使用现有plugin-devel API/KSP/package插件构建真实Diagnose及外部插件；涵盖全部原支持方法形态 | 调用者源码无改动，生成代码编译；OSGi描述同源；重复合同/不同shape/重复类/禁止headers在构造器前失败；unknown usage和可选hash保持 | JVM构建+最终Android发行物检查，禁止手写Java consumer替代KSP |
-| V2 类与资源连接 | 同名实现v1/v2、共享合同+DTO、私有库/资源、多个code roots/multidex；consumer导入包缺目标类但本地故意重复 | exact wires；合同Class唯一；不访问私有实现；导入失败不能fallback本地；getResource(s)与PluginFiles各自语义正确；并发/循环解析无死锁；platform exports无全包泄漏 | JVM原生Felix与Android Connect同一合同；API31及当前target/runtime37为最低/当前边界，API35仅既有实验 |
+| V1 生成与准入 | 使用现有plugin-devel API/KSP/package插件构建真实Diagnose及外部插件；涵盖全部原支持方法形态 | 调用者源码无改动，生成代码编译；OSGi描述同源；重复合同/不同shape/重复类/禁止headers在构造器前失败；工具生成require与canonical identity一致，作者require仍拒绝；同包接口/DTO/默认实现及辅助类抽取不改变实际可访问性；unknown usage和可选hash保持 | JVM构建+最终Android发行物检查，禁止手写Java consumer替代KSP |
+| V2 类与资源连接 | 同名且业务内容不同的实现v1/v2、同包共享合同+DTO+生成holder、私有库/资源、多个code roots/multidex；consumer导入包缺目标类但本地故意重复 | exact package/bundle wires；合同Class唯一且实现Class分离；consumer不能加载私有实现；required canonical缺少实现类时provider可加载自身实现，import缺类仍不能fallback本地；同名候选/错误版本/错误artifact不能替换冻结owner；getResource(s)与PluginFiles各自语义正确；并发/循环解析无死锁；platform exports无全包泄漏 | JVM原生Felix与Android Connect同一合同；API31及当前target/runtime37为最低/当前边界，API35仅既有实验 |
 | V3 真实Operation | 现有ScopedOperations → KSP生成proxy → exact DS holder → GeneratedOperationLocalDispatcher → Diagnose/root与Provider/Tool实现 | 普通/suspend、重载、static/object/companion/factory都保持签名；DTO/原生引用本地不编码；A/B调用者不同provider，provider再调用依赖使用其自身caller；未选多候选activation失败，不选ranking最高者 | JVM回归+Android真实SDK插件；记录完整调用链和构造计数，不能只测ServiceReference |
 | V4 生命周期/冻结 | 两域、同域并发首激活、构造失败与循环构造、活跃调用中关闭、嵌套调用、cancel、deactivate失败、管理禁用/卸载后旧运行继续 | 每键唯一实例；无半成品Ready；新调用拒绝、既有链可收尾；close/dispose顺序正确，业务Outcome不被cleanup覆盖；旧版本晚加载资源/native仍成功且源产物lease保持；最终lease/句柄释放 | JVM与Android；断言资源事件顺序，不以framework STOPPED代表所有业务/native已退出 |
 | V5 Container产品纵切 | 真实bundled Diagnose+独立Provider构造Q/ResourceRef → Host Run → APP_UID/SHIZUKU_SHELL worker → worker本地root/provider → session结果/UI观察 | 显式root只创建预期physical run；普通resolve不嵌套run；实际PID/UID、安装身份、wires、snapshot引用与结果一致；bootstrap/ref/death失败仅RunInfrastructureFailure，onResult不接假Outcome；取消/PFD/workspace/进程退出遵守原门 | AVD资格+适用真机；Shizuku gl-bvj原PID-absence失败不得用OSGi成功覆盖；本设计不运行攻击payload |
 | V6 产品native | Diagnose真实JNI/JNA路径+安全kernel-snitch只读能力（仅其现有授权/设备条件）；合成同名双层DSO用于特定反例 | 同版本跨runtime、异版本同SONAME/DT_NEEDED、私有和共享JNA、System.load绝对路径各有正确结果；/proc maps路径/UID归属正确；缺库/错ABI报原加载异常而非fallback；旧运行lease保持；native logger仍走原桥接 | Android实际支持ABI/31与当前37、4KiB/16KiB适用组合；真机必需；无自然产品JNI/JNA用法的能力由外部SDKfixture验证，明确不等于产品覆盖 |
 | V7 回收与诊断 | 连续创建/关闭domain与physical run，注入DS/loader/native提取失败 | 首因+cleanup事实可定位到exact身份；没有新增不可归属线程/FD/lease增长；记录RSS/加载时延趋势；无法回收不得标完整退出 | JVM/AVD/真机分列，记录设备与产物身份；性能门槛按已有要求或后续实测裁定 |
+
+同包Require-Bundle候选资格用例位于ManagedOperationGenerationTest：真实KSP产物拆出canonical接口，验证纯import遮蔽实现的反例、精确private require、外部consumer私有类不可见、DS调用/清理和两版实现Class分离。该用例两版使用相同业务字节码，且只有接口抽取，不证明完整DTO闭包、不同内容多版本、Host冻结或Android后端；这些仍由上表V1–V4验收。标准语义依据为[OSGi Core 8 §3.9/§3.13](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.module.html)。
 
 新增V1–V7为实施验收判据；实际执行结果归实施Beads，不以设计正文宣称通过。既有24项实验只支撑SPI/native基本可行性，不关闭任一完整产品门。设备资源不足或Shizuku上游条件缺失时如实NOT_RUN/BLOCKED，不能降低目标宣称全平台通过。Desktop完整产品仍远期；标准JVM的框架/合同验证不宣称Desktop UI/Container支持。
 

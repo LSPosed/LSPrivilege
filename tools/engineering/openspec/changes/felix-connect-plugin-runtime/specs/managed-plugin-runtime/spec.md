@@ -22,6 +22,13 @@ Host SHALL select exact installations and contributions under the existing enabl
 
 The runtime SHALL establish one canonical class identity for each shared contract and its required shared types within a runtime. It MUST reject incompatible shapes and ambiguous ownership before invoking plugin constructors.
 
+#### Scenario: Mixed contract and implementation package (pending amendment approval)
+
+- **WHEN** an existing Operation places its canonical contract and private implementation or generated holder in the same package
+- **THEN** generated exact private Require-Bundle wiring supplies canonical contract classes while allowing the provider to load its own implementation classes, without importing that mixed package or changing caller source/class names
+- **AND** external contract consumers cannot load provider-private classes, and Host verifies both package and bundle wires against frozen artifact/revision identities
+- **AND** contract extraction preserves DTO/default implementation/helper type behavior; an unsupported extraction is an unresolved implementation/design gap rather than permission to drop an existing SDK source form
+
 #### Scenario: Import cannot fall back to a local duplicate
 
 - **WHEN** an exact imported package lacks a requested class and a local duplicate could otherwise supply it
@@ -30,6 +37,11 @@ The runtime SHALL establish one canonical class identity for each shared contrac
 ### Requirement: Supported module capabilities are explicit
 
 Packaging and admission SHALL enforce design.md section 1's plugin profile and preserve existing SDK source forms, file usages and native-search semantics. Unsupported OSGi features MUST be diagnosed before runtime activation rather than silently approximated.
+
+#### Scenario: Author-supplied Require-Bundle
+
+- **WHEN** an input plugin JAR supplies Require-Bundle rather than the packaging tool generating its canonical contract dependency
+- **THEN** packaging rejects it; installation separately verifies generated requirements against canonical ownership instead of trusting arbitrary final headers
 
 #### Scenario: Unsupported runtime fragment
 

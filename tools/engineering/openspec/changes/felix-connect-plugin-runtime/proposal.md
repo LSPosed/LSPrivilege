@@ -8,6 +8,8 @@
 
 设计、能力边界、删除映射与验证定义已交付并获用户明确实施批准，执行归Beads `gl-luo`。目标为当前Felix+DS、标准JVM原生加载、Android公开Connect后端；Atomos不是必需依赖。本设计替代旧设计中自研通用模块连接和实例容器的实现选择；调用者合同仍由原SDK设计唯一维护，实际切换与删除须通过对应验证门。
 
+当前提出一项待批准修订：对合同与实现同包的既有源码形态，允许打包器生成指向canonical合同的精确私有Require-Bundle；作者任意Require-Bundle仍禁止。原因、Android公开wire承接和新增验收见design.md §1/2/5/9；此前实施授权不被解释为对此差异的批准。
+
 ## Capabilities
 
 - 新增 `managed-plugin-runtime`：受限模块模型、exact绑定、DS生命周期、平台加载/native与冻结执行的可观察约束。
