@@ -180,6 +180,25 @@ Android bundles SHALL be connected via the public framework installation path th
 - **WHEN** a proposed deployment runtime always passes a non-null InputStream to installBundle
 - **THEN** that path is not accepted as proof that Android ModuleConnector was used
 
+### Requirement: Android platform runtime variants preserve upstream identity and declared requirements
+
+Proposed; explicit approval is required before production implementation.
+
+Android SHALL retain API 31 and an unmodified official framework. Only SCR 2.3.0 and ConfigAdmin 1.10.0 MAY receive the platform EE adaptation described in design.md section 5. Variants SHALL preserve upstream provenance, source behavior and non-EE requirements, have distinct content identities, and pass actual Android qualification. Plugin authors' explicit EE requirements SHALL remain unchanged.
+
+#### Scenario: A platform library requires JavaSE
+
+- **WHEN** the approved platform-library variant is built for Android
+- **THEN** its original upstream JAR remains unchanged and the derived artifact has distinct coordinates or classifier and verified content identity
+- **AND** standard bnd header handling and D8 perform the adaptation; only the platform EE requirement is translated, preserving component/service declarations, tool provenance and all non-EE requirements without claiming Android implements JavaSE
+- **AND** the proposed Android Framework 7.0.5 baseline records its critical-fixes-only maintenance tradeoff and does not establish Desktop support
+- **AND** successful transformation alone does not establish compatibility: actual API 31 and applicable newer Android executions must resolve and start SCR/ConfigAdmin, activate components, apply configuration changes and stop correctly
+
+#### Scenario: An ordinary plugin explicitly requires JavaSE
+
+- **WHEN** an author bundle retains an explicit JavaSE requirement
+- **THEN** the platform-library exception is not applied and unresolved requirements are reported instead of silently filtered
+
 ### Requirement: Business resources and explicit physical execution remain distinct from OSGi lifecycle
 
 Host SHALL retain data transactions, original bytes, revisions, explicit conversion, successful-save-before-selection, process/UID execution, input/resource delivery, cancellation and infrastructure failure semantics. Only explicit execution or declarer-owned forwarding MAY cross processes. Ordinary local references MAY carry native objects without forced serialization.

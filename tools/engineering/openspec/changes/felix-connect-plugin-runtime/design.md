@@ -227,7 +227,11 @@ JVM用Felix原生loader；Android实现公开ModuleConnector/ConnectContent和An
 
 直接采用Feature模型和Repository标准，不把Feature Service当安装器。核查的Eclipse Feature Runtime和Aries Subsystem内部以非空流安装bundle，不能直接承接Connect；预安装后认领仍需验证卸载/共享语义，当前额外收益不足。Thin Host只执行标准描述确定的安装和ConfigAdmin配置，不发明第二套依赖算法。
 
-基础选型基线（发布元数据核验，不等于Android通过）：Felix Framework 8.1.0、SCR 2.3.0、ConfigAdmin 1.10.0、Feature Service 1.0.2；构建bnd 7.5.0。Repository解析优先Felix Utils 1.11.10的公开StaxParser/BaseRepository或等价成熟R5实现，Host先验证字节再交解析器，不使用会绕过来源政策的自动URL下载。其javax.xml.stream依赖在Android需显式携带成熟StAX provider并验证；不能宣称Android内置完整JavaSE XML。这个适配若失败，换成熟解析实现，不立即自研Repository XML解析器。
+基础选型原基线为Felix Framework 8.1.0、SCR 2.3.0、ConfigAdmin 1.10.0、Feature Service 1.0.2；构建bnd 7.5.0。发布元数据核验不等于Android通过。**Android兼容差异待批准：** 8.1.0在Android API 33的实际启动因原始核心类静态依赖StackWalker失败，不能按原基线继续宣称Android可用。建议Android改用官方7.0.5原始发行物，不改核心实现，保持最低API 31；Desktop仍后置，届时按所选JDK验证框架版本，不把Android的7.x锁定强加给Desktop。7.x保留所需公开Connect SPI，但官方仅承诺关键缺陷修复、不再增加特性；这是本次明确接受的维护代价，不能称为8.x同等活跃维护。7.0.5的API 33启动/资源资格只支持继续实施，不关闭最低API 31、业务DEX、SCR/ConfigAdmin、native及全部运行门；详细命令与结果归gl-luo.2。依据：[官方发行与维护线](https://felix.apache.org/documentation/downloads.html)、[8.x升级说明](https://felix.apache.org/documentation/subprojects/apache-felix-framework/apache-felix-framework-8-upgrade-guide.html)、[Android StackWalker API](https://developer.android.com/reference/java/lang/StackWalker)。若不接受7.x维护线，继续保留现有平台要求并等待适合的上游发行物或重评框架，不能靠提高minSdk或私改核心悄悄解决。
+
+**受控平台运行库Android派生规则（同次差异待批准）。** SCR 2.3.0和ConfigAdmin 1.10.0原始manifest显式要求JavaSE，真实Android capability不能满足。允许仅对这两项固定版本的基础运行库构建Android派生产物：在现有Gradle/bnd/D8产物链中登记原始坐标及已验证内容身份，使用bnd标准header模型把其JavaSE执行环境条件转换为真实Android平台条件，并生成DEX；保留所有非EE requirements、组件/服务声明与原始源码实现。派生物使用独立classifier/内容身份及Repository摘要，记录原始工件来源和转换工具版本，沿现有工件store与保留owner安装，不另建下载器或运行时manifest过滤器。这不是声明Android满足JavaSE，也不把修改后的字节冒充上游原件。该例外不适用于插件作者工件；前文“Android产物接线细化”所述保留作者显式EE规则不变。新增其他需要同类改写的平台库须先核其具体差异，不能自动把所有依赖加入此例外。D8/bnd成功不能证明平台API兼容；派生物必须在API 31及适用较新Android验证真实resolve、SCR构造/激活、ConfigAdmin配置变化和停止，并接入真实扩展聚合。若出现不可用API，先找成熟公开适配；不得通过删非平台约束、伪造capability或fork库核心掩盖。原始JAR保持不变；批准前不得把此政策用于生产发行。
+
+Repository解析优先Felix Utils 1.11.10的公开StaxParser/BaseRepository或等价成熟R5实现，Host先验证字节再交解析器，不使用会绕过来源政策的自动URL下载。其javax.xml.stream依赖在Android需显式携带成熟StAX provider并验证；不能宣称Android内置完整JavaSE XML。这个适配若失败，换成熟解析实现，不立即自研Repository XML解析器。
 
 Repository osgi.content负责摘要/URL/大小；Host保留来源信任、过期、防回退、取消、原子发布和安装保留。标准increment不是单调generation；可用独立签名的新鲜度封装保护标准index原字节，不能重建一份工件目录。已有签名库/验证流程用于防御性完整性工程，本设计不更改密码算法。Feature/Repository/ConfigAdmin的Android可用性分别验，不能用旧Core/SCR实验替它们担保。
 
