@@ -48,6 +48,66 @@ class PluginDistributionStorageTest {
         val legacyBefore = manager.selectionSnapshot()
         manager.setFeatureGloballyEnabled(firstKey, true)
         manager.setFeatureGloballyEnabled(combinedOther, true)
+        val callerDeclaration = (first.declarationCatalog.single().bundles.single().state as DeclarationCatalogState.Available)
+            .declarations.single { it.kind == "operation" && it.publication?.sourceKind == "class" }
+        val caller = StandardPublicationRef(firstKey, feature.bundles.single().id, first.bundles.single().sha256,
+            callerDeclaration.kind, callerDeclaration.id, callerDeclaration.publication!!.componentName)
+        val visibleInput = linkedSetOf(firstKey, combinedOwner, combinedOther)
+        val nestedValues = mutableListOf<JsonElement>(JsonPrimitive("original"))
+        val nestedInput = linkedMapOf<String, JsonElement>("values" to JsonArray(nestedValues))
+        val domain = StandardDomainRecord("scan", org.lsposed.lsprivilege.plugin.api.ExecutionDomain.APP_UID,
+            visibleInput, caller, JsonObject(mapOf("nested" to JsonObject(nestedInput))))
+        assertEquals(1L, manager.putStandardDomain(domain, 0).revision)
+        visibleInput.clear()
+        nestedValues[0] = JsonPrimitive("mutated")
+        nestedInput["extra"] = JsonPrimitive(true)
+        val captureA = manager.captureStandardPreparation("scan", 1)
+        assertEquals(setOf(firstKey, combinedOwner, combinedOther), captureA.requestedFeatures)
+        assertEquals(setOf(firstKey, combinedOther), captureA.eligibleFeatures)
+        assertEquals("original", captureA.domain.record.callerConfiguration.getValue("nested").jsonObject
+            .getValue("values").jsonArray.single().jsonPrimitive.content)
+        assertFalse(captureA.domain.record.callerConfiguration.getValue("nested").jsonObject.containsKey("extra"))
+        assertEquals(callerDeclaration.type, captureA.callerDeclaration.type)
+        assertTrue(captureA.features.single { it.installation == combinedOther }.bundles.single().declarationState is DeclarationCatalogState.MissingProjection)
+        val capturedFeature = captureA.features.single { it.installation == firstKey }
+        val originalFeatureBytes = capturedFeature.featureJson
+        val exposedBytes = capturedFeature.featureJson
+        exposedBytes.fill(0)
+        assertArrayEquals(originalFeatureBytes, capturedFeature.featureJson)
+        assertEquals(sha256(originalFeatureBytes), capturedFeature.featureSha256)
+        assertThrows(UnsupportedOperationException::class.java) {
+            (captureA.requestedFeatures as MutableSet<InstalledFeatureIdentity>).clear()
+        }
+        manager.setFeatureGloballyEnabled(combinedOther, false)
+        val changedDomain = StandardDomainRecord("scan", domain.executionDomain, setOf(firstKey, combinedOther), caller,
+            JsonObject(mapOf("mode" to JsonPrimitive("second"))))
+        assertEquals(2L, manager.putStandardDomain(changedDomain, 1).revision)
+        val captureB = manager.captureStandardPreparation("scan", 2)
+        assertEquals(setOf(firstKey), captureB.eligibleFeatures)
+        assertEquals(StandardFeatureExclusionReason.NOT_GLOBALLY_ENABLED, captureB.excluded.single().reason)
+        assertEquals(2L, captureB.domain.revision)
+        assertEquals("second", captureB.domain.record.callerConfiguration.getValue("mode").jsonPrimitive.content)
+        assertEquals(1L, captureA.domain.revision)
+        assertEquals(setOf(firstKey, combinedOther), captureA.eligibleFeatures)
+        assertArrayEquals(originalFeatureBytes, capturedFeature.featureJson)
+        val domainPath = root.resolve("plugin-activations/standard/scan.json")
+        val domainBytes = Files.readAllBytes(domainPath)
+        val conflict = assertThrows(StandardPreparationException::class.java) { manager.putStandardDomain(domain, 1) }
+        assertEquals(StandardPreparationFailureCode.REVISION_CONFLICT, conflict.code)
+        assertArrayEquals(domainBytes, Files.readAllBytes(domainPath))
+        assertEquals(2L, (manager(root).standardDomain("scan") as StandardDomainDiagnostic.Valid).stored.revision)
+        val noCaller = StandardDomainRecord("unselected", domain.executionDomain, emptySet())
+        manager.putStandardDomain(noCaller, 0)
+        assertEquals(StandardPreparationFailureCode.CALLER_NOT_SELECTED,
+            assertThrows(StandardPreparationException::class.java) { manager.captureStandardPreparation("unselected") }.code)
+        assertTrue(manager.standardDomain("absent") is StandardDomainDiagnostic.Missing)
+        assertEquals(StandardPreparationFailureCode.DOMAIN_MISSING,
+            assertThrows(StandardPreparationException::class.java) { manager.captureStandardPreparation("absent") }.code)
+        assertEquals(StandardPreparationFailureCode.CALLER_DECLARATION_UNAVAILABLE,
+            assertThrows(StandardPreparationException::class.java) { manager.putStandardDomain(StandardDomainRecord("bad-caller",
+                domain.executionDomain, setOf(firstKey), caller.copy(componentName = "absent")), 0) }.code)
+        assertTrue(manager.refreshManagement().activations.isEmpty())
+        manager.setFeatureGloballyEnabled(combinedOther, true)
         val reopened = manager(root)
         assertEquals(setOf(firstKey, combinedOther),
             (reopened.refreshManagement().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled)
@@ -131,6 +191,9 @@ class PluginDistributionStorageTest {
 
         val corrupt = "{not-json".toByteArray()
         Files.write(statePath, corrupt)
+        assertEquals(StandardPreparationFailureCode.CORRUPT_FEATURE_STATE,
+            assertThrows(StandardPreparationException::class.java) { manager.captureStandardPreparation("scan") }.code)
+        assertArrayEquals(domainBytes, Files.readAllBytes(domainPath))
         assertTrue(manager(root).refreshManagement().standardFeatureManagement is FeatureManagementDiagnostic.Corrupt)
         assertThrows(IllegalStateException::class.java) { reopened.setFeatureGloballyEnabled(firstKey, true) }
         assertThrows(IllegalStateException::class.java) { reopened.setFeatureGloballyEnabled(firstKey, false) }
@@ -139,6 +202,13 @@ class PluginDistributionStorageTest {
         assertThrows(IllegalStateException::class.java) { reopened.installDistribution(source(archive)) }
         assertArrayEquals(corrupt, Files.readAllBytes(statePath))
         assertEquals(legacyBefore, reopened.selectionSnapshot())
+        Files.write(domainPath, corrupt)
+        assertTrue(reopened.standardDomain("scan") is StandardDomainDiagnostic.Corrupt)
+        assertEquals(StandardPreparationFailureCode.CORRUPT_DOMAIN,
+            assertThrows(StandardPreparationException::class.java) { reopened.putStandardDomain(changedDomain, 2) }.code)
+        assertEquals(StandardPreparationFailureCode.CORRUPT_DOMAIN,
+            assertThrows(StandardPreparationException::class.java) { reopened.captureStandardPreparation("scan") }.code)
+        assertArrayEquals(corrupt, Files.readAllBytes(domainPath))
     }
 
     @Test fun normalDistributionIsAtomicIdempotentAndKeepsItsOriginalSource() {

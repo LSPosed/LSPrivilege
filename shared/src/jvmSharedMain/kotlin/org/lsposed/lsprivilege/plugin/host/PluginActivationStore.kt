@@ -58,6 +58,7 @@ internal data class StoredPluginActivation(
 /** Persists one exact activation record per Host domain. */
 internal class PluginActivationStore(private val root: Path) {
     private val directory = root.resolve("plugin-activations")
+    private val standardDirectory = directory.resolve("standard")
     private val json = Json { prettyPrint = false }
 
     @Synchronized
@@ -131,7 +132,7 @@ internal class PluginActivationStore(private val root: Path) {
         }
         try {
             Files.list(directory).use { paths ->
-                paths.sorted().map { file ->
+                paths.filter { it != standardDirectory }.sorted().map { file ->
                 val storageKey = file.fileName.toString()
                 try {
                     require(storageKey.endsWith(".json")) { "activation record has an unsupported filename" }
@@ -149,7 +150,7 @@ internal class PluginActivationStore(private val root: Path) {
                         error.message ?: error::class.java.simpleName,
                     )
                 }
-                }.toList()
+                }.iterator().asSequence().toList()
             }
         } catch (error: Exception) {
             listOf(
@@ -162,6 +163,80 @@ internal class PluginActivationStore(private val root: Path) {
     }
 
     private fun pathFor(hostDomainId: String): Path = directory.resolve("$hostDomainId.json")
+
+    internal fun readStandard(hostDomainId: String): StandardDomainDiagnostic = PluginStoreTransactionLock.withLock(root) {
+        require(hostDomainId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid Host domain ID" }
+        try {
+            for (parent in listOf(directory, standardDirectory)) {
+                if (Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) {
+                    require(Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(parent)) { "standard domain root is not a regular directory" }
+                }
+            }
+            val path = standardDirectory.resolve("$hostDomainId.json")
+            if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return@withLock StandardDomainDiagnostic.Missing
+            require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) { "standard domain is not a regular file" }
+            val value = json.parseToJsonElement(path.readUtf8Text()).jsonObject
+            require(value.keys == setOf("schemaVersion", "revision", "hostDomainId", "executionDomain", "visibleFeatures", "caller", "callerConfiguration")) { "unexpected standard domain fields" }
+            require(!value.getValue("schemaVersion").jsonPrimitive.isString && value.getValue("schemaVersion").jsonPrimitive.int == 1) { "unsupported standard domain version" }
+            require(!value.getValue("revision").jsonPrimitive.isString) { "standard domain revision must be a number" }
+            val revision = value.getValue("revision").jsonPrimitive.long
+            require(revision > 0 && value.requiredStandardString("hostDomainId") == hostDomainId) { "standard domain revision or filename differs" }
+            val visible = value.getValue("visibleFeatures").jsonArray.map { decodeStandardIdentity(it.jsonObject) }
+            require(visible.distinct().size == visible.size) { "duplicate visible Feature installation" }
+            val caller = value.getValue("caller").takeUnless { it is JsonNull }?.jsonObject?.let { item ->
+                require(item.keys == setOf("installation", "bundleId", "bundleSha256", "kind", "declarationId", "componentName")) { "unexpected caller publication fields" }
+                StandardPublicationRef(decodeStandardIdentity(item.getValue("installation").jsonObject),
+                    standardId(item.requiredStandardString("bundleId")), item.requiredStandardString("bundleSha256"),
+                    item.requiredStandardString("kind"), item.requiredStandardString("declarationId"), item.requiredStandardString("componentName"))
+            }
+            StandardDomainDiagnostic.Valid(StoredStandardDomain(StandardDomainRecord(hostDomainId,
+                ExecutionDomain.valueOf(value.requiredStandardString("executionDomain")), visible.toSet(), caller,
+                value.getValue("callerConfiguration").jsonObject), revision))
+        } catch (error: Exception) {
+            StandardDomainDiagnostic.Corrupt(error.message ?: error::class.java.simpleName)
+        }
+    }
+
+    internal fun writeStandard(record: StandardDomainRecord, expectedRevision: Long): StoredStandardDomain = PluginStoreTransactionLock.withLock(root) {
+        require(expectedRevision >= 0) { "expected standard domain revision must not be negative" }
+        val previous = when (val diagnostic = readStandard(record.hostDomainId)) {
+            StandardDomainDiagnostic.Missing -> 0L
+            is StandardDomainDiagnostic.Valid -> diagnostic.stored.revision
+            is StandardDomainDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_DOMAIN, diagnostic.reason)
+        }
+        if (previous != expectedRevision || previous == Long.MAX_VALUE) throw StandardPreparationException(
+            StandardPreparationFailureCode.REVISION_CONFLICT, "expected standard domain revision $expectedRevision but found $previous")
+        val stored = StoredStandardDomain(record.snapshot(), previous + 1)
+        val caller = stored.record.caller
+        val encodedCaller = caller?.let { JsonObject(mapOf(
+            "installation" to encodeStandardIdentity(it.installation), "bundleId" to JsonPrimitive(it.bundleId.toString()),
+            "bundleSha256" to JsonPrimitive(it.bundleSha256), "kind" to JsonPrimitive(it.kind),
+            "declarationId" to JsonPrimitive(it.declarationId), "componentName" to JsonPrimitive(it.componentName),
+        )) } ?: JsonNull
+        val value = JsonObject(mapOf(
+            "schemaVersion" to JsonPrimitive(1), "revision" to JsonPrimitive(stored.revision),
+            "hostDomainId" to JsonPrimitive(stored.record.hostDomainId), "executionDomain" to JsonPrimitive(stored.record.executionDomain.name),
+            "visibleFeatures" to JsonArray(stored.record.visibleFeatures.sortedWith(compareBy<InstalledFeatureIdentity> { it.archiveSha256 }
+                .thenBy { it.featureId.toString() }).map(::encodeStandardIdentity)),
+            "caller" to encodedCaller, "callerConfiguration" to stored.record.callerConfiguration,
+        ))
+        atomicWrite(standardDirectory.resolve("${record.hostDomainId}.json"), value.toString().toByteArray(StandardCharsets.UTF_8))
+        stored
+    }
+
+    private fun encodeStandardIdentity(identity: InstalledFeatureIdentity) = JsonObject(mapOf(
+        "archiveSha256" to JsonPrimitive(identity.archiveSha256), "featureId" to JsonPrimitive(identity.featureId.toString()),
+    ))
+
+    private fun decodeStandardIdentity(value: JsonObject): InstalledFeatureIdentity {
+        require(value.keys == setOf("archiveSha256", "featureId")) { "unexpected Feature installation fields" }
+        return InstalledFeatureIdentity(value.requiredStandardString("archiveSha256"), standardId(value.requiredStandardString("featureId")))
+    }
+
+    private fun JsonObject.requiredStandardString(name: String): String = getValue(name).jsonPrimitive.let {
+        require(it.isString) { "standard domain $name must be a string" }
+        it.content
+    }
 
     private fun encode(stored: StoredPluginActivation): JsonObject = JsonObject(
         linkedMapOf(

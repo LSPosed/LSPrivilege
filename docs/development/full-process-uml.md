@@ -2677,8 +2677,11 @@ flowchart LR
   DIST_STORE --> DIST_CATALOG[distributionInventory / managementSnapshot / refreshManagement<br/>standardDistributions.declarationCatalog<br/>shared唯一业务schema解码<br/>Feature副本与实际bundle投影核对<br/>Available / Missing / Unsupported / Malformed<br/>不启动业务Class或SCR；不做选择冻结]
   DIST_STORE --> FEATURE_ENABLE[PluginManager启停 / replace / requestFeatureUninstall<br/>精确Feature ID + archiveSha256<br/>同一PluginSelectionStore / 原锁与atomicWrite<br/>FeatureManagementState enabled / withdrawn<br/>selections/feature-state.json；Missing / Valid / Corrupt<br/>替换先纯内容准备再一次状态提交<br/>卸载PendingReclamation；显式重装恢复精确身份但不启用<br/>不删bytes、不迁移caller绑定、不触碰已交付对象]
   FEATURE_ENABLE --> DIST_CATALOG
+  DIST_CATALOG --> STD_DOMAIN[既有PluginActivationStore<br/>plugin-activations/standard/ 精确Feature可见集合<br/>可选caller publication / 原生revision / 自有配置<br/>未全局启用也可配置；不复制声明type]
+  STD_DOMAIN --> PREP_FACTS[PluginManager.captureStandardPreparation<br/>原事务同读domain / E-W / 已验证安装与目录<br/>请求集合 / 有效交集 / 排除原因<br/>独立配置与目录副本 / 原Feature bytes受控副本<br/>只捕获管理事实：无pin、无provider路由、无Ready实例]
+  FEATURE_ENABLE --> PREP_FACTS
   DIST_STORE --> INPUT
-  INPUT[冻结工件记录与源工件保留] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
+  INPUT[Android scan资格显式固定工件输入<br/>实际使用保留尚未接线] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
   MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve]
   RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]
   RUNTIME --> COMPONENTS[AndroidComponentServices<br/>启动选定CA与SCR / 精确provider tracker]
