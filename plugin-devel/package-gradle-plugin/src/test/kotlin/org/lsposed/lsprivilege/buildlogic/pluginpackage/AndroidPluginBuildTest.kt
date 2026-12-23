@@ -1,0 +1,156 @@
+package org.lsposed.lsprivilege.buildlogic.pluginpackage
+
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.Properties
+import java.util.jar.Manifest
+import java.util.zip.ZipFile
+import org.gradle.testkit.runner.GradleRunner
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+
+class AndroidPluginBuildTest {
+    @TempDir lateinit var directory: Path
+
+    @Test
+    fun `normal four project author build creates distinct bnd and Android bundles without legacy manifest`() {
+        fixture()
+        run("androidPluginBundle")
+        listOf("scan-api", "trailing", "todo", "owner").forEach { module ->
+            ZipFile(directory.resolve("$module/build/libs/$module-1.0.0.jar").toFile()).use { jvm ->
+                ZipFile(directory.resolve("$module/build/outputs/android-plugin/$module-1.0.0-android.jar").toFile()).use { android ->
+                    val jvmManifest = jvm.getInputStream(jvm.getEntry("META-INF/MANIFEST.MF")).use(::Manifest)
+                    val androidManifest = android.getInputStream(android.getEntry("META-INF/MANIFEST.MF")).use(::Manifest)
+                    assertEquals(jvmManifest.mainAttributes, androidManifest.mainAttributes)
+                    assertEquals("example.scan.$module", androidManifest.mainAttributes.getValue("Bundle-SymbolicName"))
+                    assertEquals("1.0.0", androidManifest.mainAttributes.getValue("Bundle-Version"))
+                    assertNotNull(android.getEntry("classes.dex"))
+                    val dex = android.getInputStream(android.getEntry("classes.dex")).use { it.readNBytes(4) }
+                    assertEquals("dex\n", dex.toString(Charsets.US_ASCII))
+                    assertFalse(android.entries().asSequence().any { it.name.endsWith(".class") })
+                    assertEquals("ordinary resource: $module\n", android.getInputStream(android.getEntry("fixture/$module.txt")).bufferedReader().use { it.readText() })
+                    if (module == "scan-api") {
+                        assertTrue(androidManifest.mainAttributes.getValue("Export-Package").contains("example.scan.api"))
+                        assertTrue(androidManifest.mainAttributes.getValue("Service-Component").isNullOrBlank())
+                        assertFalse(androidManifest.mainAttributes.getValue("Require-Capability").orEmpty().contains("osgi.component"))
+                    } else {
+                        assertTrue(androidManifest.mainAttributes.getValue("Import-Package").contains("example.scan.api"))
+                        assertTrue(androidManifest.mainAttributes.getValue("Export-Package").isNullOrBlank())
+                        val descriptors = androidManifest.mainAttributes.getValue("Service-Component").split(',')
+                        assertEquals(1, descriptors.size)
+                        descriptors.forEach { assertNotNull(android.getEntry(it.trim())) }
+                        assertTrue(androidManifest.mainAttributes.getValue("Require-Capability").contains("osgi.component"))
+                        assertFalse(jvm.entries().asSequence().any { it.name.startsWith("example/scan/api/") })
+                    }
+                }
+            }
+        }
+        Files.delete(directory.resolve("todo/src/main/kotlin/example/scan/todo/Todo.kt"))
+        run(":todo:jar")
+        ZipFile(directory.resolve("todo/build/libs/todo-1.0.0.jar").toFile()).use { jar ->
+            val manifest = jar.getInputStream(jar.getEntry("META-INF/MANIFEST.MF")).use(::Manifest)
+            assertTrue(manifest.mainAttributes.getValue("Service-Component").isNullOrBlank())
+            assertFalse(manifest.mainAttributes.getValue("Require-Capability").orEmpty().contains("osgi.component"))
+            assertFalse(jar.entries().asSequence().any { it.name.endsWith("Todo.xml") })
+        }
+    }
+
+    private fun fixture() {
+        val repository = Path.of(requireNotNull(System.getProperty("lsprivilege.repository.root")))
+        Files.copy(Path.of(requireNotNull(System.getProperty("lsprivilege.test.api.jar"))), directory.resolve("plugin-api.jar"))
+        val localSdk = repository.resolve("local.properties").takeIf(Files::isRegularFile)?.let { path ->
+            Properties().apply { Files.newInputStream(path).use(::load) }.getProperty("sdk.dir")
+        }
+        val sdk = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT") ?: requireNotNull(localSdk) { "Android SDK needed for the real D8 author build" }
+        write("local.properties", "sdk.dir=${sdk.replace("\\", "\\\\")}")
+        write("gradle.properties", "org.gradle.jvmargs=-Xmx1024m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8")
+        write("settings.gradle.kts", """
+            pluginManagement { repositories { gradlePluginPortal(); mavenCentral(); google() } }
+            dependencyResolutionManagement { repositories { mavenCentral(); google() } }
+            rootProject.name = "android-standard-author"
+            includeBuild("processor-build")
+            include("scan-api", "trailing", "todo", "owner")
+        """)
+        write("processor-build/settings.gradle.kts", """
+            pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }
+            dependencyResolutionManagement { repositories { mavenCentral() } }
+            rootProject.name = "operation-processor"
+        """)
+        val processorSources = repository.resolve("plugin-devel/operation-ksp/src/main").toString()
+            .replace("\\", "\\\\").replace("\"", "\\\"")
+        write("processor-build/build.gradle.kts", """
+            plugins { kotlin("jvm") version "2.5.0" }
+            group = "org.lsposed.lsprivilege.test"
+            version = "1.0"
+            dependencies { compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.14") }
+            kotlin { jvmToolchain(21) }
+            kotlin.sourceSets.named("main") { kotlin.srcDir("$processorSources/kotlin") }
+            sourceSets.named("main") { resources.srcDir("$processorSources/resources") }
+        """)
+        write("build.gradle.kts", "")
+        listOf("scan-api", "trailing", "todo", "owner").forEach { module ->
+            val api = if (module == "scan-api") "" else "implementation(project(\":scan-api\"))"
+            val exports = if (module == "scan-api") "exportedPackages.add(\"example.scan.api;version=1.0.0\")" else ""
+            write("$module/build.gradle.kts", """
+                plugins { id("org.lsposed.lsprivilege.android-plugin") }
+                group = "example.scan"
+                version = "1.0.0"
+                androidPlugin {
+                    compileSdk.set("37.0")
+                    buildToolsVersion.set("37.0.0")
+                    $exports
+                }
+                dependencies {
+                    implementation(files(rootProject.file("plugin-api.jar")))
+                    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+                    $api
+                    add("androidPluginProcessor", "org.lsposed.lsprivilege.test:operation-processor:1.0")
+                }
+            """)
+            write("$module/src/main/resources/fixture/$module.txt", "ordinary resource: $module")
+        }
+        write("scan-api/src/main/kotlin/example/scan/api/Contracts.kt", """
+            package example.scan.api
+            import org.lsposed.lsprivilege.plugin.api.*
+            const val POINT = "example.scan.checks"
+            @ExtensionPoint(id = POINT, cardinality = ExtensionCardinality.MULTIPLE)
+            interface Check { fun inspect(text: String): List<Finding> }
+            data class Finding(val rule: String)
+            val CHECKS = ExtensionPointName(POINT, Check::class.java)
+            @Operation interface Scan { fun scan(text: String): List<Finding> }
+        """)
+        listOf("trailing", "todo").forEach { module ->
+            val implementation = module.replaceFirstChar(Char::uppercase)
+            write("$module/src/main/kotlin/example/scan/$module/$implementation.kt", """
+                package example.scan.$module
+                import example.scan.api.*
+                import org.lsposed.lsprivilege.plugin.api.Contribution
+                @Contribution(point = POINT, id = "example.scan.$module")
+                class $implementation : Check {
+                    override fun inspect(text: String): List<Finding> = listOf(Finding("$module"))
+                }
+            """)
+        }
+        write("owner/src/main/kotlin/example/scan/owner/Owner.kt", """
+            package example.scan.owner
+            import example.scan.api.*
+            import org.lsposed.lsprivilege.plugin.api.*
+            @Contribution class Owner(private val context: PluginContext) : Scan {
+                override fun scan(text: String): List<Finding> = context.extensions.extensions(CHECKS).flatMap { it.inspect(text) }
+            }
+        """)
+    }
+
+    private fun run(vararg tasks: String) = GradleRunner.create().withProjectDir(directory.toFile()).withPluginClasspath()
+        .withArguments(*tasks, "--stacktrace", "--max-workers=1").build()
+
+    private fun write(path: String, content: String) {
+        val target = directory.resolve(path)
+        Files.createDirectories(target.parent)
+        Files.writeString(target, content.trimIndent() + "\n")
+    }
+}

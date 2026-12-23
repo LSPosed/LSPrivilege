@@ -15,6 +15,7 @@ dependencies {
     implementation("com.networknt:json-schema-validator:3.0.9")
     implementation("com.fasterxml.jackson.core:jackson-databind:2.20.1")
     implementation("com.typesafe:config:1.4.9")
+    implementation("biz.aQute.bnd:biz.aQute.bnd.gradle:7.5.0")
 
     testImplementation(gradleTestKit())
     testImplementation("org.junit.jupiter:junit-jupiter:6.0.1")
@@ -23,6 +24,12 @@ dependencies {
 
 gradlePlugin {
     plugins {
+        register("lsprivilegeAndroidPlugin") {
+            id = "org.lsposed.lsprivilege.android-plugin"
+            implementationClass = "org.lsposed.lsprivilege.buildlogic.pluginpackage.LSPrivilegeAndroidPlugin"
+            displayName = "LSPrivilege Android standard bundle"
+            description = "Builds SDK declarations with bnd and emits a platform Android DEX bundle."
+        }
         register("lsprivilegePluginPackage") {
             id = "org.lsposed.lsprivilege.plugin-package"
             implementationClass = "org.lsposed.lsprivilege.buildlogic.pluginpackage.LSPrivilegePluginPackagePlugin"
@@ -35,4 +42,9 @@ gradlePlugin {
 tasks.test {
     useJUnitPlatform()
     systemProperty("lsprivilege.repository.root", rootDir.parentFile.parentFile.absolutePath)
+    val apiJar = project(":plugin-api").tasks.named<Jar>("jar")
+    dependsOn(apiJar)
+    systemProperty("lsprivilege.test.api.jar", apiJar.get().archiveFile.get().asFile.absolutePath)
+    inputs.files(rootDir.resolve("../operation-ksp/src/main").walkTopDown().filter { it.isFile }.toList())
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
