@@ -148,7 +148,7 @@ internal object AndroidBundleMaterializer {
     }
 }
 
-private fun deleteMaterializedDirectory(directory: File) {
+internal fun deleteMaterializedDirectory(directory: File) {
     if (!directory.exists()) return
     Files.walk(directory.toPath()).use { paths ->
         paths.sorted(Comparator.reverseOrder()).forEach(Files::delete)
