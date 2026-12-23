@@ -36,11 +36,14 @@ internal class OsgiPluginContext(
 internal class OsgiExtensionArea(
     private val graph: () -> CallerDefinitionGraph,
     selected: Map<String, List<String>>,
+    diagnostics: Map<String, StandardBindingDiagnostic> = emptyMap(),
 ) : ExtensionArea {
     private val selected = selected.mapValues { it.value.toList() }
+    private val diagnostics = diagnostics.toMap()
 
     override fun <T : Any> extensions(point: ExtensionPointName<T>): List<T> {
-        return checkNotNull(selected[point.name]) { "No frozen collection for ${point.name}" }.map { key ->
+        check(diagnostics[point.name] == null) { diagnostics.getValue(point.name).toString() }
+        return checkNotNull(selected[point.name]) { "MissingExtensionSelection: no frozen collection for ${point.name}" }.map { key ->
             val service = graph().get(key)
             check(point.type.isInstance(service)) { "Contribution class space does not match ${point.name}: $key" }
             checkNotNull(point.type.cast(service))

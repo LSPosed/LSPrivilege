@@ -19,6 +19,9 @@ internal data class OsgiDefinitionBinding(
     val collectionKeys: Map<String, List<String>> = emptyMap(),
     val operations: Map<Class<*>, String> = emptyMap(),
     val extensions: Map<String, List<String>> = emptyMap(),
+    val operationDiagnostics: Map<String, StandardBindingDiagnostic> = emptyMap(),
+    val extensionDiagnostics: Map<String, StandardBindingDiagnostic> = emptyMap(),
+    val constructionDiagnostics: List<StandardBindingDiagnostic> = emptyList(),
 )
 
 /** No static fields or retained caller graphs. Only stateless provider services are borrowed. */
@@ -35,7 +38,7 @@ internal object OsgiCallerDefinitionGraph {
             bindings.forEach { binding ->
                 val provider = providers.getValue(binding.exactKey)
                 check(provider.serviceType.isAssignableFrom(provider.declaredProductType)) { "Definition declared product class space mismatch: ${binding.exactKey}" }
-                provider.dependencies.forEach { dependency ->
+                if (binding.constructionDiagnostics.isEmpty()) provider.dependencies.forEach { dependency ->
                     val keys = if (dependency.point == null) listOf(checkNotNull(binding.dependencyKeys[dependency.parameter]) {
                         "Missing frozen dependency ${binding.exactKey}/${dependency.parameter}"
                     }) else checkNotNull(binding.collectionKeys[dependency.parameter]) { "Missing frozen collection ${binding.exactKey}/${dependency.parameter}" }
@@ -61,14 +64,16 @@ internal object OsgiCallerDefinitionGraph {
             }
             lateinit var graph: CallerDefinitionGraph
             val definitions = bindings.map { binding ->
-                val operations = OsgiOperations({ graph }, binding.operations)
-                val extensions = OsgiExtensionArea({ graph }, binding.extensions)
+                val operations = OsgiOperations({ graph }, binding.operations, binding.operationDiagnostics)
+                val extensions = OsgiExtensionArea({ graph }, binding.extensions, binding.extensionDiagnostics)
                 val input = DefinitionInput(binding.exactKey, binding.context(operations, extensions), binding.dependencyKeys, binding.collectionKeys)
                 val provider = providers.getValue(binding.exactKey)
                 val serviceType = provider.serviceType
                 val definition = provider.definition(input)
                 check(definition.exactKey == binding.exactKey) { "Definition provider changed the selected key" }
+                val constructionDiagnostics = binding.constructionDiagnostics.toList()
                 CallerDefinition(definition.exactKey) {
+                    check(constructionDiagnostics.isEmpty()) { constructionDiagnostics.joinToString("; ") }
                     definition.create(this).also { product ->
                         check(serviceType.isInstance(product)) { "Created product does not implement ${serviceType.name}: ${definition.exactKey}" }
                     }

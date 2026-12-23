@@ -14,20 +14,21 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.lsposed.lsprivilege.plugin.api.*
-import org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider
 import org.lsposed.lsprivilege.plugin.host.FileResourceLibrary
 import org.lsposed.lsprivilege.plugin.host.HostCompatibility
 import org.lsposed.lsprivilege.plugin.host.PluginManager
+import org.lsposed.lsprivilege.plugin.host.StandardDomainRecord
+import org.lsposed.lsprivilege.plugin.host.StandardPublicationRef
+import org.lsposed.lsprivilege.plugin.host.standardId
+import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
 import org.lsposed.lsprivilege.plugin.host.distribution.PathPluginArchiveSource
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
 import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
-import org.osgi.framework.FrameworkEvent
 import org.osgi.framework.namespace.PackageNamespace
 import org.osgi.framework.wiring.BundleWiring
-import org.osgi.util.tracker.ServiceTracker
 import java.io.File
 import java.nio.file.Files
 
@@ -37,28 +38,19 @@ class AndroidScanAggregationDeviceTest {
     @Test fun independentAndroidCallerResolvesConcreteOwnerAndAggregatesTwoContributionsThroughPrivateKoin() = runBlocking {
         val testContext = InstrumentationRegistry.getInstrumentation().context
         val root = Files.createTempDirectory(testContext.cacheDir.toPath(), "scan-ds-").toFile()
-        val prepared = mutableListOf<MaterializedAndroidBundle>()
+        var preparation: AndroidProviderPreparation? = null
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        var runtime: AndroidFelixRuntime? = null
-        var components: AndroidComponentServices? = null
-        val users = ArrayList<AutoCloseable>()
         try {
-            val assets = listOf("configadmin", "scr").associateWith { "osgi-runtime/$it.jar" }
-            for ((name, resource) in assets) {
-                val file = File(root, "$name.jar")
-                requireNotNull(javaClass.classLoader!!.getResourceAsStream(resource)) { "Missing built bundle $resource" }
-                    .use { input -> file.outputStream().use(input::copyTo) }
-                prepared += AndroidBundleMaterializer.materialize(name, file, File(root, "prepared"),
-                    android.os.Build.SUPPORTED_ABIS.first(), retainedInputs = AutoCloseable { })
-            }
             val manager = PluginManager(File(root, "store").toPath(), HostCompatibility(PlatformModel.ANDROID,
                 ArchitectureModel.UNIVERSAL, android.os.Build.VERSION.SDK_INT, 1, 0))
+            val installations = ArrayList<org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution>()
             for (name in listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner", "scan-caller")) {
                 val resource = "scan-distributions/$name-1.0.0-android.zip"
                 val archive = File(root, "$name.zip")
                 requireNotNull(javaClass.classLoader!!.getResourceAsStream(resource)) { "Missing built distribution $resource" }
                     .use { input -> archive.outputStream().use(input::copyTo) }
                 val installed = manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+                installations += installed
                 assertEquals(name, installed.features.single().id.artifactId)
                 val state = installed.declarationCatalog.single().bundles.single().state
                 assertTrue("$name declaration state: $state", state is DeclarationCatalogState.Available)
@@ -72,27 +64,35 @@ class AndroidScanAggregationDeviceTest {
                     }
                     "scan-trailing", "scan-todo" -> assertTrue(declarations.any { it.kind == "contribution" && it.contract?.id == "example.scan.checks" })
                 }
-                val bundle = installed.bundles.single()
-                prepared += AndroidBundleMaterializer.materialize(name, installed.bundleFile(bundle).toFile(), File(root, "prepared"),
-                    android.os.Build.SUPPORTED_ABIS.first(), retainedInputs = AutoCloseable { })
             }
             assertEquals(5, manager.distributionInventory().size)
-            val exports = AndroidComponentServices.systemPackageExports + listOf(
-                "org.lsposed.lsprivilege.plugin.api", "kotlin", "kotlin.collections", "kotlin.comparisons",
-                "kotlin.coroutines", "kotlin.coroutines.intrinsics", "kotlin.coroutines.jvm.internal", "kotlin.jvm.functions", "kotlin.jvm.internal", "kotlin.text",
-            )
-            val opened = AndroidFelixRuntime.create(File(root, "framework"), prepared.map { it.revision }, exports)
-            runtime = opened
-            opened.start(); opened.resolve()
-            val services = AndroidComponentServices(opened)
-            components = services
-            services.start("configadmin", "scr", 10_000)
-            val registry = opened.framework.bundleContext
-            val api = opened.bundles.getValue("scan-api")
-            val owner = opened.bundles.getValue("scan-owner")
-            val caller = opened.bundles.getValue("scan-caller")
-            for (name in listOf("scan-owner", "scan-trailing", "scan-todo")) {
-                val bundle = opened.bundles.getValue(name)
+            val identities = installations.map { InstalledFeatureIdentity(it.archiveSha256, it.features.single().id) }.toSet()
+            identities.forEach { manager.setFeatureGloballyEnabled(it, true) }
+            val callerInstallation = installations.single { it.features.single().id.artifactId == "scan-caller" }
+            val callerCatalog = callerInstallation.declarationCatalog.single().bundles.single()
+            val callerDeclaration = (callerCatalog.state as DeclarationCatalogState.Available).declarations.single { it.id == "example.scan.caller" }
+            manager.putStandardDomain(StandardDomainRecord("scan-caller-qualification", ExecutionDomain.APP_UID, identities,
+                StandardPublicationRef(InstalledFeatureIdentity(callerInstallation.archiveSha256, callerInstallation.features.single().id),
+                    standardId(callerCatalog.bundleId), callerCatalog.bundle.sha256, callerDeclaration.kind, callerDeclaration.id,
+                    requireNotNull(callerDeclaration.publication).componentName)), 0)
+            val input = manager.captureStandardPreparation("scan-caller-qualification")
+            val platform = requireNotNull(javaClass.classLoader!!.getResource("osgi-runtime/platform-runtime-android.zip"))
+            val attempt = AndroidProviderPreparation(input, root.toPath(), PackagedAndroidPlatformRuntime(platform.toString(),
+                platform.openStream().use { it.readBytes() }), android.os.Build.SUPPORTED_ABIS.first())
+            preparation = attempt
+            attempt.acquireInputs(manager)
+            attempt.startMetadata()
+            val plan = attempt.bindingPlan()
+            val services = attempt.componentServices
+            val registry = attempt.registry
+            val ownerRoutes = plan.providers.single { it.metadata.serviceType.name == "example.scan.owner.ScanOperations" }
+            val callerRoutes = plan.caller
+            val owner = attempt.bundle(ownerRoutes.metadata.location)
+            val caller = attempt.bundle(callerRoutes.metadata.location)
+            val apiBundle = input.features.single { it.installation.featureId.artifactId == "scan-api" }.bundles.single()
+            val api = attempt.bundle("bundle:${apiBundle.id}:${apiBundle.sha256}")
+            for (bundle in plan.providers.filter { it.publication.installation.featureId.artifactId in setOf("scan-owner", "scan-trailing", "scan-todo") }
+                .map { attempt.bundle(it.metadata.location) }.distinct()) {
                 val wire = bundle.adapt(BundleWiring::class.java).getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE)
                     .single { it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == "example.scan.api" }
                 assertSame(api, wire.providerWiring.bundle)
@@ -100,16 +100,7 @@ class AndroidScanAggregationDeviceTest {
             val ownerWire = caller.adapt(BundleWiring::class.java).getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE)
                 .single { it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == "example.scan.owner" }
             assertSame(owner, ownerWire.providerWiring.bundle)
-            val extensionTracker = ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>(registry,
-                registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(lsprivilege.extension.point=example.scan.checks))"), null)
-            extensionTracker.open(); users += AutoCloseable { extensionTracker.close() }
-            opened.bundles.getValue("scan-trailing").start()
-            opened.bundles.getValue("scan-todo").start()
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (extensionTracker.serviceReferences.orEmpty().size < 2 && System.nanoTime() < deadline) Thread.sleep(20)
-            val references = extensionTracker.serviceReferences.orEmpty().toList()
-            assertEquals(2, references.size)
-            assertEquals(setOf("scan-trailing", "scan-todo"), references.map { it.bundle.location }.toSet())
+            // This is the existing legacy SDK test Context, not a Feature/versionCode conversion.
             val plugin = PluginIdentity(PluginCoordinate("example.scan", "scan-owner"), 1,
                 PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.UNIVERSAL, 31))
             // These non-scan capabilities are lightweight test fixtures, not product-service qualifications.
@@ -130,45 +121,21 @@ class AndroidScanAggregationDeviceTest {
                     override fun open(resourceId: String, child: String?) = PluginFileOpenResult.MissingResource(resourceId)
                 }, PreferenceDataStoreFactory.create(scope = scope) { File(root, "$id.preferences_pb") }, LogManager::getLogger)
             }
-            owner.start()
-            val ownerTracker = ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>(registry,
-                registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(service.bundleid=${owner.bundleId})(lsprivilege.operation.id=example.scan.local))"), null)
-            ownerTracker.open(); users += AutoCloseable { ownerTracker.close() }
-            checkNotNull(ownerTracker.waitForService(10_000))
-            val describeTracker = ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>(registry,
-                registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(service.bundleid=${owner.bundleId})(lsprivilege.operation.id=example.scan.describe))"), null)
-            describeTracker.open(); users += AutoCloseable { describeTracker.close() }
-            val describeType = checkNotNull(describeTracker.waitForService(10_000)).serviceType
-            assertSame(owner.adapt(BundleWiring::class.java).classLoader, describeType.classLoader)
-            caller.start()
-            val callerTracker = ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>(registry,
-                registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(service.bundleid=${caller.bundleId})(lsprivilege.operation.id=example.scan.caller))"), null)
-            callerTracker.open(); users += AutoCloseable { callerTracker.close() }
-            checkNotNull(callerTracker.waitForService(10_000))
-            val ownerKey = "scan-owner/exact-revision/config"
-            val callerKey = "scan-caller/exact-revision/config"
-            val describeKey = "scan-owner/describe/exact-revision/config"
-            val ownerType = owner.loadClass("example.scan.owner.ScanOperations")
-            val extensionKeys = references.map { "${it.bundle.location}/exact-revision/config" }
-            val graph = OsgiCallerDefinitionGraph.create(registry,
-                references.zip(extensionKeys).map { (reference, key) ->
-                    OsgiDefinitionBinding(key, reference, { operations, extensions -> contextFor(reference.bundle.location, operations, extensions) })
-                } + OsgiDefinitionBinding(ownerKey, ownerTracker.serviceReference,
-                    { operations, extensions -> contextFor("scan-owner", operations, extensions) },
-                    extensions = mapOf("example.scan.checks" to extensionKeys)) +
-                OsgiDefinitionBinding(describeKey, describeTracker.serviceReference,
-                    { operations, extensions -> contextFor("scan-owner", operations, extensions) }) +
-                OsgiDefinitionBinding(callerKey, callerTracker.serviceReference,
-                    { operations, extensions -> contextFor("scan-caller", operations, extensions) },
-                    operations = mapOf(ownerType to ownerKey, describeType to describeKey)))
-            val callerType = caller.loadClass("example.scan.caller.ScanCaller")
-            val operation = OsgiOperations({ graph }, mapOf(callerType to callerKey)).resolve(callerType)
+            val graph = OsgiCallerDefinitionGraph.create(registry, plan.providers.map { provider ->
+                OsgiDefinitionBinding(provider.exactKey, attempt.providerReference(provider),
+                    { operations, extensions -> contextFor(provider.publication.installation.featureId.artifactId, operations, extensions) },
+                    dependencyKeys = provider.dependencyKeys, collectionKeys = provider.collectionKeys,
+                    operations = provider.operations, extensions = provider.extensions,
+                    operationDiagnostics = provider.operationDiagnostics, extensionDiagnostics = provider.extensionDiagnostics,
+                    constructionDiagnostics = provider.constructionDiagnostics)
+            })
+            val operation = graph.get(plan.callerKey)
             assertSame(caller.adapt(BundleWiring::class.java).classLoader, operation.javaClass.classLoader)
             @Suppress("UNCHECKED_CAST")
             val invoke = operation as (suspend (String, Boolean) -> List<String>)
             val description = services.componentRuntime.getComponentDescriptionDTO(owner, "example.scan.owner.ScanOperations")
             val configurations = services.componentRuntime.getComponentConfigurationDTOs(requireNotNull(description))
-            val componentId = ownerTracker.serviceReference.getProperty("component.id")
+            val componentId = attempt.providerReference(ownerRoutes).getProperty("component.id")
             assertTrue("Selected component=$componentId (${componentId?.javaClass?.name}); configurations=" +
                 configurations.joinToString { "${it.id}:refs=${it.satisfiedReferences.map { reference -> reference.name }}" },
                 configurations.any { dto -> dto.id == componentId && dto.satisfiedReferences.all {
@@ -183,25 +150,9 @@ class AndroidScanAggregationDeviceTest {
             assertEquals(1, filtered.size)
             assertTrue(filtered.single().toString().contains("ruleId=trailing"))
         } finally {
-            try {
-                var cleanupFailure: Throwable? = null
-                users.asReversed().forEach { owner ->
-                    try { owner.close() } catch (failure: Throwable) {
-                        if (cleanupFailure == null) cleanupFailure = failure else cleanupFailure!!.addSuppressed(failure)
-                    }
-                }
-                cleanupFailure?.let { throw it }
-            } finally {
-                try { components?.close() } finally {
-                    val stopped = runtime?.stop(10_000)?.type ?: FrameworkEvent.STOPPED
-                    scope.cancel()
-                    if (stopped == FrameworkEvent.STOPPED) {
-                        prepared.asReversed().forEach { it.close() }
-                        root.deleteRecursively()
-                    }
-                    assertEquals(FrameworkEvent.STOPPED, stopped)
-                }
-            }
+            scope.cancel()
+            preparation?.close()
+            if (preparation == null || !Files.exists(preparation.directory)) root.deleteRecursively()
         }
     }
 }
