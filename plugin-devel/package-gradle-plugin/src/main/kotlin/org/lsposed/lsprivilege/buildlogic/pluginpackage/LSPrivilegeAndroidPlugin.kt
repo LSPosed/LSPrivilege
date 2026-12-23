@@ -11,6 +11,8 @@ import org.gradle.api.attributes.LibraryElements
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.publish.PublishingExtension
+import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.bundling.Zip
 import org.gradle.api.tasks.Sync
@@ -31,6 +33,22 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
         pluginManager.apply("org.jetbrains.kotlin.jvm")
         pluginManager.apply("com.google.devtools.ksp")
         pluginManager.apply("biz.aQute.bnd.builder")
+        pluginManager.apply("maven-publish")
+        val publication = extensions.getByType(PublishingExtension::class.java).publications.create("androidPlugin", MavenPublication::class.java) {
+            from(components.getByName("java"))
+        }
+        val coordinates = providers.provider {
+            require(publication.groupId.isNotBlank() && publication.groupId != "unspecified" && publication.version != "unspecified") {
+                "Android publication needs groupId/version"
+            }
+            Triple(publication.groupId, publication.artifactId, publication.version)
+        }
+        val members = configurations.create("androidPluginBundles") {
+            isCanBeConsumed = false
+            isCanBeResolved = true
+            isTransitive = false
+            description = "Explicit additional Android bundles owned by this Feature; separate from compile dependencies."
+        }
         val extension = extensions.create("androidPlugin", AndroidPluginExtension::class.java)
         extension.minSdk.convention(31)
         extension.exportedPackages.convention(emptyList())
@@ -59,11 +77,10 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
         }
         val bundle = tasks.named("jar", Jar::class.java) {
             extensions.getByType(BundleTaskExtension::class.java).properties.putAll(providers.provider {
-                require(version.toString() != "unspecified") { "Android bundle requires a standard project version" }
                 val toolPath = File(AndroidBundleRequirements::class.java.protectionDomain.codeSource.location.toURI()).absolutePath
                 mapOf<String, Any>(
                     "Bundle-SymbolicName" to extension.symbolicName.get(),
-                    "Bundle-Version" to version.toString(),
+                    "Bundle-Version" to coordinates.get().third,
                     "Export-Package" to extension.exportedPackages.get().joinToString(","),
                     "-sdk-android-min" to extension.minSdk.get().toString(),
                     "-plugin.sdk" to "${AndroidBundleRequirements::class.java.name};path:=\"$toolPath\"",
@@ -79,20 +96,27 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
             classpath.from(dependencyJars)
             minSdk.set(extension.minSdk)
             javaExecutable.set(File(System.getProperty("java.home"), "bin/java"))
-            androidBundle.set(layout.buildDirectory.file(providers.provider { "outputs/android-plugin/${project.name}-${project.version}-android.jar" }))
+            androidBundle.set(layout.buildDirectory.file(coordinates.map { (_, artifact, version) -> "outputs/android-plugin/$artifact-$version-android.jar" }))
         }
+        val publishedAndroid = publication.artifact(android.flatMap { it.androidBundle }) { classifier = "android"; this.extension = "jar" }
         configurations.create("androidPluginBundleElements") {
             isCanBeResolved = false
             isCanBeConsumed = true
-            outgoing.artifact(android.flatMap { it.androidBundle })
-        }
-        val coordinates = providers.provider {
-            val coordinateGroup = project.group.toString()
-            val coordinateVersion = project.version.toString()
-            require(coordinateGroup.isNotBlank() && coordinateGroup != "unspecified" && coordinateVersion != "unspecified") {
-                "Android distribution needs project group/version"
+            outgoing.capability(coordinates.map { (group, artifact, version) -> "$group:$artifact:$version" })
+            outgoing.artifact(android.flatMap { it.androidBundle }) {
+                classifier = publishedAndroid.classifier
+                this.extension = publishedAndroid.extension
+                type = publishedAndroid.extension
             }
-            Triple(coordinateGroup, project.name, coordinateVersion)
+        }
+        val bundleArtifacts = android.flatMap { it.androidBundle }.map { ownFile ->
+            val (group, artifact, version) = coordinates.get()
+            val all = listOf(AndroidBundleArtifact(group, artifact, version, ownFile.asFile)) + resolvedAndroidBundles(members)
+            val grouped = all.groupBy { it.featureId }
+            require(grouped.values.all { values -> values.map { it.file.canonicalFile }.distinct().size == 1 }) {
+                "Different files claim the same Android bundle coordinate"
+            }
+            grouped.values.map { it.first() }.sortedBy { it.featureId }
         }
         val releaseDirectory = layout.buildDirectory.dir("android-plugin/repository")
         val mavenPath = coordinates.map { (group, artifact, version) -> "${group.replace('.', '/')}/$artifact/$version" }
@@ -100,11 +124,17 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
             groupId.set(coordinates.map { it.first })
             artifactId.set(coordinates.map { it.second })
             artifactVersion.set(coordinates.map { it.third })
+            bundleIds.set(bundleArtifacts.map { artifacts -> artifacts.map { it.featureId } })
             featureFile.set(layout.buildDirectory.file(coordinates.map { (_, artifact, version) -> "android-plugin/feature/$artifact-$version-android.osgifeature" }))
         }
         val publish = tasks.register("stageAndroidPluginRepository", Sync::class.java) {
+            dependsOn(members)
             into(releaseDirectory)
-            from(android.flatMap { it.androidBundle }) { into(mavenPath) }
+            from(bundleArtifacts.map { artifacts -> artifacts.map { it.file } }) {
+                eachFile {
+                    path = bundleArtifacts.get().single { it.file.canonicalFile == file.canonicalFile }.path
+                }
+            }
             from(feature.flatMap { it.featureFile }) { into(mavenPath) }
         }
         val index = tasks.register("androidPluginRepository", Index::class.java) {
@@ -134,6 +164,8 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
             isCanBeConsumed = true
             outgoing.artifact(distribution.flatMap { it.archiveFile })
         }
+        publication.artifact(feature.flatMap { it.featureFile }) { classifier = "android"; this.extension = "osgifeature" }
+        publication.artifact(distribution.flatMap { it.archiveFile }) { classifier = "android"; this.extension = "zip" }
         tasks.named("assemble") { dependsOn(distribution) }
     }
 
