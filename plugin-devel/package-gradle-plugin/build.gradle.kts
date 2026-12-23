@@ -42,9 +42,7 @@ gradlePlugin {
 tasks.test {
     useJUnitPlatform()
     systemProperty("lsprivilege.repository.root", rootDir.parentFile.parentFile.absolutePath)
-    val apiJar = project(":plugin-api").tasks.named<Jar>("jar")
-    dependsOn(apiJar)
-    systemProperty("lsprivilege.test.api.jar", apiJar.get().archiveFile.get().asFile.absolutePath)
-    inputs.files(rootDir.resolve("../operation-ksp/src/main").walkTopDown().filter { it.isFile }.toList())
+    inputs.files(fileTree(rootDir.resolve("../operation-ksp/src/main")),
+        fileTree(rootDir.resolve("../api/src/main")), rootDir.resolve("../api/build.gradle.kts"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }

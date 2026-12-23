@@ -6,11 +6,10 @@ import java.io.File
 import java.util.Properties
 import org.gradle.api.Plugin
 import org.gradle.api.Project
-import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.attributes.LibraryElements
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
-import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.bundling.Jar
 import javax.inject.Inject
 
@@ -47,7 +46,14 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
         }
         configurations.named("ksp") { extendsFrom(processor) }
         extensions.configure(KspExtension::class.java) { arg("lsprivilege.generation", "ds") }
-        val sources = extensions.getByType(SourceSetContainer::class.java).named("main")
+        // D8 consumes dependency artifacts, not Java's compile-time classes-directory
+        // secondary variant (whose Java output may legitimately be NO-SOURCE).
+        val dependencyJars = configurations.named("compileClasspath").map { configuration ->
+            configuration.incoming.artifactView {
+                attributes.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
+                    objects.named(LibraryElements::class.java, LibraryElements.JAR))
+            }.files
+        }
         val bundle = tasks.named("jar", Jar::class.java) {
             extensions.getByType(BundleTaskExtension::class.java).bnd(providers.provider {
                 require(version.toString() != "unspecified") { "Android bundle requires a standard project version" }
@@ -67,7 +73,7 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
             jvmBundle.set(bundle.flatMap { it.archiveFile })
             d8Jar.set(extension.sdkDirectory.file(extension.buildToolsVersion.map { "build-tools/$it/lib/d8.jar" }))
             androidJar.set(extension.sdkDirectory.file(extension.compileSdk.map { "platforms/android-$it/android.jar" }))
-            classpath.from(sources.map { it.compileClasspath })
+            classpath.from(dependencyJars)
             minSdk.set(extension.minSdk)
             javaExecutable.set(File(System.getProperty("java.home"), "bin/java"))
             androidBundle.set(layout.buildDirectory.file(providers.provider { "outputs/android-plugin/${project.name}-${project.version}-android.jar" }))

@@ -61,7 +61,11 @@ class AndroidPluginBuildTest {
 
     private fun fixture() {
         val repository = Path.of(requireNotNull(System.getProperty("lsprivilege.repository.root")))
-        Files.copy(Path.of(requireNotNull(System.getProperty("lsprivilege.test.api.jar"))), directory.resolve("plugin-api.jar"))
+        val kotlinVersion = org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion(
+            org.gradle.api.logging.Logging.getLogger(AndroidPluginBuildTest::class.java),
+        )
+        val apiDirectory = repository.resolve("plugin-devel/api").toString()
+            .replace("\\", "\\\\").replace("\"", "\\\"")
         val localSdk = repository.resolve("local.properties").takeIf(Files::isRegularFile)?.let { path ->
             Properties().apply { Files.newInputStream(path).use(::load) }.getProperty("sdk.dir")
         }
@@ -73,7 +77,25 @@ class AndroidPluginBuildTest {
             dependencyResolutionManagement { repositories { mavenCentral(); google() } }
             rootProject.name = "android-standard-author"
             includeBuild("processor-build")
+            includeBuild("sdk-build") {
+                dependencySubstitution {
+                    substitute(module("org.lsposed.lsprivilege.test:sdk-api")).using(project(":sdk-api"))
+                }
+            }
             include("scan-api", "trailing", "todo", "owner")
+        """)
+        write("sdk-build/settings.gradle.kts", """
+            pluginManagement {
+                plugins {
+                    id("org.jetbrains.kotlin.jvm") version "$kotlinVersion"
+                    id("org.jetbrains.kotlin.plugin.serialization") version "$kotlinVersion"
+                }
+                repositories { gradlePluginPortal(); mavenCentral(); google() }
+            }
+            dependencyResolutionManagement { repositories { mavenCentral(); google() } }
+            rootProject.name = "fixture-sdk"
+            include(":sdk-api")
+            project(":sdk-api").projectDir = file("$apiDirectory")
         """)
         write("processor-build/settings.gradle.kts", """
             pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }
@@ -83,7 +105,7 @@ class AndroidPluginBuildTest {
         val processorSources = repository.resolve("plugin-devel/operation-ksp/src/main").toString()
             .replace("\\", "\\\\").replace("\"", "\\\"")
         write("processor-build/build.gradle.kts", """
-            plugins { kotlin("jvm") version "2.5.0" }
+            plugins { kotlin("jvm") version "$kotlinVersion" }
             group = "org.lsposed.lsprivilege.test"
             version = "1.0"
             dependencies { compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.14") }
@@ -105,7 +127,7 @@ class AndroidPluginBuildTest {
                     $exports
                 }
                 dependencies {
-                    implementation(files(rootProject.file("plugin-api.jar")))
+                    implementation("org.lsposed.lsprivilege.test:sdk-api:1.0")
                     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                     $api
                     add("androidPluginProcessor", "org.lsposed.lsprivilege.test:operation-processor:1.0")
