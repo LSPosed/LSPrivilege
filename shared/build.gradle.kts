@@ -8,6 +8,18 @@ plugins {
     id("kotlin-parcelize")
 }
 
+val androidScrBundle = configurations.create("androidScrBundle") { isCanBeConsumed = false; isTransitive = false }
+val androidConfigAdminBundle = configurations.create("androidConfigAdminBundle") { isCanBeConsumed = false; isTransitive = false }
+dependencies {
+    add(androidScrBundle.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidScrBundleElements")))
+    add(androidConfigAdminBundle.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidConfigAdminBundleElements")))
+}
+val stageAndroidComponentTestBundles = tasks.register<Sync>("stageAndroidComponentTestBundles") {
+    from(androidScrBundle) { rename { "scr.jar" } }
+    from(androidConfigAdminBundle) { rename { "configadmin.jar" } }
+    into(layout.buildDirectory.dir("generated/android-component-test-bundles/osgi-runtime"))
+}
+
 val pluginSchemaSource = rootProject.file(
     "tools/engineering/openspec/changes/plugin-sdk-exact-design/schemas/plugin-package.schema.json",
 )
@@ -130,6 +142,7 @@ kotlin {
             }
         }
         getByName("androidDeviceTest") {
+            resources.srcDir(stageAndroidComponentTestBundles.map { it.destinationDir.parentFile })
             dependencies {
                 implementation("androidx.test:runner:1.7.0")
                 implementation("androidx.test.ext:junit:1.3.0")
@@ -142,6 +155,10 @@ kotlin {
             dependencies {
                 implementation("org.apache.felix:org.apache.felix.framework:7.0.5")
                 implementation("org.apache.felix:org.apache.felix.utils:1.11.10")
+                implementation("org.osgi:org.osgi.service.cm:1.6.1")
+                implementation("org.osgi:org.osgi.service.component:1.5.1")
+                implementation("org.osgi:org.osgi.util.function:1.2.0")
+                implementation("org.osgi:org.osgi.util.promise:1.3.0")
                 compileOnly("net.java.dev.jna:jna:5.19.1")
                 implementation("androidx.activity:activity-compose:1.13.0")
                 implementation("org.luaj:luaj-jse:3.0.1")

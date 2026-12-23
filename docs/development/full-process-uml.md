@@ -2662,6 +2662,8 @@ flowchart LR
   INPUT[冻结工件记录与源工件保留] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
   MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve]
   RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]
+  RUNTIME --> COMPONENTS[AndroidComponentServices<br/>启动选定CA与SCR / 精确provider tracker]
+  COMPONENTS --> SERVICES[类型化ConfigurationAdmin / ServiceComponentRuntime]
   FELIX --> CONNECT[AndroidModuleConnector / ArchiveContent]
   CONNECT --> DEX[AndroidWireDexClassLoader]
   DEX --> WIRES[公开resolved package / Require-Bundle wires]
