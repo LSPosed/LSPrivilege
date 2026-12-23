@@ -55,7 +55,7 @@ flowchart TB
     HOST --> LOGADAPTER
     SDKAPI -. generated code target ABI .-> OPKSP
     OPKSP --> PKGPRODUCER
-    DIRECTDS --> ANDROIDBUNDLE["Android standard build entry<br/>bnd Bundle → D8 final DEX JAR<br/>Manifest + DS + resources retained<br/>Feature/Repository distribution not connected yet"]
+    DIRECTDS --> ANDROIDBUNDLE["Android standard build entry<br/>bnd Bundle → D8 Android JAR<br/>FeatureService + bnd Index → offline ZIP<br/>author requirements / DS / resources retained<br/>Android Host resolve not connected yet"]
     OPKSP -. "explicit ds build mode; product Host not switched" .-> DIRECTDS["StandardDsProcessor / Renderer<br/>ExtensionPoint + Contribution point/id<br/>author class + service + constructor reference XML<br/>no holder or local dispatcher in this mode"]
     OPKSP -. "generated internal SPI; product Host not switched" .-> MANAGEDSPI["api.internal ManagedOperationContext / Instance<br/>exact context check + owner cleanup collector"]
     DIAGNOSEPKG --> PACKAGE

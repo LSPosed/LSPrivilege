@@ -49,7 +49,10 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         }
         check(result.exitValue == 0) { "D8 failed for ${jvmBundle.get().asFile.name}:\n$diagnostics" }
         val dex = dexDirectory.listFiles().orEmpty().filter { it.isFile && it.name.matches(Regex("classes([2-9]|[1-9][0-9]+)?\\.dex")) }
-        check(dex.any { it.name == "classes.dex" }) { "D8 produced no classes.dex for ${jvmBundle.get().asFile.name}" }
+        val hasClasses = ZipFile(jvmBundle.get().asFile).use { source ->
+            source.entries().asSequence().any { !it.isDirectory && it.name.endsWith(".class") }
+        }
+        check(!hasClasses || dex.any { it.name == "classes.dex" }) { "D8 produced no classes.dex for ${jvmBundle.get().asFile.name}" }
         val temporary = temporaryDir.resolve("android-bundle.jar")
         try {
             ZipOutputStream(temporary.outputStream()).use { target ->
