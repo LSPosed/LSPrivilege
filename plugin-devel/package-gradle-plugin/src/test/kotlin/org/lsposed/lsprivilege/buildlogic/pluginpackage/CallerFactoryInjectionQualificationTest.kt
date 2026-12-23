@@ -23,6 +23,9 @@ class CallerFactoryInjectionQualificationTest {
             @Operation interface B { fun value(): String }
             @Operation interface C { fun value(): String }
             object Made { @JvmField val entries = mutableListOf<String>() }
+            @ExtensionPoint(id = "example.scan.factory-checks", cardinality = ExtensionCardinality.MULTIPLE)
+            interface FactoryCheck { fun value(): String }
+            object FactoryEvents { @JvmField val counts = IntArray(5) }
         """.trimIndent())
         author.write("trailing/src/main/kotlin/example/scan/trailing/Trailing.kt", """
             package example.scan.trailing
@@ -53,12 +56,58 @@ class CallerFactoryInjectionQualificationTest {
                 init { Made.entries += "C" }
                 override fun value(): String = checkNotNull(context) { "Single Context constructor must retain explicit injection" }.module.id
             }
+            @Contribution(id = "shared-check") object SharedCheck : FactoryCheck {
+                init { FactoryEvents.counts[1]++ }
+                override fun value(): String = "shared-check"
+            }
         """)
         author.write("owner/src/main/kotlin/example/scan/owner/Owner.kt", """
             package example.scan.owner
             import example.scan.api.*
             import org.lsposed.lsprivilege.plugin.api.*
             data class Options(val marker: String = "source-default")
+            @Operation object SharedOperation {
+                init { FactoryEvents.counts[0]++ }
+                fun value(): String = "shared-operation"
+            }
+            class BuiltFactoryCheck(private val context: PluginContext, private val dependency: String) : FactoryCheck {
+                override fun value(): String = context.module.id + "/" + dependency
+            }
+            @Contribution(id = "top-factory")
+            fun topFactory(context: PluginContext, c: C, options: Options = Options(), labels: List<String> = emptyList()): FactoryCheck {
+                check(options.marker == "source-default" && labels.isEmpty())
+                FactoryEvents.counts[2]++
+                return BuiltFactoryCheck(context, c.value())
+            }
+            class MarkerCheck(private val marker: String) : FactoryCheck {
+                override fun value(): String = marker
+            }
+            @Contribution(id = "zero") fun make(): FactoryCheck = MarkerCheck("zero")
+            @Contribution(id = "defaulted") fun make(options: Options = Options()): FactoryCheck = MarkerCheck("defaulted/" + options.marker)
+            object ObjectFactories {
+                init { FactoryEvents.counts[3]++ }
+                @Contribution(id = "object-factory") fun make(context: PluginContext, c: C): FactoryCheck {
+                    FactoryEvents.counts[2]++
+                    return BuiltFactoryCheck(context, c.value())
+                }
+                @Contribution(id = "object-overload") fun make(context: PluginContext): FactoryCheck {
+                    FactoryEvents.counts[2]++
+                    return BuiltFactoryCheck(context, "no-dependency")
+                }
+            }
+            class CompanionFactories {
+                companion object {
+                    init { FactoryEvents.counts[4]++ }
+                    @Contribution(id = "companion-factory") fun make(context: PluginContext, c: C): BuiltFactoryCheck {
+                        FactoryEvents.counts[2]++
+                        return BuiltFactoryCheck(context, c.value())
+                    }
+                    @JvmStatic @Contribution(id = "static-factory") fun makeStatic(context: PluginContext, c: C): FactoryCheck {
+                        FactoryEvents.counts[2]++
+                        return BuiltFactoryCheck(context, c.value())
+                    }
+                }
+            }
             @Operation class Owner(private val context: PluginContext, private val b: B, private val checks: List<Check>,
                 private val options: Options = Options(), private val ordinaryList: List<String> = emptyList()) {
                 init { Made.entries += "A" }
@@ -69,6 +118,8 @@ class CallerFactoryInjectionQualificationTest {
             }
             object TypedCaller {
                 @JvmStatic fun call(value: Any): List<String> = (value as Owner).value()
+                @JvmStatic fun checkFactory(value: Any): String = (value as FactoryCheck).value()
+                @JvmStatic fun checkShared(value: Any): String = (value as SharedOperation).value()
             }
         """)
         Files.writeString(directory.resolve("settings.gradle.kts"), Files.readString(directory.resolve("settings.gradle.kts")) + "\ninclude(\"probe\")\n")
@@ -148,15 +199,24 @@ class CallerFactoryInjectionQualificationTest {
                     file.inputStream().use { registry.installBundle(file.toURI().toString(), it) }.also { it.start() }
                 }
                 val deadline = System.nanoTime() + 10_000_000_000L
-                while (registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size != 6) {
+                while (registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size != 15) {
                     check(System.nanoTime() < deadline) { "Definition providers did not publish" }; Thread.sleep(10)
                 }
                 val refs = registry.getServiceReferences(PluginDefinitionProvider::class.java, null).associateBy {
-                    it.getProperty("lsprivilege.implementation.type") as String
+                    it.getProperty("lsprivilege.contribution.id") as String
                 }
                 val api = bundles.getValue("scan-api")
                 val made = api.loadClass("example.scan.api.Made").getField("entries").get(null) as List<*>
-                fun callerGraph(): Pair<WeakReference<Any>, WeakReference<CallerDefinitionGraph>> {
+                val factoryEvents = api.loadClass("example.scan.api.FactoryEvents").getField("counts").get(null) as IntArray
+                refs.values.forEach { reference ->
+                    val provider = checkNotNull(registry.getService(reference))
+                    check(provider.serviceType.isAssignableFrom(provider.declaredProductType))
+                    provider.dependencies
+                    registry.ungetService(reference)
+                }
+                check(factoryEvents.all { it == 0 } && made.isEmpty()) { "Static discovery initialized business code" }
+                check(refs.getValue("object-factory").getProperty("component.name") != refs.getValue("object-overload").getProperty("component.name"))
+                fun callerGraph(): List<WeakReference<Any>> {
                     fun binding(key: String, type: String, dependencies: Map<String, String> = emptyMap(), collections: Map<String, List<String>> = emptyMap()): OsgiDefinitionBinding =
                         OsgiDefinitionBinding(key, refs.getValue(type), { operations, extensions ->
                             val identity = PluginIdentity(PluginCoordinate("example.scan", key), 1, PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.UNIVERSAL, 31))
@@ -172,24 +232,56 @@ class CallerFactoryInjectionQualificationTest {
                         binding("b-v2-provider", "example.scan.trailing.Bv2", mapOf("c" to "c-provider")),
                         binding("c-provider", "example.scan.todo.CImpl"),
                         binding("trailing-provider", "example.scan.trailing.Trailing"),
-                        binding("todo-provider", "example.scan.todo.Todo")))
+                        binding("todo-provider", "example.scan.todo.Todo"),
+                        binding("shared-operation", "example.scan.owner.SharedOperation"),
+                        binding("shared-check", "shared-check"),
+                        binding("top-factory", "top-factory", mapOf("c" to "c-provider")),
+                        binding("object-factory", "object-factory", mapOf("c" to "c-provider")),
+                        binding("object-overload", "object-overload"),
+                        binding("companion-factory", "companion-factory", mapOf("c" to "c-provider")),
+                        binding("static-factory", "static-factory", mapOf("c" to "c-provider")),
+                        binding("zero", "zero"),
+                        binding("defaulted", "defaulted")))
                     check(made.isEmpty()) { "Host preconstructed dependencies: ${'$'}made" }
+                    check(factoryEvents.all { it == 0 }) { "Creating definitions initialized objects/factories" }
                     val type = bundles.getValue("owner").loadClass("example.scan.owner.Owner")
                     val operation = OsgiOperations({ graph }, mapOf(type to "a-provider")).resolve(type)
                     val result = bundles.getValue("owner").loadClass("example.scan.owner.TypedCaller").getMethod("call", Any::class.java).invoke(null, operation)
                     check(result == listOf("a-provider", "b-v2-provider/c-provider", "trailing-provider", "todo-provider")) { result.toString() }
                     check(made == listOf("C", "Bv2", "trailing", "todo", "A")) { made.toString() }
+                    val typedCaller = bundles.getValue("owner").loadClass("example.scan.owner.TypedCaller")
+                    val shared = graph.get("shared-operation")
+                    check(shared === graph.get("shared-operation"))
+                    check(typedCaller.getMethod("checkShared", Any::class.java).invoke(null, shared) == "shared-operation")
+                    val sharedCheck = graph.get("shared-check")
+                    check(sharedCheck === graph.get("shared-check"))
+                    check(typedCaller.getMethod("checkFactory", Any::class.java).invoke(null, sharedCheck) == "shared-check")
+                    val collectable = mutableListOf(WeakReference<Any>(operation), WeakReference<Any>(graph))
+                    for (key in listOf("top-factory", "object-factory", "object-overload", "companion-factory", "static-factory", "zero", "defaulted")) {
+                        val first = graph.get(key)
+                        val second = graph.get(key)
+                        check(first !== second) { "Factory cached its product: ${'$'}key" }
+                        val expected = when (key) {
+                            "zero" -> "zero"
+                            "defaulted" -> "defaulted/source-default"
+                            else -> key + "/" + if (key == "object-overload") "no-dependency" else "c-provider"
+                        }
+                        check(typedCaller.getMethod("checkFactory", Any::class.java).invoke(null, first) == expected)
+                        collectable += WeakReference(first)
+                        collectable += WeakReference(second)
+                    }
+                    check(factoryEvents.toList() == listOf(1, 1, 10, 1, 1)) { factoryEvents.toList().toString() }
                     check(registry.getServiceReference(PluginContext::class.java) == null)
                     check(registry.getServiceReferences(type.name, null).orEmpty().isEmpty())
-                    return WeakReference(operation) to WeakReference(graph)
+                    return collectable
                 }
                 val references = callerGraph()
                 var attempts = 0
-                while ((references.first.get() != null || references.second.get() != null) && attempts++ < 100) {
+                while (references.any { it.get() != null } && attempts++ < 100) {
                     System.gc(); ByteArray(1024 * 1024); Thread.sleep(25)
                 }
-                check(references.first.get() == null && references.second.get() == null) { "Caller graph collection was not observed while registry remained live" }
-                check(registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size == 6)
+                check(references.all { it.get() == null }) { "Caller graph/factory product collection was not observed while registry remained live" }
+                check(registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size == 15)
                 println("CALLER_FACTORY_INJECTION_OK")
             } finally { framework.stop(); check(framework.waitForStop(5000).type != org.osgi.framework.FrameworkEvent.WAIT_TIMEDOUT) }
         }

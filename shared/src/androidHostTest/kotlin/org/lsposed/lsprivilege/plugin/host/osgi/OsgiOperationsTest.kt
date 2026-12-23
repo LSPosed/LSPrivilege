@@ -20,7 +20,7 @@ class OsgiOperationsTest {
             val context = framework.bundleContext
             var calls = 0
             val provider = object : PluginDefinitionProvider {
-                override val implementationType = Runnable::class.java
+                override val declaredProductType = Runnable::class.java
                 override val serviceType = Runnable::class.java
                 override val dependencies = emptyList<ConstructorDependency>()
                 override fun definition(input: DefinitionInput) = CallerDefinition(input.exactKey) { Runnable { calls++ } }

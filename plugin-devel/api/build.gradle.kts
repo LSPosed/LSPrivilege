@@ -69,6 +69,8 @@ tasks.withType<JavaCompile>().configureEach {
 dependencies {
     api("org.apache.logging.log4j:log4j-api:2.26.1")
     api(kotlin("stdlib"))
+    // callBy preserves factory defaults; Android <34 reflection caches may retain declaration loaders.
+    api(kotlin("reflect"))
     api("io.insert-koin:koin-core-jvm:4.2.2")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     api("org.jetbrains.kotlinx:kotlinx-serialization-core:1.12.0")
@@ -76,7 +78,6 @@ dependencies {
     api("net.java.dev.jna:jna:5.19.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.apache.logging.log4j:log4j-core:2.26.1")
-    testImplementation(kotlin("reflect"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
 }
 

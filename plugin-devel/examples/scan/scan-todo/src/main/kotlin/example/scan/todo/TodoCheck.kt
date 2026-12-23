@@ -6,7 +6,9 @@ import example.scan.api.TextCheck
 import org.lsposed.lsprivilege.plugin.api.Contribution
 
 @Contribution(point = CHECKS_ID, id = "example.scan.todo")
-class TodoCheck : TextCheck {
+fun todoCheck(marker: String = "TODO"): TextCheck = TodoCheck(marker)
+
+private class TodoCheck(private val marker: String) : TextCheck {
     override fun inspect(text: String): List<Finding> =
-        if ("TODO" in text) listOf(Finding("todo", "包含TODO标记")) else emptyList()
+        if (marker in text) listOf(Finding("todo", "包含TODO标记")) else emptyList()
 }

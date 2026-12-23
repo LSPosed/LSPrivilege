@@ -2673,7 +2673,8 @@ flowchart LR
     CONTEXT --> OPERATIONS[OsgiOperations<br/>精确Class与key]
     OPERATIONS --> KOIN
     EXTENSIONS --> KOIN
-    KOIN --> OBJECTS[普通Operation与Contribution<br/>由调用者持有]
+    KOIN --> CREATE[生成创建闭包<br/>构造 / object / factory；可选factory参数经callBy]
+    CREATE --> OBJECTS[普通Operation与Contribution<br/>由调用者持有]
     KOIN --> CONTEXT
   end
   FELIX --> CONNECT[AndroidModuleConnector / ArchiveContent]
@@ -2685,4 +2686,4 @@ flowchart LR
 
 这些是现有源码中的新后端入口，尚未替换AndroidPluginHostBootstrap及旧安装运行路径。执行owner需先持有runtime，再start/resolve；stop返回框架事件，不代表业务/native已终结，也不删除冻结文件。content与每个wiring的loader身份被保留，资源查询前后核对revision，避免跳到更新后的内容。物化owner保留外层、嵌套和目录class/resource根及选定ABI native派生目录，源保留句柄仅由执行owner释放；不在Connect loader资源回调中重入Bundle.getResource(s)。动态Import-Package首次类/loader资源解析触发、MR有效视图、fragment附加根、标准native选择和Host真实consumer接线仍待实施；当前验证范围以gl-luo.2的实际证据为准，不将局部Android运行验证当作整个OSGi能力通过。
 
-SCR仅创建无状态definition-provider；KSP生成构造定义，Host提供已选精确依赖边及各provider自己的Context，调用者私有Koin factory递归创建普通业务对象，无默认实例缓存。Context与业务对象不注册回服务表；OsgiOperations和ExtensionArea分别按精确Class/key与完整具名集合创建对象。正常scan五个工件已在API37模拟器完成新创建链的聚合调用：独立ScanCaller持有resolve所得ScanOperations并直接调用scan，Host仅通过共享suspend函数入口调用caller，不反射业务方法；独立JVM资格覆盖A→Bv2→C、两个贡献、原类typed caller及注册表活跃时的对象图GC观察。普通方法关闭拦截、内部gate SPI及CM context/gate target已删除。该局部尚未接入生产bootstrap，模块退役、真实物理任务、native和Container的owner不因此改变，旧调用路径仍未删除；具体类多版本身份及完整冻结保留仍待后续验证。
+SCR仅创建无状态definition-provider；KSP生成构造定义，Host提供已选精确依赖边及各provider自己的Context，调用者私有Koin factory递归创建普通业务对象，无默认实例缓存。Context与业务对象不注册回服务表；OsgiOperations和ExtensionArea分别按精确Class/key与完整具名集合创建对象。正常scan五个工件已在API37模拟器完成新创建链的聚合调用：独立ScanCaller持有resolve所得ScanOperations并直接调用scan，Host仅通过共享suspend函数入口调用caller，不反射业务方法；独立JVM资格覆盖A→Bv2→C、两个贡献、原类typed caller、object延迟初始化及共享身份、factory重载/默认参数和注册表活跃时的产物/对象图GC观察。scan-todo通过带默认参数的Contribution factory创建，API31/37模拟器均已实际执行callBy并完成聚合；反射元数据的旧Android ClassLoader保留成本不属于业务图GC证明。普通方法关闭拦截、内部gate SPI及CM context/gate target已删除。该局部尚未接入生产bootstrap，模块退役、真实物理任务、native和Container的owner不因此改变，旧调用路径仍未删除；具体类多版本身份及完整冻结保留仍待后续验证。

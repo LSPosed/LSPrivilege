@@ -22,7 +22,8 @@ class CallerDefinition(val exactKey: String, val create: Scope.() -> Any)
 
 /** SCR owns this stateless service; it must not retain inputs, caller containers or created objects. */
 interface PluginDefinitionProvider {
-    val implementationType: Class<*>
+    /** Static class/object type or factory return type; never an eagerly discovered runtime class. */
+    val declaredProductType: Class<*>
     val serviceType: Class<*>
     val dependencies: List<ConstructorDependency>
     fun definition(input: DefinitionInput): CallerDefinition

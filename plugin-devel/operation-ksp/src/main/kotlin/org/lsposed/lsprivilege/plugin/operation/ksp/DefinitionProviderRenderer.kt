@@ -5,28 +5,31 @@ import com.google.devtools.ksp.processing.Dependencies
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Nullability
 import com.google.devtools.ksp.symbol.Origin
 import com.google.devtools.ksp.symbol.Variance
 
 internal class DefinitionProviderRenderer(private val generator: CodeGenerator) {
-    fun generate(type: KSClassDeclaration, service: KSClassDeclaration, constructor: KSFunctionDeclaration,
-        dependencies: Dependencies): String {
-        val packageName = type.packageName.asString()
-        val name = requireNotNull(type.qualifiedName).asString().removePrefix("$packageName.").replace('.', '_') + "__Definitions"
+    fun generate(type: KSClassDeclaration, service: KSClassDeclaration, constructor: KSFunctionDeclaration?,
+        dependencies: Dependencies, identity: String, factory: KSFunctionDeclaration? = null): String {
+        val declarationSource = factory ?: type
+        val packageName = declarationSource.packageName.asString()
+        val name = identity.removePrefix("$packageName.").replace(Regex("[^A-Za-z0-9_]"), "_") + "__Definitions"
         val metadata = mutableListOf<String>()
-        val arguments = constructor.parameters.mapNotNull { parameter ->
+        val parameters = factory?.parameters ?: constructor?.parameters.orEmpty()
+        val values = parameters.map { parameter ->
             val parameterName = requireNotNull(parameter.name).asString()
             val resolved = parameter.type.resolve()
             require(!resolved.isError && resolved.declaration !is KSTypeParameter) { "Unresolved constructor dependency ${type.qualifiedName?.asString()}.$parameterName" }
             val declaredName = resolved.declaration.qualifiedName?.asString()
             // The previous single-Context adapter explicitly injected even a defaulted
             // Context. Other optional arguments retain their Kotlin default expressions.
-            val legacyContext = constructor.parameters.size == 1 && declaredName == "org.lsposed.lsprivilege.plugin.api.PluginContext"
-            if (parameter.hasDefault && !legacyContext) return@mapNotNull null
+            val legacyContext = parameters.size == 1 && declaredName == "org.lsposed.lsprivilege.plugin.api.PluginContext"
+            if (parameter.hasDefault && !legacyContext) return@map null
             val scalar = declaredName in setOf("kotlin.String", "kotlin.Int", "kotlin.Long", "kotlin.Boolean", "kotlin.Double", "kotlin.Float", "kotlin.Short", "kotlin.Byte", "kotlin.Char")
-            val value = when {
+            when {
                 declaredName == "org.lsposed.lsprivilege.plugin.api.PluginContext" -> "input.pluginContext"
                 declaredName == "kotlin.collections.List" -> {
                     val element = requireNotNull(resolved.arguments.singleOrNull()?.type?.resolve()) { "Unresolved collection dependency $parameterName" }
@@ -45,23 +48,59 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
                     "get<Any>(StringQualifier(input.dependency(${literal(parameterName)}))) as ${renderType(resolved)}"
                 }
             }
-            if (type.origin == Origin.JAVA) value else "`$parameterName` = $value"
+        }
+        val arguments = parameters.zip(values).mapNotNull { (parameter, value) ->
+            value?.let { if (declarationSource.origin == Origin.JAVA) it else "`${parameter.name!!.asString()}` = $it" }
+        }
+        val expression = factory?.callableExpression() ?: type.qualifiedName!!.asString()
+        val reflectDefaults = factory != null && parameters.any { it.hasDefault }
+        val factoryImport = if (reflectDefaults && factory!!.parentDeclaration == null)
+            "import ${factory.qualifiedName!!.asString()} as __selectedFactory" else ""
+        val creation = when {
+            reflectDefaults -> {
+                val functionType = parameters.joinToString(", ") { renderType(it.type.resolve()) }
+                val resultType = renderType(factory!!.returnType!!.resolve())
+                val reference = (factory.parentDeclaration as? KSClassDeclaration)?.let {
+                    "${it.qualifiedName!!.asString()}::`${factory.simpleName.asString()}`"
+                } ?: "::__selectedFactory"
+                val supplied = values.mapIndexedNotNull { index, value -> value?.let { "selected.parameters[$index] to ($it)" } }
+                """
+                    val callable: ($functionType) -> $resultType = $reference
+                    val selected = callable as kotlin.reflect.KFunction<$resultType>
+                    check(selected.parameters.size == ${parameters.size}) { "Factory parameter metadata mismatch" }
+                    selected.callBy(mapOf(${supplied.joinToString(", ")}))
+                """.trimIndent()
+            }
+            factory == null && type.classKind == ClassKind.OBJECT -> expression
+            else -> "$expression(${arguments.joinToString(", ")})"
         }
         val source = """
             package $packageName
+            $factoryImport
             import org.lsposed.lsprivilege.plugin.api.internal.*
             import org.koin.core.qualifier.StringQualifier
             public class $name : PluginDefinitionProvider {
-                override val implementationType: Class<*> get() = ${type.qualifiedName!!.asString()}::class.java
+                override val declaredProductType: Class<*> get() = ${type.qualifiedName!!.asString()}::class.java
                 override val serviceType: Class<*> get() = ${service.qualifiedName!!.asString()}::class.java
                 override val dependencies: List<ConstructorDependency> get() = listOf(${metadata.joinToString(", ")})
                 override fun definition(input: DefinitionInput): CallerDefinition = CallerDefinition(input.exactKey) {
-                    ${type.qualifiedName!!.asString()}(${arguments.joinToString(", ")})
+                    $creation
                 }
             }
         """.trimIndent()
         generator.createNewFile(dependencies, packageName, name).use { it.write(source.toByteArray(Charsets.UTF_8)) }
         return "$packageName.$name"
+    }
+
+    private fun KSFunctionDeclaration.callableExpression(): String {
+        val owner = parentDeclaration as? KSClassDeclaration
+        val jvmStatic = annotations.any { it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.jvm.JvmStatic" }
+        val prefix = when {
+            owner == null -> packageName.asString()
+            owner.isCompanionObject && jvmStatic -> requireNotNull(owner.parentDeclaration?.qualifiedName).asString()
+            else -> requireNotNull(owner.qualifiedName).asString()
+        }
+        return (if (prefix.isEmpty()) "" else "$prefix.") + "`${simpleName.asString()}`"
     }
 
     private fun classLiteral(type: KSType): String = requireNotNull(type.declaration.qualifiedName).asString() + "::class.java"
