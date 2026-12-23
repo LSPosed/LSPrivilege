@@ -2,13 +2,13 @@
 
 <a id="scope"></a>
 
-本版为从零选择底层实现的架构设计（CDA GREENFIELD，以现有SDK合同为约束），不是兼容迁移。用户已选择Felix+DS+Android Connect方向并授权设计，明确本轮不改生产代码。实施批准仍待定；本设计不恢复原暂停项，不改Shizuku原物理退出门。本设计/审查/授权记录为Beads `gl-l4k`。原任务gl-c84及gl-bvj的状态与实际证据仍归原Beads记录。
+本版为从零选择底层实现的架构设计（CDA GREENFIELD，以现有SDK合同为约束），不是兼容迁移。用户已选择Felix+DS+Android Connect方向；设计交付后已明确批准按本设计实施，并要求先暂停受影响上层任务。设计/审查/授权记录为Beads `gl-l4k`，实施主任务为 `gl-luo`，执行状态与依赖以Beads为准。本设计不改Shizuku原物理退出门，原证据继续归原任务。
 
 唯一共享合同：[SDK设计§1–8](../plugin-sdk-exact-design/design.md)、[Host runtime specs](../host-integration-exact-design/specs/host-runtime-loading/spec.md)。本文只规定如何承接，不复制完整API。若父设计更新了调用合同，本设计需定点复核，不按旧实验反推需求。
 
 | 事实与约束 | 证据分类 | 设计影响 |
 | --- | --- | --- |
-| 调用者体验不变，不考虑迁移成本，不改生产代码 | USER-STATED | 保留SDK门面；删除旧机制而非双轨；本批文档 |
+| 调用者体验不变，不考虑迁移成本；设计交付后已批准实施 | USER-STATED | 保留SDK门面；删除旧机制而非双轨；先暂停受影响上层任务 |
 | 普通/suspend本地调用；只有显式Container root有wire | VERIFIED：SDK§2/5及ScopedOperations/GeneratedOperationRoute | DS不替代Operation合同，不引入透明RPC |
 | 原生Connect APK 24项观察，含native DT_NEEDED；JVM18项 | VERIFIED：26dafee8及tools/tests/osgi-qualification/README.md | 公开SPI接入可行；不是完整Host验收 |
 | 产品minSdk31/targetSdk37；实验API/target35 | VERIFIED：当前androidApp/shared构建配置 | 产品配置必须重验，禁止把35结果外推37 |
@@ -159,14 +159,14 @@ native搜索、提取、内容身份、只读、ABI/页尺寸、依赖闭包和l
 | V6 产品native | Diagnose真实JNI/JNA路径+安全kernel-snitch只读能力（仅其现有授权/设备条件）；合成同名双层DSO用于特定反例 | 同版本跨runtime、异版本同SONAME/DT_NEEDED、私有和共享JNA、System.load绝对路径各有正确结果；/proc maps路径/UID归属正确；缺库/错ABI报原加载异常而非fallback；旧运行lease保持；native logger仍走原桥接 | Android实际支持ABI/31与当前37、4KiB/16KiB适用组合；真机必需；无自然产品JNI/JNA用法的能力由外部SDKfixture验证，明确不等于产品覆盖 |
 | V7 回收与诊断 | 连续创建/关闭domain与physical run，注入DS/loader/native提取失败 | 首因+cleanup事实可定位到exact身份；没有新增不可归属线程/FD/lease增长；记录RSS/加载时延趋势；无法回收不得标完整退出 | JVM/AVD/真机分列，记录设备与产物身份；性能门槛按已有要求或后续实测裁定 |
 
-新增V1–V7当前均为待执行设计判据；本轮不运行产品门。既有24项实验只支撑SPI/native基本可行性，不关闭任一完整产品门。设备资源不足或Shizuku上游条件缺失时如实NOT_RUN/BLOCKED，不能降低目标宣称全平台通过。Desktop完整产品仍远期；标准JVM的框架/合同验证不宣称Desktop UI/Container支持。
+新增V1–V7为实施验收判据；实际执行结果归实施Beads，不以设计正文宣称通过。既有24项实验只支撑SPI/native基本可行性，不关闭任一完整产品门。设备资源不足或Shizuku上游条件缺失时如实NOT_RUN/BLOCKED，不能降低目标宣称全平台通过。Desktop完整产品仍远期；标准JVM的框架/合同验证不宣称Desktop UI/Container支持。
 
 ### 10. 实施顺序与删除条件
 
-实施另行获准后，以可验收结果分批：先同源bundle/DS生成和profile准入（V1）；再Felix/Android后端类资源连接（V2）；接真实Operation/EP与DS holder（V3/V4）；最后接Container及产品native并完成原设备门（V5/V6/V7）。这是依赖顺序，不是当前执行任务清单，不生成未获准实施任务。
+实施已获准，以可验收结果分批：先同源bundle/DS生成和profile准入（V1）；再Felix/Android后端类资源连接（V2）；接真实Operation/EP与DS holder（V3/V4）；最后接Container及产品native并完成原设备门（V5/V6/V7）。这是依赖顺序；当前执行任务清单、暂停与恢复条件只在Beads维护。
 
 最终切换不保留长期legacy runtime或fallback。为形成可审查差异，可先在测试/专用装配入口完成验证；删除生产旧层必须同批接上对应最终消费者并过上表适用门，失败不能靠旧runtime悄悄继续运行。迁移成本不参与选型，但源码/数据/他人工作树保全仍是执行约束。
 
 ### 11. 授权与证据入口
 
-用户本轮授权的是设计交付。作者自检与独立design-critic审查直接针对本文/spec；结果、原话、验证命令与实施未获准状态写关联Beads。OpenSpec ready、审查无阻断、本地提交都不代表实现批准或产品PASS。目标图的候选节点仅链接本文，不形成第二份可编辑合同。
+用户已在设计交付后明确授权实施。作者自检、独立审查结果、授权原话和验证命令写关联Beads；设计审查与本地提交不代表产品PASS。目标图仅链接本文，不形成第二份可编辑合同。

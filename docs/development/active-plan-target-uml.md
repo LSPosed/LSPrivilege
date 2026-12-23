@@ -201,9 +201,9 @@ sequenceDiagram
 KernelSnitch archive仍由generic bundled index、installer、activation、Operation与native-search合同承载，Host不认识其ID。公开合同有两个互相独立、无状态、同步、阻塞的方法：`findMmStruct`必须显式接收确定size，`probeMmStructSlabSize`按sysfs、显式或seed/BTF起点与`stepBytes`尝试不同size；probe不把结果写成find默认值。native只导出共享的exact-size primitive，历史阶段与session handle均为context内部细节。正常终态每轮waiter/scan thread与mapping终结后才返回或进入下一size；终结无法证明时返回`Unknown/HELD`并保留资源到one-shot RunHost退出，绝不进入下一size。成功报告带当前RunHost owner PID/start-time；同进程root caller可在该physical run内使用地址，standalone地址仅作证据。目标在取得并验证地址后终止：不进入payload preparation、PI route、W1/W2/W3、内核写入或handoff，也不把seed、sysfs值或单次成功直接写成supported profile。本次按用户知情强制越权直接实施，host/NDK/package 状态见当前图；真机行为、后补独立设计审查与合并批准仍须由后续门禁记录证明。
 
 
-## Felix/DS 运行时候选差异（设计交付，实施待批）
+## Felix/DS 运行时目标（已批准实施）
 
-本视图只表示用户选定方向的待批具体设计，不替换上方已批准合同或声明产品已实现；决定与支持范围唯一正文见 [Felix Connect设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)，授权/审查记录为 Beads `gl-l4k`。调用者签名、普通本地Operation、显式Container root、Outcome与基础设施失败区分保持。新底层获实施批准并通过适用门后，才取代原自研通用模块连接与组件容器。
+本视图表示用户已批准的运行时替换目标，保留上方业务合同，不声明产品已实现；决定与支持范围唯一正文见 [Felix Connect设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)，授权/审查记录为 Beads `gl-l4k`，实施任务为 `gl-luo`。调用者签名、普通本地Operation、显式Container root、Outcome与基础设施失败区分保持。新底层通过适用门后，才取代原自研通用模块连接与组件容器。
 
 ```mermaid
 flowchart TB
