@@ -1,95 +1,127 @@
 ## ADDED Requirements
 
-### Requirement: Caller contracts remain independent of the component runtime
+### Requirement: Standard components own ordinary service construction
 
-The runtime SHALL preserve the existing generated typed Operation and Extension caller contracts. Ordinary calls MUST remain local; only an explicit Container root or an explicitly contributed forwarding implementation may cross a process boundary.
+Ordinary Kotlin/Java services SHALL use plain interface contracts and standard DS components, references and lifecycle. The architecture MUST NOT require project Operation/Contribution annotations, generated holders, per-method dispatchers or a second instance container for ordinary services. Project-specific generation SHALL be limited to an identified boundary or business schema need.
 
-#### Scenario: Typed nested caller
+#### Scenario: Direct injected suspend service
 
-- **WHEN** caller A resolves a contract whose selected provider B resolves another contract
-- **THEN** A observes its original ordinary/suspend signature and B uses B's exact caller binding for the nested invocation without starting another physical run
+- **WHEN** a Kotlin DS component calls an injected ordinary or suspend service
+- **THEN** the invocation is an ordinary local typed call with the original method form, without a generated Operation protocol or implicit physical run
 
-### Requirement: Exact selection precedes module resolution
+#### Scenario: Existing singleton or factory capability
 
-Host SHALL select exact installations and contributions under the existing enable/domain rules. The framework MUST NOT replace that decision with highest bundle version, service ranking or loading order.
+- **WHEN** an author delegates a DS component to an object, top-level function or an existing factory
+- **THEN** the capability remains available through ordinary language composition without requiring a universal generated holder framework
 
-#### Scenario: Two implementations without selection
+### Requirement: Standard artifacts have single authorities
 
-- **WHEN** a SINGLE contract has two effective candidates and no exact selection
-- **THEN** activation fails before publishing Ready even if one candidate has higher service ranking
+Bundle manifests and DS XML SHALL own module/component facts; Feature SHALL describe independently managed plugin contents and configurations; Repository resources SHALL own generic artifact capabilities and content metadata. Business extensions MUST NOT duplicate those authorities or embed the entire old plugin manifest.
 
-### Requirement: Module identity is consistent across providers and callers
+#### Scenario: Offline and online installation
 
-The runtime SHALL establish one canonical class identity for each shared contract and its required shared types within a runtime. It MUST reject incompatible shapes and ambiguous ownership before invoking plugin constructors.
+- **WHEN** equivalent Feature/index/artifacts arrive from an offline ZIP or a remote repository
+- **THEN** both use the same identity and admission/store path without the old generic plugin.conf or catalog.json protocol
 
-#### Scenario: Mixed contract and implementation package
+#### Scenario: Data-only and unfamiliar usages
 
-- **WHEN** an existing Operation places its canonical contract and private implementation or generated holder in the same package
-- **THEN** generated exact private Require-Bundle wiring supplies canonical contract classes while allowing the provider to load its own implementation classes, without importing that mixed package or changing caller source/class names
-- **AND** external contract consumers cannot load provider-private classes, and Host verifies both package and bundle wires against frozen artifact/revision identities
-- **AND** contract extraction preserves DTO/default implementation/helper type behavior; an unsupported extraction is an unresolved implementation/design gap rather than permission to drop an existing SDK source form
+- **WHEN** a Feature has no code bundles and carries data, multiple ABI artifacts or unknown usages
+- **THEN** installation preserves the declared artifacts and usages without inventing a component or discarding non-current ABIs
 
-#### Scenario: Import cannot fall back to a local duplicate
+### Requirement: Public APIs are published contracts rather than extracted implementation closures
 
-- **WHEN** an exact imported package lacks a requested class and a local duplicate could otherwise supply it
-- **THEN** loading fails instead of using the local duplicate
+Cross-plugin API classes and shared DTOs SHALL be authored and published as API artifacts. Felix wiring and package contracts SHALL establish class identity; package evolution MAY use standard version ranges and build-time baselining. Ordinary services MUST NOT require whole-interface shape equality or arbitrary implementation-JAR contract extraction.
 
-### Requirement: Supported module capabilities are explicit
+#### Scenario: Two implementations use one compatible API
 
-Packaging and admission SHALL enforce design.md section 1's plugin profile and preserve existing SDK source forms, file usages and native-search semantics. Unsupported OSGi features MUST be diagnosed before runtime activation rather than silently approximated.
+- **WHEN** two different implementation versions run simultaneously
+- **THEN** each selected invocation returns its own implementation result while sharing the consumer's API Class and retaining private implementation identities
 
-#### Scenario: Author-supplied Require-Bundle
+### Requirement: Selection is distinct from frozen execution
 
-- **WHEN** an input plugin JAR supplies Require-Bundle rather than the packaging tool generating its canonical contract dependency
-- **THEN** packaging rejects it; installation separately verifies generated requirements against canonical ownership instead of trusting arbitrary final headers
+Discovery MAY use compatible ranges and declared default ranking policies. Explicit user selection and already frozen execution MUST NOT be replaced by ranking, installation order or management changes. Standard DS configuration identities and target filters SHALL perform component binding, without a duplicate generic service container.
 
-#### Scenario: Unsupported runtime fragment
+#### Scenario: Provider owns its nested selection
 
-- **WHEN** a plugin package requests a runtime fragment or dynamic import outside the supported profile
-- **THEN** admission reports the unsupported feature without partially constructing plugin components
+- **WHEN** consumers A and B choose different provider configurations, each of which depends on a codec
+- **THEN** each provider receives its own configured codec and does not inherit the calling consumer's choice at method invocation time
 
-### Requirement: Frozen execution remains independent of management changes
+#### Scenario: Different callers require different references
 
-A frozen run SHALL use its recorded exact modules, bindings, contracts, inputs and retained artifacts until termination. Management disable/uninstall MUST NOT change the active run's implementation or remove leased artifacts.
+- **WHEN** consumers require different static references for the same service contract
+- **THEN** they use different component configuration instances rather than pretending a single object's static reference changes with its caller
 
-#### Scenario: Late native load after management uninstall
+### Requirement: Execution scopes own borrowed services and work
 
-- **WHEN** management uninstalls a selected version while a frozen run still holds it and has not yet called its native code
-- **THEN** the run loads its recorded native version from retained artifacts and new activations cannot select the removed installation
+The public API SHALL provide simple synchronous and suspending scope-bound service use. A scope SHALL retain selected services and artifacts through accepted calls, nested work and declared background owners. It need not provide automatic method interception for raw objects used after their owner ends.
 
-### Requirement: Component disposal follows business termination
+#### Scenario: Close during a suspended service call
 
-Host SHALL stop accepting new external calls and coordinate existing calls, nested calls and owned work before disposing components and stopping the framework. Cleanup failures MUST remain distinguishable from delivered business outcomes.
+- **WHEN** close begins during an accepted suspended call
+- **THEN** new external borrows fail, existing nested work retains its permission and resources, and Host-initiated component disposal waits for business work to finish or cooperatively cancel
 
-#### Scenario: Closing during a suspended call
+#### Scenario: SCR deactivates a component during an accepted call
 
-- **WHEN** a call is suspended and runtime close begins
-- **THEN** new external calls fail, the existing call can complete or cooperatively cancel under its original contract, and its component is not disposed before its owned work terminates
+- **WHEN** A is suspended while calling B and removal of B's mandatory reference C causes SCR to deactivate B
+- **THEN** the session stops accepting work and cooperatively cancels affected work without choosing another provider
+- **AND** B's deactivation may occur immediately, but resources still used by accepted work remain owned by the execution resource owner until that work actually ends
+- **AND** Deactivate only signals invalidation and performs synchronous cleanup that cannot invalidate resources still in use; service reference counts are not treated as preventing SCR deactivation
 
-### Requirement: Native loading preserves module ownership
+#### Scenario: Escaped service object
 
-The platform backend SHALL use target-compatible, identity-bound native search paths and retain them for their actual lifetime. It MUST NOT silently substitute a different module's same-name library. Framework stop alone SHALL NOT be reported as native unload.
+- **WHEN** a caller stores a borrowed raw object beyond the documented owner lifetime
+- **THEN** the API makes no promise of per-method closed-state interception; continued legitimate use requires retaining the execution owner
 
-#### Scenario: Concurrent same-name native versions
+### Requirement: Frozen artifacts survive management changes
 
-- **WHEN** two selected module/revision versions use the same SONAME and same-name dependency libraries in the supported per-module layout
-- **THEN** each invocation observes its selected implementation; refusing to load is not success for this scenario, and a platform/JNA failure keeps this capability unverified pending design revision
+A running session SHALL retain its exact selected code, configuration and potentially late-loaded resources/native artifacts. Persistent domains SHALL represent business policy rather than necessarily owning separate permanent frameworks. Framework granularity SHALL not be mistaken for native or Host-static-state isolation.
 
-#### Scenario: Ambiguity inside one module native view
+#### Scenario: Late load after uninstall
 
-- **WHEN** one module's selected native search view contains libraries whose ownership cannot be uniquely determined
-- **THEN** activation reports that exact ambiguity before loading instead of choosing by search order
+- **WHEN** management uninstalls a selected version before an existing execution first loads its resource or native library
+- **THEN** that execution still loads its fixed version and a new execution follows the new eligibility state
 
-#### Scenario: No transparent process fallback
+### Requirement: Android installation enters the Connect path
 
-- **WHEN** native or shared JNA isolation fails during a local Operation invocation
-- **THEN** Host does not create another physical run or rewrite the route; only an already explicit Container or author-defined forwarding boundary may cross processes
+Android bundles SHALL be connected via the public framework installation path that invokes ModuleConnector, using immutable content and public wiring APIs. A Feature model parser or standard Repository SHALL NOT be reported as providing complete Connect installation/lifecycle management by itself.
 
-### Requirement: Framework adoption does not create implicit product support
+#### Scenario: Non-null installation stream
 
-Support claims SHALL require the real SDK generation/call chain and applicable product/device evidence defined in design.md section 9. Qualification fixtures MUST NOT replace those gates.
+- **WHEN** a proposed deployment runtime always passes a non-null InputStream to installBundle
+- **THEN** that path is not accepted as proof that Android ModuleConnector was used
 
-#### Scenario: API 35 experiment versus target 37 product
+### Requirement: Business resources and explicit physical execution remain distinct from OSGi lifecycle
 
-- **WHEN** a target 35 qualification APK completes on an API 35 AVD
-- **THEN** current target 37 product behavior, real device behavior and unresolved physical process-exit gates remain unverified
+Host SHALL retain data transactions, original bytes, revisions, explicit conversion, successful-save-before-selection, process/UID execution, input/resource delivery, cancellation and infrastructure failure semantics. Only explicit execution or declarer-owned forwarding MAY cross processes. Ordinary local references MAY carry native objects without forced serialization.
+
+#### Scenario: Worker fails after partial execution
+
+- **WHEN** the worker exits before delivering a business result
+- **THEN** the Host reports infrastructure failure without inventing a business outcome, retrying unknown effects automatically or marking the input Resource invalid
+
+### Requirement: Cleanup facts are not inferred from component disappearance
+
+DS SHALL own generic component release. Execution resource owners SHALL report completion and failures of business/asynchronous cleanup. Deactivate logs or Framework STOPPED alone MUST NOT establish that native handles, background work or artifact retention are fully released.
+
+#### Scenario: Cleanup fails after a delivered result
+
+- **WHEN** a component or native cleanup fails after a business result was delivered
+- **THEN** the result remains unchanged and cleanup remains separately observable, with unresolved resources retained by their actual owner
+
+### Requirement: Native coexistence requires actual platform evidence
+
+JNI, JNA and explicit native loading SHALL remain available. Required same-name version combinations MUST be verified on their supported platform. A failure MUST NOT be hidden by wrong-handle reuse, transparent RPC or calling a rejected load a successful coexistence test.
+
+#### Scenario: Same SONAME with different dependency content
+
+- **WHEN** two supported versions load the same library names with different dependency behavior
+- **THEN** their actual outputs and loaded artifact paths demonstrate correct ownership; otherwise the capability remains unverified and returns to design
+
+### Requirement: Design and qualification do not establish product support
+
+The deletion map SHALL be executed only after corresponding real consumers and design.md section 9 gates pass. Current research is not implementation approval or Android/device validation.
+
+#### Scenario: Earlier holder qualification passes
+
+- **WHEN** an earlier KSP-holder fixture or API35 Connect experiment passed
+- **THEN** it does not close the direct-DS, Feature/Repository, current-platform or real product gates of this revised architecture

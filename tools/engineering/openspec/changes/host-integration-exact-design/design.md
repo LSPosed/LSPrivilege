@@ -1,5 +1,7 @@
 # Host integration design：消费 typed SDK 与绑定 Container
 
+> 本轮重审入口：用户已允许调用者API变化、忽略迁移成本，要求最大采用成熟标准；[标准化重设计草案](../felix-connect-plugin-runtime/design.md)定点重审本文的Operation/贡献生成、分发协议、构造限制、binding实现及framework粒度。相关旧机制不能作为新方案需求；真实业务不变量仍按需求来源判断。草案尚待裁定，生产实施暂停，本文既有实现/验收沿革不被改写。
+
 ## 0. Authority 与状态
 
 本设计只定义 Host 如何消费 [SDK exact design](../plugin-sdk-exact-design/design.md#sdk-exact-design)。SDK 类型、Provider/Resource语义与manifest不在此重复定义。

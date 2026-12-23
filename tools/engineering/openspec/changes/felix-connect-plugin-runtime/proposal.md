@@ -1,20 +1,19 @@
 ## Why
 
-现有插件 runtime 自研模块连接、两平台加载和组件装配。资格实验已证明当前 Felix 8.1.0/SCR 2.3.0 可通过公开 Connect SPI 在 Android 承载外部 DEX、多版本、独立冻结 framework 与具体 native 依赖链，无需 fork。真实消费者是普通 typed Operation caller、扩展贡献作者、Host domain activation 与 Container worker。
-
-本变更是独立的底层架构替换决定，承接而不复写 [SDK精确合同](../plugin-sdk-exact-design/design.md)、[Host runtime合同](../host-integration-exact-design/specs/host-runtime-loading/spec.md)和[非UI完成设计](../complete-plugin-host-non-ui/design.md)。与原设计的差异仅在模块/组件实现及打包生成物；原合同、执行授权和未关闭门保持。用户明确不考虑迁移成本，本方案不设计旧runtime双轨兼容。
+原方案把既有API、构造限制、通用生成holder和专有分发模型都当作必须保持的约束，限制了成熟框架能接管的职责。用户现已明确要求按真实需求重新设计：调用者体验可变但最简，不考虑迁移成本，最大采用成熟标准、减少自研；本轮只设计、调研和审查，不继续生产代码。
 
 ## What Changes
 
-设计、能力边界、删除映射与验证定义已交付并获用户明确实施批准，执行归Beads `gl-luo`。目标为当前Felix+DS、标准JVM原生加载、Android公开Connect后端；Atomos不是必需依赖。本设计替代旧设计中自研通用模块连接和实例容器的实现选择；调用者合同仍由原SDK设计唯一维护，实际切换与删除须通过对应验证门。
+候选目标为普通接口 + 原生DS组件/注入 + Felix模块框架 + ConfigAdmin配置 + Feature/Repository标准工件。普通调用不再要求Operation/Contribution注解、全方法shape/proxy/dispatcher或generated holder。跨插件API由作者作为独立标准工件发布，不自动从任意实现代码抽取合同。Host只保留真实业务选择、执行借用/冻结/工件保留、Android Connect、物理worker及数据/UI适配。
 
-已批准修订：对合同与实现同包的既有源码形态，允许打包器生成指向canonical合同的精确私有Require-Bundle；作者任意Require-Bundle仍禁止。原因、Android公开wire承接和新增验收见design.md §1/2/5/9；该差异已获用户单独明确批准，继续实施且调用者体验保持不变。
+放开默认选择阶段的标准ranking/版本范围、声明式注入、受信任高级API；执行开始后仍固定实际实现和产物。domain不预设为framework单位，推荐按执行会话在参与进程创建framework。离线ZIP只是容器，旧.glplugin/plugin.conf/catalog通用协议退出；项目扩展不得复制旧通用模型。
 
 ## Capabilities
 
-- 新增 `managed-plugin-runtime`：受限模块模型、exact绑定、DS生命周期、平台加载/native与冻结执行的可观察约束。
-- 不新增调用者API，不把普通Operation变为远程调用，不改变Outcome/基础设施失败合同。
+- 修改 managed-plugin-runtime：标准组件与分发、最简本地调用、实际类空间、选择/执行分离、冻结与物理边界。
+- 保留数据原始bytes与事务、Provider保存顺序、native自由、显式Container和业务结果语义；具体类型可重新设计。
+- 无实现上下文agent独立提出ServiceLoader/工厂方案，差异与真实自研成本在design.md §8比较，不以已有实现成本决定选型。
 
 ## Impact
 
-涉及plugin-devel打包/KSP、Host模块与组件runtime、Android/JVM加载后端、Container内runtime装配；具体scope与验收定义见design.md。目标图表达已批准目标，当前图随实际实现更新，不把生成器或资格实验进展写成产品运行时已切换。授权与设计审查归Beads `gl-l4k`，实施与验证归 `gl-luo`，不创建tasks.md。
+影响plugin-devel公共API/生成与构建、Host模块/组件/安装分发/执行owner、Android Connect、Container与数据/脚本适配。删除/保留清单、未知、验证与替代条件见design.md。当前代码不改变；原规范中被重审的技术限制不能作为新方案前提。新方案待审查和用户裁定，原实施批准不自动覆盖；Beads gl-l4k记录沿革与审查，gl-luo及上层继续暂停。

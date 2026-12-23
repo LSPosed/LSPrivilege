@@ -201,24 +201,25 @@ sequenceDiagram
 KernelSnitch archive仍由generic bundled index、installer、activation、Operation与native-search合同承载，Host不认识其ID。公开合同有两个互相独立、无状态、同步、阻塞的方法：`findMmStruct`必须显式接收确定size，`probeMmStructSlabSize`按sysfs、显式或seed/BTF起点与`stepBytes`尝试不同size；probe不把结果写成find默认值。native只导出共享的exact-size primitive，历史阶段与session handle均为context内部细节。正常终态每轮waiter/scan thread与mapping终结后才返回或进入下一size；终结无法证明时返回`Unknown/HELD`并保留资源到one-shot RunHost退出，绝不进入下一size。成功报告带当前RunHost owner PID/start-time；同进程root caller可在该physical run内使用地址，standalone地址仅作证据。目标在取得并验证地址后终止：不进入payload preparation、PI route、W1/W2/W3、内核写入或handoff，也不把seed、sysfs值或单次成功直接写成supported profile。本次按用户知情强制越权直接实施，host/NDK/package 状态见当前图；真机行为、后补独立设计审查与合并批准仍须由后续门禁记录证明。
 
 
-## Felix/DS 运行时目标（已批准实施）
+## 标准插件运行时目标（重设计待裁定）
 
-本视图表示用户已批准的运行时替换目标，保留上方业务合同，不声明产品已实现；决定与支持范围唯一正文见 [Felix Connect设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)，授权/审查记录为 Beads `gl-l4k`，实施任务为 `gl-luo`。调用者签名、普通本地Operation、显式Container root、Outcome与基础设施失败区分保持。新底层通过适用门后，才取代原自研通用模块连接与组件容器。
+本视图表示最新用户要求下的候选目标，不代表实施批准或产品已实现。原“调用者API必须不变、统一holder、每domain永久framework”等前提已重开；上方涉及这些机制的旧目标以[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)的取代范围为准。业务需求与裁定记录归Beads gl-l4k，实施gl-luo保持暂停。
 
-```mermaid
-flowchart TB
-  CALL[现有 typed caller / generated proxy] --> ROUTE[Host exact binding与运行许可]
-  ROUTE --> HOLDER[DS generated contribution holder]
-  HOLDER --> DISPATCH[原生成 localDispatcher / typed implementation]
-  SNAP[Host domain及run冻结集合 / artifact lease] --> FELIX[每domain或physical run独立 Felix framework]
-  FELIX --> RESOLVE[Felix resolver / exact约束 / wiring]
-  FELIX --> DS[Felix DS 组件管理]
-  DS --> HOLDER
-  RESOLVE --> JVM[标准 JVM 原生 bundle loader]
-  RESOLVE --> ANDROID[公开 Connect Android 后端]
-  ANDROID --> DEX[DEX类与资源精确委派]
-  ANDROID --> NATIVE[native布局与ABI / 私有路径 / 生命周期]
-  CONTAINER[原显式Container / RunHost physical生命周期] --> SNAP
-```
+~~~mermaid
+flowchart TD
+  SRC[普通API工件 / 原生DS组件] --> BND[bnd标准Bundle与DS描述]
+  BND --> DIST[Feature + Repository index + 平台工件]
+  DIST --> STORE[Host信任 / 原子store / 工件保留]
+  SELECT[用户选择 / 允许默认政策] --> SESSION[执行会话 / 固定配置与工件]
+  STORE --> SESSION
+  SESSION --> FELIX[参与进程中的Felix framework]
+  FELIX --> JVM[原生JVM loader]
+  FELIX --> ANDROID[公开Android Connect后端]
+  FELIX --> DS[SCR + Configuration Admin]
+  DS --> CALL[注入后普通接口调用 / 作用域借用]
+  CALL --> BIZ[业务实现 / Provider / codec / UI服务]
+  SESSION --> WORKER[显式Container / UID-PID / 输入资源交付]
+  BIZ --> DATA[Resource与Artifact事务 / 数据与native owner]
+~~~
 
-Connect平台后端、Host选择/准入/冻结/排空和native文件保留仍自研；不引入Atomos或核心fork，不自动获得热刷新、native卸载或安全沙箱。现有资格实验不替代真实KSP调用链、产品native、当前targetSdk及真机门。
+普通Operation代理/dispatcher/holder、手写JVM模块图、专有通用发行模型是删除目标；Android、物理执行与数据业务责任保留。独立ServiceLoader方案的比较、具体文件映射和原设备门见设计正文，不由本图另立合同。
