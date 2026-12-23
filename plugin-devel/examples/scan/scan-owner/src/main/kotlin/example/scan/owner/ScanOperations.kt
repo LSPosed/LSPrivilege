@@ -13,3 +13,6 @@ class ScanOperations(private val context: PluginContext) {
             .filter { includeTodo || it.ruleId != "todo" }
             .sortedBy { it.ruleId }
 }
+
+@Operation(id = "example.scan.describe")
+fun describeFindings(findings: List<Finding>): List<String> = findings.map { it.toString() }

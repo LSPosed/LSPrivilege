@@ -26,6 +26,7 @@ class CallerFactoryInjectionQualificationTest {
             @ExtensionPoint(id = "example.scan.factory-checks", cardinality = ExtensionCardinality.MULTIPLE)
             interface FactoryCheck { fun value(): String }
             object FactoryEvents { @JvmField val counts = IntArray(5) }
+            object FunctionEvents { @JvmField val entries = mutableListOf<String>() }
         """.trimIndent())
         author.write("trailing/src/main/kotlin/example/scan/trailing/Trailing.kt", """
             package example.scan.trailing
@@ -111,7 +112,7 @@ class CallerFactoryInjectionQualificationTest {
             @Operation class Owner(private val context: PluginContext, private val b: B, private val checks: List<Check>,
                 private val options: Options = Options(), private val ordinaryList: List<String> = emptyList()) {
                 init { Made.entries += "A" }
-                fun value(): List<String> {
+                @Operation fun value(): List<String> {
                     check(options.marker == "source-default" && ordinaryList.isEmpty())
                     return listOf(context.module.id, b.value()) + checks.flatMap { it.inspect("") }.map { it.rule }
                 }
@@ -120,6 +121,70 @@ class CallerFactoryInjectionQualificationTest {
                 @JvmStatic fun call(value: Any): List<String> = (value as Owner).value()
                 @JvmStatic fun checkFactory(value: Any): String = (value as FactoryCheck).value()
                 @JvmStatic fun checkShared(value: Any): String = (value as SharedOperation).value()
+            }
+
+            @Operation fun addValues(left: Int, right: Int): Int = left + right
+            @Operation suspend fun pauseValues(value: Int): Int { kotlinx.coroutines.delay(10); return value + 1 }
+            @Operation fun classify(value: Int): String = "number:" + value
+            @Operation fun classify(value: String): String = "text:" + value
+            @Operation(id = "vararg-functions") fun sumVarargs(vararg values: Int): Int = values.sum()
+            @Operation(id = "vararg-functions") fun wordsVarargs(vararg values: String): String = values.joinToString("|")
+            object ObjectFunctions {
+                init { FunctionEvents.entries += "object" }
+                @Operation fun triple(value: Int): Int = value * 3
+                @Operation suspend fun pauseTriple(value: Int): Int { kotlinx.coroutines.delay(10); return value * 3 }
+            }
+            class CompanionFunctions {
+                companion object {
+                    init { FunctionEvents.entries += "companion" }
+                    @Operation fun cube(value: Int): Int = value * value * value
+                    @Operation suspend fun pauseCube(value: Int): Int { kotlinx.coroutines.delay(10); return value * value * value }
+                    @JvmStatic @Operation fun square(value: Int): Int = value * value
+                    @JvmStatic @Operation suspend fun pauseSquare(value: Int): Int { kotlinx.coroutines.delay(10); return value * value }
+                }
+            }
+            class FunctionReceiver(private val context: PluginContext, private val c: C) {
+                init { FunctionEvents.entries += "receiver" }
+                @Operation(id = "member-functions") fun memberValue(value: String): String = context.module.id + "/" + c.value() + "/" + value
+                @Operation(id = "member-functions") suspend fun pauseMember(value: String): String {
+                    kotlinx.coroutines.delay(10); return memberValue(value)
+                }
+            }
+            class FactoryReceiver(private val context: PluginContext, private val c: C) {
+                @Operation(id = "factory-member") fun factoryMember(value: String): String = context.module.id + "/" + c.value() + "/" + value
+            }
+            @Contribution fun createFunctionReceiver(context: PluginContext, c: C, options: Options = Options()): FactoryReceiver {
+                check(options.marker == "source-default")
+                FunctionEvents.entries += "receiver-factory"
+                return FactoryReceiver(context, c)
+            }
+        """)
+        author.write("owner/src/main/kotlin/example/scan/consumer/FunctionConsumer.kt", """
+            package example.scan.consumer
+            import org.lsposed.lsprivilege.plugin.api.Operations
+            import example.scan.owner.addValues
+            import example.scan.owner.pauseValues
+            import example.scan.owner.classify
+            import example.scan.owner.sumVarargs
+            import example.scan.owner.wordsVarargs
+            import example.scan.owner.triple
+            import example.scan.owner.pauseTriple
+            import example.scan.owner.cube
+            import example.scan.owner.pauseCube
+            import example.scan.owner.square
+            import example.scan.owner.pauseSquare
+            import example.scan.owner.memberValue
+            import example.scan.owner.pauseMember
+            import example.scan.owner.factoryMember
+            object FunctionConsumer {
+                @JvmStatic fun call(operations: Operations): List<String> = kotlinx.coroutines.runBlocking {
+                    listOf(operations.addValues(4, 5).toString(), operations.pauseValues(5).toString(),
+                        operations.classify(8), operations.classify("x"), operations.triple(4).toString(),
+                        operations.pauseTriple(5).toString(), operations.cube(3).toString(), operations.pauseCube(2).toString(),
+                        operations.square(5).toString(), operations.pauseSquare(6).toString(),
+                        operations.memberValue("normal"), operations.pauseMember("suspended"), operations.factoryMember("factory"),
+                        operations.sumVarargs(values = intArrayOf(1, 2, 3)).toString(), operations.wordsVarargs(values = arrayOf("a", "b")))
+                }
             }
         """)
         Files.writeString(directory.resolve("settings.gradle.kts"), Files.readString(directory.resolve("settings.gradle.kts")) + "\ninclude(\"probe\")\n")
@@ -199,7 +264,7 @@ class CallerFactoryInjectionQualificationTest {
                     file.inputStream().use { registry.installBundle(file.toURI().toString(), it) }.also { it.start() }
                 }
                 val deadline = System.nanoTime() + 10_000_000_000L
-                while (registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size != 15) {
+                while (registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size != 27) {
                     check(System.nanoTime() < deadline) { "Definition providers did not publish" }; Thread.sleep(10)
                 }
                 val refs = registry.getServiceReferences(PluginDefinitionProvider::class.java, null).associateBy {
@@ -208,15 +273,21 @@ class CallerFactoryInjectionQualificationTest {
                 val api = bundles.getValue("scan-api")
                 val made = api.loadClass("example.scan.api.Made").getField("entries").get(null) as List<*>
                 val factoryEvents = api.loadClass("example.scan.api.FactoryEvents").getField("counts").get(null) as IntArray
+                val functionEvents = api.loadClass("example.scan.api.FunctionEvents").getField("entries").get(null) as List<*>
                 refs.values.forEach { reference ->
                     val provider = checkNotNull(registry.getService(reference))
                     check(provider.serviceType.isAssignableFrom(provider.declaredProductType))
                     provider.dependencies
                     registry.ungetService(reference)
                 }
-                check(factoryEvents.all { it == 0 } && made.isEmpty()) { "Static discovery initialized business code" }
+                check(factoryEvents.all { it == 0 } && made.isEmpty() && functionEvents.isEmpty()) { "Static discovery initialized business code" }
                 check(refs.getValue("object-factory").getProperty("component.name") != refs.getValue("object-overload").getProperty("component.name"))
                 fun callerGraph(): List<WeakReference<Any>> {
+                    val functionIds = listOf("example.scan.owner.addValues", "example.scan.owner.pauseValues", "example.scan.owner.classify",
+                        "example.scan.owner.ObjectFunctions.triple", "example.scan.owner.ObjectFunctions.pauseTriple",
+                        "example.scan.owner.CompanionFunctions.Companion.cube", "example.scan.owner.CompanionFunctions.Companion.pauseCube",
+                        "example.scan.owner.CompanionFunctions.square", "example.scan.owner.CompanionFunctions.pauseSquare",
+                        "member-functions", "factory-member", "vararg-functions")
                     fun binding(key: String, type: String, dependencies: Map<String, String> = emptyMap(), collections: Map<String, List<String>> = emptyMap()): OsgiDefinitionBinding =
                         OsgiDefinitionBinding(key, refs.getValue(type), { operations, extensions ->
                             val identity = PluginIdentity(PluginCoordinate("example.scan", key), 1, PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.UNIVERSAL, 31))
@@ -241,9 +312,11 @@ class CallerFactoryInjectionQualificationTest {
                         binding("companion-factory", "companion-factory", mapOf("c" to "c-provider")),
                         binding("static-factory", "static-factory", mapOf("c" to "c-provider")),
                         binding("zero", "zero"),
-                        binding("defaulted", "defaulted")))
+                        binding("defaulted", "defaulted")) + functionIds.map { id ->
+                            binding(id, id, if (id in setOf("member-functions", "factory-member")) mapOf("c" to "c-provider") else emptyMap())
+                        })
                     check(made.isEmpty()) { "Host preconstructed dependencies: ${'$'}made" }
-                    check(factoryEvents.all { it == 0 }) { "Creating definitions initialized objects/factories" }
+                    check(factoryEvents.all { it == 0 } && functionEvents.isEmpty()) { "Creating definitions initialized objects/factories" }
                     val type = bundles.getValue("owner").loadClass("example.scan.owner.Owner")
                     val operation = OsgiOperations({ graph }, mapOf(type to "a-provider")).resolve(type)
                     val result = bundles.getValue("owner").loadClass("example.scan.owner.TypedCaller").getMethod("call", Any::class.java).invoke(null, operation)
@@ -271,6 +344,22 @@ class CallerFactoryInjectionQualificationTest {
                         collectable += WeakReference(second)
                     }
                     check(factoryEvents.toList() == listOf(1, 1, 10, 1, 1)) { factoryEvents.toList().toString() }
+                    val selectedFunctions = functionIds.associate { id ->
+                        val reference = refs.getValue(id)
+                        val provider = checkNotNull(registry.getService(reference))
+                        val type = provider.serviceType
+                        val parameters = provider.dependencies.map { it.parameter }
+                        check(parameters == if (id in setOf("member-functions", "factory-member")) listOf("c") else emptyList<String>())
+                        registry.ungetService(reference)
+                        type to id
+                    }
+                    val functions = OsgiOperations({ graph }, selectedFunctions)
+                    val functionResult = bundles.getValue("owner").loadClass("example.scan.consumer.FunctionConsumer")
+                        .getMethod("call", Operations::class.java).invoke(null, functions)
+                    check(functionResult == listOf("9", "6", "number:8", "text:x", "12", "15", "27", "8", "25", "36",
+                        "member-functions/c-provider/normal", "member-functions/c-provider/suspended", "factory-member/c-provider/factory", "6", "a|b")) { functionResult.toString() }
+                    check(functionEvents == listOf("object", "companion", "receiver", "receiver", "receiver-factory")) { functionEvents.toString() }
+                    selectedFunctions.forEach { (type, _) -> collectable += WeakReference<Any>(functions.resolve(type)) }
                     check(registry.getServiceReference(PluginContext::class.java) == null)
                     check(registry.getServiceReferences(type.name, null).orEmpty().isEmpty())
                     return collectable
@@ -281,7 +370,7 @@ class CallerFactoryInjectionQualificationTest {
                     System.gc(); ByteArray(1024 * 1024); Thread.sleep(25)
                 }
                 check(references.all { it.get() == null }) { "Caller graph/factory product collection was not observed while registry remained live" }
-                check(registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size == 15)
+                check(registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size == 27)
                 println("CALLER_FACTORY_INJECTION_OK")
             } finally { framework.stop(); check(framework.waitForStop(5000).type != org.osgi.framework.FrameworkEvent.WAIT_TIMEDOUT) }
         }

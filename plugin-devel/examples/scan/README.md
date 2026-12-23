@@ -37,7 +37,7 @@ val findings = scanner.scan("TODO  ", includeTodo = true)
 
 `scan-trailing` 使用普通贡献类，`scan-todo` 使用带源码默认参数的 `@Contribution` factory；后者返回公开 `TextCheck` 合同，具体实现类可保持私有。生成器精确绑定该 factory，默认值由 Kotlin `callBy` 执行，作者无需手写调用包装。该路径已在 API31/37 模拟器完成相同聚合用例。
 
-`scan-caller` 的 `ScanCaller` 使用上面的真实类型化调用，并在自身对象中保留 scanner 引用。它实现共享 Kotlin suspend 函数类型，将结果转换为字符串列表；Host 的 Android 纵切可直接调用该函数，无需反射业务方法或把 `ScanOperations` 编译进 Host。caller 自己的 Context 精确选择 owner，owner 自己的 Context 提供完整贡献集合。
+`scan-caller` 的 `ScanCaller` 使用上面的真实类型化调用，并在自身对象中保留 scanner 引用。结果由 owner 中单独标记 `@Operation(id="example.scan.describe")` 的顶层 `describeFindings` 格式化；caller 导入生成的具名扩展后调用 `context.operations.describeFindings(findings)`，函数输入仍是普通 `List<Finding>`。caller 实现共享 Kotlin suspend 函数类型；Host 的 Android 纵切可直接调用该函数，无需反射业务方法或把 `ScanOperations` 编译进 Host。caller 自己的 Context 精确选择 owner 及格式化函数合同，owner 自己的 Context 提供完整贡献集合。
 
 根应用构建通过 `includeBuild` 消费同一组正常产物。消费者显式声明五项
 `example.scan:<module>:1.0.0` 依赖，并请求 `Category.LIBRARY`、
@@ -51,3 +51,5 @@ DEX JAR 并保留其构建任务依赖；无需读取固定 build 路径或手�
 这只是两个构建的输出所有权划分，不复制源码，不改变插件业务代码。
 
 当前源码包含正常 bundle/DS factory/Feature/Repository/DEX 构建输入，以及 caller-private Koin 创建图和 Android typed caller 验证接线。普通对象归调用者持有，不附加逐方法关闭门禁。独立 caller 已在 API37 模拟器通过正常工件构建与类型化聚合调用，实际证据记录在 gl-luo.2；本例也不代表多版本绑定、生产 bootstrap、Container、Attack 或跨进程执行已完成。
+
+顶层 `describeFindings` 的具名 Operation 入口已在 API31 模拟器通过同一聚合用例。caller 实际只直接导入 owner 包，owner 和贡献连接共享 API；不要求不存在的 caller→API 直接 wire。此证据不代表所有函数签名形态已经实现。

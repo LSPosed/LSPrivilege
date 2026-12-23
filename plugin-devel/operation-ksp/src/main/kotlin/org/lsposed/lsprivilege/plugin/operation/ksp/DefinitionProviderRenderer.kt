@@ -17,6 +17,30 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
         val declarationSource = factory ?: type
         val packageName = declarationSource.packageName.asString()
         val name = identity.removePrefix("$packageName.").replace(Regex("[^A-Za-z0-9_]"), "_") + "__Definitions"
+        val construction = construction(type, constructor, factory)
+        val source = """
+            package $packageName
+            ${construction.imports}
+            import org.lsposed.lsprivilege.plugin.api.internal.*
+            import org.koin.core.qualifier.StringQualifier
+            public class $name : PluginDefinitionProvider {
+                override val declaredProductType: Class<*> get() = ${type.qualifiedName!!.asString()}::class.java
+                override val serviceType: Class<*> get() = ${service.qualifiedName!!.asString()}::class.java
+                override val dependencies: List<ConstructorDependency> get() = listOf(${construction.metadata.joinToString(", ")})
+                override fun definition(input: DefinitionInput): CallerDefinition = CallerDefinition(input.exactKey) {
+                    ${construction.expression}
+                }
+            }
+        """.trimIndent()
+        generator.createNewFile(dependencies, packageName, name).use { it.write(source.toByteArray(Charsets.UTF_8)) }
+        return "$packageName.$name"
+    }
+
+    internal data class Construction(val metadata: List<String>, val imports: String, val expression: String)
+
+    internal fun construction(type: KSClassDeclaration, constructor: KSFunctionDeclaration?,
+        factory: KSFunctionDeclaration? = null): Construction {
+        val declarationSource = factory ?: type
         val metadata = mutableListOf<String>()
         val parameters = factory?.parameters ?: constructor?.parameters.orEmpty()
         val values = parameters.map { parameter ->
@@ -74,22 +98,7 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
             factory == null && type.classKind == ClassKind.OBJECT -> expression
             else -> "$expression(${arguments.joinToString(", ")})"
         }
-        val source = """
-            package $packageName
-            $factoryImport
-            import org.lsposed.lsprivilege.plugin.api.internal.*
-            import org.koin.core.qualifier.StringQualifier
-            public class $name : PluginDefinitionProvider {
-                override val declaredProductType: Class<*> get() = ${type.qualifiedName!!.asString()}::class.java
-                override val serviceType: Class<*> get() = ${service.qualifiedName!!.asString()}::class.java
-                override val dependencies: List<ConstructorDependency> get() = listOf(${metadata.joinToString(", ")})
-                override fun definition(input: DefinitionInput): CallerDefinition = CallerDefinition(input.exactKey) {
-                    $creation
-                }
-            }
-        """.trimIndent()
-        generator.createNewFile(dependencies, packageName, name).use { it.write(source.toByteArray(Charsets.UTF_8)) }
-        return "$packageName.$name"
+        return Construction(metadata, factoryImport, creation)
     }
 
     private fun KSFunctionDeclaration.callableExpression(): String {
@@ -105,7 +114,7 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
 
     private fun classLiteral(type: KSType): String = requireNotNull(type.declaration.qualifiedName).asString() + "::class.java"
     private fun literal(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + "\""
-    private fun renderType(type: KSType): String {
+    internal fun renderType(type: KSType): String {
         val name = requireNotNull(type.declaration.qualifiedName).asString()
         val arguments = type.arguments.joinToString(", ") { argument ->
             argument.type?.resolve()?.let { nested ->

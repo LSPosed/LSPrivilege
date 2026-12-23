@@ -58,7 +58,7 @@ class AndroidScanAggregationDeviceTest {
             val api = opened.bundles.getValue("scan-api")
             val owner = opened.bundles.getValue("scan-owner")
             val caller = opened.bundles.getValue("scan-caller")
-            for (name in listOf("scan-owner", "scan-trailing", "scan-todo", "scan-caller")) {
+            for (name in listOf("scan-owner", "scan-trailing", "scan-todo")) {
                 val bundle = opened.bundles.getValue(name)
                 val wire = bundle.adapt(BundleWiring::class.java).getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE)
                     .single { it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == "example.scan.api" }
@@ -102,6 +102,11 @@ class AndroidScanAggregationDeviceTest {
                 registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(service.bundleid=${owner.bundleId})(lsprivilege.operation.id=example.scan.local))"), null)
             ownerTracker.open(); users += AutoCloseable { ownerTracker.close() }
             checkNotNull(ownerTracker.waitForService(10_000))
+            val describeTracker = ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>(registry,
+                registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(service.bundleid=${owner.bundleId})(lsprivilege.operation.id=example.scan.describe))"), null)
+            describeTracker.open(); users += AutoCloseable { describeTracker.close() }
+            val describeType = checkNotNull(describeTracker.waitForService(10_000)).serviceType
+            assertSame(owner.adapt(BundleWiring::class.java).classLoader, describeType.classLoader)
             caller.start()
             val callerTracker = ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>(registry,
                 registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(service.bundleid=${caller.bundleId})(lsprivilege.operation.id=example.scan.caller))"), null)
@@ -109,6 +114,7 @@ class AndroidScanAggregationDeviceTest {
             checkNotNull(callerTracker.waitForService(10_000))
             val ownerKey = "scan-owner/exact-revision/config"
             val callerKey = "scan-caller/exact-revision/config"
+            val describeKey = "scan-owner/describe/exact-revision/config"
             val ownerType = owner.loadClass("example.scan.owner.ScanOperations")
             val extensionKeys = references.map { "${it.bundle.location}/exact-revision/config" }
             val graph = OsgiCallerDefinitionGraph.create(registry,
@@ -117,9 +123,11 @@ class AndroidScanAggregationDeviceTest {
                 } + OsgiDefinitionBinding(ownerKey, ownerTracker.serviceReference,
                     { operations, extensions -> contextFor("scan-owner", operations, extensions) },
                     extensions = mapOf("example.scan.checks" to extensionKeys)) +
+                OsgiDefinitionBinding(describeKey, describeTracker.serviceReference,
+                    { operations, extensions -> contextFor("scan-owner", operations, extensions) }) +
                 OsgiDefinitionBinding(callerKey, callerTracker.serviceReference,
                     { operations, extensions -> contextFor("scan-caller", operations, extensions) },
-                    operations = mapOf(ownerType to ownerKey)))
+                    operations = mapOf(ownerType to ownerKey, describeType to describeKey)))
             val callerType = caller.loadClass("example.scan.caller.ScanCaller")
             val operation = OsgiOperations({ graph }, mapOf(callerType to callerKey)).resolve(callerType)
             assertSame(caller.adapt(BundleWiring::class.java).classLoader, operation.javaClass.classLoader)

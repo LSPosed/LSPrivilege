@@ -32,13 +32,44 @@ internal class StandardDsProcessor(private val environment: SymbolProcessorEnvir
             resolver.getSymbolsWithAnnotation(OPERATION).filter { it !is KSClassDeclaration || it.classKind != ClassKind.INTERFACE })
             .distinct().toList()
         val deferred = symbols.filterNot { it.validate(apiFeatures = apiFeatures) }
-        symbols.filterNot { it in deferred }.forEach { symbol ->
+        val operationFunctions = symbols.filterIsInstance<KSFunctionDeclaration>().filter {
+            it.annotation(OPERATION) != null && (it.parentDeclaration as? KSClassDeclaration)?.annotation(OPERATION) == null
+        }
+        val receiverNames = operationFunctions.mapNotNull { function ->
+            (function.parentDeclaration as? KSClassDeclaration)?.takeIf {
+                it.classKind == ClassKind.CLASS && Modifier.JAVA_STATIC !in function.modifiers && function.annotation("kotlin.jvm.JvmStatic") == null
+            }?.qualifiedName?.asString()
+        }.toSet()
+        val factories = symbols.filterIsInstance<KSFunctionDeclaration>().filter { it.annotation(CONTRIBUTION) != null && it.annotation(OPERATION) == null }
+        fun receiverOnly(symbol: KSAnnotated): Boolean {
+            val type = (symbol as? KSClassDeclaration) ?: (symbol as? KSFunctionDeclaration)?.returnType?.resolve()?.declaration as? KSClassDeclaration
+                ?: return false
+            return type.qualifiedName?.asString() in receiverNames && type.annotation(OPERATION) == null &&
+                type.getAllSuperTypes().none { it.declaration.annotation(POINT) != null || it.declaration.annotation(OPERATION) != null }
+        }
+        operationFunctions.groupBy { function ->
+            function.annotation(OPERATION)!!.string("id").ifEmpty {
+                val owner = function.parentDeclaration as? KSClassDeclaration
+                if (owner?.isCompanionObject == true && function.annotation("kotlin.jvm.JvmStatic") != null)
+                    owner.parentDeclaration!!.qualifiedName!!.asString() + "." + function.simpleName.asString()
+                else function.qualifiedName!!.asString()
+            }
+        }.forEach { (id, functions) ->
+            if (functions.any { it in deferred } || factories.any { it in deferred }) return@forEach
+            val identity = "function:$id"
+            if (identity !in emitted) try {
+                FunctionOperationRenderer(environment.codeGenerator).generate(functions, factories, resolver, id)
+                emitted += identity
+            } catch (failure: IllegalArgumentException) {
+                environment.logger.error(failure.message.orEmpty(), functions.first())
+            } catch (failure: IllegalStateException) {
+                environment.logger.error(failure.message.orEmpty(), functions.first())
+            }
+        }
+        symbols.filterNot { it in deferred || (it is KSFunctionDeclaration && it.annotation(OPERATION) != null) || receiverOnly(it) }.forEach { symbol ->
             try {
                 val source = symbol as? KSDeclaration ?: error("Unsupported business declaration: ${symbol.location}")
                 val factory = source as? KSFunctionDeclaration
-                require(factory == null || (factory.annotation(CONTRIBUTION) != null && factory.annotation(OPERATION) == null)) {
-                    "@Operation function publication is not implemented in definition mode; it is not a Contribution factory: ${source.qualifiedName}"
-                }
                 val declaration = (source as? KSClassDeclaration) ?: factory?.returnType?.resolve()?.declaration as? KSClassDeclaration
                     ?: error("Contribution factory needs a declared business return type: ${source.qualifiedName}")
                 val className = factory?.factoryIdentity(resolver) ?: declaration.binaryName()
