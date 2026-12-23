@@ -14,6 +14,7 @@ import java.io.File
 internal class AndroidFelixRuntime private constructor(
     val framework: Framework,
     private val revisions: List<AndroidBundleRevision>,
+    private val connector: AndroidModuleConnector,
 ) {
     private val installed = LinkedHashMap<String, Bundle>()
     val bundles: Map<String, Bundle> get() = synchronized(installed) { installed.toMap() }
@@ -36,6 +37,7 @@ internal class AndroidFelixRuntime private constructor(
         check(framework.adapt(FrameworkWiring::class.java).resolveBundles(selected)) {
             "Unresolved Android bundles: " + selected.filter { it.state == Bundle.INSTALLED }.joinToString { it.location }
         }
+        connector.freezeResolvedClassSpaces(selected, framework)
     }
 
     /** Framework stop is not proof that native code or background execution has terminated. */
@@ -65,7 +67,7 @@ internal class AndroidFelixRuntime private constructor(
                     "$ANDROID_NAMESPACE;sdk:Long=${Build.VERSION.SDK_INT}",
                 ).joinToString(","),
             )
-            return AndroidFelixRuntime(FrameworkFactory().newFramework(configuration, connector), frozen)
+            return AndroidFelixRuntime(FrameworkFactory().newFramework(configuration, connector), frozen, connector)
         }
     }
 }

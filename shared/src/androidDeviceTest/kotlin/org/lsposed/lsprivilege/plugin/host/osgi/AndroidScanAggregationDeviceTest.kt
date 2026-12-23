@@ -27,6 +27,8 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
 import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
+import org.osgi.framework.FrameworkEvent
+import org.osgi.framework.launch.Framework
 import org.osgi.framework.namespace.PackageNamespace
 import org.osgi.framework.wiring.BundleWiring
 import java.io.File
@@ -35,11 +37,18 @@ import java.nio.file.Files
 /** Manager installs normal distributions before Android bundles and caller-private Koin aggregate ordinary objects. */
 @RunWith(AndroidJUnit4::class)
 class AndroidScanAggregationDeviceTest {
-    @Test fun independentAndroidCallerResolvesConcreteOwnerAndAggregatesTwoContributionsThroughPrivateKoin() = runBlocking {
+    @Test fun independentAndroidCallerResolvesConcreteOwnerAndAggregatesTwoContributionsThroughPrivateKoin() =
+        runScan(stopFramework = false)
+
+    // Qualifies held-loader resources and first business use; it does not prove a class was not loaded.
+    @Test fun heldCallerResourcesAndFirstBusinessUseAfterPublicFrameworkStop() = runScan(stopFramework = true)
+
+    private fun runScan(stopFramework: Boolean) = runBlocking {
         val testContext = InstrumentationRegistry.getInstrumentation().context
         val root = Files.createTempDirectory(testContext.cacheDir.toPath(), "scan-ds-").toFile()
         var preparation: AndroidProviderPreparation? = null
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        var failure: Throwable? = null
         try {
             val manager = PluginManager(File(root, "store").toPath(), HostCompatibility(PlatformModel.ANDROID,
                 ArchitectureModel.UNIVERSAL, android.os.Build.VERSION.SDK_INT, 1, 0))
@@ -142,6 +151,19 @@ class AndroidScanAggregationDeviceTest {
                     reference -> reference.name == "osgi.ds.satisfying.condition"
                 } })
             assertNull(registry.getServiceReference(PluginContext::class.java))
+            val ownerLoader = owner.adapt(BundleWiring::class.java).classLoader
+            val framework = registry.getBundle(0) as Framework
+            if (stopFramework) {
+                framework.stop()
+                val stopped = framework.waitForStop(10_000)
+                assertEquals(FrameworkEvent.STOPPED, stopped.type)
+                assertNull(stopped.throwable)
+            }
+            fun resource(path: String): String = requireNotNull(ownerLoader.getResourceAsStream(path)) {
+                "Held owner loader could not open $path (stopFramework=$stopFramework)"
+            }.bufferedReader().use { it.readText() }
+            assertEquals("Scan Owner: aggregates the selected TextCheck contributions.\n", resource("example/scan/owner/about.txt"))
+            assertEquals("Scan API: shared TextCheck contract and Finding values.\n", resource("example/scan/api/about.txt"))
             val all = invoke("TODO ", true)
             assertEquals(2, all.size)
             assertTrue(all[0].toString().contains("ruleId=todo"))
@@ -149,9 +171,16 @@ class AndroidScanAggregationDeviceTest {
             val filtered = invoke("TODO ", false)
             assertEquals(1, filtered.size)
             assertTrue(filtered.single().toString().contains("ruleId=trailing"))
+        } catch (error: Throwable) {
+            failure = error
+            throw error
         } finally {
             scope.cancel()
-            preparation?.close()
+            try {
+                preparation?.close()
+            } catch (cleanup: Throwable) {
+                if (failure == null) throw cleanup else failure.addSuppressed(cleanup)
+            }
             if (preparation == null || !Files.exists(preparation.directory)) root.deleteRecursively()
         }
     }

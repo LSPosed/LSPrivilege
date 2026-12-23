@@ -2682,7 +2682,9 @@ flowchart LR
   FEATURE_ENABLE --> PREP_FACTS
   DIST_STORE --> INPUT
   INPUT[Android scan资格显式固定工件输入<br/>实际使用保留尚未接线] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
-  MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve]
+  MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve<br/>Felix解析后connector捕获公开resolved wires]
+  RUNTIME --> FROZEN_ACCESS[AndroidClassSpaceGraph<br/>先唯一自有loader节点、后填边、统一发布<br/>Import原子 / Require-Bundle顺序与reexport / export类过滤<br/>运行期不持Bundle或wiring、不回调registry<br/>Host精确exports；材料删除权仍由owner持有]
+  FROZEN_ACCESS --> HELD_ACCESS[held loader执行冻结类/资源关系<br/>原scan对照与stop变体资格<br/>不等于完整晚加载、GC或材料owner交付完成]
   RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]
   PREP_FACTS --> PREP_OWNER[AndroidProviderPreparation 无副作用handle先交caller<br/>acquireInputs：Manager事务复制eligible精确归档与Feature bytes<br/>正常平台ZIP / index / derivation核验<br/>各child独立只读source；不回读live E-W]
   PREP_OWNER --> MATERIALIZER

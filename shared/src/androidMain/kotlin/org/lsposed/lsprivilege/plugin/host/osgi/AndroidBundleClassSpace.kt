@@ -1,41 +1,36 @@
 package org.lsposed.lsprivilege.plugin.host.osgi
 
-import org.osgi.framework.Constants
-import org.osgi.framework.wiring.BundleCapability
-import org.osgi.framework.namespace.BundleNamespace
-import org.osgi.framework.namespace.PackageNamespace
-import org.osgi.framework.wiring.BundleWiring
 import java.net.URL
 import java.util.Collections
 import java.util.Enumeration
 
 /** Executes resolved class/resource wires; dependency resolution remains a framework responsibility. */
 internal class AndroidBundleClassSpace(
-    private val wiring: BundleWiring,
+    private val graph: AndroidClassSpaceGraph,
+    private val nodeId: String,
     private val platform: ClassLoader,
 ) {
     private val loading = ThreadLocal<MutableSet<String>>()
     private val resourceLoading = ThreadLocal<MutableSet<String>>()
 
     fun loadClass(name: String, local: (String) -> Class<*>): Class<*> {
+        val node = graph.node(nodeId)
         if (name.startsWith("java.")) return platform.loadClass(name)
         val requests = loading.get() ?: HashSet<String>().also(loading::set)
         if (!requests.add(name)) throw ClassNotFoundException("Cyclic bundle lookup: $name")
         try {
             val packageName = name.substringBeforeLast('.', "")
-            val imported = wiring.getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE).firstOrNull {
-                it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == packageName
-            }
+            val imported = node.imports[packageName]
             // Import-Package is atomic: a miss must not fall through to a private duplicate.
             if (imported != null) {
-                if (!visible(imported.capability, name)) throw ClassNotFoundException(name)
-                return providerClass(imported.providerWiring, name)
+                if (!visible(imported.export, name)) throw ClassNotFoundException(name)
+                return imported.provider.loader.loadClass(name)
             }
-            for (required in wiring.getRequiredWires(BundleNamespace.BUNDLE_NAMESPACE)) {
-                val provider = required.providerWiring
+            for (required in node.required) {
+                val provider = required.provider
                 if (exports(provider, packageName, name, HashSet())) {
                     try {
-                        return providerClass(provider, name)
+                        return provider.loader.loadClass(name)
                     } catch (_: ClassNotFoundException) {
                         // Require-Bundle permits a package split across required bundles and local content.
                     }
@@ -55,20 +50,18 @@ internal class AndroidBundleClassSpace(
         Collections.enumeration(resources(name, firstOnly = false) { local(it).toList() })
 
     private fun resources(requestedName: String, firstOnly: Boolean, local: (String) -> List<URL>): List<URL> {
-        requireCurrent(wiring)
+        val node = graph.node(nodeId)
         val name = requestedName.removePrefix("/")
         if (name.startsWith("java/")) return if (firstOnly) listOfNotNull(platform.getResource(name)) else platform.getResources(name).toList()
         val requests = resourceLoading.get() ?: HashSet<String>().also(resourceLoading::set)
         if (!requests.add(name)) return emptyList()
         try {
             val packageName = name.substringBeforeLast('/', "").replace('/', '.')
-            val imported = wiring.getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE).firstOrNull {
-                it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == packageName
-            }
-            if (imported != null) return providerResources(imported.providerWiring, name, firstOnly)
+            val imported = node.imports[packageName]
+            if (imported != null) return providerResources(imported.provider, name, firstOnly)
             val result = ArrayList<URL>()
-            for (required in wiring.getRequiredWires(BundleNamespace.BUNDLE_NAMESPACE)) {
-                val provider = required.providerWiring
+            for (required in node.required) {
+                val provider = required.provider
                 // Export class include/exclude directives do not filter package resources.
                 if (exports(provider, packageName, null, HashSet())) {
                     result += providerResources(provider, name, firstOnly)
@@ -80,35 +73,14 @@ internal class AndroidBundleClassSpace(
         } finally {
             requests.remove(name)
             if (requests.isEmpty()) resourceLoading.remove()
-            requireCurrent(wiring)
         }
     }
 
-    private fun providerResources(provider: BundleWiring, name: String, firstOnly: Boolean): List<URL> {
-        requireCurrent(provider)
-        val loader = checkNotNull(provider.classLoader) { "Resource provider has no class loader: ${provider.bundle.location}" }
-        // Calling Bundle.getResource(s) here would reenter Felix's resource cycle guard from a Connect callback.
-        val result = if (firstOnly) listOfNotNull(loader.getResource(name)) else loader.getResources(name).toList()
-        requireCurrent(provider)
-        return result
-    }
-
-    private fun providerClass(provider: BundleWiring, name: String): Class<*> {
-        requireCurrent(provider)
-        // Visibility is checked at the consuming wire; a provider may load its own filtered classes.
-        val result = provider.bundle.loadClass(name)
-        requireCurrent(provider)
-        return result
-    }
-
-    private fun requireCurrent(expected: BundleWiring) {
-        check(expected.bundle.adapt(BundleWiring::class.java) === expected) {
-            "Bundle revision changed while its Android class space was retained: ${expected.bundle.location}"
-        }
-    }
+    private fun providerResources(provider: AndroidClassSpaceTarget, name: String, firstOnly: Boolean): List<URL> =
+        if (firstOnly) listOfNotNull(provider.loader.getResource(name)) else provider.loader.getResources(name).toList()
 
     /** Export directives match the unqualified binary class name, with '*' as the wildcard. */
-    private fun visible(capability: BundleCapability, name: String): Boolean {
+    private fun visible(export: AndroidPackageExport, name: String): Boolean {
         val simpleName = name.substringAfterLast('.')
         fun matches(directive: String): Boolean = directive.split(',').any { pattern ->
             val expression = StringBuilder()
@@ -123,19 +95,15 @@ internal class AndroidBundleClassSpace(
             }
             Regex(expression.toString()).matches(simpleName)
         }
-        val include = capability.directives[Constants.INCLUDE_DIRECTIVE]
-        val exclude = capability.directives[Constants.EXCLUDE_DIRECTIVE]
+        val include = export.include
+        val exclude = export.exclude
         return (include == null || matches(include)) && (exclude == null || !matches(exclude))
     }
 
-    private fun exports(provider: BundleWiring, packageName: String, name: String?, visited: MutableSet<BundleWiring>): Boolean {
-        if (!visited.add(provider)) return false
-        provider.getCapabilities(PackageNamespace.PACKAGE_NAMESPACE).firstOrNull {
-            it.attributes[PackageNamespace.PACKAGE_NAMESPACE] == packageName
-        }?.let { return name == null || visible(it, name) }
-        return provider.getRequiredWires(BundleNamespace.BUNDLE_NAMESPACE).any {
-            it.requirement.directives[BundleNamespace.REQUIREMENT_VISIBILITY_DIRECTIVE] ==
-                BundleNamespace.VISIBILITY_REEXPORT && exports(it.providerWiring, packageName, name, visited)
-        }
+    private fun exports(provider: AndroidClassSpaceTarget, packageName: String, name: String?, visited: MutableSet<String>): Boolean {
+        if (!visited.add(provider.id)) return false
+        val node = graph.node(provider.id)
+        node.exports.firstOrNull { it.packageName == packageName }?.let { return name == null || visible(it, name) }
+        return node.required.any { it.reexport && exports(it.provider, packageName, name, visited) }
     }
 }
