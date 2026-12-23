@@ -79,7 +79,7 @@ KernelSnitch 必须查找**执行该 Operation 的当前 RunHost process**的 `m
 `org.lsposed.lsprivilege.plugin-package`，不再应用 `org.jetbrains.kotlin.jvm`。
 Android Library 的 `release` variant 是 Kotlin/KSP 与 native 的共同 producer：
 
-1. `kspReleaseKotlinAndroid` 生成 Operation adapter 与
+1. `kspReleaseKotlin` 生成 Operation adapter 与
    `META-INF/lsprivilege/operations` metadata，package target 的
    `operationOutputs` 直接消费该 task provider；
 2. `bundleReleaseAar` 同时消费 `compileReleaseKotlin` 与
@@ -91,7 +91,7 @@ Android Library 的 `release` variant 是 Kotlin/KSP 与 native 的共同 produc
    `packageAndroidArm64GlPlugin`，不发布或解析跨 project configuration；
 4. `externalNativeBuildRelease` 同时构建插件 DSO 与设备测试 executable，
    `stageKernelSnitchA301soDeviceTest` 只复制本 project intermediates 中的后者；
-5. Kotlin local unit tests 由 Android Library 的 `testReleaseUnitTest` 承担；
+5. Kotlin local unit tests 由 Android Library 的 `testDebugUnitTest` 承担；
    root `kernelSnitchNativeHost` 则直接以本 project 的
    `src/main/cpp`/`src/test/cpp` 为 CMake source/input。
 
@@ -345,7 +345,7 @@ package task声明：
 |---|---|---|---|
 | OpenSpec/链接/格式 | `openspec validate --strict`、指定 Markdown lint、Git diff | 工件完整、无重复 authority、链接有效 | 设计 |
 | 单一 project 结构 | `gradle projects`/task graph + 定点 `rg` + archive producer inspection | settings/project graph 只有 `:bundled-plugins:kernel-snitch`；除沿革归档外无独立 native project 名、project dependency/configuration或现行命令/path；CODE、NATIVE、KSP metadata、host/device tests与最终 archive均由该 project产出 | build structure |
-| generated Operation 与 DTO | `testReleaseUnitTest` + KSP output/package metadata test | 恰有两个非 suspend 方法 `findMmStruct`/`probeMmStructSlabSize`；类型、domain、dispatch一致；无 handle/stage selector | host contract |
+| generated Operation 与 DTO | `testDebugUnitTest` + KSP output/package metadata test | 恰有两个非 suspend 方法 `findMmStruct`/`probeMmStructSlabSize`；类型、domain、dispatch一致；无 handle/stage selector | host contract |
 | 候选政策 | Kotlin/native host unit tests | sysfs/explicit/BTF顺序、去重、ceil、溢出/非法拒绝 | host logic |
 | 历史 hash/scan/state 修复 | native host CTest | possible CPU vectors、2048/4096区分、bounds、sentinel/state全绿 | host native |
 | 资源终结顺序 | fake syscall/thread tests + fault injection | success/not-found/fail/deadline各 context 终结一次；wake→join→unmap→return | host native contract |
