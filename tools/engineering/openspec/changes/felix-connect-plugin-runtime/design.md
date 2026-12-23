@@ -95,7 +95,9 @@ Feature只含代码bundle项；data-only Feature可没有bundle，数据/native�
 
 此粒度是降低冻结与类空间管理复杂度的实现选择，不是静态状态隔离需求；先不实现framework池、Region或共享可变执行容器。未来若测量显示成本不可接受，比较同framework多配置与执行级隔离的实际收益，再改粒度；不能用共享DS实例悄悄改变绑定。平台进程、Host导出的类及native全局状态不因framework分离自动隔离。
 
-**步骤4全局启停的实施切口。** 精确安装Feature以归档内容摘要与标准Feature ID组成身份，保留ID的version/type/classifier；同归档多Feature、同ID不同内容分别记录，不转换旧versionCode。沿用PluginManager、PluginSelectionStore、存储事务锁与atomicWrite，在保留文件`selections/enabled-features.json`保存schemaVersion 1的显式启用集合，旧selection枚举识别该保留文件而不另建通用store。安装不自动改该集合；启用核验精确已安装Feature，禁用允许移除已缺失安装的残留key。管理快照区分Missing、Valid与Corrupt：Missing表示尚无显式启用，Corrupt不冒称全部禁用且普通修改不得静默覆盖。原子替换后父目录force失败仍沿用已有错误语义，调用者须重读，不承诺必然回滚。此批仅提供后续候选的管理输入，不启动SCR、不等同Ready、不改变已交付普通对象；domain绑定、冻结、卸载工件保留及显式损坏修复仍由对应后继接通。
+**步骤4精确Feature管理状态的实施切口。** 精确安装Feature以归档内容摘要与标准Feature ID组成身份，保留ID的version/type/classifier；同归档多Feature、同ID不同内容分别记录，不转换旧versionCode。沿用PluginManager、PluginSelectionStore、存储事务锁与atomicWrite，在保留文件`selections/feature-state.json`保存schemaVersion 1的显式启用集合E与逻辑撤出集合W，满足E与W不相交，旧selection枚举识别该保留文件而不另建通用store。安装不自动改该集合；启用核验精确已安装且未撤出的Feature，禁用允许移除已缺失安装的残留key。管理快照区分Missing、Valid与Corrupt：Missing表示尚无显式启用，Corrupt不冒称全部禁用且普通修改不得静默覆盖。原子替换后父目录force失败仍沿用已有错误语义，调用者须重读，不承诺必然回滚。此批仅提供后续候选的管理输入，不启动SCR、不等同Ready、不改变已交付普通对象；domain绑定、冻结、卸载工件保留及显式损坏修复仍由对应后继接通。
+
+**步骤4更新与请求卸载。** 同一PluginSelectionStore承接FeatureManagementState，不另建store；未投产的enabled-only模型/文件直接替换，不新增旧格式迁移层。requestFeatureUninstall(f)一次提交E去除f、W加入f，已撤出项幂等返回PendingReclamation，不删除bytes。显式重装清除此次恢复的精确Feature撤出记录，不自动启用；扫描、启动协调或发现内容不等于显式重装。replace(from,to)须显式同group/artifact/type/classifier，from精确已安装且未撤出；from等于to时校验后无操作成功，已撤出from具名失败。先复用纯内容验证/安装路径，不能调用有清撤出副作用的重装入口；最终单一状态提交E去除from并仅在from原启用时加入to（保留to原有启用），W加入from并去除精确to，不改同归档其他Feature。caller/domain绑定不自动迁移。内容准备或最终提交前失败不改E/W，但可能留下已验证未启用内容；原子替换后force失败仍须重读，不承诺跨文件回滚。待回收是明确未完成状态，不把逻辑撤出称物理卸载；第5步须先接通真实caller/framework/worker与晚加载资源保留，再允许在归档所有Feature撤出且无有效使用保留时物理回收。legacy路径绑定及本进程计数不能证明标准工件无人使用。
 
 执行准备：读取已验证Feature/工件 → 应用显式选择/允许默认政策 → 固定平台工件并取得保留 → 创建framework/基础服务 → Felix resolve并核验实际wires → 发布本会话Host服务及DS配置 → 必需服务Ready → 对外开放执行。缺失或歧义在业务入口前具名失败，不发布半Ready。根与provider的业务绑定身份分别持久化；配置生成只翻译业务边，不复制通用依赖求解。
 
