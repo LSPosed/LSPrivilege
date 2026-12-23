@@ -46,6 +46,7 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicy
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicyStore
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginDistributionStorage
 import org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution
+import org.osgi.service.feature.ID
 
 private const val OPERATION_SURFACE_POINT = "lsprivilege.operationSurface"
 private const val ATTACK_POINT = "lsprivilege.attack"
@@ -113,7 +114,22 @@ class PluginManager(
         isCanceled: () -> Boolean = { false },
         onProgress: (Long) -> Unit = {},
     ): InstalledPluginDistribution = mutateState {
-        archiveStager.stage(source, maximumLength, isCanceled, onProgress).use(distributions::install)
+        selections.featureManagementForMutation()
+        val installed = prepareDistributionContent(source, maximumLength, isCanceled, onProgress)
+        val restored = installed.features.mapTo(hashSetOf()) { InstalledFeatureIdentity(installed.archiveSha256, it.id) }
+        selections.updateFeatureManagement { it.copy(withdrawn = it.withdrawn - restored) }
+        installed
+    }
+
+    private fun prepareDistributionContent(
+        source: PluginArchiveSource,
+        maximumLength: Long,
+        isCanceled: () -> Boolean,
+        onProgress: (Long) -> Unit,
+        expectedSha256: String? = null,
+    ): InstalledPluginDistribution = archiveStager.stage(source, maximumLength, isCanceled, onProgress).use { archive ->
+        require(expectedSha256 == null || archive.sha256 == expectedSha256) { "replacement archive content identity differs" }
+        distributions.install(archive)
     }
 
     internal fun distributionInventory(): List<InstalledPluginDistribution> =
@@ -121,12 +137,49 @@ class PluginManager(
 
     internal fun setFeatureGloballyEnabled(identity: InstalledFeatureIdentity, enabled: Boolean) = mutateState {
         if (enabled) {
-            require(distributions.inventory().any { installed ->
-                installed.archiveSha256 == identity.archiveSha256 && installed.features.any { it.id == identity.featureId }
-            }) { "cannot enable a missing or invalid exact Feature installation" }
+            requireInstalledFeature(identity)
         }
         selections.setFeatureEnabled(identity, enabled)
     }
+
+    internal fun requestFeatureUninstall(identity: InstalledFeatureIdentity): FeatureUninstallResult = mutateState {
+        val state = selections.featureManagementForMutation()
+        if (identity !in state.withdrawn) requireInstalledFeature(identity)
+        selections.updateFeatureManagement { it.copy(enabled = it.enabled - identity, withdrawn = it.withdrawn + identity) }
+        FeatureUninstallResult.PendingReclamation(identity)
+    }
+
+    internal fun replaceFeatureInstallation(
+        from: InstalledFeatureIdentity,
+        to: InstalledFeatureIdentity,
+        source: PluginArchiveSource,
+        maximumLength: Long = maximumPluginArchiveLength,
+        isCanceled: () -> Boolean = { false },
+        onProgress: (Long) -> Unit = {},
+    ): InstalledPluginDistribution = mutateState {
+        val state = selections.featureManagementForMutation()
+        val original = requireInstalledFeature(from)
+        require(from !in state.withdrawn) { "cannot replace a withdrawn Feature installation" }
+        require(sameFeatureFamily(from.featureId, to.featureId)) { "replacement must have the same Feature group/artifact/type/classifier" }
+        if (from == to) return@mutateState original
+        val replacement = prepareDistributionContent(source, maximumLength, isCanceled, onProgress, to.archiveSha256)
+        require(replacement.features.any { it.id == to.featureId }) { "replacement archive does not contain the exact target Feature" }
+        selections.updateFeatureManagement { previous ->
+            FeatureManagementState(
+                enabled = (previous.enabled - from) + if (from in previous.enabled) setOf(to) else emptySet(),
+                withdrawn = (previous.withdrawn + from) - to,
+            )
+        }
+        replacement
+    }
+
+    private fun requireInstalledFeature(identity: InstalledFeatureIdentity): InstalledPluginDistribution =
+        requireNotNull(distributions.inventory().singleOrNull { installed ->
+            installed.archiveSha256 == identity.archiveSha256 && installed.features.any { it.id == identity.featureId }
+        }) { "missing or invalid exact Feature installation" }
+
+    private fun sameFeatureFamily(first: ID, second: ID): Boolean = first.groupId == second.groupId &&
+        first.artifactId == second.artifactId && first.type == second.type && first.classifier == second.classifier
 
     internal fun putRepositoryConfig(
         config: PluginRepositoryConfig,
@@ -607,7 +660,7 @@ class PluginManager(
             repositoryAudit = updatePolicies.readAuditFacts(),
             downloads = repositoryDownloads.snapshots(),
             standardDistributions = distributions.inventory(),
-            standardFeatureEnable = selections.readFeatureEnableDiagnostic(),
+            standardFeatureManagement = selections.readFeatureManagementDiagnostic(),
         )
     }
 

@@ -8,8 +8,12 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,7 +23,9 @@ import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.lsposed.lsprivilege.plugin.host.HostCompatibility
 import org.lsposed.lsprivilege.plugin.host.PluginManager
 import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
-import org.lsposed.lsprivilege.plugin.host.FeatureEnableDiagnostic
+import org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic
+import org.lsposed.lsprivilege.plugin.host.FeatureManagementState
+import org.lsposed.lsprivilege.plugin.host.FeatureUninstallResult
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
 import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveStagingException
@@ -28,7 +34,7 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveStagingFail
 @RunWith(AndroidJUnit4::class)
 class AndroidContentUriPluginArchiveSourceDeviceTest {
     @Test
-    fun realContentUriInstallsStandardDistributionAndRejectsTruncationWithoutChangingManagement() {
+    fun realContentUriManagesStandardFeatureAndRejectsTruncationWithoutChangingManagement() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.context
         val authority = "${context.packageName}.plugin-archive-test"
@@ -63,11 +69,11 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertTrue(standard.declarationCatalog.single().bundles.single().state is DeclarationCatalogState.Available)
             assertTrue(before.installations.isEmpty())
             assertEquals(selection.selections, before.selections.selections)
-            assertTrue(before.standardFeatureEnable is FeatureEnableDiagnostic.Missing)
+            assertTrue(before.standardFeatureManagement is FeatureManagementDiagnostic.Missing)
             val identity = InstalledFeatureIdentity(standard.archiveSha256, standard.features.single().id)
             reopened.setFeatureGloballyEnabled(identity, true)
             assertEquals(setOf(identity), (PluginManager(root, compatibility()).refreshManagement()
-                .standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations)
+                .standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled)
 
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(archive.copyOf(archive.size / 2))
             val failure = runCatching {
@@ -93,10 +99,35 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertEquals(before.installations, after.installations)
             assertEquals(before.selections, after.selections)
             assertEquals(selection, reopened.selectionSnapshot())
-            assertEquals(setOf(identity), (after.standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations)
+            assertEquals(setOf(identity), (after.standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled)
             reopened.setFeatureGloballyEnabled(identity, false)
             assertTrue((PluginManager(root, compatibility()).refreshManagement()
-                .standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations.isEmpty())
+                .standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled.isEmpty())
+            reopened.setFeatureGloballyEnabled(identity, true)
+            val replacementBytes = updatedArchive(archive)
+            val replacementIdentity = InstalledFeatureIdentity(sha256(replacementBytes), identity.featureId)
+            AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(replacementBytes)
+            val replacement = reopened.replaceFeatureInstallation(identity, replacementIdentity,
+                AndroidContentUriPluginArchiveSource(context.contentResolver, uri,
+                    replacementBytes.size.toLong(), replacementIdentity.archiveSha256))
+            val updated = PluginManager(root, compatibility()).refreshManagement()
+            assertEquals(FeatureManagementState(setOf(replacementIdentity), setOf(identity)),
+                (updated.standardFeatureManagement as FeatureManagementDiagnostic.Valid).state)
+            assertEquals(FeatureUninstallResult.PendingReclamation(replacementIdentity),
+                reopened.requestFeatureUninstall(replacementIdentity))
+            val withdrawn = PluginManager(root, compatibility()).refreshManagement()
+            assertEquals(FeatureManagementState(emptySet(), setOf(identity, replacementIdentity)),
+                (withdrawn.standardFeatureManagement as FeatureManagementDiagnostic.Valid).state)
+            assertEquals(2, withdrawn.standardDistributions.size)
+            assertTrue(Files.isRegularFile(standard.bundleFile(standard.bundles.single())))
+            assertTrue(Files.isRegularFile(replacement.bundleFile(replacement.bundles.single())))
+            AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(archive)
+            val restored = reopened.installDistribution(AndroidContentUriPluginArchiveSource(context.contentResolver, uri,
+                archive.size.toLong(), identity.archiveSha256))
+            assertEquals(standard.source, restored.source)
+            assertEquals(FeatureManagementState(emptySet(), setOf(replacementIdentity)),
+                (PluginManager(root, compatibility()).refreshManagement().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state)
+            assertEquals(selection, reopened.selectionSnapshot())
         } finally {
             root.toFile().deleteRecursively()
         }
@@ -113,6 +144,23 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(bytes)
         .joinToString("") { "%02x".format(it) }
+
+    private fun updatedArchive(original: ByteArray): ByteArray = ByteArrayOutputStream().use { bytes ->
+        ZipOutputStream(bytes).use { output ->
+            ZipInputStream(original.inputStream()).use { input ->
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    output.putNextEntry(ZipEntry(entry.name))
+                    input.copyTo(output)
+                    output.closeEntry()
+                }
+            }
+            output.putNextEntry(ZipEntry("distribution-update-note.txt"))
+            output.write("same Feature version, distinct distribution content".toByteArray())
+            output.closeEntry()
+        }
+        bytes.toByteArray()
+    }
 }
 
 class AndroidContentUriPluginArchiveSourceDeviceTestProvider : ContentProvider() {

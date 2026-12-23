@@ -196,10 +196,23 @@ internal data class InstalledFeatureIdentity(val archiveSha256: String, val feat
     }
 }
 
-internal sealed interface FeatureEnableDiagnostic {
-    data class Valid(val installations: Set<InstalledFeatureIdentity>) : FeatureEnableDiagnostic
-    data object Missing : FeatureEnableDiagnostic
-    data class Corrupt(val reason: String) : FeatureEnableDiagnostic
+internal data class FeatureManagementState(
+    val enabled: Set<InstalledFeatureIdentity> = emptySet(),
+    val withdrawn: Set<InstalledFeatureIdentity> = emptySet(),
+) {
+    init {
+        require(enabled.intersect(withdrawn).isEmpty()) { "a withdrawn Feature cannot be enabled" }
+    }
+}
+
+internal sealed interface FeatureManagementDiagnostic {
+    data class Valid(val state: FeatureManagementState) : FeatureManagementDiagnostic
+    data object Missing : FeatureManagementDiagnostic
+    data class Corrupt(val reason: String) : FeatureManagementDiagnostic
+}
+
+internal sealed interface FeatureUninstallResult {
+    data class PendingReclamation(val identity: InstalledFeatureIdentity) : FeatureUninstallResult
 }
 
 internal data class CorruptSelectionRecord(
@@ -296,7 +309,7 @@ internal data class PluginManagementSnapshot(
     val downloads: List<PluginDownloadSnapshot>,
     /** Verified standard installations and static declarations; not activated or Ready instances. */
     val standardDistributions: List<InstalledPluginDistribution>,
-    val standardFeatureEnable: FeatureEnableDiagnostic,
+    val standardFeatureManagement: FeatureManagementDiagnostic,
 )
 
 internal data class PendingPluginDeletion(

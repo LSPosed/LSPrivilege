@@ -28,7 +28,7 @@ import kotlinx.serialization.json.int
 internal class PluginSelectionStore(private val root: Path) {
     private val selectionsRoot = root.resolve("selections")
     private val enabledInstallationsPath = selectionsRoot.resolve("enabled-installations.json")
-    private val enabledFeaturesPath = selectionsRoot.resolve("enabled-features.json")
+    private val featureStatePath = selectionsRoot.resolve("feature-state.json")
     private val json = Json { ignoreUnknownKeys = false }
 
     fun readAll(): SelectionSnapshot = PluginStoreTransactionLock.withLock(root) {
@@ -80,7 +80,7 @@ internal class PluginSelectionStore(private val root: Path) {
         }
         for (groupDirectory in groupDirectories) {
             if (!Files.isDirectory(groupDirectory, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(groupDirectory)) {
-                if (groupDirectory != enabledInstallationsPath && groupDirectory != enabledFeaturesPath) {
+                if (groupDirectory != enabledInstallationsPath && groupDirectory != featureStatePath) {
                     corrupt += CorruptSelectionRecord(
                         groupDirectory.fileName.toString(),
                         null,
@@ -173,58 +173,72 @@ internal class PluginSelectionStore(private val root: Path) {
         writeEnabledInstallations(readAll().globallyEnabledInstallations.filterNot { it.coordinate == coordinate }.toSet())
     }
 
-    fun readFeatureEnableDiagnostic(): FeatureEnableDiagnostic = PluginStoreTransactionLock.withLock(root) {
+    fun readFeatureManagementDiagnostic(): FeatureManagementDiagnostic = PluginStoreTransactionLock.withLock(root) {
         try {
             if (Files.exists(selectionsRoot, LinkOption.NOFOLLOW_LINKS)) {
                 require(Files.isDirectory(selectionsRoot, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(selectionsRoot)) {
                     "selection root is not a regular directory"
                 }
             }
-            if (Files.notExists(enabledFeaturesPath, LinkOption.NOFOLLOW_LINKS)) {
-                return@withLock FeatureEnableDiagnostic.Missing
+            if (Files.notExists(featureStatePath, LinkOption.NOFOLLOW_LINKS)) {
+                return@withLock FeatureManagementDiagnostic.Missing
             }
-            require(Files.isRegularFile(enabledFeaturesPath, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(enabledFeaturesPath)) {
-                "Feature enable state is not a regular file"
+            require(Files.isRegularFile(featureStatePath, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(featureStatePath)) {
+                "Feature management state is not a regular file"
             }
-            val document = json.parseToJsonElement(enabledFeaturesPath.readUtf8Text()).jsonObject
-            require(document.keys == setOf("schemaVersion", "enabled")) { "unexpected Feature enable state fields" }
+            val document = json.parseToJsonElement(featureStatePath.readUtf8Text()).jsonObject
+            require(document.keys == setOf("schemaVersion", "enabled", "withdrawn")) { "unexpected Feature management state fields" }
             val version = document.getValue("schemaVersion").jsonPrimitive
-            require(!version.isString && version.int == 1) { "unsupported Feature enable state version" }
+            require(!version.isString && version.int == 1) { "unsupported Feature management state version" }
             val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
-            val identities = document.getValue("enabled").jsonArray.map { element ->
-                val entry = element.jsonObject
-                require(entry.keys == setOf("archiveSha256", "featureId")) { "unexpected Feature installation fields" }
-                require(entry.getValue("archiveSha256").jsonPrimitive.isString && entry.getValue("featureId").jsonPrimitive.isString) {
-                    "Feature installation fields must be strings"
+            fun identities(field: String): Set<InstalledFeatureIdentity> {
+                val identities = document.getValue(field).jsonArray.map { element ->
+                    val entry = element.jsonObject
+                    require(entry.keys == setOf("archiveSha256", "featureId")) { "unexpected Feature installation fields" }
+                    require(entry.getValue("archiveSha256").jsonPrimitive.isString && entry.getValue("featureId").jsonPrimitive.isString) {
+                        "Feature installation fields must be strings"
+                    }
+                    InstalledFeatureIdentity(
+                        entry.getValue("archiveSha256").jsonPrimitive.content,
+                        service.getIDfromMavenCoordinates(entry.getValue("featureId").jsonPrimitive.content),
+                    )
                 }
-                InstalledFeatureIdentity(
-                    entry.getValue("archiveSha256").jsonPrimitive.content,
-                    service.getIDfromMavenCoordinates(entry.getValue("featureId").jsonPrimitive.content),
-                )
+                require(identities.distinct().size == identities.size) { "duplicate Feature installation in $field" }
+                return identities.toSet()
             }
-            require(identities.distinct().size == identities.size) { "duplicate enabled Feature installation" }
-            FeatureEnableDiagnostic.Valid(identities.toSet())
+            FeatureManagementDiagnostic.Valid(FeatureManagementState(identities("enabled"), identities("withdrawn")))
         } catch (error: Exception) {
-            FeatureEnableDiagnostic.Corrupt(error.message ?: error::class.java.simpleName)
+            FeatureManagementDiagnostic.Corrupt(error.message ?: error::class.java.simpleName)
         }
     }
 
-    fun setFeatureEnabled(identity: InstalledFeatureIdentity, enabled: Boolean) = PluginStoreTransactionLock.withLock(root) {
-        val previous = when (val state = readFeatureEnableDiagnostic()) {
-            is FeatureEnableDiagnostic.Valid -> state.installations
-            FeatureEnableDiagnostic.Missing -> emptySet()
-            is FeatureEnableDiagnostic.Corrupt -> error("Feature enable state is corrupt: ${state.reason}")
-        }
-        val next = if (enabled) previous + identity else previous - identity
+    fun featureManagementForMutation(): FeatureManagementState = when (val diagnostic = readFeatureManagementDiagnostic()) {
+        is FeatureManagementDiagnostic.Valid -> diagnostic.state
+        FeatureManagementDiagnostic.Missing -> FeatureManagementState()
+        is FeatureManagementDiagnostic.Corrupt -> error("Feature management state is corrupt: ${diagnostic.reason}")
+    }
+
+    fun updateFeatureManagement(transform: (FeatureManagementState) -> FeatureManagementState) = PluginStoreTransactionLock.withLock(root) {
+        val previous = featureManagementForMutation()
+        val next = transform(previous)
         if (next == previous) return@withLock
-        val entries = next.sortedWith(compareBy<InstalledFeatureIdentity> { it.archiveSha256 }.thenBy { it.featureId.toString() })
-        atomicWrite(enabledFeaturesPath, JsonObject(mapOf(
+        fun entries(identities: Set<InstalledFeatureIdentity>): JsonArray = JsonArray(
+            identities.sortedWith(compareBy<InstalledFeatureIdentity> { it.archiveSha256 }.thenBy { it.featureId.toString() })
+                .map { entry -> JsonObject(mapOf(
+                    "archiveSha256" to JsonPrimitive(entry.archiveSha256),
+                    "featureId" to JsonPrimitive(entry.featureId.toString()),
+                )) },
+        )
+        atomicWrite(featureStatePath, JsonObject(mapOf(
             "schemaVersion" to JsonPrimitive(1),
-            "enabled" to JsonArray(entries.map { entry -> JsonObject(mapOf(
-                "archiveSha256" to JsonPrimitive(entry.archiveSha256),
-                "featureId" to JsonPrimitive(entry.featureId.toString()),
-            )) }),
+            "enabled" to entries(next.enabled),
+            "withdrawn" to entries(next.withdrawn),
         )).toString().encodeToByteArray())
+    }
+
+    fun setFeatureEnabled(identity: InstalledFeatureIdentity, enabled: Boolean) = updateFeatureManagement { state ->
+        require(!enabled || identity !in state.withdrawn) { "cannot enable a withdrawn Feature installation; explicitly reinstall it" }
+        state.copy(enabled = if (enabled) state.enabled + identity else state.enabled - identity)
     }
 
     fun deleteCorruptRecord(relativePath: String): Boolean = PluginStoreTransactionLock.withLock(root) {
@@ -239,7 +253,7 @@ internal class PluginSelectionStore(private val root: Path) {
             "corrupt selection parent is not a regular directory"
         }
         val target = parent.resolve(parts[1])
-        require(target != enabledInstallationsPath && target != enabledFeaturesPath) { "global enable state has a different repair command" }
+        require(target != enabledInstallationsPath && target != featureStatePath) { "global enable state has a different repair command" }
         Files.deleteIfExists(target)
     }
 
