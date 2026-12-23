@@ -14,6 +14,13 @@ class AndroidLibraryProducerQualificationTest {
 
     @Test fun `normal AGP variant feeds standard bundle without a Java component or dropped AAR entries`() {
         val author = AndroidPluginBuildTest().also { it.directory = directory; it.fixture() }
+        Files.writeString(directory.resolve("settings.gradle.kts"), "\ninclude(\"embedded\")\n", java.nio.file.StandardOpenOption.APPEND)
+        author.write("embedded/build.gradle.kts", "plugins { `java-library` }; java { toolchain.languageVersion.set(JavaLanguageVersion.of(21)) }; tasks.withType<JavaCompile>().configureEach { options.release.set(17) }")
+        author.write("embedded/src/main/java/fixture/embedded/EmbeddedValue.java", """
+            package fixture.embedded;
+            public class EmbeddedValue { public static int value() { return 7; } }
+        """)
+        author.write("embedded/src/main/resources/fixture/embedded/about.txt", "Embedded implementation resource")
         author.write("owner/build.gradle.kts", """
             plugins {
                 id("com.android.library") version "9.1.0"
@@ -34,7 +41,17 @@ class AndroidLibraryProducerQualificationTest {
                 externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
             }
             androidPlugin { exportedPackages.add("fixture.android;version=1.0.0") }
+            val embeddedJar by configurations.creating {
+                isCanBeConsumed = false
+                isTransitive = false
+                attributes {
+                    attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+                    attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+                }
+            }
             dependencies {
+                add(embeddedJar.name, project(":embedded"))
+                implementation(files(embeddedJar))
                 implementation("org.lsposed.lsprivilege.test:sdk-api:1.0")
                 add("androidPluginProcessor", "org.lsposed.lsprivilege.test:operation-processor:1.0")
             }
@@ -48,11 +65,12 @@ class AndroidLibraryProducerQualificationTest {
             package fixture.android
             import org.lsposed.lsprivilege.plugin.api.Operation
             @Operation(id = "fixture.android.work") class AndroidWork {
-                fun platform(): Int = android.os.Build.VERSION.SDK_INT
+                fun platform(): Int = android.os.Build.VERSION.SDK_INT + fixture.embedded.EmbeddedValue.value()
                 external fun nativeMarker(): Int
             }
             class Helper
         """)
+        author.write("owner/src/main/kotlin/classes/fixture/android/RootOnly.kt", "package classes.fixture.android; class RootOnly")
         author.write("owner/src/main/AndroidManifest.xml", """
             <manifest xmlns:android="http://schemas.android.com/apk/res/android">
                 <application><meta-data android:name="qualification" android:value="preserved"/></application>
@@ -97,7 +115,25 @@ class AndroidLibraryProducerQualificationTest {
                     assertNotNull(dex.getEntry("META-INF/lsprivilege/declarations.json"))
                     assertNotNull(dex.getEntry("META-INF/lsprivilege/content.json"))
                     val entries = aar.entries().asSequence().filter { !it.isDirectory && it.name != "classes.jar" }.toList()
-                    assertFalse(entries.any { it.name.startsWith("libs/") }, "This bounded fixture does not qualify embedded library code")
+                    val embedded = entries.single { it.name.startsWith("libs/") && it.name.endsWith(".jar") }
+                    assertEquals(".," + embedded.name, manifest.mainAttributes.getValue("Bundle-ClassPath"))
+                    assertFalse(manifest.mainAttributes.getValue("Import-Package").orEmpty().contains("fixture.embedded"))
+                    val embeddedJvm = readAndroidArchive(aar.getInputStream(embedded).use { it.readBytes() })
+                    val embeddedAndroid = readAndroidArchive(dex.getInputStream(dex.getEntry(embedded.name)).use { it.readBytes() })
+                    assertNotNull(embeddedJvm["fixture/embedded/EmbeddedValue.class"])
+                    assertNull(embeddedAndroid["fixture/embedded/EmbeddedValue.class"])
+                    assertNotNull(embeddedAndroid["classes.dex"])
+                    val embeddedResourcePath = "fixture/embedded/about.txt"
+                    val originalResource = Files.readAllBytes(directory.resolve("embedded/src/main/resources/$embeddedResourcePath"))
+                    val aarClasses = readAndroidArchive(aar.getInputStream(aar.getEntry("classes.jar")).use { it.readBytes() })
+                    assertNotNull(aarClasses[embeddedResourcePath], "AGP hoists local-JAR Java resources into classes.jar")
+                    assertArrayEquals(originalResource, aarClasses[embeddedResourcePath])
+                    assertArrayEquals(originalResource, jvm.getInputStream(jvm.getEntry(embeddedResourcePath)).use { it.readBytes() })
+                    assertArrayEquals(originalResource, dex.getInputStream(dex.getEntry(embeddedResourcePath)).use { it.readBytes() })
+                    assertNull(embeddedJvm[embeddedResourcePath])
+                    assertNull(embeddedAndroid[embeddedResourcePath])
+                    assertNull(dex.getEntry("fixture/embedded/EmbeddedValue.class"))
+                    assertDirectoryViews(jvm)
                     assertTrue(entries.any { it.name.startsWith("res/") })
                     assertTrue(entries.any { it.name == "assets/qualification.txt" })
                     assertTrue(entries.any { it.name == "proguard.txt" })
@@ -105,12 +141,67 @@ class AndroidLibraryProducerQualificationTest {
                         val bytes = aar.getInputStream(entry).use { it.readBytes() }
                         val preserved = dex.getEntry(entry.name)
                         assertNotNull(preserved, entry.name)
-                        assertArrayEquals(bytes, dex.getInputStream(preserved).use { it.readBytes() }, entry.name)
+                        if (entry.name != embedded.name) assertArrayEquals(bytes, dex.getInputStream(preserved).use { it.readBytes() }, entry.name)
+                        else assertArrayEquals(bytes, jvm.getInputStream(jvm.getEntry(entry.name)).use { it.readBytes() }, entry.name)
                     }
                     val native = entries.single { it.name == "jni/arm64-v8a/libqualification.so" }
                     assertArrayEquals(byteArrayOf(0x7f, 0x45, 0x4c, 0x46), aar.getInputStream(native).use { it.readNBytes(4) })
                 }
             }
         }
+        val selectedJar = ZipFile(published.resolve("android-work-1.0.0-jvm.jar").toFile()).use { jar ->
+            val header = jar.getInputStream(jar.getEntry("META-INF/MANIFEST.MF")).use(::Manifest).mainAttributes.getValue("Bundle-ClassPath")
+            aQute.bnd.header.Parameters(header).keys.single { it != "." }
+        }
+        val retainedResource = "Author nested resource, physically inside this JAR\n".toByteArray()
+        val nestedClass = ZipFile(published.resolve("android-work-1.0.0-jvm.jar").toFile()).use { jar ->
+            jar.getInputStream(jar.getEntry("fixture/android/Helper.class")).use { it.readBytes() }
+        }
+        Files.write(directory.resolve("owner/resource.jar"), writeAndroidArchive(linkedMapOf(
+            "fixture/android/Helper.class" to nestedClass, "fixture/nested/about.txt" to retainedResource,
+        )))
+        // A deliberate author BCP does not activate the outer project classes implicitly.
+        // This standard bnd include has not been stripped of resources by AGP's local-JAR processing.
+        author.write("owner/bnd.bnd", "Bundle-ClassPath: $selectedJar,lib/resources.jar\n-includeresource: lib/resources.jar=resource.jar\nRequire-Capability: fixture.author;filter:=\"(value=kept)\"")
+        author.run(":owner:androidPluginDistribution", ":owner:publishAndroidPluginPublicationToQualificationRepository")
+        ZipFile(published.resolve("android-work-1.0.0-android.jar").toFile()).use { bundle ->
+            val manifest = bundle.getInputStream(bundle.getEntry("META-INF/MANIFEST.MF")).use(::Manifest)
+            assertEquals("$selectedJar,lib/resources.jar", manifest.mainAttributes.getValue("Bundle-ClassPath"))
+            assertNull(bundle.getEntry("classes.dex"))
+            assertNotNull(bundle.getEntry("fixture/android/AndroidWork.class"), "An unselected class remains an ordinary outer resource")
+            val nested = readAndroidArchive(bundle.getInputStream(bundle.getEntry(selectedJar)).use { it.readBytes() })
+            assertNotNull(nested["classes.dex"])
+            assertNull(nested["fixture/embedded/about.txt"])
+            val originalResource = Files.readAllBytes(directory.resolve("embedded/src/main/resources/fixture/embedded/about.txt"))
+            assertArrayEquals(originalResource, bundle.getInputStream(bundle.getEntry("fixture/embedded/about.txt")).use { it.readBytes() })
+            val sourceNested = readAndroidArchive(Files.readAllBytes(directory.resolve("owner/resource.jar")))
+            ZipFile(published.resolve("android-work-1.0.0-jvm.jar").toFile()).use { jvm ->
+                val beforeDex = readAndroidArchive(jvm.getInputStream(jvm.getEntry("lib/resources.jar")).use { it.readBytes() })
+                assertNotNull(beforeDex["fixture/nested/about.txt"])
+                assertArrayEquals(sourceNested["fixture/nested/about.txt"], beforeDex["fixture/nested/about.txt"])
+            }
+            val afterDex = readAndroidArchive(bundle.getInputStream(bundle.getEntry("lib/resources.jar")).use { it.readBytes() })
+            assertNotNull(afterDex["classes.dex"])
+            assertNull(afterDex["fixture/android/Helper.class"])
+            assertNotNull(afterDex["fixture/nested/about.txt"])
+            assertArrayEquals(retainedResource, afterDex["fixture/nested/about.txt"])
+        }
     }
+
+    private fun assertDirectoryViews(jvm: ZipFile) {
+        fun bytes(path: String) = jvm.getInputStream(jvm.getEntry(path)).use { it.readBytes() }
+        val contents = linkedMapOf(
+            "META-INF/MANIFEST.MF" to "Manifest-Version: 1.0\r\nBundle-ClassPath: .,classes/,missing\r\n\r\n".toByteArray(),
+            // The first is directory-relative; the second really belongs to the outer root.
+            "classes/fixture/android/AndroidWork.class" to bytes("fixture/android/AndroidWork.class"),
+            "classes/fixture/android/RootOnly.class" to bytes("classes/fixture/android/RootOnly.class"),
+        )
+        val roots = androidCodeRoots(contents)
+        assertEquals(listOf(".", "classes/"), roots.map { it.path })
+        assertEquals(setOf("classes/fixture/android/RootOnly.class"), roots[0].classes.keys)
+        assertEquals(setOf("fixture/android/AndroidWork.class"), roots[1].classes.keys)
+        contents["META-INF/MANIFEST.MF"] = "Manifest-Version: 1.0\r\nBundle-ClassPath: classes/;missing\r\n\r\n".toByteArray()
+        assertEquals(listOf("classes/"), androidCodeRoots(contents).map { it.path }, "Aliases expand; missing roots do not force '.'")
+    }
+
 }

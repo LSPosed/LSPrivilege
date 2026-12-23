@@ -1,6 +1,6 @@
 # Scan：五个独立 Android 插件工件
 
-这是设计作者示例的普通本地部分：共享 API、两个贡献、一个具体类 Operation，以及独立编译的 `scan-caller`。源码使用正式 SDK 的 `ExtensionPoint`、`Contribution`、`Operation` 和 `PluginContext`；没有测试用 SDK、手写 DS、dispatcher 或生成桥。
+这是设计作者示例的普通本地部分：共享 API、两个贡献、一个具体类 Operation，以及独立编译的 `scan-caller`；`scan-helper` 是 owner 的私有 Java 库，不形成第六份 Feature。源码使用正式 SDK 的 `ExtensionPoint`、`Contribution`、`Operation` 和 `PluginContext`；没有测试用 SDK、手写 DS、dispatcher 或生成桥。
 
 从仓库根运行：
 
@@ -104,10 +104,36 @@ androidPlugin {
 选中 variant 的公开 AAR provider 提供输入，`classes.jar` 的业务类、KSP 资源和普通
 Java 资源经 bndlib Builder 进入原有 D8 → Feature → Repository → ZIP 链；
 正常 `androidPlugin` Maven publication 保留 AAR component，并附加 JVM/Android 等工件。
-AAR 其余条目按原路径和 bytes 保留，冲突具名失败，不静默覆盖。当前真实资格含
+AAR 非代码 payload 按原路径和 bytes 保留；嵌入代码 JAR 保持容器路径，类转为该根 DEX，
+其普通资源保留。冲突具名失败，不静默覆盖。当前真实资格含
 AGP/KSP、Java 资源和 CMake/NDK 生成的 arm64 ELF JNI payload，并验证 minSdk 34；
 这仅证明产物保真，不证明 AAPT 资源运行、Manifest 组件注册、consumer rules 应用或
-native 执行。该资格没有 `libs/*.jar`，其嵌入代码的类空间仍未接通；保留 JAR bytes
-不等于代码可用。适配器逐条记录处理/仅保留/未知用途，未新增全局能力禁令。
+native 执行。嵌入 Java 库作为普通 Gradle Jar 产物，经 AGP 本地文件依赖进入 AAR `libs/`。
+无作者 BCP 时，bnd 输入使用 `.,libs/...`；作者已有标准 `Bundle-ClassPath` 时尊重其选择和顺序，
+不强加 root 或 flatten JAR。每个根按真实逻辑 entry/internal class name 建立 D8 program，
+其余根只作分析 classpath，各自 DEX 回到原根；嵌入 JAR 的普通资源保持原路径/顺序。
+本例 owner 的 `describeFindings` 实际调用 helper，并由 helper 通过自身类的 loader 读取格式资源，
+输出与原聚合规则一致。适配器逐条记录处理/仅保留/未知用途，未新增全局能力禁令。
+有限构建资格还核对了目录根逻辑路径与真实内部名的区别、缺失根与多 target alias；
+MR 有效版本视图与 fragment 扩展类空间未资格，不以保存 bytes 代替支持结论。
 作者 bnd 文件仍可声明标准 header；AGP bnd 步骤当前每次重建，未宣称其任意外部
 include 输入已形成可缓存闭包。正式产物不包含构建工具的 AGP/KSP/bnd API 类。
+
+
+`scan-owner` 现在使用正常 AGP library；其私有 `scan-helper` 使用 JDK 21 编译、Java 17 release，
+通过非传递 Gradle configuration 的实际 Jar provider 交给 AGP file dependency。
+该库没有独立插件声明/Feature，不加入安装或启用集合。其他四个插件仍使用独立 JVM 输入，
+SDK 的标准输出和五份 Feature 身份保持不变。
+
+普通 JVM 工程对 AGP producer 的同构建 `project(...)` 编译依赖通过
+`androidPluginJvmApiElements` 取得同一 bnd JVM JAR（JAVA_API / JAR / Android环境），
+不把 DEX JAR 当编译输入，也不改变 AGP 原 AAR variant。该出口复用普通 `api` 依赖；
+本轮验证默认 release 的实际项目依赖，没有声称所有 flavor-specific API 依赖已投影，
+也没有声称上传 JVM classifier 就会在外部 Gradle Module Metadata 发布该 variant。
+AGP 9.1 按标准把本地 JAR 的 Java 资源合并进 `classes.jar`，`libs/` 保留代码；
+因此 helper 资源是逻辑归属，不声明其物理上仍在嵌入 JAR。
+原 API31 scan 单例已通过 helper 实际调用/逻辑归属资源读取，并在原安装材料回收后继续使用；
+这仍不代表普通对象图GC、MR/fragment或native运行已通过。
+
+同一构建资格另用标准 bnd `-includeresource` 保留一个物理含资源的嵌入 JAR，
+核源 JAR → bnd JVM JAR → 最终 DEX JAR 的具体资源 bytes；作者 BCP 只列嵌入根时不自动追加 outer。

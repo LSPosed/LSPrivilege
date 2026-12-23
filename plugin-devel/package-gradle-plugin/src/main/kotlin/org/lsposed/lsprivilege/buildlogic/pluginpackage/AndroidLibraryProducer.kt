@@ -4,6 +4,10 @@ import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.dsl.LibraryExtension
 import com.android.build.api.variant.LibraryAndroidComponentsExtension
 import org.gradle.api.Project
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.LibraryElements
+import org.gradle.api.attributes.Usage
+import org.gradle.api.attributes.java.TargetJvmEnvironment
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
@@ -23,6 +27,19 @@ internal fun configureAndroidLibraryProducer(
     val components = extensions.getByType(LibraryAndroidComponentsExtension::class.java)
     val android = extensions.getByType(LibraryExtension::class.java)
     val output = objects.fileProperty()
+    // A JVM compiler consumes classes, not an AAR container. Keep AGP's normal AAR component intact.
+    configurations.create("androidPluginJvmApiElements") {
+        isCanBeResolved = false
+        isCanBeConsumed = true
+        extendsFrom(configurations.getByName("api"))
+        attributes {
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, Category.LIBRARY))
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, Usage.JAVA_API))
+            attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment::class.java, TargetJvmEnvironment.ANDROID))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements::class.java, LibraryElements.JAR))
+        }
+        outgoing.artifact(output) { classifier = "jvm"; this.extension = "jar" }
+    }
     extension.sdkDirectory.convention(components.sdkComponents.sdkDirectory)
     components.finalizeDsl { dsl ->
         dsl.publishing.singleVariant(extension.variant.get())

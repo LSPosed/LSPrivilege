@@ -2664,10 +2664,11 @@ flowchart TB
 flowchart LR
   PLATFORM_BUILD[plugin-devel/android-runtime<br/>固定SCR与ConfigAdmin平台派生] --> PLATFORM_OUT[Android DEX bundles / Repository / ZIP]
   JVM_INPUT[SDK独立Kotlin/JVM输入] --> JVM_BND[bnd Gradle Builder]
-  AGP_INPUT[正常AGP9.1 library先应用SDK后应用<br/>选中variant公开AAR provider] --> AAR_BND[bndlib Builder / 同一AndroidBundleRequirements<br/>classes.jar类与Java资源分析<br/>非classes原路径保真、冲突具名失败]
+  AGP_INPUT[正常AGP9.1 library先应用SDK后应用<br/>选中variant公开AAR provider] --> AAR_BND[bndlib Builder / 同一AndroidBundleRequirements<br/>classes.jar及BCP嵌入JAR由bnd分析<br/>各根逻辑entry/internalName核验后分别D8<br/>资源与根顺序保留、冲突具名失败]
   JVM_BND --> ANDROID_OUTPUT[同一D8 / Feature / Repository / ZIP]
   AAR_BND --> ANDROID_OUTPUT
-  AAR_BND -. 仅产物资格 .-> AAR_GAPS[AAPT / Manifest运行 / native执行未资格<br/>libs嵌入代码类空间未接通]
+  AAR_BND --> JVM_API[同构建JAVA_API/JAR出口<br/>独立JVM caller编译依赖；不误取DEX<br/>默认release资格，非GMM发布承诺]
+  AAR_BND -. 仅产物资格 .-> AAR_GAPS[AAPT / Manifest运行 / native执行未资格<br/>MR有效视图 / fragment未资格]
   DECLARATIONS[源码Operation / EP / Contribution] --> DECL_FACTS[KSP同一符号事实与shape<br/>标准DS XML + 单一bundle JSON投影]
   DECL_FACTS --> FEATURE_DECL[最终DEX JAR逐bundle读取<br/>lsprivilege.declarations OPTIONAL JSON<br/>真实Feature bundle ID归属]
   FEATURE_DECL --> SCAN_ZIP

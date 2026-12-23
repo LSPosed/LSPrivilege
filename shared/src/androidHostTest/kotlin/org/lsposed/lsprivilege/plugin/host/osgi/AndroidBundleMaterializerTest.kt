@@ -21,7 +21,7 @@ class AndroidBundleMaterializerTest {
     @Test fun classPathPreservesDeclaredRootOrderDirectoryRootsAndMultidex() {
         // Marker bytes exercise file preparation only; actual DEX execution belongs to Android device tests.
         val nested = jar(entries = mapOf("classes.dex" to bytes("nested"), "late.txt" to bytes("nested resource")))
-        val bundle = archive("bundle.jar", jar("lib/embedded.jar,code,.,missing.jar", mapOf(
+        val bundle = archive("bundle.jar", jar("lib/embedded.jar,code,.,/,missing.jar", mapOf(
             "classes.dex" to bytes("outer"), "lib/embedded.jar" to nested,
             "code/classes.dex" to bytes("directory"), "code/classes2.dex" to bytes("second dex"),
             "code/late.txt" to bytes("directory resource"), "late.txt" to bytes("outer resource"),
@@ -30,10 +30,11 @@ class AndroidBundleMaterializerTest {
         var releases = 0
         val prepared = AndroidBundleMaterializer.materialize("exact", bundle, workspace, "arm64-v8a", retainedInputs = AutoCloseable { releases++ })
         val roots = prepared.revision.classPathFiles
-        assertEquals(listOf("nested", "directory", "outer"), roots.map { read(it, "classes.dex") })
+        assertEquals(listOf("nested", "directory", "outer", "outer"), roots.map { read(it, "classes.dex") })
         assertEquals("second dex", read(roots[1], "classes2.dex"))
         assertEquals("directory resource", read(roots[1], "late.txt"))
         assertEquals(bundle.canonicalFile, roots[2])
+        assertEquals(roots[2], roots[3]) // Standard slash alias selects the same outer root.
         assertEquals(0, releases)
         prepared.close()
         prepared.close()

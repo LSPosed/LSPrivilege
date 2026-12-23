@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.buildlogic.pluginpackage
 
+import aQute.bnd.header.Attrs
+import aQute.bnd.header.Parameters
 import aQute.bnd.osgi.Builder
 import aQute.bnd.osgi.EmbeddedResource
 import aQute.bnd.osgi.Jar
@@ -49,12 +51,19 @@ abstract class AndroidAarBundleTask : DefaultTask() {
                             check(path != "META-INF/MANIFEST.MF" && jar.getResource(path) == null) { "AAR entry conflicts with classes.jar resource: $path" }
                             jar.putResource(path, EmbeddedResource(archive.getInputStream(entry).use { input -> input.readBytes() }, 0))
                             val role = when {
-                                path.startsWith("libs/") && path.endsWith(".jar") -> "preserved only; embedded code class space UNQUALIFIED"
+                                path.startsWith("libs/") && path.endsWith(".jar") -> "Bundle-ClassPath candidate; selected roots receive Android DEX"
                                 path.startsWith("jni/") -> "preserved only; native execution UNQUALIFIED"
                                 path.startsWith("res/") || path.startsWith("assets/") || path in setOf("AndroidManifest.xml", "R.txt", "public.txt", "proguard.txt") -> "preserved only; Android resource/manifest/rule runtime semantics UNQUALIFIED"
                                 else -> "preserved; purpose UNKNOWN to this adapter"
                             }
                             logger.lifecycle("AAR entry $path: $role")
+                        }
+                        if (builder.getProperty("Bundle-ClassPath") == null) {
+                            val roots = Parameters().apply {
+                                add(".", Attrs())
+                                jar.resources.keys.filter { it.startsWith("libs/") && it.endsWith(".jar") }.sorted().forEach { add(it, Attrs()) }
+                            }
+                            builder.setProperty("Bundle-ClassPath", roots.toString())
                         }
                         builder.setJar(jar)
                         builder.setProperty("-reproducible", "true")

@@ -15,4 +15,4 @@ class ScanOperations(private val context: PluginContext) {
 }
 
 @Operation(id = "example.scan.describe")
-fun describeFindings(findings: List<Finding>): List<String> = findings.map { it.toString() }
+fun describeFindings(findings: List<Finding>): List<String> = findings.map { example.scan.helper.FindingFormatter.format(it.ruleId, it.message) }

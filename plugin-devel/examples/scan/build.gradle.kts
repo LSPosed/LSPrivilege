@@ -6,6 +6,7 @@ import org.gradle.api.attributes.java.TargetJvmEnvironment
 
 plugins {
     base
+    id("com.android.library") version "9.1.0" apply false
     id("org.lsposed.lsprivilege.android-plugin") apply false
 }
 
@@ -35,5 +36,5 @@ subprojects {
 }
 
 tasks.assemble {
-    dependsOn(subprojects.map { "${it.path}:androidPluginDistribution" })
+    dependsOn(subprojects.filter { it.name != "scan-helper" }.map { "${it.path}:androidPluginDistribution" })
 }

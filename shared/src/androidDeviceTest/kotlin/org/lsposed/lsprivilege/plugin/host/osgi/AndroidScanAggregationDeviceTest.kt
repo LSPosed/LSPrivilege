@@ -163,6 +163,8 @@ class AndroidScanAggregationDeviceTest {
             opened.close() // Successful close is idempotent and relinquishes this stream's material share.
 
             assertEquals("Scan API: shared TextCheck contract and Finding values.\n", resource("example/scan/api/about.txt"))
+            // Embedded code and AGP-merged Java resources survive original-source reclamation.
+            assertEquals("finding=Finding(ruleId=%s, message=%s)\n", resource("example/scan/helper/format.properties"))
             val all = invoke("TODO ", true)
             assertEquals(2, all.size)
             assertTrue(all[0].contains("ruleId=todo"))

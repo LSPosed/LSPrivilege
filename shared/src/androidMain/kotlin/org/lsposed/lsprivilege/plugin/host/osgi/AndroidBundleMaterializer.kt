@@ -75,7 +75,7 @@ internal object AndroidBundleMaterializer {
     }
 
     private fun prepareRoot(bundle: JarFile, archive: File, root: String, output: File): File? {
-        if (root == ".") return archiveRoot(bundle, archive, ".")
+        if (root == "." || root == "/") return archiveRoot(bundle, archive, root)
         val prefix = root.trimEnd('/') + "/"
         val entries = bundle.entries().asSequence().filter { !it.isDirectory && it.name.startsWith(prefix) }.toList()
         if (bundle.getJarEntry(prefix)?.isDirectory == true || entries.isNotEmpty()) {

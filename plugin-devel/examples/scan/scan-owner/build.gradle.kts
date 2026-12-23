@@ -1,6 +1,31 @@
-plugins { id("org.lsposed.lsprivilege.android-plugin") }
+plugins {
+    id("com.android.library")
+    id("org.lsposed.lsprivilege.android-plugin")
+}
 
-dependencies { implementation(project(":scan-api")) }
+android {
+    namespace = "example.scan.owner"
+    compileSdk = 37
+    buildToolsVersion = rootProject.providers.gradleProperty("scanBuildTools").get()
+    defaultConfig { minSdk = rootProject.providers.gradleProperty("scanMinSdk").get().toInt() }
+}
+
+// A file dependency is embedded by AGP; a module dependency remains an external dependency.
+val embeddedJar by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+    }
+}
+
+
+dependencies {
+    implementation(project(":scan-api"))
+    add(embeddedJar.name, project(":scan-helper"))
+    implementation(files(embeddedJar))
+}
 
 androidPlugin {
     exportedPackages.add("example.scan.owner;version=1.0.0")
