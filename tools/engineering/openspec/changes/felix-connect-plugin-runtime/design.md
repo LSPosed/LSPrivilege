@@ -4,7 +4,7 @@
 
 本版为从零选择底层实现的架构设计（CDA GREENFIELD，以现有SDK合同为约束），不是兼容迁移。用户已选择Felix+DS+Android Connect方向；设计交付后已明确批准按本设计实施，并要求先暂停受影响上层任务。设计/审查/授权记录为Beads `gl-l4k`，实施主任务为 `gl-luo`，执行状态与依赖以Beads为准。本设计不改Shizuku原物理退出门，原证据继续归原任务。
 
-当前修订仅对§1/2/5的同包合同与实现提出工具生成的精确私有Require-Bundle例外，及§9对应验收，尚待独立审查与用户批准；原实施授权不自动覆盖此差异。批准前继续执行原profile禁令，不实施依赖本差异的生产合同拆分。原批准版本及本次差异证据由关联Beads保留。
+§1/2/5的工具生成精确私有Require-Bundle例外及§9对应验收已完成独立审查，用户明确批准该修订并要求继续实施、调用者体验保持不变。作者提供的任意Require-Bundle仍禁止；具体合同抽取和Android承接仍须通过适用验收。原批准版本、本次修订与批准来源由关联Beads保留。
 
 唯一共享合同：[SDK设计§1–8](../plugin-sdk-exact-design/design.md)、[Host runtime specs](../host-integration-exact-design/specs/host-runtime-loading/spec.md)。本文只规定如何承接，不复制完整API。若父设计更新了调用合同，本设计需定点复核，不按旧实验反推需求。
 
@@ -36,7 +36,7 @@
 | native-search、JNI/System.loadLibrary/System.load、共享或私有/relocated JNA | 支持原SDK边界，见§6 | 不从原始指针自动生成wire；Host不绑定业务symbols |
 | 新安装影响新activation，旧运行冻结 | 支持新建runtime，旧runtime保留至终结 | 不执行运行中的bundle update/refresh |
 | OSGi package Import/Export、uses约束 | 内部生成并由Felix解析；exact选择约束见§2 | 外部作者不手写第二份OSGi依赖真相 |
-| 工具生成的canonical合同Require-Bundle | 仅同包合同与实现需要split package时，生成精确版本、private visibility的合同依赖；不允许业务bundle reexport | 作者源码/原始JAR不得提供任意Require-Bundle；安装核对生成依赖和canonical owner，见§2（本轮待批准差异） |
+| 工具生成的canonical合同Require-Bundle | 仅同包合同与实现需要split package时，生成精确版本、private visibility的合同依赖；不允许业务bundle reexport | 作者源码/原始JAR不得提供任意Require-Bundle；安装核对生成依赖和canonical owner，见§2 |
 | 作者提供的Require-Bundle、Fragment-Host、DynamicImport、weaving、lazy activation、嵌套Bundle-ClassPath | 插件发行物首版不开放 | 构建/准入给出具体不支持项，不到运行期降级；构建期flatten不改变发布合同 |
 | 第三方OSGi基础库 | 受控基础bundle白名单，与业务插件profile分开 | SCR自身optional/dynamic管理依赖必须固定预装或显式禁用；不能假设插件禁令等于SCR已满足 |
 | arbitrary APK Activity/Service/Resources注入、跨进程透明Operation、热升级native、不可信sandbox | 不支持本轮扩展 | 原有Compose/UI与显式Container保持；不是删除已承诺能力 |

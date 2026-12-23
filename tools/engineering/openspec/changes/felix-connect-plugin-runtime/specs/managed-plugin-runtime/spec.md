@@ -22,7 +22,7 @@ Host SHALL select exact installations and contributions under the existing enabl
 
 The runtime SHALL establish one canonical class identity for each shared contract and its required shared types within a runtime. It MUST reject incompatible shapes and ambiguous ownership before invoking plugin constructors.
 
-#### Scenario: Mixed contract and implementation package (pending amendment approval)
+#### Scenario: Mixed contract and implementation package
 
 - **WHEN** an existing Operation places its canonical contract and private implementation or generated holder in the same package
 - **THEN** generated exact private Require-Bundle wiring supplies canonical contract classes while allowing the provider to load its own implementation classes, without importing that mixed package or changing caller source/class names
