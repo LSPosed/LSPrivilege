@@ -41,8 +41,7 @@ flowchart TB
     PKGPRODUCER[":plugin-devel:package-gradle-plugin<br/>target-aware producer"]
     DIAGNOSEPKG[":bundled-plugins:diagnose<br/>format-2 source manifest · groupId=org.lsposed.lsprivilege.firstparty<br/>pluginId=diagnose · Attack / AttackUiProfile"]
     PLANPROVIDERPKG["independent plan Provider package<br/>pluginId=diagnose-plan-provider"]
-    KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter"]
-    KSNITCHNATIVE[":bundled-plugins:kernel-snitch-native<br/>ARM64 DSO · one exported exact-size primitive"]
+    KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter<br/>ARM64 DSO · one exported exact-size primitive"]
     PACKAGE["per-target package task graph<br/>Provider producers → isolated staging → derived apiVersion / files[].usage / hashes → verified temporary ZIP → atomic artifact"]
     APKASSET["androidApp generated assets\nlsprivilege-plugins/index.json\nnumbered archives/*.glplugin.zip"]
     UIAPI[":plugin-devel:ui-api jvmSharedMain\nAndroid + Desktop Compose ABI\nplugin UI contribution contracts"]
@@ -58,7 +57,6 @@ flowchart TB
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE
     KSNITCHPKG --> PACKAGE
-    KSNITCHNATIVE --> KSNITCHPKG
     PKGPRODUCER --> PACKAGE --> APKASSET
     SDKAPI --> UIAPI
     UIAPI --> HOST

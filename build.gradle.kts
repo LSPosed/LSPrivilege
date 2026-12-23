@@ -439,12 +439,12 @@ val nativeTestContractsHost = tasks.register<NativeHostCmakeTestTask>("nativeTes
 val kernelSnitchNativeHost = tasks.register<NativeHostCmakeTestTask>("kernelSnitchNativeHost") {
     group = "verification"
     description = "Builds and executes the host-portable KernelSnitch native contract tests."
-    sourceDir.set(layout.projectDirectory.dir("bundled-plugins/kernel-snitch-native/src/main/cpp"))
+    sourceDir.set(layout.projectDirectory.dir("bundled-plugins/kernel-snitch/src/main/cpp"))
     sourceInputs.from(
-        fileTree("bundled-plugins/kernel-snitch-native/src/main/cpp") {
+        fileTree("bundled-plugins/kernel-snitch/src/main/cpp") {
             include("**/*.c", "**/*.h", "CMakeLists.txt")
         },
-        fileTree("bundled-plugins/kernel-snitch-native/src/test/cpp") {
+        fileTree("bundled-plugins/kernel-snitch/src/test/cpp") {
             include("**/*.c", "**/*.h")
         },
     )
