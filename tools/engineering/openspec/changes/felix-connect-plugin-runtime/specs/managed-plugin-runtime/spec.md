@@ -112,6 +112,27 @@ Bundle manifests and DS XML SHALL own module/component facts; Feature SHALL desc
 - **WHEN** equivalent Feature/index/artifacts arrive from an offline ZIP or a remote repository
 - **THEN** both use the same identity and admission/store path without the old generic plugin.conf or catalog.json protocol
 
+#### Scenario: Trusted remote index is refreshed and reopened
+
+- **WHEN** Host fetches a remote Repository index or reopens its persisted cache
+- **THEN** it verifies the original freshness envelope using the configured pinned key, verifies the original XML length and digest bound by that envelope, and parses those bytes with the mature Repository implementation
+- **AND** generation, expiry and configuration checks remain Host responsibilities; Repository increment does not replace generation and the envelope contains no artifact entries
+- **AND** the freshness bytes, XML and signature are published in one atomic cache; stale content cannot authorize a download ticket
+
+#### Scenario: A remote candidate refers to an exact Feature in a distribution
+
+- **WHEN** a Repository exposes Feature JSON and distribution ZIP resources
+- **THEN** their actual content metadata comes from osgi.content, generic identity names obey symbolic-name syntax, and the project's explicit relation identifies the exact Feature JSON content
+- **AND** distinct ZIP content remains distinct even when Feature IDs or compared versions are equal; multiple verified locations are retained and a ticket identifies its selected location
+- **AND** the external index is generated after the finished ZIP and is not embedded back into that ZIP
+
+#### Scenario: Candidate verification precedes management changes
+
+- **WHEN** a downloaded candidate for F1 contains an incorrect Feature ID or different raw Feature JSON from the indexed association
+- **THEN** installation fails before restoring withdrawal or committing enable/withdrawal state, even if the ZIP content itself is valid
+- **AND** when verification succeeds, installing candidate F1 restores only exact F1 without enabling it or restoring withdrawn F2 from the same ZIP
+- **AND** an explicit replacement preserves the existing from/to atomic management rules and does not migrate caller bindings
+
 #### Scenario: Data-only and unfamiliar usages
 
 - **WHEN** a Feature has no code bundles and carries data, multiple ABI artifacts or unknown usages

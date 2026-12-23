@@ -6,7 +6,7 @@
 
 候选目标以扩展点→独立contribution→发现/使用→owner聚合→普通caller为核心，以现有开发者API为简单基线。Felix/DS没有迫使resolve或extensions改名；上版默认要求双注解与借用块的方向撤回。进一步简化优先评估固定依赖构造注入、一次贡献声明生成注册、适用的集合注入，而非保留一切或只换名字。
 
-作者保留Operation、ExtensionPoint与Contribution的显眼业务区分及PluginContext/已有查询。Operation直接标记实现，不强制接口或Contribution；具体类final/suspend透明准入单独资格。未声明为业务合同的辅助接口不因被实现而自动发布；薄适配生成明确service列表。限定构建适配将现有声明转换成标准DS；普通class由SCR直接构造，特殊factory/object保留必要发布适配；Operation保留调用准入桥，typed本地路径删除通用method-key dispatcher。底层为Felix + SCR/DS + ConfigAdmin，分发为Feature/Repository。Host继续负责选择/冻结/执行owner、Android Connect、显式worker及数据业务；不声称零自研、不复制完整旧运行系统。
+作者保留Operation、ExtensionPoint与Contribution的显眼业务区分及PluginContext/已有查询。Operation直接标记实现，不强制接口或Contribution；普通本地方法保留Kotlin签名，不为关闭拦截限制final或改成调用块。未声明为业务合同的辅助接口不因被实现而自动发布；薄适配生成明确发布事实。按用户最新所有权裁定，SCR管理基础设施与无业务实例状态的definition provider，隔离Koin的无缓存factory承接普通class构造/注入，特殊factory/object保留必要适配；交付的Operation/Contribution实例由调用者通过普通引用持有，框架不以长期缓存延长其寿命，删除普通方法关闭准入桥与typed本地通用method-key dispatcher。对象GC、类加载器卸载和外部资源终结分别判定。底层为Felix + SCR/DS + ConfigAdmin，分发为Feature/Repository。Host继续负责选择/冻结/执行owner、Android Connect、显式worker及数据业务；不声称零自研、不复制完整旧运行系统。
 
 放开默认选择阶段的标准ranking/版本范围、声明式注入、受信任高级API；执行开始后仍固定实际实现和产物。domain不预设为framework单位，推荐按执行会话在参与进程创建framework。离线ZIP只是容器，旧.glplugin/plugin.conf/catalog通用协议退出；项目扩展不得复制旧通用模型。
 

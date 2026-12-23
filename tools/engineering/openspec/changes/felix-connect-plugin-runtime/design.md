@@ -269,6 +269,16 @@ Repository解析优先Felix Utils 1.11.10的公开StaxParser/BaseRepository或�
 
 Repository osgi.content负责摘要/URL/大小；Host保留来源信任、过期、防回退、取消、原子发布和安装保留。标准increment不是单调generation；可用独立签名的新鲜度封装保护标准index原字节，不能重建一份工件目录。已有签名库/验证流程用于防御性完整性工程，本设计不更改密码算法。Feature/Repository/ConfigAdmin的Android可用性分别验，不能用旧Core/SCR实验替它们担保。
 
+**步骤4远程Repository接线。** 细化上述标准内容权威与既有信任职责：发布根固定提供`repository.xml`、`repository-freshness.json`及其detached signature。新鲜度JSON仅含`schemaVersion: 1`、`repositoryId`、`generation`、`issuedAtEpochMillis`、`expiresAtEpochMillis`、`indexLength`、`indexSha256`，不包含工件列表。沿用既有`keyId/signature`文档和JCA验证流程签验原始freshness bytes；先验证封装，再获取XML并核原字节长度/摘要，最后经过局部Woodstox预检交Felix StaxParser，不规范化或重序列化XML。保留过期、防回退、同generation不同原始封装拒绝；网络/解析完成后在原事务内重核配置revision、配置值及完成时刻时效，再核generation并发布。同一原子缓存保存原封装、原XML和签名信息，重开重新验证，不信任单独的已验证标记；失败保留前份缓存，过期内容仅可stale展示而不能授权ticket。既有transport承担URL访问，Resource不得自行下载绕过来源流程；referral未支持时具名报告，不让parser自动递归下载未经此入口验证的索引。
+
+现有ZIP内bundle-only index保持其离线职责；外层发行索引在最终Feature、DEX与ZIP完成后生成，不能装回被其摘要引用的ZIP。构建端直接使用固定bnd 7.5.0公开ResourceBuilder/CapReqBuilder/XMLResourceGenerator，DEX沿用bnd分析结果，Feature JSON和ZIP增加标准osgi.content capability。二者的osgi.identity均用合法symbolic-name `lsprivilege.content.<sha256>`、`type=unknown`及`Version.emptyVersion`；不把含冒号的Maven ID塞入identity name，也不用emptyVersion比较业务版本。Feature Resource以附加属性`lsprivilege.feature.id`保留完整标准Feature ID，该属性是项目约定。ZIP对每个Feature各有一条osgi.content informational requirement，以精确Feature JSON摘要过滤，并标记`effective=meta`、`resolution=optional`、`classifier=feature`；`feature`同样是项目关系值，不声称OSGi定义了本项目发行格式。该关系不触发通用依赖求解，不新增私有entries或XML codec。
+
+候选是已验证Resource的内存视图，以精确Feature ID、Feature JSON摘要及ZIP摘要区分；请求、ticket、下载及审计贯穿精确Feature与内容身份，URL/大小/摘要只来自osgi.content。相对URL相对外层index地址解析；同内容多个位置保留且ticket固定其中一个已验证位置，不依赖遍历首项，不引入自动镜像重试。相同Feature ID而不同ZIP内容是不同候选；歧义不得静默合并。版本比较采用成熟`maven-artifact:3.9.11`的ComparableVersion处理Feature ID版本，保留显式allowDowngrade、自动更新政策及来源约束，不自行解析版本或用比较结果代替授权。
+
+下载通过原stager核ZIP长度/摘要后走纯内容prepare；必须核实实际归档含请求Feature ID，且该Feature的原始JSON摘要等于关联Resource，然后才允许管理状态提交。不能在带恢复副作用的installDistribution返回后补验。Repository候选F1安装只恢复精确F1，不启用它，也不恢复同ZIP内已撤出的F2；这与用户显式重装整个distribution的范围不同。替换仍沿前述from/to单次E/W提交，未选中的同归档Feature不变。核验失败可留下已验证但未恢复/启用内容，不能改E/W；原子提交后force失败的重读语义不变。
+
+本批替换PluginRepositoryCatalog私有entries解码及Repository候选→ticket→下载→安装中的旧PluginPackageIdentity/versionCode/InstalledPluginPackage分支，不加未投产协议迁移层。保留配置、信任、新鲜度、transport、取消/并发、审计与provenance；旧bootstrap等仍有消费者的结构不冒称已删。复用MultiBundlePublicationTest核最终Feature/ZIP Resource及关联，PluginRepositoryDistributionTest保留信任/新鲜度/失败和精确管理范围断言，AndroidPluginRepositoryTransportDeviceTest使用正常scan ZIP实际URLConnection下载、安装并读回管理目录；API31同时验证新增成熟版本比较依赖。此批不前置UI、不改变普通对象寿命，也不关闭选择/冻结/物理回收。
+
 ### 6. native、数据与其他业务边界
 
 native仍按精确内容、目标ABI和加载owner准备不可变搜索目录及DT_NEEDED依赖；JNI/System.load/loadLibrary/JNA自由保留。Host不绑定业务symbols，JVM共享JNA与插件私有JNA对象不可混用。framework/类加载器隔离不保证链接器namespace、JNA缓存或同名依赖隔离；Framework STOPPED不证明native unload。必须测试同版本跨会话、不同内容同SONAME/传递依赖、私有/共享JNA及晚加载。
