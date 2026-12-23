@@ -223,7 +223,8 @@ flowchart TD
   FELIX --> ANDROID[公开Android Connect后端]
   FELIX --> DS[SCR + Configuration Admin / 仅适用基础服务与工厂]
   DS --> CONTRIB[工厂与声明 / 原resolve与extensions门面]
-  CONTRIB --> AGG[调用者持有贡献实例 / 点owner业务聚合]
+  CONTRIB --> DI[caller私有Koin factory / 不缓存业务实例]
+  DI --> AGG[调用者持有贡献实例 / 点owner业务聚合]
   AGG --> CALL[最终caller原API调用 / 普通对象引用]
   SESSION --> CONTRIB
   CALL --> LAMBDA[通用Container.execute lambda / 普通方法亦可]
@@ -234,7 +235,7 @@ flowchart TD
   AGG --> DATA[Resource与Artifact事务 / 数据与native owner]
 ~~~
 
-保留显眼业务标记与简单调用API；普通业务实例由调用者引用持有，框架只负责创建/注入及必要身份代理，不长期强缓存业务实例。DS只管理适用的基础服务与工厂；工厂交付/复杂DI接线仍待局部设计，不把DS使用计数冒称GC。删除普通方法关闭准入桥，KSP仅保留必要声明与构造薄适配。删除typed本地通用dispatcher、普通class统一holder、独立实例容器、手写JVM模块图及专有通用发行模型；特殊factory发布适配仍需项目维护。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。
+保留显眼业务标记与简单调用API；普通业务实例由调用者引用持有，框架只负责创建/注入及必要身份代理，不长期强缓存业务实例。DS只管理适用的基础服务与工厂；Koin factory承接动态创建/注入，具体平台及引用回收仍须资格，不把DS使用计数冒称GC。删除普通方法关闭准入桥，KSP仅保留必要声明与构造薄适配。删除typed本地通用dispatcher、普通class统一holder、独立实例容器、手写JVM模块图及专有通用发行模型；特殊factory发布适配仍需项目维护。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。
 
 Container新合同不要求Operation root、OperationCalls、Request/Report或Serializable；Attack/session随之去掉仅为传输存在的root/Q。上文旧root Operation图只代表被本节重审的历史目标；新候选在此范围优先，不能合并成双重必需合同。Kryo为首选资格候选，不代表Android release已通过。
 
