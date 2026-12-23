@@ -119,6 +119,15 @@ class PluginManager(
     internal fun distributionInventory(): List<InstalledPluginDistribution> =
         PluginStoreTransactionLock.withLock(root) { distributions.inventory() }
 
+    internal fun setFeatureGloballyEnabled(identity: InstalledFeatureIdentity, enabled: Boolean) = mutateState {
+        if (enabled) {
+            require(distributions.inventory().any { installed ->
+                installed.archiveSha256 == identity.archiveSha256 && installed.features.any { it.id == identity.featureId }
+            }) { "cannot enable a missing or invalid exact Feature installation" }
+        }
+        selections.setFeatureEnabled(identity, enabled)
+    }
+
     internal fun putRepositoryConfig(
         config: PluginRepositoryConfig,
         expectedRevision: Long? = null,
@@ -598,6 +607,7 @@ class PluginManager(
             repositoryAudit = updatePolicies.readAuditFacts(),
             downloads = repositoryDownloads.snapshots(),
             standardDistributions = distributions.inventory(),
+            standardFeatureEnable = selections.readFeatureEnableDiagnostic(),
         )
     }
 
