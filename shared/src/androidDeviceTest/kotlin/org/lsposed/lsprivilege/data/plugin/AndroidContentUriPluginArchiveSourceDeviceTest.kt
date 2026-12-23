@@ -8,12 +8,8 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
-import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,25 +19,27 @@ import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.lsposed.lsprivilege.plugin.host.HostCompatibility
 import org.lsposed.lsprivilege.plugin.host.PluginManager
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
+import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveStagingException
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveStagingFailureCode
-import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceDiagnostic
 
 @RunWith(AndroidJUnit4::class)
 class AndroidContentUriPluginArchiveSourceDeviceTest {
     @Test
-    fun realContentUriInstallsFixedArchiveAndRejectsTruncation() {
+    fun realContentUriInstallsStandardDistributionAndRejectsTruncationWithoutChangingManagement() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.context
         val authority = "${context.packageName}.plugin-archive-test"
         val uri = Uri.parse("content://$authority/archive")
-        val archive = archiveBytes()
-
-        val successRoot = Files.createTempDirectory(context.cacheDir.toPath(), "plugin-uri-success-")
+        val resource = "scan-distributions/scan-owner-1.0.0-android.zip"
+        val archive = requireNotNull(javaClass.classLoader!!.getResourceAsStream(resource)) {
+            "Missing built distribution $resource"
+        }.use { it.readBytes() }
+        val root = Files.createTempDirectory(context.cacheDir.toPath(), "plugin-uri-distribution-")
         try {
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(archive)
-            val successManager = PluginManager(successRoot, compatibility())
-            val installed = successManager.installSource(
+            val manager = PluginManager(root, compatibility())
+            val installed = manager.installDistribution(
                 AndroidContentUriPluginArchiveSource(
                     resolver = context.contentResolver,
                     uri = uri,
@@ -49,24 +47,24 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
                     expectedSha256 = sha256(archive),
                 ),
             )
+            val selection = manager.selectionSnapshot()
+            assertTrue(selection.selections.isEmpty())
+            val reopened = PluginManager(root, compatibility())
+            val before = reopened.refreshManagement()
+            val standard = before.standardDistributions.single()
+            assertEquals(installed.archiveSha256, standard.archiveSha256)
+            assertEquals(sha256(archive), standard.archiveSha256)
+            assertEquals(installed.features.single().id, standard.features.single().id)
+            assertEquals("scan-owner", standard.features.single().id.artifactId)
+            assertEquals(PluginArchiveSourceKind.LOCAL_USER, standard.source.kind)
+            assertEquals(installed.source, standard.source)
+            assertTrue(standard.declarationCatalog.single().bundles.single().state is DeclarationCatalogState.Available)
+            assertTrue(before.installations.isEmpty())
+            assertEquals(selection.selections, before.selections.selections)
 
-            assertEquals(installed.identity, successManager.inventory().packages.single().identity)
-            assertTrue(successManager.selectionSnapshot().selections.isEmpty())
-            val provenance = successManager.refreshManagement().installations.single().provenance
-            assertEquals(
-                PluginArchiveSourceKind.LOCAL_USER,
-                (provenance as PluginProvenanceDiagnostic.Valid).record.source.kind,
-            )
-        } finally {
-            successRoot.toFile().deleteRecursively()
-        }
-
-        val truncatedRoot = Files.createTempDirectory(context.cacheDir.toPath(), "plugin-uri-truncated-")
-        try {
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(archive.copyOf(archive.size / 2))
-            val truncatedManager = PluginManager(truncatedRoot, compatibility())
             val failure = runCatching {
-                truncatedManager.installSource(
+                reopened.installDistribution(
                     AndroidContentUriPluginArchiveSource(
                         resolver = context.contentResolver,
                         uri = uri,
@@ -75,16 +73,21 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
                     ),
                 )
             }.exceptionOrNull()
-
             assertTrue(failure is PluginArchiveStagingException)
             assertEquals(
                 PluginArchiveStagingFailureCode.LENGTH_MISMATCH,
                 (failure as PluginArchiveStagingException).code,
             )
-            assertTrue(truncatedManager.inventory().packages.isEmpty())
-            assertTrue(truncatedManager.selectionSnapshot().selections.isEmpty())
+            val after = PluginManager(root, compatibility()).refreshManagement()
+            assertEquals(listOf(standard.archiveSha256), after.standardDistributions.map { it.archiveSha256 })
+            assertEquals(standard.features.single().id, after.standardDistributions.single().features.single().id)
+            assertEquals(standard.source, after.standardDistributions.single().source)
+            assertEquals(standard.installedAtEpochMillis, after.standardDistributions.single().installedAtEpochMillis)
+            assertEquals(before.installations, after.installations)
+            assertEquals(before.selections, after.selections)
+            assertEquals(selection, reopened.selectionSnapshot())
         } finally {
-            truncatedRoot.toFile().deleteRecursively()
+            root.toFile().deleteRecursively()
         }
     }
 
@@ -95,21 +98,6 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
         hostApiMajor = 2,
         hostApiMinor = 0,
     )
-
-    private fun archiveBytes(): ByteArray {
-        val pluginId = "dev.fixture.content.uri.${UUID.randomUUID().toString().replace("-", "")}"
-        val manifest = """
-            {"format":2,"apiVersion":2,"plugin":{"groupId":"dev.fixture","pluginId":"$pluginId","versionCode":1,"versionName":"1"},"target":{"platform":"ANDROID","architecture":"ARM64","minimumPlatformVersion":31},"hostApi":{"major":2,"minMinor":0},"files":[],"main":{"id":"main","loading":"REQUIRED","dependencies":[],"codeRoots":[],"extensionPoints":[],"extensions":[],"nativeLibraries":[],"resources":[],"i18n":[]},"content":[]}
-        """.trimIndent()
-        return ByteArrayOutputStream().use { output ->
-            ZipOutputStream(output).use { zip ->
-                zip.putNextEntry(ZipEntry("plugin.conf"))
-                zip.write(manifest.encodeToByteArray())
-                zip.closeEntry()
-            }
-            output.toByteArray()
-        }
-    }
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(bytes)

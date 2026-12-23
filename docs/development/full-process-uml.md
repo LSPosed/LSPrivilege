@@ -2667,7 +2667,7 @@ flowchart LR
   SCAN_ZIP[正常scan发行ZIP<br/>androidPluginDistributionElements] --> INSTALL_DIST[既有PluginManager.installDistribution<br/>复用archive source / stager / store lock]
   INSTALL_DIST --> VERIFY_DIST[FeatureService / Felix StaxParser标准模型<br/>局部Woodstox预检XML<br/>引用 / digest-size / bundle manifest核验]
   VERIFY_DIST --> DIST_STORE[distributions/archiveSha256<br/>原ZIP + content + origin原子发布<br/>幂等保留首次来源 / 不改业务选择]
-  DIST_STORE --> DIST_CATALOG[distributionInventory.declarationCatalog<br/>shared唯一业务schema解码<br/>Feature副本与实际bundle投影核对<br/>Available / Missing / Unsupported / Malformed<br/>不启动业务Class或SCR；不做选择冻结]
+  DIST_STORE --> DIST_CATALOG[distributionInventory / managementSnapshot / refreshManagement<br/>standardDistributions.declarationCatalog<br/>shared唯一业务schema解码<br/>Feature副本与实际bundle投影核对<br/>Available / Missing / Unsupported / Malformed<br/>不启动业务Class或SCR；不做选择冻结]
   DIST_STORE --> INPUT
   INPUT[冻结工件记录与源工件保留] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
   MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve]
