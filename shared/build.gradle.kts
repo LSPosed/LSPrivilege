@@ -14,10 +14,32 @@ dependencies {
     add(androidScrBundle.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidScrBundleElements")))
     add(androidConfigAdminBundle.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidConfigAdminBundleElements")))
 }
+val androidComponentTestResources = layout.buildDirectory.dir("generated/android-component-test-bundles/resources")
 val stageAndroidComponentTestBundles = tasks.register<Sync>("stageAndroidComponentTestBundles") {
     from(androidScrBundle) { rename { "scr.jar" } }
     from(androidConfigAdminBundle) { rename { "configadmin.jar" } }
-    into(layout.buildDirectory.dir("generated/android-component-test-bundles/osgi-runtime"))
+    into(androidComponentTestResources.map { it.dir("osgi-runtime") })
+}
+
+val androidScanBundles = configurations.create("androidScanBundles") {
+    isCanBeConsumed = false
+    isTransitive = false
+    attributes {
+        attribute(org.gradle.api.attributes.Category.CATEGORY_ATTRIBUTE, objects.named(org.gradle.api.attributes.Category.LIBRARY))
+        attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE, objects.named(org.gradle.api.attributes.Usage.JAVA_RUNTIME))
+        attribute(org.gradle.api.attributes.LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(org.gradle.api.attributes.LibraryElements.JAR))
+        attribute(org.gradle.api.attributes.java.TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(org.gradle.api.attributes.java.TargetJvmEnvironment.ANDROID))
+    }
+}
+dependencies {
+    listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner").forEach {
+        add(androidScanBundles.name, "example.scan:$it:1.0.0")
+    }
+}
+val androidScanTestResources = layout.buildDirectory.dir("generated/android-scan-test-bundles/resources")
+val stageAndroidScanTestBundles = tasks.register<Sync>("stageAndroidScanTestBundles") {
+    from(androidScanBundles)
+    into(androidScanTestResources.map { it.dir("scan-bundles") })
 }
 
 val pluginSchemaSource = rootProject.file(
@@ -142,7 +164,8 @@ kotlin {
             }
         }
         getByName("androidDeviceTest") {
-            resources.srcDir(stageAndroidComponentTestBundles.map { it.destinationDir.parentFile })
+            resources.srcDir(files(androidScanTestResources).builtBy(stageAndroidScanTestBundles))
+            resources.srcDir(files(androidComponentTestResources).builtBy(stageAndroidComponentTestBundles))
             dependencies {
                 implementation("androidx.test:runner:1.7.0")
                 implementation("androidx.test.ext:junit:1.3.0")

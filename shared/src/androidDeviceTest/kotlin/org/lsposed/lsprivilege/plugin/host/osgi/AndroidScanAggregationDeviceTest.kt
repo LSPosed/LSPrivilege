@@ -1,0 +1,155 @@
+package org.lsposed.lsprivilege.plugin.host.osgi
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.apache.logging.log4j.LogManager
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.lsposed.lsprivilege.plugin.api.*
+import org.lsposed.lsprivilege.plugin.host.FileResourceLibrary
+import org.osgi.framework.FrameworkEvent
+import org.osgi.framework.namespace.PackageNamespace
+import org.osgi.framework.wiring.BundleWiring
+import org.osgi.util.tracker.ServiceTracker
+import java.io.File
+import java.lang.reflect.InvocationTargetException
+import java.nio.file.Files
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
+
+/** SCR aggregation qualification. It does not qualify typed resolve/admission or execution freezing. */
+@RunWith(AndroidJUnit4::class)
+class AndroidScanAggregationDeviceTest {
+    @Test fun normalAndroidBundlesAggregateTwoScrContributionsThroughExactContext() = runBlocking {
+        val testContext = InstrumentationRegistry.getInstrumentation().context
+        val root = Files.createTempDirectory(testContext.cacheDir.toPath(), "scan-ds-").toFile()
+        val prepared = mutableListOf<MaterializedAndroidBundle>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        var runtime: AndroidFelixRuntime? = null
+        var components: AndroidComponentServices? = null
+        val users = ArrayList<AutoCloseable>()
+        try {
+            val assets = listOf("configadmin", "scr").associateWith { "osgi-runtime/$it.jar" } +
+                listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner").associateWith { "scan-bundles/$it-1.0.0-android.jar" }
+            for ((name, resource) in assets) {
+                val file = File(root, "$name.jar")
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream(resource)) { "Missing built bundle $resource" }
+                    .use { input -> file.outputStream().use(input::copyTo) }
+                prepared += AndroidBundleMaterializer.materialize(name, file, File(root, "prepared"),
+                    android.os.Build.SUPPORTED_ABIS.first(), retainedInputs = AutoCloseable { })
+            }
+            val exports = AndroidComponentServices.systemPackageExports + listOf(
+                "org.lsposed.lsprivilege.plugin.api", "kotlin", "kotlin.collections", "kotlin.comparisons",
+                "kotlin.coroutines", "kotlin.jvm.functions", "kotlin.jvm.internal", "kotlin.text",
+            )
+            val opened = AndroidFelixRuntime.create(File(root, "framework"), prepared.map { it.revision }, exports)
+            runtime = opened
+            opened.start(); opened.resolve()
+            val services = AndroidComponentServices(opened)
+            components = services
+            services.start("configadmin", "scr", 10_000)
+            val registry = opened.framework.bundleContext
+            val api = opened.bundles.getValue("scan-api")
+            val owner = opened.bundles.getValue("scan-owner")
+            for (name in listOf("scan-owner", "scan-trailing", "scan-todo")) {
+                val bundle = opened.bundles.getValue(name)
+                val wire = bundle.adapt(BundleWiring::class.java).getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE)
+                    .single { it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == "example.scan.api" }
+                assertSame(api, wire.providerWiring.bundle)
+            }
+            val extensionTracker = ServiceTracker<Any, Any>(registry,
+                registry.createFilter("(&(objectClass=example.scan.api.TextCheck)(lsprivilege.extension.point=example.scan.checks))"), null)
+            extensionTracker.open(); users += AutoCloseable { extensionTracker.close() }
+            opened.bundles.getValue("scan-trailing").start()
+            opened.bundles.getValue("scan-todo").start()
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (extensionTracker.serviceReferences.orEmpty().size < 2 && System.nanoTime() < deadline) Thread.sleep(20)
+            val references = extensionTracker.serviceReferences.orEmpty().toList()
+            assertEquals(2, references.size)
+            assertEquals(setOf("scan-trailing", "scan-todo"), references.map { it.bundle.location }.toSet())
+            val extensions = OsgiExtensionArea(registry, references)
+            users += extensions
+            val plugin = PluginIdentity(PluginCoordinate("example.scan", "scan-owner"), 1,
+                PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.UNIVERSAL, 31))
+            // These non-scan capabilities are lightweight test fixtures, not product-service qualifications.
+            val storage = object : PluginStorage {
+                override val dataRoot = File(root, "data").toPath().also { Files.createDirectories(it) }
+                override val cacheRoot = File(root, "cache").toPath().also { Files.createDirectories(it) }
+                override val temporaryRoot = File(root, "temporary").toPath().also { Files.createDirectories(it) }
+                override fun resolveData(relative: String) = dataRoot.resolve(relative)
+                override fun resolveCache(relative: String) = cacheRoot.resolve(relative)
+                override fun resolveTemporary(relative: String) = temporaryRoot.resolve(relative)
+            }
+            val context = OsgiPluginContext(plugin, ModuleIdentity(plugin, "scan-owner"), object : Operations {
+                override fun <T : Any> resolve(contract: Class<T>): T = error("resolve is outside this SCR aggregation qualification")
+            }, extensions, object : PluginLocalization {
+                override val locale = MutableStateFlow("en")
+                override fun openBundle(namespace: String, requestedLocale: String) = PluginBundleOpenResult.MissingNamespace(namespace)
+            }, FileResourceLibrary(File(root, "resources").toPath()), storage, object : PluginFiles {
+                override fun open(resourceId: String, child: String?) = PluginFileOpenResult.MissingResource(resourceId)
+            }, PreferenceDataStoreFactory.create(scope = scope) { File(root, "settings.preferences_pb") }, LogManager::getLogger)
+            val binding = OsgiContextBinding.prepare(registry, services.configurationAdmin,
+                "example.scan.owner.ScanOperations", owner.location, context)
+            users += binding
+            owner.start()
+            val ownerTracker = ServiceTracker<Any, Any>(registry,
+                registry.createFilter("(&(objectClass=example.scan.owner.ScanOperations)(service.bundleid=${owner.bundleId})(service.pid=${binding.configurationPid}))"), null)
+            ownerTracker.open(); users += AutoCloseable { ownerTracker.close() }
+            val operation = checkNotNull(ownerTracker.waitForService(10_000))
+            assertSame(owner.adapt(BundleWiring::class.java).classLoader, operation.javaClass.classLoader)
+            val description = services.componentRuntime.getComponentDescriptionDTO(owner, "example.scan.owner.ScanOperations")
+            val configurations = services.componentRuntime.getComponentConfigurationDTOs(requireNotNull(description))
+            assertTrue(configurations.any { dto -> dto.id == ownerTracker.serviceReference.getProperty("component.id") && dto.satisfiedReferences.any { reference ->
+                reference.name == "pluginContext" && reference.boundServices.any { it.id == binding.serviceId }
+            } })
+            val all = invokeScan(operation, "TODO ", true)
+            assertEquals(2, all.size)
+            assertTrue(all[0].toString().contains("ruleId=todo"))
+            assertTrue(all[1].toString().contains("ruleId=trailing"))
+            val filtered = invokeScan(operation, "TODO ", false)
+            assertEquals(1, filtered.size)
+            assertTrue(filtered.single().toString().contains("ruleId=trailing"))
+        } finally {
+            try {
+                var cleanupFailure: Throwable? = null
+                users.asReversed().forEach { owner ->
+                    try { owner.close() } catch (failure: Throwable) {
+                        if (cleanupFailure == null) cleanupFailure = failure else cleanupFailure!!.addSuppressed(failure)
+                    }
+                }
+                cleanupFailure?.let { throw it }
+            } finally {
+                try { components?.close() } finally {
+                    val stopped = runtime?.stop(10_000)?.type ?: FrameworkEvent.STOPPED
+                    scope.cancel()
+                    if (stopped == FrameworkEvent.STOPPED) {
+                        prepared.asReversed().forEach { it.close() }
+                        root.deleteRecursively()
+                    }
+                    assertEquals(FrameworkEvent.STOPPED, stopped)
+                }
+            }
+        }
+    }
+
+    /** One explicit test boundary across class loaders, never a production invocation dispatcher. */
+    private suspend fun invokeScan(operation: Any, text: String, includeTodo: Boolean): List<*> = suspendCoroutine { continuation ->
+        try {
+            val method = operation.javaClass.getMethod("scan", String::class.java, Boolean::class.javaPrimitiveType, Continuation::class.java)
+            val result = method.invoke(operation, text, includeTodo, continuation)
+            if (result !== COROUTINE_SUSPENDED) continuation.resume(result as List<*>)
+        } catch (failure: InvocationTargetException) { continuation.resumeWithException(failure.targetException) }
+        catch (failure: Throwable) { continuation.resumeWithException(failure) }
+    }
+}

@@ -2664,6 +2664,11 @@ flowchart LR
   RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]
   RUNTIME --> COMPONENTS[AndroidComponentServices<br/>启动选定CA与SCR / 精确provider tracker]
   COMPONENTS --> SERVICES[类型化ConfigurationAdmin / ServiceComponentRuntime]
+  SERVICES --> CONTEXT_BINDING[OsgiContextBinding<br/>独占CM factory configuration / 精确context target]
+  CONTEXT_BINDING --> CONTEXT[OsgiPluginContext<br/>组合既有能力接口]
+  CONTEXT --> EXTENSIONS[OsgiExtensionArea<br/>借用已选择的精确registry服务引用]
+  SERVICES --> SCR_COMPONENTS[SCR创建业务Operation与Contribution]
+  SCR_COMPONENTS --> EXTENSIONS
   FELIX --> CONNECT[AndroidModuleConnector / ArchiveContent]
   CONNECT --> DEX[AndroidWireDexClassLoader]
   DEX --> WIRES[公开resolved package / Require-Bundle wires]
@@ -2671,4 +2676,6 @@ flowchart LR
   CONNECT --> ZIP[不可变标准Bundle内容]
 ```
 
-这些是现有源码中的新后端入口，尚未替换AndroidPluginHostBootstrap及旧安装运行路径。执行owner需先持有runtime，再start/resolve；stop返回框架事件，不代表业务/native已终结，也不删除冻结文件。content与每个wiring的loader身份被保留，资源查询前后核对revision，避免跳到更新后的内容。物化owner保留外层、嵌套和目录class/resource根及选定ABI native派生目录，源保留句柄仅由执行owner释放；不在Connect loader资源回调中重入Bundle.getResource(s)。动态Import-Package首次类/loader资源解析触发、MR有效视图、fragment附加根、标准native选择和Host真实consumer接线仍待实施；当前不宣称Android设备或整个OSGi能力已验证。
+这些是现有源码中的新后端入口，尚未替换AndroidPluginHostBootstrap及旧安装运行路径。执行owner需先持有runtime，再start/resolve；stop返回框架事件，不代表业务/native已终结，也不删除冻结文件。content与每个wiring的loader身份被保留，资源查询前后核对revision，避免跳到更新后的内容。物化owner保留外层、嵌套和目录class/resource根及选定ABI native派生目录，源保留句柄仅由执行owner释放；不在Connect loader资源回调中重入Bundle.getResource(s)。动态Import-Package首次类/loader资源解析触发、MR有效视图、fragment附加根、标准native选择和Host真实consumer接线仍待实施；当前验证范围以gl-luo.2的实际证据为准，不将局部Android运行验证当作整个OSGi能力通过。
+
+普通组件由SCR创建；Context配置使用独占PID与精确service.id target，ExtensionArea仅持有标准服务使用关系。正常scan工件已接入设备测试，测试边界跨loader反射调用聚合方法；这段链路尚未提供具体类typed resolve、逐方法准入或完整冻结生命周期，旧调用路径仍未删除。
