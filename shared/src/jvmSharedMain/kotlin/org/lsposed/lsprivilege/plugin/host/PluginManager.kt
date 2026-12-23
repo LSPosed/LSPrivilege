@@ -597,6 +597,7 @@ class PluginManager(
             updateDecisions = repositoryAudit.readDecisions(),
             repositoryAudit = updatePolicies.readAuditFacts(),
             downloads = repositoryDownloads.snapshots(),
+            standardDistributions = distributions.inventory(),
         )
     }
 

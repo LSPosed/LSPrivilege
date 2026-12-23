@@ -7,6 +7,7 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryAuditFac
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdateCandidate
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdateDecisionFact
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicy
+import org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution
 
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
@@ -278,6 +279,8 @@ internal data class PluginManagementSnapshot(
     val updateDecisions: List<PluginUpdateDecisionFact>,
     val repositoryAudit: List<PluginRepositoryAuditFact>,
     val downloads: List<PluginDownloadSnapshot>,
+    /** Verified standard installations and static declarations; not activated or Ready instances. */
+    val standardDistributions: List<InstalledPluginDistribution>,
 )
 
 internal data class PendingPluginDeletion(
