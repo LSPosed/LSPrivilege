@@ -182,7 +182,7 @@ Android bundles SHALL be connected via the public framework installation path th
 
 ### Requirement: Android platform runtime variants preserve upstream identity and declared requirements
 
-Proposed; explicit approval is required before production implementation.
+Approved by the user; implementation remains subject to the stated platform qualification.
 
 Android SHALL retain API 31 and an unmodified official framework. Only SCR 2.3.0 and ConfigAdmin 1.10.0 MAY receive the platform EE adaptation described in design.md section 5. Variants SHALL preserve upstream provenance, source behavior and non-EE requirements, have distinct content identities, and pass actual Android qualification. Plugin authors' explicit EE requirements SHALL remain unchanged.
 
@@ -191,7 +191,7 @@ Android SHALL retain API 31 and an unmodified official framework. Only SCR 2.3.0
 - **WHEN** the approved platform-library variant is built for Android
 - **THEN** its original upstream JAR remains unchanged and the derived artifact has distinct coordinates or classifier and verified content identity
 - **AND** standard bnd header handling and D8 perform the adaptation; only the platform EE requirement is translated, preserving component/service declarations, tool provenance and all non-EE requirements without claiming Android implements JavaSE
-- **AND** the proposed Android Framework 7.0.5 baseline records its critical-fixes-only maintenance tradeoff and does not establish Desktop support
+- **AND** the approved Android Framework 7.0.5 baseline records its critical-fixes-only maintenance tradeoff and does not establish Desktop support
 - **AND** successful transformation alone does not establish compatibility: actual API 31 and applicable newer Android executions must resolve and start SCR/ConfigAdmin, activate components, apply configuration changes and stop correctly
 
 #### Scenario: An ordinary plugin explicitly requires JavaSE
