@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2024-2026 Lukas Maar
 // GhostLock adapter copyright (c) 2026 LSPrivilege contributors
-#ifndef GLKS_API_H
-#define GLKS_API_H
+#ifndef KS_API_H
+#define KS_API_H
 
 #include <stdint.h>
 
@@ -10,28 +10,28 @@
 extern "C" {
 #endif
 
-#define GLKS_ABI_VERSION 1U
+#define KS_ABI_VERSION 1U
 
-enum glks_status {
-    GLKS_STATUS_FOUND = 0,
-    GLKS_STATUS_NOT_FOUND = 1,
-    GLKS_STATUS_INVALID_REQUEST = 2,
-    GLKS_STATUS_SYSTEM_ERROR = 3,
-    GLKS_STATUS_DEADLINE = 4,
-    GLKS_STATUS_CLEANUP_UNKNOWN = 5,
-    GLKS_STATUS_INVALID_ADDRESS = 6,
+enum ks_status {
+    KS_STATUS_FOUND = 0,
+    KS_STATUS_NOT_FOUND = 1,
+    KS_STATUS_INVALID_REQUEST = 2,
+    KS_STATUS_SYSTEM_ERROR = 3,
+    KS_STATUS_DEADLINE = 4,
+    KS_STATUS_CLEANUP_UNKNOWN = 5,
+    KS_STATUS_INVALID_ADDRESS = 6,
 };
 
-enum glks_stage {
-    GLKS_STAGE_VALIDATE = 0,
-    GLKS_STAGE_SETUP = 1,
-    GLKS_STAGE_COLLISIONS = 2,
-    GLKS_STAGE_SCAN = 3,
-    GLKS_STAGE_CLEANUP = 4,
-    GLKS_STAGE_COMPLETE = 5,
+enum ks_stage {
+    KS_STAGE_VALIDATE = 0,
+    KS_STAGE_SETUP = 1,
+    KS_STAGE_COLLISIONS = 2,
+    KS_STAGE_SCAN = 3,
+    KS_STAGE_CLEANUP = 4,
+    KS_STAGE_COMPLETE = 5,
 };
 
-struct glks_find_request {
+struct ks_find_request {
     uint32_t struct_size;
     uint32_t abi_version;
     uint64_t mm_struct_slab_size;
@@ -49,7 +49,7 @@ struct glks_find_request {
     uint64_t deadline_monotonic_ns;
 };
 
-struct glks_find_result {
+struct ks_find_result {
     uint32_t struct_size;
     uint32_t abi_version;
     uint32_t status;
@@ -68,14 +68,14 @@ struct glks_find_result {
 };
 
 #if defined(_WIN32)
-#define GLKS_EXPORT __declspec(dllexport)
+#define KS_EXPORT __declspec(dllexport)
 #else
-#define GLKS_EXPORT __attribute__((visibility("default")))
+#define KS_EXPORT __attribute__((visibility("default")))
 #endif
 
-GLKS_EXPORT int glks_find_mm_struct_exact(
-    const struct glks_find_request *request,
-    struct glks_find_result *result
+KS_EXPORT int ks_find_mm_struct_exact(
+    const struct ks_find_request *request,
+    struct ks_find_result *result
 );
 
 #ifdef __cplusplus

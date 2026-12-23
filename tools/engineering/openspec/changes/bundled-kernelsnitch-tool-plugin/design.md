@@ -60,16 +60,44 @@ KernelSnitch 必须查找**执行该 Operation 的当前 RunHost process**的 `m
 
 强制越权记录：`2026-12-20 14:10 -0500 · 用户明确知情强制越过本次 L 级设计自检、独立设计审查和批准门 · 接受 API/owner/资源终结返工及技术债并要求直接编码 · 按 AGENTS §1 唯一例外进入实现；适用验证、代码审查、真实设备判据和本地提交不豁免；设计分析债须在合并前偿还`。
 
+用户纠正记录：`2026-12-21 · 用户否决 Kotlin 与 native 分属两个 Gradle module，明确要求 native 不能成为单独插件，并要求从已合入主线的版本重新分支修正 · 构建边界改为单一 :bundled-plugins:kernel-snitch module；CODE、NATIVE、host CTest 与设备测试均由该 module 拥有和产出，不保留独立 native producer project`。
+
+实现审查越权记录：`2026-12-21 · 单一 module 设计的非作者审查已先行关闭 KS-DESIGN-001/002；用户随后明确授权越过后续审查并要求立即实现 · 本批不再等待独立代码审查，接受构建接线或产物边界缺陷可能在合并后返工的技术债；适用构建、测试、结构门与本地提交不豁免`。
+
 ## Decisions
 
-### 1. 最小边界：一个 package、两个构建模块、零 Host 特判
+### 1. 最小边界：一个 package、一个构建模块、零 Host 特判
 
-最终产品只有一个插件 package `org.lsposed.lsprivilege.firstparty/kernel-snitch`。构建分成两个 Gradle module：
+最终产品只有一个插件 package `org.lsposed.lsprivilege.firstparty/kernel-snitch`，并且 Kotlin 与 native 归属同一个 Gradle module：
 
-- `:bundled-plugins:kernel-snitch`：JVM contract、KSP contribution、JNA adapter、manifest 与 `.glplugin.zip`；
-- `:bundled-plugins:kernel-snitch-native`：只负责 host CTest 与 Android ARM64 `.so`，通过 Android `sdkComponents.ndkDirectory` 使用与 AGP 一致的 NDK。
+- `:bundled-plugins:kernel-snitch`：Kotlin contract、KSP contribution、JNA adapter、manifest、native 源码、host CTest、Android ARM64 `.so`、设备测试与 `.glplugin.zip`；
+- module 通过同一 Android/AGP producer 取得 `sdkComponents.ndkDirectory`，其 package task 把本 module 的 CODE 与 NATIVE output 绑定到 manifest 中同一个 `kernel-snitch` module。
 
-第二个 module 是 build producer，不是第二个插件、runtime service 或共享 native daemon。package manifest 只有一个 module `kernel-snitch`，其 `CODE` 与 `NATIVE` entries 都归该 exact plugin module。
+不得建立第二个 native producer project、第二个插件、runtime service 或共享 native daemon。package manifest 只有一个 module `kernel-snitch`，其 `CODE` 与 `NATIVE` entries 都由同一 Gradle project 产出并归该 exact plugin module。
+
+单一 project 采用 `com.android.library`、Kotlin serialization 与
+`org.lsposed.lsprivilege.plugin-package`，不再应用 `org.jetbrains.kotlin.jvm`。
+Android Library 的 `release` variant 是 Kotlin/KSP 与 native 的共同 producer：
+
+1. `kspReleaseKotlin` 生成 Operation adapter 与
+   `META-INF/lsprivilege/operations` metadata，package target 的
+   `operationOutputs` 直接消费该 task provider；
+2. `bundleReleaseAar` 同时消费 `compileReleaseKotlin` 与
+   `externalNativeBuildRelease`，生成本 project 的 release AAR；
+3. `stageKernelSnitchCode` 从该 AAR 只提取 `classes.jar`，作为 `CODE`
+   artifact；`stageKernelSnitchAndroidArm64` 从同一 AAR 只提取
+   `jni/arm64-v8a/liblsprivilege_kernel_snitch.so`，作为 `NATIVE`
+   artifact；两个 staged output 都以 task/file provider 直接接到
+   `packageAndroidArm64GlPlugin`，不发布或解析跨 project configuration；
+4. `externalNativeBuildRelease` 同时构建插件 DSO 与设备测试 executable，
+   `stageKernelSnitchA301soDeviceTest` 只复制本 project intermediates 中的后者；
+5. Kotlin local unit tests 由 Android Library 的 `testDebugUnitTest` 承担；
+   root `kernelSnitchNativeHost` 则直接以本 project 的
+   `src/main/cpp`/`src/test/cpp` 为 CMake source/input。
+
+若实际 AGP/KSP task graph 不提供上述 producer 或 `bundleReleaseAar` 未携带
+KSP classes/resources 与 ARM64 DSO，实现必须停回本设计，不得恢复第二 project、
+从 PATH 猜 NDK 或改 package Gradle plugin 旁路。
 
 ```mermaid
 flowchart LR
@@ -142,9 +170,9 @@ stateDiagram-v2
 plugin-owned library 只导出一个前缀化 C ABI：
 
 ```c
-int glks_find_mm_struct_exact(
-    const struct glks_find_request *request,
-    struct glks_find_result *result
+int ks_find_mm_struct_exact(
+    const struct ks_find_request *request,
+    struct ks_find_result *result
 );
 ```
 
@@ -193,7 +221,7 @@ sequenceDiagram
     participant KS as Candidate context
     participant T as owned waiter/scan threads
     alt findMmStruct(exact size)
-        K->>N: glks_find_mm_struct_exact(size)
+        K->>N: ks_find_mm_struct_exact(size)
         N->>KS: create one fresh context
         KS->>T: find collisions + scan with deadline checks
         T-->>KS: joined result
@@ -201,7 +229,7 @@ sequenceDiagram
         N-->>K: address report
     else probeMmStructSlabSize(step policy)
       loop ordered distinct sizes
-        K->>N: glks_find_mm_struct_exact(candidate)
+        K->>N: ks_find_mm_struct_exact(candidate)
         N->>KS: create fresh context for current process
         KS->>T: find collisions + scan with deadline checks
         T-->>KS: joined result
@@ -258,7 +286,7 @@ host CMake 只编译纯 candidate/hash/bounds/state/ABI 与受控 fake resource 
 
 package task声明：
 
-- code artifact：JVM jar 经现有 D8 转成 Android code root；
+- code artifact：同 project release AAR 的 `classes.jar` 经现有 D8 转成 Android code root；
 - native artifact：logical name `lsprivilege_kernel_snitch`，ELF target 由 package verifier 核验；
 - operation metadata：由 KSP 输出；
 - target：Android/ARM64/minPlatform 31。
@@ -269,21 +297,21 @@ package task声明：
 
 | 路径 | 改动 |
 |---|---|
-| `settings.gradle.kts` | 注册两个新 build module |
+| `settings.gradle.kts` | 只注册 `:bundled-plugins:kernel-snitch` build module |
 | `androidApp/build.gradle.kts` | 把一个新 archive project 加入通用 bundled list |
-| `build.gradle.kts` | 把 KernelSnitch native host CTest 加入现有 `nativeTestHost` 聚合与证据模块列表 |
-| `bundled-plugins/kernel-snitch/build.gradle.kts` | Kotlin/KSP/package 配置，消费 native producer output |
+| `build.gradle.kts` | 保留 KernelSnitch native host CTest 聚合身份，把 source/input path 迁到单一 module |
+| `bundled-plugins/kernel-snitch/build.gradle.kts` | Kotlin/KSP/package 与同 module Android ARM64 native producer 配置；CODE/NATIVE output 不跨 project 消费 |
 | `bundled-plugins/kernel-snitch/plugin.conf` | package/module/target manifest，不声明 Attack/UI |
 | `bundled-plugins/kernel-snitch/src/main/kotlin/**` | DTO、两个同步 Operation 方法/contribution、JNA adapter、candidate policy、outcome mapping |
 | `bundled-plugins/kernel-snitch/src/test/kotlin/**` | generated contract、无状态/阻塞形状、candidate policy、fake native ownership/outcome tests |
-| `bundled-plugins/kernel-snitch-native/build.gradle.kts` | AGP NDK provider、host/Android CMake Gradle tasks及可消费 `.so` output |
-| `bundled-plugins/kernel-snitch-native/src/main/cpp/**` | CMake、单一前缀 C ABI、定点恢复/改写的 KernelSnitch、candidate isolation、资源 owner |
-| `bundled-plugins/kernel-snitch-native/src/test/cpp/**` | hash/bounds/ABI/state/candidate/resource-order host tests |
+| `bundled-plugins/kernel-snitch/src/main/cpp/**` | CMake、单一前缀 C ABI、定点恢复/改写的 KernelSnitch、candidate isolation、资源 owner |
+| `bundled-plugins/kernel-snitch/src/test/cpp/**` | hash/bounds/ABI/state/candidate/resource-order host tests及设备测试 |
+| `bundled-plugins/kernel-snitch-native/**` | 删除已合入基线的独立 project；源码、许可资源、host/device tests 全部迁入单一 module，不保留 build file、manifest 或 project output |
 | `tools/tests/native-test-disposition.tsv` | 退役 orphan 测试归属收口；不复制测试 |
 | `docs/development/documentation-standards.md` | 登记 P-TOOL-NATIVE-001 唯一入口 |
 | `docs/development/active-plan-target-uml.md` | 加入活跃计划目标结构与调用/资源终结视图 |
 | `docs/development/full-process-uml.md` | 仅实现落地同批更新当前视点；设计提交不提前画成事实 |
-| `docs/analysis/device-gates/<timestamp>-kernel-snitch-*.md` | 实际真机后保存 PASS/FAIL；未运行不创建虚假记录 |
+| `docs/analysis/device-gates/<timestamp>-kernel-snitch-*.md` | 把现有可重放命令/source/output path 迁到单一 module；新的实际真机才新增 PASS/FAIL，未运行不创建虚假记录 |
 
 明确冻结：`plugin-devel/api`、KSP、package Gradle plugin、generic Host/RunHost、Diagnose、43499/43284/98260 backend 候选、profile/KSE、UI 与 Desktop。若现有 Operation DTO/KSP/JNA/package contract不能承载本设计，停止并提交具名缺口，不在冻结范围旁路。
 
@@ -316,11 +344,12 @@ package task声明：
 | 合同/风险 | 方法 | PASS 判据 | 成功层级 |
 |---|---|---|---|
 | OpenSpec/链接/格式 | `openspec validate --strict`、指定 Markdown lint、Git diff | 工件完整、无重复 authority、链接有效 | 设计 |
-| generated Operation 与 DTO | module JVM tests + KSP output/package metadata test | 恰有两个非 suspend 方法 `findMmStruct`/`probeMmStructSlabSize`；类型、domain、dispatch一致；无 handle/stage selector | host contract |
+| 单一 project 结构 | `gradle projects`/task graph + 定点 `rg` + archive producer inspection | settings/project graph 只有 `:bundled-plugins:kernel-snitch`；除沿革归档外无独立 native project 名、project dependency/configuration或现行命令/path；CODE、NATIVE、KSP metadata、host/device tests与最终 archive均由该 project产出 | build structure |
+| generated Operation 与 DTO | `testDebugUnitTest` + KSP output/package metadata test | 恰有两个非 suspend 方法 `findMmStruct`/`probeMmStructSlabSize`；类型、domain、dispatch一致；无 handle/stage selector | host contract |
 | 候选政策 | Kotlin/native host unit tests | sysfs/explicit/BTF顺序、去重、ceil、溢出/非法拒绝 | host logic |
 | 历史 hash/scan/state 修复 | native host CTest | possible CPU vectors、2048/4096区分、bounds、sentinel/state全绿 | host native |
 | 资源终结顺序 | fake syscall/thread tests + fault injection | success/not-found/fail/deadline各 context 终结一次；wake→join→unmap→return | host native contract |
-| native export surface | host/Android ELF dynamic-symbol inspection | 只有 `glks_find_mm_struct_exact` 属于本插件公共 symbol；无 session/stage entry | native contract |
+| native export surface | host/Android ELF dynamic-symbol inspection | 只有 `ks_find_mm_struct_exact` 属于本插件公共 symbol；无 session/stage entry | native contract |
 | Android native build | plugin native Gradle task | NDK ARM64 build零 warning；ELF class/machine正确 | build |
 | package | `verifyAndroidArm64GlPluginPackage` | code/native/operation entries及archive自验通过 | package |
 | generic Host regression | 当前两个 Diagnose package门 + KernelSnitch archive index/unit tests | Host无plugin-name branch；现有插件不回归 | integration |

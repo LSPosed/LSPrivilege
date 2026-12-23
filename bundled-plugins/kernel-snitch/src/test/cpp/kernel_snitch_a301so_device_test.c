@@ -1,10 +1,12 @@
-#include "glks_api.h"
+#include "kernel_snitch_api.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <inttypes.h>
 #include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -17,8 +19,8 @@
 #define A301SO_FUTEX_SPACE_SIZE (UINT64_C(64) << 30U)
 #define A301SO_FUTEX_TABLE_SIZE UINT64_C(2048)
 
-struct glks_device_observation {
-    struct glks_find_result result;
+struct ks_device_observation {
+    struct ks_find_result result;
     uint32_t threads_before;
     uint32_t threads_at_return;
     uint32_t threads_after;
@@ -29,6 +31,32 @@ struct glks_device_observation {
     int affinity_equal;
     int resource_probe_error;
     uint64_t thread_settle_ns;
+};
+
+struct ks_device_config {
+    uint32_t mm_slab_order;
+    uint32_t thread_count;
+    uint32_t collision_count;
+    uint32_t waiter_count;
+    uint32_t pin_cpu;
+    uint32_t possible_cpu_count;
+    uint64_t direct_map_start;
+    uint64_t direct_map_end;
+    uint64_t canonical_address_mask;
+    uint64_t canonical_address_value;
+};
+
+static const struct ks_device_config A301SO_CONFIG = {
+    .mm_slab_order = A301SO_MM_SLAB_ORDER,
+    .thread_count = 8U,
+    .collision_count = 8U,
+    .waiter_count = 1024U,
+    .pin_cpu = 0U,
+    .possible_cpu_count = 8U,
+    .direct_map_start = A301SO_DIRECT_MAP_START,
+    .direct_map_end = A301SO_PROFILE_DIRECT_MAP_END,
+    .canonical_address_mask = A301SO_CANONICAL_MASK,
+    .canonical_address_value = A301SO_CANONICAL_MASK,
 };
 
 static uint64_t monotonic_ns(void) {
@@ -147,7 +175,7 @@ static void print_task_snapshot(const char *operation) {
                 (void)fclose(status);
             }
             printf(
-                "GLKS_DEVICE operation=%s residual_tid=%s residual_name=%s residual_%s\n",
+                "KS_DEVICE operation=%s residual_tid=%s residual_name=%s residual_%s\n",
                 operation,
                 entry->d_name,
                 name,
@@ -161,57 +189,62 @@ static void print_task_snapshot(const char *operation) {
 
 static const char *status_name(uint32_t status) {
     switch (status) {
-        case GLKS_STATUS_FOUND: return "FOUND";
-        case GLKS_STATUS_NOT_FOUND: return "NOT_FOUND";
-        case GLKS_STATUS_INVALID_REQUEST: return "INVALID_REQUEST";
-        case GLKS_STATUS_SYSTEM_ERROR: return "SYSTEM_ERROR";
-        case GLKS_STATUS_DEADLINE: return "DEADLINE";
-        case GLKS_STATUS_CLEANUP_UNKNOWN: return "CLEANUP_UNKNOWN";
-        case GLKS_STATUS_INVALID_ADDRESS: return "INVALID_ADDRESS";
+        case KS_STATUS_FOUND: return "FOUND";
+        case KS_STATUS_NOT_FOUND: return "NOT_FOUND";
+        case KS_STATUS_INVALID_REQUEST: return "INVALID_REQUEST";
+        case KS_STATUS_SYSTEM_ERROR: return "SYSTEM_ERROR";
+        case KS_STATUS_DEADLINE: return "DEADLINE";
+        case KS_STATUS_CLEANUP_UNKNOWN: return "CLEANUP_UNKNOWN";
+        case KS_STATUS_INVALID_ADDRESS: return "INVALID_ADDRESS";
         default: return "UNKNOWN";
     }
 }
 
 static const char *stage_name(uint32_t stage) {
     switch (stage) {
-        case GLKS_STAGE_VALIDATE: return "VALIDATE";
-        case GLKS_STAGE_SETUP: return "SETUP";
-        case GLKS_STAGE_COLLISIONS: return "COLLISIONS";
-        case GLKS_STAGE_SCAN: return "SCAN";
-        case GLKS_STAGE_CLEANUP: return "CLEANUP";
-        case GLKS_STAGE_COMPLETE: return "COMPLETE";
+        case KS_STAGE_VALIDATE: return "VALIDATE";
+        case KS_STAGE_SETUP: return "SETUP";
+        case KS_STAGE_COLLISIONS: return "COLLISIONS";
+        case KS_STAGE_SCAN: return "SCAN";
+        case KS_STAGE_CLEANUP: return "CLEANUP";
+        case KS_STAGE_COMPLETE: return "COMPLETE";
         default: return "UNKNOWN";
     }
 }
 
-static struct glks_find_request request_for(uint64_t size, uint64_t deadline_ns) {
-    return (struct glks_find_request) {
-        .struct_size = sizeof(struct glks_find_request),
-        .abi_version = GLKS_ABI_VERSION,
+static struct ks_find_request request_for(
+    const struct ks_device_config *config,
+    uint64_t size,
+    uint64_t deadline_ns
+) {
+    return (struct ks_find_request) {
+        .struct_size = sizeof(struct ks_find_request),
+        .abi_version = KS_ABI_VERSION,
         .mm_struct_slab_size = size,
-        .mm_slab_order = A301SO_MM_SLAB_ORDER,
-        .thread_count = 8U,
-        .collision_count = 8U,
-        .waiter_count = 1024U,
-        .pin_cpu = 0U,
-        .possible_cpu_count = 8U,
+        .mm_slab_order = config->mm_slab_order,
+        .thread_count = config->thread_count,
+        .collision_count = config->collision_count,
+        .waiter_count = config->waiter_count,
+        .pin_cpu = config->pin_cpu,
+        .possible_cpu_count = config->possible_cpu_count,
         .flags = 0U,
-        .direct_map_start = A301SO_DIRECT_MAP_START,
-        .direct_map_end = A301SO_PROFILE_DIRECT_MAP_END,
-        .canonical_address_mask = A301SO_CANONICAL_MASK,
-        .canonical_address_value = A301SO_CANONICAL_MASK,
+        .direct_map_start = config->direct_map_start,
+        .direct_map_end = config->direct_map_end,
+        .canonical_address_mask = config->canonical_address_mask,
+        .canonical_address_value = config->canonical_address_value,
         .deadline_monotonic_ns = deadline_ns,
     };
 }
 
-static struct glks_device_observation run_exact_with_bounds(
+static struct ks_device_observation run_exact_with_bounds(
+    const struct ks_device_config *config,
     const char *operation,
     uint64_t size,
     uint64_t timeout_ns,
     uint64_t direct_map_start,
     uint64_t direct_map_end
 ) {
-    struct glks_device_observation observation;
+    struct ks_device_observation observation;
     memset(&observation, 0, sizeof(observation));
     cpu_set_t affinity_before;
     cpu_set_t affinity_after;
@@ -226,15 +259,16 @@ static struct glks_device_observation run_exact_with_bounds(
         observation.resource_probe_error = 1;
     }
     uint64_t start = monotonic_ns();
-    struct glks_find_request request = request_for(
+    struct ks_find_request request = request_for(
+        config,
         size,
         start == 0U ? 1U : start + timeout_ns
     );
     request.direct_map_start = direct_map_start;
     request.direct_map_end = direct_map_end;
     observation.result.struct_size = sizeof(observation.result);
-    observation.result.abi_version = GLKS_ABI_VERSION;
-    int transport = glks_find_mm_struct_exact(&request, &observation.result);
+    observation.result.abi_version = KS_ABI_VERSION;
+    int transport = ks_find_mm_struct_exact(&request, &observation.result);
     if (sample_resources(
             &observation.threads_at_return,
             &observation.fds_after,
@@ -257,7 +291,7 @@ static struct glks_device_observation run_exact_with_bounds(
     }
     observation.affinity_equal = CPU_EQUAL(&affinity_before, &affinity_after) != 0;
     printf(
-        "GLKS_DEVICE operation=%s size=%" PRIu64 " transport=%d status=%s stage=%s "
+        "KS_DEVICE operation=%s size=%" PRIu64 " transport=%d status=%s stage=%s "
         "cleanup=%u errno=%d raw=0x%016" PRIx64 " canonical=0x%016" PRIx64 " "
         "elapsed_ns=%" PRIu64 " owner_pid=%" PRIu64 " owner_start=%" PRIu64 " "
         "attempted=%" PRIu64 " table=%" PRIu64 " collisions=%u "
@@ -290,25 +324,27 @@ static struct glks_device_observation run_exact_with_bounds(
         observation.resource_probe_error
     );
     fflush(stdout);
-    if (transport != 0) observation.result.status = GLKS_STATUS_SYSTEM_ERROR;
+    if (transport != 0) observation.result.status = KS_STATUS_SYSTEM_ERROR;
     return observation;
 }
 
-static struct glks_device_observation run_exact(
+static struct ks_device_observation run_exact(
+    const struct ks_device_config *config,
     const char *operation,
     uint64_t size,
     uint64_t timeout_ns
 ) {
     return run_exact_with_bounds(
+        config,
         operation,
         size,
         timeout_ns,
-        A301SO_DIRECT_MAP_START,
-        A301SO_PROFILE_DIRECT_MAP_END
+        config->direct_map_start,
+        config->direct_map_end
     );
 }
 
-static int resources_restored(const struct glks_device_observation *observation) {
+static int resources_restored(const struct ks_device_observation *observation) {
     return observation->resource_probe_error == 0 && observation->affinity_equal != 0 &&
         observation->threads_before == observation->threads_at_return &&
         observation->threads_before == observation->threads_after &&
@@ -317,7 +353,7 @@ static int resources_restored(const struct glks_device_observation *observation)
 }
 
 static int identity_matches(
-    const struct glks_device_observation *observation,
+    const struct ks_device_observation *observation,
     uint64_t owner_start_time_ticks
 ) {
     return observation->result.owner_pid == (uint64_t)getpid() &&
@@ -325,9 +361,9 @@ static int identity_matches(
         observation->result.owner_start_time_ticks == owner_start_time_ticks;
 }
 
-static int found_is_valid(const struct glks_device_observation *observation) {
-    const struct glks_find_result *result = &observation->result;
-    return result->status == GLKS_STATUS_FOUND && result->stage == GLKS_STAGE_COMPLETE &&
+static int found_is_valid(const struct ks_device_observation *observation) {
+    const struct ks_find_result *result = &observation->result;
+    return result->status == KS_STATUS_FOUND && result->stage == KS_STAGE_COMPLETE &&
         result->cleanup_complete != 0U && result->mm_struct_address != 0U &&
         result->canonical_mm_struct_address >= A301SO_DIRECT_MAP_START &&
         result->canonical_mm_struct_address < A301SO_PROFILE_DIRECT_MAP_END &&
@@ -336,9 +372,164 @@ static int found_is_valid(const struct glks_device_observation *observation) {
         result->attempted_candidates != 0U && resources_restored(observation);
 }
 
-int main(void) {
+static int parse_uint32(const char *text, uint32_t *value) {
+    if (text[0] == '-') return -1;
+    errno = 0;
+    char *end = NULL;
+    unsigned long parsed = strtoul(text, &end, 0);
+    if (errno != 0 || end == text || *end != '\0' || parsed > UINT32_MAX) return -1;
+    *value = (uint32_t)parsed;
+    return 0;
+}
+
+static int parse_uint64(const char *text, uint64_t *value) {
+    if (text[0] == '-') return -1;
+    errno = 0;
+    char *end = NULL;
+    unsigned long long parsed = strtoull(text, &end, 0);
+    if (errno != 0 || end == text || *end != '\0') return -1;
+    *value = (uint64_t)parsed;
+    return 0;
+}
+
+static int probe_result_is_terminal(
+    const struct ks_device_config *config,
+    const struct ks_device_observation *observation
+) {
+    const struct ks_find_result *result = &observation->result;
+    if (result->cleanup_complete == 0U || result->collision_count != config->collision_count ||
+        result->futex_table_size == 0U || result->system_errno != 0 ||
+        !resources_restored(observation)) {
+        return 0;
+    }
+    const uint64_t canonical = (result->mm_struct_address & ~config->canonical_address_mask) |
+        (config->canonical_address_value & config->canonical_address_mask);
+    const int canonical_in_bounds = canonical >= config->direct_map_start &&
+        canonical < config->direct_map_end;
+    if (result->status == KS_STATUS_FOUND) {
+        return result->stage == KS_STAGE_COMPLETE && result->mm_struct_address != 0U &&
+            result->canonical_mm_struct_address == canonical && canonical_in_bounds &&
+            (result->canonical_mm_struct_address & config->canonical_address_mask) ==
+                config->canonical_address_value &&
+            result->attempted_candidates != 0U;
+    }
+    if (result->status == KS_STATUS_NOT_FOUND) {
+        return result->stage == KS_STAGE_SCAN && result->mm_struct_address == 0U &&
+            result->canonical_mm_struct_address == 0U && result->attempted_candidates != 0U;
+    }
+    if (result->status == KS_STATUS_DEADLINE) {
+        const int address_is_consistent = result->mm_struct_address == 0U
+            ? result->canonical_mm_struct_address == 0U
+            : result->canonical_mm_struct_address == canonical;
+        return address_is_consistent &&
+            (result->stage == KS_STAGE_COLLISIONS || result->stage == KS_STAGE_SCAN);
+    }
+    if (result->status == KS_STATUS_INVALID_ADDRESS) {
+        return result->stage == KS_STAGE_SCAN && result->mm_struct_address != 0U &&
+            result->canonical_mm_struct_address == canonical && !canonical_in_bounds &&
+            result->attempted_candidates != 0U;
+    }
+    return 0;
+}
+
+static int run_probe_only(int argc, char **argv) {
+    if (argc < 5 || argc > 20) {
+        fprintf(
+            stderr,
+            "usage: %s --probe-only <possible-cpu-count> <mm-slab-order> <size> [size...]\n",
+            argv[0]
+        );
+        return 40;
+    }
+    struct ks_device_config config = A301SO_CONFIG;
+    if (parse_uint32(argv[2], &config.possible_cpu_count) != 0 ||
+        parse_uint32(argv[3], &config.mm_slab_order) != 0 ||
+        config.possible_cpu_count == 0U || config.possible_cpu_count > 256U ||
+        config.mm_slab_order > 20U) {
+        return 41;
+    }
+    config.thread_count = config.possible_cpu_count;
+    uint64_t candidates[16];
+    size_t candidate_count = 0U;
+    const uint64_t allocation_size = UINT64_C(4096) << config.mm_slab_order;
+    for (int index = 4; index < argc; ++index) {
+        uint64_t candidate = 0U;
+        if (parse_uint64(argv[index], &candidate) != 0 || candidate == 0U ||
+            candidate > (UINT64_C(1) << 20U) || candidate > allocation_size) {
+            return 42;
+        }
+        int duplicate = 0;
+        for (size_t existing = 0U; existing < candidate_count; ++existing) {
+            if (candidates[existing] == candidate) {
+                duplicate = 1;
+                break;
+            }
+        }
+        if (!duplicate) candidates[candidate_count++] = candidate;
+    }
+    const uint64_t second = UINT64_C(1000000000);
+    uint64_t owner_start_time_ticks = 0U;
+    uint64_t matching_address = 0U;
+    uint32_t matching_candidates = 0U;
+    uint32_t not_found_candidates = 0U;
+    uint32_t inconclusive_candidates = 0U;
+    for (size_t index = 0U; index < candidate_count; ++index) {
+        struct ks_device_observation attempt = run_exact(
+            &config,
+            "probeMmStructSlabSize",
+            candidates[index],
+            20U * second
+        );
+        if (!probe_result_is_terminal(&config, &attempt) ||
+            attempt.result.owner_pid != (uint64_t)getpid() ||
+            attempt.result.owner_start_time_ticks == 0U) {
+            return 43;
+        }
+        if (owner_start_time_ticks == 0U) {
+            owner_start_time_ticks = attempt.result.owner_start_time_ticks;
+        } else if (attempt.result.owner_start_time_ticks != owner_start_time_ticks) {
+            return 44;
+        }
+        if (attempt.result.status == KS_STATUS_FOUND) {
+            if (matching_address == 0U) {
+                matching_address = attempt.result.canonical_mm_struct_address;
+            } else if (attempt.result.canonical_mm_struct_address != matching_address) {
+                return 45;
+            }
+            ++matching_candidates;
+        } else if (attempt.result.status == KS_STATUS_NOT_FOUND) {
+            ++not_found_candidates;
+        } else {
+            ++inconclusive_candidates;
+        }
+    }
+    const char *summary_result = inconclusive_candidates != 0U
+        ? "INCONCLUSIVE"
+        : (matching_candidates == 0U ? "NOT_FOUND" : "CANDIDATE_MATCHES");
+    printf(
+        "KS_DEVICE operation=probeMmStructSlabSize result=%s matching_candidates=%u "
+        "not_found_candidates=%u inconclusive_candidates=%u matching_address=0x%016" PRIx64
+        " attempts=%d slab_size_inference=UNPROVEN\n",
+        summary_result,
+        matching_candidates,
+        not_found_candidates,
+        inconclusive_candidates,
+        matching_address,
+        (int)candidate_count
+    );
+    fflush(stdout);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1) {
+        if (strcmp(argv[1], "--probe-only") == 0) return run_probe_only(argc, argv);
+        fprintf(stderr, "unknown mode: %s\n", argv[1]);
+        return 46;
+    }
     const uint64_t second = 1000000000ULL;
-    struct glks_device_observation exact = run_exact(
+    struct ks_device_observation exact = run_exact(
+        &A301SO_CONFIG,
         "findMmStruct",
         A301SO_MM_STRUCT_SLAB_SIZE,
         30U * second
@@ -351,7 +542,8 @@ int main(void) {
     uint32_t matching_candidates = 0U;
     int expected_candidate_found = 0;
     for (size_t index = 0U; index < sizeof(candidates) / sizeof(candidates[0]); ++index) {
-        struct glks_device_observation attempt = run_exact(
+        struct ks_device_observation attempt = run_exact(
+            &A301SO_CONFIG,
             "probeMmStructSlabSize",
             candidates[index],
             20U * second
@@ -362,7 +554,7 @@ int main(void) {
             )) {
             return 20;
         }
-        if (attempt.result.status == GLKS_STATUS_FOUND) {
+        if (attempt.result.status == KS_STATUS_FOUND) {
             if (!found_is_valid(&attempt) ||
                 attempt.result.mm_struct_address != exact.result.mm_struct_address ||
                 attempt.result.canonical_mm_struct_address !=
@@ -373,8 +565,8 @@ int main(void) {
             if (candidates[index] == A301SO_MM_STRUCT_SLAB_SIZE) expected_candidate_found = 1;
             continue;
         }
-        if (attempt.result.status != GLKS_STATUS_NOT_FOUND ||
-            attempt.result.stage != GLKS_STAGE_SCAN ||
+        if (attempt.result.status != KS_STATUS_NOT_FOUND ||
+            attempt.result.stage != KS_STAGE_SCAN ||
             attempt.result.cleanup_complete == 0U ||
             attempt.result.attempted_candidates == 0U ||
             attempt.result.futex_table_size != A301SO_FUTEX_TABLE_SIZE ||
@@ -383,7 +575,7 @@ int main(void) {
         }
     }
     printf(
-        "GLKS_DEVICE operation=probeMmStructSlabSize matching_candidates=%u "
+        "KS_DEVICE operation=probeMmStructSlabSize matching_candidates=%u "
         "expected_sysfs=%" PRIu64 " expected_found=%d\n",
         matching_candidates,
         A301SO_MM_STRUCT_SLAB_SIZE,
@@ -393,19 +585,20 @@ int main(void) {
     if (matching_candidates == 0U || expected_candidate_found == 0) return 23;
 
     printf(
-        "GLKS_DEVICE operation=probeMmStructSlabSize result=CANDIDATE_MATCHES "
+        "KS_DEVICE operation=probeMmStructSlabSize result=CANDIDATE_MATCHES "
         "slab_size_inference=UNPROVEN expected_sysfs=%" PRIu64 "\n",
         A301SO_MM_STRUCT_SLAB_SIZE
     );
     fflush(stdout);
 
-    struct glks_device_observation collision_deadline = run_exact(
+    struct ks_device_observation collision_deadline = run_exact(
+        &A301SO_CONFIG,
         "collisionDeadlineCleanup",
         A301SO_MM_STRUCT_SLAB_SIZE,
         100000000ULL
     );
-    if (collision_deadline.result.status != GLKS_STATUS_DEADLINE ||
-        collision_deadline.result.stage != GLKS_STAGE_COLLISIONS ||
+    if (collision_deadline.result.status != KS_STATUS_DEADLINE ||
+        collision_deadline.result.stage != KS_STAGE_COLLISIONS ||
         collision_deadline.result.cleanup_complete == 0U ||
         collision_deadline.result.elapsed_ns > 5U * second ||
         !resources_restored(&collision_deadline) ||
@@ -417,15 +610,16 @@ int main(void) {
         (A301SO_PROFILE_DIRECT_MAP_END - A301SO_DIRECT_MAP_START) / 2U;
     const int address_in_lower_half =
         exact.result.canonical_mm_struct_address < direct_map_midpoint;
-    struct glks_device_observation scan_deadline = run_exact_with_bounds(
+    struct ks_device_observation scan_deadline = run_exact_with_bounds(
+        &A301SO_CONFIG,
         "scanDeadlineCleanup",
         768U,
         4U * second,
         address_in_lower_half ? direct_map_midpoint : A301SO_DIRECT_MAP_START,
         address_in_lower_half ? A301SO_PROFILE_DIRECT_MAP_END : direct_map_midpoint
     );
-    if (scan_deadline.result.status != GLKS_STATUS_DEADLINE ||
-        scan_deadline.result.stage != GLKS_STAGE_SCAN ||
+    if (scan_deadline.result.status != KS_STATUS_DEADLINE ||
+        scan_deadline.result.stage != KS_STAGE_SCAN ||
         scan_deadline.result.cleanup_complete == 0U ||
         scan_deadline.result.attempted_candidates == 0U ||
         scan_deadline.result.elapsed_ns > 8U * second ||

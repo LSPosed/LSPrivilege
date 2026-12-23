@@ -3,7 +3,7 @@
 生产实现对应提交 `47d994c4`
 （`feat(plugin): add bundled KernelSnitch tool`）。本记录对应的
 device-only driver 为
-`bundled-plugins/kernel-snitch-native/src/test/cpp/glks_a301so_device_test.c`。
+`bundled-plugins/kernel-snitch/src/test/cpp/glks_a301so_device_test.c`。
 
 ## 设备与入口
 
@@ -48,18 +48,20 @@ mask/value `0x0f00000000000000`。步进候选按调用顺序为
 调用状态。scan-deadline case 从 exact 命中地址所在 half 的反侧选择 32 GiB
 区间，以排除已知地址并确保实际进入 scan 后由 deadline 终止。
 
-受版本管理的 producer 是：
+单一 plugin/module 纠正后的 producer 入口是：
 
 ```text
 ANDROID_HOME=/Users/nickji/Library/Android/sdk ./gradlew \
-  :bundled-plugins:kernel-snitch-native:stageKernelSnitchA301soDeviceTest \
+  :bundled-plugins:kernel-snitch:stageKernelSnitchA301soDeviceTest \
   --console=plain
 ```
 
-该 task 使用 AGP/NDK 30 与 module CMake target，把同时编译 production
-`kernel_snitch.c` 的 executable 固定到
-`build/bundled-plugins/kernel-snitch-native/outputs/deviceTest/androidArm64/`。
-最终被测 ELF SHA-256 为
+该 task 使用 AGP/NDK 30 与同一 plugin module 的 CMake target，把同时编译
+production `kernel_snitch.c` 的 executable 固定到
+`bundled-plugins/kernel-snitch/build/outputs/deviceTest/androidArm64/`。本记录的
+真机运行发生在单一 module 纠正之前；纠正只迁移 build owner/path，没有修改
+native 源码，但新路径重编的 ELF 未在本记录中重新部署，不能据此冒充新的产物
+身份 PASS。原门禁最终被测 ELF SHA-256 为
 `f5b70e19c0597909073db67ef668b660f8427a85c53209445e35f0cc2724eead`；
 设备端 `sha256sum` 一致。
 
@@ -98,13 +100,14 @@ SHA-256 为
 `c63b19fcb4d4bbfa4110690896ec062a4e214cf295cc96dc70df61bb978438f3`；
 逐项值已固化在上表。
 
-最终部署、身份与运行命令为：
+下列部署命令已按当前单一 module 的 producer path 更新；本记录中的 stdout 与
+设备 SHA 仍属于上段明确的原门禁产物，本次结构纠正没有重新执行这些设备命令：
 
 <!-- markdownlint-disable MD013 -->
 
 ```sh
 adb -s QV770MFGJ1 push \
-  build/bundled-plugins/kernel-snitch-native/outputs/deviceTest/androidArm64/glks_a301so_device_test \
+  bundled-plugins/kernel-snitch/build/outputs/deviceTest/androidArm64/glks_a301so_device_test \
   /data/local/tmp/glks_a301so_device_test
 adb -s QV770MFGJ1 shell \
   'chown shell:shell /data/local/tmp/glks_a301so_device_test; chmod 0755 /data/local/tmp/glks_a301so_device_test; sha256sum /data/local/tmp/glks_a301so_device_test'
