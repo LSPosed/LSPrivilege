@@ -167,6 +167,22 @@ Discovery MAY use compatible ranges and declared default ranking policies. Expli
 - **AND** a domain may be stored without a caller, while a caller preparation request requires an actual unambiguous publication
 - **AND** this management snapshot alone is not reported as runtime retention, resolved wiring, ready business instances or completed execution freezing
 
+#### Scenario: Captured inputs feed Android provider metadata preparation
+
+- **WHEN** a caller-owned preparation handle acquires captured eligible content and then starts metadata preparation
+- **THEN** it owns verified private archive and bundle copies before framework loading and does not reselect from later live management state
+- **AND** platform runtime inputs come from the normal bundled platform distribution and its standard content index
+- **AND** removing the original temporary installation source after acquisition does not prevent loading metadata and resources from the owned copies
+- **AND** the complete known publication set and actual resolved Class identities and wires are verified without constructing SDK Context or calling business creation
+
+#### Scenario: Metadata preparation cleanup fails
+
+- **WHEN** input acquisition, framework startup or metadata cleanup fails
+- **THEN** the previously delivered handle retains ownership of its registered partial resources and failed cleanup items for retry
+- **AND** framework stop failure or timeout prevents deletion of still-required content; a later STOPPED event does not erase an earlier cleanup failure
+- **AND** child source cleanup cannot remove shared archives or siblings, and the parent root is removed only after its prerequisite cleanup succeeds
+- **AND** these metadata-only close rules are not applied as a lifetime limit to subsequently delivered ordinary business instances
+
 #### Scenario: Provider owns its nested selection
 
 - **WHEN** consumers A and B choose different provider configurations, each of which depends on a codec
