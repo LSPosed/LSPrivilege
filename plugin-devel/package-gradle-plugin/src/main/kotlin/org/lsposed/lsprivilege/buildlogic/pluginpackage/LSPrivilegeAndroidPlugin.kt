@@ -16,6 +16,7 @@ import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.bundling.Zip
 import org.gradle.api.tasks.Sync
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import javax.inject.Inject
 
 abstract class AndroidPluginExtension @Inject constructor() {
@@ -34,6 +35,9 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
         pluginManager.apply("com.google.devtools.ksp")
         pluginManager.apply("biz.aQute.bnd.builder")
         pluginManager.apply("maven-publish")
+        tasks.withType(KotlinJvmCompile::class.java).configureEach {
+            compilerOptions.freeCompilerArgs.addAll("-Xcontext-parameters", "-Xexplicit-context-arguments")
+        }
         val publication = extensions.getByType(PublishingExtension::class.java).publications.create("androidPlugin", MavenPublication::class.java) {
             from(components.getByName("java"))
         }

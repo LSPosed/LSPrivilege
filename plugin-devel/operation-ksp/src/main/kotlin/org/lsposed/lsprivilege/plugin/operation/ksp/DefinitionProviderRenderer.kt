@@ -115,7 +115,8 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
     private fun classLiteral(type: KSType): String = requireNotNull(type.declaration.qualifiedName).asString() + "::class.java"
     private fun literal(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + "\""
     internal fun renderType(type: KSType): String {
-        val name = requireNotNull(type.declaration.qualifiedName).asString()
+        val name = if (type.declaration is KSTypeParameter) "`${type.declaration.simpleName.asString()}`"
+            else requireNotNull(type.declaration.qualifiedName).asString()
         val arguments = type.arguments.joinToString(", ") { argument ->
             argument.type?.resolve()?.let { nested ->
                 (when (argument.variance) { Variance.COVARIANT -> "out "; Variance.CONTRAVARIANT -> "in "; else -> "" }) + renderType(nested)
