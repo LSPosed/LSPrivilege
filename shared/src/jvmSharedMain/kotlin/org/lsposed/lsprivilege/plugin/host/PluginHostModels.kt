@@ -18,6 +18,7 @@ import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.lsposed.lsprivilege.plugin.core.PluginPackageManifest
 import org.lsposed.lsprivilege.plugin.core.TargetModel
 import java.nio.file.Path
+import org.osgi.service.feature.ID
 
 data class HostCompatibility(
     val platform: PlatformModel,
@@ -187,6 +188,20 @@ internal sealed interface GlobalEnableDiagnostic {
     data class Corrupt(val reason: String) : GlobalEnableDiagnostic
 }
 
+internal data class InstalledFeatureIdentity(val archiveSha256: String, val featureId: ID) {
+    init {
+        require(archiveSha256.length == 64 && archiveSha256.all { it in '0'..'9' || it in 'a'..'f' }) {
+            "Feature installation needs a canonical archive SHA-256"
+        }
+    }
+}
+
+internal sealed interface FeatureEnableDiagnostic {
+    data class Valid(val installations: Set<InstalledFeatureIdentity>) : FeatureEnableDiagnostic
+    data object Missing : FeatureEnableDiagnostic
+    data class Corrupt(val reason: String) : FeatureEnableDiagnostic
+}
+
 internal data class CorruptSelectionRecord(
     val relativePath: String,
     val coordinate: org.lsposed.lsprivilege.plugin.api.PluginCoordinate?,
@@ -281,6 +296,7 @@ internal data class PluginManagementSnapshot(
     val downloads: List<PluginDownloadSnapshot>,
     /** Verified standard installations and static declarations; not activated or Ready instances. */
     val standardDistributions: List<InstalledPluginDistribution>,
+    val standardFeatureEnable: FeatureEnableDiagnostic,
 )
 
 internal data class PendingPluginDeletion(

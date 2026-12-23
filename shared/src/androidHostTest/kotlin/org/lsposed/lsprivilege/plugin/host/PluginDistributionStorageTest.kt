@@ -24,6 +24,68 @@ import kotlinx.serialization.json.*
 class PluginDistributionStorageTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun exactFeatureGlobalEnablePersistsAndDoesNotChangeInstallationsOrLegacySelection() {
+        val root = temporary.newFolder("feature-enable").toPath()
+        val manager = manager(root)
+        val archive = normalArchive()
+        val sourceFact = PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)
+        val first = manager.installDistribution(PathPluginArchiveSource(archive, sourceFact))
+        val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
+        val feature = first.features.single()
+        val otherId = service.getID(feature.id.groupId, "scan-other", feature.id.version, "osgifeature", "android")
+        val otherFeature = service.builderFactory.newFeatureBuilder(otherId).addBundles(*feature.bundles.toTypedArray()).build()
+        val otherJson = StringWriter().also { service.writeFeature(otherFeature, it) }.toString().toByteArray(Charsets.UTF_8)
+        val combinedArchive = temporary.newFile("combined.zip").toPath()
+        rewrite(archive, combinedArchive, mapOf("other.osgifeature" to otherJson)) { _, bytes -> bytes }
+        val combined = manager.installDistribution(PathPluginArchiveSource(combinedArchive, sourceFact))
+        assertNotEquals(first.archiveSha256, combined.archiveSha256)
+        assertTrue(combined.features.any { it.id == feature.id })
+        assertEquals(2, combined.features.size)
+        val firstKey = InstalledFeatureIdentity(first.archiveSha256, feature.id)
+        val combinedOwner = InstalledFeatureIdentity(combined.archiveSha256, feature.id)
+        val combinedOther = InstalledFeatureIdentity(combined.archiveSha256, otherId)
+        assertTrue(manager.refreshManagement().standardFeatureEnable is FeatureEnableDiagnostic.Missing)
+        val legacyBefore = manager.selectionSnapshot()
+        manager.setFeatureGloballyEnabled(firstKey, true)
+        manager.setFeatureGloballyEnabled(combinedOther, true)
+        val reopened = manager(root)
+        assertEquals(setOf(firstKey, combinedOther),
+            (reopened.refreshManagement().standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations)
+        val statePath = root.resolve("selections/enabled-features.json")
+        val persisted = Files.readAllBytes(statePath)
+        reopened.setFeatureGloballyEnabled(firstKey, true)
+        assertArrayEquals(persisted, Files.readAllBytes(statePath))
+        assertThrows(IllegalArgumentException::class.java) {
+            reopened.setFeatureGloballyEnabled(InstalledFeatureIdentity("0".repeat(64), feature.id), true)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            reopened.setFeatureGloballyEnabled(InstalledFeatureIdentity(first.archiveSha256, otherId), true)
+        }
+        assertArrayEquals(persisted, Files.readAllBytes(statePath))
+        reopened.setFeatureGloballyEnabled(combinedOwner, true)
+        reopened.setFeatureGloballyEnabled(firstKey, false)
+        assertEquals(setOf(combinedOwner, combinedOther),
+            (manager(root).refreshManagement().standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations)
+        // A persisted key may outlive the installed content; disabling it needs no artifact.
+        val stale = InstalledFeatureIdentity("0".repeat(64), otherId)
+        PluginSelectionStore(root).setFeatureEnabled(stale, true)
+        reopened.setFeatureGloballyEnabled(stale, false)
+        val management = manager(root).refreshManagement()
+        assertEquals(setOf(combinedOwner, combinedOther),
+            (management.standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations)
+        assertEquals(setOf(first.archiveSha256, combined.archiveSha256), management.standardDistributions.map { it.archiveSha256 }.toSet())
+        assertTrue(management.standardDistributions.all { it.source == sourceFact })
+        assertEquals(legacyBefore, reopened.selectionSnapshot())
+        assertTrue(management.selections.corruptRecords.isEmpty())
+        val corrupt = "{not-json".toByteArray()
+        Files.write(statePath, corrupt)
+        assertTrue(manager(root).refreshManagement().standardFeatureEnable is FeatureEnableDiagnostic.Corrupt)
+        assertThrows(IllegalStateException::class.java) { reopened.setFeatureGloballyEnabled(firstKey, true) }
+        assertThrows(IllegalStateException::class.java) { reopened.setFeatureGloballyEnabled(firstKey, false) }
+        assertArrayEquals(corrupt, Files.readAllBytes(statePath))
+        assertEquals(legacyBefore, reopened.selectionSnapshot())
+    }
+
     @Test fun normalDistributionIsAtomicIdempotentAndKeepsItsOriginalSource() {
         val root = temporary.newFolder("store").toPath()
         val manager = manager(root)
@@ -144,13 +206,18 @@ class PluginDistributionStorageTest {
         }.use { Files.copy(it, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
     }
 
-    private fun rewrite(source: Path, target: Path, change: (String, ByteArray) -> ByteArray) {
+    private fun rewrite(source: Path, target: Path, additions: Map<String, ByteArray> = emptyMap(), change: (String, ByteArray) -> ByteArray) {
         ZipInputStream(Files.newInputStream(source)).use { input ->
             ZipOutputStream(Files.newOutputStream(target)).use { output ->
                 while (true) {
                     val entry = input.nextEntry ?: break
                     val bytes = if (entry.isDirectory) byteArrayOf() else change(entry.name, input.readBytes())
                     output.putNextEntry(ZipEntry(entry.name))
+                    output.write(bytes)
+                    output.closeEntry()
+                }
+                for ((name, bytes) in additions) {
+                    output.putNextEntry(ZipEntry(name))
                     output.write(bytes)
                     output.closeEntry()
                 }

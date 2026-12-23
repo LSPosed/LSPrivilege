@@ -18,6 +18,8 @@ import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.lsposed.lsprivilege.plugin.host.HostCompatibility
 import org.lsposed.lsprivilege.plugin.host.PluginManager
+import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
+import org.lsposed.lsprivilege.plugin.host.FeatureEnableDiagnostic
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
 import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveStagingException
@@ -61,6 +63,11 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertTrue(standard.declarationCatalog.single().bundles.single().state is DeclarationCatalogState.Available)
             assertTrue(before.installations.isEmpty())
             assertEquals(selection.selections, before.selections.selections)
+            assertTrue(before.standardFeatureEnable is FeatureEnableDiagnostic.Missing)
+            val identity = InstalledFeatureIdentity(standard.archiveSha256, standard.features.single().id)
+            reopened.setFeatureGloballyEnabled(identity, true)
+            assertEquals(setOf(identity), (PluginManager(root, compatibility()).refreshManagement()
+                .standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations)
 
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(archive.copyOf(archive.size / 2))
             val failure = runCatching {
@@ -86,6 +93,10 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertEquals(before.installations, after.installations)
             assertEquals(before.selections, after.selections)
             assertEquals(selection, reopened.selectionSnapshot())
+            assertEquals(setOf(identity), (after.standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations)
+            reopened.setFeatureGloballyEnabled(identity, false)
+            assertTrue((PluginManager(root, compatibility()).refreshManagement()
+                .standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations.isEmpty())
         } finally {
             root.toFile().deleteRecursively()
         }
