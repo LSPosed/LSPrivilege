@@ -6,6 +6,9 @@ import java.nio.file.Path
 import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
+import java.util.ServiceLoader
+import org.osgi.service.feature.FeatureService
+import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -22,6 +25,7 @@ import org.lsposed.lsprivilege.plugin.host.atomicWrite
 
 internal data class StoredRepositoryCatalogEnvelope(
     val rawCatalog: ByteArray,
+    val rawIndex: ByteArray,
     val keyId: String,
     val signature: ByteArray,
     val verifiedAtEpochMillis: Long,
@@ -66,7 +70,7 @@ internal class PluginRepositoryConfigStore(private val root: Path) {
         }
         var decodedRevision: Long? = null
         try {
-            val (config, revision) = decode(Files.readString(path))
+            val (config, revision) = decode(Files.newBufferedReader(path).use { it.readText() })
             decodedRevision = revision
             require(config.repositoryId == repositoryId) { "repository config identity differs from storage key" }
             validate(config)
@@ -96,7 +100,7 @@ internal class PluginRepositoryConfigStore(private val root: Path) {
                         PluginRepositoryConfigDiagnostic.Invalid(id, it.message ?: it::class.java.simpleName)
                     } ?: PluginRepositoryConfigDiagnostic.Invalid(id, "repository config disappeared")
                 }
-            }.toList()
+            }.iterator().asSequence().toList()
         }
     }
 
@@ -119,7 +123,7 @@ internal class PluginRepositoryConfigStore(private val root: Path) {
         config.pinnedKeys.forEach { key ->
             require(
                 runCatching {
-                    KeyFactory.getInstance("Ed25519").generatePublic(
+                    KeyFactory.getInstance("Ed25519", RepositorySignatureProvider.instance).generatePublic(
                         X509EncodedKeySpec(Base64.getDecoder().decode(key.x509PublicKeyBase64)),
                     )
                 }.isSuccess,
@@ -203,7 +207,7 @@ internal class PluginRepositoryCatalogStore(private val root: Path) {
         require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) {
             "verified repository catalog is not a regular file"
         }
-        decode(Files.readString(path))
+        decode(Files.newBufferedReader(path).use { it.readText() })
     }
 
     fun recordFailure(repositoryId: String, failure: PluginRepositoryFailure) =
@@ -225,7 +229,7 @@ internal class PluginRepositoryCatalogStore(private val root: Path) {
         if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return@withLock null
         try {
             require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path))
-            val value = json.parseToJsonElement(Files.readString(path)).jsonObject
+            val value = json.parseToJsonElement(Files.newBufferedReader(path).use { it.readText() }).jsonObject
             require(value.keys == setOf("code", "message", "observedAtEpochMillis"))
             PluginRepositoryFailure(
                 code = PluginRepositoryFailureCode.valueOf(value.requiredString("code")),
@@ -247,6 +251,7 @@ internal class PluginRepositoryCatalogStore(private val root: Path) {
     private fun encode(value: StoredRepositoryCatalogEnvelope): JsonObject = JsonObject(
         linkedMapOf(
             "rawCatalogBase64" to JsonPrimitive(Base64.getEncoder().encodeToString(value.rawCatalog)),
+            "rawIndexBase64" to JsonPrimitive(Base64.getEncoder().encodeToString(value.rawIndex)),
             "keyId" to JsonPrimitive(value.keyId),
             "signatureBase64" to JsonPrimitive(Base64.getEncoder().encodeToString(value.signature)),
             "verifiedAtEpochMillis" to JsonPrimitive(value.verifiedAtEpochMillis),
@@ -259,13 +264,14 @@ internal class PluginRepositoryCatalogStore(private val root: Path) {
         val value = json.parseToJsonElement(source).jsonObject
         require(
             value.keys == setOf(
-                "rawCatalogBase64", "keyId", "signatureBase64", "verifiedAtEpochMillis", "generation", "rawSha256",
+                "rawCatalogBase64", "rawIndexBase64", "keyId", "signatureBase64", "verifiedAtEpochMillis", "generation", "rawSha256",
             ),
         ) {
             "verified catalog envelope has missing or unknown fields"
         }
         return StoredRepositoryCatalogEnvelope(
             rawCatalog = Base64.getDecoder().decode(value.requiredString("rawCatalogBase64")),
+            rawIndex = Base64.getDecoder().decode(value.requiredString("rawIndexBase64")),
             keyId = value.requiredString("keyId"),
             signature = Base64.getDecoder().decode(value.requiredString("signatureBase64")),
             verifiedAtEpochMillis = value.getValue("verifiedAtEpochMillis").jsonPrimitive.long,
@@ -311,7 +317,7 @@ internal class PluginUpdatePolicyStore(private val root: Path) {
         require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) {
             "plugin update policy is not a regular file"
         }
-        val value = json.parseToJsonElement(Files.readString(path)).jsonObject
+        val value = json.parseToJsonElement(Files.newBufferedReader(path).use { it.readText() }).jsonObject
         require(
             value.keys == setOf("revision", "automaticDownload", "automaticSelection", "allowDowngrade", "mutations"),
         ) {
@@ -377,8 +383,8 @@ internal class PluginRepositoryAuditStore(private val root: Path) {
                     "decisionId" to JsonPrimitive(fact.decisionId),
                     "repositoryId" to JsonPrimitive(fact.repositoryId),
                     "catalogGeneration" to JsonPrimitive(fact.catalogGeneration),
-                    "candidate" to encodePackageIdentity(fact.candidate),
-                    "currentIdentity" to (fact.currentIdentity?.let(::encodePackageIdentity) ?: JsonNull),
+                    "candidate" to encodeRepositoryFeatureIdentity(fact.candidate),
+                    "currentIdentity" to (fact.currentIdentity?.let(::encodeInstalledFeatureIdentity) ?: JsonNull),
                     "accepted" to JsonPrimitive(fact.accepted),
                     "reason" to JsonPrimitive(fact.reason),
                     "decidedAtEpochMillis" to JsonPrimitive(fact.decidedAtEpochMillis),
@@ -394,7 +400,7 @@ internal class PluginRepositoryAuditStore(private val root: Path) {
         }
         Files.list(auditRoot).use { entries ->
             entries.filter { it.fileName.toString().endsWith(".decision.json") }.sorted().map { path ->
-                val value = Json.parseToJsonElement(Files.readString(path)).jsonObject
+                val value = Json.parseToJsonElement(Files.newBufferedReader(path).use { it.readText() }).jsonObject
                 require(
                     value.keys == setOf(
                         "decisionId", "repositoryId", "catalogGeneration", "candidate", "currentIdentity",
@@ -405,14 +411,14 @@ internal class PluginRepositoryAuditStore(private val root: Path) {
                     decisionId = value.requiredString("decisionId"),
                     repositoryId = value.requiredString("repositoryId"),
                     catalogGeneration = value.getValue("catalogGeneration").jsonPrimitive.long,
-                    candidate = decodePackageIdentity(value.getValue("candidate").jsonObject),
+                    candidate = decodeRepositoryFeatureIdentity(value.getValue("candidate").jsonObject),
                     currentIdentity = value["currentIdentity"]?.takeUnless { it is JsonNull }?.jsonObject
-                        ?.let(::decodePackageIdentity),
+                        ?.let(::decodeInstalledFeatureIdentity),
                     accepted = value.getValue("accepted").jsonPrimitive.boolean,
                     reason = value.requiredString("reason"),
                     decidedAtEpochMillis = value.getValue("decidedAtEpochMillis").jsonPrimitive.long,
                 )
-            }.toList()
+            }.iterator().asSequence().toList()
         }
     }
 }
@@ -420,4 +426,23 @@ internal class PluginRepositoryAuditStore(private val root: Path) {
 internal fun requireRepositoryId(value: String): String {
     require(value.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid repository ID" }
     return value
+}
+
+private fun featureId(value: String) = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader)
+    .single().getIDfromMavenCoordinates(value)
+
+private fun encodeRepositoryFeatureIdentity(value: RepositoryFeatureIdentity) = JsonObject(mapOf(
+    "featureId" to JsonPrimitive(value.featureId.toString()), "featureSha256" to JsonPrimitive(value.featureSha256),
+    "archiveSha256" to JsonPrimitive(value.archiveSha256),
+))
+private fun decodeRepositoryFeatureIdentity(value: JsonObject): RepositoryFeatureIdentity {
+    require(value.keys == setOf("featureId", "featureSha256", "archiveSha256"))
+    return RepositoryFeatureIdentity(featureId(value.requiredString("featureId")), value.requiredString("featureSha256"), value.requiredString("archiveSha256"))
+}
+private fun encodeInstalledFeatureIdentity(value: InstalledFeatureIdentity) = JsonObject(mapOf(
+    "featureId" to JsonPrimitive(value.featureId.toString()), "archiveSha256" to JsonPrimitive(value.archiveSha256),
+))
+private fun decodeInstalledFeatureIdentity(value: JsonObject): InstalledFeatureIdentity {
+    require(value.keys == setOf("featureId", "archiveSha256"))
+    return InstalledFeatureIdentity(value.requiredString("archiveSha256"), featureId(value.requiredString("featureId")))
 }

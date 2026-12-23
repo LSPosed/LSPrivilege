@@ -173,6 +173,29 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
             isPreserveFileTimestamps = false
             isReproducibleFileOrder = true
         }
+        val remote = tasks.register("androidPluginRemoteRepository", AndroidPluginRemoteRepositoryTask::class.java) {
+            dependsOn(publish)
+            stagedRepository.set(releaseDirectory)
+            distributionFile.set(distribution.flatMap { it.archiveFile })
+            distributionPath.set(coordinates.map { (group, artifact, version) ->
+                "${group.replace('.', '/')}/$artifact/$version/$artifact-$version-android.zip"
+            })
+            repositoryName.set(coordinates.map { "${it.first}.${it.second}-android" })
+            outputDirectory.set(layout.buildDirectory.dir("outputs/android-plugin/remote-repository"))
+        }
+        tasks.register("signAndroidPluginRepository", AndroidPluginRepositoryFreshnessTask::class.java) {
+            repositoryDirectory.set(remote.flatMap { it.outputDirectory })
+            signedRepository.set(layout.buildDirectory.dir("outputs/android-plugin/signed-repository"))
+        }
+        configurations.create("androidPluginRemoteRepositoryElements") {
+            isCanBeResolved = false
+            isCanBeConsumed = true
+            attributes {
+                attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements::class.java, "lsprivilege-repository"))
+            }
+            outgoing.capability(coordinates.map { (group, artifact, version) -> "$group:$artifact:$version" })
+            outgoing.artifact(remote.flatMap { it.outputDirectory })
+        }
         configurations.create("androidPluginFeatureElements") {
             isCanBeResolved = false
             isCanBeConsumed = true

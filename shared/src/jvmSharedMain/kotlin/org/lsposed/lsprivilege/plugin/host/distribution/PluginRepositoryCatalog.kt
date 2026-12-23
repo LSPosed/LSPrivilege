@@ -2,6 +2,7 @@ package org.lsposed.lsprivilege.plugin.host.distribution
 
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.net.URI
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
@@ -53,14 +54,14 @@ internal class PluginRepositoryCatalogCoordinator(
             val rawCatalog = get(
                 transport,
                 config,
-                resolveUrl(config.baseUrl, "catalog.json"),
+                resolveUrl(config.baseUrl, "repository-freshness.json"),
                 config.maximumCatalogBytes,
                 isCanceled = isCanceled,
             )
             val rawSignature = get(
                 transport,
                 config,
-                resolveUrl(config.baseUrl, "catalog.json.sig"),
+                resolveUrl(config.baseUrl, "repository-freshness.json.sig"),
                 MAXIMUM_SIGNATURE_DOCUMENT_BYTES,
                 missingCode = PluginRepositoryFailureCode.SIGNATURE_MISSING,
                 isCanceled = isCanceled,
@@ -72,6 +73,9 @@ internal class PluginRepositoryCatalogCoordinator(
                     "catalog signature names an unpinned repository key",
                 )
             verify(rawCatalog, signatureDocument.signature, key)
+            val rawIndex = get(transport, config, resolveUrl(config.baseUrl, "repository.xml"),
+                config.maximumCatalogBytes, isCanceled = isCanceled)
+            val parsed = decodeCatalog(rawCatalog, rawIndex, URI(resolveUrl(config.baseUrl, "repository.xml")), key.keyId, clock())
             return configStore.transaction {
                 val completedAt = clock()
                 val latest = configStore.read(repositoryId) as? PluginRepositoryConfigDiagnostic.Valid
@@ -81,7 +85,7 @@ internal class PluginRepositoryCatalogCoordinator(
                         "repository configuration changed during refresh",
                     )
                 }
-                val catalog = decodeCatalog(rawCatalog, key.keyId, completedAt)
+                val catalog = parsed.copy(verifiedAtEpochMillis = completedAt)
                 requireCatalogPolicy(config, catalog, completedAt)
                 val stored = try {
                     catalogStore.read(repositoryId)
@@ -108,6 +112,7 @@ internal class PluginRepositoryCatalogCoordinator(
                     repositoryId,
                     StoredRepositoryCatalogEnvelope(
                         rawCatalog = rawCatalog,
+                        rawIndex = rawIndex,
                         keyId = key.keyId,
                         signature = signatureDocument.signature,
                         verifiedAtEpochMillis = completedAt,
@@ -210,7 +215,7 @@ internal class PluginRepositoryCatalogCoordinator(
                 "stored catalog digest differs from its verified envelope",
             )
         }
-        val catalog = decodeCatalog(envelope.rawCatalog, key.keyId, envelope.verifiedAtEpochMillis)
+        val catalog = decodeCatalog(envelope.rawCatalog, envelope.rawIndex, URI(resolveUrl(config.baseUrl, "repository.xml")), key.keyId, envelope.verifiedAtEpochMillis)
         if (catalog.generation != envelope.generation || catalog.rawSha256 != envelope.rawSha256) {
             throw PluginRepositoryException(
                 PluginRepositoryFailureCode.CATALOG_INVALID,
@@ -273,10 +278,10 @@ internal class PluginRepositoryCatalogCoordinator(
 
     private fun verify(raw: ByteArray, signatureBytes: ByteArray, key: PluginRepositoryPinnedKey) {
         try {
-            val publicKey = KeyFactory.getInstance("Ed25519").generatePublic(
+            val publicKey = KeyFactory.getInstance("Ed25519", RepositorySignatureProvider.instance).generatePublic(
                 X509EncodedKeySpec(Base64.getDecoder().decode(key.x509PublicKeyBase64)),
             )
-            val verifier = Signature.getInstance("Ed25519")
+            val verifier = Signature.getInstance("Ed25519", RepositorySignatureProvider.instance)
             verifier.initVerify(publicKey)
             verifier.update(raw)
             if (!verifier.verify(signatureBytes)) {
@@ -298,17 +303,20 @@ internal class PluginRepositoryCatalogCoordinator(
 
     private fun decodeCatalog(
         raw: ByteArray,
+        rawIndex: ByteArray,
+        indexUri: URI,
         verifiedKeyId: String,
         verifiedAt: Long,
     ): VerifiedPluginRepositoryCatalog {
         try {
             val value = json.parseToJsonElement(raw.decodeToString()).jsonObject
-            require(
-                value.keys == setOf(
-                    "schemaVersion", "repositoryId", "generation", "issuedAtEpochMillis",
-                    "expiresAtEpochMillis", "entries",
-                ),
-            ) { "catalog has missing or unknown fields" }
+            require(value.keys == setOf("schemaVersion", "repositoryId", "generation", "issuedAtEpochMillis",
+                "expiresAtEpochMillis", "indexLength", "indexSha256")) { "freshness has missing or unknown fields" }
+            require(value.getValue("indexLength").jsonPrimitive.long == rawIndex.size.toLong() &&
+                value.requiredString("indexSha256") == sha256(rawIndex)) { "Repository XML differs from its signed freshness envelope" }
+            val parsed = parsePluginRepositoryXml(rawIndex)
+            require(parsed.referrals.isEmpty()) { "Remote Repository referrals need their own verified source and are not implemented" }
+            val resources = parsed.resources.toList()
             return VerifiedPluginRepositoryCatalog(
                 schemaVersion = value.getValue("schemaVersion").jsonPrimitive.int,
                 repositoryId = value.requiredString("repositoryId"),
@@ -317,29 +325,15 @@ internal class PluginRepositoryCatalogCoordinator(
                 expiresAtEpochMillis = value.getValue("expiresAtEpochMillis").jsonPrimitive.long,
                 verifiedKeyId = verifiedKeyId,
                 rawSha256 = sha256(raw),
-                entries = value.getValue("entries").jsonArray.map { element ->
-                    val entry = element.jsonObject
-                    require(entry.keys == setOf("identity", "archiveUrl", "archiveLength", "archiveSha256", "changelog")) {
-                        "catalog entry has missing or unknown fields"
-                    }
-                    PluginRepositoryCatalogEntry(
-                        identity = decodePackageIdentity(entry.getValue("identity").jsonObject),
-                        archiveUrl = entry.requiredString("archiveUrl"),
-                        archiveLength = entry.getValue("archiveLength").jsonPrimitive.long,
-                        archiveSha256 = entry.requiredString("archiveSha256"),
-                        changelog = entry.optionalString("changelog"),
-                    )
-                },
+                resources = resources,
+                entries = repositoryFeatureEntries(resources, indexUri),
                 verifiedAtEpochMillis = verifiedAt,
             )
         } catch (error: PluginRepositoryException) {
             throw error
         } catch (error: Throwable) {
-            throw PluginRepositoryException(
-                PluginRepositoryFailureCode.CATALOG_INVALID,
-                "repository catalog is invalid: ${error.message ?: error::class.java.simpleName}",
-                error,
-            )
+            throw PluginRepositoryException(PluginRepositoryFailureCode.CATALOG_INVALID,
+                "repository metadata is invalid: ${error.message ?: error::class.java.simpleName}", error)
         }
     }
 

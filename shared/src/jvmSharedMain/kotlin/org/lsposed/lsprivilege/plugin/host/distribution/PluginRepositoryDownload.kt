@@ -3,7 +3,7 @@ package org.lsposed.lsprivilege.plugin.host.distribution
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.util.UUID
-import org.lsposed.lsprivilege.plugin.host.InstalledPluginPackage
+
 
 internal class PluginRepositoryDownloadCoordinator(
     private val catalogs: PluginRepositoryCatalogCoordinator,
@@ -30,7 +30,10 @@ internal class PluginRepositoryDownloadCoordinator(
                 PluginRepositoryFailureCode.CANDIDATE_STALE,
                 "exact repository candidate is no longer present",
             )
-        val ticket = PluginDownloadTicket(UUID.randomUUID().toString(), request.repositoryId, catalog.generation, entry)
+        if (request.archiveUrl !in entry.locations) throw PluginRepositoryException(
+            PluginRepositoryFailureCode.CANDIDATE_STALE, "download location is not a member of the verified candidate")
+        val ticket = PluginDownloadTicket(UUID.randomUUID().toString(), request.repositoryId, catalog.generation, entry,
+            request.archiveUrl, request.replaceFrom)
         synchronized(lock) {
             if (jobs.values.any {
                 it.ticket.repositoryId == request.repositoryId &&
@@ -60,8 +63,8 @@ internal class PluginRepositoryDownloadCoordinator(
             maximumLength: Long,
             isCanceled: () -> Boolean,
             onProgress: (Long) -> Unit,
-        ) -> InstalledPluginPackage,
-    ): InstalledPluginPackage {
+        ) -> InstalledPluginDistribution,
+    ): InstalledPluginDistribution {
         val cancellation = start(ticket)
         try {
             val config = catalogs.currentConfig(ticket.repositoryId)
@@ -239,7 +242,7 @@ internal class PluginRepositoryDownloadCoordinator(
             val response = try {
                 transport.open(
                     PluginRepositoryHttpRequest(
-                        url = ticket.entry.archiveUrl,
+                        url = ticket.archiveUrl,
                         connectTimeoutMillis = config.connectTimeoutMillis,
                         readTimeoutMillis = config.readTimeoutMillis,
                         cancellation = cancellation,
