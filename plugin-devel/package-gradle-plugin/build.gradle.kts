@@ -56,4 +56,7 @@ tasks.test {
     inputs.files(fileTree(rootDir.resolve("../operation-ksp/src/main")),
         fileTree(rootDir.resolve("../api/src/main")), rootDir.resolve("../api/build.gradle.kts"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree(rootDir.resolve("../../shared/src/androidMain/kotlin/org/lsposed/lsprivilege/plugin/host/osgi")) {
+        include("OsgiOperations.kt", "OsgiPluginContext.kt", "OsgiCallerDefinitionGraph.kt")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
 }

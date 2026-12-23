@@ -14,6 +14,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.lsposed.lsprivilege.plugin.api.*
+import org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider
 import org.lsposed.lsprivilege.plugin.host.FileResourceLibrary
 import org.osgi.framework.FrameworkEvent
 import org.osgi.framework.namespace.PackageNamespace
@@ -28,10 +29,10 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
 
-/** SCR aggregation qualification. It does not qualify typed resolve/admission or execution freezing. */
+/** Normal Android bundles publish stateless DS definitions; a caller-private Koin graph aggregates ordinary objects. */
 @RunWith(AndroidJUnit4::class)
 class AndroidScanAggregationDeviceTest {
-    @Test fun normalAndroidBundlesAggregateTwoScrContributionsThroughExactContext() = runBlocking {
+    @Test fun normalAndroidBundlesCreateCallerOwnedOperationsAndTwoContributionsThroughPrivateKoin() = runBlocking {
         val testContext = InstrumentationRegistry.getInstrumentation().context
         val root = Files.createTempDirectory(testContext.cacheDir.toPath(), "scan-ds-").toFile()
         val prepared = mutableListOf<MaterializedAndroidBundle>()
@@ -68,8 +69,8 @@ class AndroidScanAggregationDeviceTest {
                     .single { it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == "example.scan.api" }
                 assertSame(api, wire.providerWiring.bundle)
             }
-            val extensionTracker = ServiceTracker<Any, Any>(registry,
-                registry.createFilter("(&(objectClass=example.scan.api.TextCheck)(lsprivilege.extension.point=example.scan.checks))"), null)
+            val extensionTracker = ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>(registry,
+                registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(lsprivilege.extension.point=example.scan.checks))"), null)
             extensionTracker.open(); users += AutoCloseable { extensionTracker.close() }
             opened.bundles.getValue("scan-trailing").start()
             opened.bundles.getValue("scan-todo").start()
@@ -78,8 +79,6 @@ class AndroidScanAggregationDeviceTest {
             val references = extensionTracker.serviceReferences.orEmpty().toList()
             assertEquals(2, references.size)
             assertEquals(setOf("scan-trailing", "scan-todo"), references.map { it.bundle.location }.toSet())
-            val extensions = OsgiExtensionArea(registry, references)
-            users += extensions
             val plugin = PluginIdentity(PluginCoordinate("example.scan", "scan-owner"), 1,
                 PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.UNIVERSAL, 31))
             // These non-scan capabilities are lightweight test fixtures, not product-service qualifications.
@@ -91,28 +90,40 @@ class AndroidScanAggregationDeviceTest {
                 override fun resolveCache(relative: String) = cacheRoot.resolve(relative)
                 override fun resolveTemporary(relative: String) = temporaryRoot.resolve(relative)
             }
-            val context = OsgiPluginContext(plugin, ModuleIdentity(plugin, "scan-owner"), object : Operations {
-                override fun <T : Any> resolve(contract: Class<T>): T = error("resolve is outside this SCR aggregation qualification")
-            }, extensions, object : PluginLocalization {
-                override val locale = MutableStateFlow("en")
-                override fun openBundle(namespace: String, requestedLocale: String) = PluginBundleOpenResult.MissingNamespace(namespace)
-            }, FileResourceLibrary(File(root, "resources").toPath()), storage, object : PluginFiles {
-                override fun open(resourceId: String, child: String?) = PluginFileOpenResult.MissingResource(resourceId)
-            }, PreferenceDataStoreFactory.create(scope = scope) { File(root, "settings.preferences_pb") }, LogManager::getLogger)
-            val binding = OsgiContextBinding.prepare(registry, services.configurationAdmin,
-                "example.scan.owner.ScanOperations", owner.location, context)
-            users += binding
+            fun contextFor(id: String, operations: Operations, extensions: ExtensionArea): PluginContext {
+                val identity = plugin.copy(coordinate = PluginCoordinate("example.scan", id))
+                return OsgiPluginContext(identity, ModuleIdentity(identity, id), operations, extensions, object : PluginLocalization {
+                    override val locale = MutableStateFlow("en")
+                    override fun openBundle(namespace: String, requestedLocale: String) = PluginBundleOpenResult.MissingNamespace(namespace)
+                }, FileResourceLibrary(File(root, "resources").toPath()), storage, object : PluginFiles {
+                    override fun open(resourceId: String, child: String?) = PluginFileOpenResult.MissingResource(resourceId)
+                }, PreferenceDataStoreFactory.create(scope = scope) { File(root, "$id.preferences_pb") }, LogManager::getLogger)
+            }
             owner.start()
-            val ownerTracker = ServiceTracker<Any, Any>(registry,
-                registry.createFilter("(&(objectClass=example.scan.owner.ScanOperations)(service.bundleid=${owner.bundleId})(service.pid=${binding.configurationPid}))"), null)
+            val ownerTracker = ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>(registry,
+                registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(service.bundleid=${owner.bundleId})(lsprivilege.operation.id=example.scan.local))"), null)
             ownerTracker.open(); users += AutoCloseable { ownerTracker.close() }
-            val operation = checkNotNull(ownerTracker.waitForService(10_000))
+            checkNotNull(ownerTracker.waitForService(10_000))
+            val ownerKey = "scan-owner/exact-revision/config"
+            val extensionKeys = references.map { "${it.bundle.location}/exact-revision/config" }
+            val graph = OsgiCallerDefinitionGraph.create(registry,
+                references.zip(extensionKeys).map { (reference, key) ->
+                    OsgiDefinitionBinding(key, reference, { operations, extensions -> contextFor(reference.bundle.location, operations, extensions) })
+                } + OsgiDefinitionBinding(ownerKey, ownerTracker.serviceReference,
+                    { operations, extensions -> contextFor("scan-owner", operations, extensions) },
+                    extensions = mapOf("example.scan.checks" to extensionKeys)))
+            val type = owner.loadClass("example.scan.owner.ScanOperations")
+            val operation = OsgiOperations({ graph }, mapOf(type to ownerKey)).resolve(type)
             assertSame(owner.adapt(BundleWiring::class.java).classLoader, operation.javaClass.classLoader)
             val description = services.componentRuntime.getComponentDescriptionDTO(owner, "example.scan.owner.ScanOperations")
             val configurations = services.componentRuntime.getComponentConfigurationDTOs(requireNotNull(description))
-            assertTrue(configurations.any { dto -> dto.id == ownerTracker.serviceReference.getProperty("component.id") && dto.satisfiedReferences.any { reference ->
-                reference.name == "pluginContext" && reference.boundServices.any { it.id == binding.serviceId }
-            } })
+            val componentId = ownerTracker.serviceReference.getProperty("component.id")
+            assertTrue("Selected component=$componentId (${componentId?.javaClass?.name}); configurations=" +
+                configurations.joinToString { "${it.id}:refs=${it.satisfiedReferences.map { reference -> reference.name }}" },
+                configurations.any { dto -> dto.id == componentId && dto.satisfiedReferences.all {
+                    reference -> reference.name == "osgi.ds.satisfying.condition"
+                } })
+            assertNull(registry.getServiceReference(PluginContext::class.java))
             val all = invokeScan(operation, "TODO ", true)
             assertEquals(2, all.size)
             assertTrue(all[0].toString().contains("ruleId=todo"))

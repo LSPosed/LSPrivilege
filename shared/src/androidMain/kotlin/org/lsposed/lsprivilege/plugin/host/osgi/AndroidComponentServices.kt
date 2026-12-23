@@ -57,6 +57,10 @@ internal class AndroidComponentServices(private val runtime: AndroidFelixRuntime
     companion object {
         /** Versions of the actual App dependencies; these are not fake JavaSE capabilities. */
         val systemPackageExports = listOf(
+            "org.lsposed.lsprivilege.plugin.api.internal",
+            "org.koin.core.scope;version=4.2.2",
+            "org.koin.core.qualifier;version=4.2.2",
+            "kotlin.reflect",
             "org.osgi.service.cm;version=1.6.1",
             "org.osgi.service.component;version=1.5.1",
             "org.osgi.service.component.runtime;version=1.5.0",

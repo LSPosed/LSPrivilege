@@ -11,10 +11,10 @@ internal data class StandardDsComponent(
     val contractId: String,
     val contributionId: String,
     val extension: Boolean,
-    val contextConstructor: Boolean,
     val cardinality: String?,
     val shape: String?,
     val shapeGaps: List<String>,
+    val definitionProvider: String,
 )
 
 internal class StandardDsRenderer(private val codeGenerator: CodeGenerator) {
@@ -27,12 +27,12 @@ internal class StandardDsRenderer(private val codeGenerator: CodeGenerator) {
             xml.writeStartElement("scr", "component", namespace)
             xml.writeNamespace("scr", namespace)
             xml.writeAttribute("name", component.implementation)
-            xml.writeAttribute("init", if (component.contextConstructor) "1" else "0")
+            xml.writeAttribute("init", "0")
             xml.writeEmptyElement("implementation")
-            xml.writeAttribute("class", component.implementation)
+            xml.writeAttribute("class", component.definitionProvider)
             xml.writeStartElement("service")
             xml.writeEmptyElement("provide")
-            xml.writeAttribute("interface", component.service)
+            xml.writeAttribute("interface", "org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider")
             xml.writeEndElement()
             fun property(name: String, value: String) {
                 xml.writeEmptyElement("property")
@@ -40,20 +40,14 @@ internal class StandardDsRenderer(private val codeGenerator: CodeGenerator) {
                 xml.writeAttribute("value", value)
             }
             property("lsprivilege.contribution.id", component.contributionId)
+            property("lsprivilege.service.type", component.service)
+            property("lsprivilege.implementation.type", component.implementation)
             property(if (component.extension) "lsprivilege.extension.point" else "lsprivilege.operation.id", component.contractId)
             property("lsprivilege.contract.shape.format", "canonical-callable-v1")
             property("lsprivilege.contract.shape.status", if (component.shape == null) "UNAVAILABLE" else "AVAILABLE")
             component.shape?.let { property(if (component.extension) "lsprivilege.extension.shape" else "lsprivilege.operation.shape", it) }
             if (component.shapeGaps.isNotEmpty()) property("lsprivilege.contract.shape.gaps", component.shapeGaps.joinToString("; "))
             component.cardinality?.let { property("lsprivilege.extension.cardinality", it) }
-            if (component.contextConstructor) {
-                xml.writeEmptyElement("reference")
-                xml.writeAttribute("name", "pluginContext")
-                xml.writeAttribute("interface", "org.lsposed.lsprivilege.plugin.api.PluginContext")
-                xml.writeAttribute("cardinality", "1..1")
-                xml.writeAttribute("policy", "static")
-                xml.writeAttribute("parameter", "0")
-            }
             xml.writeEndElement()
             xml.writeEndDocument()
             xml.flush()

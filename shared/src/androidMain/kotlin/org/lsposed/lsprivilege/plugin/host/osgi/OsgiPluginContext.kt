@@ -13,10 +13,9 @@ import org.lsposed.lsprivilege.plugin.api.PluginIdentity
 import org.lsposed.lsprivilege.plugin.api.PluginLocalization
 import org.lsposed.lsprivilege.plugin.api.PluginStorage
 import org.lsposed.lsprivilege.plugin.api.ResourceLibrary
-import org.osgi.framework.BundleContext
-import org.osgi.framework.ServiceReference
+import org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph
 
-/** Composition of existing product services; SCR still owns all plugin component instances. */
+/** Provider-specific inputs held by the caller's ordinary object graph. */
 internal class OsgiPluginContext(
     override val plugin: PluginIdentity,
     override val module: ModuleIdentity,
@@ -33,29 +32,18 @@ internal class OsgiPluginContext(
     override fun logger(name: String): Logger = loggers(name)
 }
 
-/** A prepared selection of exact registry references. This is not an implementation instance container. */
+/** A frozen point-to-definition selection, never a framework-held business instance cache. */
 internal class OsgiExtensionArea(
-    private val context: BundleContext,
-    selected: Collection<ServiceReference<*>>,
-) : ExtensionArea, AutoCloseable {
-    private val selected = selected.toList()
-    private val borrowed = ArrayList<ServiceReference<*>>()
-    private var closed = false
+    private val graph: () -> CallerDefinitionGraph,
+    selected: Map<String, List<String>>,
+) : ExtensionArea {
+    private val selected = selected.mapValues { it.value.toList() }
 
-    @Synchronized override fun <T : Any> extensions(point: ExtensionPointName<T>): List<T> {
-        check(!closed) { "Extension selection is closed" }
-        return selected.filter { it.getProperty("lsprivilege.extension.point") == point.name }.map { reference ->
-            val service = checkNotNull(context.getService(reference)) { "Selected contribution is unavailable: $reference" }
-            borrowed += reference
-            check(point.type.isInstance(service)) { "Contribution class space does not match ${point.name}: $reference" }
-            point.type.cast(service)
+    override fun <T : Any> extensions(point: ExtensionPointName<T>): List<T> {
+        return checkNotNull(selected[point.name]) { "No frozen collection for ${point.name}" }.map { key ->
+            val service = graph().get(key)
+            check(point.type.isInstance(service)) { "Contribution class space does not match ${point.name}: $key" }
+            checkNotNull(point.type.cast(service))
         }
-    }
-
-    @Synchronized override fun close() {
-        if (closed) return
-        closed = true
-        borrowed.asReversed().forEach { context.ungetService(it) }
-        borrowed.clear()
     }
 }

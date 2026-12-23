@@ -2664,13 +2664,17 @@ flowchart LR
   RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]
   RUNTIME --> COMPONENTS[AndroidComponentServices<br/>启动选定CA与SCR / 精确provider tracker]
   COMPONENTS --> SERVICES[类型化ConfigurationAdmin / ServiceComponentRuntime]
-  SERVICES --> CONTEXT_BINDING[OsgiContextBinding<br/>独占CM factory configuration / 精确context target]
-  CONTEXT_BINDING --> CONTEXT[OsgiPluginContext<br/>组合既有能力接口]
-  CONTEXT --> EXTENSIONS[OsgiExtensionArea<br/>借用已选择的精确registry服务引用]
-  SERVICES --> SCR_COMPONENTS[SCR创建业务Operation与Contribution]
-  SCR_COMPONENTS --> EXTENSIONS
-  subgraph HOST_SELECTION[Host临时精确服务接线：尚待caller-owned factory替换]
-    OPERATIONS[OsgiOperations<br/>精确Class与ServiceReference / 标准服务借用]
+  SERVICES --> CONTEXT_BINDING[OsgiContextBinding<br/>独占CM factory configuration / 不注册caller Context]
+  SERVICES --> DEFINITIONS[SCR创建无状态PluginDefinitionProvider]
+  DEFINITIONS --> GRAPH[OsgiCallerDefinitionGraph<br/>核对已选key / Class / point / provider Context]
+  subgraph CALLER_GRAPH[调用者私有创建图]
+    GRAPH --> KOIN[CallerDefinitionGraph<br/>Koin factory / Any与精确StringQualifier]
+    CONTEXT[OsgiPluginContext<br/>各provider组合自身能力接口] --> EXTENSIONS[OsgiExtensionArea<br/>完整已选key集合]
+    CONTEXT --> OPERATIONS[OsgiOperations<br/>精确Class与key]
+    OPERATIONS --> KOIN
+    EXTENSIONS --> KOIN
+    KOIN --> OBJECTS[普通Operation与Contribution<br/>由调用者持有]
+    KOIN --> CONTEXT
   end
   FELIX --> CONNECT[AndroidModuleConnector / ArchiveContent]
   CONNECT --> DEX[AndroidWireDexClassLoader]
@@ -2681,4 +2685,4 @@ flowchart LR
 
 这些是现有源码中的新后端入口，尚未替换AndroidPluginHostBootstrap及旧安装运行路径。执行owner需先持有runtime，再start/resolve；stop返回框架事件，不代表业务/native已终结，也不删除冻结文件。content与每个wiring的loader身份被保留，资源查询前后核对revision，避免跳到更新后的内容。物化owner保留外层、嵌套和目录class/resource根及选定ABI native派生目录，源保留句柄仅由执行owner释放；不在Connect loader资源回调中重入Bundle.getResource(s)。动态Import-Package首次类/loader资源解析触发、MR有效视图、fragment附加根、标准native选择和Host真实consumer接线仍待实施；当前验证范围以gl-luo.2的实际证据为准，不将局部Android运行验证当作整个OSGi能力通过。
 
-普通组件由SCR创建；Context配置使用独占PID与精确service.id target，ExtensionArea仅持有标准服务使用关系。正常scan工件已接入设备测试，测试边界跨loader反射调用聚合方法。普通方法关闭拦截的OperationAdmission、内部gate SPI及CM gate target已删除。OsgiOperations暂时保留精确服务选择与标准借用，尚待caller-owned实例factory替换；这不代表普通对象所有权已完成迁移。该局部尚未接入生产bootstrap，真实物理任务、native和Container的owner不因此改变，旧调用路径仍未删除。
+SCR仅创建无状态definition-provider；KSP生成构造定义，Host提供已选精确依赖边及各provider自己的Context，调用者私有Koin factory递归创建普通业务对象，无默认实例缓存。Context与业务对象不注册回服务表；OsgiOperations和ExtensionArea分别按精确Class/key与完整具名集合创建对象。正常scan工件已在API37模拟器完成新创建链的聚合调用，设备测试边界仍跨loader反射调用方法；独立JVM资格覆盖A→Bv2→C、两个贡献、原类typed caller及注册表活跃时的对象图GC观察。普通方法关闭拦截、内部gate SPI及CM context/gate target已删除。该局部尚未接入生产bootstrap，模块退役、真实物理任务、native和Container的owner不因此改变，旧调用路径仍未删除；具体类多版本身份及完整冻结保留仍待后续验证。

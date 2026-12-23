@@ -69,6 +69,7 @@ tasks.withType<JavaCompile>().configureEach {
 dependencies {
     api("org.apache.logging.log4j:log4j-api:2.26.1")
     api(kotlin("stdlib"))
+    api("io.insert-koin:koin-core-jvm:4.2.2")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     api("org.jetbrains.kotlinx:kotlinx-serialization-core:1.12.0")
     api("androidx.datastore:datastore-preferences-core:1.3.0")
