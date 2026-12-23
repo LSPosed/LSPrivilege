@@ -15,6 +15,7 @@ import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
@@ -23,8 +24,9 @@ import org.gradle.process.ExecOperations
 abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val jvmBundle: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val d8Jar: RegularFileProperty
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val androidJar: RegularFileProperty
+    @get:Optional @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val androidJar: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val javaExecutable: RegularFileProperty
+    @get:Classpath abstract val libraries: ConfigurableFileCollection
     @get:Classpath abstract val classpath: ConfigurableFileCollection
     @get:Input abstract val minSdk: Property<Int>
     @get:OutputFile abstract val androidBundle: RegularFileProperty
@@ -37,8 +39,10 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         dexDirectory.mkdirs()
         val diagnostics = ByteArrayOutputStream()
         val args = mutableListOf(javaExecutable.get().asFile.absolutePath, "-cp", d8Jar.get().asFile.absolutePath,
-            "com.android.tools.r8.D8", "--release", "--min-api", minSdk.get().toString(),
-            "--lib", androidJar.get().asFile.absolutePath, "--output", dexDirectory.absolutePath)
+            "com.android.tools.r8.D8", "--release", "--min-api", minSdk.get().toString(), "--output", dexDirectory.absolutePath)
+        val libraryFiles = libraries.files + listOfNotNull(androidJar.orNull?.asFile)
+        check(libraryFiles.isNotEmpty()) { "D8 requires the selected platform library inputs" }
+        libraryFiles.forEach { args += listOf("--lib", it.absolutePath) }
         classpath.files.forEach { args += listOf("--classpath", it.absolutePath) }
         args += jvmBundle.get().asFile.absolutePath
         val result = exec.exec {

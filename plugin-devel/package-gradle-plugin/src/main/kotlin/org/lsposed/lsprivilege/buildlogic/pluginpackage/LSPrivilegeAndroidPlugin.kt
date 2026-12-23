@@ -25,6 +25,7 @@ abstract class AndroidPluginExtension @Inject constructor() {
     abstract val sdkDirectory: DirectoryProperty
     abstract val compileSdk: Property<String>
     abstract val buildToolsVersion: Property<String>
+    abstract val variant: Property<String>
     abstract val minSdk: Property<Int>
     abstract val exportedPackages: ListProperty<String>
     abstract val symbolicName: Property<String>
@@ -33,15 +34,19 @@ abstract class AndroidPluginExtension @Inject constructor() {
 /** Independent standard-bundle producer. No legacy manifest or package task participates. */
 class LSPrivilegeAndroidPlugin : Plugin<Project> {
     override fun apply(project: Project): Unit = with(project) {
-        pluginManager.apply("org.jetbrains.kotlin.jvm")
+        // The bounded AGP entry is applied after com.android.library; the existing standalone entry stays JVM.
+        val androidLibrary = pluginManager.hasPlugin("com.android.library")
+        if (!androidLibrary) {
+            pluginManager.apply("org.jetbrains.kotlin.jvm")
+            pluginManager.apply("biz.aQute.bnd.builder")
+        }
         pluginManager.apply("com.google.devtools.ksp")
-        pluginManager.apply("biz.aQute.bnd.builder")
         pluginManager.apply("maven-publish")
         tasks.withType(KotlinJvmCompile::class.java).configureEach {
             compilerOptions.freeCompilerArgs.addAll("-Xcontext-parameters", "-Xexplicit-context-arguments")
         }
         val publication = extensions.getByType(PublishingExtension::class.java).publications.create("androidPlugin", MavenPublication::class.java) {
-            from(components.getByName("java"))
+            if (!androidLibrary) from(components.getByName("java"))
         }
         val coordinates = providers.provider {
             require(publication.groupId.isNotBlank() && publication.groupId != "unspecified" && publication.version != "unspecified") {
@@ -56,7 +61,8 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
             description = "Explicit additional Android bundles owned by this Feature; separate from compile dependencies."
         }
         val extension = extensions.create("androidPlugin", AndroidPluginExtension::class.java)
-        extension.minSdk.convention(31)
+        extension.variant.convention("release")
+        if (!androidLibrary) extension.minSdk.convention(31)
         extension.exportedPackages.convention(emptyList())
         extension.symbolicName.convention(providers.provider {
             require(group.toString().isNotBlank() && group.toString() != "unspecified") { "Android bundle requires a project group" }
@@ -75,36 +81,43 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
         extensions.configure(KspExtension::class.java) { arg("lsprivilege.generation", "ds") }
         // D8 consumes dependency artifacts, not Java's compile-time classes-directory
         // secondary variant (whose Java output may legitimately be NO-SOURCE).
-        val dependencyJars = configurations.named("compileClasspath").map { configuration ->
+        val dependencyJars = objects.fileCollection()
+        val platformLibraries = objects.fileCollection()
+        if (!androidLibrary) dependencyJars.from(configurations.named("compileClasspath").map { configuration ->
             configuration.incoming.artifactView {
                 attributes.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
                     objects.named(LibraryElements::class.java, LibraryElements.JAR))
             }.files
-        }
+        })
         val content = tasks.register("generateAndroidPluginContent", AndroidContentTask::class.java) {
             filesJson.set(providers.provider { extension.content.files.map { com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(it) } })
             localizationJson.set(providers.provider { extension.content.localization.map { com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(it) } })
             outputDirectory.set(layout.buildDirectory.dir("generated/android-plugin-content"))
         }
-        val bundle = tasks.named("jar", Jar::class.java) {
-            from(content.flatMap { it.outputDirectory })
-            extensions.getByType(BundleTaskExtension::class.java).properties.putAll(providers.provider {
-                val toolPath = File(AndroidBundleRequirements::class.java.protectionDomain.codeSource.location.toURI()).absolutePath
-                mapOf<String, Any>(
-                    "Bundle-SymbolicName" to extension.symbolicName.get(),
-                    "Bundle-Version" to coordinates.get().third,
-                    "Export-Package" to extension.exportedPackages.get().joinToString(","),
-                    "-sdk-android-min" to extension.minSdk.get().toString(),
-                    "-plugin.sdk" to "${AndroidBundleRequirements::class.java.name};path:=\"$toolPath\"",
-                )
-            })
+        val defaults = providers.provider {
+            mapOf(
+                "Bundle-SymbolicName" to extension.symbolicName.get(),
+                "Bundle-Version" to coordinates.get().third,
+                "Export-Package" to extension.exportedPackages.get().joinToString(","),
+                "-sdk-android-min" to extension.minSdk.get().toString(),
+            )
         }
+        val bundleFile = if (androidLibrary) {
+            configureAndroidLibraryProducer(project, extension, publication, defaults, content, dependencyJars, platformLibraries)
+        } else tasks.named("jar", Jar::class.java) {
+            from(content.flatMap { it.outputDirectory })
+            extensions.getByType(BundleTaskExtension::class.java).properties.putAll(defaults.map { properties ->
+                val toolPath = File(AndroidBundleRequirements::class.java.protectionDomain.codeSource.location.toURI()).absolutePath
+                properties + ("-plugin.sdk" to "${AndroidBundleRequirements::class.java.name};path:=\"$toolPath\"")
+            })
+        }.flatMap { it.archiveFile }
         val android = tasks.register("androidPluginBundle", AndroidDexBundleTask::class.java) {
             group = "build"
             description = "Convert this standard bnd bundle to an Android DEX bundle."
-            jvmBundle.set(bundle.flatMap { it.archiveFile })
+            jvmBundle.set(bundleFile)
             d8Jar.set(extension.sdkDirectory.file(extension.buildToolsVersion.map { "build-tools/$it/lib/d8.jar" }))
-            androidJar.set(extension.sdkDirectory.file(extension.compileSdk.map { "platforms/android-$it/android.jar" }))
+            if (!androidLibrary) androidJar.set(extension.sdkDirectory.file(extension.compileSdk.map { "platforms/android-$it/android.jar" }))
+            libraries.from(platformLibraries)
             classpath.from(dependencyJars)
             minSdk.set(extension.minSdk)
             javaExecutable.set(File(System.getProperty("java.home"), "bin/java"))

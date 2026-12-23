@@ -81,3 +81,33 @@ TodoCheck仍使用源码默认参数的callBy路径。API31 kotlin-reflect的Cla
 完整目录在store锁内原子移出published，再按唯一pending路径清理/重试，W/domain保持。
 原scan资格在交付普通caller并关闭旧准备handle后，请求撤出五个Feature并实际回收原安装，
 随后继续原资源、locale、设置及typed聚合读取；它使用自己的核验副本，不以此宣称私有副本GC或native/worker退休。
+
+
+已有 Android library 工程也可使用同一 producer。本轮已资格的应用顺序是先应用
+`com.android.library`（AGP 9.1.0），再应用 `org.lsposed.lsprivilege.android-plugin`；
+这不是任意插件应用顺序的兼容性结论。继续使用同一 `androidPlugin` DSL，
+`variant` 默认 `release`，有 flavor 时填写完整 variant 名。AGP 分支不应用 Kotlin/JVM
+或创建 Java SourceSet；minSdk 默认取选中 variant，D8 的库输入取实际 AGP bootClasspath
+及 compileClasspath。显式提高 `androidPlugin.minSdk` 可收窄目标平台，不能低于 variant。
+
+```kotlin
+plugins {
+    id("com.android.library") version "9.1.0"
+    id("org.lsposed.lsprivilege.android-plugin")
+}
+androidPlugin {
+    variant.set("release")
+    exportedPackages.add("example.plugin.api")
+}
+```
+
+选中 variant 的公开 AAR provider 提供输入，`classes.jar` 的业务类、KSP 资源和普通
+Java 资源经 bndlib Builder 进入原有 D8 → Feature → Repository → ZIP 链；
+正常 `androidPlugin` Maven publication 保留 AAR component，并附加 JVM/Android 等工件。
+AAR 其余条目按原路径和 bytes 保留，冲突具名失败，不静默覆盖。当前真实资格含
+AGP/KSP、Java 资源和 CMake/NDK 生成的 arm64 ELF JNI payload，并验证 minSdk 34；
+这仅证明产物保真，不证明 AAPT 资源运行、Manifest 组件注册、consumer rules 应用或
+native 执行。该资格没有 `libs/*.jar`，其嵌入代码的类空间仍未接通；保留 JAR bytes
+不等于代码可用。适配器逐条记录处理/仅保留/未知用途，未新增全局能力禁令。
+作者 bnd 文件仍可声明标准 header；AGP bnd 步骤当前每次重建，未宣称其任意外部
+include 输入已形成可缓存闭包。正式产物不包含构建工具的 AGP/KSP/bnd API 类。

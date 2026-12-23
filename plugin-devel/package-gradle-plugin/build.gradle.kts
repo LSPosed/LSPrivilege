@@ -10,6 +10,7 @@ java {
 }
 
 dependencies {
+    implementation("com.android.tools.build:gradle-api:9.1.0")
     implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20")
     implementation("com.google.devtools.ksp:symbol-processing-gradle-plugin:2.3.14")
     implementation("com.networknt:json-schema-validator:3.0.9")
