@@ -22,7 +22,11 @@ import com.google.devtools.ksp.validate
 
 public class LSPrivilegeOperationProcessorProvider : SymbolProcessorProvider {
     override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor =
-        LSPrivilegeOperationProcessor(environment)
+        if (environment.options["lsprivilege.generation"] == "ds") {
+            StandardDsProcessor(environment)
+        } else {
+            LSPrivilegeOperationProcessor(environment)
+        }
 }
 
 private class LSPrivilegeOperationProcessor(

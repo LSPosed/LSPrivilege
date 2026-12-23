@@ -329,7 +329,11 @@ TYPE org.lsposed.lsprivilege.plugin.api.Container interface public abstract
 
 TYPE org.lsposed.lsprivilege.plugin.api.Contribution annotation public abstract
   IMPLEMENTS java.lang.annotation.Annotation
-  KOTLIN_CTOR():typeParameters=[]
+  METHOD public abstract java.lang.String id()
+  METHOD public abstract java.lang.String point()
+  KOTLIN_CTOR(VALUE:point:kotlin.String:optional=true:vararg=false,VALUE:id:kotlin.String:optional=true:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY id:kotlin.String
+  KOTLIN_PROPERTY point:kotlin.String
   KOTLIN_ANNOTATION_RETENTION CLASS
   KOTLIN_ANNOTATION_TARGETS METHOD,TYPE
 
@@ -407,6 +411,24 @@ TYPE org.lsposed.lsprivilege.plugin.api.ExecutionDomain enum public final
 TYPE org.lsposed.lsprivilege.plugin.api.ExtensionArea interface public abstract
   METHOD public abstract java.util.List<T> extensions(org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>)
   KOTLIN_FUNCTION extensions(VALUE:point:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>:optional=false:vararg=false):kotlin.collections.List<T>:suspend=false:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
+
+TYPE org.lsposed.lsprivilege.plugin.api.ExtensionCardinality enum public final
+  ENUM_CONSTANTS SINGLE,MULTIPLE
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.ExtensionCardinality MULTIPLE
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.ExtensionCardinality SINGLE
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.ExtensionCardinality> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.api.ExtensionCardinality valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.api.ExtensionCardinality[] values()
+
+TYPE org.lsposed.lsprivilege.plugin.api.ExtensionPoint annotation public abstract
+  IMPLEMENTS java.lang.annotation.Annotation
+  METHOD public abstract org.lsposed.lsprivilege.plugin.api.ExtensionCardinality cardinality()
+  METHOD public abstract java.lang.String id()
+  KOTLIN_CTOR(VALUE:id:kotlin.String:optional=false:vararg=false,VALUE:cardinality:org.lsposed.lsprivilege.plugin.api.ExtensionCardinality:optional=true:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY cardinality:org.lsposed.lsprivilege.plugin.api.ExtensionCardinality
+  KOTLIN_PROPERTY id:kotlin.String
+  KOTLIN_ANNOTATION_RETENTION CLASS
+  KOTLIN_ANNOTATION_TARGETS TYPE
 
 TYPE org.lsposed.lsprivilege.plugin.api.ExtensionPointName class public final
   CTOR public ExtensionPointName(java.lang.String,java.lang.Class<T>)

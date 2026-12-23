@@ -10,11 +10,25 @@ annotation class Operation(
     val domains: Array<ExecutionDomain> = [],
 )
 
-/** Marks an implementation class, object or factory as the source of an Operation instance. */
+enum class ExtensionCardinality { SINGLE, MULTIPLE }
+
+/** Declares a named extension contract; implementations use the same ordinary interface. */
+@MustBeDocumented
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.CLASS)
+annotation class ExtensionPoint(
+    val id: String,
+    val cardinality: ExtensionCardinality = ExtensionCardinality.SINGLE,
+)
+
+/** Declares a contribution; point and id can be inferred when its contract is unambiguous. */
 @MustBeDocumented
 @Retention(AnnotationRetention.BINARY)
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
-annotation class Contribution
+annotation class Contribution(
+    val point: String = "",
+    val id: String = "",
+)
 
 @MustBeDocumented
 @Retention(AnnotationRetention.BINARY)

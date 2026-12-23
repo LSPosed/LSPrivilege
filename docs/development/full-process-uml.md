@@ -55,6 +55,7 @@ flowchart TB
     HOST --> LOGADAPTER
     SDKAPI -. generated code target ABI .-> OPKSP
     OPKSP --> PKGPRODUCER
+    OPKSP -. "explicit ds build mode; product Host not switched" .-> DIRECTDS["StandardDsProcessor / Renderer<br/>ExtensionPoint + Contribution point/id<br/>author class + service + constructor reference XML<br/>no holder or local dispatcher in this mode"]
     OPKSP -. "generated internal SPI; product Host not switched" .-> MANAGEDSPI["api.internal ManagedOperationContext / Instance<br/>exact context check + owner cleanup collector"]
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE
