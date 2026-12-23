@@ -2658,6 +2658,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
+  PLATFORM_BUILD[plugin-devel/android-runtime<br/>固定SCR与ConfigAdmin平台派生] --> PLATFORM_OUT[Android DEX bundles / Repository / ZIP]
   INPUT[冻结工件记录与源工件保留] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
   MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve]
   RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]

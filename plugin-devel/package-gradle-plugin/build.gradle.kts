@@ -35,6 +35,10 @@ dependencies {
 
 gradlePlugin {
     plugins {
+        register("lsprivilegeAndroidPlatformRuntime") {
+            id = "org.lsposed.lsprivilege.android-platform-runtime"
+            implementationClass = "org.lsposed.lsprivilege.buildlogic.pluginpackage.AndroidPlatformRuntimePlugin"
+        }
         register("lsprivilegeAndroidPlugin") {
             id = "org.lsposed.lsprivilege.android-plugin"
             implementationClass = "org.lsposed.lsprivilege.buildlogic.pluginpackage.LSPrivilegeAndroidPlugin"

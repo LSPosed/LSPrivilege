@@ -34,6 +34,7 @@ rootProject.name = "LSPrivilege"
 include(":androidApp")
 include(":shared")
 include(":plugin-devel:api")
+include(":plugin-devel:android-runtime")
 include(":plugin-devel:operation-ksp")
 include(":plugin-devel:ui-api")
 include(":bundled-plugins:diagnose")
