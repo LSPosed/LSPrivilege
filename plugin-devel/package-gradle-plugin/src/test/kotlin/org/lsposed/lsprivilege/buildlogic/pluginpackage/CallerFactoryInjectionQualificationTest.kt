@@ -129,6 +129,13 @@ class CallerFactoryInjectionQualificationTest {
             @Operation fun classify(value: String): String = "text:" + value
             @Operation(id = "vararg-functions") fun sumVarargs(vararg values: Int): Int = values.sum()
             @Operation(id = "vararg-functions") fun wordsVarargs(vararg values: String): String = values.joinToString("|")
+            @Operation(id = "generic-functions")
+            fun <T> genericValue(value: T): T where T : CharSequence, T : Comparable<T> = value
+            @Operation(id = "extension-functions")
+            fun String.decorate(receiver: String, __function0: String): String = this + receiver + __function0
+            data class Prefix(val text: String)
+            context(prefix: Prefix)
+            @Operation(id = "context-functions") fun contextValue(value: String): String = prefix.text + value
             object ObjectFunctions {
                 init { FunctionEvents.entries += "object" }
                 @Operation fun triple(value: Int): Int = value * 3
@@ -149,6 +156,9 @@ class CallerFactoryInjectionQualificationTest {
                 @Operation(id = "member-functions") suspend fun pauseMember(value: String): String {
                     kotlinx.coroutines.delay(10); return memberValue(value)
                 }
+                @Operation(id = "member-extension")
+                fun String.memberDecoration(receiver: String, __operationReceiver: String): String =
+                    context.module.id + "/" + c.value() + "/" + this + receiver + __operationReceiver
             }
             class FactoryReceiver(private val context: PluginContext, private val c: C) {
                 @Operation(id = "factory-member") fun factoryMember(value: String): String = context.module.id + "/" + c.value() + "/" + value
@@ -167,6 +177,11 @@ class CallerFactoryInjectionQualificationTest {
             import example.scan.owner.classify
             import example.scan.owner.sumVarargs
             import example.scan.owner.wordsVarargs
+            import example.scan.owner.genericValue
+            import example.scan.owner.decorate
+            import example.scan.owner.contextValue
+            import example.scan.owner.Prefix
+            import example.scan.owner.memberDecoration
             import example.scan.owner.triple
             import example.scan.owner.pauseTriple
             import example.scan.owner.cube
@@ -183,7 +198,10 @@ class CallerFactoryInjectionQualificationTest {
                         operations.pauseTriple(5).toString(), operations.cube(3).toString(), operations.pauseCube(2).toString(),
                         operations.square(5).toString(), operations.pauseSquare(6).toString(),
                         operations.memberValue("normal"), operations.pauseMember("suspended"), operations.factoryMember("factory"),
-                        operations.sumVarargs(values = intArrayOf(1, 2, 3)).toString(), operations.wordsVarargs(values = arrayOf("a", "b")))
+                        operations.sumVarargs(values = intArrayOf(1, 2, 3)).toString(), operations.wordsVarargs(values = arrayOf("a", "b")),
+                        operations.genericValue<String>("generic"), operations.decorate("text", receiver = "!", __function0 = "?"),
+                        with(Prefix("prefix/")) { operations.contextValue("body") },
+                        operations.memberDecoration("text", receiver = "!", __operationReceiver = "?"))
                 }
             }
         """)
@@ -264,7 +282,7 @@ class CallerFactoryInjectionQualificationTest {
                     file.inputStream().use { registry.installBundle(file.toURI().toString(), it) }.also { it.start() }
                 }
                 val deadline = System.nanoTime() + 10_000_000_000L
-                while (registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size != 27) {
+                while (registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size != 31) {
                     check(System.nanoTime() < deadline) { "Definition providers did not publish" }; Thread.sleep(10)
                 }
                 val refs = registry.getServiceReferences(PluginDefinitionProvider::class.java, null).associateBy {
@@ -287,7 +305,7 @@ class CallerFactoryInjectionQualificationTest {
                         "example.scan.owner.ObjectFunctions.triple", "example.scan.owner.ObjectFunctions.pauseTriple",
                         "example.scan.owner.CompanionFunctions.Companion.cube", "example.scan.owner.CompanionFunctions.Companion.pauseCube",
                         "example.scan.owner.CompanionFunctions.square", "example.scan.owner.CompanionFunctions.pauseSquare",
-                        "member-functions", "factory-member", "vararg-functions")
+                        "member-functions", "factory-member", "vararg-functions", "generic-functions", "extension-functions", "context-functions", "member-extension")
                     fun binding(key: String, type: String, dependencies: Map<String, String> = emptyMap(), collections: Map<String, List<String>> = emptyMap()): OsgiDefinitionBinding =
                         OsgiDefinitionBinding(key, refs.getValue(type), { operations, extensions ->
                             val identity = PluginIdentity(PluginCoordinate("example.scan", key), 1, PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.UNIVERSAL, 31))
@@ -313,7 +331,7 @@ class CallerFactoryInjectionQualificationTest {
                         binding("static-factory", "static-factory", mapOf("c" to "c-provider")),
                         binding("zero", "zero"),
                         binding("defaulted", "defaulted")) + functionIds.map { id ->
-                            binding(id, id, if (id in setOf("member-functions", "factory-member")) mapOf("c" to "c-provider") else emptyMap())
+                            binding(id, id, if (id in setOf("member-functions", "factory-member", "member-extension")) mapOf("c" to "c-provider") else emptyMap())
                         })
                     check(made.isEmpty()) { "Host preconstructed dependencies: ${'$'}made" }
                     check(factoryEvents.all { it == 0 } && functionEvents.isEmpty()) { "Creating definitions initialized objects/factories" }
@@ -349,7 +367,19 @@ class CallerFactoryInjectionQualificationTest {
                         val provider = checkNotNull(registry.getService(reference))
                         val type = provider.serviceType
                         val parameters = provider.dependencies.map { it.parameter }
-                        check(parameters == if (id in setOf("member-functions", "factory-member")) listOf("c") else emptyList<String>())
+                        check(parameters == if (id in setOf("member-functions", "factory-member", "member-extension")) listOf("c") else emptyList<String>())
+                        val gap = when (id) {
+                            "generic-functions" -> "generic parameters/bounds"
+                            "extension-functions", "member-extension" -> "extension receiver"
+                            "context-functions" -> "context parameter"
+                            else -> null
+                        }
+                        if (gap == null) check(reference.getProperty("lsprivilege.contract.shape.status") == "AVAILABLE")
+                        else {
+                            check(reference.getProperty("lsprivilege.contract.shape.status") == "UNAVAILABLE")
+                            check(reference.getProperty("lsprivilege.operation.shape") == null)
+                            check((reference.getProperty("lsprivilege.contract.shape.gaps") as String).contains(gap))
+                        }
                         registry.ungetService(reference)
                         type to id
                     }
@@ -357,8 +387,9 @@ class CallerFactoryInjectionQualificationTest {
                     val functionResult = bundles.getValue("owner").loadClass("example.scan.consumer.FunctionConsumer")
                         .getMethod("call", Operations::class.java).invoke(null, functions)
                     check(functionResult == listOf("9", "6", "number:8", "text:x", "12", "15", "27", "8", "25", "36",
-                        "member-functions/c-provider/normal", "member-functions/c-provider/suspended", "factory-member/c-provider/factory", "6", "a|b")) { functionResult.toString() }
-                    check(functionEvents == listOf("object", "companion", "receiver", "receiver", "receiver-factory")) { functionEvents.toString() }
+                        "member-functions/c-provider/normal", "member-functions/c-provider/suspended", "factory-member/c-provider/factory", "6", "a|b",
+                        "generic", "text!?", "prefix/body", "member-extension/c-provider/text!?")) { functionResult.toString() }
+                    check(functionEvents == listOf("object", "companion", "receiver", "receiver", "receiver-factory", "receiver")) { functionEvents.toString() }
                     selectedFunctions.forEach { (type, _) -> collectable += WeakReference<Any>(functions.resolve(type)) }
                     check(registry.getServiceReference(PluginContext::class.java) == null)
                     check(registry.getServiceReferences(type.name, null).orEmpty().isEmpty())
@@ -370,7 +401,7 @@ class CallerFactoryInjectionQualificationTest {
                     System.gc(); ByteArray(1024 * 1024); Thread.sleep(25)
                 }
                 check(references.all { it.get() == null }) { "Caller graph/factory product collection was not observed while registry remained live" }
-                check(registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size == 27)
+                check(registry.getServiceReferences(PluginDefinitionProvider::class.java, null).size == 31)
                 println("CALLER_FACTORY_INJECTION_OK")
             } finally { framework.stop(); check(framework.waitForStop(5000).type != org.osgi.framework.FrameworkEvent.WAIT_TIMEDOUT) }
         }

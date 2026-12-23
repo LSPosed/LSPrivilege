@@ -21,13 +21,26 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
     @OptIn(KspExperimental::class)
     fun generate(functions: List<KSFunctionDeclaration>, factories: List<KSFunctionDeclaration>,
         resolver: Resolver, contractId: String) {
-        val ordered = functions.distinctBy { function ->
+        val definitions = DefinitionProviderRenderer(generator)
+        fun sourceSignature(function: KSFunctionDeclaration): String = buildString {
+            append(function.simpleName.asString())
+            append("|extension:").append(function.extensionReceiver?.resolve()?.let(definitions::renderType))
+            append("|context:").append(function.contextParameters.joinToString { definitions.renderType(it.type.resolve()) })
+            append("|types:").append(function.typeParameters.joinToString { parameter ->
+                parameter.name.asString() + ":" + parameter.bounds.joinToString { definitions.renderType(it.resolve()) }
+            })
+            append("|parameters:").append(function.parameters.joinToString {
+                "${it.isVararg}:" + definitions.renderType(it.type.resolve())
+            })
+        }
+        fun declarationKey(function: KSFunctionDeclaration): String {
             val owner = function.parentDeclaration as? KSClassDeclaration
             val logicalOwner = if (owner?.isCompanionObject == true && function.annotations.any {
                 it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.jvm.JvmStatic"
             }) owner.parentDeclaration else owner
-            "${logicalOwner?.qualifiedName?.asString() ?: function.packageName.asString()}|${function.simpleName.asString()}|${resolver.mapToJvmSignature(function)}"
-        }.sortedBy { it.qualifiedName!!.asString() + resolver.mapToJvmSignature(it) }
+            return "${logicalOwner?.qualifiedName?.asString() ?: function.packageName.asString()}|${sourceSignature(function)}"
+        }
+        val ordered = functions.distinctBy(::declarationKey).sortedBy(::declarationKey)
         val packageName = ordered.first().packageName.asString()
         val suffix = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
             .digest(contractId.toByteArray(Charsets.UTF_8))).take(16)
@@ -38,15 +51,13 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
         val contracts = mutableSetOf<String>()
         ordered.forEach { function ->
             require(function.publiclyAccessible()) { "Operation function is not publicly accessible: ${function.qualifiedName}" }
-            require(function.typeParameters.isEmpty() && function.contextParameters.isEmpty() && function.extensionReceiver == null &&
-                function.parameters.none { it.hasDefault }) {
-                "Generic/context/extension/default-argument Operation function entrance is not implemented: ${function.qualifiedName}"
+            require(function.parameters.none { it.hasDefault } && function.typeParameters.none { it.isReified } && Modifier.INLINE !in function.modifiers) {
+                "Default-argument/inline/reified Operation function entrance is not implemented: ${function.qualifiedName}"
             }
-            val signature = requireNotNull(CanonicalOperationSignatures.jvmDescriptor(resolver, function)) {
-                "Operation function JVM signature mapping is unavailable: ${function.qualifiedName}"
+            require(function.contextParameters.all { it.name != null && it.name!!.asString() != "_" }) {
+                "Anonymous context parameter forwarding is not implemented: ${function.qualifiedName}"
             }
-            requireNotNull(resolver.getJvmName(function)) { "Operation function JVM name mapping is unavailable: ${function.qualifiedName}" }
-            require(contracts.add(function.simpleName.asString() + signature)) {
+            require(contracts.add(sourceSignature(function))) {
                 "Operation function contract has duplicate callable signatures: $contractId"
             }
         }
@@ -78,33 +89,80 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
                 ?: type.getConstructors().filter { it.publiclyAccessible() }.singleOrNull()
                 ?: error("Function receiver needs an unambiguous public constructor: ${type.qualifiedName}")
         }
-        val definitions = DefinitionProviderRenderer(generator)
         val construction = owner?.let { definitions.construction(it, constructor, factory) }
+        val reservedNames = ordered.flatMap { function ->
+            function.parameters.mapNotNull { it.name?.asString() } +
+                function.contextParameters.mapNotNull { it.name?.asString() } + function.typeParameters.map { it.name.asString() }
+        }.toMutableSet()
+        fun allocateName(base: String): String {
+            var candidate = base
+            var index = 0
+            while (!reservedNames.add(candidate)) candidate = "${base}_${++index}"
+            return candidate
+        }
+        val dispatchField = allocateName("__operationReceiver")
+        val extensionNames = ordered.associateWith { function ->
+            function.extensionReceiver?.let { allocateName("receiver") }
+        }
+        val sourceNames = ordered.indices.associateWith { allocateName("__function$it") }
         val imports = ordered.mapIndexedNotNull { index, function ->
-            if (function.parentDeclaration == null) "import ${function.qualifiedName!!.asString()} as __function$index" else null
+            if (function.parentDeclaration == null) "import ${function.qualifiedName!!.asString()} as ${sourceNames.getValue(index)}" else null
         }
-        fun parameters(function: KSFunctionDeclaration): String = function.parameters.joinToString(", ") {
-            "${if (it.isVararg) "vararg " else ""}`${it.name!!.asString()}`: ${definitions.renderType(it.type.resolve())}"
+        fun parameters(function: KSFunctionDeclaration): String = buildList {
+            function.extensionReceiver?.let { add("`${extensionNames.getValue(function)}`: ${definitions.renderType(it.resolve())}") }
+            function.parameters.forEach {
+                add("${if (it.isVararg) "vararg " else ""}`${it.name!!.asString()}`: ${definitions.renderType(it.type.resolve())}")
+            }
+        }.joinToString(", ")
+        fun arguments(function: KSFunctionDeclaration, includeReceiver: Boolean, named: Boolean = true): String = buildList {
+            function.contextParameters.forEach { add("`${it.name!!.asString()}` = `${it.name!!.asString()}`") }
+            if (includeReceiver) extensionNames[function]?.let { add("`$it` = `$it`") }
+            function.parameters.forEach {
+                val name = it.name!!.asString()
+                add(if (named) "`$name` = `$name`" else (if (it.isVararg) "*" else "") + "`$name`")
+            }
+        }.joinToString(", ")
+        fun typeArguments(function: KSFunctionDeclaration): String = if (function.typeParameters.isEmpty()) "" else
+            function.typeParameters.joinToString(", ", "<", ">") { "`${it.name.asString()}`" }
+        fun bounds(function: KSFunctionDeclaration): String {
+            val clauses = function.typeParameters.flatMap { parameter -> parameter.bounds.map {
+                "`${parameter.name.asString()}` : ${definitions.renderType(it.resolve())}"
+            }.toList() }
+            return if (clauses.isEmpty()) "" else clauses.joinToString(", ", " where ")
         }
-        fun arguments(function: KSFunctionDeclaration): String = function.parameters.joinToString(", ") {
-            (if (it.isVararg) "*" else "") + "`${it.name!!.asString()}`"
+        fun signature(function: KSFunctionDeclaration, entrance: Boolean = false, overriding: Boolean = false): String = buildString {
+            if (function.contextParameters.isNotEmpty()) append(function.contextParameters.joinToString(", ", "context(", ")\n") {
+                "`${it.name!!.asString()}`: ${definitions.renderType(it.type.resolve())}"
+            })
+            append(if (overriding) "override " else if (entrance) "public " else "")
+            if (Modifier.SUSPEND in function.modifiers) append("suspend ")
+            append("fun ").append(typeArguments(function).let { if (it.isEmpty()) "" else "$it " })
+            if (entrance) append("Operations.")
+            append("`${function.simpleName.asString()}`(${parameters(function)}): ${definitions.renderType(function.returnType!!.resolve())}")
+            append(bounds(function))
         }
-        fun signature(function: KSFunctionDeclaration): String =
-            "${if (Modifier.SUSPEND in function.modifiers) "suspend " else ""}fun `${function.simpleName.asString()}`(${parameters(function)}): ${definitions.renderType(function.returnType!!.resolve())}"
         val declarations = ordered.joinToString("\n") { signature(it) }
         val methods = ordered.mapIndexed { index, function ->
             val receiver = function.parentDeclaration as? KSClassDeclaration
+            val extensionName = extensionNames[function]
             val callable = when {
-                function.instanceMember() -> "receiver.`${function.simpleName.asString()}`"
-                receiver == null -> "__function$index"
+                extensionName != null && receiver == null -> "`$extensionName`.${sourceNames.getValue(index)}"
+                extensionName != null -> "`$extensionName`.`${function.simpleName.asString()}`"
+                function.instanceMember() -> "this.`$dispatchField`.`${function.simpleName.asString()}`"
+                receiver == null -> sourceNames.getValue(index)
                 else -> "${receiver.qualifiedName!!.asString()}.`${function.simpleName.asString()}`"
             }
-            "override ${signature(function)} = $callable(${arguments(function)})"
+            val call = "$callable${typeArguments(function)}(${arguments(function, includeReceiver = false, named = function.origin != com.google.devtools.ksp.symbol.Origin.JAVA)})"
+            val body = if (extensionName != null && receiver != null) {
+                val dispatch = if (function.instanceMember()) "this.`$dispatchField`" else receiver.qualifiedName!!.asString()
+                "with($dispatch) { $call }"
+            } else call
+            "${signature(function, overriding = true)} = $body"
         }.joinToString("\n")
         val entrances = ordered.joinToString("\n") { function ->
-            "public ${signature(function).replaceFirst("fun `", "fun Operations.`")} = resolve($contractName::class.java).`${function.simpleName.asString()}`(${arguments(function)})"
+            "${signature(function, entrance = true)} = this.resolve($contractName::class.java).`${function.simpleName.asString()}`${typeArguments(function)}(${arguments(function, includeReceiver = true)})"
         }
-        val receiverParameter = owner?.let { "private val receiver: ${it.qualifiedName!!.asString()}" }.orEmpty()
+        val receiverParameter = owner?.let { "private val `$dispatchField`: ${it.qualifiedName!!.asString()}" }.orEmpty()
         val creation = if (construction == null) "$adapterName()" else """
             val receiver = run { ${construction.expression} }
             $adapterName(receiver)
@@ -136,15 +194,25 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
         val origins = (ordered.mapNotNull { it.containingFile } + listOfNotNull(owner?.containingFile, factory?.containingFile)).distinct()
         val dependencies = Dependencies(aggregating = true, *origins.toTypedArray())
         generator.createNewFile(dependencies, packageName, stem).use { it.write(source.toByteArray(Charsets.UTF_8)) }
-        val entries = ordered.map { function ->
-            CanonicalOperationSignatures.entry(contractId, function, function.kind(),
-                CanonicalOperationSignatures.jvmDescriptor(resolver, function), mappedJvmName = resolver.getJvmName(function)) {
-                error("Operation function return type is unresolved: ${function.qualifiedName}")
-            }
+        val shapeGaps = mutableListOf<String>()
+        val entries = ordered.mapNotNull { function ->
+            val subject = function.qualifiedName!!.asString()
+            if (function.typeParameters.isNotEmpty()) shapeGaps += "generic parameters/bounds not projected: $subject"
+            if (function.extensionReceiver != null) shapeGaps += "extension receiver JVM mapping: $subject"
+            if (function.contextParameters.isNotEmpty()) shapeGaps += "context parameter JVM mapping: $subject"
+            val descriptor = CanonicalOperationSignatures.jvmDescriptor(resolver, function)
+            val jvmName = resolver.getJvmName(function)
+            if (descriptor == null || jvmName == null) {
+                if (function.typeParameters.isEmpty() && function.extensionReceiver == null && function.contextParameters.isEmpty())
+                    shapeGaps += "KSP JVM signature mapping: $subject"
+                null
+            } else CanonicalOperationSignatures.entry(contractId, function, function.kind(), descriptor,
+                mappedJvmName = jvmName) { error("Operation function return type is unresolved: $subject") }
         }
         StandardDsRenderer(generator).generate(StandardDsComponent(
             "$packageName.$adapterName", "$packageName.$contractName", contractId, contractId, false, null,
-            CanonicalOperationSignatures.shape(entries), emptyList(), "$packageName.$providerName", "$packageName.$adapterName", false,
+            if (shapeGaps.isEmpty()) CanonicalOperationSignatures.shape(entries) else null, shapeGaps.distinct().sorted(),
+            "$packageName.$providerName", "$packageName.$adapterName", false,
         ), dependencies)
     }
 
