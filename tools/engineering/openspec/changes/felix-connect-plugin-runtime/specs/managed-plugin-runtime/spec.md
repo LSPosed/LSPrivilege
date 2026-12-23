@@ -1,22 +1,38 @@
 ## ADDED Requirements
 
-### Requirement: Standard components own ordinary service construction
+### Requirement: Standard runtime integration preserves simple developer entry points
 
-Ordinary Kotlin/Java services SHALL use plain interface contracts and standard DS components, references and lifecycle. The architecture MUST NOT require project Operation/Contribution annotations, generated holders, per-method dispatchers or a second instance container for ordinary services. Project-specific generation SHALL be limited to an identified boundary or business schema need.
+Existing Operation, Contribution, PluginContext, resolve, extensions and Container entry points SHALL remain the default usability baseline. Framework adoption MUST NOT require cosmetic renaming or mandatory DS annotations. Limited declaration translation and invocation admission bridges MAY remain; a second generic instance container MUST NOT be introduced.
 
-#### Scenario: Direct injected suspend service
+#### Scenario: Existing context constructor
 
-- **WHEN** a Kotlin DS component calls an injected ordinary or suspend service
-- **THEN** the invocation is an ordinary local typed call with the original method form, without a generated Operation protocol or implicit physical run
+- **WHEN** a public contribution class takes PluginContext and uses existing SDK annotations
+- **THEN** generated standard DS constructor-reference metadata lets SCR create the original class without requiring the author to add Component or Activate annotations
 
 #### Scenario: Existing singleton or factory capability
 
-- **WHEN** an author delegates a DS component to an object, top-level function or an existing factory
-- **THEN** the capability remains available through ordinary language composition without requiring a universal generated holder framework
+- **WHEN** an existing contribution uses an object or author factory
+- **THEN** a limited adapter may publish the target through standard service registration while explicitly owning creation and release responsibilities that SCR does not provide for that target
+- **AND** the framework is not claimed to natively construct arbitrary factory results
+
+### Requirement: API changes have demonstrable author benefit
+
+Further simplification MAY add fixed-dependency constructor injection, single-source contribution declarations and unambiguous collection injection. Such changes SHALL reduce author responsibilities without guessing named-point selection or weakening lifetime semantics. Existing dynamic lookup SHALL remain available where injection does not express the consumer's need.
+
+#### Scenario: Fixed service dependency
+
+- **WHEN** a contribution declares an unambiguous service dependency as a constructor parameter
+- **THEN** the proposed translation uses standard DS references rather than a new injection container
+- **AND** qualification demonstrates the selected caller binding and diagnoses missing or ambiguous dependencies without exposing LDAP filters to ordinary authors
+
+#### Scenario: One contribution declaration
+
+- **WHEN** source metadata identifies the contribution point and stable identity
+- **THEN** the build derives the implementation class registration instead of requiring a second handwritten implementationClass entry
 
 ### Requirement: Named extension points aggregate contributions
 
-Plugins SHALL be able to declare named typed extension points and contribute code or declarative data to points owned by other plugins. An owner SHALL be able to consume all applicable contributions and expose an ordinary aggregate service. Standard DS/Whiteboard SHALL own code contribution registration, construction and references; point identity, schema and aggregation policy SHALL remain explicit product contracts without a second instance container.
+Plugins SHALL be able to declare named typed extension points and contribute code or declarative data to points owned by other plugins. An owner SHALL be able to consume all applicable contributions and expose an ordinary aggregate service. Standard services SHALL own registration and references; SCR SHALL construct ordinary classes, with special factories using the stated adapter. Point semantics SHALL remain explicit without a second instance container.
 
 #### Scenario: Two contributions to a plugin-owned point
 
@@ -42,37 +58,21 @@ Plugins SHALL be able to declare named typed extension points and contribute cod
 - **AND** if B registers and the owner activates before C registers, preparation uses standard DS activation/rebinding mechanisms and verifies that the final aggregate call actually consumes both B and C rather than only checking registry counts
 - **AND** later management changes do not add, remove or replace entries in that execution; required service loss follows the existing failure and resource-owner contract
 
-### Requirement: Contribution authoring uses standard metadata tooling
+### Requirement: SDK declarations have one metadata authority
 
-The preferred code contribution declaration SHALL combine standard DS Component with a thin ComponentPropertyType annotation for point, contribution identity and display metadata. Standard bnd processing SHALL generate component descriptions; the project SHALL NOT require a component generator, runtime annotation scan, handwritten DS XML or duplicate Feature contribution list for that path. Equivalent standard DS properties SHALL remain valid input.
+SDK source declarations SHALL be translated into standard component descriptions and necessary business projections. Authors MUST NOT maintain duplicate component registrations. Native DS annotations MAY remain an advanced input path; one component MUST NOT be registered twice by the two paths. A generic component generator or registry MUST NOT expand beyond the stated declaration adapter responsibilities.
 
-#### Scenario: Author adds an independent contribution
+#### Scenario: Host queries contributions with the existing API
 
-- **WHEN** an author implements the published interface and supplies Component plus Contribution properties
-- **THEN** bnd produces the service and property descriptions without an Operation declaration, generated factory or project-specific DS XML generator
-- **AND** the contribution can be discovered without loading its implementation
-
-### Requirement: Point contracts and consumer APIs avoid duplicate runtime authorities
-
-A typed point SHALL be a lightweight API value for point identity, type and cardinality, without registration, instance ownership or collection caching. Ordinary code points SHALL NOT require a second manually maintained Feature definition of the same contract. Standard DS references SHALL remain the direct path for aggregate owners; a thin external query/borrow facade SHALL be limited to actual typed discovery and owner-lifetime needs.
-
-#### Scenario: Owner aggregates without a custom collection container
-
-- **WHEN** an owner needs all applicable contribution instances
-- **THEN** standard multiple references supply the instances and the owner provides the ordinary aggregate service
-- **AND** the final caller invokes that service without knowing provider identities, point metadata or OSGi release operations
-
-#### Scenario: Host selects a contribution lazily
-
-- **WHEN** a Host view queries declared metadata and selects an execution contribution
-- **THEN** selection uses a precise entry key and instance access uses the existing execution borrow owner with paired standard service acquisition and release
-- **AND** synchronous use remains synchronous and suspending use can actually suspend, without a second lease protocol or per-method proxy
+- **WHEN** a caller uses ExtensionArea.extensions with an ExtensionPointName
+- **THEN** it receives the complete selected ordinary object list and its execution owner retains and releases standard service usage, without requiring per-call borrow blocks
+- **AND** querying a management metadata catalog remains separate and does not instantiate contributions
 
 #### Scenario: Two versions share an author contribution identifier
 
 - **WHEN** two artifact versions or distinct configurations expose the same contribution id
-- **THEN** their exact entry keys remain distinct and selection never resolves by display label or contribution id alone
-- **AND** an effective runtime configuration that changes the static point or contribution identity fails preparation instead of silently moving the service to another point
+- **THEN** exact internal identities distinguish them without changing the ordinary caller API
+- **AND** runtime configuration cannot silently rewrite the static point or contribution identity
 
 ### Requirement: Standard artifacts have single authorities
 
@@ -113,7 +113,7 @@ Discovery MAY use compatible ranges and declared default ranking policies. Expli
 
 ### Requirement: Execution scopes own borrowed services and work
 
-The public API SHALL provide simple synchronous and suspending scope-bound service use. A scope SHALL retain selected services and artifacts through accepted calls, nested work and declared background owners. It need not provide automatic method interception for raw objects used after their owner ends.
+Existing typed Operation invocation SHALL retain admission checks through a minimal call bridge. The execution owner SHALL retain selected services and artifacts through accepted calls, nested work and declared background owners. Ordinary extension objects SHALL retain their documented object lifetime without a new universal proxy contract.
 
 #### Scenario: Close during a suspended service call
 
@@ -127,10 +127,11 @@ The public API SHALL provide simple synchronous and suspending scope-bound servi
 - **AND** B's deactivation may occur immediately, but resources still used by accepted work remain owned by the execution resource owner until that work actually ends
 - **AND** Deactivate only signals invalidation and performs synchronous cleanup that cannot invalidate resources still in use; service reference counts are not treated as preventing SCR deactivation
 
-#### Scenario: Escaped service object
+#### Scenario: Cached Operation proxy after close
 
-- **WHEN** a caller stores a borrowed raw object beyond the documented owner lifetime
-- **THEN** the API makes no promise of per-method closed-state interception; continued legitimate use requires retaining the execution owner
+- **WHEN** a caller retains an Operation proxy and invokes it after its execution stops accepting work
+- **THEN** the new invocation is rejected while already accepted nested work retains its existing permission
+- **AND** a raw extension object is not thereby promised the same per-method interception
 
 ### Requirement: Frozen artifacts survive management changes
 
@@ -184,4 +185,4 @@ The deletion map SHALL be executed only after corresponding real consumers and d
 #### Scenario: Earlier holder qualification passes
 
 - **WHEN** an earlier KSP-holder fixture or API35 Connect experiment passed
-- **THEN** it does not close the direct-DS, Feature/Repository, current-platform or real product gates of this revised architecture
+- **THEN** it does not close the current SDK-to-DS translation, Feature/Repository, platform or real product gates of this revised architecture

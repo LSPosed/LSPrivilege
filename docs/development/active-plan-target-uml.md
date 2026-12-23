@@ -207,9 +207,10 @@ KernelSnitch archive仍由generic bundled index、installer、activation、Opera
 
 ~~~mermaid
 flowchart TD
-  POINT[点owner发布接口与typed point] --> AUTHOR[独立插件实现接口]
-  AUTHOR --> DECL[标准Component + 薄Contribution属性]
-  DECL --> BND[bnd生成Bundle / DS描述]
+  POINT[现有Operation / EP接口与具名点] --> AUTHOR[独立插件实现接口]
+  AUTHOR --> DECL[现有Contribution / 可选简化声明]
+  DECL --> ADAPT[限定声明适配 / 标准DS描述]
+  ADAPT --> BND[bnd打包标准Bundle]
   BND --> DIST[Feature + Repository + 平台工件]
   DIST --> CATALOG[只读声明目录 / 无需构造插件]
   CATALOG --> SELECT[用户选择 / 全部适用贡献]
@@ -220,13 +221,12 @@ flowchart TD
   FELIX --> JVM[原生JVM loader]
   FELIX --> ANDROID[公开Android Connect后端]
   FELIX --> DS[SCR + Configuration Admin]
-  DS --> CONTRIB[标准多重引用 / 按需实例]
+  DS --> CONTRIB[标准服务 / 原resolve与extensions门面]
   CONTRIB --> AGG[点owner业务聚合]
-  AGG --> CALL[最终caller普通方法调用]
-  SESSION --> BORROW[外部caller薄借用 / 复用执行owner]
-  BORROW --> CONTRIB
+  AGG --> CALL[最终caller原API调用 / Operation准入桥]
+  SESSION --> CONTRIB
   SESSION --> WORKER[显式Container / UID-PID / 输入交付]
   AGG --> DATA[Resource与Artifact事务 / 数据与native owner]
 ~~~
 
-保留薄点/贡献声明，删除普通Operation代理/dispatcher/holder、独立实例容器、手写JVM模块图及专有通用发行模型。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。
+保留简单作者API和必要调用准入桥；优先验证构造注入与一次贡献声明的实际收益。删除typed本地通用dispatcher、普通class统一holder、独立实例容器、手写JVM模块图及专有通用发行模型；特殊factory发布适配仍需项目维护。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。

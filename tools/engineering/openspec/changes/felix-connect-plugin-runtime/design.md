@@ -2,7 +2,7 @@
 
 <a id="scope"></a>
 
-本版采用 CDA GREENFIELD：依据已确认的产品需求从零重选，不以旧实现、API兼容或迁移成本为约束。用户最新授权是重新设计、调研和独立审查；调用者体验可以变化但必须最简，最大化采用成熟标准、减少自研；本轮禁止继续改生产代码。此前 8ecb3148 的实施批准及 Require-Bundle 资格证据保留在 Beads gl-l4k，但不构成本版实施批准。gl-luo 及受影响上层继续暂停；中断的完整构建 exit 130 不记 PASS。
+本版采用 CDA GREENFIELD重选底层，以现有简洁开发者接口为体验基线；最新用户澄清关注能否借Felix进一步简化，而非要求所有API原样保留。旧实现和迁移成本不是约束，每项接口变化须带来可说明的作者收益，不能仅换名或暴露底层细节。用户最新授权是重新设计、调研和独立审查；调用者体验可以变化但必须最简，最大化采用成熟标准、减少自研；本轮禁止继续改生产代码。此前 8ecb3148 的实施批准及 Require-Bundle 资格证据保留在 Beads gl-l4k，但不构成本版实施批准。gl-luo 及受影响上层继续暂停；中断的完整构建 exit 130 不记 PASS。
 
 两份用户材料是重审输入，不是每条建议的自动批准。真实需求从[当前需求账本](../plugin-architecture/design.md#current-requirements-ledger)、[SDK业务场景](../plugin-sdk-exact-design/design.md)、[Host非UI消费者](../complete-plugin-host-non-ui/design.md)及实际 Diagnose/独立Provider恢复。旧文档中的实现限制在下表逐项重判，不沿用“既有合同一律不可改”的前提。
 
@@ -31,11 +31,11 @@
 
 | 能力/旧限制 | 本版决定 |
 | --- | --- |
-| 普通服务接口 | 普通Kotlin/Java接口即可，不要求Operation或ExtensionPoint注解 |
-| 组件实现与依赖 | 标准Component/Reference/Activate/Deactivate；bnd从字节码生成XML，SCR直接构造真实对象 |
-| 构造参数仅无参/PluginContext | 删除限制；标准DS注入允许的参数均可，Host能力分别作为具名服务 |
-| object、companion、顶层函数、已有factory | 可由作者普通DS类委托调用，标准programmatic service registration也可；不再为全部语言形态维护自动发现/生成体系。源代码写法可以改变，能力不禁止 |
-| 原Operation/Contribution/ExtensionPoint | 删除旧生成/容器机制；扩展点声明、多贡献聚合是核心能力，按§4 Whiteboard承接；必要声明语法糖不等于保留旧容器 |
+| 普通服务接口 | 保留现有Operation/ExtensionPoint声明及普通Kotlin方法；普通内部接口仍不必加注解 |
+| 组件实现与依赖 | 作者保留Contribution/PluginContext写法；构建适配生成标准DS描述，普通class由SCR直接构造；标准DS注解为可选高级路径 |
+| 构造参数 | 现有无参/PluginContext构造保留；无需让作者拆成多个Reference；新增构造能力不在本轮强制扩张 |
+| object、companion、顶层函数、已有factory | 保留原声明形态，限定生成适配；SCR不原生接管任意factory结果，明确此部分仍有自研所有权责任 |
+| 原Operation/Contribution/ExtensionPoint | 保留开发者声明；缩减生成职责，底层以标准DS/registry承接；不以删除注解/所有代理为目标 |
 | 默认选择/ranking | 未显式选择且业务声明允许默认政策时，可在开执行前选择并记录；显式及冻结选择永不被ranking覆盖。需人裁定的业务入口仍呈现歧义，不随机运行 |
 | 动态服务 | 非冻结管理/发现或明确可变辅助服务可用DS动态策略；执行图的业务引用固定，不把static reluctant误当快照 |
 | 反射/公开Service API/Custom禁令 | 删除泛化禁令。受信任插件可用OSGi和JVM能力；默认SDK只暴露方便使用的入口，不宣称隔离恶意代码 |
@@ -43,16 +43,17 @@
 
 完整OSGi发行平台不是本轮需求；fragment、weaving、运行中refresh等没有具名消费者时不预建，也不声称Android已支持所有可选特性。这里撤销的是无依据的全局禁令，实际支持矩阵仍由平台与消费者资格确定。
 
-设计从三个使用者出发：点owner发布合同并组合贡献；贡献作者只实现合同并声明身份；最终调用者只调用聚合服务。普通服务不必成为扩展点，所有接口也不必成为Operation。目标不是消灭项目注解，而是避免作者声明背后再运行一套自研容器。
+设计从现有开发者用法出发，而非让作者选择DS/目录/借用层。源码实证是OperationAnnotations、OperationIdentity、PluginRuntimeContracts、AttackContracts以及DiagnoseOperation；现行SDK设计还规定ExtensionPoint注解与factory等作者形态，未落地部分不伪称现有实现通过。
 
-| 使用者 | 最小必需操作 | 不要求其承担 |
+| 使用者 | 保持的入口 | 底层替换不要求的改动 |
 | --- | --- | --- |
-| 点owner | API接口 + 一个具名typed point；需要全部实例时标准多重Reference，需先展示后选择时使用薄目录/借用入口；实现自己的聚合业务 | 注册全局单例、手动构造贡献、编写运行时依赖图 |
-| 贡献作者 | 实现接口，标准Component + 薄Contribution属性注解；实际依赖用Reference | 手写DS XML、重复填写实现类/构造器、Operation注解、逐方法schema |
-| 最终业务caller | diagnostics.inspect(input)等普通方法；Host外部入口取得一次执行作用域 | 解析点属性、认识每个贡献插件、每次方法resolve、手工释放OSGi引用 |
-| 管理/选择UI | 读取声明条目，保留所选条目的精确身份，再交执行入口使用 | 为列清单启动所有贡献、按显示名猜版本、把管理目录当活对象集合 |
+| Operation作者 | Operation接口/函数 + Contribution类或factory | 不强制Component/Activate/Reference双注解、不改成ExecutionEntry |
+| 普通调用者 | context.operations.resolve<T>()后普通同步/suspend调用 | 不改名get，不强制withService/useService包围每段代码 |
+| 点owner | ExtensionPoint声明、ExtensionPointName<T>、context.extensions.extensions(point) | 不另造extensionPoint DSL、ALL新枚举或手写LDAP filter |
+| 贡献作者 | 现有统一Contribution及具名贡献声明、PluginContext构造 | 不要求重复填写CPT属性/DS XML/Feature组件清单 |
+| 物理执行caller | container.execute(OperationRef,Q)，返回OperationOutcome或RunInfrastructureFailure | 不改名selectedEntry，不混淆普通本地调用与跨进程 |
 
-§4给出从点声明到真实调用的连续示例。源码写法可以改变；同步保持同步，suspend保持挂起，普通路径无method key/dispatcher/值转换。Kotlin参数注解及bnd产物须V1验证；suspend Activate/Deactivate不属于DS生命周期签名。
+上层接口保留不是因为迁移成本，而是既有写法已隐藏底层复杂度。§4逐项区分源码、行为、Generated SPI与产物兼容；没有证据表明Felix要求上述公开入口改名。普通/挂起调用保持原形，运行系统的简化不能转嫁给每个插件作者。
 
 ### 2. 唯一选择权威、打包与合同Class身份
 
@@ -60,9 +61,9 @@
 
 | 信息 | 唯一拥有者 | 删除的重复描述 |
 | --- | --- | --- |
-| 具名代码扩展点的类型/基数合同 | API中的typed point及接口 | 无消费需求的第二份Feature点声明/自研点编译器 |
-| 代码贡献point/id/label | ComponentPropertyType或等价标准属性 → bnd DS描述 | 手工注册表、重复Feature贡献清单 |
-| 类、包、imports/exports/uses、bundle版本、组件描述 | 源码/API工件 + bnd生成Manifest/DS XML | plugin.conf里的模块连接/实现位置，以及手写OSGi镜像 |
+| 具名扩展点的类型/基数合同 | 现有API声明及具名点定义；必要静态投影由构建适配产生 | 作者重复填写同一合同 |
+| 代码贡献身份与构造描述 | 现有贡献声明 → 标准DS描述；高级标准DS输入走bnd | 第二份手工组件注册表；同一组件不得由两条生成路径重复注册 |
+| 类、包、imports/exports/uses、bundle版本、组件描述 | 源码/API工件 + 构建适配生成DS描述、bnd生成Manifest/处理原生DS输入 | plugin.conf里的模块连接/实现位置，以及手写OSGi镜像 |
 | 一个独立安装/启用业务插件所含bundles和默认配置 | 标准Feature | 专有通用插件发行模型；group仍仅分发组合 |
 | 工件内容摘要、大小、URL、capabilities/requirements | Repository XML / osgi.content | catalog.json工件列表模型 |
 | 业务入口展示、Resource contract/迁移、平台native/data/i18n文件用途 | 小型具名Feature扩展或独立schema工件 | 不把旧plugin.conf原样嵌入扩展 |
@@ -76,7 +77,7 @@
 
 Feature只含代码bundle项；data-only Feature可没有bundle，数据/native作为扩展工件引用Repository内容，安装保留所有ABI和未知usage。平台选择固定为本次启动的Feature物化结果，不能让Android/JVM互相误用工件。离线ZIP包含Feature、Repository index及工件，布局是产品分发约定，不冒称OSGi标准归档；旧.glplugin专有协议退出。
 
-源JVM字节码经bnd生成描述，再D8得到Android工件，保留DS XML和平台对应内容身份。优先使用现成bnd Gradle插件/Indexer，不继续扩建通用ModuleBundleNormalizer。标准Bundle-ClassPath及MR语义交JVM框架；Android需验证对应有效视图，不能按minSdk猜Java release。是否需要构建期展开、有效视图选择必须由目标工具链规则确定；现有未提交规范化代码仅研究素材。
+现有SDK声明经限定构建适配产生DS描述，标准DS源码由bnd处理；源JVM字节码和标准描述经bnd打包，再D8得到Android工件，保留DS XML和平台对应内容身份。优先使用现成bnd Gradle插件/Indexer，不继续扩建通用ModuleBundleNormalizer。标准Bundle-ClassPath及MR语义交JVM框架；Android需验证对应有效视图，不能按minSdk猜Java release。是否需要构建期展开、有效视图选择必须由目标工具链规则确定；现有未提交规范化代码仅研究素材。
 
 ### 3. runtime owner与冻结
 
@@ -88,107 +89,97 @@ Feature只含代码bundle项；data-only Feature可没有bundle，数据/native�
 
 冻结记录包含精确Feature与工件摘要、实际使用的bundle identities、业务选择、配置值、Resource/Artifact revision及物理执行输入。wires为解析结果证据/恢复校验，不是另一个手工求解权威。worker只消费该记录及交付工件；不能回读实时目录再选。管理更新/禁用/卸载改变新会话可选集合；已有会话不update/refresh bundle，也不更新其ConfigAdmin配置。冻结集合的所有可能晚加载资源/native在会话结束前保留，不仅统计已打开文件。执行中必需provider消失或激活失败是本次执行失败，不重新按ranking选择替代；DS的自动重激活不被当作恢复原有有状态业务的证据。SCR可以自行停用组件，失败通知不能阻止已发生的停用；在途资源安全按§4的独立owner规则保持。
 
-### 4. 扩展点、contribution与真实调用链
+### 4. 开发者接口必要性与进一步简化
 
 <a id="contribution-authoring"></a>
 
-**主线：插件A声明具名扩展点 → B/C声明贡献 → A收集全部适用贡献并提供服务 → 调用者直接使用A。** 第三方插件同样可以定义点，不设Host类型白名单。现有AttackContracts的providerPoints、codecPoint、matcherPoint、hooksPoint是具名点的真实消费者；相同接口可以有不同点，不能仅按接口混合查询。
+**本次重评结论：没有必须改名的公开入口，但DS可以让依赖声明和贡献注册更简单。** 撤回上一版默认要求作者使用Component + CPT、另建typed point DSL、改用List注入与withInstance借用的主路径。这些可以作为内部/高级标准能力，但不替换已经简洁的SDK默认入口。保留接口不等于保留原模块加载器、全部Generated SPI或所有历史限制。
 
-**点作者。** 保留普通typed token，推荐作者用法如下；这是待资格验证的API形态，不是已实现/已编译证据：
-
-~~~kotlin
-interface DiagnosticProvider {
-    suspend fun inspect(input: InspectInput): InspectReport
-}
-
-object DiagnosticPoints {
-    const val PROVIDERS_ID = "example.diagnostics.providers"
-    val providers = extensionPoint<DiagnosticProvider>(PROVIDERS_ID, cardinality = ALL)
-    const val PROVIDERS_TARGET = "(contribution.point=" + PROVIDERS_ID + ")"
-}
-~~~
-
-token只包含点身份、接口及ALL/SINGLE合同，不注册对象，不拥有组件实例；现有providerPoints/codecPoint等需要将具名合同传给Host，保留token可避免每个caller分别传ID和Class再自行cast，只有固定DS内部引用的owner可直接使用ID常量。target是同一ID的常量表达式，不是另一份手写身份。采用常量是因为注解参数不能直接接受普通token对象。点接口与token在API工件公开，点作者只维护一次ID；不新增ExtensionPoint注解处理器。点需要非空、排序、失败继续等行为时由点合同/owner明确，默认ALL允许空集合，示例聚合遇异常直接向调用者传播。
-
-代码点的合同权威是该API工件，不再强制把相同点名/接口/基数重抄到Feature。管理目录可以从贡献描述读取点名及服务接口，不运行点token初始化，不需要为了发现贡献先枚举所有点；空点在owner自己的API/UI中仍可表达。只有确需离线解释的数据schema、资源用途、业务展示等独立信息进入Feature扩展。需要通用管理页展示尚无贡献的第三方点或离线校验其业务政策时才需要额外静态点描述，这不是本次已具名consumer的前置，不预建另一个点注册协议。
-
-**贡献作者。** 推荐标准Component + 一个标准ComponentPropertyType形式的Contribution注解，不做替代全部DS声明的组合注解：
+作者和调用者继续使用已有形态（以实际Diagnose及API为基线，省略业务体）：
 
 ~~~kotlin
-@Component(service = [DiagnosticProvider::class])
-@Contribution(point = DiagnosticPoints.PROVIDERS_ID,
-    id = "example.network", label = "网络诊断")
-class NetworkProvider @Activate constructor(
-    @Reference private val resources: ResourceLibrary,
-) : DiagnosticProvider {
-    override suspend fun inspect(input: InspectInput): InspectReport = /* business result */
-}
-~~~
-
-SDK内的Contribution定义采用Java注解以直接使用标准常量字段：ComponentPropertyType、Retention(CLASS)、Target(TYPE)，PREFIX_ = "contribution."，成员point/id/label。bnd据此产生contribution.point、contribution.id、contribution.label属性及标准DS XML，无需项目KSP、运行时注解扫描或XML生成器。注解不能独自创建DS组件，Component仍是标准构造/服务权威。Contribution用于代码贡献的便利声明；熟悉OSGi的作者可用等价标准属性，不把项目注解设为唯一合法输入。展示label可换成资源键，沿既有i18n能力解析，不新增翻译系统。同一实现要贡献给不同点时可以发布不同普通DS组件/委托，或明确多服务注册；不为重复注解/所有组合预建通用生成器。
-
-**点owner聚合。** 当确实需要所有实例时，直接使用DS多重Reference，不要求绕过标准集合再调用SDK：
-
-~~~kotlin
-@Component(service = [Diagnostics::class])
-class DiagnosticsImpl @Activate constructor(
-    @Reference(name = "providers", cardinality = ReferenceCardinality.MULTIPLE,
-        target = DiagnosticPoints.PROVIDERS_TARGET)
-    private val providers: List<DiagnosticProvider>,
-) : Diagnostics {
-    override suspend fun inspect(input: InspectInput) = providers.map { it.inspect(input) }
+@Operation(id = "diagnose.run.v1", domains = [ExecutionDomain.APP_UID])
+interface DiagnoseOperation {
+    suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport>
 }
 
-// 调用方已经注入Diagnostics：
-val report = diagnostics.inspect(input)
+@Contribution
+class DiagnoseOperationImpl(private val context: PluginContext) : DiagnoseOperation {
+    override suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport> = /* business result */
+}
+
+val operation = context.operations.resolve<DiagnoseOperation>()
+val outcome = operation.run(request) // 本地调用；不隐式创建物理run
+
+val providers = context.extensions.extensions(providerPoint)
+// 点owner在自身业务方法中消费所有providers，再向最终caller提供普通服务
+
+val physicalOutcome = container.execute(operationRef, request) // 显式物理执行
 ~~~
 
-这里是ALL，不按ranking偷换为最高的一项。Reference名称providers同时用于标准providers.target配置；Host根据本次选择收紧该target，最终核对bundle/revision与配置身份。无需自动从任意源码推导业务绑定边；真实业务选择记录明确指向点owner组件及具名reference，普通内部依赖保持DS原生路径。标准多重集合不承诺产品排序；需要顺序的owner使用引用属性/薄贡献条目按冻结的稳定身份序列处理，不能用List<T>的偶然顺序冒充业务顺序。
+ExtensionPointName<T>(name,type)、ExtensionArea.extensions(point):List<T>使用现有类型，不新增同义token/ContributionSet；现行设计中的ExtensionPoint(cardinality=SINGLE/MULTIPLE)及统一Contribution形态继续作为声明基线。OperationRef、OperationOutcome、执行事实、资源引用和PluginContext现有便利属性保持公开职责。普通内部服务不强制Operation；不把每个函数都公开为可选任务。
+
+**必要性评估：**
+
+| 变更 | 是否由底层替换必需 | 最小承接及实际代价 |
+| --- | --- | --- |
+| resolve改为get/withService，extensions改为all/withInstance | 否 | 保留SDK门面，内部取得标准服务及固定集合，owner统一持有/释放使用关系 |
+| Contribution改为标准Component + 自定义CPT | 否 | 保留原注解；限定编译适配输出标准DS XML，不要求作者手写或加标准注解 |
+| PluginContext拆成若干Reference | 否 | Host发布精确上下文服务，SCR按标准构造引用注入；上下文仍是业务便利门面 |
+| ExtensionPointName改成新的DSL/token | 否 | 保留现有带类型名称，合同与静态元数据来自已有声明 |
+| OperationRef/Container/Outcome改名 | 否 | 内部把已有入口身份映射到选定服务及边界编码；调用语义不变 |
+| 全部删除KSP、proxy、holder | 否，不能作为预设目标 | 保留必要声明翻译、语言形态桥接与Operation调用准入；删除重复容器/通用分发职责 |
+| 自研模块图/JVM loader换Felix wires；包与组件描述换标准产物 | 是，属于选定底层的接入 | 构建与Host内部调整；源码接口不因此必须改变 |
+| 同包合同自动抽取、所有方法shape等值、旧包格式完全兼容 | 不是当前作者调用面必然要求 | 仍按标准API工件/包版本/Feature与Repository方案；构建布局影响需明确列出，不借“API不变”冒称零改动 |
 
 <a id="contribution-discovery"></a>
 
-**先展示后使用。** 只有管理选择和Host/脚本等非DS入口需要薄适配：
+**进一步简化的优先改法。** 保留简单调用入口只是基线，不是结论。以下为本轮推荐的增量体验方向，源码兼容/二进制兼容不作为绝对目标；只有收益明确且技术资格成立才纳入实现。
+
+| 优先级 | 真正减少的作者工作 | 对外变化 | Felix/DS贡献与自研代价 |
+| --- | --- | --- | --- |
+| 首选：构造注入 | 不必保存整个context并在内部resolve每项固定依赖 | Contribution允许constructor(decoder: Decoder, resources: ResourceLibrary)；原context构造仍可用于动态需要 | SCR按静态Reference准备依赖并构造；SDK编译适配输出parameter/reference，Host映射现有caller选择，不自研注入容器 |
+| 首选：一次贡献声明 | 不再在plugin.conf重复实现类名与代码身份 | 现有Contribution可增加可选point/id等元数据；唯一可推导合同不必重写，具名多点时明确指定 | 编译器看到类符号，输出标准DS描述/必要业务元数据；不是Felix自动识别项目注解 |
+| 适用时：集合注入 | 点owner不必调用extensions再保存固定列表 | 唯一明确MULTIPLE合同可用constructor(providers: List<Provider>)；相同类型多点需明确点提示或保留现有查询 | DS多重引用承接；Host核实际完整集合与冻结，不能自动推断业务顺序 |
+| 保留：原resolve/extensions/Container | 动态选择或非组件caller仍然简单 | 不强制迁移get/all、借用块、ExecutionEntry名称 | 原门面内部使用标准服务；改名没有框架收益 |
+| 不作为默认：让作者写Component/Reference/filter | 只减少项目编译适配，未必减少所有插件的工作 | 高级作者可直接标准DS，普通作者不必学OSGi | 成熟标准可选，不用项目便利层阻断标准能力 |
+
+第一项的目标用法（候选，尚未编译资格）是：
 
 ~~~kotlin
-val declared = catalog.contributions(DiagnosticPoints.providers) // 声明元数据
-val candidates = execution.contributions(DiagnosticPoints.providers) // 本次固定适用集合
-val selected = candidates.first { it.key == selection.contributionKey }
-val report = selected.withInstance { it.inspect(input) } // suspend
-// 同步接口使用selected.useInstance { ... }，不以runBlocking实现
+// 原用法仍简洁：context.operations.resolve<Decoder>().decode(bytes)
+// 固定依赖可进一步直接表达为构造参数：
+@Contribution
+class Importer(private val decoder: Decoder, private val resources: ResourceLibrary) {
+    fun import(bytes: ByteArray) = decoder.decode(bytes)
+}
 ~~~
 
-catalog是安装目录的只读投影，不持有实例；typed查询适用于已引用API的caller，通用管理页用描述中的字符串ID列出未知插件，不为了枚举加载其API或实现。execution.contributions返回普通不可变List的轻量条目视图，底层关联标准ServiceReference/ComponentServiceObjects；不另建可变ContributionRegistry、ContributionSet容器或生命周期树。DS owner若只需要延迟对象可直接注入List<ComponentServiceObjects<T>>，无须必须使用SDK包装。两者都调用标准getService并配对ungetService；SDK入口复用已有执行借用许可/错误归属，不另有第二租约协议，按DS scope使用ServiceObjects类API。
+这里只允许可明确映射的服务合同/Host能力作为注入引用，任意String/Int等业务值不按类型猜注入，沿现有配置入口处理。同一接口有多个具名点或业务选择时不按排名猜意图；SDK需要明确绑定信息，无法唯一确定则诊断，不能为省一个声明改变语义。直接注入的内部对象与resolve返回的准入代理不必是相同包装对象：内部调用受所属组件/执行owner寿命约束，对外Operation入口继续负责准入；不承诺注入裸对象逃逸后可逐方法拒绝。若某consumer要求同等逐方法准入，仍使用原resolve门面；不能默默把其调用换成裸对象。
 
-条目持久选择使用精确key（工件内容身份、组件/贡献声明身份以及适用配置身份），id与label用于作者命名/展示；不能仅用contribution.id定位同时存在的两个版本。两个版本是两个可区分条目，同一声明的不同配置实例亦不能碰撞。配置可补实例身份但不能偷偷改写point/id静态声明；会话准备需核对最终服务属性与原描述，不信任CM覆盖后的身份。取得对象失败必须具名报告，不静默过滤为成功的较短列表；服务对象不得逃逸执行owner，资源规则仍见本节后半。
+源码实证的重复注册在diagnose-plan-provider/plugin.conf：extensions条目手写point、id和implementationClass，而实现类已在源码中存在。该consumer适合由一次Contribution声明生成实现类注册；point/id是业务身份仍需声明，不能宣称框架能凭类名推断所有意图。已有Operation注解能推导的事实则继续复用，不为了标准化再加相同Component元数据。对注解的增量不要求简单class先改写成新容器API。
 
-**声明、引用和实例分开。** 代码贡献属性唯一写在源码注解/标准属性，bnd产生DS描述；安装目录通过Service-Component列出的标准描述投影业务字段，不手写第二份实现注册表，也不自研通用DS执行模型。项目只读取需要的静态属性及标准属性文件；未知合法DS细节保留给SCR，若另一个成熟构建器产生标准XML也不因未使用项目注解而拒绝。引用缺失/配置未满足等实际状态来自运行时ServiceComponentRuntime DTO，不能将离线推测冒充SCR事实。延迟服务引用仅覆盖已满足、已发布的服务，并不代表全部声明。List<T>会请求实例；只展示时必须用静态声明或引用属性，不调用业务describe()来偷偷构造所有贡献。纯数据贡献放Feature业务扩展，由点owner解释，不制造虚假DS组件。
+这三项以真实纵切验证收益：对照作者需维护的独立事实、重复字符串、运行API概念和失败定位，不以减少几行SDK代码替代作者体验。当前未证明全量构造注入/点提示语法，V1先验证原context类和一个固定服务依赖；失败时保留简单现有入口，不能立刻要求所有作者改写标准注解。
 
-**选择、完整性与冻结。** SINGLE要求一个明确选择，或点业务允许的默认政策；ALL要求全部适用项，不能按service.id/排名隐式丢弃。适用集由点/consumer选择确定，声明目录同时可看到被排除条目。开执行时冻结精确集合/配置及必要顺序；先使贡献满足，再通过标准DS启用/配置/重激活聚合组件，核对registry可用集合及owner实际绑定集合都等于期望，才开放入口。可以用ServiceComponentRuntime配置DTO的boundServices关联精确身份；不由Host读取反射字段或重造对象图。B先就绪而owner已持有[B]、C后就绪时，默认static reluctant可能漏C，故必须观测最终聚合消费B/C，不能只数registry。实际需要实例的聚合入口还必须取得服务并确认可激活；纯引用/按需入口允许延迟实例，首次激活失败具名返回。
+**普通class直接交SCR。** DS规范消费的是XML，Component/Activate/Reference注解只是生成XML的一条输入路径。现有public无参类生成init=0；public class(PluginContext)生成init=1及reference parameter=0，PluginContext作为标准服务由精确target选定，并非DS内建activation object。因此无需改动DiagnoseOperationImpl构造器即可由SCR创建原实例。Kotlin实际JVM构造器的可见性、同参数数重载和默认参数桥接必须验证，不能只看源码。限定适配可复用现有KSP符号读取与成熟XML写入库；只翻译已有声明，不恢复手写DI、构造缓存或独立实例图。bnd继续负责标准打包/imports/exports及原生DS输入，不声称bnd直接识别项目Operation注解。
 
-管理增删不改变旧会话集合；必需贡献丢失使本次失败并按下述owner规则收尾，不缩短列表、不加入新版本、不重选。贡献集合、普通服务借用与物理worker复用同一执行owner；标准Reference本身不等于冻结。IDEA是插件自定义点/代码与数据贡献的体验参考，VSCode是声明/激活分离的参考；二者自身实现底座不构成项目复制其容器的理由。
+**object/factory是明确例外。** DS的ComponentFactory不等于任意作者工厂，不能用XML直接令SCR把factory返回对象当组件本体。保留现有object/companion/static/顶层factory用法，推荐只对这些形态生成一个DS管理的发布适配器：调用已知factory/取得既有object，通过标准registerService发布原对象；配置身份和上下文来自DS。适配器持有这一项发布的registration与目标引用，不建全局构造缓存，不通过每方法dispatcher发布。停用撤销注册；目标资源清理由原所有权及执行owner承担，不因看到AutoCloseable就擅自关闭借来的singleton。SCR拥有适配器的寿命，原对象的创建/清理桥接仍是项目责任，不能宣称所有组件管理零自研。未涉及实例创建的顶层函数按现有生成调用面作直接静态转发；具体Generated SPI可以改变，作者声明不变。若实际形态必须生成forwarder，需列明对象身份及final class限制，不用“普通factory”一笔带过；V1每种已承诺形态独立资格，未通过前不删原路径。
 
-DS/SCR拥有组件实例、引用满足、作用域和停用。无需通用generated holder、Contribution工厂缓存或新的ServiceContainer。普通内部依赖直接Reference；只有需要业务差异化选择的组件边界进入Host配置映射。
+**Operation调用门面。** ScopedOperations当前返回typed proxy并在每次调用检查requireOpen；只保持resolve签名却返回裸对象会丢失已存在的关闭语义。本版撤回“删除全部普通代理/仅对外借用块准入”的推论，保留最小生成typed调用桥：绑定精确目标与执行owner，普通方法直接typed转发，suspend原样挂起，入口使用同一owner准入/在途计数。底层目标来自标准服务，不再走通用arguments:List<Any?>→method key→dispatcher链；普通本地值不编解码。生成代理是调用句柄，不是第二份组件实例容器。已缓存代理在关闭后拒绝新调用；已接纳调用的嵌套链按同一许可完成，取消/关闭不得通过改变原签名或强迫caller加块来实现。object/factory身份要求针对实际target而非承诺proxy===target；现有支持形态的生成调用面逐项保持，不新承诺对任意final concrete class做可继承代理。
 
-同合同不同caller：为需要不同绑定的consumer创建不同的ConfigAdmin factory configuration；以标准组件PID/具名配置身份和Reference的name.target指定所选provider配置。provider自己的依赖targets来自provider的业务身份，不继承外部调用者。最终service引用核对所在bundle/revision。一个component对象的static Reference不会随调用者变化；确需两套绑定就创建两套配置实例，不用thread-local caller切换同一对象。普通不需差异的内部组件可使用默认DS装配；跨多个版本可能有歧义的内部依赖应以标准target/配置明确限定，不按偶然排名猜业务含义。
+resolve仍按当前caller/domain已选择的binding返回对应合同句柄；provider内部使用自己的PluginContext身份，不能继承外部caller或用thread-local改绑同一对象。需要不同上下文/配置的组件用CM factory configuration；取得句柄可以与实际服务取得分离，以保留构造期持有句柄的用法，首次调用必须满足原激活/就绪合同。隐藏在业务代码里的resolve不是DS静态Reference，不能声称SCR自动看见所有依赖；已声明业务选择由Host检查，运行查询使用标准registry，实际调用未就绪目标具名失败，不补建另一套通用依赖求解器或自动换provider。
 
-prototype和prototype_required用于真正需要每使用者实例的服务，不冒充caller身份；ConfigAdmin factory configuration与ComponentFactory不是同一个工厂机制。主路径使用前者，不为所有贡献再套后者。DS异步满足/失败通过标准ServiceComponentRuntime和服务引用观察；Host只判断本次必需业务入口是否Ready。强构造环按DS未满足诊断返回，不另实现构造环运行时或提前发布半实例。
+**扩展点查询与聚合。** ExtensionArea保留为面向开发者的门面，删除其内部反射构造与实例缓存职责。extensions(point)取得本caller/domain完整的固定服务集合并返回普通List<T>，由context/execution owner持有标准服务使用关系，caller不用手工get/unget。MULTIPLE保留全部适用项；SINGLE按原明确选择/歧义规则，不能排名选第一项。扩展对象继续普通对象/Compose寿命，不给每个EP对象强加Operation代理；List<T>会取得实例，不把旧接口伪称“只查元数据”。管理目录另读静态声明而不构造对象，按需先显示再使用只在真实管理consumer提供，不强迫所有插件改用条目句柄。普通注入的DS高级组件仍可直接用标准多重Reference。
 
-调用方已经在DS组件中时直接使用Reference。Host/脚本/外部调用进入一个有寿命的作用域，候选最简门面：
+**静态目录与身份。** 原Operation/EP/Contribution声明是源码权威，构建时生成标准DS描述与必要业务元数据投影；不得让作者再手写同一份注册信息。标准DS XML里包含构造/服务事实，必要点/入口业务描述归Feature具名扩展；投影可重建而非另一个手工权威。精确身份仍包含工件内容、组件/贡献声明与配置，不靠contribution.id或显示名区分两版本。CM不得静默改写声明身份；准备阶段核对标准服务实际属性/所在revision。缺配置/缺引用的运行诊断来自ServiceComponentRuntime，静态声明目录不冒称可运行实例。
 
-~~~kotlin
-execution.withService<Inspector> { inspector -> inspector.inspect(input) } // suspend block
-execution.useService<Formatter> { formatter -> formatter.format(value) }  // ordinary block
-~~~
+**冻结与完整集合。** 准备阶段按既有选择固定所有适用贡献及配置，Felix解析类空间，SCR构造或发布适用服务，SDK门面绑定准确集合；两条入口均验证实际消费集合：直接DS owner检查boundServices，ExtensionArea门面检查实际选定/取得的服务引用。B先就绪、C后就绪时不得因早期0..n已满足而漏C；最终调用要实际消费B/C。延迟取得失败具名报告，不静默缩短集合。管理更新/禁用/卸载不改变旧会话，旧配置及所有可能晚加载的资源/native保留，必需服务丢失使本次失败，不自动重选或把重激活当有状态恢复。
 
-这两个入口只做一次选定服务借用及运行许可；块内是普通对象调用，不包每个方法。API命名在实现时可精简，但两种方法形态不能用runBlocking互相伪装。服务对象只在拥有它的执行/借用寿命内有效；不承诺逃逸对象在close后每个方法都会抛Host异常。放弃旧“任意缓存proxy都可被逐方法拦截”的机制，换取删除全方法代理/dispatcher；可信调用者不得在owner结束后继续使用借用对象。需要跨块保存时保留显式会话句柄，不另生成透明代理。
+**生命周期与失败。** OPEN→CLOSING→CLOSED仍归执行owner。Host主动关闭停止新调用，已接纳工作及登记的后台工作完成/合作取消后再释放引用、主动停用组件、stop framework及释放工件。SCR可以因必需依赖丢失先行停用组件，service引用和Operation proxy都不能阻止；执行owner继续持有在途资源，组件/发布适配器Deactivate只撤销可用性并做不竞争的同步收尾。会话失败/停止接纳并合作取消在途工作，资源真正不用后才清理，不能提前释放native句柄。DS自身错误通过标准日志诊断，未完成清理不声称CLOSED，已交付Outcome不被清理错误覆盖。
 
-OPEN → CLOSING → CLOSED是执行owner的接纳状态。Host主动关闭时，先停止新的外部借用，已有块和其嵌套调用继续持有原许可；结构化子任务属于执行CoroutineScope，待其结束/合作取消后才主动释放服务引用、删除本会话组件配置/停用DS，再stop framework，最后释放适用工件保留。禁止新借用不等于拒绝已接纳调用的内部服务调用。逃逸线程/native工作由插件显式登记owner；可信代码自由不等于Host能证明未登记工作的退出。
+**显式Container与动态入口。** 保留OperationRef<Q,R>、Container.execute(ref,Q)、OperationOutcome和RunInfrastructureFailure；边界内映射到冻结服务/工件，worker建立Felix/DS runtime并通过现有Operation调用面执行。只在真实物理边界编码Q/R及资源引用；普通方法不会透明RPC。Operation surfaces/精确PluginProxy的公开动态能力若已有消费者，保留其目录与调用合同，内部分发仅服务这些动态/物理边界，不成为所有typed本地调用的必经层。具体语言引擎仍未选，不据此恢复全部通用OperationValue协议。
 
-DS自发失活是另一条路径：例如A挂起调用B时，B必需的C撤销，SCR可以立即停用B并解除引用；借用计数不能阻止此行为。因此不承诺组件本身在所有失败情况下都延迟disposal。可能与在途调用竞争的业务资源（包括native句柄、运行文件及异步工作）必须由执行资源owner持有，直到已接纳工作终结，而非仅由B的DS实例寿命持有。B的Deactivate只通知失活并完成不影响在途资源的幂等同步收尾，不能提前关闭/释放这类资源。通过标准服务事件/组件状态发现必需服务失活后，会话转入失败和CLOSING、停止新借用、合作取消既有工作；已有调用可以报告失败，不保证失活后业务继续成功，但不得把资源提前回收或自动切换另一个provider。资源owner仍待工作实际终结后清理并释放保留。这个要求是直接DS组件的资源责任合同，不是另一个组件容器或全方法代理。
-
-DS只提供同步生命周期。需要可等待的业务关闭/native句柄释放时，组件把清理工作注册到注入的执行资源owner，错误写入同一关闭收集器；Deactivate只做不与在途使用竞争的自身同步释放及失活通知，不重复关闭另一owner已持有的资源。DS自身Deactivate异常还通过标准LogService/LogReader接入诊断；日志或组件消失不等于完整清理成功。未证明完成就不发布完整CLOSED/释放其资源，不用holder捕获所有异常来再造对象容器。已交付Outcome永不被清理失败覆盖。
-
-显式物理链：选定执行入口/准备Q → Container/Runner.execute(entry,Q,resource manifest) → 目标UID/PID交付冻结工件 → worker创建Felix/DS会话 → 取得入口服务并普通调用 → 业务结果或未交付终态的基础设施异常。只对该边界使用成熟序列化和必要生成的schema/ref提取；普通服务不受可编码性约束。root可为普通服务实现一个具名执行接口，不需要把所有服务都变成Operation。Transport沿现有控制/大文件分离能力；未知副作用不触发自动重试或降级资源。
+**维护取舍。** 选择“保持简单SDK + 限定声明编译/调用桥 + 标准运行时”，不是原系统原封不动套Felix。普通class不再统一holder；factory发布适配、调用准入代理与边界metadata保留实际必要自研。模块求解、JVM loader、标准服务注册事实、普通class组件构造/作用域由成熟框架接管。标准DS注解可作为高级输入，但不是普通作者必须学习的新概念。
 
 ### 5. Android Connect后端与标准管理工具
 
@@ -216,17 +207,16 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 
 | 层/路径 | 目标 | 必须留的项目责任 |
 | --- | --- | --- |
-| plugin-devel/api中的Operation及GeneratedOperation*常规服务SPI | 退役普通方法协议，普通接口/DS替代 | 显式物理入口与必要schema |
-| 同目录Contribution/ExtensionPoint | 重定义为薄ComponentPropertyType与typed point；不以删除注解数为目标 | 点身份/类型/集合合同、贡献元数据；不得携带构造/分发职责 |
-| plugin-devel/operation-ksp中proxy/dispatcher/shape/module/holder/XML生成 | 删除常规服务生成路径；bnd生成DS | 仅必要Container schema/ref提取、资源/语言accessor；逐consumer决定是否还需KSP |
-| shared/.../host/ExtensionAreaImpl.kt | 删除反射构造、缓存、通用装配 | 具名扩展点/贡献目录/聚合合同保留；实例职责交SCR，选择转配置政策 |
-| 同目录ScopedOperations.kt、OperationRegistryImpl.kt、OperationBindingPlan.kt、OperationRuntimeAdmission.kt | 删除普通方法路由/registry/shape与构造职责 | 选择记录、作用域借用、显式边界准入；不保留原类名作为兼容层 |
+| plugin-devel/api中的Operation/Contribution/ExtensionPoint、Operations、ExtensionArea、PluginContext | 保留作者/调用者接口与必要行为；替换底层 | 不强制更名/新增DS注解；Generated SPI不属于作者手写合同 |
+| plugin-devel/operation-ksp中的生成 | 缩为声明→标准DS、必要调用桥、特殊形态发布适配及边界metadata | 不能承诺全删KSP/proxy；删除typed本地通用dispatcher/重复构造缓存，shape不再替代标准类空间 |
+| shared/.../host/ExtensionAreaImpl.kt | 保留门面职责，删除反射构造/自研实例容器 | 完整固定集合查询、服务使用关系由执行owner持有 |
+| 同目录ScopedOperations.kt、OperationRegistryImpl.kt、OperationBindingPlan.kt、OperationRuntimeAdmission.kt | 按职责重构，删除通用实例装配和typed本地method-key路由 | resolve、调用准入、精确选择、已承诺动态入口/物理边界，不按类名机械删除 |
 | 同目录PluginModuleRuntime.kt；jvmMain/.../JvmModuleClassLoaderFactory.kt | 删除手写模块图及JVM loader | Felix resolver/wiring；工件保留属于store owner |
 | androidMain/.../AndroidModuleClassLoaderFactory.kt | 替换为公开Connect后端 | DEX/资源/native平台行为，不能声称此层零自研 |
 | core/PluginPackageManifest.kt、PluginMetadataCodec.kt、ManifestSemanticValidator.kt通用模块/包部分 | 标准Feature/Repository/Manifest模型替代 | 资源/迁移/用途等业务schema校验移出，不整文件盲删 |
 | host/distribution/PluginRepositoryCatalog.kt、PluginRepositoryModels.kt通用目录 | 标准Repository resource模型替代 | 信任、新鲜度、防回退、更新决策、provenance |
 | PluginPackageStorage/Installer/DirectoryReader及PackageGlPluginTask | 删除旧格式专用读取和手写标准描述 | 原子store、保留、崩溃恢复、D8/native/业务扩展薄构建集成 |
-| 新增但未提交ModuleBundleNormalizer、已提交ManagedOperation holder生成 | 不作为新方案基础继续扩大；标准工具/直接DS接通后删除冗余 | 保留有价值的资源/MR反例测试，重定向最终标准产物 |
+| 新增但未提交ModuleBundleNormalizer、已提交ManagedOperation holder生成 | 不继续无条件扩大；普通class直达SCR后删除其统一holder，特殊factory适配单独评估 | 不因本次保留API而恢复全部旧实现；保留资源/MR反例 |
 | PluginRuntimeSet/PluginRunRuntime/PluginRuntimeContext | 缩为执行会话owner和标准framework装配入口 | 借用许可、配置、保留、失败事实，不再维护通用实例图 |
 | Container/PhysicalRunCarrier/RunHost及Resource/Artifact/数据事务/Compose宿主 | 保留职责，可简化API | UID/PID、输入交付、死亡/取消、数据不变量、真实业务state |
 
@@ -234,25 +224,15 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 
 ### 8. 自研删减、独立方案比对与推翻条件
 
-本轮针对作者与调用者体验做以下收敛，不把简化转移成插件作者的手工负担：
+本轮重新评估后的方案以现有SDK为默认体验，并优先验证构造注入、一次贡献声明及适用的集合注入。上版标准双注解/显式借用方案虽减少项目生成代码，却让每个作者理解框架和寿命细节，也丢失缓存proxy的调用准入；该改动不是Felix的技术要求，故撤回。最近提出的get/all/ExecutionEntry新名称同样没有必要，不进入实现计划。
 
-| 比较项 | 选定方案 | 不采用的额外机制及代价 |
-| --- | --- | --- |
-| 贡献声明 | 标准Component + 薄Contribution CPT；bnd生成描述 | 单注解替代所有DS需要维护组合/生成语义；手写属性虽零注解代码却增加重复字符串 |
-| 点定义 | API中typed token；普通点不用新编译器或重复Feature定义 | KSP生成全套点/代理/索引，或强制双写token/manifest |
-| 全量聚合 | 标准List<T>或List<ComponentServiceObjects<T>>，owner自己的业务方法 | 通用ContributionSet、聚合调度引擎、实例镜像缓存 |
-| 目录 | 标准产物的只读业务投影；需要时按内容身份缓存可重建结果 | 单独持久注册库、通用DS解析/执行系统 |
-| Host按需调用 | 普通条目+sync/suspend借用，复用执行owner | 第二套lease manager、每方法proxy、动态caller thread-local |
-| 精确选择配置 | 仅将具名业务边映射到标准reference target/CM身份 | 自动推导所有依赖或为所有普通组件建立配置实例 |
-
-自研维护面仍包括这些薄API和业务投影；不能声称“零自研”。若真实用例显示SDK条目仅重复标准API且没有类型/寿命收益，则该consumer直接用标准引用；反过来若双注解/字符串仍造成真实重复错误，再比较成熟bnd能力与最小生成，不预先恢复Operation KSP。
-
+对照三条真实用法，保留有限编译适配与调用代理比让全部开发者改写接口更符合本项目目标；自研成本不能只按注解/生成文件数量衡量。接受的代价是DS描述翻译、特殊形态发布适配和Operation调用桥仍需维护与验证。若某种形态确实无法保持行为，应给出该形态的最小反例、可选适配代价与必要变化，再做实质差异裁定；不能以“框架标准写法”直接要求全局API重做。
 
 用户要求的独立agent使用fork_turns=none，只收到需求，不读取仓库/现有方案/附件；初稿推荐平台ClassLoader + ServiceLoader + 显式工厂，复用Resolver/Repository。其原结论保留，不伪造两人一致。随后只询问其方案的责任归属，作者确认最初“三个机制”分组漏显了跨插件实例容器和类空间执行成本。
 
 | 决定 | 独立方案A | 本版方案B | 比较结果 |
 | --- | --- | --- | --- |
-| 普通调用 | 普通接口、运行块内直接调用 | 普通接口、DS注入/作用域块 | 一致；删除全方法Operation体系 |
+| 普通调用 | 普通接口、运行块内直接调用 | 现有resolve/Operation方法面，内部标准服务与最小准入代理 | 早期独立草案未评估保留SDK语义，不能把旧一致结论外推到本次修订 |
 | 组件 | ServiceLoader发现显式factory；内部可手写/Dagger | SCR标准组件 | A仍需跨插件就绪/环/缓存/销毁容器；B维护面更小 |
 | JVM类空间 | URLClassLoader/合同父层；若接受完整OSGi wires需自研执行 | Felix原生 | B直接退出自研JVM模块loader；A可选择较窄能力但不能算同等覆盖 |
 | Android | DexClassLoader平台适配 | Connect + Dex后端 | 两者都需自研；B用标准wires为连接权威 |
@@ -262,7 +242,7 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 
 推荐B的理由是“少维护一套运行系统”，不是框架功能更多。A适合插件数量少、显式手工装配且不要求完整模块/组件管理退出的产品；当前用户明确最大化成熟标准，额外自研DI/类空间不划算。Koin/Dagger/PF4J也不能同时承接两平台模块连接与DS生命周期，不再维护一条备用产品实现。
 
-若直接DS无法覆盖Kotlin/Android真实消费者，或标准工具必须fork才能完成安装/类空间/metadata，定点回设计；不能默默恢复全量holder或旧manifest。若Feature/Repository依赖在Android成本高，先比较成熟实现替代和仅保留标准描述的薄适配，不把所有OSGi管理层一起撤掉。无可靠行数/人时数据，不给虚构维护节省百分比。
+若直接DS无法覆盖Kotlin/Android真实消费者，或标准工具必须fork才能完成安装/类空间/metadata，定点回设计；不能默默恢复全量holder或旧manifest；保留API所需的具名适配以本版§4为界。若Feature/Repository依赖在Android成本高，先比较成熟实现替代和仅保留标准描述的薄适配，不把所有OSGi管理层一起撤掉。无可靠行数/人时数据，不给虚构维护节省百分比。
 
 ## Verification and authorization
 
@@ -274,19 +254,19 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 
 | 门 | 真实消费者/输入 | 必须观察的结果 |
 | --- | --- | --- |
-| V1 标准构建与安装 | 具名扩展点+两个独立贡献+owner聚合服务；声明目录枚举时构造计数为零；真正Kotlin直接DS实现+独立API，bnd→Feature/Repository→JVM/Android最终工件；data-only/ABI/unknown usage | Contribution CPT属性由bnd生成，无项目组件生成器或手写XML/重复贡献清单；只取一项仅构造该项；无旧通用manifest依赖；XML/DEX对应；普通/真挂起suspend可调用；普通类无holder；Feature/Repository/CM Android基础资格分列 |
+| V1 作者API与标准构建 | 原Diagnose Operation/Contribution/PluginContext源码不加DS注解；固定服务依赖构造注入候选与一次EP贡献声明；无参/context class、object/factory/静态形态；两个独立EP贡献；bnd→Feature/Repository→JVM/Android最终工件 | 普通class由SCR创建无holder；特殊factory注册及所有权正确；无需作者双写XML/implementationClass清单；不再为了固定依赖持有整个context；sync/suspend及已承诺形态保持；静态目录构造计数零；Feature/Repository/CM Android基础资格分列 |
 | V2 类空间与资源 | 两版不同业务内容、共享API+DTO、私有依赖、MR/multiroot/multidex；Host编译API | 两版同时可调用；Class身份与实际wires正确；资源首选/枚举符合标准；API演进不靠旧shape等值；Android31及当前37分别验 |
-| V3 选择与直接注入 | A/B consumer不同provider配置，provider再引用自身codec；未选默认、显式、冲突 | DS实际注入正确对象；provider不继承根caller；ranking只用于允许默认阶段；普通调用无生成dispatcher/RPC；同component配置身份可诊断；同接口不同点不串项，ALL不丢项，缺依赖声明可见但不得冒充可用实例，lazy失败不静默跳过；B先就绪且owner已激活、C后就绪时，最终调用实际消费B和C，不能只断言registry数量；相同contribution.id的两个版本/两个配置通过精确key区分；CM改写身份须在Ready前失败 |
-| V4 冻结与关闭 | 扩展点新增/删除贡献不改变旧快照；新版本安装/禁用/卸载、旧调用挂起、嵌套调用、close、后台工作、Deactivate失败；A挂起调用B时撤销B的必需C并触发SCR自动停用 | 新借用拒绝而旧链收尾；旧配置/资源/native晚加载成功；Host主动停用在业务工作后；SCR自发停用可以先发生，但在途业务资源仍由执行owner保留、会话失败并合作取消，不能提前回收；cleanup不改写结果；逃逸对象不宣称逐方法拦截 |
-| V5 真实产品纵切 | bundled Diagnose+独立Provider→资源保存→准备/显示→显式App UID/Shizuku Container→worker直接DS入口 | Feature/Repository定位生产工件，Android实际进入connector；UID/PID/输入/结果与选择一致；不依赖旧Operation生成链；原物理退出门保留 |
+| V3 选择与直接注入 | A/B consumer不同provider配置，provider再引用自身codec；未选默认、显式、冲突 | DS实际注入正确对象；provider不继承根caller；ranking只用于允许默认阶段；typed本地调用无通用method-key dispatcher/RPC，生成准入桥允许且行为受验；同component配置身份可诊断；同接口不同点不串项，ALL不丢项，缺依赖声明可见但不得冒充可用实例，lazy失败不静默跳过；B先就绪且owner已激活、C后就绪时，最终调用实际消费B和C，不能只断言registry数量；相同contribution.id的两个版本/两个配置通过精确key区分；CM改写身份须在Ready前失败 |
+| V4 冻结与关闭 | 扩展点新增/删除贡献不改变旧快照；新版本安装/禁用/卸载、旧调用挂起、嵌套调用、close、后台工作、Deactivate失败；A挂起调用B时撤销B的必需C并触发SCR自动停用 | 新借用拒绝而旧链收尾；旧配置/资源/native晚加载成功；Host主动停用在业务工作后；SCR自发停用可以先发生，但在途业务资源仍由执行owner保留、会话失败并合作取消，不能提前回收；cleanup不改写结果；缓存Operation proxy关闭后新调用拒绝；EP普通对象不冒称逐方法拦截；旧链嵌套仍可收尾 |
+| V5 真实产品纵切 | bundled Diagnose+独立Provider→资源保存→准备/显示→显式App UID/Shizuku Container→worker现有Operation入口接标准DS服务 | Feature/Repository定位生产工件，Android实际进入connector；UID/PID/输入/结果与选择一致；不依赖旧通用实例容器/模块loader；保留必要声明与调用桥；原物理退出门保留 |
 | V6 native/数据/高级能力 | JNI/JNA两版本同名依赖、共享/私有JNA、原始bytes与转换、并行旧版数据写者、UI切换、Custom实际引擎 | native不串版本、保留到真正终结；格式/事务/Provider保存顺序不丢；迁移不破坏旧writer；Custom不透明跨进程，未选引擎不冒称完成 |
-| V7 回收与维护面 | 重复打开/关闭执行会话及失败注入；标准产物构建 | 无不可归属FD/线程/lease增长；记录启动/RSS趋势；删除映射各有最终consumer和证据；标准模型不另有镜像权威；作者无需自定义XML/实例工厂/方法schema；点owner无需手工get/unget即可用标准注入或薄借用，最终caller只普通调用 |
+| V7 回收与维护面 | 重复打开/关闭执行会话及失败注入；标准产物构建 | 无不可归属FD/线程/lease增长；记录启动/RSS趋势；删除映射各有最终consumer和证据；标准模型不另有镜像权威；作者原注解/context/resolve/extensions/Container用法不变且不用手工get/unget；生成范围仅限§4，不残留第二实例容器 |
 
 JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检查不等于Connect加载。没有完整退出证据不能以framework STOPPED或无异常替代。Desktop完整UI/worker支持仍按原范围，不因标准JVM资格通过而扩张声明。
 
 ### 10. 实施顺序与删除条件
 
-本版待用户裁定，本轮只交设计。获准后依赖顺序为：扩展点API→两个独立Contribution→静态目录/按需调用→owner聚合→最终caller的真实纵切（V1/V3；先贯通JVM标准工件）→ Android/类资源与双版本（V2）→ 执行owner/冻结关闭（V4）→ 实际Container/native/数据消费者（V5/V6）→ 删除旧层并验证V7。先用真实产品消费者贯通，不先造完整新SDK再找消费者。
+本版待用户裁定，本轮只交设计。获准后依赖顺序为：现有SDK源码→标准DS产物→两个独立Contribution→原extensions/resolve→owner聚合→最终caller的真实纵切（V1/V3；先贯通JVM标准工件）→ Android/类资源与双版本（V2）→ 执行owner/冻结关闭（V4）→ 实际Container/native/数据消费者（V5/V6）→ 删除旧层并验证V7。先用真实产品消费者贯通，不先造完整新SDK再找消费者。
 
 独立可验证的标准工具集成可以先做，但删除旧生产层须对应最终consumer同批接通；不存在长期legacy fallback。当前未提交规范化实现不继续验证或提交为新方向成果，后续按是否服务新设计处理，保全他人工作树差异。
 
