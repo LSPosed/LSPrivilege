@@ -2,7 +2,9 @@ package org.lsposed.lsprivilege.plugin.host.distribution
 
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicLong
-import org.lsposed.lsprivilege.plugin.host.PluginPackageIdentity
+import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
+import org.osgi.service.feature.ID
+import org.osgi.resource.Resource
 
 internal data class PluginRepositoryPinnedKey(
     val keyId: String,
@@ -55,17 +57,23 @@ internal sealed interface PluginRepositoryConfigDiagnostic {
     ) : PluginRepositoryConfigDiagnostic
 }
 
-internal data class PluginRepositoryCatalogEntry(
-    val identity: PluginPackageIdentity,
-    val archiveUrl: String,
-    val archiveLength: Long,
-    val archiveSha256: String,
-    val changelog: String? = null,
-) {
+internal data class RepositoryFeatureIdentity(val featureId: ID, val featureSha256: String, val archiveSha256: String) {
     init {
-        require(archiveUrl.isNotBlank()) { "empty repository archive URL" }
+        require(listOf(featureSha256, archiveSha256).all { it.matches(Regex("[0-9a-f]{64}")) }) { "invalid Repository content identity" }
+    }
+    val installation: InstalledFeatureIdentity get() = InstalledFeatureIdentity(archiveSha256, featureId)
+}
+
+/** Derived from verified standard Resources, never persisted as a second artifact catalog. */
+internal data class PluginRepositoryCatalogEntry(
+    val identity: RepositoryFeatureIdentity,
+    val locations: Set<String>,
+    val archiveLength: Long,
+) {
+    val archiveSha256: String get() = identity.archiveSha256
+    init {
+        require(locations.isNotEmpty() && locations.none(String::isBlank)) { "Repository content needs locations" }
         require(archiveLength >= 0) { "invalid repository archive length" }
-        require(archiveSha256.matches(Regex("[0-9a-f]{64}"))) { "invalid repository archive SHA-256" }
     }
 }
 
@@ -77,6 +85,7 @@ internal data class VerifiedPluginRepositoryCatalog(
     val expiresAtEpochMillis: Long,
     val verifiedKeyId: String,
     val rawSha256: String,
+    val resources: List<Resource>,
     val entries: List<PluginRepositoryCatalogEntry>,
     val verifiedAtEpochMillis: Long,
 ) {
@@ -89,7 +98,7 @@ internal data class VerifiedPluginRepositoryCatalog(
         require(verifiedKeyId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid verified key ID" }
         require(rawSha256.matches(Regex("[0-9a-f]{64}"))) { "invalid catalog digest" }
         require(entries.map(PluginRepositoryCatalogEntry::identity).distinct().size == entries.size) {
-            "duplicate exact package identity in repository catalog"
+            "duplicate exact Feature content identity in repository catalog"
         }
     }
 }
@@ -113,6 +122,7 @@ internal enum class PluginRepositoryFailureCode {
     PACKAGE_DIGEST_MISMATCH,
     DOWNGRADE_NOT_ALLOWED,
     AUTOMATIC_DOWNLOAD_DISABLED,
+    EXPLICIT_REPLACEMENT_REQUIRED,
     PROVENANCE_UNKNOWN,
     CANDIDATE_STALE,
     INCOMPATIBLE,
@@ -138,14 +148,17 @@ internal enum class PluginUpdateCandidateKind {
     DOWNGRADE,
     INSTALLED,
     INCOMPATIBLE,
+    AMBIGUOUS_CURRENT,
+    STATE_INVALID,
 }
 
 internal data class PluginUpdateCandidate(
     val repositoryId: String,
     val catalogGeneration: Long,
     val entry: PluginRepositoryCatalogEntry,
-    val currentIdentity: PluginPackageIdentity?,
+    val currentIdentity: InstalledFeatureIdentity?,
     val kind: PluginUpdateCandidateKind,
+    val diagnostic: String? = null,
 )
 
 internal data class PluginUpdatePolicy(
@@ -158,17 +171,19 @@ internal data class PluginUpdatePolicy(
 internal data class PluginRepositoryInstallRequest(
     val repositoryId: String,
     val catalogGeneration: Long,
-    val identity: PluginPackageIdentity,
+    val identity: RepositoryFeatureIdentity,
     val explicit: Boolean,
     val allowDowngrade: Boolean,
+    val archiveUrl: String,
+    val replaceFrom: InstalledFeatureIdentity? = null,
 )
 
 internal data class PluginUpdateDecisionFact(
     val decisionId: String,
     val repositoryId: String,
     val catalogGeneration: Long,
-    val candidate: PluginPackageIdentity,
-    val currentIdentity: PluginPackageIdentity?,
+    val candidate: RepositoryFeatureIdentity,
+    val currentIdentity: InstalledFeatureIdentity?,
     val accepted: Boolean,
     val reason: String,
     val decidedAtEpochMillis: Long,
@@ -185,7 +200,7 @@ internal enum class PluginDownloadStatus { PREPARED, DOWNLOADING, COMPLETED, CAN
 internal data class PluginDownloadSnapshot(
     val downloadId: String,
     val repositoryId: String,
-    val identity: PluginPackageIdentity,
+    val identity: RepositoryFeatureIdentity,
     val status: PluginDownloadStatus,
     val bytesRead: Long,
     val totalBytes: Long,
@@ -197,6 +212,8 @@ internal data class PluginDownloadTicket(
     val repositoryId: String,
     val catalogGeneration: Long,
     val entry: PluginRepositoryCatalogEntry,
+    val archiveUrl: String,
+    val replaceFrom: InstalledFeatureIdentity? = null,
 )
 
 internal data class PluginRepositoryHttpRequest(

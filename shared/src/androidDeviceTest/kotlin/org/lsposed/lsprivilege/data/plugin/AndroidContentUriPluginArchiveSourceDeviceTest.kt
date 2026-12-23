@@ -64,7 +64,7 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertEquals(sha256(archive), standard.archiveSha256)
             assertEquals(installed.features.single().id, standard.features.single().id)
             assertEquals("scan-owner", standard.features.single().id.artifactId)
-            assertEquals(PluginArchiveSourceKind.LOCAL_USER, standard.source.kind)
+            assertEquals(PluginArchiveSourceKind.LOCAL_USER, requireNotNull(standard.source).kind)
             assertEquals(installed.source, standard.source)
             assertTrue(standard.declarationCatalog.single().bundles.single().state is DeclarationCatalogState.Available)
             assertTrue(before.installations.isEmpty())

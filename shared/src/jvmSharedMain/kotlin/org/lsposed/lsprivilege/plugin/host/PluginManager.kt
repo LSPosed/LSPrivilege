@@ -47,6 +47,8 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicyStore
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginDistributionStorage
 import org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution
 import org.osgi.service.feature.ID
+import org.apache.maven.artifact.versioning.ComparableVersion
+import org.lsposed.lsprivilege.plugin.host.distribution.RepositoryFeatureIdentity
 
 private const val OPERATION_SURFACE_POINT = "lsprivilege.operationSurface"
 private const val ATTACK_POINT = "lsprivilege.attack"
@@ -205,26 +207,29 @@ class PluginManager(
     internal fun prepareRepositoryInstall(request: PluginRepositoryInstallRequest): PluginDownloadTicket = mutateState {
         val catalog = repositoryCoordinator.currentCatalog(request.repositoryId)
         val entry = catalog.entries.singleOrNull { it.identity == request.identity }
-        val current = currentIdentity(request.identity)
+        val resolution = currentFeatureResolution(request.identity)
+        val current = request.replaceFrom ?: resolution.installations.singleOrNull()
         val policy = updatePolicies.read()
-        val automaticProvenanceFailure = if (!request.explicit && current != null) {
-            when (val diagnostic = provenance.read(current)) {
-                is PluginProvenanceDiagnostic.Valid -> if (diagnostic.automaticUpdateEligible) null else
-                    "current installation provenance is not repository-backed"
-                PluginProvenanceDiagnostic.Missing -> "current installation provenance is missing"
-                is PluginProvenanceDiagnostic.Corrupt -> "current installation provenance is corrupt"
-            }
-        } else {
-            null
+        val automaticReplacement = !request.explicit && request.replaceFrom != null
+        val automaticProvenanceFailure = if (!request.explicit && current != null && !automaticReplacement) {
+            if (requireInstalledFeature(current).source?.kind == PluginArchiveSourceKind.REPOSITORY) null else
+                "current installation provenance is not repository-backed"
+        } else null
+        if (request.replaceFrom != null && !automaticReplacement) {
+            requireInstalledFeature(request.replaceFrom)
+            require(request.replaceFrom !in selections.featureManagementForMutation().withdrawn) { "cannot replace a withdrawn Feature installation" }
+            require(sameFeatureFamily(request.replaceFrom.featureId, request.identity.featureId)) { "replacement Feature family differs" }
         }
         val rejection = when {
+            automaticReplacement -> "Feature replacement requires an explicit request"
+            resolution.diagnostic != null -> resolution.diagnostic
+            request.replaceFrom == null && resolution.installations.size > 1 -> "current Feature installation is ambiguous; specify replaceFrom"
             catalog.generation != request.catalogGeneration -> "catalog generation is stale"
             entry == null -> "exact candidate is missing"
-            !compatibility.accepts(request.identity.target) -> "candidate target is incompatible"
             entry.archiveLength > maximumPluginArchiveLength -> "candidate archive exceeds the Host byte limit"
             !request.explicit && !policy.automaticDownload -> "automatic download is disabled"
             automaticProvenanceFailure != null -> automaticProvenanceFailure
-            current != null && request.identity.versionCode < current.versionCode &&
+            current != null && ComparableVersion(request.identity.featureId.version) < ComparableVersion(current.featureId.version) &&
                 !request.allowDowngrade && !policy.allowDowngrade -> "downgrade is not allowed"
             else -> null
         }
@@ -241,6 +246,7 @@ class PluginManager(
         if (rejection != null) {
             repositoryAudit.recordDecision(decisionFact(false, rejection))
             val code = when {
+                automaticReplacement -> PluginRepositoryFailureCode.EXPLICIT_REPLACEMENT_REQUIRED
                 rejection == "downgrade is not allowed" -> PluginRepositoryFailureCode.DOWNGRADE_NOT_ALLOWED
                 rejection == "candidate target is incompatible" -> PluginRepositoryFailureCode.INCOMPATIBLE
                 rejection == "candidate archive exceeds the Host byte limit" -> PluginRepositoryFailureCode.LENGTH_LIMIT
@@ -272,9 +278,30 @@ class PluginManager(
     internal fun installRepository(
         ticket: PluginDownloadTicket,
         transport: PluginRepositoryTransport,
-    ): InstalledPluginPackage = repositoryDownloads.downloadAndInstall(ticket, transport) {
+    ): InstalledPluginDistribution = repositoryDownloads.downloadAndInstall(ticket, transport) {
         source, maximumLength, isCanceled, onProgress ->
-        installSource(source, minOf(maximumLength, maximumPluginArchiveLength), isCanceled, onProgress)
+        mutateState {
+            selections.featureManagementForMutation()
+            val candidate = ticket.entry.identity
+            val installed = prepareDistributionContent(source, minOf(maximumLength, maximumPluginArchiveLength),
+                isCanceled, onProgress, candidate.archiveSha256)
+            distributions.requireFeatureContent(installed, candidate.featureId, candidate.featureSha256)
+            val from = ticket.replaceFrom
+            if (from != null) {
+                requireInstalledFeature(from)
+                require(sameFeatureFamily(from.featureId, candidate.featureId)) { "replacement Feature family differs" }
+            }
+            selections.updateFeatureManagement { state ->
+                if (from == null) state.copy(withdrawn = state.withdrawn - candidate.installation) else {
+                    require(from !in state.withdrawn) { "cannot replace a withdrawn Feature installation" }
+                    if (from == candidate.installation) state else FeatureManagementState(
+                        (state.enabled - from) + if (from in state.enabled) setOf(candidate.installation) else emptySet(),
+                        (state.withdrawn + from) - candidate.installation,
+                    )
+                }
+            }
+            installed
+        }
     }
 
     internal fun cancelRepositoryDownload(downloadId: String): Boolean = repositoryDownloads.cancel(downloadId)
@@ -654,7 +681,7 @@ class PluginManager(
             actions = actionDescriptors(admittedInventory.packages, enabled),
             shortcuts = shortcuts.readAll(),
             repositories = repositoryCoordinator.managementRecords(),
-            updateCandidates = updateCandidates(admittedInventory, selection),
+            updateCandidates = updateCandidates(),
             updatePolicy = updatePolicies.read(),
             updateDecisions = repositoryAudit.readDecisions(),
             repositoryAudit = updatePolicies.readAuditFacts(),
@@ -664,40 +691,35 @@ class PluginManager(
         )
     }
 
-    private fun updateCandidates(
-        inventory: InstalledInventory,
-        selection: PluginSelectionDiagnosticSnapshot,
-    ): List<PluginUpdateCandidate> = repositoryCoordinator.managementRecords().flatMap { repository ->
+    private fun updateCandidates(): List<PluginUpdateCandidate> = repositoryCoordinator.managementRecords().flatMap { repository ->
         val catalog = repository.catalog ?: return@flatMap emptyList()
         catalog.entries.map { entry ->
-            val current = selection.selections[entry.identity.coordinate]?.selected
-                ?.takeIf { it.target == entry.identity.target }
-                ?: inventory.packages.asSequence().map(InstalledPluginPackage::identity)
-                    .filter { it.coordinate == entry.identity.coordinate && it.target == entry.identity.target }
-                    .maxByOrNull(PluginPackageIdentity::versionCode)
+            val resolution = currentFeatureResolution(entry.identity)
+            val current = resolution.installations.singleOrNull()
             val kind = when {
-                !compatibility.accepts(entry.identity.target) -> PluginUpdateCandidateKind.INCOMPATIBLE
+                resolution.diagnostic != null -> PluginUpdateCandidateKind.STATE_INVALID
+                resolution.installations.size > 1 -> PluginUpdateCandidateKind.AMBIGUOUS_CURRENT
+                current == entry.identity.installation -> PluginUpdateCandidateKind.INSTALLED
                 current == null -> PluginUpdateCandidateKind.NOT_INSTALLED
-                entry.identity == current -> PluginUpdateCandidateKind.INSTALLED
-                entry.identity.versionCode > current.versionCode -> PluginUpdateCandidateKind.UPDATE
-                else -> PluginUpdateCandidateKind.DOWNGRADE
+                ComparableVersion(entry.identity.featureId.version) < ComparableVersion(current.featureId.version) -> PluginUpdateCandidateKind.DOWNGRADE
+                else -> PluginUpdateCandidateKind.UPDATE
             }
-            PluginUpdateCandidate(repository.repositoryId, catalog.generation, entry, current, kind)
+            PluginUpdateCandidate(repository.repositoryId, catalog.generation, entry, current, kind, resolution.diagnostic)
         }
-    }.sortedWith(
-        compareBy<PluginUpdateCandidate> { it.repositoryId }
-            .thenBy { it.entry.identity.coordinate.groupId }
-            .thenBy { it.entry.identity.coordinate.pluginId }
-            .thenByDescending { it.entry.identity.versionCode },
-    )
+    }.sortedWith(compareBy<PluginUpdateCandidate> { it.repositoryId }.thenBy { it.entry.identity.featureId.toString() }
+        .thenBy { it.entry.identity.archiveSha256 })
 
-    private fun currentIdentity(candidate: PluginPackageIdentity): PluginPackageIdentity? {
-        val selected = selections.readAll().selections[candidate.coordinate]?.selected
-            ?.takeIf { it.target == candidate.target }
-        if (selected != null) return selected
-        return scanner.scan().packages.asSequence().map(InstalledPluginPackage::identity)
-            .filter { it.coordinate == candidate.coordinate && it.target == candidate.target }
-            .maxByOrNull(PluginPackageIdentity::versionCode)
+    private data class CurrentFeatureResolution(val installations: List<InstalledFeatureIdentity>, val diagnostic: String? = null)
+
+    private fun currentFeatureResolution(candidate: RepositoryFeatureIdentity): CurrentFeatureResolution {
+        val diagnostic = selections.readFeatureManagementDiagnostic()
+        if (diagnostic is FeatureManagementDiagnostic.Corrupt) return CurrentFeatureResolution(emptyList(),
+            "Feature management state is corrupt: ${diagnostic.reason}")
+        val state = (diagnostic as? FeatureManagementDiagnostic.Valid)?.state ?: FeatureManagementState()
+        val installed = distributions.inventory().flatMap { distribution -> distribution.features.map { feature ->
+            InstalledFeatureIdentity(distribution.archiveSha256, feature.id)
+        } }.filter { sameFeatureFamily(it.featureId, candidate.featureId) && it !in state.withdrawn }.distinct()
+        return CurrentFeatureResolution(installed)
     }
 
     internal fun resolveAction(reference: PluginActionReference): PluginActionDescriptor? =

@@ -36,9 +36,17 @@ dependencies {
         add(androidScanDistributions.name, "example.scan:$it:1.0.0")
     }
 }
+val androidScanRemoteRepository = configurations.create("androidScanRemoteRepository") {
+    isCanBeConsumed = false
+    isTransitive = false
+    attributes.attribute(org.gradle.api.attributes.LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
+        objects.named("lsprivilege-repository"))
+}
+dependencies { add(androidScanRemoteRepository.name, "example.scan:scan-owner:1.0.0") }
 val androidScanTestResources = layout.buildDirectory.dir("generated/android-scan-test-bundles/resources")
 val stageAndroidScanTestBundles = tasks.register<Sync>("stageAndroidScanTestBundles") {
     from(androidScanDistributions)
+    from(androidScanRemoteRepository) { into("remote") }
     into(androidScanTestResources.map { it.dir("scan-distributions") })
 }
 
@@ -100,6 +108,8 @@ kotlin {
             dependencies {
                 compileOnly("org.osgi:osgi.core:8.0.0")
                 implementation("org.apache.felix:org.apache.felix.utils:1.11.10")
+                implementation("org.apache.maven:maven-artifact:3.9.11")
+                implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
                 implementation("org.osgi:org.osgi.service.feature:1.0.0")
                 implementation("org.apache.felix:org.apache.felix.feature:1.0.2")
                 implementation("org.apache.felix:org.apache.felix.cm.json:2.0.0")
@@ -151,7 +161,9 @@ kotlin {
             }
         }
         getByName("jvmTest") {
+            resources.srcDir(files(androidScanTestResources).builtBy(stageAndroidScanTestBundles))
             dependencies {
+                implementation("biz.aQute.bnd:biz.aQute.bndlib:7.5.0")
                 implementation(project(":tools:tests:testkit"))
                 implementation(project(":tools:tests:host-fixture"))
                 implementation(kotlin("test"))

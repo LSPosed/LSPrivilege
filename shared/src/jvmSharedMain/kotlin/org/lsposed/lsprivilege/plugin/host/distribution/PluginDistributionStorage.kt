@@ -37,16 +37,23 @@ internal data class DistributionBundle(
     internal val declarationProjection: ByteArray?,
 )
 
+internal sealed interface DistributionOriginDiagnostic {
+    data class Valid(val source: PluginArchiveSourceFact, val installedAtEpochMillis: Long) : DistributionOriginDiagnostic
+    data object Missing : DistributionOriginDiagnostic
+    data class Corrupt(val reason: String) : DistributionOriginDiagnostic
+}
+
 /** Static standard models and declaration diagnostics; no activated plugin set or Ready instance. */
 internal data class InstalledPluginDistribution(
     val directory: Path,
     val archiveSha256: String,
     val archiveLength: Long,
-    val source: PluginArchiveSourceFact,
-    val installedAtEpochMillis: Long,
+    val origin: DistributionOriginDiagnostic,
     val features: List<Feature>,
     val bundles: List<DistributionBundle>,
 ) {
+    val source: PluginArchiveSourceFact? get() = (origin as? DistributionOriginDiagnostic.Valid)?.source
+    val installedAtEpochMillis: Long? get() = (origin as? DistributionOriginDiagnostic.Valid)?.installedAtEpochMillis
     val declarationCatalog: List<FeatureDeclarationCatalog> get() = PluginDeclarationCatalog.read(this)
 
     fun bundleFor(id: ID): DistributionBundle = bundles.single { it.path == distributionBundlePath(id) }
@@ -97,18 +104,23 @@ internal class PluginDistributionStorage(private val root: Path) {
 
     private fun read(directory: Path): InstalledPluginDistribution {
         require(Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(directory)) { "Distribution is not an immutable directory" }
-        requireRegular(directory.resolve("origin.json"))
-        val record = Files.newBufferedReader(directory.resolve("origin.json"), Charsets.UTF_8).use {
-            json.decodeFromString(DistributionOrigin.serializer(), it.readText())
-        }
-        require(record.sha256.matches(Regex("[0-9a-f]{64}")) && directory.fileName.toString() == record.sha256 && record.length >= 0 && record.installedAt >= 0) {
-            "Distribution provenance differs from its content address"
-        }
+        val sha = directory.fileName.toString()
+        require(sha.matches(Regex("[0-9a-f]{64}"))) { "Invalid distribution content address" }
         val archive = directory.resolve("archive.zip")
         requireRegular(archive)
-        require(Files.size(archive) == record.length && digest(archive) == record.sha256) { "Installed distribution archive identity changed" }
+        val length = Files.size(archive)
+        require(digest(archive) == sha) { "Installed distribution archive identity changed" }
         val (features, bundles) = readContent(archive, directory.resolve("content"))
-        return record.installed(directory, features, bundles)
+        val originPath = directory.resolve("origin.json")
+        val origin = if (Files.notExists(originPath, LinkOption.NOFOLLOW_LINKS)) DistributionOriginDiagnostic.Missing else try {
+            requireRegular(originPath)
+            val record = Files.newBufferedReader(originPath, Charsets.UTF_8).use { json.decodeFromString(DistributionOrigin.serializer(), it.readText()) }
+            require(record.sha256 == sha && record.length == length && record.installedAt >= 0) { "Distribution provenance differs from its content address" }
+            record.diagnostic()
+        } catch (error: Exception) {
+            DistributionOriginDiagnostic.Corrupt(error.message ?: error::class.java.simpleName)
+        }
+        return InstalledPluginDistribution(directory, sha, length, origin, features, bundles)
     }
 
     private fun extract(archive: Path, content: Path) {
@@ -139,8 +151,7 @@ internal class PluginDistributionStorage(private val root: Path) {
             return bytes
         }
         val bytes = metadata(requireNotNull(zip.getEntry("repository.xml")) { "Distribution Repository is missing" })
-        checkRepositoryXml(bytes)
-        val parsed = StaxParser.parse(null, ByteArrayInputStream(bytes))
+        val parsed = parsePluginRepositoryXml(bytes)
         require(parsed.referrals.isEmpty()) { "Offline Repository referrals are not implemented by this bounded importer" }
         val bundles = parsed.resources.map { resource ->
             val contentCapability = resource.getCapabilities("osgi.content").single()
@@ -176,6 +187,19 @@ internal class PluginDistributionStorage(private val root: Path) {
         features to bundles
     }
 
+    fun requireFeatureContent(installed: InstalledPluginDistribution, id: ID, expectedSha256: String) {
+        val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
+        val matching = ZipFile(installed.directory.resolve("archive.zip").toFile()).use { zip ->
+            zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".osgifeature") }.mapNotNull { entry ->
+                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                if (bytes.toString(Charsets.UTF_8).reader().use(service::readFeature).id == id) bytes else null
+            }.toList()
+        }
+        require(matching.size == 1) { "Distribution does not contain the exact requested Feature" }
+        val actual = MessageDigest.getInstance("SHA-256").digest(matching.single()).joinToString("") { "%02x".format(it) }
+        require(actual == expectedSha256) { "Feature JSON differs from its verified Repository content identity" }
+    }
+
     private fun relativeContentPath(value: String): String {
         val uri = URI(value)
         require(!uri.isAbsolute && uri.rawAuthority == null && uri.rawQuery == null && uri.rawFragment == null) { "Offline content URL must be relative: $value" }
@@ -199,30 +223,16 @@ internal class PluginDistributionStorage(private val root: Path) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun checkRepositoryXml(bytes: ByteArray) {
-        // Felix caches an unconfigurable default factory; validate the exact bytes before that parser sees them.
-        val factory = WstxInputFactory().apply {
-            setProperty(XMLInputFactory.SUPPORT_DTD, false)
-            setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
-            xmlResolver = javax.xml.stream.XMLResolver { _, _, _, _ -> throw XMLStreamException("External XML input is not part of an offline distribution") }
-        }
-        val reader = factory.createXMLStreamReader(ByteArrayInputStream(bytes))
-        try {
-            while (reader.hasNext()) {
-                require(reader.next() != XMLStreamConstants.DTD) { "Repository DTD is not part of an offline distribution" }
-            }
-        } finally { reader.close() }
-    }
-
     @Serializable
     private data class DistributionOrigin(
         val sha256: String, val length: Long, val installedAt: Long, val sourceKind: String,
         val repositoryId: String?, val catalogGeneration: Long?, val verifiedKeyId: String?,
     ) {
         fun installed(directory: Path, features: List<Feature>, bundles: List<DistributionBundle>) = InstalledPluginDistribution(
-            directory, sha256, length,
-            PluginArchiveSourceFact(PluginArchiveSourceKind.valueOf(sourceKind), repositoryId, catalogGeneration, verifiedKeyId),
-            installedAt, features, bundles,
+            directory, sha256, length, diagnostic(), features, bundles,
+        )
+        fun diagnostic() = DistributionOriginDiagnostic.Valid(
+            PluginArchiveSourceFact(PluginArchiveSourceKind.valueOf(sourceKind), repositoryId, catalogGeneration, verifiedKeyId), installedAt,
         )
     }
 }
@@ -233,4 +243,20 @@ private fun distributionBundlePath(id: ID): String {
     val uri = URI("${id.groupId.replace('.', '/')}/${id.artifactId}/${id.version}/${id.artifactId}-${id.version}$classifier.${id.type.orElse("jar")}")
     require(!uri.isAbsolute && uri.rawAuthority == null && uri.rawQuery == null && uri.rawFragment == null) { "Offline bundle ID must have a relative Maven path" }
     return requireArchivePath(requireNotNull(uri.normalize().path)).toString().replace('\\', '/')
+}
+
+internal fun parsePluginRepositoryXml(bytes: ByteArray): StaxParser.XmlRepository {
+    // Felix caches an unconfigurable default factory; validate the exact bytes before that parser sees them.
+    val factory = WstxInputFactory().apply {
+        setProperty(XMLInputFactory.SUPPORT_DTD, false)
+        setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
+        xmlResolver = javax.xml.stream.XMLResolver { _, _, _, _ -> throw XMLStreamException("External XML input is not part of an offline distribution") }
+    }
+    val reader = factory.createXMLStreamReader(ByteArrayInputStream(bytes))
+    try {
+        while (reader.hasNext()) {
+            require(reader.next() != XMLStreamConstants.DTD) { "Repository DTD is not part of an offline distribution" }
+        }
+    } finally { reader.close() }
+    return StaxParser.parse(null, ByteArrayInputStream(bytes))
 }

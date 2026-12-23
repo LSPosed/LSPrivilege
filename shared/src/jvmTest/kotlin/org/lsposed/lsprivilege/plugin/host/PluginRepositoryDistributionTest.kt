@@ -3,6 +3,20 @@ package org.lsposed.lsprivilege.plugin.host
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.ByteArrayOutputStream
+import java.io.StringWriter
+import java.nio.file.Path
+import java.net.URI
+import java.util.ServiceLoader
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipEntry
+import aQute.bnd.osgi.resource.ResourceBuilder
+import aQute.bnd.osgi.resource.CapReqBuilder
+import aQute.bnd.osgi.repository.XMLResourceGenerator
+import org.osgi.framework.Version
+import org.osgi.service.feature.FeatureService
+import org.lsposed.lsprivilege.plugin.host.distribution.*
 import java.nio.file.Files
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -52,34 +66,36 @@ class PluginRepositoryDistributionTest {
     fun `signed repository install preserves selection and exact provenance`() {
         val root = createTempDirectory("plugin-repository-install")
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val archive = Files.readAllBytes(dataPluginArchive(root.resolve("repository.zip"), "repo.install", versionCode = 2))
+        val archive = Files.readAllBytes(dataPluginArchive(root.resolve("repository.zip"), "repo.install", versionCode = 2, additionalFeature = true))
         val identity = identity("repo.install", 2)
         val key = keyPair()
         manager.putRepositoryConfig(config("primary", key))
         val catalog = catalog("primary", 7, NOW - 1_000, NOW + DAY, identity, archive)
         val transport = MapTransport(
             mapOf(
-                "https://repo.example/catalog.json" to catalog,
-                "https://repo.example/catalog.json.sig" to signatureDocument("release", sign(key, catalog)),
+                "https://repo.example/repository-freshness.json" to catalog,
+                "https://repo.example/repository-freshness.json.sig" to signatureDocument("release", sign(key, catalog)),
                 "https://repo.example/packages/repo.install.zip" to archive,
             ),
         )
 
         manager.refreshRepository("primary", transport)
         val before = manager.refreshManagement()
-        assertEquals(PluginUpdateCandidateKind.NOT_INSTALLED, before.updateCandidates.single().kind)
+        assertEquals(PluginUpdateCandidateKind.NOT_INSTALLED, before.updateCandidates.single { it.entry.identity == identity }.kind)
+        assertEquals(setOf(archiveUrl(identity), archiveUrl(identity) + "?mirror=1"),
+            before.updateCandidates.single { it.entry.identity == identity }.entry.locations)
         val automaticRejected = assertFailsWith<PluginRepositoryException> {
             manager.prepareRepositoryInstall(
-                PluginRepositoryInstallRequest("primary", 7, identity, explicit = false, allowDowngrade = false),
+                PluginRepositoryInstallRequest("primary", 7, identity, explicit = false, allowDowngrade = false, archiveUrl = archiveUrl(identity)),
             )
         }
         assertEquals(PluginRepositoryFailureCode.AUTOMATIC_DOWNLOAD_DISABLED, automaticRejected.code)
         val ticket = manager.prepareRepositoryInstall(
-            PluginRepositoryInstallRequest("primary", 7, identity, explicit = true, allowDowngrade = false),
+            PluginRepositoryInstallRequest("primary", 7, identity, explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(identity)),
         )
         val duplicate = assertFailsWith<PluginRepositoryException> {
             manager.prepareRepositoryInstall(
-                PluginRepositoryInstallRequest("primary", 7, identity, explicit = true, allowDowngrade = false),
+                PluginRepositoryInstallRequest("primary", 7, identity, explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(identity)),
             )
         }
         assertEquals(PluginRepositoryFailureCode.DOWNLOAD_OWNED, duplicate.code)
@@ -87,25 +103,44 @@ class PluginRepositoryDistributionTest {
         val replay = assertFailsWith<PluginRepositoryException> { manager.installRepository(ticket, transport) }
         assertEquals(PluginRepositoryFailureCode.CANDIDATE_STALE, replay.code)
 
-        assertEquals(identity, installed.identity)
+        assertEquals(identity.installation, InstalledFeatureIdentity(installed.archiveSha256, installed.features.single { it.id == identity.featureId }.id))
         assertTrue(manager.selectionSnapshot().selections.isEmpty())
         assertTrue(manager.selectionSnapshot().globallyEnabledInstallations.isEmpty())
         val after = manager.refreshManagement()
-        val provenance = assertIs<PluginProvenanceDiagnostic.Valid>(after.installations.single().provenance).record
-        assertEquals(PluginArchiveSourceKind.REPOSITORY, provenance.source.kind)
-        assertEquals("primary", provenance.source.repositoryId)
-        assertEquals(7, provenance.source.catalogGeneration)
-        assertEquals("release", provenance.source.verifiedKeyId)
+        val provenance = after.standardDistributions.single()
+        assertEquals(PluginArchiveSourceKind.REPOSITORY, requireNotNull(provenance.source).kind)
+        assertEquals("primary", requireNotNull(provenance.source).repositoryId)
+        assertEquals(7, requireNotNull(provenance.source).catalogGeneration)
+        assertEquals("release", requireNotNull(provenance.source).verifiedKeyId)
         assertEquals(sha256(archive), provenance.archiveSha256)
         assertEquals(PluginDownloadStatus.COMPLETED, after.downloads.single().status)
         assertEquals(1, after.updateDecisions.count { it.accepted })
         assertEquals(2, after.updateDecisions.count { !it.accepted })
-        assertEquals(PluginUpdateCandidateKind.INSTALLED, after.updateCandidates.single().kind)
+        assertEquals(PluginUpdateCandidateKind.INSTALLED, after.updateCandidates.single { it.entry.identity == identity }.kind)
 
         manager.setUpdatePolicy(PluginUpdatePolicy(automaticDownload = true), expectedRevision = 0)
         val policySnapshot = manager.refreshManagement()
         assertTrue(policySnapshot.updatePolicy.automaticDownload)
         assertEquals("update-policy", policySnapshot.repositoryAudit.single().kind)
+        val sibling = InstalledFeatureIdentity(installed.archiveSha256, installed.features.single { it.id != identity.featureId }.id)
+        manager.requestFeatureUninstall(identity.installation)
+        manager.requestFeatureUninstall(sibling)
+        val pending = assertIs<FeatureManagementDiagnostic.Valid>(manager.refreshManagement().standardFeatureManagement).state
+        val badIdentity = identity.copy(featureSha256 = "0".repeat(64))
+        val bad = catalog("primary", 8, NOW - 1_000, NOW + DAY, badIdentity, archive)
+        manager.refreshRepository("primary", transport(bad, key, archive))
+        val badTicket = manager.prepareRepositoryInstall(PluginRepositoryInstallRequest("primary", 8, badIdentity,
+            explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(identity)))
+        assertFailsWith<IllegalArgumentException> { manager.installRepository(badTicket, transport(bad, key, archive)) }
+        assertEquals(pending, assertIs<FeatureManagementDiagnostic.Valid>(manager.refreshManagement().standardFeatureManagement).state)
+        val next = catalog("primary", 9, NOW - 1_000, NOW + DAY, identity, archive)
+        manager.refreshRepository("primary", transport(next, key, archive))
+        val restored = manager.prepareRepositoryInstall(PluginRepositoryInstallRequest("primary", 9, identity,
+            explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(identity)))
+        manager.installRepository(restored, transport(next, key, archive))
+        assertEquals(FeatureManagementState(emptySet(), setOf(sibling)),
+            assertIs<FeatureManagementDiagnostic.Valid>(PluginManager(root, ANDROID_ARM64_HOST).refreshManagement().standardFeatureManagement).state)
+
     }
 
     @Test
@@ -125,8 +160,8 @@ class PluginRepositoryDistributionTest {
                 "primary",
                 MapTransport(
                     mapOf(
-                        "https://repo.example/catalog.json" to invalid,
-                        "https://repo.example/catalog.json.sig" to signatureDocument("release", sign(key, first)),
+                        "https://repo.example/repository-freshness.json" to invalid,
+                        "https://repo.example/repository-freshness.json.sig" to signatureDocument("release", sign(key, first)),
                     ),
                 ),
             )
@@ -182,8 +217,8 @@ class PluginRepositoryDistributionTest {
         assertIs<PluginRepositoryConfigDiagnostic.Invalid>(
             manager.refreshManagement().repositories.single().config,
         )
-        val local = manager.installExternal(dataPluginArchive(root.resolve("local.zip"), "local.free"))
-        assertEquals("local.free", local.identity.coordinate.pluginId)
+        val local = manager.installDistribution(PathPluginArchiveSource(dataPluginArchive(root.resolve("local.zip"), "local.free"), PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
+        assertEquals("local.free", local.features.single().id.artifactId)
 
         val key = keyPair()
         manager.putRepositoryConfig(config("expired", key))
@@ -199,7 +234,7 @@ class PluginRepositoryDistributionTest {
     fun `digest mismatch and downgrade rejection leave current installation unchanged`() {
         val root = createTempDirectory("plugin-repository-integrity")
         val manager = PluginManager(root, ANDROID_ARM64_HOST)
-        val current = manager.installExternal(dataPluginArchive(root.resolve("current.zip"), "repo.integrity", 2))
+        val current = manager.installDistribution(PathPluginArchiveSource(dataPluginArchive(root.resolve("current.zip"), "repo.integrity", 2), PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
         val olderArchive = Files.readAllBytes(dataPluginArchive(root.resolve("older.zip"), "repo.integrity", 1))
         val older = identity("repo.integrity", 1)
         val key = keyPair()
@@ -209,20 +244,20 @@ class PluginRepositoryDistributionTest {
 
         val downgrade = assertFailsWith<PluginRepositoryException> {
             manager.prepareRepositoryInstall(
-                PluginRepositoryInstallRequest("primary", 5, older, explicit = true, allowDowngrade = false),
+                PluginRepositoryInstallRequest("primary", 5, older, explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(older)),
             )
         }
         assertEquals(PluginRepositoryFailureCode.DOWNGRADE_NOT_ALLOWED, downgrade.code)
         assertFalse(manager.refreshManagement().updateDecisions.single().accepted)
 
         val ticket = manager.prepareRepositoryInstall(
-            PluginRepositoryInstallRequest("primary", 5, older, explicit = true, allowDowngrade = true),
+            PluginRepositoryInstallRequest("primary", 5, older, explicit = true, allowDowngrade = true, archiveUrl = archiveUrl(older)),
         )
         val replaced = transport(raw, key, olderArchive + 0x42)
         val mismatch = assertFailsWith<PluginRepositoryException> { manager.installRepository(ticket, replaced) }
         assertEquals(PluginRepositoryFailureCode.PACKAGE_DIGEST_MISMATCH, mismatch.code)
-        assertEquals(setOf(current.identity), manager.inventory().packages.map { it.identity }.toSet())
-        assertNull(manager.selectionSnapshot().selections[current.identity.coordinate])
+        assertEquals(setOf(current.archiveSha256), manager.distributionInventory().map { it.archiveSha256 }.toSet())
+        assertTrue(manager.selectionSnapshot().selections.isEmpty())
         assertEquals(PluginDownloadStatus.FAILED, manager.refreshManagement().downloads.last().status)
     }
 
@@ -237,7 +272,7 @@ class PluginRepositoryDistributionTest {
         val raw = catalog("primary", 8, NOW - 1_000, NOW + DAY, candidate, archive)
         manager.refreshRepository("primary", transport(raw, key, archive))
         val ticket = manager.prepareRepositoryInstall(
-            PluginRepositoryInstallRequest("primary", 8, candidate, explicit = true, allowDowngrade = false),
+            PluginRepositoryInstallRequest("primary", 8, candidate, explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(candidate)),
         )
         val firstRead = CountDownLatch(1)
         val responseClosed = CountDownLatch(1)
@@ -260,7 +295,7 @@ class PluginRepositoryDistributionTest {
             executor.shutdownNow()
         }
 
-        assertTrue(manager.inventory().packages.isEmpty())
+        assertTrue(manager.distributionInventory().isEmpty())
         assertEquals(PluginDownloadStatus.CANCELED, manager.refreshManagement().downloads.single().status)
         assertTrue(Files.list(root.resolve("plugin-archive-staging")).use { it.findAny().isEmpty })
     }
@@ -361,25 +396,26 @@ class PluginRepositoryDistributionTest {
         listOf("valid", "missing", "corrupt").forEach { state ->
             val root = createTempDirectory("plugin-repository-provenance-$state")
             val manager = PluginManager(root, ANDROID_ARM64_HOST)
-            val current = manager.installExternal(dataPluginArchive(root.resolve("current.zip"), "repo.provenance", 1))
-            val provenanceStore = PluginProvenanceStore(root)
-            val currentRecord = assertIs<PluginProvenanceDiagnostic.Valid>(provenanceStore.read(current.identity)).record
+            val current = manager.installDistribution(PathPluginArchiveSource(dataPluginArchive(root.resolve("current.zip"), "repo.provenance", 1), PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
             when (state) {
-                "valid" -> provenanceStore.write(
-                    currentRecord.copy(
-                        source = PluginArchiveSourceFact(
-                            PluginArchiveSourceKind.REPOSITORY,
-                            repositoryId = "primary",
-                            catalogGeneration = 1,
-                            verifiedKeyId = "release",
-                        ),
-                    ),
-                )
-                "missing" -> provenanceStore.delete(current.identity)
-                "corrupt" -> {
-                    val path = root.resolve("plugin-provenance/dev.fixture/repo.provenance/${current.identity.directoryName}.json")
-                    Files.writeString(path, "not-json")
+                "valid" -> {
+                    val originPath = current.directory.resolve("origin.json")
+                    val origin = kotlinx.serialization.json.Json.parseToJsonElement(Files.readString(originPath)) as kotlinx.serialization.json.JsonObject
+                    val adjusted = kotlinx.serialization.json.JsonObject(origin + mapOf(
+                        "sourceKind" to kotlinx.serialization.json.JsonPrimitive("REPOSITORY"),
+                        "repositoryId" to kotlinx.serialization.json.JsonPrimitive("primary"),
+                        "catalogGeneration" to kotlinx.serialization.json.JsonPrimitive(1),
+                        "verifiedKeyId" to kotlinx.serialization.json.JsonPrimitive("release")))
+                    Files.writeString(originPath, adjusted.toString())
                 }
+                "missing" -> Files.delete(current.directory.resolve("origin.json"))
+                "corrupt" -> Files.writeString(current.directory.resolve("origin.json"), "not-json")
+            }
+            val origin = manager.distributionInventory().single().origin
+            when (state) {
+                "valid" -> assertIs<DistributionOriginDiagnostic.Valid>(origin)
+                "missing" -> assertIs<DistributionOriginDiagnostic.Missing>(origin)
+                "corrupt" -> assertIs<DistributionOriginDiagnostic.Corrupt>(origin)
             }
             val archive = Files.readAllBytes(dataPluginArchive(root.resolve("candidate.zip"), "repo.provenance", 2))
             val candidate = identity("repo.provenance", 2)
@@ -389,23 +425,31 @@ class PluginRepositoryDistributionTest {
             manager.refreshRepository("primary", transport(raw, key, archive))
             manager.setUpdatePolicy(PluginUpdatePolicy(automaticDownload = true), expectedRevision = 0)
             if (state == "valid") {
+                val managementBefore = manager.refreshManagement().standardFeatureManagement
+                val replacementRejected = assertFailsWith<PluginRepositoryException> {
+                    manager.prepareRepositoryInstall(PluginRepositoryInstallRequest("primary", 2, candidate,
+                        explicit = false, allowDowngrade = false, archiveUrl = archiveUrl(candidate),
+                        replaceFrom = InstalledFeatureIdentity(current.archiveSha256, current.features.single().id)))
+                }
+                assertEquals(PluginRepositoryFailureCode.EXPLICIT_REPLACEMENT_REQUIRED, replacementRejected.code)
+                assertEquals(managementBefore, manager.refreshManagement().standardFeatureManagement)
                 manager.prepareRepositoryInstall(
-                    PluginRepositoryInstallRequest("primary", 2, candidate, explicit = false, allowDowngrade = false),
+                    PluginRepositoryInstallRequest("primary", 2, candidate, explicit = false, allowDowngrade = false, archiveUrl = archiveUrl(candidate)),
                 )
                 assertTrue(manager.refreshManagement().updateDecisions.last().accepted)
             } else {
                 val error = assertFailsWith<PluginRepositoryException> {
                     manager.prepareRepositoryInstall(
-                        PluginRepositoryInstallRequest("primary", 2, candidate, explicit = false, allowDowngrade = false),
+                        PluginRepositoryInstallRequest("primary", 2, candidate, explicit = false, allowDowngrade = false, archiveUrl = archiveUrl(candidate)),
                     )
                 }
                 assertEquals(PluginRepositoryFailureCode.PROVENANCE_UNKNOWN, error.code)
                 assertFalse(manager.refreshManagement().updateDecisions.last().accepted)
                 manager.prepareRepositoryInstall(
-                    PluginRepositoryInstallRequest("primary", 2, candidate, explicit = true, allowDowngrade = false),
+                    PluginRepositoryInstallRequest("primary", 2, candidate, explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(candidate)),
                 )
             }
-            assertEquals(setOf(current.identity), manager.inventory().packages.map { it.identity }.toSet())
+            assertEquals(setOf(current.archiveSha256), manager.distributionInventory().map { it.archiveSha256 }.toSet())
             assertTrue(manager.selectionSnapshot().selections.isEmpty())
         }
     }
@@ -449,7 +493,7 @@ class PluginRepositoryDistributionTest {
         val raw = catalog("primary", 9, NOW - 1_000, NOW + DAY, candidate, archive)
         manager.refreshRepository("primary", transport(raw, key, archive))
         val ticket = manager.prepareRepositoryInstall(
-            PluginRepositoryInstallRequest("primary", 9, candidate, explicit = true, allowDowngrade = false),
+            PluginRepositoryInstallRequest("primary", 9, candidate, explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(candidate)),
         )
         val responseClosed = AtomicBoolean()
         val error = assertFailsWith<PluginRepositoryException> {
@@ -457,7 +501,7 @@ class PluginRepositoryDistributionTest {
         }
         assertEquals(PluginRepositoryFailureCode.TRANSPORT, error.code)
         assertTrue(responseClosed.get())
-        assertTrue(manager.inventory().packages.isEmpty())
+        assertTrue(manager.distributionInventory().isEmpty())
         assertTrue(manager.selectionSnapshot().selections.isEmpty())
         assertEquals(PluginDownloadStatus.FAILED, manager.refreshManagement().downloads.single().status)
     }
@@ -473,22 +517,81 @@ class PluginRepositoryDistributionTest {
         Base64.getEncoder().encodeToString(key.public.encoded),
     )
 
-    private fun identity(id: String, version: Long) = PluginPackageIdentity(
-        PluginCoordinate("dev.fixture", id),
-        version,
-        TargetModel(PlatformModel.ANDROID, ArchitectureModel.ARM64, 31),
-    )
+    private val fixtures = mutableMapOf<Pair<String, Long>, RepositoryFeatureIdentity>()
+    private val indexes = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+    private val candidates = java.util.concurrent.ConcurrentHashMap<String, RepositoryFeatureIdentity>()
+    private fun identity(id: String, version: Long): RepositoryFeatureIdentity = fixtures.getValue(id to version)
+    private fun archiveUrl(identity: RepositoryFeatureIdentity) = "https://repo.example/packages/${identity.featureId.artifactId}.zip"
 
-    private fun catalog(
-        repositoryId: String,
-        generation: Long,
-        issuedAt: Long,
-        expiresAt: Long,
-        identity: PluginPackageIdentity,
-        archive: ByteArray,
-    ): ByteArray = """
-        {"schemaVersion":1,"repositoryId":"$repositoryId","generation":$generation,"issuedAtEpochMillis":$issuedAt,"expiresAtEpochMillis":$expiresAt,"entries":[{"identity":{"groupId":"${identity.coordinate.groupId}","pluginId":"${identity.coordinate.pluginId}","versionCode":${identity.versionCode},"platform":"${identity.target.platform.name}","architecture":"${identity.target.architecture.name}","minimumPlatformVersion":${identity.target.minimumPlatformVersion}},"archiveUrl":"https://repo.example/packages/${identity.coordinate.pluginId}.zip","archiveLength":${archive.size},"archiveSha256":"${sha256(archive)}","changelog":null}]}
-    """.trimIndent().encodeToByteArray()
+    private fun dataPluginArchive(path: Path, id: String, versionCode: Long = 1, additionalFeature: Boolean = false): Path {
+        val original = requireNotNull(javaClass.classLoader!!.getResourceAsStream("scan-distributions/scan-owner-1.0.0-android.zip")).use { it.readBytes() }
+        val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
+        var featureBytes = byteArrayOf()
+        var featureId: org.osgi.service.feature.ID? = null
+        ZipInputStream(original.inputStream()).use { input ->
+            ZipOutputStream(Files.newOutputStream(path)).use { output ->
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    var bytes = input.readBytes()
+                    if (!entry.isDirectory && entry.name.endsWith(".osgifeature")) {
+                        val feature = service.readFeature(bytes.toString(Charsets.UTF_8).reader())
+                        val nextId = service.getID("dev.fixture", id, versionCode.toString(), "osgifeature", "android")
+                        val builder = service.builderFactory.newFeatureBuilder(nextId).addBundles(*feature.bundles.toTypedArray())
+                        feature.extensions.values.forEach { builder.addExtensions(it) }
+                        bytes = StringWriter().also { service.writeFeature(builder.build(), it) }.toString().toByteArray()
+                        featureBytes = bytes
+                        featureId = nextId
+                    }
+                    output.putNextEntry(ZipEntry(entry.name)); output.write(bytes); output.closeEntry()
+                }
+                if (additionalFeature) {
+                    val originalFeature = service.readFeature(featureBytes.toString(Charsets.UTF_8).reader())
+                    val sibling = service.builderFactory.newFeatureBuilder(service.getID("dev.fixture", "$id.extra", versionCode.toString(), "osgifeature", "android"))
+                        .addBundles(*originalFeature.bundles.toTypedArray()).build()
+                    val bytes = StringWriter().also { service.writeFeature(sibling, it) }.toString().toByteArray()
+                    output.putNextEntry(ZipEntry("extra.osgifeature")); output.write(bytes); output.closeEntry()
+                }
+            }
+        }
+        fixtures[id to versionCode] = RepositoryFeatureIdentity(requireNotNull(featureId), sha256(featureBytes), sha256(Files.readAllBytes(path)))
+        return path
+    }
+
+    private fun catalog(repositoryId: String, generation: Long, issuedAt: Long, expiresAt: Long,
+        identity: RepositoryFeatureIdentity, archive: ByteArray): ByteArray {
+        val featureResources = mutableListOf<org.osgi.resource.Resource>()
+        val distribution = ResourceBuilder().apply {
+            addCapability(CapReqBuilder("osgi.identity").addAttribute("osgi.identity", "lsprivilege.content.${identity.archiveSha256}")
+                .addAttribute("type", "unknown").addAttribute("version", Version.emptyVersion))
+            addContentCapability(URI(archiveUrl(identity)), identity.archiveSha256, archive.size.toLong(), "application/zip")
+            addContentCapability(URI(archiveUrl(identity) + "?mirror=1"), identity.archiveSha256, archive.size.toLong(), "application/zip")
+        }
+        val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
+        ZipInputStream(archive.inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val bytes = zip.readBytes()
+                if (entry.isDirectory || !entry.name.endsWith(".osgifeature")) continue
+                val featureId = service.readFeature(bytes.toString(Charsets.UTF_8).reader()).id
+                val hash = if (featureId == identity.featureId) identity.featureSha256 else sha256(bytes)
+                featureResources += ResourceBuilder().apply {
+                    addCapability(CapReqBuilder("osgi.identity").addAttribute("osgi.identity", "lsprivilege.content.$hash")
+                        .addAttribute("type", "unknown").addAttribute("version", Version.emptyVersion)
+                        .addAttribute("lsprivilege.feature.id", featureId.toString()))
+                    addContentCapability(URI("features/$hash.osgifeature"), hash, bytes.size.toLong(), "application/json")
+                }.build()
+                distribution.addRequirement(CapReqBuilder("osgi.content").addDirective("filter", "(osgi.content=$hash)")
+                    .addDirective("effective", "meta").addDirective("resolution", "optional").addDirective("classifier", "feature"))
+            }
+        }
+        val index = ByteArrayOutputStream().also {
+            XMLResourceGenerator().name(repositoryId).increment(0).resources(featureResources + distribution.build()).save(it)
+        }.toByteArray()
+        val raw = """{"schemaVersion":1,"repositoryId":"$repositoryId","generation":$generation,"issuedAtEpochMillis":$issuedAt,"expiresAtEpochMillis":$expiresAt,"indexLength":${index.size},"indexSha256":"${sha256(index)}"}""".toByteArray()
+        indexes[sha256(raw)] = index
+        candidates[sha256(raw)] = identity
+        return raw
+    }
 
     private fun signatureDocument(keyId: String, signature: ByteArray): ByteArray =
         """{"keyId":"$keyId","signature":"${Base64.getEncoder().encodeToString(signature)}"}""".encodeToByteArray()
@@ -508,18 +611,17 @@ class PluginRepositoryDistributionTest {
         keyId: String = "release",
     ) = MapTransport(
         mapOf(
-            "https://repo.example/catalog.json" to catalog,
-            "https://repo.example/catalog.json.sig" to signatureDocument(keyId, sign(key, catalog)),
-            "https://repo.example/packages/${catalogPluginId(catalog)}.zip" to archive,
+            "https://repo.example/repository-freshness.json" to catalog,
+            "https://repo.example/repository-freshness.json.sig" to signatureDocument(keyId, sign(key, catalog)),
+            archiveUrl(candidates.getValue(sha256(catalog))) to archive,
         ),
     )
 
-    private fun catalogPluginId(catalog: ByteArray): String = Regex("\\\"pluginId\\\":\\\"([^\\\"]+)\\\"")
-        .find(catalog.decodeToString())!!.groupValues[1]
-
-    private class MapTransport(private val responses: Map<String, ByteArray>) : PluginRepositoryTransport {
+    private inner class MapTransport(private val responses: Map<String, ByteArray>) : PluginRepositoryTransport {
         override fun open(request: PluginRepositoryHttpRequest): PluginRepositoryHttpResponse {
-            val bytes = responses[request.url]
+            val bytes = responses[request.url] ?: if (request.url.endsWith("/repository.xml")) {
+                responses["https://repo.example/repository-freshness.json"]?.let { indexes[sha256(it)] }
+            } else null
             return ByteResponse(if (bytes == null) 404 else 200, bytes ?: ByteArray(0))
         }
     }
@@ -533,34 +635,36 @@ class PluginRepositoryDistributionTest {
         override fun close() = body.close()
     }
 
-    private class BlockingSignatureTransport(
+    private inner class BlockingSignatureTransport(
         private val catalog: ByteArray,
         private val signature: ByteArray,
         private val signatureReached: CountDownLatch,
         private val releaseSignature: CountDownLatch,
     ) : PluginRepositoryTransport {
         override fun open(request: PluginRepositoryHttpRequest): PluginRepositoryHttpResponse = when {
-            request.url.endsWith("/catalog.json") -> ByteResponse(200, catalog)
-            request.url.endsWith("/catalog.json.sig") -> {
+            request.url.endsWith("/repository-freshness.json") -> ByteResponse(200, catalog)
+            request.url.endsWith("/repository-freshness.json.sig") -> {
                 signatureReached.countDown()
                 assertTrue(releaseSignature.await(5, TimeUnit.SECONDS))
                 ByteResponse(200, signature)
             }
+            request.url.endsWith("/repository.xml") -> ByteResponse(200, indexes.getValue(sha256(catalog)))
             else -> ByteResponse(404, ByteArray(0))
         }
     }
 
-    private class CallbackSignatureTransport(
+    private inner class CallbackSignatureTransport(
         private val catalog: ByteArray,
         private val signature: ByteArray,
         private val onSignature: () -> Unit,
     ) : PluginRepositoryTransport {
         override fun open(request: PluginRepositoryHttpRequest): PluginRepositoryHttpResponse = when {
-            request.url.endsWith("/catalog.json") -> ByteResponse(200, catalog)
-            request.url.endsWith("/catalog.json.sig") -> {
+            request.url.endsWith("/repository-freshness.json") -> ByteResponse(200, catalog)
+            request.url.endsWith("/repository-freshness.json.sig") -> {
                 onSignature()
                 ByteResponse(200, signature)
             }
+            request.url.endsWith("/repository.xml") -> ByteResponse(200, indexes.getValue(sha256(catalog)))
             else -> ByteResponse(404, ByteArray(0))
         }
     }
