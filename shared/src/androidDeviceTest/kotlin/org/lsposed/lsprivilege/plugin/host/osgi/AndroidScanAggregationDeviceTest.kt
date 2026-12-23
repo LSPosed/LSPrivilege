@@ -21,18 +21,12 @@ import org.osgi.framework.namespace.PackageNamespace
 import org.osgi.framework.wiring.BundleWiring
 import org.osgi.util.tracker.ServiceTracker
 import java.io.File
-import java.lang.reflect.InvocationTargetException
 import java.nio.file.Files
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlin.coroutines.suspendCoroutine
 
 /** Normal Android bundles publish stateless DS definitions; a caller-private Koin graph aggregates ordinary objects. */
 @RunWith(AndroidJUnit4::class)
 class AndroidScanAggregationDeviceTest {
-    @Test fun normalAndroidBundlesCreateCallerOwnedOperationsAndTwoContributionsThroughPrivateKoin() = runBlocking {
+    @Test fun independentAndroidCallerResolvesConcreteOwnerAndAggregatesTwoContributionsThroughPrivateKoin() = runBlocking {
         val testContext = InstrumentationRegistry.getInstrumentation().context
         val root = Files.createTempDirectory(testContext.cacheDir.toPath(), "scan-ds-").toFile()
         val prepared = mutableListOf<MaterializedAndroidBundle>()
@@ -42,7 +36,7 @@ class AndroidScanAggregationDeviceTest {
         val users = ArrayList<AutoCloseable>()
         try {
             val assets = listOf("configadmin", "scr").associateWith { "osgi-runtime/$it.jar" } +
-                listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner").associateWith { "scan-bundles/$it-1.0.0-android.jar" }
+                listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner", "scan-caller").associateWith { "scan-bundles/$it-1.0.0-android.jar" }
             for ((name, resource) in assets) {
                 val file = File(root, "$name.jar")
                 requireNotNull(javaClass.classLoader!!.getResourceAsStream(resource)) { "Missing built bundle $resource" }
@@ -52,7 +46,7 @@ class AndroidScanAggregationDeviceTest {
             }
             val exports = AndroidComponentServices.systemPackageExports + listOf(
                 "org.lsposed.lsprivilege.plugin.api", "kotlin", "kotlin.collections", "kotlin.comparisons",
-                "kotlin.coroutines", "kotlin.jvm.functions", "kotlin.jvm.internal", "kotlin.text",
+                "kotlin.coroutines", "kotlin.coroutines.intrinsics", "kotlin.coroutines.jvm.internal", "kotlin.jvm.functions", "kotlin.jvm.internal", "kotlin.text",
             )
             val opened = AndroidFelixRuntime.create(File(root, "framework"), prepared.map { it.revision }, exports)
             runtime = opened
@@ -63,12 +57,16 @@ class AndroidScanAggregationDeviceTest {
             val registry = opened.framework.bundleContext
             val api = opened.bundles.getValue("scan-api")
             val owner = opened.bundles.getValue("scan-owner")
-            for (name in listOf("scan-owner", "scan-trailing", "scan-todo")) {
+            val caller = opened.bundles.getValue("scan-caller")
+            for (name in listOf("scan-owner", "scan-trailing", "scan-todo", "scan-caller")) {
                 val bundle = opened.bundles.getValue(name)
                 val wire = bundle.adapt(BundleWiring::class.java).getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE)
                     .single { it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == "example.scan.api" }
                 assertSame(api, wire.providerWiring.bundle)
             }
+            val ownerWire = caller.adapt(BundleWiring::class.java).getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE)
+                .single { it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == "example.scan.owner" }
+            assertSame(owner, ownerWire.providerWiring.bundle)
             val extensionTracker = ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>(registry,
                 registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(lsprivilege.extension.point=example.scan.checks))"), null)
             extensionTracker.open(); users += AutoCloseable { extensionTracker.close() }
@@ -104,17 +102,29 @@ class AndroidScanAggregationDeviceTest {
                 registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(service.bundleid=${owner.bundleId})(lsprivilege.operation.id=example.scan.local))"), null)
             ownerTracker.open(); users += AutoCloseable { ownerTracker.close() }
             checkNotNull(ownerTracker.waitForService(10_000))
+            caller.start()
+            val callerTracker = ServiceTracker<PluginDefinitionProvider, PluginDefinitionProvider>(registry,
+                registry.createFilter("(&(objectClass=${PluginDefinitionProvider::class.java.name})(service.bundleid=${caller.bundleId})(lsprivilege.operation.id=example.scan.caller))"), null)
+            callerTracker.open(); users += AutoCloseable { callerTracker.close() }
+            checkNotNull(callerTracker.waitForService(10_000))
             val ownerKey = "scan-owner/exact-revision/config"
+            val callerKey = "scan-caller/exact-revision/config"
+            val ownerType = owner.loadClass("example.scan.owner.ScanOperations")
             val extensionKeys = references.map { "${it.bundle.location}/exact-revision/config" }
             val graph = OsgiCallerDefinitionGraph.create(registry,
                 references.zip(extensionKeys).map { (reference, key) ->
                     OsgiDefinitionBinding(key, reference, { operations, extensions -> contextFor(reference.bundle.location, operations, extensions) })
                 } + OsgiDefinitionBinding(ownerKey, ownerTracker.serviceReference,
                     { operations, extensions -> contextFor("scan-owner", operations, extensions) },
-                    extensions = mapOf("example.scan.checks" to extensionKeys)))
-            val type = owner.loadClass("example.scan.owner.ScanOperations")
-            val operation = OsgiOperations({ graph }, mapOf(type to ownerKey)).resolve(type)
-            assertSame(owner.adapt(BundleWiring::class.java).classLoader, operation.javaClass.classLoader)
+                    extensions = mapOf("example.scan.checks" to extensionKeys)) +
+                OsgiDefinitionBinding(callerKey, callerTracker.serviceReference,
+                    { operations, extensions -> contextFor("scan-caller", operations, extensions) },
+                    operations = mapOf(ownerType to ownerKey)))
+            val callerType = caller.loadClass("example.scan.caller.ScanCaller")
+            val operation = OsgiOperations({ graph }, mapOf(callerType to callerKey)).resolve(callerType)
+            assertSame(caller.adapt(BundleWiring::class.java).classLoader, operation.javaClass.classLoader)
+            @Suppress("UNCHECKED_CAST")
+            val invoke = operation as (suspend (String, Boolean) -> List<String>)
             val description = services.componentRuntime.getComponentDescriptionDTO(owner, "example.scan.owner.ScanOperations")
             val configurations = services.componentRuntime.getComponentConfigurationDTOs(requireNotNull(description))
             val componentId = ownerTracker.serviceReference.getProperty("component.id")
@@ -124,11 +134,11 @@ class AndroidScanAggregationDeviceTest {
                     reference -> reference.name == "osgi.ds.satisfying.condition"
                 } })
             assertNull(registry.getServiceReference(PluginContext::class.java))
-            val all = invokeScan(operation, "TODO ", true)
+            val all = invoke("TODO ", true)
             assertEquals(2, all.size)
             assertTrue(all[0].toString().contains("ruleId=todo"))
             assertTrue(all[1].toString().contains("ruleId=trailing"))
-            val filtered = invokeScan(operation, "TODO ", false)
+            val filtered = invoke("TODO ", false)
             assertEquals(1, filtered.size)
             assertTrue(filtered.single().toString().contains("ruleId=trailing"))
         } finally {
@@ -152,15 +162,5 @@ class AndroidScanAggregationDeviceTest {
                 }
             }
         }
-    }
-
-    /** One explicit test boundary across class loaders, never a production invocation dispatcher. */
-    private suspend fun invokeScan(operation: Any, text: String, includeTodo: Boolean): List<*> = suspendCoroutine { continuation ->
-        try {
-            val method = operation.javaClass.getMethod("scan", String::class.java, Boolean::class.javaPrimitiveType, Continuation::class.java)
-            val result = method.invoke(operation, text, includeTodo, continuation)
-            if (result !== COROUTINE_SUSPENDED) continuation.resume(result as List<*>)
-        } catch (failure: InvocationTargetException) { continuation.resumeWithException(failure.targetException) }
-        catch (failure: Throwable) { continuation.resumeWithException(failure) }
     }
 }

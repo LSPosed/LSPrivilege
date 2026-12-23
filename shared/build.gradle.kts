@@ -32,7 +32,7 @@ val androidScanBundles = configurations.create("androidScanBundles") {
     }
 }
 dependencies {
-    listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner").forEach {
+    listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner", "scan-caller").forEach {
         add(androidScanBundles.name, "example.scan:$it:1.0.0")
     }
 }
