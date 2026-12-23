@@ -2692,7 +2692,10 @@ flowchart LR
   FEATURE_ENABLE --> PREP_FACTS
   DIST_STORE --> INPUT
   INPUT[真实capture的私有只读输入副本<br/>单一材料token转移前由准备owner持有] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
-  MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve<br/>Felix解析后connector捕获公开resolved wires]
+  MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve<br/>同次初始化后native准备，再由Felix解析模块wires]
+  RUNTIME --> NATIVE_SELECT[薄标准BNC适配<br/>Parser保clause/paths/重复属性OR<br/>实际native aliases与launch props / Filter / VersionRange<br/>版本floor、language、header顺序]
+  NATIVE_SELECT --> NATIVE_INPUT[既有child native目录与材料token<br/>选中missing保留首basename路径<br/>不可变映射先于唯一loader；未声明名原回退]
+  NATIVE_INPUT --> FROZEN_ACCESS
   RUNTIME --> FROZEN_ACCESS[AndroidClassSpaceGraph<br/>先唯一自有loader节点、后填边、统一发布<br/>Import原子 / Require-Bundle顺序与reexport / export类过滤<br/>运行期不持Bundle或wiring、不回调registry<br/>Host精确exports；材料删除权仍由owner持有]
   FROZEN_ACCESS --> HELD_ACCESS[held loader执行冻结类/资源关系<br/>生产普通caller交付后资源及typed调用<br/>不等于完整晚加载/GC/native退休]
   RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]

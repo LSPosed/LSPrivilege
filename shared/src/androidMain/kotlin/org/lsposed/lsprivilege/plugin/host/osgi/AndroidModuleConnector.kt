@@ -31,6 +31,19 @@ internal class AndroidBundleRevision(
     val archive: File = archive.canonicalFile
     val classPathFiles: List<File> = classPathFiles.map { it.canonicalFile }
     val nativeLibraryDirectories: List<File> = nativeLibraryDirectories.map { it.canonicalFile }
+    @Volatile private var nativeSearch: AndroidNativeSearch? = null
+    @Synchronized fun installNativeSearch(search: AndroidNativeSearch) {
+        check(nativeSearch == null) { "Native selection already fixed for $location" }
+        nativeSearch = search
+    }
+    @Synchronized internal fun selectedNativeSearch(): AndroidNativeSearch = nativeSearch
+        ?: AndroidNativeSearch(nativeLibraryDirectories, emptyMap()).also {
+            // Direct connector inputs without a native declaration need no environment selection.
+            check(JarFile(archive).use { jar -> jar.manifest?.mainAttributes?.getValue("Bundle-NativeCode").isNullOrBlank() }) {
+                "Native selection must precede loader creation for $location"
+            }
+            nativeSearch = it
+        }
     init {
         require(location.isNotBlank())
         require(archive.isFile) { "Missing frozen bundle: $archive" }
@@ -48,9 +61,12 @@ internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevisio
     @Volatile private var captureContext: BundleContext? = null
     @Volatile private var frozen = false
     private lateinit var storage: File
+    private var initializationProperties: Map<String, String> = emptyMap()
+    internal fun nativePropertyNames(): Set<String> = initializationProperties.keys.toSet()
 
     override fun initialize(storage: File, configuration: Map<String, String>) {
         this.storage = storage
+        initializationProperties = configuration.toMap()
     }
 
     override fun newBundleActivator(): Optional<BundleActivator> = Optional.of(object : BundleActivator {
@@ -63,7 +79,7 @@ internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevisio
             revision.classPathFiles.forEach { file ->
                 if (file.canWrite()) check(file.setReadOnly()) { "Cannot prepare read-only Android code: $file" }
             }
-            AndroidWireDexClassLoader(revision, storage, graph, AndroidModuleConnector::class.java.classLoader!!)
+            AndroidWireDexClassLoader(revision, revision.selectedNativeSearch(), storage, graph, AndroidModuleConnector::class.java.classLoader!!)
         }
 
     fun freezeResolvedClassSpaces(bundles: Collection<Bundle>, host: Bundle) {
@@ -161,16 +177,19 @@ internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevisio
 
 private class AndroidWireDexClassLoader(
     revision: AndroidBundleRevision,
+    private val nativeSearch: AndroidNativeSearch,
     storage: File,
     private val graph: AndroidClassSpaceGraph,
     platform: ClassLoader,
 ) : DexClassLoader(
     revision.classPathFiles.joinToString(File.pathSeparator) { it.absolutePath },
     storage.absolutePath,
-    revision.nativeLibraryDirectories.joinToString(File.pathSeparator) { it.absolutePath },
+    nativeSearch.directories.joinToString(File.pathSeparator) { it.absolutePath },
     platform,
 ) {
     private val classSpace = AndroidBundleClassSpace(graph, revision.location, platform)
+
+    override fun findLibrary(name: String): String? = nativeSearch.declaredPath(System.mapLibraryName(name)) ?: super.findLibrary(name)
 
     override fun loadClass(name: String, resolve: Boolean): Class<*> = classSpace.loadClass(name) {
         // Android has no getClassLoadingLock API. Lock only this loader's local definition;

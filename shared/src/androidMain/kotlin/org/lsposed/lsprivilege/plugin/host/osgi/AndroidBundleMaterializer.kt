@@ -29,6 +29,11 @@ internal class MaterializedAndroidBundle internal constructor(
 ) : AutoCloseable {
     private var closed = false
 
+    @Synchronized fun prepareNative(paths: List<String>): AndroidNativeSearch {
+        check(!closed)
+        return AndroidBundleMaterializer.prepareDeclaredNative(revision.archive, paths, directory.resolve("native"), revision.nativeLibraryDirectories)
+    }
+
     @Synchronized override fun close() {
         if (closed) return
         deleteMaterializedDirectory(directory)
@@ -47,7 +52,7 @@ internal object AndroidBundleMaterializer {
         location: String,
         archive: File,
         workspaceRoot: File,
-        abi: String,
+        abi: String? = null,
         nativeLibraries: List<AndroidNativeLibrary> = emptyList(),
         retainedInputs: AutoCloseable,
     ): MaterializedAndroidBundle {
@@ -111,7 +116,29 @@ internal object AndroidBundleMaterializer {
         }
     }
 
-    private fun prepareNative(libraries: List<AndroidNativeLibrary>, abi: String, root: File): List<File> {
+    /** Missing selected files remain mapped: actual load must fail, never substitute another basename. */
+    internal fun prepareDeclaredNative(archive: File, paths: List<String>, root: File, initialDirectories: List<File>): AndroidNativeSearch {
+        val targets = linkedMapOf<String, File>()
+        val directories = linkedSetOf<File>().apply { addAll(initialDirectories) }
+        ZipFile(archive).use { zip ->
+            paths.forEach { path ->
+                val relative = org.lsposed.lsprivilege.plugin.host.requireArchivePath(path).toString()
+                val destination = root.resolve(relative).canonicalFile
+                check(destination.toPath().startsWith(root.canonicalFile.toPath())) { "Native path leaves its materialized root" }
+                if (targets.putIfAbsent(destination.name, destination) != null) return@forEach
+                val entry = zip.getEntry(path)
+                if (entry != null && !entry.isDirectory) {
+                    Files.createDirectories(destination.parentFile.toPath())
+                    zip.getInputStream(entry).use { copyNative(it, destination) }
+                    directories += destination.parentFile
+                }
+            }
+        }
+        return AndroidNativeSearch(directories.toList(), targets)
+    }
+
+    private fun prepareNative(libraries: List<AndroidNativeLibrary>, abi: String?, root: File): List<File> {
+        require(libraries.isEmpty() || abi != null) { "Already selected native inputs need their ABI" }
         val selected = libraries.filter { it.abi == abi }
         val destinations = HashSet<String>()
         val directories = LinkedHashSet<File>()

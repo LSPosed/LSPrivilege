@@ -6,8 +6,13 @@ plugins {
 android {
     namespace = "example.scan.owner"
     compileSdk = 37
+    ndkVersion = "30.0.16248370"
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     buildToolsVersion = rootProject.providers.gradleProperty("scanBuildTools").get()
-    defaultConfig { minSdk = rootProject.providers.gradleProperty("scanMinSdk").get().toInt() }
+    defaultConfig {
+        minSdk = rootProject.providers.gradleProperty("scanMinSdk").get().toInt()
+        ndk { abiFilters += "arm64-v8a" }
+    }
 }
 
 // A file dependency is embedded by AGP; a module dependency remains an external dependency.

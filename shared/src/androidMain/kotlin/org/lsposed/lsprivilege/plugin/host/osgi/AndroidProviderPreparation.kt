@@ -31,7 +31,6 @@ internal class AndroidProviderPreparation(
     private val input: StandardPreparationInput,
     workRoot: Path,
     private val platform: PackagedAndroidPlatformRuntime,
-    private val abi: String,
 ) : AutoCloseable {
     val directory: Path = workRoot.resolve("provider-preparation-${UUID.randomUUID()}")
     private var ownsDirectory = false
@@ -126,10 +125,11 @@ internal class AndroidProviderPreparation(
         startAttempted = true
         children.forEach { child ->
             verifyPreparationFile(child.source, child.size, child.sha256)
-            materialized += AndroidBundleMaterializer.materialize(child.location, child.source.toFile(), child.childRoot.resolve("derived").toFile(), abi,
+            materialized += AndroidBundleMaterializer.materialize(child.location, child.source.toFile(), child.childRoot.resolve("derived").toFile(),
                 retainedInputs = AutoCloseable { deleteMaterializedDirectory(child.source.parent.toFile()) })
         }
-        val opened = AndroidFelixRuntime.create(directory.resolve("framework").toFile(), materialized.map { it.revision }, hostExports, materialLifetime = checkNotNull(lifetime))
+        val opened = AndroidFelixRuntime.create(directory.resolve("framework").toFile(), materialized.map { it.revision }, hostExports, materialLifetime = checkNotNull(lifetime),
+            prepareNative = { revision, paths -> materialized.single { it.revision === revision }.prepareNative(paths) })
         runtime = opened
         opened.start()
         opened.resolve()

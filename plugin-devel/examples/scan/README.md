@@ -137,3 +137,20 @@ AGP 9.1 按标准把本地 JAR 的 Java 资源合并进 `classes.jar`，`libs/` 
 
 同一构建资格另用标准 bnd `-includeresource` 保留一个物理含资源的嵌入 JAR，
 核源 JAR → bnd JVM JAR → 最终 DEX JAR 的具体资源 bytes；作者 BCP 只列嵌入根时不自动追加 outer。
+
+
+基础 JNI smoke 现在沿正常 owner 的 CMake/NDK 产物接通。`bnd.bnd` 使用标准
+`Bundle-NativeCode` 声明 arm64 marker；运行时在同次 framework 初始化后、resolve/自有loader创建前，
+按实际 native capability aliases 和有效 launch properties 选择 clause。成熟 Parser 保留组内路径与
+重复属性 OR，Filter/VersionRange 承接匹配；选择结果一次固定为自有 loader 的精确 basename 路径。
+同一 clause 的重复 osversion 范围排名兼容固定 Felix 7.0.5：clause 匹配后按全部声明范围的最高 floor 排名。
+例如环境 2.0，A 声明 [1,3) 与 [10,11)，B 声明 [2,3)，选择 A；这不是 Core 8 文字唯一解释的声明。
+薄适配没有调用 Felix 内部 native selector API。
+选中但缺失的文件延后至实际 load 失败，不能误用后项或系统同名库；未声明名称仍走原回退。
+不再从设备 ABI 列表首项推测当前进程，标准 BNC 使用该次 framework 的实际处理器环境。
+
+`FindingFormatter` 首次使用才执行 `System.loadLibrary("scanmarker")` 并校验 JNI 返回 7；
+正常 API31 原 scan 单例在 metadata 结束、原安装回收后首次调用，原 typed 聚合结果不变。
+native 副本沿用 child/材料 token，caller/loader 持有期间可继续访问，未新增实例缓存或方法 gate。
+这只证明单个真实 JNI 的晚加载/调用，不证明同 SONAME 双版本、传递依赖、JNA、native unload、
+后台工作终结或完整对象图 GC；原 TodoCheck callBy 的已知 Class cache root 仍保留。

@@ -39,7 +39,7 @@ internal class AndroidStandardPluginHost(context: Context, val manager: PluginMa
         platform: PackagedAndroidPlatformRuntime = packagedPlatform()): AndroidStandardCallerPreparation {
         val captured = manager.captureStandardPreparation(domainId, expectedRevision)
         return AndroidStandardCallerPreparation(manager, captured,
-            AndroidProviderPreparation(captured, workRoot, platform, android.os.Build.SUPPORTED_ABIS.first()), services)
+            AndroidProviderPreparation(captured, workRoot, platform), services)
     }
     private fun packagedPlatform(): PackagedAndroidPlatformRuntime {
         val resource = checkNotNull(javaClass.classLoader!!.getResource("osgi-runtime/platform-runtime-android.zip")) { "APK platform runtime is missing" }

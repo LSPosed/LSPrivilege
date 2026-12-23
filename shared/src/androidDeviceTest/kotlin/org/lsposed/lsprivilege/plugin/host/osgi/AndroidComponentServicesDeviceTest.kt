@@ -43,7 +43,7 @@ class AndroidComponentServicesDeviceTest {
             val input = manager.captureStandardPreparation("component-qualification")
             val platformUrl = requireNotNull(javaClass.classLoader!!.getResource("osgi-runtime/platform-runtime-android.zip"))
             val platform = PackagedAndroidPlatformRuntime(platformUrl.toString(), platformUrl.openStream().use { it.readBytes() })
-            val attempt = AndroidProviderPreparation(input, root.toPath(), platform, android.os.Build.SUPPORTED_ABIS.first())
+            val attempt = AndroidProviderPreparation(input, root.toPath(), platform)
             preparation = attempt // Own failures before any private output or framework initialization.
             assertFalse(Files.exists(attempt.directory))
             attempt.acquireInputs(manager)

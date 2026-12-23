@@ -6,6 +6,13 @@ import java.util.Properties;
 
 /** Private implementation utility embedded in the owner's AAR, not an independently installed plugin. */
 public final class FindingFormatter {
+    private static native int nativeMarker();
+
+    static {
+        System.loadLibrary("scanmarker");
+        if (nativeMarker() != 7) throw new IllegalStateException("Unexpected JNI marker");
+    }
+
     public static String format(String rule, String message) {
         Properties format = new Properties();
         try (InputStream input = FindingFormatter.class.getResourceAsStream("format.properties")) {
