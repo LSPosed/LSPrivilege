@@ -16,6 +16,13 @@ import org.junit.runner.RunWith
 import org.lsposed.lsprivilege.plugin.api.*
 import org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider
 import org.lsposed.lsprivilege.plugin.host.FileResourceLibrary
+import org.lsposed.lsprivilege.plugin.host.HostCompatibility
+import org.lsposed.lsprivilege.plugin.host.PluginManager
+import org.lsposed.lsprivilege.plugin.host.distribution.PathPluginArchiveSource
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
+import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
+import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.osgi.framework.FrameworkEvent
 import org.osgi.framework.namespace.PackageNamespace
 import org.osgi.framework.wiring.BundleWiring
@@ -23,7 +30,7 @@ import org.osgi.util.tracker.ServiceTracker
 import java.io.File
 import java.nio.file.Files
 
-/** Normal Android bundles publish stateless DS definitions; a caller-private Koin graph aggregates ordinary objects. */
+/** Manager installs normal distributions before Android bundles and caller-private Koin aggregate ordinary objects. */
 @RunWith(AndroidJUnit4::class)
 class AndroidScanAggregationDeviceTest {
     @Test fun independentAndroidCallerResolvesConcreteOwnerAndAggregatesTwoContributionsThroughPrivateKoin() = runBlocking {
@@ -35,8 +42,7 @@ class AndroidScanAggregationDeviceTest {
         var components: AndroidComponentServices? = null
         val users = ArrayList<AutoCloseable>()
         try {
-            val assets = listOf("configadmin", "scr").associateWith { "osgi-runtime/$it.jar" } +
-                listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner", "scan-caller").associateWith { "scan-bundles/$it-1.0.0-android.jar" }
+            val assets = listOf("configadmin", "scr").associateWith { "osgi-runtime/$it.jar" }
             for ((name, resource) in assets) {
                 val file = File(root, "$name.jar")
                 requireNotNull(javaClass.classLoader!!.getResourceAsStream(resource)) { "Missing built bundle $resource" }
@@ -44,6 +50,20 @@ class AndroidScanAggregationDeviceTest {
                 prepared += AndroidBundleMaterializer.materialize(name, file, File(root, "prepared"),
                     android.os.Build.SUPPORTED_ABIS.first(), retainedInputs = AutoCloseable { })
             }
+            val manager = PluginManager(File(root, "store").toPath(), HostCompatibility(PlatformModel.ANDROID,
+                ArchitectureModel.UNIVERSAL, android.os.Build.VERSION.SDK_INT, 1, 0))
+            for (name in listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner", "scan-caller")) {
+                val resource = "scan-distributions/$name-1.0.0-android.zip"
+                val archive = File(root, "$name.zip")
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream(resource)) { "Missing built distribution $resource" }
+                    .use { input -> archive.outputStream().use(input::copyTo) }
+                val installed = manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+                assertEquals(name, installed.features.single().id.artifactId)
+                val bundle = installed.bundles.single()
+                prepared += AndroidBundleMaterializer.materialize(name, installed.bundleFile(bundle).toFile(), File(root, "prepared"),
+                    android.os.Build.SUPPORTED_ABIS.first(), retainedInputs = AutoCloseable { })
+            }
+            assertEquals(5, manager.distributionInventory().size)
             val exports = AndroidComponentServices.systemPackageExports + listOf(
                 "org.lsposed.lsprivilege.plugin.api", "kotlin", "kotlin.collections", "kotlin.comparisons",
                 "kotlin.coroutines", "kotlin.coroutines.intrinsics", "kotlin.coroutines.jvm.internal", "kotlin.jvm.functions", "kotlin.jvm.internal", "kotlin.text",

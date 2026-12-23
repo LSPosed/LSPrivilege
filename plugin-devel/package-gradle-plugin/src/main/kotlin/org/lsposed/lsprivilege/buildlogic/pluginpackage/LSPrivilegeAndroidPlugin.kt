@@ -166,6 +166,14 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
         configurations.create("androidPluginDistributionElements") {
             isCanBeResolved = false
             isCanBeConsumed = true
+            attributes {
+                attribute(org.gradle.api.attributes.Category.CATEGORY_ATTRIBUTE, objects.named(org.gradle.api.attributes.Category::class.java, org.gradle.api.attributes.Category.LIBRARY))
+                attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE, objects.named(org.gradle.api.attributes.Usage::class.java, org.gradle.api.attributes.Usage.JAVA_RUNTIME))
+                attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements::class.java, "zip"))
+                attribute(org.gradle.api.attributes.java.TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                    objects.named(org.gradle.api.attributes.java.TargetJvmEnvironment::class.java, org.gradle.api.attributes.java.TargetJvmEnvironment.ANDROID))
+            }
+            outgoing.capability(coordinates.map { (group, artifact, version) -> "$group:$artifact:$version" })
             outgoing.artifact(distribution.flatMap { it.archiveFile })
         }
         publication.artifact(feature.flatMap { it.featureFile }) { classifier = "android"; this.extension = "osgifeature" }

@@ -44,6 +44,8 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdateCandidateKin
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdateDecisionFact
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicy
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicyStore
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginDistributionStorage
+import org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution
 
 private const val OPERATION_SURFACE_POINT = "lsprivilege.operationSurface"
 private const val ATTACK_POINT = "lsprivilege.attack"
@@ -63,6 +65,7 @@ class PluginManager(
     private val activations = PluginActivationStore(root)
     private val shortcuts = PluginShortcutStore(root)
     private val archiveStager = PluginArchiveStager(root)
+    private val distributions = PluginDistributionStorage(root)
     private val provenance = PluginProvenanceStore(root)
     private val installTransactions = PluginInstallTransactionStore(root, provenance)
     private val repositoryConfigs = PluginRepositoryConfigStore(root)
@@ -103,6 +106,18 @@ class PluginManager(
         }
         archiveStager.stage(source, maximumLength, isCanceled, onProgress).use(::installFixedArchive)
     }
+
+    internal fun installDistribution(
+        source: PluginArchiveSource,
+        maximumLength: Long = maximumPluginArchiveLength,
+        isCanceled: () -> Boolean = { false },
+        onProgress: (Long) -> Unit = {},
+    ): InstalledPluginDistribution = mutateState {
+        archiveStager.stage(source, maximumLength, isCanceled, onProgress).use(distributions::install)
+    }
+
+    internal fun distributionInventory(): List<InstalledPluginDistribution> =
+        PluginStoreTransactionLock.withLock(root) { distributions.inventory() }
 
     internal fun putRepositoryConfig(
         config: PluginRepositoryConfig,
