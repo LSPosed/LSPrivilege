@@ -2668,7 +2668,7 @@ flowchart LR
   INSTALL_DIST --> VERIFY_DIST[FeatureService / Felix StaxParser标准模型<br/>局部Woodstox预检XML<br/>引用 / digest-size / bundle manifest核验]
   VERIFY_DIST --> DIST_STORE[distributions/archiveSha256<br/>原ZIP + content + origin原子发布<br/>幂等保留首次来源 / 不改业务选择]
   DIST_STORE --> DIST_CATALOG[distributionInventory / managementSnapshot / refreshManagement<br/>standardDistributions.declarationCatalog<br/>shared唯一业务schema解码<br/>Feature副本与实际bundle投影核对<br/>Available / Missing / Unsupported / Malformed<br/>不启动业务Class或SCR；不做选择冻结]
-  DIST_STORE --> FEATURE_ENABLE[PluginManager.setFeatureGloballyEnabled<br/>精确Feature ID + archiveSha256<br/>同一PluginSelectionStore / 原锁与atomicWrite<br/>selections/enabled-features.json<br/>安装不自动启用；Missing / Valid / Corrupt<br/>仅记录后续候选启停；不触碰已交付对象]
+  DIST_STORE --> FEATURE_ENABLE[PluginManager启停 / replace / requestFeatureUninstall<br/>精确Feature ID + archiveSha256<br/>同一PluginSelectionStore / 原锁与atomicWrite<br/>FeatureManagementState enabled / withdrawn<br/>selections/feature-state.json；Missing / Valid / Corrupt<br/>替换先纯内容准备再一次状态提交<br/>卸载PendingReclamation；显式重装恢复精确身份但不启用<br/>不删bytes、不迁移caller绑定、不触碰已交付对象]
   FEATURE_ENABLE --> DIST_CATALOG
   DIST_STORE --> INPUT
   INPUT[冻结工件记录与源工件保留] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]

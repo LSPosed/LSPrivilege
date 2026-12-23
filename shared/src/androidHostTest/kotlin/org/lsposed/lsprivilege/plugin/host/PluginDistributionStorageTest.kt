@@ -24,7 +24,7 @@ import kotlinx.serialization.json.*
 class PluginDistributionStorageTest {
     @get:Rule val temporary = TemporaryFolder()
 
-    @Test fun exactFeatureGlobalEnablePersistsAndDoesNotChangeInstallationsOrLegacySelection() {
+    @Test fun exactFeatureManagementPersistsReplacementsAndPendingUninstallsWithoutDeletingContent() {
         val root = temporary.newFolder("feature-enable").toPath()
         val manager = manager(root)
         val archive = normalArchive()
@@ -44,14 +44,14 @@ class PluginDistributionStorageTest {
         val firstKey = InstalledFeatureIdentity(first.archiveSha256, feature.id)
         val combinedOwner = InstalledFeatureIdentity(combined.archiveSha256, feature.id)
         val combinedOther = InstalledFeatureIdentity(combined.archiveSha256, otherId)
-        assertTrue(manager.refreshManagement().standardFeatureEnable is FeatureEnableDiagnostic.Missing)
+        assertTrue(manager.refreshManagement().standardFeatureManagement is FeatureManagementDiagnostic.Missing)
         val legacyBefore = manager.selectionSnapshot()
         manager.setFeatureGloballyEnabled(firstKey, true)
         manager.setFeatureGloballyEnabled(combinedOther, true)
         val reopened = manager(root)
         assertEquals(setOf(firstKey, combinedOther),
-            (reopened.refreshManagement().standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations)
-        val statePath = root.resolve("selections/enabled-features.json")
+            (reopened.refreshManagement().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled)
+        val statePath = root.resolve("selections/feature-state.json")
         val persisted = Files.readAllBytes(statePath)
         reopened.setFeatureGloballyEnabled(firstKey, true)
         assertArrayEquals(persisted, Files.readAllBytes(statePath))
@@ -65,23 +65,78 @@ class PluginDistributionStorageTest {
         reopened.setFeatureGloballyEnabled(combinedOwner, true)
         reopened.setFeatureGloballyEnabled(firstKey, false)
         assertEquals(setOf(combinedOwner, combinedOther),
-            (manager(root).refreshManagement().standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations)
+            (manager(root).refreshManagement().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled)
         // A persisted key may outlive the installed content; disabling it needs no artifact.
         val stale = InstalledFeatureIdentity("0".repeat(64), otherId)
         PluginSelectionStore(root).setFeatureEnabled(stale, true)
         reopened.setFeatureGloballyEnabled(stale, false)
         val management = manager(root).refreshManagement()
         assertEquals(setOf(combinedOwner, combinedOther),
-            (management.standardFeatureEnable as FeatureEnableDiagnostic.Valid).installations)
+            (management.standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled)
         assertEquals(setOf(first.archiveSha256, combined.archiveSha256), management.standardDistributions.map { it.archiveSha256 }.toSet())
         assertTrue(management.standardDistributions.all { it.source == sourceFact })
         assertEquals(legacyBefore, reopened.selectionSnapshot())
         assertTrue(management.selections.corruptRecords.isEmpty())
+
+        fun state(): FeatureManagementState = (manager(root).refreshManagement().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state
+        fun source(path: Path) = PathPluginArchiveSource(path, sourceFact)
+        assertEquals(FeatureUninstallResult.PendingReclamation(firstKey), reopened.requestFeatureUninstall(firstKey))
+        val pending = Files.readAllBytes(statePath)
+        assertEquals(FeatureUninstallResult.PendingReclamation(firstKey), reopened.requestFeatureUninstall(firstKey))
+        assertArrayEquals(pending, Files.readAllBytes(statePath))
+        assertTrue(firstKey in state().withdrawn)
+        assertThrows(IllegalArgumentException::class.java) { reopened.setFeatureGloballyEnabled(firstKey, true) }
+        assertThrows(IllegalArgumentException::class.java) {
+            reopened.replaceFeatureInstallation(firstKey, firstKey, source(archive))
+        }
+        reopened.replaceFeatureInstallation(combinedOwner, combinedOwner, object : PluginArchiveSource {
+            override val fact = sourceFact
+            override val expectedLength: Long? = null
+            override val expectedSha256: String? = null
+            override fun openStream(): java.io.InputStream = error("a validated self-replacement must not prepare content")
+        })
+        assertArrayEquals(pending, Files.readAllBytes(statePath))
+        assertThrows(IllegalArgumentException::class.java) {
+            reopened.replaceFeatureInstallation(combinedOwner, InstalledFeatureIdentity("0".repeat(64), feature.id), source(archive))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            reopened.replaceFeatureInstallation(combinedOwner, combinedOther, source(combinedArchive))
+        }
+        val absentVersion = service.getID(feature.id.groupId, feature.id.artifactId, "2.0.0", "osgifeature", "android")
+        assertThrows(IllegalArgumentException::class.java) {
+            reopened.replaceFeatureInstallation(combinedOwner, InstalledFeatureIdentity(first.archiveSha256, absentVersion), source(archive))
+        }
+        assertArrayEquals(pending, Files.readAllBytes(statePath))
+
+        reopened.requestFeatureUninstall(combinedOther)
+        reopened.replaceFeatureInstallation(combinedOwner, firstKey, source(archive))
+        assertEquals(FeatureManagementState(setOf(firstKey), setOf(combinedOwner, combinedOther)), state())
+        reopened.replaceFeatureInstallation(firstKey, combinedOwner, source(combinedArchive))
+        assertEquals(FeatureManagementState(setOf(combinedOwner), setOf(firstKey, combinedOther)), state())
+        // Explicit reinstall restores only identities contained in that distribution, still disabled.
+        val restored = reopened.installDistribution(source(archive))
+        assertEquals(first.source, restored.source)
+        assertEquals(FeatureManagementState(setOf(combinedOwner), setOf(combinedOther)), state())
+        // A disabled source must not disable an already-enabled replacement.
+        reopened.replaceFeatureInstallation(firstKey, combinedOwner, source(combinedArchive))
+        assertEquals(FeatureManagementState(setOf(combinedOwner), setOf(firstKey, combinedOther)), state())
+        reopened.requestFeatureUninstall(combinedOwner)
+        assertEquals(FeatureManagementState(emptySet(), setOf(firstKey, combinedOwner, combinedOther)), state())
+        assertTrue(Files.isRegularFile(first.bundleFile(first.bundles.single())))
+        assertTrue(Files.isRegularFile(combined.bundleFile(combined.bundles.single())))
+        assertArrayEquals(Files.readAllBytes(archive), Files.readAllBytes(first.directory.resolve("archive.zip")))
+        reopened.installDistribution(source(combinedArchive))
+        assertEquals(FeatureManagementState(emptySet(), setOf(firstKey)), state())
+        assertEquals(legacyBefore, reopened.selectionSnapshot())
+
         val corrupt = "{not-json".toByteArray()
         Files.write(statePath, corrupt)
-        assertTrue(manager(root).refreshManagement().standardFeatureEnable is FeatureEnableDiagnostic.Corrupt)
+        assertTrue(manager(root).refreshManagement().standardFeatureManagement is FeatureManagementDiagnostic.Corrupt)
         assertThrows(IllegalStateException::class.java) { reopened.setFeatureGloballyEnabled(firstKey, true) }
         assertThrows(IllegalStateException::class.java) { reopened.setFeatureGloballyEnabled(firstKey, false) }
+        assertThrows(IllegalStateException::class.java) { reopened.requestFeatureUninstall(firstKey) }
+        assertThrows(IllegalStateException::class.java) { reopened.replaceFeatureInstallation(combinedOwner, firstKey, source(archive)) }
+        assertThrows(IllegalStateException::class.java) { reopened.installDistribution(source(archive)) }
         assertArrayEquals(corrupt, Files.readAllBytes(statePath))
         assertEquals(legacyBefore, reopened.selectionSnapshot())
     }
