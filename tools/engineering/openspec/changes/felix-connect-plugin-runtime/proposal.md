@@ -6,7 +6,7 @@
 
 ## What Changes
 
-本批仅交付设计、能力边界、删除映射与验证定义，不改生产代码、不启动产品实现或设备实验。目标为当前Felix+DS、标准JVM原生加载、Android公开Connect后端；Atomos不是必需依赖。设计定稿不等于实施批准。实现获准时，本设计替代旧设计中自研通用模块连接和实例容器的实现选择；调用者合同仍由原SDK设计唯一维护。
+设计、能力边界、删除映射与验证定义已交付并获用户明确实施批准，执行归Beads `gl-luo`。目标为当前Felix+DS、标准JVM原生加载、Android公开Connect后端；Atomos不是必需依赖。本设计替代旧设计中自研通用模块连接和实例容器的实现选择；调用者合同仍由原SDK设计唯一维护，实际切换与删除须通过对应验证门。
 
 ## Capabilities
 
@@ -15,4 +15,4 @@
 
 ## Impact
 
-涉及plugin-devel打包/KSP、Host模块与组件runtime、Android/JVM加载后端、Container内runtime装配；具体scope与验收定义见design.md。当前图不改；目标图仅增加明确标注未获实施批准的候选视图。执行与审查记录使用Beads `gl-l4k` 关联此设计，不创建tasks.md。
+涉及plugin-devel打包/KSP、Host模块与组件runtime、Android/JVM加载后端、Container内runtime装配；具体scope与验收定义见design.md。目标图表达已批准目标，当前图随实际实现更新，不把生成器或资格实验进展写成产品运行时已切换。授权与设计审查归Beads `gl-l4k`，实施与验证归 `gl-luo`，不创建tasks.md。
