@@ -119,7 +119,7 @@ Bundle manifests and DS XML SHALL own module/component facts; Feature SHALL desc
 
 ### Requirement: Public APIs are published contracts rather than extracted implementation closures
 
-Cross-plugin API classes and shared DTOs SHALL be authored and published as API artifacts. Felix wiring and package contracts SHALL establish class identity; package evolution MAY use standard version ranges and build-time baselining. Ordinary services MUST NOT require whole-interface shape equality or arbitrary implementation-JAR contract extraction.
+Shared API types SHALL have explicit artifact and Class identity. Operation authors MUST NOT be forced to split an interface from their implementation. Host SHALL retain contract identity/shape compatibility checks; Felix wiring and actual assignability SHALL separately establish runtime type compatibility. Version ranges and baselining MAY assist package evolution but MUST NOT replace business shape checks. Concrete-type build projection remains subject to implementation and verification.
 
 #### Scenario: Two implementations use one compatible API
 
@@ -305,3 +305,26 @@ The roadmap SHALL deliver Android modules, runtime, Container, Host services, na
 - **WHEN** all applicable Android runtime, non-UI and UI gates pass
 - **THEN** the Android milestone may close and the separate Desktop implementation task becomes eligible
 - **AND** missing Android process-death or native evidence still blocks its original gate; Android evidence does not establish Desktop support
+
+### Requirement: Contract shape and exact domain binding remain authoritative
+
+Host SHALL preserve contract identity/shape compatibility independently of package versions and framework resolution. Equal identity and shape imply structural compatibility, not identical Class objects or merged providers. Conflicting shapes SHALL fail within the effective contract space that must be unified. Candidate eligibility SHALL require global and domain enablement; exact caller/domain bindings SHALL freeze before execution.
+
+#### Scenario: SINGLE ambiguity is not hidden by service filtering
+
+- **WHEN** two effective compatible contributions exist without an explicit SINGLE selection
+- **THEN** Host reports ambiguity before configuring DS, regardless of ranking or which service is currently assignable
+- **AND** an explicit missing, disabled or incompatible selection fails without fallback
+
+#### Scenario: Two callers in one bundle select different concrete Operation versions
+
+- **WHEN** two callers in one domain and bundle select v1 and v2 of a structurally compatible directly annotated Operation
+- **THEN** both use their ordinary static Operation type and receive the respective exact implementation
+- **AND** class identity must be established by actual build artifacts and wiring, not by equal names or shape metadata
+- **AND** no mandatory author interface split or caller-bundle split substitutes for this requirement
+
+#### Scenario: Old execution retains its selected version
+
+- **WHEN** management updates, disables or uninstalls an implementation after execution freezes
+- **THEN** the old execution retains its exact bindings, class space, configuration and potentially late-loaded resources until its owner releases them
+- **AND** only new executions adopt new selection state
