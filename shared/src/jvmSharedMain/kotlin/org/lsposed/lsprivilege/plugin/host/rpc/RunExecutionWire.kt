@@ -7,7 +7,7 @@ import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 import org.lsposed.lsprivilege.plugin.api.OperationRef
 import org.lsposed.lsprivilege.plugin.api.OperationTerminal
 import org.lsposed.lsprivilege.plugin.api.OperationValue
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginArchitecture
 import org.lsposed.lsprivilege.plugin.api.PluginIdentity
 import org.lsposed.lsprivilege.plugin.api.PluginPlatform
@@ -123,18 +123,12 @@ internal object RunExecutionWireCodec {
     )
 
     fun caller(value: OperationCallerWire): ExactExtensionRef = ExactExtensionRef(
-        PluginIdentity(
-            org.lsposed.lsprivilege.plugin.api.PluginCoordinate(value.groupId, value.pluginId),
-            value.versionCode,
-            PluginRuntimeTarget(
-                PluginPlatform.valueOf(value.platform),
-                PluginArchitecture.valueOf(value.architecture),
-                value.minimumPlatformVersion,
-            ),
-        ),
-        value.moduleId,
-        value.extensionPointId,
-        value.extensionId,
+        org.lsposed.lsprivilege.plugin.host.PluginPackageIdentity(
+            org.lsposed.lsprivilege.plugin.api.PluginCoordinate(value.groupId, value.pluginId), value.versionCode,
+            org.lsposed.lsprivilege.plugin.core.TargetModel(
+                org.lsposed.lsprivilege.plugin.core.PlatformModel.valueOf(value.platform),
+                org.lsposed.lsprivilege.plugin.core.ArchitectureModel.valueOf(value.architecture), value.minimumPlatformVersion)),
+        value.moduleId, value.extensionPointId, value.extensionId,
     )
 
     fun operationRef(value: OperationRef<*, *>): OperationRefWire = OperationRefWire(

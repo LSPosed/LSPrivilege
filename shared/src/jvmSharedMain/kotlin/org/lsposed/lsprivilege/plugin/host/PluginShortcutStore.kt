@@ -13,7 +13,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
@@ -97,7 +97,7 @@ internal class PluginShortcutStore(private val root: Path) {
         val item = value.jsonObject
         require(item.keys == setOf("identity", "moduleId", "extensionPointId", "extensionId"))
         return ExactExtensionRef(
-            decodeIdentity(item.getValue("identity")).toApiIdentity(),
+            decodeIdentity(item.getValue("identity")).toPackageReferenceIdentity(),
             item.requiredString("moduleId"),
             item.requiredString("extensionPointId"),
             item.requiredString("extensionId"),

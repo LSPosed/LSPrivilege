@@ -40,9 +40,9 @@ internal class AndroidBundleRevision(
 }
 
 /** Connects exact installed locations. It does not download, resolve or select plugin versions. */
-internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevision>) : ModuleConnector {
+internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevision>, materialLifetime: AndroidMaterialLifetime? = null) : ModuleConnector {
     private val revisions = revisions.associateBy { it.location }.also { require(it.size == revisions.size) }
-    private val graph = AndroidClassSpaceGraph()
+    private val graph = AndroidClassSpaceGraph(materialLifetime)
     private val loaders = linkedMapOf<String, AndroidWireDexClassLoader>()
     private val suppliedLoaders = IdentityHashMap<BundleWiring, ClassLoader>()
     @Volatile private var captureContext: BundleContext? = null
@@ -162,7 +162,7 @@ internal class AndroidModuleConnector(revisions: Collection<AndroidBundleRevisio
 private class AndroidWireDexClassLoader(
     revision: AndroidBundleRevision,
     storage: File,
-    graph: AndroidClassSpaceGraph,
+    private val graph: AndroidClassSpaceGraph,
     platform: ClassLoader,
 ) : DexClassLoader(
     revision.classPathFiles.joinToString(File.pathSeparator) { it.absolutePath },
@@ -180,6 +180,6 @@ private class AndroidWireDexClassLoader(
         }
     }.also { if (resolve) resolveClass(it) }
 
-    override fun getResource(name: String): URL? = classSpace.getResource(name) { super.findResource(it) }
-    override fun getResources(name: String): Enumeration<URL> = classSpace.getResources(name) { super.findResources(it) }
+    override fun getResource(name: String): URL? = classSpace.getResource(name) { super.findResource(it) }?.let(graph::retainResource)
+    override fun getResources(name: String): Enumeration<URL> = java.util.Collections.enumeration(classSpace.getResources(name) { super.findResources(it) }.toList().map(graph::retainResource))
 }

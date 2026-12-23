@@ -23,7 +23,8 @@ internal class AndroidClassSpaceNode(
 }
 
 /** One publication barrier for all loader nodes, including mutually dependent bundles. */
-internal class AndroidClassSpaceGraph {
+internal class AndroidClassSpaceGraph(private val materialLifetime: AndroidMaterialLifetime? = null) {
+    fun retainResource(url: java.net.URL): java.net.URL = materialLifetime?.retain(url) ?: url
     @Volatile private var nodes: Map<String, AndroidClassSpaceNode>? = null
     fun node(id: String): AndroidClassSpaceNode = checkNotNull(nodes) { "Android class-space graph has not been frozen" }.getValue(id)
 

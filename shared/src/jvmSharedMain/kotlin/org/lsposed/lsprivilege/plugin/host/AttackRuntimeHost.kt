@@ -7,7 +7,7 @@ import org.lsposed.lsprivilege.plugin.api.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.AttackInputException
 import org.lsposed.lsprivilege.plugin.api.AttackSession
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 import org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure
 import org.lsposed.lsprivilege.plugin.api.ProviderDefinition
@@ -37,10 +37,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.locks.ReentrantLock
 
-data class AttackRuntimeEntry(val id: String, val exactRef: ExactExtensionRef)
+internal data class AttackRuntimeEntry(val id: String, val exactRef: ExactExtensionRef)
 
 /** Discovers and owns Attack contributions from the already loaded package set. */
-class AttackRuntimeHost internal constructor(
+internal class AttackRuntimeHost internal constructor(
     private val runtime: PluginRuntimeSet,
     private val dataRuntime: PluginDataRuntime,
     private val coordinator: PluginRunCoordinator,
@@ -233,7 +233,7 @@ class AttackRuntimeHost internal constructor(
                         },
                 )
             val root = ExactExtensionRef(
-                module.plugin.toApiIdentity(),
+                module.plugin.toPackageReferenceIdentity(),
                 module.moduleId,
                 ATTACK_POINT,
                 extension.id,
@@ -300,7 +300,7 @@ class AttackRuntimeHost internal constructor(
                 val matches = runtime.pluginSet.moduleOrder.flatMap { loaded ->
                     loaded.module.extensions.filter { it.point == point.id }.map { extension ->
                         ExactExtensionRef(
-                            loaded.plugin.toApiIdentity(), loaded.module.id, point.id, extension.id,
+                            loaded.plugin.toPackageReferenceIdentity(), loaded.module.id, point.id, extension.id,
                         )
                     }
                 }
@@ -328,16 +328,16 @@ class AttackRuntimeHost internal constructor(
     )
 }
 
-class AttackRuntimeHandle<Q : Any, R : Any> internal constructor(
+internal class AttackRuntimeHandle<Q : Any, R : Any> internal constructor(
     val entry: AttackRuntimeEntry,
     override val session: AttackSession<Q, R>,
     profiles: List<AttackUiProfileEntry<Q, R>>,
     private val container: org.lsposed.lsprivilege.plugin.api.Container,
-    private val pluginContext: ScopedPluginContext,
+    private val pluginContext: ExecutionContext,
     private val providerPoints: List<ExtensionPointName<ProviderDefinition<*>>>,
     private val resourceLibrary: ResourceLibrary,
-    private val openProviderContext: (Any) -> ScopedPluginContext,
-    private val closeFailure: (ScopedPluginContext, String, Throwable) -> org.lsposed.lsprivilege.plugin.api.PluginFailure,
+    private val openProviderContext: (Any) -> ExecutionContext,
+    private val closeFailure: (ExecutionContext, String, Throwable) -> org.lsposed.lsprivilege.plugin.api.PluginFailure,
     private val onClose: (AttackRuntimeHandle<Q, R>) -> Unit,
 ) : AttackUiScope<Q, R>, AutoCloseable {
     val uiProfiles: List<AttackUiProfileEntry<Q, R>> = profiles.toList().also { available ->
@@ -577,7 +577,7 @@ class AttackRuntimeHandle<Q : Any, R : Any> internal constructor(
             capture { providerScope.coroutineContext[Job]?.cancel() }
             capture { runBlocking { active?.cancelAndJoin() } }
             capture { scope.coroutineContext[Job]?.cancel() }
-            fun closeOwned(context: ScopedPluginContext, subject: String, close: () -> Unit) {
+            fun closeOwned(context: ExecutionContext, subject: String, close: () -> Unit) {
                 try {
                     close()
                 } catch (error: Throwable) {
@@ -622,10 +622,10 @@ class AttackRuntimeHandle<Q : Any, R : Any> internal constructor(
 private data class OpenedProvider(
     val resourceType: org.lsposed.lsprivilege.plugin.api.ResourceType<*>,
     val provider: ResourceProvider<*>,
-    val context: ScopedPluginContext,
+    val context: ExecutionContext,
 )
 
-data class AttackUiProfileEntry<Q : Any, R : Any>(
+internal data class AttackUiProfileEntry<Q : Any, R : Any>(
     val exactRef: ExactExtensionRef,
     val profile: AttackUiProfile<Q, R>,
 )

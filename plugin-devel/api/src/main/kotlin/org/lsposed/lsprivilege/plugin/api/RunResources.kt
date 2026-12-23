@@ -4,47 +4,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
 data class ExactExtensionRef(
-    val plugin: PluginIdentity,
-    val moduleId: String,
+    val module: ModuleIdentity,
     val extensionPointId: String,
     val extensionId: String,
 ) {
+    val plugin: PluginIdentity get() = module.plugin
     init {
-        ApiValidation.manifestId(moduleId, "moduleId")
-        ApiValidation.manifestId(extensionPointId, "extensionPointId")
-        ApiValidation.manifestId(extensionId, "extensionId")
-    }
-
-    fun stable(): StableExtensionRef = StableExtensionRef(
-        plugin.coordinate,
-        moduleId,
-        extensionPointId,
-        extensionId,
-    )
-}
-
-data class StableExtensionRef(
-    val plugin: PluginCoordinate,
-    val moduleId: String,
-    val extensionPointId: String,
-    val extensionId: String,
-) {
-    init {
-        ApiValidation.manifestId(moduleId, "moduleId")
         ApiValidation.manifestId(extensionPointId, "extensionPointId")
         ApiValidation.manifestId(extensionId, "extensionId")
     }
 }
 
-data class PluginResourceRef(
-    val plugin: PluginIdentity,
-    val moduleId: String,
-    val resourceId: String,
-) {
-    init {
-        ApiValidation.manifestId(moduleId, "moduleId")
-        ApiValidation.manifestId(resourceId, "resourceId")
-    }
+data class PluginResourceRef(val module: ModuleIdentity, val resourceId: String) {
+    val plugin: PluginIdentity get() = module.plugin
+    init { ApiValidation.manifestId(resourceId, "resourceId") }
 }
 
 @Serializable

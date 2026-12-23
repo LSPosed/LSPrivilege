@@ -21,12 +21,8 @@ import kotlinx.coroutines.withContext
 
 internal class RunExecutionSessionService(
     private val workspace: MaterializedRunWorkspace,
-    private val classLoaders: ModuleClassLoaderFactory,
-    private val environment: PluginRuntimeEnvironment,
-    private val compatibility: HostCompatibility,
+    private val openRuntime: (MaterializedRunWorkspace, FrozenOperationInvocation) -> PluginRunRuntime,
     private val testHooks: RunExecutionSessionTestHooks = RunExecutionSessionTestHooks(),
-    private val nativeLibrarySearchPathConfigurer: NativeLibrarySearchPathConfigurer =
-        platformNativeLibrarySearchPathConfigurer(),
 ) : AutoCloseable {
     private var executeClaimed = false
     private var closed = false
@@ -86,14 +82,7 @@ internal class RunExecutionSessionService(
                 RunExecutionWireCodec.operationRef(request.operation),
                 RunExecutionWireCodec.operationValue(request.request),
             )
-            val runtime = PluginRunRuntime.open(
-                workspace,
-                invocation,
-                classLoaders,
-                environment,
-                compatibility,
-                nativeLibrarySearchPathConfigurer,
-            )
+            val runtime = openRuntime(workspace, invocation)
             if (
                 testHooks.beforeSessionCloseTerminalAwait != null ||
                 testHooks.afterTerminalReadyBeforePublish != null ||

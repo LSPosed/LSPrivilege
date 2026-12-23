@@ -10,21 +10,20 @@ import org.lsposed.lsprivilege.core.runhost.RunHostIdentity
 import org.lsposed.lsprivilege.logging.rpc.PluginRunRemoteCommand
 import org.lsposed.lsprivilege.logging.rpc.PluginRunRemoteEvent
 import org.lsposed.lsprivilege.plugin.api.ArtifactReader
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.OperationRef
 import org.lsposed.lsprivilege.plugin.api.OperationValue
 import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 import org.lsposed.lsprivilege.plugin.api.ExternalEffectState
-import org.lsposed.lsprivilege.plugin.api.PluginArchitecture
 import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
-import org.lsposed.lsprivilege.plugin.api.PluginIdentity
-import org.lsposed.lsprivilege.plugin.api.PluginPlatform
-import org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget
 import org.lsposed.lsprivilege.plugin.api.ReadablePayload
 import org.lsposed.lsprivilege.run.IRunHost
 import org.lsposed.lsprivilege.run.IRunHostKrpcEndpoint
 import org.lsposed.lsprivilege.run.RunExecutionInputParcel
 import org.lsposed.lsprivilege.run.RunExecutionPreparation
+import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
+import org.lsposed.lsprivilege.plugin.core.PlatformModel
+import org.lsposed.lsprivilege.plugin.core.TargetModel
+import org.lsposed.lsprivilege.plugin.host.PluginPackageIdentity
 import org.lsposed.lsprivilege.plugin.host.PreparedPluginRun
 import org.lsposed.lsprivilege.plugin.host.PreparedPluginRunInput
 import org.lsposed.lsprivilege.plugin.host.PreparedPluginRunInvocation
@@ -263,23 +262,43 @@ class AppUidPluginRunLauncherTest {
                 override fun open(): ArtifactReader = reader
             },
         )
-        val invocation = PreparedPluginRunInvocation(
-            ExactExtensionRef(
-                PluginIdentity(
-                    PluginCoordinate("org.example", "caller"),
-                    1L,
-                    PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.ARM64, 31),
-                ),
-                "main",
-                "test.point",
-                "test-extension",
+        // This fixture exercises retained physical package facts, not standard SDK Context identity.
+        val callerType = Class.forName(
+            "org.lsposed.lsprivilege.plugin.host.PackageExtensionRef",
+            false,
+            PreparedPluginRunInvocation::class.java.classLoader,
+        )
+        val caller = callerType.getDeclaredConstructor(
+            PluginPackageIdentity::class.java,
+            String::class.java,
+            String::class.java,
+            String::class.java,
+        ).apply { isAccessible = true }.newInstance(
+            PluginPackageIdentity(
+                PluginCoordinate("org.example", "caller"),
+                1L,
+                TargetModel(PlatformModel.ANDROID, ArchitectureModel.ARM64, 31),
             ),
+            "main",
+            "test.point",
+            "test-extension",
+        )
+        val invocation = PreparedPluginRunInvocation::class.java.getDeclaredConstructor(
+            callerType,
+            OperationRef::class.java,
+            OperationValue::class.java,
+        ).apply { isAccessible = true }.newInstance(
+            caller,
             OperationRef<Any, Any>("test.request", "dispatch"),
             OperationValue.StringValue("request"),
         )
-        val constructor = PreparedPluginRun::class.java.declaredConstructors
-            .single { it.parameterCount == 5 }
-            .also { it.isAccessible = true }
+        val constructor = PreparedPluginRun::class.java.getDeclaredConstructor(
+            String::class.java,
+            ByteArray::class.java,
+            PreparedPluginRunInvocation::class.java,
+            List::class.java,
+            AutoCloseable::class.java,
+        ).apply { isAccessible = true }
         return constructor.newInstance(
             runId,
             "descriptor".encodeToByteArray(),

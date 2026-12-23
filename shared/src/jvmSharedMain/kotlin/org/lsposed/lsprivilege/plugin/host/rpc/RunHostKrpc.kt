@@ -22,10 +22,13 @@ internal class RunHostKrpcClient(transport: KrpcTransport) : InitializedKrpcClie
 internal class RunHostKrpcServer(
     transport: KrpcTransport,
     loggingService: RunHostLoggingRpc,
-    executionService: RunExecutionRpc,
+    executionService: RunExecutionRpc? = null,
 ) : KrpcServer(rpcServerConfig { serialization { json() } }, transport) {
     init {
         registerService<RunHostLoggingRpc> { loggingService }
-        registerService<RunExecutionRpc> { executionService }
+        if (executionService != null) attachExecution(executionService)
     }
+
+    fun attachExecution(service: RunExecutionRpc) { registerService<RunExecutionRpc> { service } }
+
 }

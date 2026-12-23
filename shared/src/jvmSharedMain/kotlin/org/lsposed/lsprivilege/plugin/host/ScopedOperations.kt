@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.GeneratedOperationContract
 import org.lsposed.lsprivilege.plugin.api.GeneratedOperationRoute
 import org.lsposed.lsprivilege.plugin.api.Operations

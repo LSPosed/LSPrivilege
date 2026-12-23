@@ -919,7 +919,7 @@ private fun sha256File(path: Path): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
-private fun localeCandidates(localeTag: String): List<Pair<String, PluginLocaleFallback>> {
+internal fun localeCandidates(localeTag: String): List<Pair<String, PluginLocaleFallback>> {
     val locale = Locale.forLanguageTag(localeTag)
     return buildList {
         add(localeTag to PluginLocaleFallback.EXACT)

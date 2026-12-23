@@ -74,11 +74,17 @@ dependencies {
     api("io.insert-koin:koin-core-jvm:4.2.2")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     api("org.jetbrains.kotlinx:kotlinx-serialization-core:1.12.0")
+    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+    api("org.osgi:org.osgi.service.feature:1.0.0")
     api("androidx.datastore:datastore-preferences-core:1.3.0")
     api("net.java.dev.jna:jna:5.19.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.apache.felix:org.apache.felix.feature:1.0.2")
+    testRuntimeOnly("org.apache.felix:org.apache.felix.cm.json:2.0.0")
+    testRuntimeOnly("org.osgi:org.osgi.util.converter:1.0.9")
+    testRuntimeOnly("jakarta.json:jakarta.json-api:2.0.2")
+    testRuntimeOnly("org.apache.johnzon:johnzon-core:1.2.19:jakarta")
     testImplementation("org.apache.logging.log4j:log4j-core:2.26.1")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
 }
 
 val generatedApiDump = layout.buildDirectory.file("reports/api/plugin-api.txt")

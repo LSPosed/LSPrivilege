@@ -38,6 +38,9 @@ internal class AndroidProviderPreparation(
     private var acquired = false
     private var startAttempted = false
     private var closed = false
+    private var transferred = false
+    private var lifetime: AndroidMaterialLifetime? = AndroidMaterialLifetime()
+    private var cleanupRecord: AndroidMaterialReclaimer.Record? = null
     private var stopped = false
     private val children = arrayListOf<StandardBundleCopy>()
     private val materialized = arrayListOf<MaterializedAndroidBundle>()
@@ -68,6 +71,7 @@ internal class AndroidProviderPreparation(
         verifyPreparationFile(archive, platform.size, platform.sha256)
         check(archive.toFile().setReadOnly())
         copyPlatform(archive)
+        cleanupRecord = AndroidMaterialReclaimer.register(checkNotNull(lifetime), AndroidMaterialCleanup(directory, children.map { it.childRoot }))
         acquired = true
     }
 
@@ -125,7 +129,7 @@ internal class AndroidProviderPreparation(
             materialized += AndroidBundleMaterializer.materialize(child.location, child.source.toFile(), child.childRoot.resolve("derived").toFile(), abi,
                 retainedInputs = AutoCloseable { deleteMaterializedDirectory(child.source.parent.toFile()) })
         }
-        val opened = AndroidFelixRuntime.create(directory.resolve("framework").toFile(), materialized.map { it.revision }, hostExports)
+        val opened = AndroidFelixRuntime.create(directory.resolve("framework").toFile(), materialized.map { it.revision }, hostExports, materialLifetime = checkNotNull(lifetime))
         runtime = opened
         opened.start()
         opened.resolve()
@@ -212,7 +216,32 @@ internal class AndroidProviderPreparation(
     fun resource(location: String, path: String): ByteArray = checkNotNull(runtime).bundles.getValue(location)
         .getResource(path).let { checkNotNull(it) { "Missing captured bundle resource $path" }.openStream().use { stream -> stream.readBytes() } }
 
+    val materialLifetime: AndroidMaterialLifetime get() = checkNotNull(lifetime)
+    fun copiedSource(id: org.osgi.service.feature.ID, sha256: String): Path = children.single { it.id == id && it.sha256 == sha256 }.source
+
+    /** Definitions and Contexts already own the token before this one-way handoff. */
+    @Synchronized fun transferMaterials() {
+        check(!closed && !transferred && result != null)
+        tracker?.let { it.close(); tracker = null }
+        components?.let { it.close(); components = null }
+        if (!stopped) runtime?.let {
+            check(it.stop(10_000).type == FrameworkEvent.STOPPED) { "Framework did not stop; preparation retains all materials" }
+            stopped = true
+        }
+        val record = checkNotNull(cleanupRecord)
+        record.transferred = true
+        transferred = true
+        ownsDirectory = false
+        // A retained preparation handle must not become a hidden business graph owner.
+        lifetime = null
+        result = null
+        providerReferences = emptyMap()
+        runtime = null
+        materialized.clear()
+    }
+
     @Synchronized override fun close() {
+        if (transferred) { closed = true; return }
         if (closed) return
         val failures = arrayListOf<Throwable>()
         fun attempt(block: () -> Unit) { try { block() } catch (error: Throwable) { failures += error } }
@@ -225,7 +254,7 @@ internal class AndroidProviderPreparation(
         if (failures.isEmpty() && (runtime == null || stopped)) {
             materialized.toList().asReversed().forEach { value -> attempt { value.close(); materialized.remove(value) } }
             if (failures.isEmpty() && ownsDirectory) attempt { deleteMaterializedDirectory(directory.toFile()); ownsDirectory = false }
-            if (failures.isEmpty()) { result = null; providerReferences = emptyMap(); runtime = null; closed = true }
+            if (failures.isEmpty()) { cleanupRecord?.let(AndroidMaterialReclaimer::discard); cleanupRecord = null; lifetime = null; result = null; providerReferences = emptyMap(); runtime = null; closed = true }
         }
         if (failures.isNotEmpty()) throw IllegalStateException("Provider preparation cleanup incomplete; retain this handle and retry", failures.first()).apply {
             failures.drop(1).forEach(::addSuppressed)
@@ -236,7 +265,7 @@ internal class AndroidProviderPreparation(
         // Release versions and original hashes are pinned by the APK producer, not a second runtime table.
         private val platformLibraries = setOf("org.apache.felix.scr", "org.apache.felix.configadmin")
         private val hostExports = AndroidComponentServices.systemPackageExports + listOf(
-            "org.lsposed.lsprivilege.plugin.api", "kotlin", "kotlin.collections", "kotlin.comparisons", "kotlin.coroutines",
+            "org.lsposed.lsprivilege.plugin.api", "org.osgi.service.feature;version=1.0.0", "kotlinx.serialization.json", "kotlin", "kotlin.collections", "kotlin.comparisons", "kotlin.coroutines",
             "kotlin.coroutines.intrinsics", "kotlin.coroutines.jvm.internal", "kotlin.jvm.functions", "kotlin.jvm.internal", "kotlin.text",
         )
     }

@@ -230,6 +230,7 @@ private class AndroidRunHostSession(
     private val beforeExecutionBindConstruct: () -> Unit = {},
     private val afterExecutionOwnerPublish: () -> Unit = {},
     private val beforeLoggingOwnerConstruct: () -> Unit = {},
+    private val executionServiceFactory: ((MaterializedRunWorkspace, (String) -> org.apache.logging.log4j.Logger) -> RunExecutionSessionService)? = null,
 ) : RunHostSession {
     private var loggingOwner: WorkerCompositeOwner? = null
     private var loggingOpeningIdentity: RunHostIdentity? = null
@@ -294,6 +295,9 @@ private class AndroidRunHostSession(
         descriptor: ByteArray,
         inputs: List<ExecutionPreparationInput>,
     ): RunHostCode {
+        // The standard Container/worker business bridge is not registered yet; logging and
+        // physical cleanup remain available without manufacturing an SDK identity from packages.
+        if (executionServiceFactory == null) return RunHostCode.NOT_READY
         val attempt = synchronized(this) {
             executionBorrowCount += 1
             identityReservation?.let { reserved ->
@@ -435,21 +439,7 @@ private class AndroidRunHostSession(
         if (claim == null) return checkNotNull(existingBinding).join()
         val opened = try {
             beforeExecutionBindConstruct()
-            val locale = frozenAndroidPluginLocale(claim.owner.workspace.locale)
-            val appContext = requireNotNull(contextProvider()) { "Android RunHost context is unavailable" }
-            RunExecutionSessionService(
-                claim.owner.workspace,
-                AndroidModuleClassLoaderFactory(claim.owner.workspace.root.resolve(".dex-cache")),
-                PluginRuntimeEnvironment(
-                    locale,
-                    claim.connector::logger,
-                    contextRoot = appContext.noBackupFilesDir.toPath()
-                        .resolve("plugin-runtime/plugin-context"),
-                    runIdentity = claim.owner.identity.runId to claim.owner.identity.generation,
-                    preferencesStoreFactory = ::androidPluginPreferencesStore,
-                ),
-                androidPluginHostCompatibility(),
-            )
+            checkNotNull(executionServiceFactory)(claim.owner.workspace, claim.connector::logger)
         } catch (_: Throwable) {
             var stoppedCleanup: ExecutionWorkspaceCleanup? = null
             synchronized(this) {
@@ -787,9 +777,12 @@ private class AndroidRunHostSession(
         )
         private val logs = RunHostLoggingSession(RunLoggingIdentity(identity.runId, identity.generation))
         private val execution = StableAndroidRunExecutionEndpoint()
-        private val server = RunHostKrpcServer(transport, logs.service, execution)
+        private val server = RunHostKrpcServer(transport, logs.service)
 
-        fun attachExecution(service: RunExecutionSessionService) = execution.attach(service)
+        fun attachExecution(service: RunExecutionSessionService) {
+            execution.attach(service)
+            server.attachExecution(execution)
+        }
 
         fun logger(name: String) = logs.logger(name)
 

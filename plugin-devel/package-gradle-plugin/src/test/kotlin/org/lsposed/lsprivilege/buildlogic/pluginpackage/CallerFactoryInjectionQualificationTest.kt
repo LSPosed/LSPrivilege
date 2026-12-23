@@ -44,7 +44,7 @@ class CallerFactoryInjectionQualificationTest {
             import org.lsposed.lsprivilege.plugin.api.*
             @Contribution class Trailing(private val context: PluginContext) : Check {
                 init { Made.entries += "trailing" }
-                override fun inspect(text: String) = listOf(Finding(context.module.id))
+                override fun inspect(text: String) = listOf(Finding(context.module.artifact.artifactId))
             }
             @Contribution class Bv1 : B {
                 init { error("Unselected Bv1 must never be constructed") }
@@ -52,7 +52,7 @@ class CallerFactoryInjectionQualificationTest {
             }
             @Contribution class Bv2(private val context: PluginContext, private val c: C) : B {
                 init { Made.entries += "Bv2" }
-                override fun value(): String = context.module.id + "/" + c.value()
+                override fun value(): String = context.module.artifact.artifactId + "/" + c.value()
             }
         """)
         author.write("todo/src/main/kotlin/example/scan/todo/Todo.kt", """
@@ -61,11 +61,11 @@ class CallerFactoryInjectionQualificationTest {
             import org.lsposed.lsprivilege.plugin.api.*
             @Contribution class Todo(private val context: PluginContext) : Check {
                 init { Made.entries += "todo" }
-                override fun inspect(text: String) = listOf(Finding(context.module.id))
+                override fun inspect(text: String) = listOf(Finding(context.module.artifact.artifactId))
             }
             @Contribution class CImpl(private val context: PluginContext? = null) : C {
                 init { Made.entries += "C" }
-                override fun value(): String = checkNotNull(context) { "Single Context constructor must retain explicit injection" }.module.id
+                override fun value(): String = checkNotNull(context) { "Single Context constructor must retain explicit injection" }.module.artifact.artifactId
             }
             @Contribution(id = "shared-check") object SharedCheck : FactoryCheck {
                 init { FactoryEvents.counts[1]++ }
@@ -82,7 +82,7 @@ class CallerFactoryInjectionQualificationTest {
                 fun value(): String = "shared-operation"
             }
             class BuiltFactoryCheck(private val context: PluginContext, private val dependency: String) : FactoryCheck {
-                override fun value(): String = context.module.id + "/" + dependency
+                override fun value(): String = context.module.artifact.artifactId + "/" + dependency
             }
             @Contribution(id = "top-factory")
             fun topFactory(context: PluginContext, c: C, options: Options = Options(), labels: List<String> = emptyList()): FactoryCheck {
@@ -124,7 +124,7 @@ class CallerFactoryInjectionQualificationTest {
                 init { Made.entries += "A" }
                 @Operation fun value(): List<String> {
                     check(options.marker == "source-default" && ordinaryList.isEmpty())
-                    return listOf(context.module.id, b.value()) + checks.flatMap { it.inspect("") }.map { it.rule }
+                    return listOf(context.module.artifact.artifactId, b.value()) + checks.flatMap { it.inspect("") }.map { it.rule }
                 }
                 fun defaultValues(a: Int = 1, b: Int = 2): String = "${'$'}a/${'$'}b"
             }
@@ -168,16 +168,16 @@ class CallerFactoryInjectionQualificationTest {
             }
             class FunctionReceiver(private val context: PluginContext, private val c: C) {
                 init { FunctionEvents.entries += "receiver" }
-                @Operation(id = "member-functions", displayNameKey = "member.normal", domains = [ExecutionDomain.SHIZUKU_SHELL]) fun memberValue(value: String): String = context.module.id + "/" + c.value() + "/" + value
+                @Operation(id = "member-functions", displayNameKey = "member.normal", domains = [ExecutionDomain.SHIZUKU_SHELL]) fun memberValue(value: String): String = context.module.artifact.artifactId + "/" + c.value() + "/" + value
                 @Operation(id = "member-functions", displayNameKey = "member.suspend", domains = [ExecutionDomain.APP_UID]) suspend fun pauseMember(value: String): String {
                     kotlinx.coroutines.delay(10); return memberValue(value)
                 }
                 @Operation(id = "member-extension")
                 fun String.memberDecoration(receiver: String, __operationReceiver: String): String =
-                    context.module.id + "/" + c.value() + "/" + this + receiver + __operationReceiver
+                    context.module.artifact.artifactId + "/" + c.value() + "/" + this + receiver + __operationReceiver
             }
             class FactoryReceiver(private val context: PluginContext, private val c: C) {
-                @Operation(id = "factory-member") fun factoryMember(value: String): String = context.module.id + "/" + c.value() + "/" + value
+                @Operation(id = "factory-member") fun factoryMember(value: String): String = context.module.artifact.artifactId + "/" + c.value() + "/" + value
             }
             @Contribution fun createFunctionReceiver(context: PluginContext, c: C, options: Options = Options()): FactoryReceiver {
                 check(options.marker == "source-default")
@@ -230,13 +230,19 @@ class CallerFactoryInjectionQualificationTest {
                 implementation("org.lsposed.lsprivilege.test:sdk-api:1.0")
                 implementation("org.apache.felix:org.apache.felix.framework:7.0.5")
                 runtimeOnly("org.apache.felix:org.apache.felix.scr:2.3.0")
+                runtimeOnly("org.apache.felix:org.apache.felix.feature:1.0.2")
+                runtimeOnly("org.apache.felix:org.apache.felix.cm.json:2.0.0")
+                runtimeOnly("org.osgi:org.osgi.util.converter:1.0.9")
+                runtimeOnly("jakarta.json:jakarta.json-api:2.0.2")
+                runtimeOnly("org.apache.johnzon:johnzon-core:1.2.19:jakarta")
                 runtimeOnly("org.osgi:org.osgi.service.component:1.5.1")
                 runtimeOnly("org.osgi:org.osgi.util.function:1.2.0")
                 runtimeOnly("org.osgi:org.osgi.util.promise:1.3.0")
             }
             kotlin.sourceSets.named("main") {
                 kotlin.srcDir("$hostSources")
-                kotlin.include("qualification/**", "**/OsgiOperations.kt", "**/OsgiPluginContext.kt", "**/OsgiCallerDefinitionGraph.kt")
+                kotlin.srcDir("${hostSources.replace("/androidMain/", "/jvmSharedMain/")}")
+                kotlin.include("qualification/**", "**/OsgiOperations.kt", "**/OsgiPluginContext.kt", "**/OsgiCallerDefinitionGraph.kt", "**/StandardBindingDiagnostic.kt")
             }
             application { mainClass.set("qualification.ProbeKt") }
             tasks.named<JavaExec>("run") { dependsOn(":scan-api:jar", ":trailing:jar", ":todo:jar", ":owner:jar"); args(rootProject.projectDir.absolutePath) }
@@ -333,7 +339,7 @@ class CallerFactoryInjectionQualificationTest {
             val framework = FrameworkFactory().newFramework(mapOf(
                 "org.osgi.framework.storage" to File(root, "factory-cache").path,
                 "org.osgi.framework.bundle.parent" to "framework",
-                "org.osgi.framework.system.packages.extra" to packages.entries.joinToString(",") { "${'$'}{it.key};version=${'$'}{it.value}" },
+                "org.osgi.framework.system.packages.extra" to (packages + ("org.osgi.service.feature" to "1.0.0")).entries.joinToString(",") { "${'$'}{it.key};version=${'$'}{it.value}" },
                 "org.osgi.framework.system.capabilities.extra" to "org.lsposed.lsprivilege.android;sdk:Long=37"
             ))
             try {
@@ -374,10 +380,11 @@ class CallerFactoryInjectionQualificationTest {
                         "member-functions", "factory-member", "vararg-functions", "generic-functions", "extension-functions", "context-functions", "member-extension", "explicit-defaults")
                     fun binding(key: String, type: String, dependencies: Map<String, String> = emptyMap(), collections: Map<String, List<String>> = emptyMap()): OsgiDefinitionBinding =
                         OsgiDefinitionBinding(key, refs.getValue(type), { operations, extensions ->
-                            val identity = PluginIdentity(PluginCoordinate("example.scan", key), 1, PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.UNIVERSAL, 31))
-                            val module = ModuleIdentity(identity, key)
+                            val ids = java.util.ServiceLoader.load(org.osgi.service.feature.FeatureService::class.java).single()
+                            val identity = PluginIdentity(ids.getID("example.scan", key, "1.0.0", "osgifeature", "android"), "a".repeat(64))
+                            val module = ModuleIdentity(identity, ids.getID("example.scan", key, "1.0.0", "jar", "android"), "b".repeat(64))
                             Proxy.newProxyInstance(PluginContext::class.java.classLoader, arrayOf(PluginContext::class.java)) { proxy, method, arguments -> when (method.name) {
-                                "getPlugin" -> identity; "getModule" -> module; "getOperations" -> operations; "getExtensions" -> extensions
+                                "getPlugin" -> identity; "getModule" -> module; "getConfiguration" -> kotlinx.serialization.json.JsonObject(emptyMap()); "getOperations" -> operations; "getExtensions" -> extensions
                                 "hashCode" -> System.identityHashCode(proxy); "equals" -> proxy === arguments?.get(0); "toString" -> key
                                 else -> error("Unused context capability ${'$'}{method.name}")
                             } } as PluginContext

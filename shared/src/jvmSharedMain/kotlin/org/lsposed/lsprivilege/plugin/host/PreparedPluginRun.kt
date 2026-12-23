@@ -1,7 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.api.ArtifactReader
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.OperationRef
 import org.lsposed.lsprivilege.plugin.api.OperationValue
 import org.lsposed.lsprivilege.plugin.api.ReadablePayload
@@ -9,8 +9,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /** Invocation data transported beside, but not inside, the physical run descriptor. */
-data class PreparedPluginRunInvocation(
-    val caller: ExactExtensionRef,
+class PreparedPluginRunInvocation internal constructor(
+    internal val caller: ExactExtensionRef,
     val operation: OperationRef<*, *>,
     val request: OperationValue,
 )

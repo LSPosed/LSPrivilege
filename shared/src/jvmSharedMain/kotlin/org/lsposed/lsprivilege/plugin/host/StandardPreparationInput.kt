@@ -37,14 +37,17 @@ internal class StandardDomainRecord(
     val executionDomain: ExecutionDomain,
     visibleFeatures: Set<InstalledFeatureIdentity>,
     caller: StandardPublicationRef? = null,
-    callerConfiguration: JsonObject = JsonObject(emptyMap()),
+    publicationConfigurations: Map<StandardPublicationRef, JsonObject> = emptyMap(),
 ) {
     init { require(hostDomainId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid Host domain ID" } }
     val visibleFeatures: Set<InstalledFeatureIdentity> = Collections.unmodifiableSet(visibleFeatures.mapTo(linkedSetOf(), ::featureIdentityCopy))
     val caller: StandardPublicationRef? = caller?.snapshot()
-    private val configurationText = callerConfiguration.toString()
-    val callerConfiguration: JsonObject get() = Json.parseToJsonElement(configurationText).jsonObject
-    fun snapshot() = StandardDomainRecord(hostDomainId, executionDomain, visibleFeatures, caller, callerConfiguration)
+    private val configurationTexts = publicationConfigurations.entries.associate { it.key.snapshot() to it.value.toString() }
+    val publicationConfigurations: Map<StandardPublicationRef, JsonObject> get() = Collections.unmodifiableMap(
+        configurationTexts.mapValues { Json.parseToJsonElement(it.value).jsonObject })
+    fun configuration(publication: StandardPublicationRef): JsonObject = configurationTexts[publication]?.let { Json.parseToJsonElement(it).jsonObject }
+        ?: JsonObject(emptyMap())
+    fun snapshot() = StandardDomainRecord(hostDomainId, executionDomain, visibleFeatures, caller, publicationConfigurations)
 }
 
 internal data class StoredStandardDomain(val record: StandardDomainRecord, val revision: Long)

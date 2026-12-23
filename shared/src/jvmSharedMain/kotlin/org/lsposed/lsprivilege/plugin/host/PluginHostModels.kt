@@ -10,7 +10,7 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicy
 import org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution
 
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
 import org.lsposed.lsprivilege.plugin.core.AdmittedPluginPackage
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
@@ -84,16 +84,7 @@ data class PluginPackageIdentity(
     }
 }
 
-internal fun org.lsposed.lsprivilege.plugin.api.PluginIdentity.toPackageIdentity(): PluginPackageIdentity =
-    PluginPackageIdentity(
-        coordinate = coordinate,
-        versionCode = versionCode,
-        target = TargetModel(
-            platform = PlatformModel.valueOf(target.platform.name),
-            architecture = ArchitectureModel.valueOf(target.architecture.name),
-            minimumPlatformVersion = target.minimumPlatformVersion,
-        ),
-    )
+
 
 data class InstalledPluginPackage(
     val identity: PluginPackageIdentity,

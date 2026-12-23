@@ -2,9 +2,9 @@ package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.api.ExtensionArea
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginContext
-import org.lsposed.lsprivilege.plugin.api.PluginIdentity
+import org.lsposed.lsprivilege.plugin.host.PluginPackageIdentity as PluginIdentity
 import org.lsposed.lsprivilege.plugin.api.PluginFailure
 import org.lsposed.lsprivilege.plugin.api.PluginFailurePhase
 import org.lsposed.lsprivilege.plugin.core.ExtensionModel
@@ -26,7 +26,7 @@ import kotlin.reflect.full.createType
 class PluginExtensionRuntime internal constructor(
     pluginSet: PluginSet,
     private val modules: PluginModuleRuntime,
-    private val contexts: PluginRuntimeContextFactory,
+    private val contexts: ProviderContexts,
 ) : AutoCloseable {
     private val json = Json { ignoreUnknownKeys = false }
     private val points: Map<String, List<RuntimePoint>>
@@ -89,7 +89,7 @@ class PluginExtensionRuntime internal constructor(
                         val admitted = admitContribution(
                             point,
                             contributorId,
-                            loaded.plugin.toApiIdentity(),
+                            loaded.plugin.toPackageReferenceIdentity(),
                             loaded.module.loading,
                             model,
                             moduleIndex,
@@ -179,7 +179,7 @@ class PluginExtensionRuntime internal constructor(
         val matches = core[ref.extensionPointId].orEmpty().filter { contribution ->
             contribution.model.id == ref.extensionId &&
                 contribution.owner.module.id == ref.moduleId &&
-                contribution.owner.plugin.toApiIdentity() == ref.plugin
+                contribution.owner.plugin.toPackageReferenceIdentity() == ref.plugin
         }
         check(matches.size == 1) {
             "exact extension reference does not identify one admitted core contribution"
@@ -334,7 +334,7 @@ class PluginExtensionRuntime internal constructor(
     }
 
     @Synchronized
-    internal fun openSiblingContext(instance: Any): ScopedPluginContext {
+    internal fun openSiblingContext(instance: Any): ExecutionContext {
         check(!closed) { "extension runtime is closed" }
         val owned = constructed.singleOrNull { it.instance === instance }
             ?: error("extension instance is not owned by this runtime")
@@ -443,7 +443,7 @@ internal data class CoreRuntimeContribution(
 )
 
 internal fun CoreRuntimeContribution.exactRef(): ExactExtensionRef = ExactExtensionRef(
-    plugin = owner.plugin.toApiIdentity(),
+    plugin = owner.plugin.toPackageReferenceIdentity(),
     moduleId = owner.module.id,
     extensionPointId = model.point,
     extensionId = model.id,
@@ -499,7 +499,7 @@ private data class RuntimeContribution(
 
 private data class ConstructedExtension(
     val instance: Any,
-    val context: ScopedPluginContext?,
+    val context: ExecutionContext?,
     val moduleId: RuntimeModuleId?,
     val activation: OperationActivationScope?,
     val subject: String,

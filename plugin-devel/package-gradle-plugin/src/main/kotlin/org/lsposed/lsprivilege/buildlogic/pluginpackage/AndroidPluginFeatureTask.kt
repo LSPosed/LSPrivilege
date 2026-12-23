@@ -38,6 +38,8 @@ abstract class AndroidPluginFeatureTask : DefaultTask() {
         val mapper = ObjectMapper()
         val projection = mapper.createObjectNode().put("schemaVersion", 1)
         val entries = projection.putArray("bundles")
+        val contentProjection = mapper.createObjectNode().put("schemaVersion", 1)
+        val contents = contentProjection.putArray("bundles")
         bundles.get().forEach { bundle ->
             builder.addBundles(factory.newBundleBuilder(service.getIDfromMavenCoordinates(bundle.id)).build())
             val entry = entries.addObject().put("id", bundle.id)
@@ -47,8 +49,29 @@ abstract class AndroidPluginFeatureTask : DefaultTask() {
                     val tree = zip.getInputStream(resource).use { requireNotNull(mapper.readTree(it)) { "Empty declaration JSON in ${bundle.id}" } }
                     entry.set<com.fasterxml.jackson.databind.JsonNode>("projection", tree)
                 }
+                val content = contents.addObject().put("id", bundle.id)
+                val source = zip.getEntry("META-INF/lsprivilege/content.json")
+                if (source == null) content.putNull("projection") else {
+                    val tree = zip.getInputStream(source).use { requireNotNull(mapper.readTree(it)) }
+                    fun path(value: String): String {
+                        require(value.isNotEmpty() && !value.startsWith('/') && '\\' !in value && value.split('/').none { it.isEmpty() || it == "." || it == ".." }) { "Invalid content path: $value" }
+                        return value
+                    }
+                    tree.get("files").forEach { item ->
+                        val name = path(item.get("path").asText())
+                        require(when (item.get("kind").asText()) {
+                            "file" -> zip.getEntry(name)?.isDirectory == false
+                            "directory" -> zip.entries().asSequence().any { it.name.startsWith("$name/") && !it.isDirectory }
+                            else -> false
+                        }) { "Declared content is absent from final bundle: $name" }
+                    }
+                    tree.get("localization").forEach { item -> require(zip.getEntry(path(item.get("path").asText()))?.isDirectory == false) { "Missing localization content" } }
+                    content.set<com.fasterxml.jackson.databind.JsonNode>("projection", tree)
+                }
             }
         }
+        builder.addExtensions(factory.newExtensionBuilder("lsprivilege.content", FeatureExtension.Type.JSON, FeatureExtension.Kind.OPTIONAL)
+            .setJSON(mapper.writeValueAsString(contentProjection)).build())
         builder.addExtensions(factory.newExtensionBuilder("lsprivilege.declarations", FeatureExtension.Type.JSON, FeatureExtension.Kind.OPTIONAL)
             .setJSON(mapper.writeValueAsString(projection)).build())
         val feature = builder.build()

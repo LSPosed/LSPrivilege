@@ -1,7 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
@@ -176,22 +176,23 @@ internal class PluginActivationStore(private val root: Path) {
             if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return@withLock StandardDomainDiagnostic.Missing
             require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) { "standard domain is not a regular file" }
             val value = json.parseToJsonElement(path.readUtf8Text()).jsonObject
-            require(value.keys == setOf("schemaVersion", "revision", "hostDomainId", "executionDomain", "visibleFeatures", "caller", "callerConfiguration")) { "unexpected standard domain fields" }
-            require(!value.getValue("schemaVersion").jsonPrimitive.isString && value.getValue("schemaVersion").jsonPrimitive.int == 1) { "unsupported standard domain version" }
+            require(value.keys == setOf("schemaVersion", "revision", "hostDomainId", "executionDomain", "visibleFeatures", "caller", "publicationConfigurations")) { "unexpected standard domain fields" }
+            require(!value.getValue("schemaVersion").jsonPrimitive.isString && value.getValue("schemaVersion").jsonPrimitive.int == 2) { "unsupported standard domain version" }
             require(!value.getValue("revision").jsonPrimitive.isString) { "standard domain revision must be a number" }
             val revision = value.getValue("revision").jsonPrimitive.long
             require(revision > 0 && value.requiredStandardString("hostDomainId") == hostDomainId) { "standard domain revision or filename differs" }
             val visible = value.getValue("visibleFeatures").jsonArray.map { decodeStandardIdentity(it.jsonObject) }
             require(visible.distinct().size == visible.size) { "duplicate visible Feature installation" }
-            val caller = value.getValue("caller").takeUnless { it is JsonNull }?.jsonObject?.let { item ->
-                require(item.keys == setOf("installation", "bundleId", "bundleSha256", "kind", "declarationId", "componentName")) { "unexpected caller publication fields" }
-                StandardPublicationRef(decodeStandardIdentity(item.getValue("installation").jsonObject),
-                    standardId(item.requiredStandardString("bundleId")), item.requiredStandardString("bundleSha256"),
-                    item.requiredStandardString("kind"), item.requiredStandardString("declarationId"), item.requiredStandardString("componentName"))
+            val caller = value.getValue("caller").takeUnless { it is JsonNull }?.jsonObject?.let(::decodeStandardPublication)
+            val configurations = value.getValue("publicationConfigurations").jsonArray.map { element ->
+                val item = element.jsonObject
+                require(item.keys == setOf("publication", "configuration")) { "unexpected publication configuration fields" }
+                decodeStandardPublication(item.getValue("publication").jsonObject) to item.getValue("configuration").jsonObject
             }
+            require(configurations.map { it.first }.distinct().size == configurations.size) { "duplicate publication configuration" }
             StandardDomainDiagnostic.Valid(StoredStandardDomain(StandardDomainRecord(hostDomainId,
                 ExecutionDomain.valueOf(value.requiredStandardString("executionDomain")), visible.toSet(), caller,
-                value.getValue("callerConfiguration").jsonObject), revision))
+                configurations.toMap()), revision))
         } catch (error: Exception) {
             StandardDomainDiagnostic.Corrupt(error.message ?: error::class.java.simpleName)
         }
@@ -207,21 +208,29 @@ internal class PluginActivationStore(private val root: Path) {
         if (previous != expectedRevision || previous == Long.MAX_VALUE) throw StandardPreparationException(
             StandardPreparationFailureCode.REVISION_CONFLICT, "expected standard domain revision $expectedRevision but found $previous")
         val stored = StoredStandardDomain(record.snapshot(), previous + 1)
-        val caller = stored.record.caller
-        val encodedCaller = caller?.let { JsonObject(mapOf(
-            "installation" to encodeStandardIdentity(it.installation), "bundleId" to JsonPrimitive(it.bundleId.toString()),
-            "bundleSha256" to JsonPrimitive(it.bundleSha256), "kind" to JsonPrimitive(it.kind),
-            "declarationId" to JsonPrimitive(it.declarationId), "componentName" to JsonPrimitive(it.componentName),
-        )) } ?: JsonNull
         val value = JsonObject(mapOf(
-            "schemaVersion" to JsonPrimitive(1), "revision" to JsonPrimitive(stored.revision),
+            "schemaVersion" to JsonPrimitive(2), "revision" to JsonPrimitive(stored.revision),
             "hostDomainId" to JsonPrimitive(stored.record.hostDomainId), "executionDomain" to JsonPrimitive(stored.record.executionDomain.name),
             "visibleFeatures" to JsonArray(stored.record.visibleFeatures.sortedWith(compareBy<InstalledFeatureIdentity> { it.archiveSha256 }
                 .thenBy { it.featureId.toString() }).map(::encodeStandardIdentity)),
-            "caller" to encodedCaller, "callerConfiguration" to stored.record.callerConfiguration,
+            "caller" to (stored.record.caller?.let(::encodeStandardPublication) ?: JsonNull),
+            "publicationConfigurations" to JsonArray(stored.record.publicationConfigurations.entries.sortedBy { encodeStandardPublication(it.key).toString() }.map { (publication, configuration) ->
+                JsonObject(mapOf("publication" to encodeStandardPublication(publication), "configuration" to configuration))
+            }),
         ))
         atomicWrite(standardDirectory.resolve("${record.hostDomainId}.json"), value.toString().toByteArray(StandardCharsets.UTF_8))
         stored
+    }
+
+    private fun encodeStandardPublication(ref: StandardPublicationRef) = JsonObject(mapOf(
+        "installation" to encodeStandardIdentity(ref.installation), "bundleId" to JsonPrimitive(ref.bundleId.toString()),
+        "bundleSha256" to JsonPrimitive(ref.bundleSha256), "kind" to JsonPrimitive(ref.kind),
+        "declarationId" to JsonPrimitive(ref.declarationId), "componentName" to JsonPrimitive(ref.componentName),
+    ))
+    private fun decodeStandardPublication(item: JsonObject): StandardPublicationRef {
+        require(item.keys == setOf("installation", "bundleId", "bundleSha256", "kind", "declarationId", "componentName")) { "unexpected publication fields" }
+        return StandardPublicationRef(decodeStandardIdentity(item.getValue("installation").jsonObject), standardId(item.requiredStandardString("bundleId")),
+            item.requiredStandardString("bundleSha256"), item.requiredStandardString("kind"), item.requiredStandardString("declarationId"), item.requiredStandardString("componentName"))
     }
 
     private fun encodeStandardIdentity(identity: InstalledFeatureIdentity) = JsonObject(mapOf(
@@ -342,7 +351,7 @@ internal class PluginActivationStore(private val root: Path) {
         val item = value.jsonObject
         require(item.keys == setOf("identity", "moduleId", "extensionPointId", "extensionId"))
         return ExactExtensionRef(
-            decodeIdentity(item.getValue("identity")).toApiIdentity(),
+            decodeIdentity(item.getValue("identity")).toPackageReferenceIdentity(),
             item.requiredString("moduleId"),
             item.requiredString("extensionPointId"),
             item.requiredString("extensionId"),

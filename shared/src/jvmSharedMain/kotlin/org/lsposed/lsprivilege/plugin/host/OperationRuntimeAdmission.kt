@@ -9,7 +9,7 @@ import org.lsposed.lsprivilege.plugin.api.OperationDescriptor
 import org.lsposed.lsprivilege.plugin.api.OperationDispatcher
 import org.lsposed.lsprivilege.plugin.api.OperationRef
 import org.lsposed.lsprivilege.plugin.api.GeneratedOperationContribution
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.OperationRequestEncoder
 import org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor
 import org.lsposed.lsprivilege.plugin.api.GeneratedOperationContract
@@ -34,7 +34,7 @@ import kotlin.reflect.full.createType
 class OperationRuntimeAdmission internal constructor(
     private val modules: PluginModuleRuntime,
     extensions: PluginExtensionRuntime,
-    private val contexts: PluginRuntimeContextFactory,
+    private val contexts: ProviderContexts,
 ) {
     val surfaces: List<OperationSurfaceDescriptor>
     val contracts: List<GeneratedOperationContract<*>>
@@ -333,7 +333,7 @@ private fun generatedOperationRef(owner: RuntimeModuleId, contributionId: String
         .encodeToString(contributionId.toByteArray(Charsets.UTF_8))
         .ifEmpty { "empty" }
     return ExactExtensionRef(
-        plugin = owner.plugin.toApiIdentity(),
+        plugin = owner.plugin.toPackageReferenceIdentity(),
         moduleId = owner.moduleId,
         extensionPointId = "lsprivilege.operationSurface",
         extensionId = "generated.$suffix",

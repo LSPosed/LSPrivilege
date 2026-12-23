@@ -4,6 +4,8 @@ import org.apache.logging.log4j.Logger
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import org.osgi.service.feature.ID
 
 data class PluginRuntimeTarget(
     val platform: PluginPlatform,
@@ -28,23 +30,12 @@ data class PluginCoordinate(
     }
 }
 
-data class PluginIdentity(
-    val coordinate: PluginCoordinate,
-    val versionCode: Long,
-    val target: PluginRuntimeTarget,
-) {
-    init {
-        require(versionCode >= 0) { "versionCode must not be negative" }
-    }
+data class PluginIdentity(val feature: ID, val archiveSha256: String) {
+    init { ApiValidation.sha256(archiveSha256) }
 }
 
-data class ModuleIdentity(
-    val plugin: PluginIdentity,
-    val id: String,
-) {
-    init {
-        ApiValidation.manifestId(id, "module id")
-    }
+data class ModuleIdentity(val plugin: PluginIdentity, val artifact: ID, val contentSha256: String) {
+    init { ApiValidation.sha256(contentSha256) }
 }
 
 class ExtensionPointName<T : Any>(
@@ -63,6 +54,7 @@ interface ExtensionArea {
 interface PluginContext {
     val plugin: PluginIdentity
     val module: ModuleIdentity
+    val configuration: JsonObject
     val operations: Operations
     val extensions: ExtensionArea
     val localization: PluginLocalization

@@ -60,6 +60,19 @@ KSP 从同一份声明/shape 事实生成 `META-INF/lsprivilege/declarations.jso
 
 标准准备输入另有 metadata 阶段接线：`captureStandardPreparation` 捕获后，caller 先持有无副作用的 `AndroidProviderPreparation` handle，再由 `acquireInputs` 在 Manager 事务中核验并复制 eligible 归档、原 Feature bytes 和 bundle。平台使用正常 `androidPlatformDistributionElements` ZIP 与标准 index/derivation；`startMetadata` 只消费私有只读副本，等齐已知 publication 并核对组件、实际 Class 和 wires，不创建 SDK Context 或普通业务对象。metadata close 在前置服务清理成功且 framework 安全停止后才清 child/source，父根最后；失败保留 handle 可重试。此有限准备链已通过 API31 原组件服务单例：取得副本后删除临时原来源，仍能准备五项 publication、读取资源并完成 ConfigAdmin 更新/读取/删除及准备目录清理；详细证据见 gl-luo.3。不表示普通对象交付或完整物理退休已接通。
 
-冻结路由的当前接线由 `StandardBindingPlan` 消费同一捕获输入及已核验 provider metadata，按每个 provider 自身身份计算 Operation 路由、EP 完整集合和必需构造依赖。原 Android scan 资格从该计划生成 Koin binding，已删除手填 caller→owner/格式化函数及 owner→两贡献的边；歧义、shape 冲突和不可解释候选目录保留冻结诊断，不按发现顺序换候选。该资格暂保留明确标识的旧 SDK 测试 Context 身份；标准公共身份、产品 Context 与普通对象交付前 owner 转移仍未接通，metadata close 不成为普通对象失效条件。
+冻结路由的当前接线由 `StandardBindingPlan` 消费同一捕获输入及已核验 provider metadata，按每个 provider 自身身份计算 Operation 路由、EP 完整集合和必需构造依赖。原 Android scan 资格从该计划生成 Koin binding，已删除手填 caller→owner/格式化函数及 owner→两贡献的边；歧义、shape 冲突和不可解释候选目录保留冻结诊断，不按发现顺序换候选。原scan现在使用生产AndroidStandardPluginHost与真实Context：PluginIdentity为标准Feature ID/归档SHA，ModuleIdentity为标准bundle ID/内容SHA；不再保留旧SDK测试身份或匿名服务。每publication的configuration来自同一domain记录的精确map，settings为实际可变DataStore，两者不混用。metadata close不成为普通对象失效条件。
 
-Android Connect 的当前后端在 Felix resolve 后捕获公开已解析 wires，先建齐 connector 自有 loader 节点，再发布不可变访问图；执行类/资源访问时不再查询 Bundle/Wiring 或调用 Bundle.loadClass。Import 原子委派、Require-Bundle 顺序/reexport、类导出过滤与资源枚举沿用原语义；非 Host 节点不保存 Felix 托管 loader。原 scan class 保留不停 framework 对照及公开 stop 后持有 loader 读取资源/首次业务使用的正式资格。该后端只固定已有 wires，不代表首次动态建线、完整未加载类覆盖、普通对象图 GC、native 终结或材料删除权移交已经完成；真实 Context 交付仍须单向承接输入 owner。
+Android Connect 的当前后端在 Felix resolve 后捕获公开已解析 wires，先建齐 connector 自有 loader 节点，再发布不可变访问图；执行类/资源访问时不再查询 Bundle/Wiring 或调用 Bundle.loadClass。Import 原子委派、Require-Bundle 顺序/reexport、类导出过滤与资源枚举沿用原语义；非 Host 节点不保存 Felix 托管 loader。原scan资格现走同一生产createCaller路径：normal provider definitions取得后停止metadata基础设施，单向转移材料删除权，再交付普通对象；原不停/stop两例已因生产必经stop而合并，保留首次资源和业务使用断言。该后端只固定已有 wires，不代表首次动态建线、完整未加载类覆盖、普通对象图 GC、native 终结或材料删除权移交已经完成；真实Context与loader图共同持材料token，URL/connection/source/stream保留其实际材料访问，成功close释放自身持有。API31队列记录只存路径/清理进度，不反持loader或业务对象；实际有live服务需求的高级DS不由normal scan证据自动退休。
+
+`scan-owner` 的可选 `androidPlugin.content` 用途声明把现有 `about.txt` 暴露为
+`context.files.open("about")`，英文资源 `example.scan.owner` 提供 `scan.title=Scan Owner`。
+producer生成单一bundle投影并由FeatureService写入`lsprivilege.content`；Host核对最终bundle与Feature副本，
+缺投影/未知版本/副本不符在实际查询保留LoadFailure，已知无声明才返回Missing。
+
+产品组合入口是AppContainer.preparePluginCaller(domainId, expectedRevision)：调用者先持有handle，
+直接createCaller（内部完成输入取得、metadata与plan）并按普通Kotlin类型使用结果；失败保留handle供close重试。
+refreshPlugins只刷新同一Manager的管理快照，不关闭已交付对象。标准Run/Attack面板以及新Data/Container worker桥尚未接入；
+旧package制造SDK身份的bootstrap与普通Context创建源已退役，独立数据及物理终结职责仍保留。
+
+TodoCheck仍使用源码默认参数的callBy路径。API31 kotlin-reflect的Class缓存是已知loader/token root；
+队列清理机制与文件删除/失败重试的局部资格不代表此scan整图已经不可达或完整退休，也不承诺GC时间。

@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.api.*
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.core.*
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -12,15 +13,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CancellationException
 
-data class PluginDataImportRequest(
+class PluginDataImportRequest internal constructor(
     val kind: String,
-    val importer: ExactExtensionRef?,
+    internal val importer: ExactExtensionRef?,
 )
 
-data class PluginDataExportRequest(
+class PluginDataExportRequest internal constructor(
     val suggestedName: String,
     val mediaType: String,
-    val exporter: ExactExtensionRef?,
+    internal val exporter: ExactExtensionRef?,
 )
 
 interface PluginDataIo {
@@ -30,12 +31,12 @@ interface PluginDataIo {
 
 class PluginDataBusyException(message: String) : IllegalStateException(message)
 
-class PluginDataRuntime private constructor(
+internal class PluginDataRuntime private constructor(
     internal val owner: PluginRuntimeSet,
     private val root: Path,
     private val extensions: PluginExtensionRuntime,
     private val modules: PluginModuleRuntime,
-    private val contexts: PluginRuntimeContextFactory,
+    private val contexts: ProviderContexts,
     private val io: PluginDataIo,
 ) : AutoCloseable {
     private val catalog: PluginDataCatalog
@@ -187,7 +188,7 @@ class PluginDataRuntime private constructor(
 
     private fun isolatePreexistingH4Failures() {
         extensions.failures().filter { failure -> failure.subject.substringBefore('/') in H4_POINTS }
-            .groupBy { failure -> RuntimeModuleId(failure.plugin.toPackageIdentity(), failure.module.id) }
+            .groupBy { failure -> checkNotNull(contexts.moduleForIdentity(failure.module)) { "Failure module has no supplied execution identity" } }
             .forEach { (moduleId, failures) ->
                 H4_POINTS.flatMap(extensions::coreContributions)
                     .filter { it.owner.dataRuntimeId() == moduleId }
@@ -221,10 +222,10 @@ class PluginDataRuntime private constructor(
         val path = packageResourcePath(contribution, resource)
         val digest = dataSha256(Files.readAllBytes(path))
         val id = packageRecordId(contribution)
-        val resourceRef = PluginResourceRef(contribution.owner.plugin.toApiIdentity(), contribution.owner.module.id, resource.id)
+        val resourceRef = StoredResourceRef(contribution.owner.plugin.identity.stored(), contribution.owner.module.id, resource.id)
         val stored = StoredArtifact(
             id, properties.kind, digest, properties.displayNameKey, properties.mediaType,
-            "package", originResource = resourceRef.stored(),
+            "package", originResource = resourceRef,
         )
         return stored to path
     }
@@ -314,7 +315,7 @@ class PluginDataRuntime private constructor(
         synchronized(refreshLock) {
             val values = catalog.artifactSnapshot().values.filter { !it.deleted && it.kind == kind }.map { stored ->
                 ArtifactRecord(
-                    stored.artifactRef(), stored.artifactOrigin(), stored.displayName, stored.mediaType,
+                    stored.artifactRef(), stored.artifactOrigin(contexts), stored.displayName, stored.mediaType,
                     Files.isRegularFile(artifactPath(stored), LinkOption.NOFOLLOW_LINKS) &&
                         runCatching { dataSha256(Files.readAllBytes(artifactPath(stored))) == stored.payloadDigest }.getOrDefault(false),
                 )
@@ -482,7 +483,7 @@ class PluginDataRuntime private constructor(
             root: Path,
             extensions: PluginExtensionRuntime,
             modules: PluginModuleRuntime,
-            contexts: PluginRuntimeContextFactory,
+            contexts: ProviderContexts,
             io: PluginDataIo,
         ): PluginDataRuntime = PluginDataRuntime(
             owner, root.toAbsolutePath().normalize(), extensions, modules, contexts, io,
@@ -569,13 +570,13 @@ private fun artifactRecordId(digest: String) = "usr-${digest.take(16)}-${UUID.ra
 private fun LoadedPluginModule.dataRuntimeId() = runtimeId()
 private fun packageRecordId(contribution: CoreRuntimeContribution) =
     packageResourceRecordId(
-        contribution.owner.plugin.toApiIdentity(),
+        contribution.owner.plugin.identity,
         contribution.owner.module.id,
         contribution.model.id,
     )
 
 internal fun packageResourceRecordId(
-    plugin: PluginIdentity,
+    plugin: PluginPackageIdentity,
     moduleId: String,
     contributionId: String,
 ): String {
@@ -593,22 +594,19 @@ internal fun packageResourceRecordId(
 }
 
 private fun StoredArtifact.artifactRef() = ArtifactRef(artifactId, kind, payloadDigest)
-private fun PluginResourceRef.stored() = StoredResourceRef(plugin.stored(), moduleId, resourceId)
-private fun ExactExtensionRef.stored() = StoredExactRef(plugin.stored(), moduleId, extensionPointId, extensionId)
-private fun PluginIdentity.stored() = StoredPluginIdentity(
+private fun PluginPackageIdentity.stored() = StoredPluginIdentity(
     coordinate.groupId, coordinate.pluginId, versionCode,
     target.platform.name, target.architecture.name, target.minimumPlatformVersion,
 )
-private fun StoredPluginIdentity.toApi() = PluginIdentity(
-    org.lsposed.lsprivilege.plugin.api.PluginCoordinate(groupId, pluginId), versionCode,
-    PluginRuntimeTarget(PluginPlatform.valueOf(platform), PluginArchitecture.valueOf(architecture), minimumPlatformVersion),
-)
-private fun StoredExactRef.toApi() = ExactExtensionRef(plugin.toApi(), moduleId, extensionPointId, extensionId)
-private fun StoredResourceRef.toApi() = PluginResourceRef(plugin.toApi(), moduleId, resourceId)
-private fun StoredArtifact.artifactOrigin(): ArtifactOrigin = when (originKind) {
-    "package" -> ArtifactOrigin.Package(requireNotNull(originResource).toApi())
-    "import" -> ArtifactOrigin.UserImport(originExtension?.toApi())
-    "created" -> ArtifactOrigin.UserCreated(originExtension?.toApi())
+private fun StoredPluginIdentity.module(moduleId: String, contexts: ProviderContexts): ModuleIdentity = contexts.moduleIdentity(
+    RuntimeModuleId(PluginPackageIdentity(PluginCoordinate(groupId, pluginId), versionCode,
+        TargetModel(PlatformModel.valueOf(platform), ArchitectureModel.valueOf(architecture), minimumPlatformVersion)), moduleId))
+private fun StoredExactRef.toApi(contexts: ProviderContexts) = org.lsposed.lsprivilege.plugin.api.ExactExtensionRef(plugin.module(moduleId, contexts), extensionPointId, extensionId)
+private fun StoredResourceRef.toApi(contexts: ProviderContexts) = PluginResourceRef(plugin.module(moduleId, contexts), resourceId)
+private fun StoredArtifact.artifactOrigin(contexts: ProviderContexts): ArtifactOrigin = when (originKind) {
+    "package" -> ArtifactOrigin.Package(requireNotNull(originResource).toApi(contexts))
+    "import" -> ArtifactOrigin.UserImport(originExtension?.toApi(contexts))
+    "created" -> ArtifactOrigin.UserCreated(originExtension?.toApi(contexts))
     else -> error("unknown artifact origin $originKind")
 }
 private const val EXTRACTION_CATALOG_POINT = "lsprivilege.extractionCatalog"

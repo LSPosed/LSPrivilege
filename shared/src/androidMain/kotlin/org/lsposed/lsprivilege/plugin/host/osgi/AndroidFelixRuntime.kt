@@ -56,9 +56,10 @@ internal class AndroidFelixRuntime private constructor(
             revisions: Collection<AndroidBundleRevision>,
             systemPackageExports: List<String>,
             properties: Map<String, String> = emptyMap(),
+            materialLifetime: AndroidMaterialLifetime? = null,
         ): AndroidFelixRuntime {
             val frozen = revisions.toList()
-            val connector = AndroidModuleConnector(frozen)
+            val connector = AndroidModuleConnector(frozen, materialLifetime)
             val configuration = properties + mapOf(
                 Constants.FRAMEWORK_STORAGE to storage.absolutePath,
                 Constants.FRAMEWORK_SYSTEMPACKAGES_EXTRA to systemPackageExports.joinToString(","),

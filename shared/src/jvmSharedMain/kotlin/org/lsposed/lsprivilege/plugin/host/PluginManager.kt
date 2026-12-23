@@ -1,7 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.core.DependencyModel
 import org.lsposed.lsprivilege.plugin.core.ExtensionPointCardinalityModel
@@ -56,7 +56,7 @@ private const val OPERATION_SURFACE_POINT = "lsprivilege.operationSurface"
 private const val ATTACK_POINT = "lsprivilege.attack"
 private const val DEFAULT_MAXIMUM_PLUGIN_ARCHIVE_LENGTH = 512L * 1024L * 1024L
 
-class PluginManager(
+internal class PluginManager(
     private val root: Path,
     private val compatibility: HostCompatibility,
     private val retention: InstalledDirectoryRetention = InstalledDirectoryRetention(root.resolve("plugins")),
@@ -145,6 +145,10 @@ class PluginManager(
         record.visibleFeatures.forEach { identity ->
             if (identity !in installed) throw StandardPreparationException(StandardPreparationFailureCode.MISSING_INSTALLATION,
                 "standard domain references an absent Feature: $identity")
+        }
+        record.publicationConfigurations.keys.forEach { publication ->
+            require(publication.installation in record.visibleFeatures) { "Configured publication is outside domain visibility" }
+            standardCallerDeclaration(publication, installed)
         }
         record.caller?.let { caller ->
             if (caller.installation !in record.visibleFeatures) throw StandardPreparationException(StandardPreparationFailureCode.CALLER_INELIGIBLE,
@@ -549,7 +553,7 @@ class PluginManager(
             installed.admitted.manifest.modules.flatMap { module ->
                 module.extensions.map { extension ->
                     ExactExtensionRef(
-                        installed.identity.toApiIdentity(),
+                        installed.identity.toPackageReferenceIdentity(),
                         module.id,
                         extension.point,
                         extension.id,
@@ -652,42 +656,7 @@ class PluginManager(
         }
     }
 
-    fun buildRuntime(
-        classLoaders: ModuleClassLoaderFactory,
-        environment: PluginRuntimeEnvironment,
-    ): PluginRuntimeBuildResult {
-        val built = buildPluginSet()
-        if (built.minimalHostReason != null) {
-            built.pluginSet.close()
-            finishStartupAttempt(built.pluginSet)
-            return PluginRuntimeBuildResult(
-                runtime = null,
-                unavailable = built.unavailable,
-                installedButUnselected = built.installedButUnselected,
-                corruptSelections = built.corruptSelections,
-                minimalHostReason = built.minimalHostReason,
-            )
-        }
-        val runtime = try {
-            PluginRuntimeSet.open(
-                pluginSet = built.pluginSet,
-                stateRoot = root.resolve("plugin-state"),
-                classLoaders = classLoaders,
-                environment = environment,
-                compatibility = compatibility,
-            )
-        } catch (failure: Throwable) {
-            finishStartupAttempt(built.pluginSet)
-            throw failure
-        }
-        return PluginRuntimeBuildResult(
-            runtime = runtime,
-            unavailable = built.unavailable,
-            installedButUnselected = built.installedButUnselected,
-            corruptSelections = built.corruptSelections,
-            minimalHostReason = null,
-        )
-    }
+
 
     fun markReady(pluginSet: PluginSet) = mutateState {
         val snapshot = selections.readAll()
@@ -1028,7 +997,7 @@ class PluginManager(
                 val manifest = byIdentity.getValue(identity).manifest
                 manifest.modules.forEach { module ->
                     module.extensions.forEach { extension ->
-                        add(ExactExtensionRef(identity.toApiIdentity(), module.id, extension.point, extension.id))
+                        add(ExactExtensionRef(identity.toPackageReferenceIdentity(), module.id, extension.point, extension.id))
                     }
                 }
             }
@@ -1110,7 +1079,7 @@ class PluginManager(
         manifest.modules.flatMap { module ->
             module.extensions.flatMap { extension ->
                 val owner = ExactExtensionRef(
-                    installed.identity.toApiIdentity(), module.id, extension.point, extension.id,
+                    installed.identity.toPackageReferenceIdentity(), module.id, extension.point, extension.id,
                 )
                 when {
                     extension.point == OPERATION_SURFACE_POINT -> {
@@ -1381,7 +1350,7 @@ private class CatalogBindingIndex private constructor(
         val model: ExtensionModel,
     ) {
         val moduleId = RuntimeModuleId(identity, module.id)
-        val ref = ExactExtensionRef(identity.toApiIdentity(), module.id, model.point, model.id)
+        val ref = ExactExtensionRef(identity.toPackageReferenceIdentity(), module.id, model.point, model.id)
     }
 
     private data class CatalogPoint(

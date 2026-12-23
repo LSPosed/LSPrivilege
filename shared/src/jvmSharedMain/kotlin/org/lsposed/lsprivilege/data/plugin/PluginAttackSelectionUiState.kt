@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.data.plugin
 
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.host.AttackRuntimeEntry
 
 internal fun singleAttackForFirstActivation(entries: List<AttackRuntimeEntry>): AttackRuntimeEntry? =

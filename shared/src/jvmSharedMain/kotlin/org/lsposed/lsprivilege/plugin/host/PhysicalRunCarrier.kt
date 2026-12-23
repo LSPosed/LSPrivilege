@@ -5,7 +5,7 @@ import org.lsposed.lsprivilege.plugin.api.ArtifactRef
 import org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginIdentity
 import org.lsposed.lsprivilege.plugin.api.PluginTypeId
 import org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget
@@ -178,7 +178,7 @@ internal fun physicalPreparationFromCarrier(
         "activation root plugin is not included in the frozen package set"
     }
     val activationRoot = ExactExtensionRef(
-        plugin = rootIdentity.toApiIdentity(),
+        plugin = rootIdentity.toPackageReferenceIdentity(),
         moduleId = descriptor.activationRootModuleId,
         extensionPointId = descriptor.activationRootExtensionPointId,
         extensionId = descriptor.activationRootExtensionId,
@@ -207,14 +207,14 @@ internal fun physicalPreparationFromCarrier(
     }
     operationBindings.selections.forEach { selection ->
         require(modules.any { module ->
-            module.plugin.toApiIdentity() == selection.caller.plugin &&
+            module.plugin.toPackageReferenceIdentity() == selection.caller.plugin &&
                 module.id.moduleId == selection.caller.moduleId &&
                 module.model.extensions.any {
                     it.point == selection.caller.extensionPointId && it.id == selection.caller.extensionId
                 }
         }) { "operation binding caller is outside the frozen plugin set" }
         require(modules.any { module ->
-            module.plugin.toApiIdentity() == selection.implementation.plugin &&
+            module.plugin.toPackageReferenceIdentity() == selection.implementation.plugin &&
                 module.id.moduleId == selection.implementation.moduleId &&
                 module.model.extensions.any {
                     it.point == selection.implementation.extensionPointId && it.id == selection.implementation.extensionId
@@ -317,18 +317,11 @@ private fun org.lsposed.lsprivilege.plugin.core.PluginPackageManifest.toPackageI
     PluginPackageIdentity(plugin.coordinate, plugin.versionCode, target)
 
 private fun PhysicalExtensionRefDescriptor.toApiRef() = ExactExtensionRef(
-    plugin = PluginIdentity(
-        coordinate = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(groupId, pluginId),
-        versionCode = versionCode,
-        target = PluginRuntimeTarget(
-            platform = PluginPlatform.valueOf(platform),
-            architecture = PluginArchitecture.valueOf(architecture),
-            minimumPlatformVersion = minimumPlatformVersion,
-        ),
-    ),
-    moduleId = moduleId,
-    extensionPointId = extensionPointId,
-    extensionId = extensionId,
+    PluginPackageIdentity(org.lsposed.lsprivilege.plugin.api.PluginCoordinate(groupId, pluginId), versionCode,
+        org.lsposed.lsprivilege.plugin.core.TargetModel(
+            org.lsposed.lsprivilege.plugin.core.PlatformModel.valueOf(platform),
+            org.lsposed.lsprivilege.plugin.core.ArchitectureModel.valueOf(architecture), minimumPlatformVersion)),
+    moduleId, extensionPointId, extensionId,
 )
 
 internal fun requireCanonicalFrozenLocale(value: String): String {

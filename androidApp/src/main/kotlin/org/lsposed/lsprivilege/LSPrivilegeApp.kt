@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.ViewModelProvider
 import org.lsposed.lsprivilege.domain.diagnostics.CreateDiagnosticReportUseCase
 import androidx.compose.runtime.Composable
-import org.lsposed.lsprivilege.data.runhost.client.AppUidPluginRunLauncher
 
 /** Android process entry that creates the sole UI composition root only in the package main process. */
 class LSPrivilegeApp : Application(), UiCompositionOwner {
@@ -37,7 +36,6 @@ class LSPrivilegeApp : Application(), UiCompositionOwner {
             mainContainer = AppContainer(
                 context = this,
                 buildInfo = buildInfo,
-                pluginRunLauncher = AppUidPluginRunLauncher(this),
             )
         }
     }

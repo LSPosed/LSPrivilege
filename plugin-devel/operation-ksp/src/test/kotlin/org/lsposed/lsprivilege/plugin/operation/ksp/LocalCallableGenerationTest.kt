@@ -126,10 +126,10 @@ class LocalCallableGenerationTest {
             fun main() = runBlocking {
                 val module = ServiceLoader.load(GeneratedOperationModule::class.java).single()
                 val contracts = module.contracts()
-                val identity = PluginIdentity(PluginCoordinate("fixture.sdk", "fixture"), 1, PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.ARM64, 26))
                 val context = object : PluginContext {
-                    override val plugin = identity
-                    override val module = ModuleIdentity(identity, "main")
+                    override val plugin: PluginIdentity get() = error("unused")
+                    override val module: ModuleIdentity get() = error("unused")
+                    override val configuration: kotlinx.serialization.json.JsonObject get() = error("unused")
                     override val operations get() = error("unused")
                     override val extensions get() = error("unused")
                     override val localization get() = error("unused")

@@ -13,10 +13,6 @@ internal data class PreparedProviderMetadata(
     val dependencies: List<ConstructorDependency>, val wires: List<PreparedPackageWire>,
 )
 
-internal data class StandardBindingDiagnostic(val code: String, val subject: String, val detail: String) {
-    override fun toString() = "$code: $subject: $detail"
-}
-
 internal class StandardProviderRoutes(
     val publication: StandardPublicationRef,
     val exactKey: String,

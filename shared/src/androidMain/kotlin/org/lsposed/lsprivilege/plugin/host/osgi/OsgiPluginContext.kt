@@ -19,6 +19,7 @@ import org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph
 internal class OsgiPluginContext(
     override val plugin: PluginIdentity,
     override val module: ModuleIdentity,
+    configuration: kotlinx.serialization.json.JsonObject,
     override val operations: Operations,
     override val extensions: ExtensionArea,
     override val localization: PluginLocalization,
@@ -28,6 +29,9 @@ internal class OsgiPluginContext(
     override val settings: DataStore<Preferences>,
     private val loggers: (String) -> Logger,
 ) : PluginContext {
+    private val configurationText = configuration.toString()
+    override val configuration: kotlinx.serialization.json.JsonObject
+        get() = kotlinx.serialization.json.Json.parseToJsonElement(configurationText) as kotlinx.serialization.json.JsonObject
     init { require(module.plugin == plugin) }
     override fun logger(name: String): Logger = loggers(name)
 }

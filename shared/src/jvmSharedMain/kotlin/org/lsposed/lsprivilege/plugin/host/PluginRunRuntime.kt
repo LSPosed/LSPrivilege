@@ -1,7 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.api.ArtifactRef
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.FrozenRefStatus
 import org.lsposed.lsprivilege.plugin.api.OperationCall
@@ -150,13 +150,13 @@ class PluginRunSession internal constructor(
 
 }
 
-class PluginRunRuntime private constructor(
+internal class PluginRunRuntime internal constructor(
     internal val workspace: MaterializedRunWorkspace,
     internal val invocation: FrozenOperationInvocation,
     private val pluginSet: PluginSet,
     private val modules: PluginModuleRuntime,
     private val extensions: PluginExtensionRuntime,
-    private val contexts: PluginRuntimeContextFactory,
+    private val contexts: ProviderContexts,
     internal val registry: OperationRegistryImpl,
 ) {
     private var started = false
@@ -231,113 +231,7 @@ class PluginRunRuntime private constructor(
         cleanupBestEffort(steps, contexts::logCleanupFailure)
     }
 
-    companion object {
-        internal fun open(
-            workspace: MaterializedRunWorkspace,
-            invocation: FrozenOperationInvocation,
-            classLoaders: ModuleClassLoaderFactory,
-            environment: PluginRuntimeEnvironment,
-            compatibility: HostCompatibility,
-            nativeLibrarySearchPathConfigurer: NativeLibrarySearchPathConfigurer? = null,
-        ): PluginRunRuntime {
-            require(workspace.executionDomain == ExecutionDomain.APP_UID) {
-                "in-process plugin runtime accepts APP_UID runs only"
-            }
-            workspace.plugins.forEach { installed ->
-                val range = installed.admitted.manifest.hostApi
-                val maximumMinor = range.maxMinor
-                require(
-                    range.major == workspace.hostApiMajor &&
-                        workspace.hostApiMinor >= range.minMinor &&
-                        (maximumMinor == null || workspace.hostApiMinor <= maximumMinor),
-                ) { "materialized plugin is incompatible with the frozen Host API" }
-            }
-            val opened = ArrayList<AutoCloseable>()
-            try {
-                val pluginSet = workspace.toPluginSet().also(opened::add)
-                val nativeLibraries = workspace.materializedNativeLibraries()
-                nativeLibrarySearchPathConfigurer?.let { configurer ->
-                    nativeLibraries.forEach { library ->
-                        configurer.addSearchPath(library.logicalName, library.file.parent)
-                    }
-                }
-                val nativeLibrarySearchPathByModule = nativeLibraries
-                    .groupBy(MaterializedNativeLibrary::module)
-                    .mapValues { (_, libraries) -> libraries.map { it.file.parent }.distinct() }
-                val modules = PluginModuleRuntime.open(
-                    pluginSet,
-                    classLoaders,
-                    nativeLibrarySearchPathByModule = nativeLibrarySearchPathByModule,
-                ).also(opened::add)
-                val loaded = pluginSet.moduleOrder.associateBy {
-                    it.runtimeId()
-                }
-                val contexts = PluginRuntimeContextFactory(
-                    loaded,
-                    environment,
-                    compatibility,
-                    environment.contextRoot ?: workspace.root.resolve("plugin-context"),
-                    environment.runIdentity,
-                    settingsMigrationFactory = { module, migration ->
-                        val extension = module.module.extensions.single {
-                            it.point == migration.implementationPoint && it.id == migration.implementationId
-                        }
-                        val className = requireNotNull(extension.implementationClass)
-                        val implementation = modules.requireOwnedClass(module.runtimeId(), className)
-                        require(org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration::class.java.isAssignableFrom(implementation)) {
-                            "settings migration $className does not implement PluginSettingsMigration"
-                        }
-                        @Suppress("UNCHECKED_CAST")
-                        val constructor = implementation.getDeclaredConstructor()
-                        require(java.lang.reflect.Modifier.isPublic(constructor.modifiers)) {
-                            "settings migration $className must expose a public no-argument constructor"
-                        }
-                        constructor.newInstance() as org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration
-                    },
-                ).also(opened::add)
-                val extensions = PluginExtensionRuntime(pluginSet, modules, contexts).also(opened::add)
-                contexts.extensions = extensions::view
-                val admission = OperationRuntimeAdmission(modules, extensions, contexts)
-                val expected = admission.activate(
-                    workspace.activationDomain,
-                    invocation.caller,
-                    workspace.operationBindings,
-                ).runtime(invocation.operation)
-                val operation = requireNotNull(expected.descriptor.operations.singleOrNull {
-                    it.ref == invocation.operation
-                }) { "materialized primary operation is not admitted" }
-                require(operationValueMatches(operation.requestType, invocation.request)) {
-                    "frozen operation request differs from the admitted request type"
-                }
-                val registry = OperationRegistryImpl(
-                    admission,
-                    contexts,
-                    workspace.activationDomain,
-                    workspace.operationBindings,
-                ).also(opened::add)
-                val resources = FrozenRunResources(workspace, modules)
-                registry.bindResources(resources)
-                return PluginRunRuntime(
-                    workspace,
-                    invocation,
-                    pluginSet,
-                    modules,
-                    extensions,
-                    contexts,
-                    registry,
-                )
-            } catch (error: Throwable) {
-                opened.asReversed().forEach { owner ->
-                    try {
-                        owner.close()
-                    } catch (cleanup: Throwable) {
-                        error.addSuppressed(cleanup)
-                    }
-                }
-                throw error
-            }
-        }
-    }
+
 }
 
 private class FrozenRunResources(

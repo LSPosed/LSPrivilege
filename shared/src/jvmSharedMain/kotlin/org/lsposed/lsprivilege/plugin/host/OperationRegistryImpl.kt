@@ -16,7 +16,7 @@ import org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor
 import org.lsposed.lsprivilege.plugin.api.OperationType
 import org.lsposed.lsprivilege.plugin.api.OperationTerminal
 import org.lsposed.lsprivilege.plugin.api.OperationValue
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.GeneratedOperationRoute
 import kotlinx.coroutines.runBlocking
 import java.lang.reflect.InvocationTargetException
@@ -26,7 +26,7 @@ import kotlinx.coroutines.CancellationException
 
 class OperationRegistryImpl internal constructor(
     private val admission: OperationRuntimeAdmission,
-    private val contexts: PluginRuntimeContextFactory,
+    private val contexts: ProviderContexts,
     private val activationDomain: OperationActivationDomain,
     private val bindingPlan: OperationBindingPlan,
 ) : OperationRegistry, AutoCloseable {
@@ -34,7 +34,7 @@ class OperationRegistryImpl internal constructor(
     private val operationInstances = LinkedHashMap<ExactExtensionRef, Any>()
     private val activatedBindings = LinkedHashMap<ActivatedOperationBindingKey, ActivatedOperationBindings>()
     private val contributionInstances = ArrayList<Any>()
-    private val contributionContexts = IdentityHashMap<Any, ScopedPluginContext>()
+    private val contributionContexts = IdentityHashMap<Any, ExecutionContext>()
     private val recordedFacts = ArrayList<OperationFact>()
     private var nextInvocation = 1L
     private var accepting = true
@@ -136,7 +136,7 @@ class OperationRegistryImpl internal constructor(
         accepting = false
         closed = true
         val failures = ArrayList<Throwable>()
-        contributionContexts.values.toSet().forEach(ScopedPluginContext::stopAccepting)
+        contributionContexts.values.toSet().forEach(ExecutionContext::stopAccepting)
         dispatchers.entries.toList().asReversed().forEach { (ref, dispatcher) ->
             if (dispatcher is AutoCloseable) {
                 try {

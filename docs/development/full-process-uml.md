@@ -82,10 +82,10 @@ flowchart TB
     RUNPARTS["FrozenRunParts\nphysical preparation + OperationRef/Q invocation"]
     RUNMAT["explicit PluginRunLauncher\nJVM: LocalPluginRunLauncher\nAndroid: AppUidPluginRunLauncher"]
     PREPARED["PreparedPluginRun\nphysical descriptor + keyed inputs\nOperation invocation stays separate"]
-    RUNRUNTIME["independent PluginRunRuntime\nversion-qualified module loaders/contexts/extensions\nactivation bindings restored from frozen run input"]
+    RUNRUNTIME["retained PluginRunRuntime physical/session core\n新Data/worker Context桥未接入\n无默认package Context装配源"]
     RUNREG["OperationRegistry\nRUN_SESSION + generated local dispatcher\ncaller/domain selects exact contribution"]
     RUNTERM["PluginRunSession\noperation outcome / runtime terminal\ncleanup facts are not public"]
-    RUNKRPC["RunHostKrpc shared connector\none transport/client/server; registers logging + execution"]
+    RUNKRPC["RunHostKrpc shared connector\none transport/client/server; logging by default\nexecution only via supplied internal bridge"]
     RUNRPC["RunExecutionRpc JVM slice\none execute + Cancel + Started/Terminal"]
     ACTIVATE --> RUNCOORD --> RUNSNAP --> RUNPARTS
     RUNPARTS --> RUNMAT --> PREPARED --> RUNRPC --> RUNRUNTIME --> RUNREG --> RUNTERM
@@ -100,23 +100,24 @@ flowchart TB
 
   UIAPI -. "Attack session + selected ResourceRefs" .-> RUNCOORD
 
-  subgraph APPHOST["Android app-process generic Host path"]
-    APKPLUGIN["APK assets\nindex.json + numbered plugin archives"]
-    BOOTSTRAP["AndroidPluginHostBootstrap\nread paths-only index → copy archives → PluginManager.installBundled"]
-    BINDING["PluginActivationStore per Host domain\ndomain installations + exact Attack / Operation / ordered Extension refs\nglobal enable remains in PluginSelectionStore"]
-    RUNTIMESET["PluginRuntimeSet\nmanifest admission + Android module loader\nAttack / AttackUiProfile / Provider contributions"]
-    ATTACKHOST["AttackRuntimeHost\nlist/open exact Attack\nresolve profile refs by point + attackId"]
-    RESOURCE["ResourceLibrary\nProvider opened on demand → value → commit → ResourceRef"]
-    CONTAINER["AttackRuntimeHandle\nHost binds App UID Container\nplugin Operation executes in :flowhost"]
-    RUNPAGE["RunPage Material / Miuix\nPluginRunController: Loading / NoAttackSelected / Ready / Unavailable\nonly Ready enables shared Run action"]
-    OVERLAY["AttackUiProfile.Runtime\nHost result / failure in Run dialog overlay"]
-    APKPLUGIN --> BOOTSTRAP --> RUNTIMESET --> ATTACKHOST
-    BOOTSTRAP --> BINDING --> ATTACKHOST
-    ATTACKHOST --> RESOURCE --> CONTAINER
-    RUNTIMESET --> CONTAINER
-    RUNPAGE --> ATTACKHOST
-    RUNPAGE --> OVERLAY
-    CONTAINER --> OVERLAY
+  subgraph APPHOST["Android app-process standard ordinary-object path"]
+    APKPLUGIN["正常distribution ZIP / 标准Feature身份"]
+    STANDARDHOST["AndroidStandardPluginHost
+同一Manager管理与capture"]
+    BINDING["PluginActivationStore标准domain
+精确Feature可见集合 / caller publication
+单一publication配置map / revision"]
+    ATTEMPT["caller先持AndroidStandardCallerPreparation
+copy → resolve/metadata → StandardBindingPlan"]
+    CONTEXTFACTORY["生产Context services + caller-private Koin factory
+真实storage/settings/files/locale/logger/resourceLibrary"]
+    ORDINARY["createCaller返回普通对象
+材料token单向承接；不注册/缓存业务图"]
+    RUNPAGE["RunPage Material / Miuix
+标准Run/Attack面板未接入；Unavailable
+不制造旧Attack runtime或fakeReady"]
+    APKPLUGIN --> STANDARDHOST --> BINDING --> ATTEMPT --> CONTEXTFACTORY --> ORDINARY
+    STANDARDHOST --> RUNPAGE
   end
 
   subgraph H6ANDROID3A["Android IRunHost physical carrier used by App UID Container"]
@@ -126,7 +127,7 @@ flowchart TB
     EXECFAILED["failed cleanup remains owned\npersistent forced intent/budget claims exact owner at most once\nordinary close cannot steal forced cleanup or reset budget"]
     EXECTOMB["physical close tombstone\nPREPARING close preserves identity until clean quiescence"]
     PFDOWNER["Binder endpoint owns duplicated PFDs\nsession synchronously borrows; endpoint finally closes"]
-    ANDCOMPOSITE["one Android kRPC connector\nlogging + stable execution endpoint"]
+    ANDCOMPOSITE["one Android kRPC connector\nlogging；execution桥未注册"]
     LATEBIND["prepared workspace ↔ endpoint late-bind\nexact identity reserved through opening, prepare, bind and cleanup\nclaim under monitor; construct outside; publish once\nconstructor failure after stop settles exact physical owner"]
     RUNTIMEFAIL["sealed runtime cleanup FAILED/UNKNOWN fact\nno domain cleanup retry; worker cutoff continues\nproduct/successor projection NOT_RUN"]
     EXECPARCEL --> PFDOWNER --> EXECPREP --> RUNMAT
@@ -141,11 +142,12 @@ flowchart TB
 
   subgraph MAIN["Android main process · 当前产品装配"]
     direction LR
-    HOSTCONTAINER["AppContainer\nAndroidPluginHostBootstrap + PluginRunPanel"]
-    SELECTOR["RunPage\nexact Attack candidates when activation is absent"]
-    STORE["PluginActivationStore\nselect exact Attack → persist → reopen runtime"]
-    RUN["PluginRunController\nReady enables shared Run button"]
-    HOSTCONTAINER --> SELECTOR --> STORE --> HOSTCONTAINER
+    HOSTCONTAINER["AppContainer\nAndroidStandardPluginHost + 管理快照\npreparePluginCaller / Run面板未接入"]
+    MANAGE["PluginManager.refreshManagement
+标准安装/声明/E-W快照；不持普通图"]
+    RUN["PluginRunController
+Run/Attack未接入；不fakeReady"]
+    HOSTCONTAINER --> MANAGE
     HOSTCONTAINER --> RUN
   end
 
@@ -174,15 +176,15 @@ flowchart TB
 - 全局 enable 由 `PluginSelectionStore` 持有；`PluginActivationStore` 按 Host domain 持有 domain installations 与 exact Attack/Operation/Extension refs。它不复制全局 enable 状态。
 - Attack 候选使用 `ExactExtensionRef` 标识和打开；业务 ID 重复的不同安装不会被当成同一对象。无 activation record 且恰有一个 eligible Attack 时，Host 生成并保存 exact default APP_UID activation，再验证并打开该 Attack；候选为零或多个时进入 `NoAttackSelected`，用户选择 exact ref 后持久化并关闭/重开 runtime。
 - App/RunPage 使用通用 `PluginRunController`；`NoAttackSelected`、`Loading`、`Unavailable` 都不发起攻击，只有 `Ready` 调用保存的 exact Attack。当前源码没有 controller 缺失时回落旧 Run action 的接线。
-- 旧产品 `BackendUiCatalog`、catalog/backend projection/selection/presentation、`RunSessionCoordinator`、`RunViewModel` 与对应旧 UI 已删除；AppContainer 的攻击权威是 `AndroidPluginHostBootstrap` / `PluginRunPanel` / `PluginRunController`。Payload/Finish 选择仍由应用选择仓库提供。`PluginRunLauncher` 已由 Host 显式注入，Android 产品使用 `AppUidPluginRunLauncher` 经物理 RunHost 启动；旧 v1 `RunHostPluginLoader` / API 已从生产树删除。正式源码不含旧 v1/v2 package directories 或 `.java` source，SDK API 与 Host path 均为 generation-neutral。
+- 旧产品 `BackendUiCatalog`、catalog/backend projection/selection/presentation、`RunSessionCoordinator`、`RunViewModel` 与对应旧 UI 已删除；AppContainer 的标准普通对象入口是 `AndroidStandardPluginHost.prepareCaller/createCaller`，管理刷新不关闭已交付对象；`PluginRunPanel` 明确报告标准 Run/Attack 面板尚未接入。Payload/Finish 选择仍由应用选择仓库提供。旧 bootstrap/普通 Context 创建源与产品 launcher 装配已退出，物理 RunHost 终结实现保留；旧 v1 `RunHostPluginLoader` / API 已从生产树删除。正式源码不含旧 v1/v2 package directories 或 `.java` source，SDK API 与 Host path 均为 generation-neutral。
 - Diagnose core 与 plan Provider 是独立插件包；KernelSnitch 也是独立 bundled 工具包，因此 APK bundled archive 列表当前包含三个包。Android `CODE` code root 由官方 package Gradle 插件转换为含 `classes.dex` 的 JAR，并保留 KSP operation metadata；KernelSnitch 包另带 plugin-owned ARM64 `NATIVE` entry。Diagnose Provider 准备与 plan 提交已有 AVD 纵切；KernelSnitch production C primitive 已在 A301SO 上通过 exact-size、全部候选尝试、collision/scan 两阶段 deadline 与 thread/fd/mapping/affinity 终结观测，packaged Kotlin operation 经 generic Host/RunHost/`NATIVE` entry 的真机端到端调用仍为 `NOT_RUN`。JVM Host 的外部插件证据来自独立非 Diagnose fixture；它覆盖 installer、module loader、AttackHost 与冻结 snapshot，不覆盖 physical worker。
 - KernelSnitch 的公开合同只有普通（非 suspend）的 `findMmStruct` 与 `probeMmStructSlabSize`；二者同步阻塞且不共享调用状态。probe 对每个不同 size 调用同一个 exact-size native primitive并返回全部 `matchingCandidates` 与逐项证据；A301SO 已证伪“首个 address match 就是 slab size”，所以 native-only probe 保持 `mmStructSlabSize=null`，调用者仍需 sysfs 或其职责内的 preparation validator。正常终态下 candidate context 的 waiter/scan thread 经 stop/wake、join 与 unmap 后才返回或进入下一 size，join 等终结无法证明时则返回 `Unknown/HELD`、保留仍可能被引用的资源到 one-shot RunHost 退出且不继续 probe。native 不公开阶段 handle，不执行 payload preparation、W 阶段或 profile 写入；地址报告绑定当前 RunHost PID/start-time。
 - Binder endpoint在所有prepare出口逆序关闭decode PFD，并只接收只读regular-file物理输入。Prepared execution owner管理workspace、peer death与cleanup barrier；archive 沿当前 App UID PreparedPluginRun/PhysicalRunCarrier 路径使用，不再经过旧独立 loader。
 - 当前 `@Operation` / `@Contribution` 由 KSP 生成合同、代理、`GeneratedOperationModule` 与本地 dispatcher；Host admission 从各 module loader 读取生成模块，因此可登记普通/挂起、多参数与整类 callable。生成的 transport adapter 是独立可选路径，不能运输的 callable 仍可本地代理调用。
-- `PluginSetResolver` 以完整 `PluginPackageIdentity`（plugin ID、versionCode、target）构造安装集合和 module graph；module identity、依赖边和 classloader 索引均保留版本。依赖声明匹配多个已启用版本时报告歧义，不按安装或遍历顺序选择。全局启用集合与 activation domain 的精确成员集合分开；一个安装只有在二者均启用时才进入该 domain。
+- 以下package/runtime条目是保留的内部物理/Data职责，新标准产品入口不再构造其SDK Context。`PluginSetResolver` 以完整 `PluginPackageIdentity`（plugin ID、versionCode、target）构造安装集合和 module graph；module identity、依赖边和 classloader 索引均保留版本。依赖声明匹配多个已启用版本时报告歧义，不按安装或遍历顺序选择。全局启用集合与 activation domain 的精确成员集合分开；一个安装只有在二者均启用时才进入该 domain。
 - `OperationBindingPlan` 在 Host activation 时按 `(domain, caller, contract)` 选取精确 Operation contribution，并为 Extension Point 按 caller/domain筛选贡献与执行 cardinality 检查。重复 point ID 的定义按 JVM `Class` identity 处理；同一 Class 的多个 owner 全部保留，shape 不一致或 caller 可见的 Class identity 歧义会明确失败。
 - Host 将 activation domain 成员、caller-specific Operation/Extension 选择及精确依赖闭包冻结到 `PhysicalRunCarrier`；`RunExecuteRequest` 携带本次 operation caller。worker 还原相同安装版本、模块闭包和绑定后调用生成 dispatcher。清理失败通过现有 runtime 日志/终态路径处理；`RunCleanupFact` 不属于公开结果合同。
-- `PluginContext.operations.resolve<T>()` 是公开的 typed proxy 入口；旧 `OperationClient`、`OperationExecutor`、`OperationCatalog` 及公开 Service/State 持久化合同已从 SDK API 移除，`PersistentStateStore` 与 `ServiceContainerImpl` 源文件已删除。Extension 实例仍由 Host runtime 按 activation domain 管理生命周期。
+- `PluginContext.operations.resolve<T>()` 是公开的 typed proxy 入口；旧 `OperationClient`、`OperationExecutor`、`OperationCatalog` 及公开 Service/State 持久化合同已从 SDK API 移除，`PersistentStateStore` 与 `ServiceContainerImpl` 源文件已删除。标准普通Operation/Contribution实例归调用者持有；保留的package物理模块不再作为SDK Context制造源。
 - `PluginActivationStore` 现有 JVM 集成测试将 exact records 写入后关闭 Store/PluginManager/runtime，再以新实例恢复 Attack/UI/Provider bindings；同一 caller 可在两个 domain 绑定不同 Provider 版本，卸载已选 Provider 后保留 invalid record 并明确失败，不回退。
 - 通用 JVM Host 的独立外部插件 fixture 覆盖 `installExternal` → PluginSet/classloader → AttackRuntimeHost → generated Operation reference → `ATTACK_ROOT` frozen snapshot；fake launcher 只验证 Host snapshot/结果处理边界，不声称物理 worker 执行。
 - `AttackRuntimeHost` 允许多个来自不同安装/模块的 UI profile；首次 activation
@@ -2656,7 +2658,7 @@ flowchart TB
 
 ## Android Connect 后端当前接线
 
-标准发行物安装源码现复用既有PluginManager与事务边界；Android scan资格输入由正常ZIP安装后的内容物化。原XML保留相对URL，不缓存staging绝对base。该新增安装路径的host/device门禁尚未运行；既有直接bundle聚合证据不自动覆盖此路径。离线Repository referral递归承接仍是具名未实现项，首批不以静默忽略referral冒充完整标准仓库支持。
+标准发行物安装复用既有PluginManager与事务边界；Android scan从正常ZIP安装，经标准capture/plan和生产Context创建普通对象。原XML保留相对URL，不缓存staging绝对base。离线Repository referral递归承接仍是具名未实现项，首批不以静默忽略referral冒充完整标准仓库支持。
 
 ```mermaid
 flowchart LR
@@ -2677,26 +2679,33 @@ flowchart LR
   DIST_STORE --> DIST_CATALOG[distributionInventory / managementSnapshot / refreshManagement<br/>standardDistributions.declarationCatalog<br/>shared唯一业务schema解码<br/>Feature副本与实际bundle投影核对<br/>Available / Missing / Unsupported / Malformed<br/>不启动业务Class或SCR；不做选择冻结]
   DIST_STORE --> FEATURE_ENABLE[PluginManager启停 / replace / requestFeatureUninstall<br/>精确Feature ID + archiveSha256<br/>同一PluginSelectionStore / 原锁与atomicWrite<br/>FeatureManagementState enabled / withdrawn<br/>selections/feature-state.json；Missing / Valid / Corrupt<br/>替换先纯内容准备再一次状态提交<br/>卸载PendingReclamation；显式重装恢复精确身份但不启用<br/>不删bytes、不迁移caller绑定、不触碰已交付对象]
   FEATURE_ENABLE --> DIST_CATALOG
-  DIST_CATALOG --> STD_DOMAIN[既有PluginActivationStore<br/>plugin-activations/standard/ 精确Feature可见集合<br/>可选caller publication / 原生revision / 自有配置<br/>未全局启用也可配置；不复制声明type]
+  DIST_CATALOG --> STD_DOMAIN[既有PluginActivationStore<br/>plugin-activations/standard/ 精确Feature可见集合<br/>可选caller publication / 原生revision<br/>单一精确publication→configuration map<br/>未全局启用也可配置；不复制声明type]
   STD_DOMAIN --> PREP_FACTS[PluginManager.captureStandardPreparation<br/>原事务同读domain / E-W / 已验证安装与目录<br/>请求集合 / 有效交集 / 排除原因<br/>独立配置与目录副本 / 原Feature bytes受控副本<br/>只捕获管理事实：无pin、无provider路由、无Ready实例]
   FEATURE_ENABLE --> PREP_FACTS
   DIST_STORE --> INPUT
-  INPUT[Android scan资格显式固定工件输入<br/>实际使用保留尚未接线] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
+  INPUT[真实capture的私有只读输入副本<br/>单一材料token转移前由准备owner持有] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
   MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve<br/>Felix解析后connector捕获公开resolved wires]
   RUNTIME --> FROZEN_ACCESS[AndroidClassSpaceGraph<br/>先唯一自有loader节点、后填边、统一发布<br/>Import原子 / Require-Bundle顺序与reexport / export类过滤<br/>运行期不持Bundle或wiring、不回调registry<br/>Host精确exports；材料删除权仍由owner持有]
-  FROZEN_ACCESS --> HELD_ACCESS[held loader执行冻结类/资源关系<br/>原scan对照与stop变体资格<br/>不等于完整晚加载、GC或材料owner交付完成]
+  FROZEN_ACCESS --> HELD_ACCESS[held loader执行冻结类/资源关系<br/>生产普通caller交付后资源及typed调用<br/>不等于完整晚加载/GC/native退休]
   RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]
   PREP_FACTS --> PREP_OWNER[AndroidProviderPreparation 无副作用handle先交caller<br/>acquireInputs：Manager事务复制eligible精确归档与Feature bytes<br/>正常平台ZIP / index / derivation核验<br/>各child独立只读source；不回读live E-W]
   PREP_OWNER --> MATERIALIZER
   PREP_OWNER --> PREP_METADATA[startMetadata：副本再验 → materializer → Felix / SCR<br/>等齐captured known publication全集<br/>精确component / resolved Class / wires元数据<br/>未知目录保留诊断；不调用definition/create、不建SDK Context]
   PREP_METADATA --> BINDING_PLAN[StandardBindingPlan 不可变业务路由<br/>自身publication caller / 精确keys / 构造边与动态查询诊断<br/>合同与shape先于Class和wires；无override不选first<br/>MULTIPLE全集；未知目录不伪成完整<br/>无Context、无实例；Koin仍负责创建]
-  BINDING_PLAN -. 原scan资格实际消费plan替代手填边 .-> GRAPH
+  APP_HOST[AndroidStandardPluginHost / AppContainer<br/>同一Manager管理refresh；不持普通图] --> PREP_OWNER
+  BINDING_PLAN --> STD_CONTEXT[生产Context services<br/>标准Feature/Module身份；自身冻结configuration<br/>可变MultiProcessDataStore / storage / FileResourceLibrary<br/>真实locale / own-bundle files / Log4j]
+  STD_CONTEXT --> GRAPH
+  CONTENT_DSL[androidPlugin.content用途声明] --> CONTENT_JSON[bundle content.json → Feature lsprivilege.content<br/>最终DEX投影与Feature副本同源核对]
+  CONTENT_JSON --> STD_CONTEXT
   PREP_METADATA --> PREP_CLOSE[metadata阶段close可重试<br/>前置cleanup全成功且framework STOPPED才清child/source<br/>父根最后；失败留handle与所需文件<br/>不代表普通对象生命周期或native/worker终结]
   RUNTIME --> COMPONENTS[AndroidComponentServices<br/>启动选定CA与SCR / 精确provider tracker]
   COMPONENTS --> SERVICES[类型化ConfigurationAdmin / ServiceComponentRuntime]
-  SERVICES --> CONTEXT_BINDING[OsgiContextBinding<br/>独占CM factory configuration / 不注册caller Context]
   SERVICES --> DEFINITIONS[SCR创建无状态PluginDefinitionProvider]
   DEFINITIONS --> GRAPH[OsgiCallerDefinitionGraph<br/>核对已选key / Class / point / provider Context]
+  GRAPH --> TRANSFER[normal provider definition取得后<br/>metadata清理与stop成功；互斥单向转移删除权]
+  TRANSFER --> MATERIAL_TOKEN[共享AndroidMaterialLifetime<br/>实际loader图 / Context / URL / connection / stream]
+  MATERIAL_TOKEN -. 仅不可达后queue通知 .-> RECLAIMER[API31 PhantomReference/ReferenceQueue<br/>record只有owned路径/顺序/失败进度<br/>实际删除可重试；不反持token/loader/业务图]
+  TRANSFER --> OBJECTS
   subgraph CALLER_GRAPH[调用者私有创建图]
     GRAPH --> KOIN[CallerDefinitionGraph<br/>Koin factory / Any与精确StringQualifier]
     CONTEXT[OsgiPluginContext<br/>各provider组合自身能力接口] --> EXTENSIONS[OsgiExtensionArea<br/>完整已选key集合]
@@ -2715,6 +2724,6 @@ flowchart LR
   CONNECT --> ZIP[不可变标准Bundle内容]
 ```
 
-这些是现有源码中的新后端入口，尚未替换AndroidPluginHostBootstrap及旧安装运行路径。执行owner需先持有runtime，再start/resolve；stop返回框架事件，不代表业务/native已终结，也不删除冻结文件。content与每个wiring的loader身份被保留，资源查询前后核对revision，避免跳到更新后的内容。物化owner保留外层、嵌套和目录class/resource根及选定ABI native派生目录，源保留句柄仅由执行owner释放；不在Connect loader资源回调中重入Bundle.getResource(s)。动态Import-Package首次类/loader资源解析触发、MR有效视图、fragment附加根、标准native选择和Host真实consumer接线仍待实施；当前验证范围以gl-luo.2的实际证据为准，不将局部Android运行验证当作整个OSGi能力通过。
+这些入口已由生产AndroidStandardPluginHost承接，旧AndroidPluginHostBootstrap及从package manifest制造SDK身份/Context的装配源已删除。调用者先持准备handle，再复制/start/resolve，正常definition交付在metadata结束和材料token转移后创建；metadata handle.close不再删除已转移材料。公开wiring仅在resolve捕获期核验，运行期读取不可变自有loader图。stop不代表native/物理工作终结。物化owner保留外层、嵌套和目录class/resource根及选定ABI native派生目录，源保留句柄仅由执行owner释放；不在Connect loader资源回调中重入Bundle.getResource(s)。动态Import-Package首次类/loader资源解析触发、MR有效视图、fragment附加根、标准native选择和Host真实consumer接线仍待实施；当前验证范围以gl-luo.2的实际证据为准，不将局部Android运行验证当作整个OSGi能力通过。
 
-SCR仅创建无状态definition-provider；KSP生成构造定义，Host提供已选精确依赖边及各provider自己的Context，调用者私有Koin factory递归创建普通业务对象，无默认实例缓存。Context与业务对象不注册回服务表；OsgiOperations和ExtensionArea分别按精确Class/key与完整具名集合创建对象。正常scan五个工件已在API37模拟器完成新创建链的聚合调用：独立ScanCaller持有resolve所得ScanOperations并直接调用scan，Host仅通过共享suspend函数入口调用caller，不反射业务方法；独立JVM资格覆盖A→Bv2→C、两个贡献、原类typed caller、object延迟初始化及共享身份、factory重载/默认参数和注册表活跃时的产物/对象图GC观察。scan-todo通过带默认参数的Contribution factory创建，API31/37模拟器均已实际执行callBy并完成聚合；反射元数据的旧Android ClassLoader保留成本不属于业务图GC证明。普通函数Operation已通过类型化合同、具名Operations扩展和caller-owned直接适配发布，调用输入不进入构造metadata；支持本批静态来源、普通/suspend、重载/vararg与constructor/factory实例receiver，未恢复route或method-key分发。API31正常scan已执行describeFindings函数入口；非reified泛型多上界、具名context参数、顶层与成员扩展双receiver的typed调用已通过JVM真实SDK/KSP/bnd/D8/Felix/Koin资格，新增形态尚未运行Android验证；含默认参数的函数声明可通过完整显式实参的具名入口直接调用；函数入口的默认参数省略、inline/reified及匿名context参数仍未完成，新增形态的精确shape投影仍以UNAVAILABLE和具名gaps记录。具体类resolve返回原对象，其方法的默认参数和inline保持Kotlin原生语义，不受函数发布入口限制。普通方法关闭拦截、内部gate SPI及CM context/gate target已删除。该局部尚未接入生产bootstrap，模块退役、真实物理任务、native和Container的owner不因此改变，旧调用路径仍未删除；具体类多版本身份及完整冻结保留仍待后续验证。
+SCR仅创建无状态definition-provider；KSP生成构造定义，Host提供已选精确依赖边及各provider自己的Context，调用者私有Koin factory递归创建普通业务对象，无默认实例缓存。Context与业务对象不注册回服务表；OsgiOperations和ExtensionArea分别按精确Class/key与完整具名集合创建对象。正常scan五个工件已在API37模拟器完成新创建链的聚合调用：独立ScanCaller持有resolve所得ScanOperations并直接调用scan，Host仅通过共享suspend函数入口调用caller，不反射业务方法；独立JVM资格覆盖A→Bv2→C、两个贡献、原类typed caller、object延迟初始化及共享身份、factory重载/默认参数和注册表活跃时的产物/对象图GC观察。scan-todo通过带默认参数的Contribution factory创建，API31/37模拟器均已实际执行callBy并完成聚合；反射元数据的旧Android ClassLoader保留成本不属于业务图GC证明。普通函数Operation已通过类型化合同、具名Operations扩展和caller-owned直接适配发布，调用输入不进入构造metadata；支持本批静态来源、普通/suspend、重载/vararg与constructor/factory实例receiver，未恢复route或method-key分发。API31正常scan已执行describeFindings函数入口；非reified泛型多上界、具名context参数、顶层与成员扩展双receiver的typed调用已通过JVM真实SDK/KSP/bnd/D8/Felix/Koin资格，新增形态尚未运行Android验证；含默认参数的函数声明可通过完整显式实参的具名入口直接调用；函数入口的默认参数省略、inline/reified及匿名context参数仍未完成，新增形态的精确shape投影仍以UNAVAILABLE和具名gaps记录。具体类resolve返回原对象，其方法的默认参数和inline保持Kotlin原生语义，不受函数发布入口限制。普通方法关闭拦截、内部gate SPI及CM context/gate target已删除。普通scan已改由生产Host/Context与标准身份创建；原匿名服务及旧测试身份已移除。旧SDK Context制造链及AppContainer旧运行装配退出，Data catalog/bytes/revision/事务、worker取消/日志/物理close/barrier保留为未接新桥的内部职责；不发布旧执行服务。正常provider metadata stop与单向材料转移已有真实调用入口，高级DS持续基础设施仍按其实际依赖owner承接，不从组件存在推导普通Context禁令。TodoCheck保留callBy，API31共享reflection强Class缓存仍可能保持loader/token，整图入队/模块完整退休尚未证明。

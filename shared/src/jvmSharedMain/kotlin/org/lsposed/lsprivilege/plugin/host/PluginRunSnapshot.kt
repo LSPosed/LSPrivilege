@@ -5,7 +5,7 @@ import org.lsposed.lsprivilege.plugin.api.EncodedResourceRef
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.host.PackageExtensionRef as ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.OperationRef
 import org.lsposed.lsprivilege.plugin.api.OperationRequestEncoder
 import org.lsposed.lsprivilege.plugin.api.GeneratedOperationRoute
@@ -69,7 +69,7 @@ class FrozenRunSnapshot internal constructor(
     val hostApiMajor: Int,
     val hostApiMinor: Int,
     val kind: PluginRunKind,
-    val caller: ExactExtensionRef,
+    internal val caller: ExactExtensionRef,
     val executionDomain: ExecutionDomain,
     internal val activationDomain: OperationActivationDomain,
     val operation: OperationRef<*, *>,
@@ -276,11 +276,9 @@ fun interface PluginRunLauncher {
 }
 
 /** In-process runner used when the Host explicitly chooses local execution. */
-class LocalPluginRunLauncher internal constructor(
+internal class LocalPluginRunLauncher internal constructor(
     private val workspaceRoot: Path,
-    private val classLoaders: ModuleClassLoaderFactory,
-    private val environment: PluginRuntimeEnvironment,
-    private val compatibility: HostCompatibility,
+    private val openRuntime: (MaterializedRunWorkspace, FrozenOperationInvocation) -> PluginRunRuntime,
 ) : PluginRunLauncher {
     override fun start(snapshot: FrozenRunSnapshot): PluginRunHandle = startSession(snapshot)
 
@@ -298,7 +296,7 @@ class LocalPluginRunLauncher internal constructor(
         val parts = snapshot.split()
         val workspace = LocalRunMaterializer(workspaceRoot).materialize(parts.physical)
         return try {
-            val runtime = PluginRunRuntime.open(workspace, parts.invocation, classLoaders, environment, compatibility)
+            val runtime = openRuntime(workspace, parts.invocation)
             if (beforeOperationAdmission == null) {
                 runtime.start()
             } else {
@@ -534,10 +532,7 @@ class PluginRunCoordinator internal constructor(
                     val owner = source.modules.resolveUniqueModule(type.coordinate, type.moduleId)
                     val expectedClass = source.modules.requireOwnedClass(owner, type.className)
                     require(encoded.ref.typeId.isNotBlank()) { "resource reference has no resource type id" }
-                    val resourceLibrary = environment.resourceLibraryFactory(
-                        owner.plugin.toApiIdentity(),
-                        org.lsposed.lsprivilege.plugin.api.ModuleIdentity(owner.plugin.toApiIdentity(), owner.moduleId),
-                    )
+                    val resourceLibrary = source.resourceLibrary(owner)
                     val frozen = resourceLibrary.freeze(encoded.ref)
                     require(frozen.ref == encoded.ref) { "resource library froze another reference" }
                     FrozenRunResource(encoded.ref, type, frozen.bytes).also {

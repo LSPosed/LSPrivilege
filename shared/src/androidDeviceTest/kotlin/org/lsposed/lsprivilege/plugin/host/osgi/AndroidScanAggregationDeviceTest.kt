@@ -1,20 +1,18 @@
 package org.lsposed.lsprivilege.plugin.host.osgi
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import kotlinx.coroutines.flow.first
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
-import org.apache.logging.log4j.LogManager
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.lsposed.lsprivilege.plugin.api.*
-import org.lsposed.lsprivilege.plugin.host.FileResourceLibrary
 import org.lsposed.lsprivilege.plugin.host.HostCompatibility
 import org.lsposed.lsprivilege.plugin.host.PluginManager
 import org.lsposed.lsprivilege.plugin.host.StandardDomainRecord
@@ -27,25 +25,16 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
 import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
-import org.osgi.framework.FrameworkEvent
-import org.osgi.framework.launch.Framework
-import org.osgi.framework.namespace.PackageNamespace
-import org.osgi.framework.wiring.BundleWiring
 import java.io.File
 import java.nio.file.Files
 
 /** Manager installs normal distributions before Android bundles and caller-private Koin aggregate ordinary objects. */
 @RunWith(AndroidJUnit4::class)
 class AndroidScanAggregationDeviceTest {
-    @Test fun independentAndroidCallerResolvesConcreteOwnerAndAggregatesTwoContributionsThroughPrivateKoin() =
-        runScan(stopFramework = false)
-
-    // Qualifies held-loader resources and first business use; it does not prove a class was not loaded.
-    @Test fun heldCallerResourcesAndFirstBusinessUseAfterPublicFrameworkStop() = runScan(stopFramework = true)
-
-    private fun runScan(stopFramework: Boolean) = runBlocking {
+    @Test fun productionHostDeliversCallerOwnedObjectWithRealContextAndRetainedResources() = runBlocking {
         val testContext = InstrumentationRegistry.getInstrumentation().context
         val root = Files.createTempDirectory(testContext.cacheDir.toPath(), "scan-ds-").toFile()
+        var attemptOwner: AndroidStandardCallerPreparation? = null
         var preparation: AndroidProviderPreparation? = null
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         var failure: Throwable? = null
@@ -80,104 +69,123 @@ class AndroidScanAggregationDeviceTest {
             val callerInstallation = installations.single { it.features.single().id.artifactId == "scan-caller" }
             val callerCatalog = callerInstallation.declarationCatalog.single().bundles.single()
             val callerDeclaration = (callerCatalog.state as DeclarationCatalogState.Available).declarations.single { it.id == "example.scan.caller" }
-            manager.putStandardDomain(StandardDomainRecord("scan-caller-qualification", ExecutionDomain.APP_UID, identities,
-                StandardPublicationRef(InstalledFeatureIdentity(callerInstallation.archiveSha256, callerInstallation.features.single().id),
-                    standardId(callerCatalog.bundleId), callerCatalog.bundle.sha256, callerDeclaration.kind, callerDeclaration.id,
-                    requireNotNull(callerDeclaration.publication).componentName)), 0)
-            val input = manager.captureStandardPreparation("scan-caller-qualification")
+            val callerPublication = StandardPublicationRef(InstalledFeatureIdentity(callerInstallation.archiveSha256, callerInstallation.features.single().id),
+                standardId(callerCatalog.bundleId), callerCatalog.bundle.sha256, callerDeclaration.kind, callerDeclaration.id,
+                requireNotNull(callerDeclaration.publication).componentName)
+            val ownerInstallation = installations.single { it.features.single().id.artifactId == "scan-owner" }
+            val ownerCatalog = ownerInstallation.declarationCatalog.single().bundles.single()
+            val ownerDeclaration = (ownerCatalog.state as DeclarationCatalogState.Available).declarations.single { it.id == "example.scan.local" }
+            val ownerPublication = StandardPublicationRef(InstalledFeatureIdentity(ownerInstallation.archiveSha256, ownerInstallation.features.single().id),
+                standardId(ownerCatalog.bundleId), ownerCatalog.bundle.sha256, ownerDeclaration.kind, ownerDeclaration.id, ownerDeclaration.publication!!.componentName)
+            fun configuration(value: String) = kotlinx.serialization.json.JsonObject(mapOf("owner" to kotlinx.serialization.json.JsonPrimitive(value)))
+            val domain = StandardDomainRecord("scan-caller-qualification", ExecutionDomain.APP_UID, identities, callerPublication,
+                mapOf(callerPublication to configuration("caller"), ownerPublication to configuration("owner")))
+            manager.putStandardDomain(domain, 0)
+            val host = AndroidStandardPluginHost(testContext, manager)
             val platform = requireNotNull(javaClass.classLoader!!.getResource("osgi-runtime/platform-runtime-android.zip"))
-            val attempt = AndroidProviderPreparation(input, root.toPath(), PackagedAndroidPlatformRuntime(platform.toString(),
-                platform.openStream().use { it.readBytes() }), android.os.Build.SUPPORTED_ABIS.first())
+            val callerAttempt = host.prepareCaller("scan-caller-qualification", workRoot = root.toPath(),
+                platform = PackagedAndroidPlatformRuntime(platform.toString(), platform.openStream().use { it.readBytes() }))
+            attemptOwner = callerAttempt
+            val attempt = callerAttempt.preparation
             preparation = attempt
-            attempt.acquireInputs(manager)
-            attempt.startMetadata()
-            val plan = attempt.bindingPlan()
-            val services = attempt.componentServices
-            val registry = attempt.registry
-            val ownerRoutes = plan.providers.single { it.metadata.serviceType.name == "example.scan.owner.ScanOperations" }
-            val callerRoutes = plan.caller
-            val owner = attempt.bundle(ownerRoutes.metadata.location)
-            val caller = attempt.bundle(callerRoutes.metadata.location)
-            val apiBundle = input.features.single { it.installation.featureId.artifactId == "scan-api" }.bundles.single()
-            val api = attempt.bundle("bundle:${apiBundle.id}:${apiBundle.sha256}")
-            for (bundle in plan.providers.filter { it.publication.installation.featureId.artifactId in setOf("scan-owner", "scan-trailing", "scan-todo") }
-                .map { attempt.bundle(it.metadata.location) }.distinct()) {
-                val wire = bundle.adapt(BundleWiring::class.java).getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE)
-                    .single { it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == "example.scan.api" }
-                assertSame(api, wire.providerWiring.bundle)
+            // The product entry performs acquisition, metadata, plan and transfer itself.
+            val operation = callerAttempt.createCaller()
+            callerAttempt.close() // The old metadata handle relinquishes its references, never the delivered materials.
+            fun field(receiver: Any, name: String): Any? = receiver.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(receiver)
+            val callerContext = field(operation, "context") as PluginContext
+            // Inspect existing authored fields, never reflectively dispatch a business method.
+            val scanner = checkNotNull((field(operation, "scanner\$delegate") as Lazy<*>).value)
+            val ownerContext = field(scanner, "context") as PluginContext
+            assertEquals(ownerPublication.installation.featureId, ownerContext.plugin.feature)
+            assertEquals(ownerPublication.bundleId, ownerContext.module.artifact)
+            assertEquals(ownerPublication.bundleSha256, ownerContext.module.contentSha256)
+            assertEquals(configuration("owner"), ownerContext.configuration)
+            assertEquals(configuration("caller"), callerContext.configuration)
+            val about = ownerContext.files.open("about") as PluginFileOpenResult.Found
+            fun PluginReadableSource.text(): String = use {
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(128)
+                while (true) { val count = read(buffer, 0, buffer.size); if (count < 0) break; output.write(buffer, 0, count) }
+                output.toString("UTF-8")
             }
-            val ownerWire = caller.adapt(BundleWiring::class.java).getRequiredWires(PackageNamespace.PACKAGE_NAMESPACE)
-                .single { it.capability.attributes[PackageNamespace.PACKAGE_NAMESPACE] == "example.scan.owner" }
-            assertSame(owner, ownerWire.providerWiring.bundle)
-            // This is the existing legacy SDK test Context, not a Feature/versionCode conversion.
-            val plugin = PluginIdentity(PluginCoordinate("example.scan", "scan-owner"), 1,
-                PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.UNIVERSAL, 31))
-            // These non-scan capabilities are lightweight test fixtures, not product-service qualifications.
-            val storage = object : PluginStorage {
-                override val dataRoot = File(root, "data").toPath().also { Files.createDirectories(it) }
-                override val cacheRoot = File(root, "cache").toPath().also { Files.createDirectories(it) }
-                override val temporaryRoot = File(root, "temporary").toPath().also { Files.createDirectories(it) }
-                override fun resolveData(relative: String) = dataRoot.resolve(relative)
-                override fun resolveCache(relative: String) = cacheRoot.resolve(relative)
-                override fun resolveTemporary(relative: String) = temporaryRoot.resolve(relative)
-            }
-            fun contextFor(id: String, operations: Operations, extensions: ExtensionArea): PluginContext {
-                val identity = plugin.copy(coordinate = PluginCoordinate("example.scan", id))
-                return OsgiPluginContext(identity, ModuleIdentity(identity, id), operations, extensions, object : PluginLocalization {
-                    override val locale = MutableStateFlow("en")
-                    override fun openBundle(namespace: String, requestedLocale: String) = PluginBundleOpenResult.MissingNamespace(namespace)
-                }, FileResourceLibrary(File(root, "resources").toPath()), storage, object : PluginFiles {
-                    override fun open(resourceId: String, child: String?) = PluginFileOpenResult.MissingResource(resourceId)
-                }, PreferenceDataStoreFactory.create(scope = scope) { File(root, "$id.preferences_pb") }, LogManager::getLogger)
-            }
-            val graph = OsgiCallerDefinitionGraph.create(registry, plan.providers.map { provider ->
-                OsgiDefinitionBinding(provider.exactKey, attempt.providerReference(provider),
-                    { operations, extensions -> contextFor(provider.publication.installation.featureId.artifactId, operations, extensions) },
-                    dependencyKeys = provider.dependencyKeys, collectionKeys = provider.collectionKeys,
-                    operations = provider.operations, extensions = provider.extensions,
-                    operationDiagnostics = provider.operationDiagnostics, extensionDiagnostics = provider.extensionDiagnostics,
-                    constructionDiagnostics = provider.constructionDiagnostics)
-            })
-            val operation = graph.get(plan.callerKey)
-            assertSame(caller.adapt(BundleWiring::class.java).classLoader, operation.javaClass.classLoader)
+            assertEquals("Scan Owner: aggregates the selected TextCheck contributions.\n", about.source.text())
+            val localized = ownerContext.localization.openBundle("example.scan.owner", "en") as PluginBundleOpenResult.Found
+            assertEquals(PluginLocaleFallback.EXACT, localized.fallback)
+            assertEquals("scan.title=Scan Owner\n", localized.source.text())
+            assertTrue(ownerContext.files.open("not-declared") is PluginFileOpenResult.MissingResource)
+            val preference = androidx.datastore.preferences.core.stringPreferencesKey("qualification")
+            ownerContext.settings.edit { it[preference] = "mutable-setting" }
+            assertEquals("mutable-setting", ownerContext.settings.data.first()[preference])
+            assertEquals(configuration("owner"), ownerContext.configuration)
+            assertTrue(Files.isDirectory(ownerContext.storage.dataRoot))
+            ownerContext.logger("scan-qualification").info("Real standard Context services are available")
+            val ownerLoader = operation.javaClass.classLoader!!.loadClass("example.scan.owner.ScanOperations").classLoader!!
             @Suppress("UNCHECKED_CAST")
             val invoke = operation as (suspend (String, Boolean) -> List<String>)
-            val description = services.componentRuntime.getComponentDescriptionDTO(owner, "example.scan.owner.ScanOperations")
-            val configurations = services.componentRuntime.getComponentConfigurationDTOs(requireNotNull(description))
-            val componentId = attempt.providerReference(ownerRoutes).getProperty("component.id")
-            assertTrue("Selected component=$componentId (${componentId?.javaClass?.name}); configurations=" +
-                configurations.joinToString { "${it.id}:refs=${it.satisfiedReferences.map { reference -> reference.name }}" },
-                configurations.any { dto -> dto.id == componentId && dto.satisfiedReferences.all {
-                    reference -> reference.name == "osgi.ds.satisfying.condition"
-                } })
-            assertNull(registry.getServiceReference(PluginContext::class.java))
-            val ownerLoader = owner.adapt(BundleWiring::class.java).classLoader
-            val framework = registry.getBundle(0) as Framework
-            if (stopFramework) {
-                framework.stop()
-                val stopped = framework.waitForStop(10_000)
-                assertEquals(FrameworkEvent.STOPPED, stopped.type)
-                assertNull(stopped.throwable)
-            }
+            // Creation retires normal metadata infrastructure; the frozen graph owns continued access.
             fun resource(path: String): String = requireNotNull(ownerLoader.getResourceAsStream(path)) {
-                "Held owner loader could not open $path (stopFramework=$stopFramework)"
+                "Held owner loader could not open $path"
             }.bufferedReader().use { it.readText() }
             assertEquals("Scan Owner: aggregates the selected TextCheck contributions.\n", resource("example/scan/owner/about.txt"))
+            val aboutUrl = checkNotNull(ownerLoader.getResource("example/scan/owner/about.txt"))
+            val connection = aboutUrl.openConnection()
+            connection.useCaches = false
+            assertFalse(connection.useCaches)
+            val platformConnection = connection.javaClass.getDeclaredField("delegate").apply { isAccessible = true }.get(connection) as java.net.URLConnection
+            println("Material URL connection chain: ${connection.javaClass.name} -> ${platformConnection.javaClass.name}")
+            // DexPathList embeds its own handler; recreating a URL from text would change that contract.
+            assertEquals(platformConnection.contentLengthLong, connection.contentLengthLong)
+            assertEquals(platformConnection.contentLength, connection.contentLength)
+            assertEquals(platformConnection.headerFields, connection.headerFields)
+            assertEquals(platformConnection.getHeaderField("content-length"), connection.getHeaderField("content-length"))
+            assertEquals(about.metadata.size.toInt(), connection.contentLength)
+            assertEquals("scan.title=Scan Owner\n", java.net.URL(aboutUrl, "i18n/en.properties").openStream().bufferedReader().use { it.readText() })
+            val opened = aboutUrl.openStream()
+            assertTrue(opened.read() >= 0)
+            opened.close()
+            opened.close() // Successful close is idempotent and relinquishes this stream's material share.
+
             assertEquals("Scan API: shared TextCheck contract and Finding values.\n", resource("example/scan/api/about.txt"))
             val all = invoke("TODO ", true)
             assertEquals(2, all.size)
-            assertTrue(all[0].toString().contains("ruleId=todo"))
-            assertTrue(all[1].toString().contains("ruleId=trailing"))
+            assertTrue(all[0].contains("ruleId=todo"))
+            assertTrue(all[1].contains("ruleId=trailing"))
+            manager.setFeatureGloballyEnabled(ownerPublication.installation, false)
+            manager.putStandardDomain(StandardDomainRecord(domain.hostDomainId, domain.executionDomain, identities, callerPublication,
+                mapOf(ownerPublication to configuration("later"))), 1)
+            host.refreshManagement()
+            assertTrue(host.management.value is StandardHostManagement.Available)
+            assertEquals(configuration("owner"), ownerContext.configuration)
             val filtered = invoke("TODO ", false)
             assertEquals(1, filtered.size)
-            assertTrue(filtered.single().toString().contains("ruleId=trailing"))
+            assertTrue(filtered.single().contains("ruleId=trailing"))
+            // Deterministic file-state qualification, not a claim that this callBy graph reached the queue.
+            val cleanupRoot = Files.createTempDirectory(root.toPath(), "cleanup-mechanism-")
+            val child = cleanupRoot.resolve("child")
+            val blocked = Files.createDirectories(child.resolve("source/blocked"))
+            Files.write(blocked.resolve("bytes"), byteArrayOf(1))
+            val cleanup = AndroidMaterialCleanup(cleanupRoot, listOf(child))
+            check(blocked.toFile().setReadable(false, false))
+            check(blocked.toFile().setExecutable(false, false))
+            try {
+                assertThrows(Exception::class.java) { cleanup.reclaim() }
+                assertTrue(Files.exists(cleanupRoot))
+                assertEquals(child.resolve("source"), cleanup.pendingPaths().first())
+            } finally {
+                check(blocked.toFile().setReadable(true, true))
+                check(blocked.toFile().setExecutable(true, true))
+            }
+            cleanup.reclaim()
+            assertTrue(cleanup.pendingPaths().isEmpty())
+            assertFalse(Files.exists(cleanupRoot))
+
         } catch (error: Throwable) {
             failure = error
             throw error
         } finally {
             scope.cancel()
             try {
-                preparation?.close()
+                attemptOwner?.close()
             } catch (cleanup: Throwable) {
                 if (failure == null) throw cleanup else failure.addSuppressed(cleanup)
             }

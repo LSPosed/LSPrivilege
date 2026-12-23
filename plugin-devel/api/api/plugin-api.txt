@@ -371,33 +371,29 @@ TYPE org.lsposed.lsprivilege.plugin.api.EncodedResourceRef class public final
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ExactExtensionRef class public final
-  CTOR public ExactExtensionRef(org.lsposed.lsprivilege.plugin.api.PluginIdentity,java.lang.String,java.lang.String,java.lang.String)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity component1()
+  CTOR public ExactExtensionRef(org.lsposed.lsprivilege.plugin.api.ModuleIdentity,java.lang.String,java.lang.String)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ModuleIdentity component1()
   METHOD public final java.lang.String component2()
   METHOD public final java.lang.String component3()
-  METHOD public final java.lang.String component4()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ExactExtensionRef copy(org.lsposed.lsprivilege.plugin.api.PluginIdentity,java.lang.String,java.lang.String,java.lang.String)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ExactExtensionRef copy(org.lsposed.lsprivilege.plugin.api.ModuleIdentity,java.lang.String,java.lang.String)
   METHOD public boolean equals(java.lang.Object)
   METHOD public final java.lang.String getExtensionId()
   METHOD public final java.lang.String getExtensionPointId()
-  METHOD public final java.lang.String getModuleId()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ModuleIdentity getModule()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity getPlugin()
   METHOD public int hashCode()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.StableExtensionRef stable()
   METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity:optional=false:vararg=false,VALUE:moduleId:kotlin.String:optional=false:vararg=false,VALUE:extensionPointId:kotlin.String:optional=false:vararg=false,VALUE:extensionId:kotlin.String:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_CTOR(VALUE:module:org.lsposed.lsprivilege.plugin.api.ModuleIdentity:optional=false:vararg=false,VALUE:extensionPointId:kotlin.String:optional=false:vararg=false,VALUE:extensionId:kotlin.String:optional=false:vararg=false):typeParameters=[]
   KOTLIN_PROPERTY extensionId:kotlin.String
   KOTLIN_PROPERTY extensionPointId:kotlin.String
-  KOTLIN_PROPERTY moduleId:kotlin.String
+  KOTLIN_PROPERTY module:org.lsposed.lsprivilege.plugin.api.ModuleIdentity
   KOTLIN_PROPERTY plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity
-  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.PluginIdentity:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.ModuleIdentity:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION component3():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component4():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity:optional=true:vararg=false,VALUE:moduleId:kotlin.String:optional=true:vararg=false,VALUE:extensionPointId:kotlin.String:optional=true:vararg=false,VALUE:extensionId:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ExactExtensionRef:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:module:org.lsposed.lsprivilege.plugin.api.ModuleIdentity:optional=true:vararg=false,VALUE:extensionPointId:kotlin.String:optional=true:vararg=false,VALUE:extensionId:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ExactExtensionRef:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION stable():org.lsposed.lsprivilege.plugin.api.StableExtensionRef:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ExecutionDomain enum public final
@@ -529,21 +525,25 @@ TYPE org.lsposed.lsprivilege.plugin.api.GeneratedOperationRoute interface public
   KOTLIN_FUNCTION invokeBlocking(VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:arguments:kotlin.collections.List<kotlin.Any?>:optional=false:vararg=false):kotlin.Any?:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ModuleIdentity class public final
-  CTOR public ModuleIdentity(org.lsposed.lsprivilege.plugin.api.PluginIdentity,java.lang.String)
+  CTOR public ModuleIdentity(org.lsposed.lsprivilege.plugin.api.PluginIdentity,org.osgi.service.feature.ID,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity component1()
-  METHOD public final java.lang.String component2()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ModuleIdentity copy(org.lsposed.lsprivilege.plugin.api.PluginIdentity,java.lang.String)
+  METHOD public final org.osgi.service.feature.ID component2()
+  METHOD public final java.lang.String component3()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ModuleIdentity copy(org.lsposed.lsprivilege.plugin.api.PluginIdentity,org.osgi.service.feature.ID,java.lang.String)
   METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.lang.String getId()
+  METHOD public final org.osgi.service.feature.ID getArtifact()
+  METHOD public final java.lang.String getContentSha256()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity getPlugin()
   METHOD public int hashCode()
   METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity:optional=false:vararg=false,VALUE:id:kotlin.String:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY id:kotlin.String
+  KOTLIN_CTOR(VALUE:plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity:optional=false:vararg=false,VALUE:artifact:org.osgi.service.feature.ID:optional=false:vararg=false,VALUE:contentSha256:kotlin.String:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY artifact:org.osgi.service.feature.ID
+  KOTLIN_PROPERTY contentSha256:kotlin.String
   KOTLIN_PROPERTY plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity
   KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.PluginIdentity:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity:optional=true:vararg=false,VALUE:id:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ModuleIdentity:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():org.osgi.service.feature.ID:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component3():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity:optional=true:vararg=false,VALUE:artifact:org.osgi.service.feature.ID:optional=true:vararg=false,VALUE:contentSha256:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ModuleIdentity:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
@@ -1284,6 +1284,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$MissingNamespace 
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginContext interface public abstract
+  METHOD public abstract kotlinx.serialization.json.JsonObject getConfiguration()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.ExtensionArea getExtensions()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginFiles getFiles()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginLocalization getLocalization()
@@ -1294,6 +1295,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginContext interface public abstract
   METHOD public abstract androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> getSettings()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginStorage getStorage()
   METHOD public abstract org.apache.logging.log4j.Logger logger(java.lang.String)
+  KOTLIN_PROPERTY configuration:kotlinx.serialization.json.JsonObject
   KOTLIN_PROPERTY extensions:org.lsposed.lsprivilege.plugin.api.ExtensionArea
   KOTLIN_PROPERTY files:org.lsposed.lsprivilege.plugin.api.PluginFiles
   KOTLIN_PROPERTY localization:org.lsposed.lsprivilege.plugin.api.PluginLocalization
@@ -1531,25 +1533,21 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginFiles interface public abstract
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFiles$DefaultImpls class public static final
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginIdentity class public final
-  CTOR public PluginIdentity(org.lsposed.lsprivilege.plugin.api.PluginCoordinate,long,org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginCoordinate component1()
-  METHOD public final long component2()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget component3()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity copy(org.lsposed.lsprivilege.plugin.api.PluginCoordinate,long,org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget)
+  CTOR public PluginIdentity(org.osgi.service.feature.ID,java.lang.String)
+  METHOD public final org.osgi.service.feature.ID component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity copy(org.osgi.service.feature.ID,java.lang.String)
   METHOD public boolean equals(java.lang.Object)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginCoordinate getCoordinate()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget getTarget()
-  METHOD public final long getVersionCode()
+  METHOD public final java.lang.String getArchiveSha256()
+  METHOD public final org.osgi.service.feature.ID getFeature()
   METHOD public int hashCode()
   METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:coordinate:org.lsposed.lsprivilege.plugin.api.PluginCoordinate:optional=false:vararg=false,VALUE:versionCode:kotlin.Long:optional=false:vararg=false,VALUE:target:org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY coordinate:org.lsposed.lsprivilege.plugin.api.PluginCoordinate
-  KOTLIN_PROPERTY target:org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget
-  KOTLIN_PROPERTY versionCode:kotlin.Long
-  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.PluginCoordinate:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component2():kotlin.Long:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component3():org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:coordinate:org.lsposed.lsprivilege.plugin.api.PluginCoordinate:optional=true:vararg=false,VALUE:versionCode:kotlin.Long:optional=true:vararg=false,VALUE:target:org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.PluginIdentity:suspend=false:typeParameters=[]
+  KOTLIN_CTOR(VALUE:feature:org.osgi.service.feature.ID:optional=false:vararg=false,VALUE:archiveSha256:kotlin.String:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY archiveSha256:kotlin.String
+  KOTLIN_PROPERTY feature:org.osgi.service.feature.ID
+  KOTLIN_FUNCTION component1():org.osgi.service.feature.ID:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:feature:org.osgi.service.feature.ID:optional=true:vararg=false,VALUE:archiveSha256:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.PluginIdentity:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
@@ -1607,25 +1605,23 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginReadableSource interface public ab
   KOTLIN_FUNCTION read(VALUE:buffer:kotlin.ByteArray:optional=false:vararg=false,VALUE:offset:kotlin.Int:optional=false:vararg=false,VALUE:length:kotlin.Int:optional=false:vararg=false):kotlin.Int:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginResourceRef class public final
-  CTOR public PluginResourceRef(org.lsposed.lsprivilege.plugin.api.PluginIdentity,java.lang.String,java.lang.String)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity component1()
+  CTOR public PluginResourceRef(org.lsposed.lsprivilege.plugin.api.ModuleIdentity,java.lang.String)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ModuleIdentity component1()
   METHOD public final java.lang.String component2()
-  METHOD public final java.lang.String component3()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginResourceRef copy(org.lsposed.lsprivilege.plugin.api.PluginIdentity,java.lang.String,java.lang.String)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginResourceRef copy(org.lsposed.lsprivilege.plugin.api.ModuleIdentity,java.lang.String)
   METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.lang.String getModuleId()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ModuleIdentity getModule()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity getPlugin()
   METHOD public final java.lang.String getResourceId()
   METHOD public int hashCode()
   METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity:optional=false:vararg=false,VALUE:moduleId:kotlin.String:optional=false:vararg=false,VALUE:resourceId:kotlin.String:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY moduleId:kotlin.String
+  KOTLIN_CTOR(VALUE:module:org.lsposed.lsprivilege.plugin.api.ModuleIdentity:optional=false:vararg=false,VALUE:resourceId:kotlin.String:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY module:org.lsposed.lsprivilege.plugin.api.ModuleIdentity
   KOTLIN_PROPERTY plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity
   KOTLIN_PROPERTY resourceId:kotlin.String
-  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.PluginIdentity:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.ModuleIdentity:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component3():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity:optional=true:vararg=false,VALUE:moduleId:kotlin.String:optional=true:vararg=false,VALUE:resourceId:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.PluginResourceRef:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:module:org.lsposed.lsprivilege.plugin.api.ModuleIdentity:optional=true:vararg=false,VALUE:resourceId:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.PluginResourceRef:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
@@ -1912,31 +1908,3 @@ TYPE org.lsposed.lsprivilege.plugin.api.RunResources interface public abstract
 TYPE org.lsposed.lsprivilege.plugin.api.RunSessionStopHandler interface public abstract
   METHOD public abstract void requestStop()
   KOTLIN_FUNCTION requestStop():kotlin.Unit:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.StableExtensionRef class public final
-  CTOR public StableExtensionRef(org.lsposed.lsprivilege.plugin.api.PluginCoordinate,java.lang.String,java.lang.String,java.lang.String)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginCoordinate component1()
-  METHOD public final java.lang.String component2()
-  METHOD public final java.lang.String component3()
-  METHOD public final java.lang.String component4()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.StableExtensionRef copy(org.lsposed.lsprivilege.plugin.api.PluginCoordinate,java.lang.String,java.lang.String,java.lang.String)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.lang.String getExtensionId()
-  METHOD public final java.lang.String getExtensionPointId()
-  METHOD public final java.lang.String getModuleId()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginCoordinate getPlugin()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:plugin:org.lsposed.lsprivilege.plugin.api.PluginCoordinate:optional=false:vararg=false,VALUE:moduleId:kotlin.String:optional=false:vararg=false,VALUE:extensionPointId:kotlin.String:optional=false:vararg=false,VALUE:extensionId:kotlin.String:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY extensionId:kotlin.String
-  KOTLIN_PROPERTY extensionPointId:kotlin.String
-  KOTLIN_PROPERTY moduleId:kotlin.String
-  KOTLIN_PROPERTY plugin:org.lsposed.lsprivilege.plugin.api.PluginCoordinate
-  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.PluginCoordinate:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component3():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component4():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:plugin:org.lsposed.lsprivilege.plugin.api.PluginCoordinate:optional=true:vararg=false,VALUE:moduleId:kotlin.String:optional=true:vararg=false,VALUE:extensionPointId:kotlin.String:optional=true:vararg=false,VALUE:extensionId:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.StableExtensionRef:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]

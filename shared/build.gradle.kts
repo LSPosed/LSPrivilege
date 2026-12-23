@@ -16,9 +16,13 @@ dependencies {
     add(androidScrBundle.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidScrBundleElements")))
     add(androidConfigAdminBundle.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidConfigAdminBundleElements")))
 }
+val androidPlatformRuntimeResources = layout.buildDirectory.dir("generated/android-platform-runtime/resources")
+val stageAndroidPlatformRuntime = tasks.register<Sync>("stageAndroidPlatformRuntime") {
+    from(androidPlatformDistribution) { rename { "platform-runtime-android.zip" } }
+    into(androidPlatformRuntimeResources.map { it.dir("osgi-runtime") })
+}
 val androidComponentTestResources = layout.buildDirectory.dir("generated/android-component-test-bundles/resources")
 val stageAndroidComponentTestBundles = tasks.register<Sync>("stageAndroidComponentTestBundles") {
-    from(androidPlatformDistribution) { rename { "platform-runtime-android.zip" } }
     from(androidScrBundle) { rename { "scr.jar" } }
     from(androidConfigAdminBundle) { rename { "configadmin.jar" } }
     into(androidComponentTestResources.map { it.dir("osgi-runtime") })
@@ -202,6 +206,7 @@ kotlin {
             }
         }
         getByName("androidMain") {
+            resources.srcDir(files(androidPlatformRuntimeResources).builtBy(stageAndroidPlatformRuntime))
             dependsOn(jvmSharedMain)
             dependencies {
                 implementation("org.apache.felix:org.apache.felix.framework:7.0.5")

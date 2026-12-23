@@ -20,6 +20,8 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import javax.inject.Inject
 
 abstract class AndroidPluginExtension @Inject constructor() {
+    val content = AndroidContentDeclaration()
+    fun content(action: org.gradle.api.Action<AndroidContentDeclaration>) { action.execute(content) }
     abstract val sdkDirectory: DirectoryProperty
     abstract val compileSdk: Property<String>
     abstract val buildToolsVersion: Property<String>
@@ -79,7 +81,13 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
                     objects.named(LibraryElements::class.java, LibraryElements.JAR))
             }.files
         }
+        val content = tasks.register("generateAndroidPluginContent", AndroidContentTask::class.java) {
+            filesJson.set(providers.provider { extension.content.files.map { com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(it) } })
+            localizationJson.set(providers.provider { extension.content.localization.map { com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(it) } })
+            outputDirectory.set(layout.buildDirectory.dir("generated/android-plugin-content"))
+        }
         val bundle = tasks.named("jar", Jar::class.java) {
+            from(content.flatMap { it.outputDirectory })
             extensions.getByType(BundleTaskExtension::class.java).properties.putAll(providers.provider {
                 val toolPath = File(AndroidBundleRequirements::class.java.protectionDomain.codeSource.location.toURI()).absolutePath
                 mapOf<String, Any>(
