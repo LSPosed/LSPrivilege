@@ -2656,9 +2656,16 @@ flowchart TB
 
 ## Android Connect 后端当前接线
 
+标准发行物安装源码现复用既有PluginManager与事务边界；Android scan资格输入由正常ZIP安装后的内容物化。原XML保留相对URL，不缓存staging绝对base。该新增安装路径的host/device门禁尚未运行；既有直接bundle聚合证据不自动覆盖此路径。离线Repository referral递归承接仍是具名未实现项，首批不以静默忽略referral冒充完整标准仓库支持。
+
 ```mermaid
 flowchart LR
   PLATFORM_BUILD[plugin-devel/android-runtime<br/>固定SCR与ConfigAdmin平台派生] --> PLATFORM_OUT[Android DEX bundles / Repository / ZIP]
+  SCAN_ZIP[正常scan发行ZIP<br/>androidPluginDistributionElements] --> INSTALL_DIST[既有PluginManager.installDistribution<br/>复用archive source / stager / store lock]
+  INSTALL_DIST --> VERIFY_DIST[FeatureService / Felix StaxParser标准模型<br/>局部Woodstox预检XML<br/>引用 / digest-size / bundle manifest核验]
+  VERIFY_DIST --> DIST_STORE[distributions/archiveSha256<br/>原ZIP + content + origin原子发布<br/>幂等保留首次来源 / 不改业务选择]
+  DIST_STORE --> DIST_CATALOG[distributionInventory<br/>Feature / bundle静态目录<br/>非Operation目录；不启动SCR]
+  DIST_STORE --> INPUT
   INPUT[冻结工件记录与源工件保留] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
   MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve]
   RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]

@@ -41,10 +41,12 @@ val findings = scanner.scan("TODO  ", includeTodo = true)
 
 根应用构建通过 `includeBuild` 消费同一组正常产物。消费者显式声明五项
 `example.scan:<module>:1.0.0` 依赖，并请求 `Category.LIBRARY`、
-`Usage.JAVA_RUNTIME`、`LibraryElements.JAR`、`TargetJvmEnvironment.ANDROID`。
-五个模块的 `androidPluginBundleElements` 提供这些标准属性，Gradle 选择最终
-DEX JAR 并保留其构建任务依赖；无需读取固定 build 路径或手动复制发布 JAR。
+`Usage.JAVA_RUNTIME`、`LibraryElements=zip`、`TargetJvmEnvironment.ANDROID`。
+五个模块的 `androidPluginDistributionElements` 提供这些属性，Gradle 选择正常
+发行 ZIP 并保留其构建任务依赖；无需读取固定 build 路径或手动复制发布 JAR。
 运行输入集合应设为非传递，不把 JVM 编译依赖自动当作安装插件。
+
+Android 聚合输入先经既有 `PluginManager.installDistribution` 安装，复用 archive source/stager 和事务锁；标准 Feature、Repository 内容引用、最终 bundle 摘要/大小与 manifest 身份均在 staging 验证。原归档、解包内容和来源事实一起原子发布到 `distributions/<archiveSha256>/`，重装保留首次来源；materializer 使用安装后的 bundle 路径。安装目录只提供 Feature/bundle 静态事实，不启动 SCR、不伪造旧 manifest 或 Operation 目录，也不改变现有业务选择。该安装纵切已通过两项主机测试及 API 31 模拟器上的原聚合调用单例，覆盖标准解析依赖的实际 Android 初始化与安装后加载；这不是产品 bootstrap、完整管理或冻结/native 能力已完成的证明。
 
 `sdk` composite 的真实 API/KSP 源码仍位于原目录，但其输出位于本示例的
 `sdk/build/projects/`，与根应用相同源码项目的默认 build 目录分离。

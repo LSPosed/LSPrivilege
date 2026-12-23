@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.LinkOption
@@ -307,7 +308,7 @@ internal fun requireArchivePath(value: String): Path {
     require(segments.isNotEmpty() && segments.none { it.isEmpty() || it == "." || it == ".." }) {
         "invalid ZIP entry path"
     }
-    return Path.of(segments.first(), *segments.drop(1).toTypedArray())
+    return Paths.get(segments.first(), *segments.drop(1).toTypedArray())
 }
 
 private fun zipEntry(bytes: ByteArray, expected: String): ByteArray? {

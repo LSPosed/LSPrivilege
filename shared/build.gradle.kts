@@ -21,25 +21,25 @@ val stageAndroidComponentTestBundles = tasks.register<Sync>("stageAndroidCompone
     into(androidComponentTestResources.map { it.dir("osgi-runtime") })
 }
 
-val androidScanBundles = configurations.create("androidScanBundles") {
+val androidScanDistributions = configurations.create("androidScanDistributions") {
     isCanBeConsumed = false
     isTransitive = false
     attributes {
         attribute(org.gradle.api.attributes.Category.CATEGORY_ATTRIBUTE, objects.named(org.gradle.api.attributes.Category.LIBRARY))
         attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE, objects.named(org.gradle.api.attributes.Usage.JAVA_RUNTIME))
-        attribute(org.gradle.api.attributes.LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(org.gradle.api.attributes.LibraryElements.JAR))
+        attribute(org.gradle.api.attributes.LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named("zip"))
         attribute(org.gradle.api.attributes.java.TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(org.gradle.api.attributes.java.TargetJvmEnvironment.ANDROID))
     }
 }
 dependencies {
     listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner", "scan-caller").forEach {
-        add(androidScanBundles.name, "example.scan:$it:1.0.0")
+        add(androidScanDistributions.name, "example.scan:$it:1.0.0")
     }
 }
 val androidScanTestResources = layout.buildDirectory.dir("generated/android-scan-test-bundles/resources")
 val stageAndroidScanTestBundles = tasks.register<Sync>("stageAndroidScanTestBundles") {
-    from(androidScanBundles)
-    into(androidScanTestResources.map { it.dir("scan-bundles") })
+    from(androidScanDistributions)
+    into(androidScanTestResources.map { it.dir("scan-distributions") })
 }
 
 val pluginSchemaSource = rootProject.file(
@@ -98,6 +98,17 @@ kotlin {
         val jvmSharedMain = getByName("jvmSharedMain") {
             resources.srcDir(generatePluginSchema)
             dependencies {
+                compileOnly("org.osgi:osgi.core:8.0.0")
+                implementation("org.apache.felix:org.apache.felix.utils:1.11.10")
+                implementation("org.osgi:org.osgi.service.feature:1.0.0")
+                implementation("org.apache.felix:org.apache.felix.feature:1.0.2")
+                implementation("org.apache.felix:org.apache.felix.cm.json:2.0.0")
+                implementation("org.osgi:org.osgi.util.converter:1.0.9")
+                implementation("jakarta.json:jakarta.json-api:2.0.2")
+                implementation("org.apache.johnzon:johnzon-core:1.2.19:jakarta")
+                implementation("com.fasterxml.woodstox:woodstox-core:7.3.0")
+                implementation("org.codehaus.woodstox:stax2-api:4.3.1")
+                implementation("javax.xml.stream:stax-api:1.0-2")
                 api(project(":plugin-devel:api")) {
                     exclude(group = "net.java.dev.jna", module = "jna")
                 }
@@ -151,10 +162,12 @@ kotlin {
         }
         getByName("jvmMain") {
             dependencies {
+                runtimeOnly("org.osgi:osgi.core:8.0.0")
                 api("net.java.dev.jna:jna:5.19.1")
             }
         }
         getByName("androidHostTest") {
+            resources.srcDir(files(androidScanTestResources).builtBy(stageAndroidScanTestBundles))
             dependencies {
                 implementation(kotlin("test"))
                 implementation("junit:junit:4.13.2")
@@ -177,7 +190,6 @@ kotlin {
             dependsOn(jvmSharedMain)
             dependencies {
                 implementation("org.apache.felix:org.apache.felix.framework:7.0.5")
-                implementation("org.apache.felix:org.apache.felix.utils:1.11.10")
                 implementation("org.osgi:org.osgi.service.cm:1.6.1")
                 implementation("org.osgi:org.osgi.service.component:1.5.1")
                 implementation("org.osgi:org.osgi.util.function:1.2.0")
