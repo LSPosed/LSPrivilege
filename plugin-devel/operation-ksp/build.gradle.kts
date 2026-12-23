@@ -29,6 +29,11 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    val apiRuntimeClasspath = project(":plugin-devel:api").configurations.getByName("runtimeClasspath")
+    inputs.files(apiRuntimeClasspath).withPropertyName("pluginApiRuntimeClasspath")
+        .withNormalizer(ClasspathNormalizer::class.java)
+    dependsOn(apiRuntimeClasspath)
+    systemProperty("lsprivilege.plugin.api.runtime.classpath", apiRuntimeClasspath.asPath)
     dependsOn(tasks.jar, project(":plugin-devel:api").tasks.named("jar"))
     inputs.files(
         rootProject.fileTree("plugin-devel/package-gradle-plugin") {

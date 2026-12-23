@@ -24,6 +24,10 @@ class ManagedOperationGenerationTest {
     }
 
     private fun runFixture(splitContract: Boolean) {
+        val apiRuntime = requireNotNull(System.getProperty("lsprivilege.plugin.api.runtime.classpath"))
+            .split(java.io.File.pathSeparator).filter(String::isNotBlank).joinToString(",") {
+                "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+            }
         Files.copy(Path.of(requireNotNull(System.getProperty("lsprivilege.plugin.api.jar"))), project.resolve("plugin-api.jar"))
         Files.copy(Path.of(requireNotNull(System.getProperty("lsprivilege.operation.processor.jar"))), project.resolve("operation-ksp.jar"))
         write("settings.gradle.kts", """
@@ -41,6 +45,7 @@ class ManagedOperationGenerationTest {
             val dsBundles by configurations.creating
             dependencies {
                 implementation(files("plugin-api.jar"))
+                runtimeOnly(files($apiRuntime))
                 implementation("org.apache.felix:org.apache.felix.framework:8.1.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                 dsBundles("org.osgi:org.osgi.util.function:1.2.0") { isTransitive = false }
@@ -266,19 +271,9 @@ class ManagedOperationGenerationTest {
                 noConstruction()
                 fun factories() = bc.getServiceReferences(factoryType.name, "(component.factory=" + holder + ")")?.toList().orEmpty().filter { it.bundle == bundle }
                 check(factories().isEmpty()) { "mandatory context must gate factory registration" }
-                val hostContext = object : PluginContext {
-                    override val plugin get() = error("unused")
-                    override val module get() = error("unused")
-                    override val operations get() = error("unused")
-                    override val extensions get() = error("unused")
-                    override val localization get() = error("unused")
-                    override val resourceLibrary get() = error("unused")
-                    override val artifacts get() = error("unused")
-                    override val storage get() = error("unused")
-                    override val files get() = error("unused")
-                    override val settings get() = error("unused")
-                    override fun logger(name: String) = error("unused")
-                }
+                val hostContext = java.lang.reflect.Proxy.newProxyInstance(
+                    PluginContext::class.java.classLoader, arrayOf(PluginContext::class.java),
+                ) { _, method, _ -> error("unused context member: " + method.name) } as PluginContext
                 var released = 0
                 val cleanup = mutableListOf<Throwable>()
                 val releaseFailure = IllegalStateException("release failure fixture")

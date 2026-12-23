@@ -13,6 +13,8 @@ internal data class StandardDsComponent(
     val extension: Boolean,
     val contextConstructor: Boolean,
     val cardinality: String?,
+    val shape: String?,
+    val shapeGaps: List<String>,
 )
 
 internal class StandardDsRenderer(private val codeGenerator: CodeGenerator) {
@@ -39,6 +41,10 @@ internal class StandardDsRenderer(private val codeGenerator: CodeGenerator) {
             }
             property("lsprivilege.contribution.id", component.contributionId)
             property(if (component.extension) "lsprivilege.extension.point" else "lsprivilege.operation.id", component.contractId)
+            property("lsprivilege.contract.shape.format", "canonical-callable-v1")
+            property("lsprivilege.contract.shape.status", if (component.shape == null) "UNAVAILABLE" else "AVAILABLE")
+            component.shape?.let { property(if (component.extension) "lsprivilege.extension.shape" else "lsprivilege.operation.shape", it) }
+            if (component.shapeGaps.isNotEmpty()) property("lsprivilege.contract.shape.gaps", component.shapeGaps.joinToString("; "))
             component.cardinality?.let { property("lsprivilege.extension.cardinality", it) }
             if (component.contextConstructor) {
                 xml.writeEmptyElement("reference")

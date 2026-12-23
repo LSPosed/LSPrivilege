@@ -216,7 +216,7 @@ internal class OperationRenderer(
         appendLine()
         appendLine("private object ${model.generatedStem}Descriptor {")
         appendLine("    val value = OperationSurfaceDescriptor(")
-        val canonicalShape = model.operations.map(OperationModel::shapeEntry).sorted().joinToString(";")
+        val canonicalShape = CanonicalOperationSignatures.shape(model.operations.map(OperationModel::shapeEntry))
         appendLine("        ${quote(model.localId)},")
         appendLine("        ${quote(canonicalShape)},")
         appendLine("        ${quote(model.displayNameKey)},")
@@ -374,7 +374,7 @@ internal class OperationRenderer(
             appendLine()
         }
         val contractType = model.qualifiedInterfaceName
-        val shape = model.callables.map(CallableModel::shapeEntry).sorted().joinToString(";")
+        val shape = CanonicalOperationSignatures.shape(model.callables.map(CallableModel::shapeEntry))
         appendLine("public class ${model.generatedStem}GeneratedContract : GeneratedOperationContract<$contractType> {")
         appendLine("    override val contractClass: Class<$contractType> = $contractType::class.java")
         appendLine("    override val contractId: String = ${quote(model.localId)}")
@@ -824,7 +824,7 @@ internal class OperationRenderer(
     }
 
     private fun renderDescriptorResource(model: SurfaceModel): String = buildString {
-        val shape = model.operations.map(OperationModel::shapeEntry).sorted().joinToString(";")
+        val shape = CanonicalOperationSignatures.shape(model.operations.map(OperationModel::shapeEntry))
         append('{')
         append("\"contractId\":${json(model.localId)},")
         append("\"shape\":${json(shape)},")

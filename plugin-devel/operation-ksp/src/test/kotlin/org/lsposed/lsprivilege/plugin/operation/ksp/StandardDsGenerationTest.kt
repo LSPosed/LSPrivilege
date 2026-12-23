@@ -26,6 +26,8 @@ class StandardDsGenerationTest {
             assertEquals(0, component.getElementsByTagName("reference").length)
             assertEquals("example.scan.checks", property(component, "lsprivilege.extension.point"))
             assertEquals("MULTIPLE", property(component, "lsprivilege.extension.cardinality"))
+            assertTrue(property(component, "lsprivilege.extension.shape").contains("|inspect|"))
+            assertFalse(property(component, "lsprivilege.extension.shape").contains("nonContractHelper"))
         }
         val owner = component("owner", "example.scan.owner.ScanOperationsImpl")
         assertEquals("1", owner.getAttribute("init"))
@@ -136,6 +138,108 @@ class StandardDsGenerationTest {
         ZipFile(project.resolve("todo/build/libs/todo.jar").toFile()).use { jar ->
             assertEquals(1, jar.entries().asSequence().count { it.name.endsWith(".xml") && it.name.startsWith("OSGI-INF/") })
         }
+    }
+
+    @Test
+    fun `canonical DS shape ignores bodies and source order but changes with public signatures`() {
+        fixture()
+        fun source(changed: Boolean) = """
+            package example.scan.todo
+            import org.lsposed.lsprivilege.plugin.api.Operation
+            @Operation(id = "fixture.shared")
+            class First : OrdinaryInterface {
+                override fun exposed(): Int = 1
+                fun normal(text: String, count: Int): String = text.repeat(count)
+                fun normal(value: Int): String = value.toString()
+                suspend fun waiting(value: String?): String? = value
+                private fun privateHelper(): Int = 1
+            }
+            @Operation(id = "fixture.shared")
+            class Second : OrdinaryInterface {
+                suspend fun waiting(value: String?): String? = "another body"
+                fun normal(value: ${if (changed) "Long" else "Int"}): String = "different"
+                fun normal(text: String, count: Int): String = "different"
+                private fun excludedHelper(): String = "private"
+                override fun exposed(): Int = 2
+            }
+            interface OrdinaryInterface { fun exposed(): Int }
+            class UnpublishedHelper { fun extra(): String = "not a contract" }
+        """
+        write("todo/src/main/kotlin/example/scan/todo/TodoCheck.kt", source(false))
+        runner(":todo:jar").build()
+        val first = property(component("todo", "example.scan.todo.First"), "lsprivilege.operation.shape")
+        val second = property(component("todo", "example.scan.todo.Second"), "lsprivilege.operation.shape")
+        assertEquals(first, second)
+        assertTrue(first.contains("|normal|") && first.contains("|waiting|") && first.contains("|suspend|"), first)
+        assertTrue(first.contains("kotlin.String?") && first.contains("kotlin.Int"), first)
+        assertTrue(first.contains("|exposed|"), first)
+        assertTrue(!first.contains("Helper") && !first.contains("extra"), first)
+        write("todo/src/main/kotlin/example/scan/todo/TodoCheck.kt", source(true))
+        runner(":todo:jar").build()
+        assertEquals(first, property(component("todo", "example.scan.todo.First"), "lsprivilege.operation.shape"))
+        assertTrue(first != property(component("todo", "example.scan.todo.Second"), "lsprivilege.operation.shape"))
+        ZipFile(project.resolve("todo/build/libs/todo.jar").toFile()).use { jar ->
+            assertEquals(2, jar.entries().asSequence().count { it.name.startsWith("OSGI-INF/") && it.name.endsWith(".xml") })
+        }
+    }
+
+    @Test
+    fun `unimplemented shape surfaces remain explicit without rejecting the declared service or publishing partial shape`() {
+        fixture()
+        write("todo/src/main/kotlin/example/scan/todo/TodoCheck.kt", """
+            package example.scan.todo
+            import org.lsposed.lsprivilege.plugin.api.Operation
+            @Operation class NeedsMetadataAdapter {
+                val title: String = "public getter"
+                fun ordinary(): Int = 1
+                fun <T> identity(value: T): T = value
+            }
+        """)
+        runner(":todo:jar").build()
+        val xml = component("todo", "example.scan.todo.NeedsMetadataAdapter")
+        assertEquals("UNAVAILABLE", property(xml, "lsprivilege.contract.shape.status"))
+        val gaps = property(xml, "lsprivilege.contract.shape.gaps")
+        assertTrue(gaps.contains("title") && gaps.contains("identity"), gaps)
+        val properties = xml.getElementsByTagName("property")
+        assertFalse((0 until properties.length).any {
+            (properties.item(it) as org.w3c.dom.Element).getAttribute("name") == "lsprivilege.operation.shape"
+        })
+    }
+
+    @Test
+    fun `KSP JVM mapping handles boxed arrays nested classes and inherited member substitution`() {
+        fixture()
+        fun source(argument: String) = """
+            package example.scan.todo
+            import org.lsposed.lsprivilege.plugin.api.Operation
+            class Nest { class Item }
+            open class Base<T> { fun echo(value: T): T = value }
+            @Operation(id = "fixture.inherited") class Inherited : Base<$argument>()
+            @Operation class Mapped {
+                fun boxed(value: Int?): Int? = value
+                fun array(value: Array<String>): Array<String> = value
+                fun nested(value: Nest.Item): Nest.Item = value
+            }
+            @JvmInline value class Token(val value: Int)
+            @Operation class NeedsValueMapping { fun value(token: Token): Token = token }
+        """
+        write("todo/src/main/kotlin/example/scan/todo/TodoCheck.kt", source("String"))
+        runner(":todo:jar").build()
+        val mapped = property(component("todo", "example.scan.todo.Mapped"), "lsprivilege.operation.shape")
+        assertTrue(mapped.contains("(Ljava/lang/Integer;)Ljava/lang/Integer;"), mapped)
+        assertTrue(mapped.contains("([Ljava/lang/String;)[Ljava/lang/String;"), mapped)
+        assertTrue(mapped.contains("example/scan/todo/Nest${'$'}Item"), mapped)
+        val inherited = property(component("todo", "example.scan.todo.Inherited"), "lsprivilege.operation.shape")
+        assertTrue(inherited.contains("kotlin.String"), inherited)
+        assertFalse(inherited.contains("LT;"), inherited)
+        val unavailable = component("todo", "example.scan.todo.NeedsValueMapping")
+        assertEquals("UNAVAILABLE", property(unavailable, "lsprivilege.contract.shape.status"))
+        assertTrue(property(unavailable, "lsprivilege.contract.shape.gaps").contains("value-class"))
+        write("todo/src/main/kotlin/example/scan/todo/TodoCheck.kt", source("Int"))
+        runner(":todo:jar").build()
+        val changed = property(component("todo", "example.scan.todo.Inherited"), "lsprivilege.operation.shape")
+        assertTrue(changed.contains("kotlin.Int"), changed)
+        assertTrue(changed != inherited)
     }
 
     @Test
@@ -258,6 +362,7 @@ class StandardDsGenerationTest {
             import org.lsposed.lsprivilege.plugin.api.Contribution
             @Contribution(point = CHECKS_ID, id = "example.scan.trailing")
             class TrailingCheck : TextCheck {
+                fun nonContractHelper(): Int = 7
                 override fun inspect(text: String): List<Finding> =
                     if (text.endsWith(" ")) listOf(Finding("trailing", "Trailing whitespace")) else emptyList()
             }

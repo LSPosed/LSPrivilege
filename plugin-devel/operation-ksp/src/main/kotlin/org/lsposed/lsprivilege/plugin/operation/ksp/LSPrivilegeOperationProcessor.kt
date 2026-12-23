@@ -16,8 +16,6 @@ import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSFile
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.Modifier
-import com.google.devtools.ksp.symbol.Nullability
-import com.google.devtools.ksp.symbol.Variance
 import com.google.devtools.ksp.validate
 
 public class LSPrivilegeOperationProcessorProvider : SymbolProcessorProvider {
@@ -37,8 +35,10 @@ private class LSPrivilegeOperationProcessor(
     private val logger: KSPLogger = environment.logger
     private val options = environment.options
     private var completed = false
+    private lateinit var signatureResolver: Resolver
 
     override fun process(resolver: Resolver): List<com.google.devtools.ksp.symbol.KSAnnotated> {
+        signatureResolver = resolver
         if (completed) return emptyList()
         val annotated = resolver.getSymbolsWithAnnotation(OPERATION_ANNOTATION)
             .filterNot { symbol ->
@@ -325,18 +325,11 @@ private class LSPrivilegeOperationProcessor(
             OperationParameterModel(parameterName, parameter.type.resolve().toString(), parameter.isVararg)
         }
         val returnType = returnType?.resolve()?.toString() ?: "kotlin.Unit"
-        val (dispatchKey, baseEntry) = canonicalDispatchKey(contractId, this)
-        val kind = functionKind().name
-        val canonicalSignature = buildString {
-            extensionReceiver?.resolve()?.let { append("receiver:").append(it.canonicalTypeName()).append(';') }
-            this@toCallable.parameters.forEach { parameter ->
-                if (parameter.isVararg) append("vararg:")
-                append(parameter.type.resolve().canonicalTypeName()).append(';')
-            }
-            append("->").append((this@toCallable.returnType?.resolve()
-                ?: fail("Operation $name has no return type")).canonicalTypeName())
+        val dispatchKey = canonicalDispatchKey(contractId, this).first
+        val shapeEntry = CanonicalOperationSignatures.entry(contractId, this, functionKind().name,
+            mappedDescriptor = CanonicalOperationSignatures.jvmDescriptor(signatureResolver, this)) {
+            fail("Operation $name has no return type")
         }
-        val shapeEntry = "$baseEntry|$kind|${if (Modifier.SUSPEND in modifiers) "suspend" else "ordinary"}|$canonicalSignature"
         val annotation = annotations.singleOrNull { it.qualifiedName() == OPERATION_ANNOTATION }
         val displayName = annotation?.optionalStringArgument("displayNameKey").orEmpty().ifBlank { "$contractId.$name" }
         val domains = annotation?.optionalEnumArrayArgument("domains")?.takeIf(List<String>::isNotEmpty)
@@ -454,77 +447,9 @@ private class LSPrivilegeOperationProcessor(
         }
     }
 
-    private fun canonicalDispatchKey(contractId: String, function: KSFunctionDeclaration): Pair<String, String> {
-        val kotlinName = function.simpleName.asString()
-        val jvmName = function.annotations.singleOrNull {
-            it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.jvm.JvmName"
-        }?.arguments?.singleOrNull { it.name?.asString() == "name" }?.value as? String ?: kotlinName
-        val parameterDescriptors = buildString {
-            function.extensionReceiver?.resolve()?.let { append(erasedJvmDescriptor(it, returnPosition = false)) }
-            function.parameters.forEach { parameter ->
-                append(erasedJvmDescriptor(parameter.type.resolve(), returnPosition = false))
-            }
-        }
-        val suspend = Modifier.SUSPEND in function.modifiers
-        val returnDescriptor = if (suspend) "Ljava/lang/Object;" else {
-            erasedJvmDescriptor(function.returnType?.resolve() ?: fail("operation return type is missing"), returnPosition = true)
-        }
-        val continuation = if (suspend) "Lkotlin/coroutines/Continuation;" else ""
-        val jvmDescriptor = "($parameterDescriptors$continuation)$returnDescriptor"
-        val shapeEntry = "$contractId|$kotlinName|$jvmName|$jvmDescriptor"
-        val canonical = shapeEntry
-        val encoded = java.util.Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(canonical.toByteArray(Charsets.UTF_8))
-        return "op.$encoded" to shapeEntry
-    }
-
-    private fun erasedJvmDescriptor(type: com.google.devtools.ksp.symbol.KSType, returnPosition: Boolean): String {
-        val name = type.declaration.qualifiedName?.asString() ?: "kotlin.Any"
-        return when (name) {
-            "kotlin.Unit" -> if (returnPosition) "V" else "Lkotlin/Unit;"
-            "kotlin.Boolean" -> "Z"
-            "kotlin.Byte" -> "B"
-            "kotlin.Char" -> "C"
-            "kotlin.Short" -> "S"
-            "kotlin.Int" -> "I"
-            "kotlin.Long" -> "J"
-            "kotlin.Float" -> "F"
-            "kotlin.Double" -> "D"
-            "kotlin.String" -> "Ljava/lang/String;"
-            "kotlin.Any" -> if (returnPosition) "Ljava/lang/Object;" else "Ljava/lang/Object;"
-            "kotlin.CharSequence" -> "Ljava/lang/CharSequence;"
-            "kotlin.collections.List", "kotlin.collections.MutableList" -> "Ljava/util/List;"
-            "kotlin.collections.Set", "kotlin.collections.MutableSet" -> "Ljava/util/Set;"
-            "kotlin.collections.Map", "kotlin.collections.MutableMap" -> "Ljava/util/Map;"
-            "kotlin.BooleanArray" -> "[Z"
-            "kotlin.ByteArray" -> "[B"
-            "kotlin.CharArray" -> "[C"
-            "kotlin.ShortArray" -> "[S"
-            "kotlin.IntArray" -> "[I"
-            "kotlin.LongArray" -> "[J"
-            "kotlin.FloatArray" -> "[F"
-            "kotlin.DoubleArray" -> "[D"
-            "kotlin.Array" -> "[Ljava/lang/Object;"
-            else -> "L${name.replace('.', '/')};"
-        }
-    }
-
-    private fun com.google.devtools.ksp.symbol.KSType.canonicalTypeName(): String {
-        val declarationName = declaration.qualifiedName?.asString() ?: declaration.simpleName.asString()
-        val arguments = arguments.takeIf { it.isNotEmpty() }
-            ?.joinToString(prefix = "<", postfix = ">") { argument ->
-                val argumentType = argument.type?.resolve() ?: return@joinToString "*"
-                val variance = when (argument.variance) {
-                    Variance.COVARIANT -> "out "
-                    Variance.CONTRAVARIANT -> "in "
-                    Variance.INVARIANT -> ""
-                    Variance.STAR -> ""
-                }
-                variance + argumentType.canonicalTypeName()
-            }.orEmpty()
-        val nullable = if (nullability == Nullability.NULLABLE) "?" else ""
-        return "$declarationName$arguments$nullable"
-    }
+    private fun canonicalDispatchKey(contractId: String, function: KSFunctionDeclaration): Pair<String, String> =
+        CanonicalOperationSignatures.dispatchKey(contractId, function,
+            mappedDescriptor = CanonicalOperationSignatures.jvmDescriptor(signatureResolver, function)) { fail("operation return type is missing") }
 
     private fun requiredStableOption(name: String): String {
         val value = options[name] ?: throw ProcessingFailure("missing KSP option $name")
