@@ -22,4 +22,4 @@ Container按用户纠正改为通用`execute { ... }`，可执行普通/suspend�
 
 影响plugin-devel公共API/生成与构建、Host模块/组件/安装分发/执行owner、Android Connect、Container与数据/脚本适配。删除/保留清单、未知、验证与替代条件见design.md。当前代码不改变；原规范中被重审的技术限制不能作为新方案前提。新方案待审查和用户裁定，原实施批准不自动覆盖；Beads gl-l4k记录沿革与审查，gl-luo及上层继续暂停。
 
-H6后继路线图以design.md#roadmap为唯一顺序入口：JVM插件纵切与通用Container资格可并行，随后Android/冻结、Host业务接入、整体删除审计与UI。Beads同步具名依赖，生产继续暂停；具体工具变化不重开整条路线。
+H6后继路线图以design.md#roadmap为唯一顺序入口，按SDK/Android产物、加载、组件、管理、冻结、context、数据、Container、其他插件能力、双域worker、native/审计、Android UI逐模块交付；全部Android功能完成后才补Desktop actual。主机JVM测试不构成Desktop产品前置，工具选择留在Container任务内。生产继续暂停。

@@ -265,3 +265,14 @@ Ordinary data graphs SHALL NOT require author serialization annotations or marke
 - **WHEN** the serializer and compiler integration are evaluated
 - **THEN** JVM and Android release-minified tests cover immutable data classes without no-arg constructors, aliases/cycles, nested SDK handles, same-name versions, generated entries and returned original types
 - **AND** library documentation or design review does not replace compiler, process or device evidence
+
+
+### Requirement: Android product delivery precedes Desktop actual implementation
+
+The roadmap SHALL deliver Android modules, runtime, Container, Host services, native qualification and complete Host UI before Desktop platform actual implementation. Host JVM unit and standards compatibility tests MAY support Android development, but Desktop worker, platform actual and UI qualification SHALL NOT block Android delivery. Both-platform goals remain, with Desktop evidence explicitly deferred rather than claimed passed.
+
+#### Scenario: Android completion with Desktop outstanding
+
+- **WHEN** all applicable Android runtime, non-UI and UI gates pass
+- **THEN** the Android milestone may close and the separate Desktop implementation task becomes eligible
+- **AND** missing Android process-death or native evidence still blocks its original gate; Android evidence does not establish Desktop support

@@ -317,6 +317,8 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 
 ### 9. 验证矩阵与真实消费者
 
+平台排期以§10最新用户纠正为准：下列两平台目标保留最终覆盖，但当前Android交付仅要求其适用平台及主机测试；Desktop actual/worker/UI在Android完整功能后单独验收，不作为本轮Android完成前置。
+
 通用Container新增资格（不以单一literal demo结项）：JVM及Android31/37分别验证普通/suspend body、无Operation函数、多语句/泛型/可空返回、literal/函数值/方法引用/第三方来源；无Serializable的不可变Kotlin data class、嵌套泛型/多态/循环/alias、同FQN双版本对象图、context/服务重绑定、资源交付；mutable capture不自动回写；异常/取消/返回编码失败；minified release与编译插件组合。非工具构建函数值未解决时保留UNKNOWN，不把拒绝等同“任意lambda”通过。
 
 本轮只有源码/规范/发布元数据核验与独立设计比较，没有新产品运行测试。原候选holder及Connect实验只证明其原范围，不验证本版直接DS/Feature架构。
@@ -335,32 +337,37 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 <a id="roadmap"></a>
 
-### 10. H6后继路线图：按能力交付，不按工具重启
+### 10. H6后继路线图：安卓功能按模块交付，Desktop最后实现
 
-本节是原H6相关运行时/Host工作的当前路线图入口，替换旧V1→V2→V3/V4→V5/V6/V7作为唯一串行实施顺序的安排；§9的V编号仍是验收覆盖，不等同批次顺序。原H6历史证据和已完成任务不抹除、不自动重新打开；最新合同影响到的结果按对应批次复核。路线图编排获本轮用户授权，生产实施仍暂停；下面的依赖边仅表示将来获准后的执行顺序，不代表本轮自动恢复。
+本节取代上一版M0–M7验证主题排期，作为当前功能实施顺序唯一入口；§9的V编号只用于验收覆盖。最新用户明确Android优先，当前路线图全部Android功能、非UI审计和UI完成后，再实现Desktop actual。主机JVM单元测试/标准兼容检查只是开发手段，不再单设JVM产品纵切作为Android前置，也不要求Desktop worker、平台actual或UI通过才能交付Android。平台公共合同保持可实现性，不提前开发第二平台。
 
-**稳定目标。** 扩展点→独立贡献→完整聚合→普通Operation调用；显式通用Container执行普通/suspend lambda并返回原类型，不要求作者root/DTO/Serializable；Android与标准JVM、独立插件、多版本/冻结、native及资源所有权；以成熟框架替代通用模块/组件管理，开发者写法最简。旧Flow/BackendSpec、Operation-only root、固定Q/Outcome及专有通用包模型不再成为恢复任务的前置条件。业务原始bytes、事务/迁移、Provider保存顺序、不同caller选择及物理退出要求继续保留。
+路线图编排获授权；生产实施仍暂停，原批准和历史证据保持原范围。下表每一行明确要写什么模块、先后依赖和用户可观察结果。已有功能不是一律重写：模块负责人先核当前实现，直接复用未受影响业务，只替换旧运行时接线；不以已存在文件或旧测试等同新合同通过。
 
-**待验证机制，不锁进上层里程碑。** §4中的Kotlin IR入口生成是候选，撤回其必选含义。运行时对象传输、打包阶段字节码处理、IR及具体codec留在Container资格任务比较；本轮不继续细化。外部SDK接口、完整作者示例与验收样例是它们共同的输入。替换机制不自动重开扩展点、Host数据或UI设计；若确实无法满足任意lambda/第三方函数值等用户目标，具名报告缺口及影响，只审受影响差异，不以“拒绝成功”缩减目标。
-
-| 里程碑与执行入口 | 前置 | 可交付结果与退出条件 | 本批可退出的旧层 / 不得提前宣称 |
+| 顺序 / 任务 | 实现功能和主要模块 | 前置 | 本步完成后可用的结果 |
 | --- | --- | --- | --- |
-| M0 需求与验收基线：gl-l4k | 当前用户纠正 | 本路线图、完整作者例子、稳定目标和待验证机制分开；完成独立审查，实施授权另行记录 | 去除旧root/Q等失效前提；文档通过不算产品通过 |
-| M1 JVM插件纵切：gl-luo.1 | M0获实施授权 | 一份API、两个独立贡献、聚合服务、普通caller，从标准构建/分发描述到Felix/SCR真实运行；V1/V3适用项和作者负担对照 | 对应consumer中的普通class holder、反射实例缓存和本地通用dispatcher可退出；特殊factory/准入桥按§4保留 |
-| M2 通用Container资格：gl-luo.5 | M0获实施授权；与M1可独立推进 | 同一作者接口的非Operation方法、普通/挂起lambda、函数值/方法引用/第三方预编译来源、无注解原结果，在JVM及Android实际跨PID；返回/异常/取消和捕获边界清楚。输出唯一推荐实现及具名未解项，不能以demo替代覆盖 | 不强制编译器插件、OperationCalls/root包装或DTO；未解必需能力时不关闭本任务，但不阻止无依赖的M1/M3 |
-| M3 Android标准运行时：gl-luo.2 | M1 | 同一插件例子通过Android Connect与SCR；标准工件、类/资源、双版本、release及平台矩阵满足V1/V2适用门；不fork核心 | 对应Android consumer的旧模块连接/实例管理退出；JVM通过不能替代此门 |
-| M4 精确选择、冻结与终结：gl-luo.3 | M3 | V3/V4两平台覆盖caller/provider身份、实际完整贡献集合、升级/卸载中旧调用、关闭及SCR自发停用；原始对象/工件/执行资源保留正确 | 冻结与执行owner继续保留；不以framework STOPPED冒充工作终结 |
-| M5 Host业务接入：gl-c84.6→gl-c84.7→gl-c84.8 | M4与M2；旧gl-c84.5等业务前置不变 | 先Resource/Artifact/Exporter/迁移，再runtime kinds/外部SDK，最后通用Container、decision/log、构建发布及App/Shizuku实际进程。管理/导入/仓库/context既有成果按受影响面重新接线，不再开发一套副本 | 旧专有分发/旧root wire及被替代的Host运行路径在真实consumer切换时删除；不扩具体算法/Custom引擎/Desktop产品范围 |
-| M6 整体验收与删除：gl-luo.4→gl-c84.9 | gl-c84.8；原gl-bvj/gl-f47等门继续生效 | 真实Diagnose+独立Provider贯通V5/V6/V7，native双版本/晚加载/物理回收，删除清单逐项对最终consumer；非UI六份spec完成审计，无假adapter/legacy fallback | gl-luo须各子任务及V1–V7全部关闭才完成；gl-c84须非UI审计通过才完成，未知/失败如实保留 |
-| M7 Host UI及后续产品接入：gl-75t | gl-luo与gl-c84.9 | 按稳定SDK与管理能力细化执行页/插件管理等既有UI范围，保留双主题及各自验收；后续业务插件依各自批准计划接入 | 不因基础设施通过宣称Desktop产品、真实业务设备效果或线上服务SLA通过 |
+| 1 / gl-luo.1 | **公共SDK与Android插件构建**：plugin-devel/api、ui-api的最小合同；Operation/扩展点/Contribution、PluginContext、通用Container/Attack声明；声明适配、标准Bundle/DS/Feature/Repository产物、Android DEX与发布集成；完整作者示例作为构建输入 | 需求及本路线获实施授权 | API+两个独立贡献+聚合插件能从正常工程构建为Android可加载工件；Container先定对外合同，内部机制未锁；不制造JVM产品前置 |
+| 2 / gl-luo.2先段 | **Android模块加载**：Android Connect后端、Felix启动、工件/资源定位、合同Class身份、私有依赖及多版本类空间 | 1 | Android进程能加载真实独立插件与资源，同名不同版本不串类；取代对应旧自研模块加载职责，不fork核心 |
+| 3 / gl-luo.2后段 | **组件与开发者调用面**：SCR/ConfigAdmin、Contribution注册、普通class创建与必要factory适配、resolve、extensions、最小Operation准入桥、完整集合聚合 | 2 | 在Android实际声明一个点、安装两项贡献、聚合并普通调用；新增贡献不改Host实现列表；对应旧holder/实例缓存/通用dispatcher退出 |
+| 4 / gl-luo.6 | **插件管理与分发接线**：PluginManager、声明目录、builtin/外部导入、content URI、安装/启停/更新/卸载、Repository发现/下载/信任、原子store、设置/选择持久化 | 3；复核旧gl-c84.1–.3已有成果 | 能管理真实插件，显示声明而不必构造实例；失败不破坏当前安装/选择；标准分发接管旧专有通用包模型，保留Host业务事务 |
+| 5 / gl-luo.3 | **选择、冻结与运行生命周期**：caller/domain/provider binding、实际完整贡献集合、执行快照、工件/配置保留、准入/在途调用、关闭/SCR失活处理 | 4 | 不同caller可选不同实现；运行中更新/卸载不改变旧执行；旧调用收尾和新调用拒绝正确，完成Android V3/V4适用门 |
+| 6 / gl-luo.7 | **PluginContext基础服务**：身份/locale、plugin i18n、logger门面、files、storage、DataStore、生命周期与资源访问接线；Host文案仍Compose Resources | 5；复核旧gl-c84.4–.5已有成果 | 插件在新运行时中使用自己的文件/配置/日志/语言服务，owner及scope正确；不重复实现已有业务存储 |
+| 7 / gl-c84.6 | **数据与Provider业务**：ResourceLibrary、ArtifactStore、原始bytes与contract/codec、导入/显式转换、Provider准备/保存、copy-on-edit、Exporter、settings/resource/storage migration | 6及原业务前置 | 外部数据能进入资源库，被Provider准备和保存，产生可查询/导出的产物；失败/取消/迁移不破坏既有revision与选择；不等待完整Container才实现纯数据业务 |
+| 8 / gl-luo.5 | **Android通用Container**：现有App UID carrier接通execute(lambda)、捕获/原结果映射、冻结context/服务重绑定、异常/取消、执行资源owner | 7；资格比较可在1后提前，但不据此关闭本任务 | Android真实不同PID执行普通方法、挂起lambda、函数值/方法引用/第三方来源，无Operation root/DTO/Serializable；返回原R；缺口具名保留，不以拒绝算支持；工具细节只在本任务内决定 |
+| 9 / gl-c84.7 | **其他插件能力与外部开发体验**：data-only、Extractor普通binding、Custom本地调用接线、toolchain执行、SDK/contract发布、独立外部作者工程 | 8 | 各已声明插件类型使用同一Android运行时；外部工程可独立构建安装调用；不强制新选Custom语言引擎、不扩具体算法研发 |
+| 10 / gl-c84.8 | **完整Android worker服务**：App UID/Shizuku双域、decision、bounded log writer/导出接线、stop/death/close、PFD/workspace、构建发布；复用carrier | 9 | 两个执行域都贯通通用Container；身份、资源、日志、取消与进程死亡有实际Android证据；原gl-bvj/gl-f47失败门不改判据 |
+| 11 / gl-luo.4→gl-c84.9 | **native与非UI整体收口**：JNI/JNA加载/双版本/晚加载、真实Diagnose+独立Provider全链、资源回收、旧层删除清单、非UI全部业务审计 | 10及原物理门 | 原V1–V7在Android及适用主机测试范围完成；无legacy fallback/假adapter；全部非UI要求有直接证据；基础native smoke在2/8提前做，不把可行性风险留到末尾 |
+| 12 / gl-75t | **完整Android Host UI与产品验收**：插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/decision/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
+| 13 / gl-thq | **Desktop actual最后补齐**：平台files/storage/资源访问、JVM工件加载与运行平台、Desktop Container/进程、native定位、UI平台接线与端到端 | 12及Android完整非UI审计/运行时收口 | 复用稳定公共模块和同一作者体验，验证Desktop实际行为；只替换平台实现，缺口定点回合同，不用Android证据冒称Desktop支持 |
 
-M1与M2最多安排两条独立实现流，各自独立工作树；共享SDK/Gradle/构建输出指定单一writer，合入与设备验证按现有排他规则。M3/M4可在M2未解时推进，但M5不得用旧root方案绕过M2。M2的普通对象/进程资格不需先完成整个新插件系统，冻结SDK句柄的最终集成由M5/M6验证；局部成功与整体成功分开。
+**主线顺序。** SDK/Android产物→Android loader→组件/扩展调用→管理分发→冻结生命周期→Context服务→数据/Provider→通用Container→其他插件类型/外部SDK→双域worker→native/非UI收口→Android UI/完整产品→Desktop actual。默认按此顺序交付，避免把功能都放进一个“Host接入”大箱子。成熟工具选择和无依赖的技术资格可以提前并行，但共享SDK/Gradle单writer、任务完成仍须满足表中消费者依赖，不靠资格demo越过后续产品接入。
 
-**旧任务对照与恢复条件。** gl-luo.1改为JVM作者纵切，.2保留Android连接，.3保留选择/冻结，.4改为Host接入后的产品/删除验收，新增.5承载独立Container未知。gl-c84.6不再等待整个gl-luo完成，改等.3与.5及原业务前置；.7/.8沿业务链推进，.8显式等待.3/.5。gl-luo.4反向等待gl-c84.8，因此不能保留“gl-c84所有子任务先等gl-luo整体”的循环依赖。gl-c84父任务与gl-luo关联协作，不设全局前置；最终审计.9仍等待gl-luo及原物理门。UI原等待条件不放宽。未完成且受影响任务统一保持deferred；原blocked设备/上游门不改成deferred或PASS。
+**工具不驱动计划。** §4 IR只保留候选含义；反射/打包字节码/IR与codec属于第8步，不锁为所有插件的构建前提。对外目标仍是最简普通方法/lambda执行、自动映射、无Serializable。第1步先固定该合同，资格失败只回第8步及实际受影响接口；若无法满足第三方函数值等目标，显式报告缺口，不偷改成literal-only。
 
-**防止再次整轮推翻。** 每个里程碑先按真实消费者对外行为验收，再删除对应层；新增工具选择只改其任务及直接依赖，不复制第二套计划。需求变更时记录受影响合同/样例和需要重开的具体门，未受影响结果沿用。旧工作树改动逐项判为可复用、需适配或被替代，保全原内容；不存在先清空源码再重做或以沿革测试替代新证据。批次失败连续两次按既有debug规则处理，未知结论不足时不重复泛化调研。
+**任务归属和恢复。** gl-luo.1负责1；.2内部依序负责2/3；新增.6负责4、.7负责6；.3负责5；c84.6负责7；.5负责8；c84.7/.8负责9/10；luo.4与c84.9负责11；gl-75t负责12；gl-thq负责13。移除c84.6对Container .5的等待，改为.7；.5改等c84.6，c84.7改等.5，形成正向业务链。原已完成c84.1–.5保留历史状态，由第4/6步核其当前适用性，不直接重开为全量重做。最终审计仍等待luo与原门；父任务不成为业务子任务的全局阻塞。所有受影响实施保持deferred，原blocked物理门保持blocked。
 
-**排期口径。** 当前承诺依赖顺序和每批交付，不虚构完成日期/百分比。M1/M2首次资格完成后，依据实际未解项、变更面和验证耗时给余下实施估算；这不阻塞现在确定路线图。近期第一交付是插件作者最小纵切与通用Container资格两个可评估结果，不先大规模删除、不先恢复UI。
+**平台验收取代范围。** 本次明确调整此前§9“两平台同时”的排期：Android实现、release与设备门在第1–12步完成；JVM上的单元/标准兼容测试仍按适用范围运行，但Desktop actual与独立产品进程门在第13步。gl-luo关闭表示本轮Android标准运行时及产品接入完成，不表示Desktop已实现；两平台能力的最终覆盖由Desktop后继补齐。此排期不降低任何Android原物理/native门，也不把Desktop NOT_RUN改成PASS。规范与目标图同步该边界。
+
+**变更和估算。** 每步交付后删除已被真实消费者替代的对应层，不先清空旧工作树；需求改变只重开受影响合同/样例/验收。第1–3步及Container早期资格给出实际耗时后估算余下周期，当前不虚构日期/百分比。近期首先交付的是Android上能加载、贡献、聚合、普通调用的插件系统；Desktop不是它的前置条件。
 
 ### 11. 授权与证据入口
 

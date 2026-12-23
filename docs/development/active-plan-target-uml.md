@@ -237,4 +237,4 @@ flowchart TD
 
 Container新合同不要求Operation root、OperationCalls、Request/Report或Serializable；Attack/session随之去掉仅为传输存在的root/Q。上文旧root Operation图只代表被本节重审的历史目标；新候选在此范围优先，不能合并成双重必需合同。Kryo为首选资格候选，不代表Android release已通过。
 
-本目标的实施依赖见[H6后继路线图](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#roadmap)：JVM插件纵切与通用Container资格并行起步；Android→冻结后，与Container资格共同解锁Host业务接入，再做native/整体删除审计，最后恢复UI。IR/字节码/反射属待验证机制，不是本图的强制前置；上图执行适配节点表示候选职责，执行能力的对外合同不随选型改名。
+本目标的实施依赖见[H6后继路线图](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#roadmap)：SDK/Android产物→Android模块加载与组件/扩展调用→管理分发→冻结→Context服务→数据/Provider→通用Container→其他插件能力→双域worker→native/非UI审计→Android UI/产品完成→Desktop actual。JVM节点只表达最终平台能力，Desktop实际实现不作为Android前置；主机JVM单元测试仍可使用。执行适配节点是候选职责，不锁IR/字节码/反射工具。
