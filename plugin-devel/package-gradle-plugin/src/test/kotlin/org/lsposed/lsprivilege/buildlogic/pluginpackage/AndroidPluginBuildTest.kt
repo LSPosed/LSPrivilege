@@ -24,7 +24,7 @@ class AndroidPluginBuildTest {
     @TempDir lateinit var directory: Path
 
     @Test
-    fun `convention opens and publishes an explicitly marked concrete Operation class only`() {
+    fun `convention preserves final semantics and publishes an explicitly marked concrete Operation class only`() {
         fixture()
         write("owner/bnd.bnd", "")
         Files.delete(directory.resolve("owner/src/main/resources/OSGI-INF/native.xml"))
@@ -43,8 +43,8 @@ class AndroidPluginBuildTest {
         val jvm = directory.resolve("owner/build/libs/owner-1.0.0.jar").toFile()
         java.net.URLClassLoader(arrayOf(jvm.toURI().toURL()), javaClass.classLoader).use { loader ->
             val type = loader.loadClass("example.scan.owner.ConcreteTask")
-            assertFalse(java.lang.reflect.Modifier.isFinal(type.modifiers))
-            assertFalse(java.lang.reflect.Modifier.isFinal(type.getMethod("value").modifiers))
+            assertTrue(java.lang.reflect.Modifier.isFinal(type.modifiers))
+            assertTrue(java.lang.reflect.Modifier.isFinal(type.getMethod("value").modifiers))
         }
         ZipFile(directory.resolve("owner/build/outputs/android-plugin/owner-1.0.0-android.jar").toFile()).use { jar ->
             assertNotNull(jar.getEntry("classes.dex"))
