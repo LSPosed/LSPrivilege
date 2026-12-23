@@ -62,6 +62,8 @@ KernelSnitch 必须查找**执行该 Operation 的当前 RunHost process**的 `m
 
 用户纠正记录：`2026-12-21 · 用户否决 Kotlin 与 native 分属两个 Gradle module，明确要求 native 不能成为单独插件，并要求从已合入主线的版本重新分支修正 · 构建边界改为单一 :bundled-plugins:kernel-snitch module；CODE、NATIVE、host CTest 与设备测试均由该 module 拥有和产出，不保留独立 native producer project`。
 
+实现审查越权记录：`2026-12-21 · 单一 module 设计的非作者审查已先行关闭 KS-DESIGN-001/002；用户随后明确授权越过后续审查并要求立即实现 · 本批不再等待独立代码审查，接受构建接线或产物边界缺陷可能在合并后返工的技术债；适用构建、测试、结构门与本地提交不豁免`。
+
 ## Decisions
 
 ### 1. 最小边界：一个 package、一个构建模块、零 Host 特判
