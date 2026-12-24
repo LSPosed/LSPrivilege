@@ -127,15 +127,63 @@ unsigned long long ptimer_u64(const unsigned char *b, size_t o)
     return v;
 }
 
+/*
+ * The events are armed blind: their per-boot ids have no readable metadata in
+ * the shell domain.  The rss_stat trigger only fires while that event is being
+ * traced, and some ROMs never get there, so arm the events directly as well.
+ * Report once when neither path took, because nothing else can work then.
+ */
 static void enable_events(void)
 {
-    static const char *evs[] = {
+    static const char *trig[] = {
         "enable_event:kmem:kmem_cache_alloc\n",
         "enable_event:kmem:mm_page_free\n",
         "enable_event:kmem:mm_page_alloc\n",
     };
-    for (unsigned i = 0; i < sizeof(evs) / sizeof(evs[0]); i++)
-        wr(TR "/events/kmem/rss_stat/trigger", evs[i]);
+    static const char *direct[] = {
+        TR "/events/kmem/kmem_cache_alloc/enable",
+        TR "/events/kmem/mm_page_free/enable",
+        TR "/events/kmem/mm_page_alloc/enable",
+    };
+    static int reported;
+    int trigger_ok = 0, direct_ok = 0;
+
+    for (unsigned i = 0; i < sizeof(trig) / sizeof(trig[0]); i++)
+        trigger_ok |= wr(TR "/events/kmem/rss_stat/trigger", trig[i]) == 0;
+    for (unsigned i = 0; i < sizeof(direct) / sizeof(direct[0]); i++)
+        direct_ok |= wr(direct[i], "1") == 0;
+    if (reported)
+        return;
+    reported = 1;
+    if (trigger_ok || direct_ok)
+        ptimer_logf("[i] tracefs events armed (trigger=%d direct=%d)\n",
+                    trigger_ok, direct_ok);
+    else
+        ptimer_logf("[-] tracefs events could not be armed from this domain\n");
+}
+
+/*
+ * Undo enable_events() on a path that gives up: those events are global to the
+ * kernel, and an rss_stat trigger switches them back on by itself on its next
+ * firing, so drop the triggers as well as the direct enables.
+ */
+static void disarm_events(void)
+{
+    static const char *trig[] = {
+        "!enable_event:kmem:kmem_cache_alloc\n",
+        "!enable_event:kmem:mm_page_free\n",
+        "!enable_event:kmem:mm_page_alloc\n",
+    };
+    static const char *direct[] = {
+        TR "/events/kmem/kmem_cache_alloc/enable",
+        TR "/events/kmem/mm_page_free/enable",
+        TR "/events/kmem/mm_page_alloc/enable",
+    };
+
+    for (unsigned i = 0; i < sizeof(direct) / sizeof(direct[0]); i++)
+        wr(direct[i], "0");
+    for (unsigned i = 0; i < sizeof(trig) / sizeof(trig[0]); i++)
+        wr(TR "/events/kmem/rss_stat/trigger", trig[i]);
 }
 
 static void drain_cpu(int cpu)
@@ -234,96 +282,137 @@ struct page_pair
     unsigned alloc_type, free_type, hits;
 };
 
+static void kick_rss(void);
+
 /*
  * Page event ids are assigned at boot and the tracefs metadata is root-only.
  * Allocate/free anonymous pages and pair the same pfn: first alloc, then free.
+ *
+ * The trail can come back nearly empty when the device is busy or when another
+ * tracer shares the ring buffer, so sweep more than once and touch a larger
+ * region each round.  Pairs are collected per round and never merged across
+ * rounds: a round starts from a cleared buffer and touches each page once, so
+ * inside it the first record of a pfn is its allocation and the second its
+ * free, while a record dropped in one round would flip those roles if it were
+ * carried into the next.
  */
 static int discover_page_types(unsigned char *raw)
 {
-    struct page_pair pairs[2048];
-    int np = 0, me = getpid();
-    size_t len = 1024 * PAGE;
+    int me = getpid();
     unsigned char *m;
-    long n;
+    long n = 0;
+    int last_np = 0, cleared = 0;
 
-    ptimer_trace_stop();
-    wr(TR "/trace", "\n");
-    for (int c = 0; c < 8; c++)
-        drain_cpu(c);
-    ptimer_trace_start();
-    m = mmap(NULL, len, PROT_READ | PROT_WRITE,
-             MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (m == MAP_FAILED)
+    enable_events();
+    for (int round = 0; round < 4; round++)
     {
-        ptimer_trace_stop();
-        return -1;
-    }
-    for (size_t i = 0; i < len; i += PAGE)
-        m[i] = 1;
-    munmap(m, len);
-    usleep(30000);
-    ptimer_trace_stop();
-
-    n = ptimer_read_cpu(ptimer_state()->cpu, raw, 32u << 20);
-    if (n <= 0)
-        return -1;
-    for (size_t i = 16; i + 12 <= (size_t)n; i += 4)
-    {
-        unsigned long long pfn = ptimer_u64(raw, i);
-        unsigned order, type;
-
-        if (pfn >= (1ULL << 26))
-            continue;
-        order = ptimer_u32(raw, i + 8);
-        if (order > 10)
-            continue;
-        if (ptimer_u32(raw, i - 4) != (unsigned)me)
-            continue;
-        type = ptimer_u32(raw, i - 8) & 0xffff;
-        if (!type || type > 1024)
-            continue;
-        for (int k = 0; k < np; k++)
-        {
-            if (pairs[k].pfn == pfn)
-            {
-                if (!pairs[k].alloc_type)
-                    pairs[k].alloc_type = type;
-                else if (!pairs[k].free_type)
-                    pairs[k].free_type = type;
-                pairs[k].hits++;
-                goto next;
-            }
-        }
-        if (np < 2048)
-        {
-            pairs[np].pfn = pfn;
-            pairs[np].alloc_type = type;
-            pairs[np].hits = 1;
-            np++;
-        }
-    next:;
-    }
-
-    {
+        struct page_pair pairs[2048];
         struct page_pair *best = NULL;
+        int np = 0;
+        size_t len = (size_t)(round == 0 ? 1024 : 3584) * PAGE;
 
+        /* Warm the allocator, then open the window on an empty buffer. */
+        kick_rss();
+        ptimer_trace_stop();
+        if (wr(TR "/trace", "\n") != 0 && !cleared)
+        {
+            cleared = 1;
+            ptimer_logf("[-] trace buffer could not be cleared; older records may mix in\n");
+        }
+        for (int c = 0; c < 8; c++)
+            drain_cpu(c);
+        ptimer_trace_start();
+        m = mmap(NULL, len, PROT_READ | PROT_WRITE,
+                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (m == MAP_FAILED)
+        {
+            ptimer_trace_stop();
+            ptimer_logf("[-] page sweep %d: mmap failed\n", round);
+            continue;
+        }
+        for (size_t i = 0; i < len; i += PAGE)
+            m[i] = 1;
+        munmap(m, len);
+        usleep(30000);
+        ptimer_trace_stop();
+
+        n = ptimer_read_cpu(ptimer_state()->cpu, raw, 32u << 20);
+        if (n <= 0)
+        {
+            ptimer_logf("[-] page sweep %d: no records\n", round);
+            /* An empty round means the arming writes may have been swallowed. */
+            if (round + 1 < 4)
+                enable_events();
+            continue;
+        }
+        for (size_t i = 16; i + 12 <= (size_t)n; i += 4)
+        {
+            unsigned long long pfn = ptimer_u64(raw, i);
+            unsigned order, type;
+
+            if (pfn >= (1ULL << 26))
+                continue;
+            order = ptimer_u32(raw, i + 8);
+            if (order > 10)
+                continue;
+            if (ptimer_u32(raw, i - 4) != (unsigned)me)
+                continue;
+            type = ptimer_u32(raw, i - 8) & 0xffff;
+            if (!type || type > 1024)
+                continue;
+            for (int k = 0; k < np; k++)
+            {
+                if (pairs[k].pfn == pfn)
+                {
+                    if (!pairs[k].alloc_type)
+                        pairs[k].alloc_type = type;
+                    else if (!pairs[k].free_type)
+                        pairs[k].free_type = type;
+                    pairs[k].hits++;
+                    goto next;
+                }
+            }
+            if (np < 2048)
+            {
+                pairs[np].pfn = pfn;
+                pairs[np].alloc_type = type;
+                /* No free record for this page yet; the vote below reads it. */
+                pairs[np].free_type = 0;
+                pairs[np].hits = 1;
+                np++;
+            }
+        next:;
+        }
+
+        last_np = np;
         for (int k = 0; k < np; k++)
             if (pairs[k].alloc_type && pairs[k].free_type &&
                 pairs[k].alloc_type != pairs[k].free_type &&
                 (!best || pairs[k].hits > best->hits))
                 best = &pairs[k];
-        if (!best)
+        /* A real page-alloc id is never anyone's free record, and the other way
+         * round: a flipped pair means the window opened with a stale record. */
+        for (int k = 0; k < np && best; k++)
+            if (pairs[k].free_type == best->alloc_type ||
+                pairs[k].alloc_type == best->free_type)
+                best = NULL;
+        if (best)
         {
-            ptimer_logf("[-] page event ids not found (records=%zu pairs=%d)\n",
-                 (size_t)n, np);
-            return -1;
+            ptimer_state()->t_page_alloc = best->alloc_type;
+            ptimer_state()->t_page_free = best->free_type;
+            ptimer_logf("[ids] page_alloc=%u page_free=%u pairs=%d sweeps=%d\n",
+                 ptimer_state()->t_page_alloc, ptimer_state()->t_page_free,
+                 np, round + 1);
+            return 0;
         }
-        ptimer_state()->t_page_alloc = best->alloc_type;
-        ptimer_state()->t_page_free = best->free_type;
+        ptimer_logf("[-] page sweep %d: no usable pair yet (bytes=%ld pairs=%d)\n",
+             round, n, np);
     }
-    ptimer_logf("[ids] page_alloc=%u page_free=%u pairs=%d\n",
-         ptimer_state()->t_page_alloc, ptimer_state()->t_page_free, np);
-    return 0;
+
+    disarm_events();
+    ptimer_logf("[-] page event ids not found (bytes=%ld pairs=%d)\n",
+         n, last_np);
+    return -1;
 }
 
 /*
@@ -692,7 +781,8 @@ int ptimer_setup(const struct ptimer_config *config)
         }
     }
     if (discover_page_types(ptimer_state()->raw) != 0) {
-        ptimer_logf("[-] ptimer page ids discovery failed\n");
+        ptimer_logf("[-] ptimer page ids discovery failed; the kernel tracepoints stayed silent\n");
+        ptimer_logf("[-] the device was left unchanged; reboot it and run again\n");
         return -1;
     }
     if (!calibrate_base(ptimer_state()->raw)) {
