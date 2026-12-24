@@ -102,6 +102,10 @@
     <string name="w3_shizuku_hint_enable">启用</string>
     <string name="run_interrupted_title">上次攻击未完成</string>
     <string name="run_interrupted_message">上次攻击在某个阶段中断（设备可能已内核 panic 并重启）。请确认设备状态后重试。</string>
+    <string name="run_hint_title">执行未完成</string>
+    <string name="run_hint_tracefs">系统当时太忙，没读到内核信息，本次没有开始执行，手机没有被改动。重启手机、等机身凉下来，再点一次【执行】。</string>
+    <string name="run_hint_retry">本次没能改到目标进程，常见原因是手机温度偏高。重启手机让机身凉下来再点一次【执行】；重启前不要再点。</string>
+    <string name="run_hint_manager">没找到可用的根管理器（KernelSU / SukiSU / APatch）。先装好并打开一次，重启手机后再点【执行】。</string>
     <string name="dialog_dismiss">关闭</string>
     <string name="dialog_open_guide">查看指南</string>
     <string name="execution_save_failed">无法保存执行参数覆盖</string>

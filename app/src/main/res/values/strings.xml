@@ -102,6 +102,10 @@
     <string name="w3_shizuku_hint_enable">Enable</string>
     <string name="run_interrupted_title">Previous run interrupted</string>
     <string name="run_interrupted_message">The last attack stopped mid-way (the device may have panicked and rebooted). Check the device and try again.</string>
+    <string name="run_hint_title">Run did not finish</string>
+    <string name="run_hint_tracefs">The system was too busy to read the kernel records, so nothing was attempted and your device is unchanged. Reboot, let it cool down, then tap Run again.</string>
+    <string name="run_hint_retry">The run did not reach the target process — usually because the device was too warm. Reboot, let it cool down, then tap Run again; do not run again before that reboot.</string>
+    <string name="run_hint_manager">No usable root manager was found (KernelSU / SukiSU / APatch). Install one and open it once, then reboot and tap Run again.</string>
     <string name="dialog_dismiss">Dismiss</string>
     <string name="dialog_open_guide">Open guide</string>
     <string name="execution_save_failed">Could not save execution overrides</string>

@@ -102,6 +102,10 @@
     <string name="w3_shizuku_hint_enable">تفعيل</string>
     <string name="run_interrupted_title">اكتُشفت محاولة تشغيل سابقة غير مكتملة</string>
     <string name="run_interrupted_message">توقفت آخر محاولة إكسبلويت في منتصف التنفيذ، وربما أُعيد تشغيل الجهاز بسبب توقف مفاجئ في الكيرنل (kernel panic). تحقّق من الجهاز ثم أعد المحاولة.</string>
+    <string name="run_hint_title">لم تكتمل العملية</string>
+    <string name="run_hint_tracefs">كان النظام مشغولًا جدًا لقراءة سجلات النواة، لذلك لم يُنفَّذ أي شيء ولم يتغيّر جهازك. أعد تشغيل الجهاز واتركه يبرد ثم اضغط تنفيذ مرة أخرى.</string>
+    <string name="run_hint_retry">لم تصل العملية إلى العملية الهدف، والسبب المعتاد سخونة الجهاز. أعد التشغيل واتركه يبرد ثم اضغط تنفيذ؛ لا تُعِد التنفيذ قبل إعادة التشغيل.</string>
+    <string name="run_hint_manager">لم يُعثر على مدير root صالح (KernelSU / SukiSU / APatch). ثبّت أحدها وافتحه مرة واحدة، ثم أعد التشغيل واضغط تنفيذ.</string>
     <string name="dialog_dismiss">تجاهل</string>
     <string name="dialog_open_guide">فتح الدليل</string>
     <string name="execution_save_failed">تعذّر حفظ أوفررايدز التنفيذ</string>

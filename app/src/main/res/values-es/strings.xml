@@ -102,6 +102,10 @@
     <string name="w3_shizuku_hint_enable">Activar</string>
     <string name="run_interrupted_title">Ejecución anterior interrumpida</string>
     <string name="run_interrupted_message">El último ataque se detuvo a medias (puede que el dispositivo haya sufrido un kernel panic y se haya reiniciado). Revisa el dispositivo y vuelve a intentarlo.</string>
+    <string name="run_hint_title">La ejecución no terminó</string>
+    <string name="run_hint_tracefs">El sistema estaba demasiado ocupado para leer los registros del kernel, así que no se intentó nada y tu dispositivo no ha cambiado. Reinicia, deja que se enfríe y vuelve a pulsar Ejecutar.</string>
+    <string name="run_hint_retry">La ejecución no llegó al proceso objetivo, normalmente porque el dispositivo estaba caliente. Reinicia, deja que se enfríe y vuelve a pulsar Ejecutar; no lo ejecutes de nuevo antes de reiniciar.</string>
+    <string name="run_hint_manager">No se encontró ningún gestor root utilizable (KernelSU / SukiSU / APatch). Instala uno y ábrelo una vez, reinicia y vuelve a pulsar Ejecutar.</string>
     <string name="dialog_dismiss">Descartar</string>
     <string name="dialog_open_guide">Abrir guía</string>
     <string name="execution_save_failed">No se han podido guardar los ajustes manuales de ejecución</string>

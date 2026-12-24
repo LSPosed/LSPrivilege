@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.provider.Settings
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import org.lsposed.lsprivilege.BuildConfig
@@ -52,7 +53,9 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         const val PrefDebugExportLocation = "debug_export_location"
         const val PrefDebugKernelLogEnabled = "debug_kernel_log_enabled"
         const val PrefDebugProfileOverrides = "debug_profile_overrides"
-        const val PrefRunBootElapsed = "run_boot_elapsed_ms"
+        const val PrefRunBootCount = "run_boot_count"
+        const val PrefRunBootEpoch = "run_boot_epoch_ms"
+        const val PrefRunBootId = "run_boot_id"
 
         /* U01-S14: per-run KernelSU log name; the resolved path travels to
          * the native process via LSPRIVILEGE_KSU_LOG. */
@@ -447,7 +450,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                         profileBlob
                     }
                     dumpRuntimeProfile(archivedLog, writeSidecar, release, pair, runtimeBlob)
-                    markBootIfDirtying(runtimeBlob)
+                    markBootIfDirtying(runtimeBlob)?.let { archivedLog("<s> $it") }
                     archivedLog("<b> starting UserService")
                     resetRunState()
                     shizukuRunner.run(
@@ -524,24 +527,56 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
 
     /* --- per-boot run lock -------------------------------------------------
      * A 98260 run leaves a parked child and reclaimed pages behind; only a
-     * kernel reboot clears them. CLOCK_BOOTTIME (elapsedRealtime) is that
-     * boot's clock: it zeroes on a kernel reboot but keeps counting across a
-     * framework restart, so it is the token, not Settings.Global.BOOT_COUNT. */
+     * kernel reboot clears them. The tokens are read here, the judgement is in
+     * BootLock; what is written is echoed into the run log, because which
+     * tokens a device actually hands out is the thing that breaks on hardware
+     * we cannot test. */
 
-    override fun runStartedInThisBoot(): Boolean {
-        val marked = preferences.getLong(PrefRunBootElapsed, -1L)
-        return marked >= 0 && SystemClock.elapsedRealtime() >= marked
-    }
+    private fun currentBootCount(): Int = runCatching {
+        Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    }.getOrDefault(-1)
 
-    private fun markRunStarted() {
-        preferences.edit { putLong(PrefRunBootElapsed, SystemClock.elapsedRealtime()) }
+    /** Wall-clock instant this boot began, as far as the device clock can tell. */
+    private fun currentBootEpochMs(): Long = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+
+    /** A fresh UUID per kernel boot; null when the platform refuses the read. */
+    private fun currentBootId(): String? = runCatching {
+        File("/proc/sys/kernel/random/boot_id").readText().trim()
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    override fun runStartedInThisBoot(): Boolean = BootLock.locked(
+        bootId = currentBootId(),
+        storedBootId = preferences.getString(PrefRunBootId, null),
+        count = currentBootCount(),
+        storedCount = preferences.getInt(PrefRunBootCount, -1),
+        epoch = currentBootEpochMs(),
+        storedEpoch = preferences.getLong(PrefRunBootEpoch, -1L),
+        toleranceMs = BootLock.EpochToleranceMs,
+    )
+
+    /** Writes every token this boot offers and says which ones landed. */
+    private fun markRunStarted(): String {
+        val count = currentBootCount()
+        val epoch = currentBootEpochMs()
+        val bootId = currentBootId()
+        if (count < 0 && epoch < 0 && bootId == null)
+            return "boot lock: no token readable"
+        preferences.edit {
+            if (count >= 0) putInt(PrefRunBootCount, count)
+            if (epoch >= 0) putLong(PrefRunBootEpoch, epoch)
+            if (bootId != null) putString(PrefRunBootId, bootId)
+        }
+        return "boot lock marked: count=${count.takeIf { it >= 0 } ?: "-"}" +
+            " epoch=${epoch.takeIf { it >= 0 } ?: "-"}" +
+            " bootId=${bootId?.take(8) ?: "-"}"
     }
 
     /** Only a 98260 run parks a child and leaves reclaimed pages behind;
      *  43499/64560 runs stay repeatable within a boot. */
-    private fun markBootIfDirtying(profileBlob: ByteArray) {
-        val backend = NativeProfileDocument.fromBinary(profileBlob)?.backendKind ?: return
-        if (backend == BackendKind.Cve2026_98260.wire.toUInt()) markRunStarted()
+    private fun markBootIfDirtying(profileBlob: ByteArray): String? {
+        val backend = NativeProfileDocument.fromBinary(profileBlob)?.backendKind ?: return null
+        if (backend != BackendKind.Cve2026_98260.wire.toUInt()) return null
+        return markRunStarted()
     }
 
     private suspend fun withDebugAttackLog(
@@ -670,7 +705,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 }
             }
             dumpRuntimeProfile(onLog, writeSidecar, release, pair, profileBlob)
-            markBootIfDirtying(profileBlob)
+            markBootIfDirtying(profileBlob)?.let { onLog("<s> $it") }
             val ksuOffset = AtomicLong()
             val nativeOffset = AtomicLong()
             val processRef = AtomicReference<Process?>(null)
