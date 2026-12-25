@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -14,6 +15,7 @@ import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.DebugSettings
 import org.lsposed.lsprivilege.domain.model.KernelSnapshot
 import org.lsposed.lsprivilege.domain.model.OffsetCandidate
+import org.lsposed.lsprivilege.data.component.BackendKind
 import org.lsposed.lsprivilege.data.ota.OtaPayloadExtractor
 import org.lsposed.lsprivilege.domain.model.OffsetImportResult
 import org.lsposed.lsprivilege.domain.model.ParseResult
@@ -50,6 +52,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         const val PrefDebugExportLocation = "debug_export_location"
         const val PrefDebugKernelLogEnabled = "debug_kernel_log_enabled"
         const val PrefDebugProfileOverrides = "debug_profile_overrides"
+        const val PrefRunBootElapsed = "run_boot_elapsed_ms"
 
         /* U01-S14: per-run KernelSU log name; the resolved path travels to
          * the native process via LSPRIVILEGE_KSU_LOG. */
@@ -444,6 +447,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                         profileBlob
                     }
                     dumpRuntimeProfile(archivedLog, writeSidecar, release, pair, runtimeBlob)
+                    markBootIfDirtying(runtimeBlob)
                     archivedLog("<b> starting UserService")
                     resetRunState()
                     shizukuRunner.run(
@@ -516,6 +520,28 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             if (!file.isFile) return@runCatching null
             RunStateCodec.parseStuckStep(file.readText())
         }.getOrNull()
+    }
+
+    /* --- per-boot run lock -------------------------------------------------
+     * A 98260 run leaves a parked child and reclaimed pages behind; only a
+     * kernel reboot clears them. CLOCK_BOOTTIME (elapsedRealtime) is that
+     * boot's clock: it zeroes on a kernel reboot but keeps counting across a
+     * framework restart, so it is the token, not Settings.Global.BOOT_COUNT. */
+
+    override fun runStartedInThisBoot(): Boolean {
+        val marked = preferences.getLong(PrefRunBootElapsed, -1L)
+        return marked >= 0 && SystemClock.elapsedRealtime() >= marked
+    }
+
+    private fun markRunStarted() {
+        preferences.edit { putLong(PrefRunBootElapsed, SystemClock.elapsedRealtime()) }
+    }
+
+    /** Only a 98260 run parks a child and leaves reclaimed pages behind;
+     *  43499/64560 runs stay repeatable within a boot. */
+    private fun markBootIfDirtying(profileBlob: ByteArray) {
+        val backend = NativeProfileDocument.fromBinary(profileBlob)?.backendKind ?: return
+        if (backend == BackendKind.Cve2026_98260.wire.toUInt()) markRunStarted()
     }
 
     private suspend fun withDebugAttackLog(
@@ -631,7 +657,20 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             if (safeModeEnabled) {
                 profileBlob = NativeProfileDocument.patchSafeMode(profileBlob) ?: profileBlob
             }
+            /* The Shizuku path is guarded inside the UserService; a direct run
+             * has only this process to notice the child a previous one parked. */
+            if (NativeProfileDocument.fromBinary(profileBlob)?.backendKind ==
+                BackendKind.Cve2026_98260.wire.toUInt()
+            ) {
+                ParkedChild.find()?.let { pid ->
+                    error(
+                        "a 98260 run from this boot is still parked (pid $pid); " +
+                            "reboot before running again",
+                    )
+                }
+            }
             dumpRuntimeProfile(onLog, writeSidecar, release, pair, profileBlob)
+            markBootIfDirtying(profileBlob)
             val ksuOffset = AtomicLong()
             val nativeOffset = AtomicLong()
             val processRef = AtomicReference<Process?>(null)

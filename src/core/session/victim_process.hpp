@@ -29,6 +29,9 @@ namespace lsprivilege::session::victim {
     /* Stage verification callbacks. */
     int32_t verify_selinux_stage(void *context);
 
+    /* Ask the parked child for uid/euid/gid/egid; 0 when the pipe is dead. */
+    int32_t probe_child_ids(void *context, uint32_t out[4]);
+
     int32_t verify_w2_stage(void *context);
 
     int32_t verify_seccomp_probe_stage(void *context);

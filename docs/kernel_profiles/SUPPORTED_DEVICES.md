@@ -63,6 +63,7 @@ Sorted by kernel version (major.minor.patch), ascending. Rows with the same vers
 | `6.1.157-android14-11-g82d681c9b06b-ab14634535`        | Nothing Phone (3a) Pro (A059P)                                   |
 | `6.1.157-android14-11-g27b608536f86-ab14702606`        | Sharp AQUOS sense10 (SH-M33) — Shizuku recommended               |
 | `6.1.157-android14-11-g14047afecd8b-ab16012876`        | Xiaomi 14 (houji / 23127PN0CC), OS 4.0.2.0.XNCCNXM · Shizuku recommended |
+| `6.1.157-android14-11-g14047afecd8b-ab16012876`        | Redmi K70 Pro (manet / 23117RK66C), OS4.0.4.0.XNMCNXM · Shizuku recommended |
 | `6.1.162-android14-11-gce140c0e5bf5-ab15450923`        | Zenfone 11 Ultra                                                 |
 | `6.1.162-android14-11-g65896c4edca1-ab15242664`      | CMF Phone 2 Pro                                      |
 | `6.1.162-android14-11-g752d9c17787d-ab15574904`        | Google Pixel 9 Pro / 9 Pro Fold (Tensor G4)                      |

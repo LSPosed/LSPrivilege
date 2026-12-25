@@ -870,6 +870,7 @@ class LSPrivilegeViewModel(
     fun onProfileInvalid() {
         val state = state.value
         val messageRes = when {
+            state.runStartedThisBoot -> R.string.run_blocked_already_ran
             !state.executionHasProfile -> R.string.run_blocked_no_profile
             state.shizukuEnabled && state.shizukuStatus != ShizukuStatus.READY ->
                 R.string.run_blocked_shizuku
@@ -895,6 +896,12 @@ class LSPrivilegeViewModel(
 
     private fun runExploit() {
         val snapshot = kernelSnapshot ?: return
+        /* The leftover parked child and reclaimed pages only die with a reboot;
+         * a second run in the same boot walks over dirty kernel state. */
+        if (state.value.runStartedThisBoot) {
+            onProfileInvalid()
+            return
+        }
         if (!snapshot.kernelSupported) {
             if (beginOperation()) {
                 appendLog("result: exploit chain unsupported by this kernel")
@@ -918,6 +925,10 @@ class LSPrivilegeViewModel(
                 appendLog(if (code == 0) "result: exploit completed" else "result: exploit failed (exit code=$code)")
                 appendLog("exit code=$code")
             } finally {
+                /* The run marked this boot before it started; set the lock
+                 * before the button can come back, so no frame re-enables it. */
+                val locked = repository.runStartedInThisBoot()
+                mutableState.update { it.copy(runStartedThisBoot = locked) }
                 endOperation()
                 send(LSPrivilegeEffect.KeepScreenAwake(false))
             }
@@ -1074,6 +1085,9 @@ class LSPrivilegeViewModel(
             runCatching { profileController.load(snapshot.kernelRelease, pair) }.getOrNull()
         }
         kernelSnapshot = snapshot
+        /* Read outside the update lambda: it may re-run on a CAS retry. */
+        val managerPackage = repository.selectedManagerPackage()
+        val lockedThisBoot = repository.runStartedInThisBoot()
         mutableState.update {
             it.copy(
                 deviceName = snapshot.deviceName,
@@ -1089,7 +1103,8 @@ class LSPrivilegeViewModel(
                 profileInvalidPaths = loaded?.invalidPaths ?: emptySet(),
                 executionHasProfile = loaded?.hasProfile ?: false,
                 customCpuPair = loaded?.let(::customCpuPairOf),
-                selectedManagerPackage = repository.selectedManagerPackage(),
+                selectedManagerPackage = managerPackage,
+                runStartedThisBoot = lockedThisBoot,
             )
         }
     }

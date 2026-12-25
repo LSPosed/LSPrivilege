@@ -57,6 +57,11 @@ uint64_t ptimer_slide(void);
  * the last write was not a successful fake plant). */
 uint64_t ptimer_last_plant(void);
 
+/* Node addresses every fake payload was planted at, oldest first.  The write
+ * fires asynchronously, so a plant whose race was lost can still land later;
+ * callers match the child's uid against these to repair that fake cred. */
+int ptimer_candidates(unsigned long long *out, int max);
+
 /* Fork a keeper that inherits the spray sockets/trace fds and never exits,
  * so the reclaimed pages cannot be freed by the exploit process exiting.
  * Returns 0 after the keeper was started. */
