@@ -51,6 +51,7 @@
 
 ## 6. 子智能体委派与停止规则
 
+- **协作方式与模型（用户裁定）**：不使用 Daybreak Team 指引或流程。编码及代码审查 agent 统一使用 `gpt-6-luna`、`xhigh`；设计及设计审查 agent 使用 `gpt-6.1-sol`、`medium`。新委派显式设置对应模型与推理强度；既有任务不以旧协作方式继续执行。本条不改变本文件要求的作者自检、独立审查与单工作树单写入流。
 - **已获准且互不依赖的任务可在独立工作树并行编码；同一工作树仍只允许一条写入流。** 委派与整合按 [协作细则](/docs/development/engineering-standards.md#engineering-delegation)，共享构建按 [排他规则](/docs/development/engineering-standards.md#engineering-build-writers)。
 - **保全用户及他人的工作树改动。** 禁止 `checkout/restore/stash/reset/clean` 等改变工作树的 Git 命令及等效写回；不擅自恢复。
 - **禁止冗余副本、流程包装与 rollback 准备/演练**，不论文件名或存放位置；正常产品产物、已有测试与必要原始门禁日志保留。编辑完整性及产物边界按 [文件操作细则](/docs/development/engineering-standards.md#engineering-file-operations)。
