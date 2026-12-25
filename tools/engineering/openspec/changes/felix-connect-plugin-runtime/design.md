@@ -4,6 +4,8 @@
 
 > 当前执行授权：Android-first路线图已获实施批准，执行归gl-luo。用户最新纠正保留Operation、扩展点与Contribution业务标记及显式发布规则；本次按此重评薄适配职责，不再推进默认裸Component替换业务注解或删光KSP的草案。发行/发布等已批准工作继续；新细化经过适用审查后实施，未通过产品门不因此关闭。
 
+> 用户最新裁定：默认factory的有限IR替换已批准，由现有SDK Gradle插件自动带入，不要求作者增加第二个plugin ID或注解。立即删除`plugin-devel/examples`独立工程；后续测试用途统一加入真实`bundled-plugins/diagnose`，由实际bundled插件及正式安装/调用链承接。下文scan工件、类名及既有验证记录仅指此前局部资格历史，不再作为后续实现/验收入口；不将其整套迁入diagnose或另建替代example。作者说明中的代码片段不构成独立可执行示例工程。
+
 <a id="scope"></a>
 
 本次使用CDA REVIEW增量重评业务概念与底层机制的分工。feedback.md最新用户方向取代先前默认标准DS作者推荐；9ecac523资格仍证明底层Kotlin/DS可行，不作为删除业务标记的理由。旧实现、迁移成本与生成文件数量都不是目标；以作者理解成本、显式发布和成熟框架接管范围判断。此前批准及资格来源保留在Beads，Felix底座、通用Container和Android优先顺序不重开。
@@ -176,15 +178,15 @@ KSP只读取符号并输出发布/构造事实，不自行创建、缓存或关�
 
 **object/factory能力保留。** 作者显式声明的object、companion或已有factory仍可使用；构造适配取得该对象并交给调用者，不把返回的业务实例再次注册为DS服务。DS只可拥有用于发现/创建的无业务缓存工厂服务；不是调用ComponentFactory.newInstance后把显式dispose伪装成GC。作者显式共享singleton的身份按其声明保留，不因框架看到AutoCloseable就关闭借来的对象，也不把所有普通class提升为singleton。顶层函数维持普通静态调用/必要语言入口，不引入通用method-key分发。工厂的创建/注入接线与对象身份需实际资格，不能把DS工厂服务的成功注册当作caller-owned实例交付成功。
 
-**默认参数factory的精确调用（当前生产决定；下述替换提案尚待批准）。** 不同重载的声明身份必须对应其实际调用；例如`make()`与`make(options: Options = Options())`不能在省略参数后都生成无类型约束的`make()`。对于含可选参数的factory，生成完整参数类型约束的真实Kotlin callable reference，在创建闭包内通过公开`KFunction.callBy`提供已注入参数并省略可选项，让原编译实现执行默认表达式。不使用实验性lambda反射、不复制源码默认表达式、不手写`$default`掩码ABI。普通无默认参数factory继续直接调用。bound object/companion引用也在实际create内首次建立，不提前初始化业务对象；参数map、Context及产物不存入DS provider或全局缓存。[Kotlin callBy](https://kotlinlang.org/api/latest/jvm/stdlib/kotlin.reflect/-k-callable/call-by.html)。
+**默认参数factory的精确调用（此前实现，已批准由下述IR方案替代）。** 不同重载的声明身份必须对应其实际调用；例如`make()`与`make(options: Options = Options())`不能在省略参数后都生成无类型约束的`make()`。对于含可选参数的factory，生成完整参数类型约束的真实Kotlin callable reference，在创建闭包内通过公开`KFunction.callBy`提供已注入参数并省略可选项，让原编译实现执行默认表达式。不使用实验性lambda反射、不复制源码默认表达式、不手写`$default`掩码ABI。普通无默认参数factory继续直接调用。bound object/companion引用也在实际create内首次建立，不提前初始化业务对象；参数map、Context及产物不存入DS provider或全局缓存。[Kotlin callBy](https://kotlinlang.org/api/latest/jvm/stdlib/kotlin.reflect/-k-callable/call-by.html)。
 
 该限定适配采用与当前Kotlin工具链一致的正式kotlin-reflect，需验证真实bnd/D8及Android调用。固定2.4.20源码的`CacheByClass`在无`ClassValue`时回退库级强`Class`缓存；Android的ClassValue从API34提供，因此API31–33会额外保留插件声明Class/ClassLoader。该事实不等于保存一次factory调用的Context或业务产物，但也不能把业务图GC证据当作模块可退役证明。此成本属于尚未完成的模块退役接线：步骤5必须核对反射元数据root与冻结工件/资源释放，必要时换有限构建期适配；不以缓存仍在为由永久占用工件lease、提高minSdk或宣称卸载完成。不得调用kotlin-reflect内部清缓存API作为隐含支持合同。[固定反射源码](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/2.4.20/kotlin-reflect-2.4.20-sources.jar)、[Android ClassValue](https://developer.android.com/reference/java/lang/ClassValue)。
 
-**推荐替换、待批准：有限IR默认factory适配。** 推荐以限定于框架生成default factory wrapper的Kotlin IR适配替换上述callBy入口，消除这条框架入口引入的Host全局反射Class缓存。完整typed callable reference仍由编译器选定精确symbol，适配生成省略默认实参的精确IR调用；默认参数bridge、mask和原默认表达式执行由Kotlin lowering负责。不手写`$default`规则、不复制默认表达式，不采用ASM备选；普通无默认参数factory路径不扩改。作者不增加annotation、不填写默认值，原重载身份、注入实参求值次数及顺序、object/companion在实际create时才初始化的语义保持。异常保留原业务异常及其cause供现有创建层报告，不承诺复制callBy特有的反射包装层；直接调用与反射调用的包装差异属于本次生产替换提案的明确变化。
+**已批准替换：有限IR默认factory适配。** 以限定于框架生成default factory wrapper的Kotlin IR适配替换上述callBy入口，消除这条框架入口引入的Host全局反射Class缓存。完整typed callable reference仍由编译器选定精确symbol，适配生成省略默认实参的精确IR调用；默认参数bridge、mask和原默认表达式执行由Kotlin lowering负责。不手写`$default`规则、不复制默认表达式，不采用ASM备选；普通无默认参数factory路径不扩改。作者不增加annotation、不填写默认值，原重载身份、注入实参求值次数及顺序、object/companion在实际create时才初始化的语义保持。异常保留原业务异常及其cause供现有创建层报告，不承诺复制callBy特有的反射包装层；直接调用与反射调用的包装差异属于本次生产替换提案的明确变化。
 
 有限IR候选已通过`CallerFactoryInjectionQualificationTest`正常SDK→bnd→DEX/发行物及JVM组件创建资格，并通过原Android scan两例的API31 ART默认factory调用及停止框架后资源/业务访问资格。当前实证覆盖零参/全默认重载、混合注入与默认实参、顶层factory、带默认参数的object/companion、原有静态factory路径、初始化/default/body顺序及默认表达式异常原对象与cause；最终生成入口没有callBy或未转换marker调用。继承default、value-class/mangled及其他未覆盖形态仍未资格，不据此预设作者签名禁令；factory body异常与更广泛异常形态也不由默认表达式异常结果代证。证据及调试失败沿革归原Beads记录，本段不覆盖或改判先前失败。移除该框架入口不等于第三方任意反射缓存消失，更不等于完整loader/材料GC退役已证明。
 
-SDK在一处Gradle集成，所有使用该SDK构建插件的工程都会加载匹配工具链的编译器插件，即使仅默认factory wrapper被转换。当前资格固定Kotlin 2.4.20；编译器插件/IR API并非跨版本稳定ABI，版本配套、编译顺序、增量构建及发布/D8兼容维护由项目承担，升级不能直接沿用本次证据。本提案不扩为任意lambda或Container路线；未覆盖形态或后继资格失败回本段设计处理，不静默reflect fallback、不新增签名禁令。本次仅推荐生产替换，现生产callBy决定仍有效；须完成本次替换差异的独立审查，并由用户明确批准后才可将候选合入生产。已通过的研究资格和代码审查不构成生产替换批准。
+SDK在一处Gradle集成，所有使用该SDK构建插件的工程都会加载匹配工具链的编译器插件，即使仅默认factory wrapper被转换。当前资格固定Kotlin 2.4.20；编译器插件/IR API并非跨版本稳定ABI，版本配套、编译顺序、增量构建及发布/D8兼容维护由项目承担，升级不能直接沿用本次证据。本提案不扩为任意lambda或Container路线；未覆盖形态或后继资格失败回本段设计处理，不静默reflect fallback、不新增签名禁令。替换差异已完成独立审查，用户现已明确批准生产整合；由现有`org.lsposed.lsprivilege.android-plugin`自动接入，不要求作者另行配置编译器插件。批准不等于生产整合或完整GC资格已完成；接续验证使用真实Diagnose工厂及调用链，不恢复已删除的scan工程。
 
 **Operation调用与冻结保留。** `@Operation class ScanOperations`以及`resolve<ScanOperations>().scan(...)`继续是默认接口，方法签名按普通Kotlin能力表达。普通调用没有额外逐方法准入/在途计数；final、继承、inline和suspend不再因关闭拦截而需要专门变换。此前桥资格仅保留历史证据，不再作为当前交付门，也不能以旧测试要求恢复该机制。对象仍可调用时，所依赖的冻结代码、配置、资源和可能晚加载native输入必须保留；管理变化只改变后续选择，不能提前破坏现有对象。对象/ClassLoader的引用、模块注册及工件保留的具体承接仍须实证，单看一个WeakReference或一次System.gc()不能证明整个图可回收。
 
@@ -466,7 +468,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 **主线顺序。** SDK/Android产物→Android loader→组件/扩展调用→管理分发→冻结生命周期→Context服务→数据/Provider→通用Container→其他插件类型/外部SDK→双域worker→native/非UI收口→Android UI/完整产品→Desktop actual。默认按此顺序交付，避免把功能都放进一个“Host接入”大箱子。成熟工具选择和无依赖的技术资格可以提前并行，但共享SDK/Gradle单writer、任务完成仍须满足表中消费者依赖，不靠资格demo越过后续产品接入。
 
-**工具不驱动计划。** §4 IR只保留候选含义；反射/打包字节码/IR与codec属于第8步，不锁为所有插件的构建前提。对外目标仍是最简普通方法/lambda执行、自动映射、无Serializable。第1步先固定该合同，资格失败只回第8步及实际受影响接口；若无法满足第三方函数值等目标，显式报告缺口，不偷改成literal-only。
+**工具不驱动计划。** 默认factory的有限IR适配已获批准，不能据此扩张为Container闭包方案已定；Container的反射/打包字节码/IR与codec仍属于第8步选型。对外目标仍是最简普通方法/lambda执行、自动映射、无Serializable。第1步先固定该合同，资格失败只回第8步及实际受影响接口；若无法满足第三方函数值等目标，显式报告缺口，不偷改成literal-only。
 
 **任务归属和恢复。** gl-luo.1负责1；.2内部依序负责2/3；新增.6负责4、.7负责6；.3负责5；c84.6负责7；.5负责8；c84.7/.8负责9/10；luo.4与c84.9负责11；gl-75t负责12；gl-thq负责13。移除c84.6对Container .5的等待，改为.7；.5改等c84.6，c84.7改等.5，形成正向业务链。原已完成c84.1–.5保留历史状态，由第4/6步核其当前适用性，不直接重开为全量重做。最终审计仍等待luo与原门；父任务不成为业务子任务的全局阻塞。所有受影响实施保持deferred，原blocked物理门保持blocked。
 
