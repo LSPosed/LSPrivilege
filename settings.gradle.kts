@@ -1,7 +1,6 @@
 @file:Suppress("UnstableApiUsage")
 
 pluginManagement {
-    includeBuild("plugin-devel/package-gradle-plugin")
     repositories {
         google {
             mavenContent {
@@ -31,7 +30,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "LSPrivilege"
-includeBuild("plugin-devel/examples/scan")
 include(":androidApp")
 include(":shared")
 include(":plugin-devel:api")

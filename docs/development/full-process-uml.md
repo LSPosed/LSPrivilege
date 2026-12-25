@@ -38,7 +38,7 @@ flowchart TB
     COREPKG[":shared jvmSharedMain\nmanifest 2 static package admission\nPluginCoordinate(groupId, pluginId) · module/package metadata"]
     SDKAPI["plugin/module/extension identity + scoped runtime\nOperation / Attack / Provider contracts and generated proxy ABI\nPluginContext · ResourceLibrary · committed API dump"]
     OPKSP[":plugin-devel:operation-ksp\ncontract shape + dispatch key generation\nclass/function · overload · normal/suspend · instance forms\ntyped proxy + GeneratedOperationModule + local dispatcher\nmanaged Operation holder + DS XML/index generation\noptional transport adapter + package descriptors"]
-    PKGPRODUCER[":plugin-devel:package-gradle-plugin<br/>target-aware producer"]
+    PKGPRODUCER["buildSrc<br/>target-aware producer"]
     DIAGNOSEPKG[":bundled-plugins:diagnose<br/>format-2 source manifest · groupId=org.lsposed.lsprivilege.firstparty<br/>pluginId=diagnose · Attack / AttackUiProfile"]
     PLANPROVIDERPKG["independent plan Provider package<br/>pluginId=diagnose-plan-provider"]
     KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter<br/>ARM64 DSO · one exported exact-size primitive"]
@@ -1438,7 +1438,7 @@ Shizuku `remove=true` 后，客户端等待 binder-disconnected 回调及其所�
 
 当前 Android native owner 是 `:bundled-plugins:diagnose`，不是 androidApp。该 module 的 package-owned CMake 从 `plugin-devel/native-source/common` 编译私有 Diagnose DSO；release AAR、release runtime closure 与 JNA AAR 由唯一 `packageGlPlugin` producer 组合为 ARM64 `.glplugin.zip`，androidApp 只通过 generated-assets consumer 把同一 archive 放入 debug/release APK。2026-12-02 用户明确要求删除 App 中 43499-Glued、43284-Glued、98260 native source、旧 profile assets/converter 与 Rust extractor。plugin replacement 尚未实现；删除前基线 commit：`23247e414d3b811ea9668ff366396a235a5f43d4`。
 
-仓库另有独立 included build `plugin-devel/package-gradle-plugin`，提供 `org.lsposed.lsprivilege.plugin-package` convention plugin。当前 tooling v2 实现提供 `sourceManifest` 与多target DSL；每个 target 声明 Gradle platform/architecture/minPlatform、KSP output `FileCollection`（由作者传入选定生产KSP `TaskProvider`）及 artifact provider bindings。container name仅为Gradle配置键，不进入manifest。operation merge task按每个KSP fragment携带的moduleId校验并分组输出Operation事实；final manifest从稳定source语义、当前target事实与本target provider outputs派生。Kotlin/JAR、KSP、native、resource/data与prebuilt producer通过FileCollection/TaskProvider依赖连入；各 target 有隔离staging、final manifest及 `.glplugin.zip`。staging按 role 派生 `codeRoots`、resource/native physical paths、ELF facts 与 `files[].sha256`；runtime schema只校验派生后的final manifest。完整ZIP写入临时路径并检查后以原子move发布到target artifact；target outgoing configuration通过 `builtBy(packageTask)` 连接，下游依赖失败时不能消费旧artifact。`:shared`继续唯一拥有manifest跨字段semantic与插件坐标校验，并在安装/工作区物化时验证`files[].sha256`；它不计算聚合内容身份。它现已实现Decision06 module/bean及Operation descriptor静态admission，并要求调用者从已验证module code root提供descriptor resource bytes。真实defined-class/protected namespace/implementation-interface/generated serializer及ELF bytes验证仍归后继Host admission/loader目标，不是当前owner。included build不复制shared权威，也不持有插件native实现，不进入任何runtime namespace。生产仍为 diagnostic-v1；本批没有把tooling v2 convention应用到Diagnose，也没有改变androidApp builtin consumer。
+仓库通过根 `buildSrc` 提供 SDK 构建逻辑，随 `LSPrivilege` 工程导入；其中仍保留旧的 `org.lsposed.lsprivilege.plugin-package` convention plugin，唯一 SDK 入口的合并尚未完成。当前 tooling v2 实现提供 `sourceManifest` 与多target DSL；每个 target 声明 Gradle platform/architecture/minPlatform、KSP output `FileCollection`（由作者传入选定生产KSP `TaskProvider`）及 artifact provider bindings。container name仅为Gradle配置键，不进入manifest。operation merge task按每个KSP fragment携带的moduleId校验并分组输出Operation事实；final manifest从稳定source语义、当前target事实与本target provider outputs派生。Kotlin/JAR、KSP、native、resource/data与prebuilt producer通过FileCollection/TaskProvider依赖连入；各 target 有隔离staging、final manifest及 `.glplugin.zip`。staging按 role 派生 `codeRoots`、resource/native physical paths、ELF facts 与 `files[].sha256`；runtime schema只校验派生后的final manifest。完整ZIP写入临时路径并检查后以原子move发布到target artifact；target outgoing configuration通过 `builtBy(packageTask)` 连接，下游依赖失败时不能消费旧artifact。`:shared`继续唯一拥有manifest跨字段semantic与插件坐标校验，并在安装/工作区物化时验证`files[].sha256`；它不计算聚合内容身份。它现已实现Decision06 module/bean及Operation descriptor静态admission，并要求调用者从已验证module code root提供descriptor resource bytes。真实defined-class/protected namespace/implementation-interface/generated serializer及ELF bytes验证仍归后继Host admission/loader目标，不是当前owner。构建逻辑不复制shared权威，也不持有插件native实现，不进入任何runtime namespace。生产仍为 diagnostic-v1；本批没有把tooling v2 convention应用到Diagnose，也没有改变androidApp builtin consumer。
 
 ```mermaid
 flowchart LR
@@ -1450,7 +1450,7 @@ flowchart LR
   MERGE --> PACKAGE
   MODULE --> PACKAGE
   SCHEMA["approved plugin-package schema"] --> PACKAGE
-  PKGPRODUCER[":plugin-devel:package-gradle-plugin<br/>target-aware producer"] --> PACKAGE
+  PKGPRODUCER["buildSrc<br/>target-aware producer"] --> PACKAGE
   PACKAGE --> TEMP["isolated temporary ZIP<br/>schema/hash/entry verification"]
   TEMP -->|"atomic publish"| V2ZIP["target-specific .glplugin.zip"]
   V2ZIP --> ELEMENTS["glPluginElements target configuration<br/>builtBy(package task)"]

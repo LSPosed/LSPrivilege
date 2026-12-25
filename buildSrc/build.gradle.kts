@@ -10,6 +10,7 @@ java {
 }
 
 dependencies {
+    implementation("com.android.tools.build:gradle:9.1.0")
     implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20")
     implementation("com.google.devtools.ksp:symbol-processing-gradle-plugin:2.3.14")
     implementation("com.networknt:json-schema-validator:3.0.9")
@@ -52,11 +53,11 @@ gradlePlugin {
 
 tasks.test {
     useJUnitPlatform()
-    systemProperty("lsprivilege.repository.root", rootDir.parentFile.parentFile.absolutePath)
-    inputs.files(fileTree(rootDir.resolve("../operation-ksp/src/main")),
-        fileTree(rootDir.resolve("../api/src/main")), rootDir.resolve("../api/build.gradle.kts"))
+    systemProperty("lsprivilege.repository.root", rootDir.parentFile.absolutePath)
+    inputs.files(fileTree(rootDir.resolve("../plugin-devel/operation-ksp/src/main")),
+        fileTree(rootDir.resolve("../plugin-devel/api/src/main")), rootDir.resolve("../plugin-devel/api/build.gradle.kts"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files(fileTree(rootDir.resolve("../../shared/src/androidMain/kotlin/org/lsposed/lsprivilege/plugin/host/osgi")) {
+    inputs.files(fileTree(rootDir.resolve("../shared/src/androidMain/kotlin/org/lsposed/lsprivilege/plugin/host/osgi")) {
         include("OsgiOperations.kt", "OsgiPluginContext.kt", "OsgiCallerDefinitionGraph.kt")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
 }

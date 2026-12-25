@@ -24,35 +24,6 @@ val stageAndroidComponentTestBundles = tasks.register<Sync>("stageAndroidCompone
     into(androidComponentTestResources.map { it.dir("osgi-runtime") })
 }
 
-val androidScanDistributions = configurations.create("androidScanDistributions") {
-    isCanBeConsumed = false
-    isTransitive = false
-    attributes {
-        attribute(org.gradle.api.attributes.Category.CATEGORY_ATTRIBUTE, objects.named(org.gradle.api.attributes.Category.LIBRARY))
-        attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE, objects.named(org.gradle.api.attributes.Usage.JAVA_RUNTIME))
-        attribute(org.gradle.api.attributes.LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named("zip"))
-        attribute(org.gradle.api.attributes.java.TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(org.gradle.api.attributes.java.TargetJvmEnvironment.ANDROID))
-    }
-}
-dependencies {
-    listOf("scan-api", "scan-trailing", "scan-todo", "scan-owner", "scan-caller").forEach {
-        add(androidScanDistributions.name, "example.scan:$it:1.0.0")
-    }
-}
-val androidScanRemoteRepository = configurations.create("androidScanRemoteRepository") {
-    isCanBeConsumed = false
-    isTransitive = false
-    attributes.attribute(org.gradle.api.attributes.LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
-        objects.named("lsprivilege-repository"))
-}
-dependencies { add(androidScanRemoteRepository.name, "example.scan:scan-owner:1.0.0") }
-val androidScanTestResources = layout.buildDirectory.dir("generated/android-scan-test-bundles/resources")
-val stageAndroidScanTestBundles = tasks.register<Sync>("stageAndroidScanTestBundles") {
-    from(androidScanDistributions)
-    from(androidScanRemoteRepository) { into("remote") }
-    into(androidScanTestResources.map { it.dir("scan-distributions") })
-}
-
 val pluginSchemaSource = rootProject.file(
     "tools/engineering/openspec/changes/plugin-sdk-exact-design/schemas/plugin-package.schema.json",
 )
@@ -164,7 +135,6 @@ kotlin {
             }
         }
         getByName("jvmTest") {
-            resources.srcDir(files(androidScanTestResources).builtBy(stageAndroidScanTestBundles))
             dependencies {
                 implementation("biz.aQute.bnd:biz.aQute.bndlib:7.5.0")
                 implementation(project(":tools:tests:testkit"))
@@ -182,7 +152,6 @@ kotlin {
             }
         }
         getByName("androidHostTest") {
-            resources.srcDir(files(androidScanTestResources).builtBy(stageAndroidScanTestBundles))
             dependencies {
                 implementation(kotlin("test"))
                 implementation("junit:junit:4.13.2")
@@ -192,7 +161,6 @@ kotlin {
             }
         }
         getByName("androidDeviceTest") {
-            resources.srcDir(files(androidScanTestResources).builtBy(stageAndroidScanTestBundles))
             resources.srcDir(files(androidComponentTestResources).builtBy(stageAndroidComponentTestBundles))
             dependencies {
                 implementation("androidx.test:runner:1.7.0")

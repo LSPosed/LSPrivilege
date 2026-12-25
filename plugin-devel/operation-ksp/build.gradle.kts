@@ -28,17 +28,41 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.0.1")
 }
 
+val pluginApiTestRuntime = configurations.create("pluginApiTestRuntime") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = true
+    attributes {
+        attribute(
+            org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE,
+            objects.named(org.gradle.api.attributes.Usage.JAVA_RUNTIME),
+        )
+        attribute(
+            org.gradle.api.attributes.Category.CATEGORY_ATTRIBUTE,
+            objects.named(org.gradle.api.attributes.Category.LIBRARY),
+        )
+        attribute(
+            org.gradle.api.attributes.LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
+            objects.named(org.gradle.api.attributes.LibraryElements.JAR),
+        )
+    }
+}
+dependencies.add(pluginApiTestRuntime.name, project(":plugin-devel:api"))
+
 tasks.test {
     useJUnitPlatform()
-    val apiRuntimeClasspath = project(":plugin-devel:api").configurations.getByName("runtimeClasspath")
-    inputs.files(apiRuntimeClasspath).withPropertyName("pluginApiRuntimeClasspath")
+    val processorJar = tasks.named<org.gradle.api.tasks.bundling.Jar>("jar")
+    val pluginApiJar = project(":plugin-devel:api").tasks.named<org.gradle.api.tasks.bundling.Jar>("jar")
+    val pluginApiJarFile = pluginApiJar.flatMap { it.archiveFile }
+    inputs.files(pluginApiTestRuntime).withPropertyName("pluginApiRuntimeClasspath")
         .withNormalizer(ClasspathNormalizer::class.java)
-    dependsOn(apiRuntimeClasspath)
-    systemProperty("lsprivilege.plugin.api.runtime.classpath", apiRuntimeClasspath.asPath)
-    dependsOn(tasks.jar, project(":plugin-devel:api").tasks.named("jar"))
+    dependsOn(pluginApiTestRuntime)
+    inputs.files(processorJar.flatMap { it.archiveFile }, pluginApiJarFile)
+    dependsOn(processorJar, pluginApiJar)
     inputs.files(
-        rootProject.fileTree("plugin-devel/package-gradle-plugin") {
+        rootProject.fileTree("buildSrc") {
             include("build.gradle.kts")
+            include("settings.gradle.kts")
             include("src/main/**")
         },
         rootProject.layout.projectDirectory.file(
@@ -47,9 +71,10 @@ tasks.test {
         ),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("lsprivilege.repository.root", rootDir.absolutePath)
-    systemProperty("lsprivilege.operation.processor.jar", tasks.jar.get().archiveFile.get().asFile.absolutePath)
-    systemProperty(
-        "lsprivilege.plugin.api.jar",
-        project(":plugin-devel:api").tasks.named<Jar>("jar").get().archiveFile.get().asFile.absolutePath,
-    )
+    val testTask = this
+    doFirst {
+        testTask.systemProperty("lsprivilege.plugin.api.runtime.classpath", pluginApiTestRuntime.asPath)
+        testTask.systemProperty("lsprivilege.operation.processor.jar", processorJar.get().archiveFile.get().asFile.absolutePath)
+        testTask.systemProperty("lsprivilege.plugin.api.jar", pluginApiJarFile.get().asFile.absolutePath)
+    }
 }
