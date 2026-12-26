@@ -164,6 +164,22 @@ Context仍不含Container。Container只由Host在接受一次Attack run后交�
 
 申请 shape、来源 shape 与精确访问入口是这一机制须提供的事实；其生成、稳定字段身份、覆盖规则、跨 Class 构造和结果投影尚待技术细化。普通 Operation 的方法签名 shape 不自动等同 Resource 数据字段 shape，同名字段也不证明类型或已声明语义兼容。覆盖满足时按申请类型返回；不匹配、歧义或读取/投影失败不得返回伪造的成功子集。字段投影与筛选/排序/分页语义分开，不因字段存在就推断任意查询能力，也不预设通用 SQL/ORM/查询 DSL。内容冻结仍按实际 revision/快照/副本承接，固定来源代码不等于固定其私有数据库内容。当前 ResourceLibrary 的按 type/contract 目录筛选和完整 bytes 读回只是已实现部分，不作为该目标完成证据。
 
+**申请类型与投影的技术细化（草案，尚非实施批准）。** 采用“生成来源目录与精确读取关联，申请端携带运行时完整类型”的基线，不要求每个申请子集加注解、注册转换或重新发布来源插件。申请入口以 `read<Requested>(sourceRef)` 表达使用意图（示意签名，错误返回仍沿 typed result；不是当前已存在 API）；inline/reified 外观传入 `typeOf<Requested>()`，非 reified 调用路径传同等完整类型令牌。只传 `KClass` 或 JVM 类名不足以保留嵌套泛型与可空性。请求类型由调用者自己的实际类空间解析，不扫描调用者方法体寻找请求、不要求作者实现 Serializable。
+
+来源目录仅收录插件主动公开的读取入口，不把任意返回 DTO 的方法自动认定为数据来源。每个来源关联一次普通 publication、精确 callable、返回数据类型及定位参数；factory、注入与 caller/domain 选择复用现有链，不新建实例容器。来源作者写一次读取业务及返回类型，生成工具承接关联与类型描述，不为每一种子集写 adapter。入口的公开声明语法、定位参数与现有 ResourceRef 的准确关系仍需在同一节细化后才能实施；现有 ResourceRef 的 Host revision 不能冒充插件私有数据库 revision；现有 ResourceReadResult.Value 绑定 ResourceRecord 的 length/digest/mediaType，私有来源也不能靠虚构这些物理元数据接入。引用与返回值须支持来源实际提供的身份事实，并与 Host 物理记录分清，再确定具体 API。对于已经选定的来源引用，覆盖检测只检查该来源，不因另一个来源恰好兼容而偷偷换源；来源尚未选定的发现过程按覆盖筛选候选，再沿已有精确选择/歧义规则处理，不能全局拼接几个来源的字段凑成结果。
+
+字段覆盖按结构而不是 DTO 类名比较。默认字段身份是数据结构中的属性路径，不强制每个字段额外标记命名空间或单位；来源选择限定其业务范围，自动结构检测不宣称能够猜出未声明的业务含义。若 contract 已声明单位、编码等语义，比较时必须保留并核对，不能仅因底层类型相同而忽略。JVM 的 typeOf 不保留 type-use annotations；这些语义须从可保留的属性声明或生成 schema 承接，不能把类型令牌未携带解释成没有语义约束。来源须拥有申请的每个字段；可空来源不能满足非空申请，非空来源可以满足可空申请；嵌套对象与集合递归代入实际泛型，不以类型擦除后的 List 相同判定覆盖。缺字段与字段值为 null 分开，构造器默认值不用于伪造来源覆盖；数值收窄、字符串转数值等转换不暗中成为结构匹配。递归类型分析须记录正在比较的类型对，避免无限展开；不能把未解析泛型或未知 shape 当作兼容。
+
+类型元数据分析阶段不构造业务对象或执行 getter。完成覆盖与精确选择后才读取来源，并只遍历申请字段进行投影；来源自己的读取实现可以解析完整文件或执行自己的数据库访问，框架不据此施加全局存储策略限制。不要为投影先反射序列化整个返回对象而执行申请之外的 getter。目标对象用申请侧实际 Class 及完整泛型构造；同名不同 loader 的对象不能强转，契约 ID/shape 也不能代替 Class 身份。失败区分不覆盖、来源歧义、来源读取失败与目标构造失败；不返回填充默认值的伪成功，不重选 live 来源掩盖失败。取消沿原调用传播，来源拥有其读取句柄并负责终结；框架拥有本次建立的 snapshot/lease 和投影临时状态，失败或取消即释放。成功结果若已完全物化且脱离来源，返回前释放这些临时 owner；若支持晚读或延迟依赖，则结果须保持其所需 snapshot/material 可达并承接释放责任，不能提前关闭，也不能由全局缓存永久保留。当前无法承接的形态在交付结果前具名失败并释放，不改变普通 Operation 的返回能力。
+
+技术取舍：全生成 reader/projector 能避免运行时反射，但 KSP 官方明确不检查表达式/语句，无法仅凭现有处理器发现方法体里的 `read<Requested>()`；完整生成还须另行解决目标类型发现，不能把它描述成现有 KSP 已自然具备的能力，也不能据此断言只有编译器接线或逐子集注册两种办法。当前优先运行时完整类型入口，来源目录仍走已有生成通路。成熟 Kotlin 对象映射库只负责目标构造，不能替代上述覆盖规则；Jackson Kotlin 是待核验候选，尚未批准为运行时依赖，也未证明 Android/R8、递归类型、值类及多版本缓存行为。现有 shared 的 kotlin-reflect 可复用；SDK 构建端的 Jackson 依赖不计作 Host 已有能力。不能为了迁就 mapper 给普通 Operation 增加数据类型禁令，Resource 投影不支持的具体形态须明确诊断而非改变原 Operation 合同。
+
+投影计划及映射器缓存不得成为全局 loader 根；按实际来源/目标类型和精确捕获图关联，由持有它的请求/对象所有者保持可达，不能以关闭管理会话使普通对象强制失效。冻结来源读取代码仍不冻结内容：Host 数据沿 revision/object lease；插件来源若承诺冻结内容，则须返回其真实快照或把本次所需数据物化成拥有明确生命周期的副本。只支持 live 读取的来源不能伪造 frozen 成功，也不因此禁止普通 live 访问。
+
+实施承接与必要验证：在现有 Resource 读取入口原位增加类型令牌、覆盖与投影，保留 Host 存储事务、原始来源 bytes、CRUD 和导出责任；acceptedContracts/codec 的格式校验保留在底层，不继续充当 typed 子集入口。旧 ContractAwareExtensionArea 桥的真实消费者须迁入既有精确选择后删除，不在旁边新建第二套绑定图。仅在 Diagnose 实际 Host 调用链加入完整来源到独立子集的读取，以及缺字段/nullable 不兼容、不同类空间目标、多版本捕获后来源变更、显式内容快照等能区分正确与伪实现的断言；复用已有测试，不建独立资格工程。现有 bytes/export/Operation 通过不能代证此项完成。
+
+事实依据：[KSP 官方能力边界](https://kotlinlang.org/docs/ksp-overview.html)、[Kotlin 反射](https://kotlinlang.org/docs/reflection.html)、[Jackson Kotlin 构造与配置](https://github.com/FasterXML/jackson-module-kotlin)。本段只确定类型入口与投影责任的草案；来源公开语法、引用定位和 mapper 最终选型未交付前，不把整条 Resource 子集能力写成已完成。
+
 公开 `ResourceLibrary` 从当前仅 `commit/read/freeze` 扩充为 type-scoped query/create/update(expected revision)/delete(expected revision)/freeze，并返回 typed success/conflict/missing/unsupported-contract/decode/validation结果。metadata含ResourceRef、type、exact contract identity、owner group、origin（package/import/provider/derived）、revision、object digest/length/media type、display metadata和provenance。用户资源按plugin group保存，不位于安装目录；package资源由manifest中声明的contract投影为只读revision并进入同一query视图。
 
 codec、converter、matcher、CRUD hooks继续是普通exact contribution。codec声明支持的exact contract集合，Host只按`(caller, domain, contractId)`在支持者中选择实现；`ResourceType`只声明typed view接受的contract，不参与决定持久bytes语义。converter声明一个source contract和一个target contract，只在当前导入或显式转换命令点名时执行；Host不按media type、ResourceType、plugin version、加载顺序或converter可达图猜测转换。当前external import命令只接受一个source→target步骤；未来具名caller可以另行设计显式有序计划，而不是让Host自动寻路。Host负责transaction/index/path/revision；codec负责所声明contract的bytes↔T与validation，matcher只判断业务适配，hooks只做有界pre-commit normalization/observe。hook失败不能提交index。编辑package resource先复制出user-owned revision，再应用hook；安装bytes永不修改。
