@@ -174,7 +174,7 @@ class PluginRuntimeSet private constructor(
                         scope.requireOpen()
                         val codec = validator ?: return output
                         val bytes = output.payload.readMigrationBytes(MAX_RESOURCE_MIGRATION_VALIDATION_BYTES)
-                        codec.decode(requireNotNull(descriptor.targetContract), bytes)
+                        codec.decode(requireNotNull(descriptor.targetContract), bytes.copyOf())
                         scope.requireOpen()
                         return output.copy(payload = MigrationByteArrayPayload(bytes))
                     }

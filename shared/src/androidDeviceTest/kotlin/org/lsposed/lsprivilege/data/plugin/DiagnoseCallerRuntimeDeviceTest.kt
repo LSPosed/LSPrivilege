@@ -159,6 +159,44 @@ class DiagnoseCallerRuntimeDeviceTest {
             export(direct.record.ref, directBytes, ResourceExportView.ORIGINAL_SOURCE)
             val originalBytes = "legacy: \n${canonical.decodeToString()}\n".encodeToByteArray()
             val converted = import(originalBytes, true) as ResourceMutationResult.Committed<Any>
+            val migration = captured.plan.providers.single { it.publication.declarationId == "diagnose.migration" }.exactReference
+            val targetCodec = captured.plan.providers.single { it.exactReference.extensionPointId == "diagnose.planCodec" }.exactReference
+            val descriptor = org.lsposed.lsprivilege.plugin.api.PluginMigrationDescriptor(
+                org.lsposed.lsprivilege.plugin.api.PluginCoordinate(installation.featureId.groupId, installation.featureId.artifactId),
+                org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.RESOURCE,
+                resourceType.id, 0, 1, "diagnose.validation", migration,
+                resourceType.defaultContract, sourceContract, targetCodec,
+            )
+            val migrationContext = object : org.lsposed.lsprivilege.plugin.api.PluginMigrationContext {
+                override val descriptor = descriptor
+                override val inputs = emptyList<org.lsposed.lsprivilege.plugin.api.PluginMigrationInput>()
+            }
+            captured.runtime.migrationRuntimeFactory().retain(descriptor).use { retained ->
+                retained.open(migrationContext).use { runtime ->
+                    val payload = object : ReadablePayload {
+                        override fun open(): ArtifactReader = object : ArtifactReader {
+                            private val input = originalBytes.inputStream()
+                            override val size = originalBytes.size.toLong()
+                            override fun read(buffer: ByteArray, offset: Int, length: Int) = input.read(buffer, offset, length)
+                            override fun close() = input.close()
+                        }
+                    }
+                    val validated = runtime.validate(org.lsposed.lsprivilege.plugin.api.PluginMigrationOutput(
+                        "diagnose-output", "application/json", payload, sourceContract,
+                    ))
+                    validated.payload.open().use { reader ->
+                        val actual = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(1024)
+                        while (true) {
+                            val count = reader.read(buffer, 0, buffer.size)
+                            if (count < 0) break
+                            actual.write(buffer, 0, count)
+                        }
+                        assertArrayEquals("Codec validation must not rewrite migration output bytes", originalBytes, actual.toByteArray())
+                    }
+                }
+            }
+
             export(converted.record.ref, canonical)
             export(converted.record.ref, originalBytes, ResourceExportView.ORIGINAL_SOURCE)
             val count = library.query(resourceType).size
