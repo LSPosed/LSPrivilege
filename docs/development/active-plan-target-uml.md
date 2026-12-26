@@ -233,8 +233,14 @@ flowchart TD
   CALL --> REQUEST[调用者申请typed数据contract子集]
   REQUEST --> COVERAGE[来源合同覆盖检测 / 既有精确选择与歧义规则]
   COVERAGE --> SOURCE[Host托管或插件自有存储的访问入口]
-  DI --> SOURCE
-  SOURCE --> PROJECT[读取并投影为申请类型 / 需冻结时以实际revision-快照-副本固定内容身份]
+  SOURCE --> ROOM[Host正文与视图 / Room和BundledSQLiteDriver]
+  DI --> LIVE[插件主动公开的私有存储读取]
+  SOURCE --> LIVE
+  ROOM --> CONTENT[原位收缩的流式文件层 / 准备-打开-删除]
+  ROOM --> RETAIN[短事务固定revision与保留 / 发布和回收状态]
+  RETAIN --> CONTENT
+  LIVE --> PROJECT
+  ROOM --> PROJECT[读取并投影为申请类型 / 需冻结时以实际revision-快照-副本固定内容身份]
   DATA --> SOURCE
   PROJECT --> RESULT[调用者取得申请类型的结果]
 ~~~

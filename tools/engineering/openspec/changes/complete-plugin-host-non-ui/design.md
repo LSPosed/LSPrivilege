@@ -150,44 +150,45 @@ Context仍不含Container。Container只由Host在接受一次Attack run后交�
 
 <a id="host-values"></a>
 
-### 4. Resource 与 Artifact 共用 object storage 原语，保留不同业务索引
+### 4. Resource 持久化：Room 管理事实，流式文件层承接内容
 
-#### Internal object store
+#### 已批准的存储分工与原位替换边界
 
-新增内部 `HostObjectStore` 作为 ResourceLibrary、ArtifactStore、archive staging完成后对象的可复用物理原语，只负责流式写入、长度、SHA-256、immutable object、lease、原子publish和recovery ledger。它不是公开万能仓库；Resource、Artifact和Package各自仍有独立metadata/权限/生命周期owner。object key由Host生成并校验，不允许插件传任意路径。
+用户已批准本节设计方向：Room + AndroidX BundledSQLiteDriver 管理结构化正文、索引、修订、引用与发布／回收状态；流式文件层缩到内容准备、打开和删除，保留必要的跨存储协调。**本次仅批准更新设计，不批准生产代码、依赖引入或其他调用方迁移。** Document／Artifact 是业务含义，不固定为两套物理仓库，也不另建平行 object store。本节取代此前以新增完整 HostObjectStore 为目标的方案；当前实现及历史资格不因设计变化自动消失。
 
-写入顺序固定为：创建ledger PREPARING → 写临时regular file并流式摘要 → fsync/close → 验证预算/摘要 → move为immutable object → 写业务metadata prepared revision → 原子发布index/revision → ledger COMMITTED/删除。崩溃恢复依据ledger决定完成已具备全部verified inputs的metadata commit或回收无引用object；普通query永不返回prepared revision。
+Room 管理 Host 固定持久模型、DAO、事务与 schema migration；插件动态字段放结构化 JSON 正文，不要求每个插件 DTO 成为 Room Entity、单独生成数据库表或接入 Room 编译器。BundledSQLiteDriver 统一引擎，Android 优先，后续 JVM 平台接入不在本批实施。Host 数据库 schema 迁移与插件 contract 的业务兼容分开。依赖版本在实施时选稳定工件，不直接照搬文档里的预发布示例。
+
+| 责任 | 目标承接与删除条件 |
+| --- | --- |
+| 来源目录、结构化正文、逻辑条目、不可变修订及保留关系 | Room 固定表与事务；原位替换 FileResourceLibrary 的 resources.json、readIndex/writeIndex、sharedState/indexStates 及已由数据库承接的手工筛选。 |
+| 动态字段选择与返回值构造 | 数据库执行字段投影、可支持的筛选与索引；薄层保留 contract 覆盖、caller/domain 精确选择及调用者实际类型构造。Room 不自动理解后来加载的任意插件类型。 |
+| 原始内容与流式二进制 | 复用并收缩原文件层的内容准备、打开、删除能力；数据库保存具体内容身份及其状态。不能用整块 ByteArray 强迫替代已有流式能力，不新增分块库、JNI 桥或第二套 object store。 |
+| 发布、保留、回收与恢复决策 | 状态集中入数据库；文件可用性与数据库可见性之间仍由薄协调承接，数据库事务不冒充文件系统事务。 |
+| 共享旧 ledger、deletion intent、恢复与 lease 逻辑 | 相应状态、owner 与所有相关调用方完成切换后，删除重复实现。Resource 单独迁入 Room 不足以删除仍服务 Artifact、固定输入及迁移的共享层；这些调用方不在本次迁移授权内。 |
+
+已有 HostObjectStore 的其他消费者是后续替换必须覆盖的责任，不是永久保留旧实现的理由。未实现的 getter 投影器只计为避免新增，不能宣称已经删除；不得在旧层旁再建一套同职责发布／回收系统。实施顺序是在原调用链迁入持久事实与状态，切走对应路径即删重复分支，最后由消费者闭包决定共享层退役。
 
 #### ResourceLibrary
 
-**结构化数据库方向（用户授权旁支研究转交，待正式选型批准）。** Host 托管资源优先作为结构化文档由数据库直接执行字段选择、条件、索引和事务；不再默认每次读资源都必须实例化业务来源对象、遍历 getter 后投影。下文普通 factory/读取方法路径只适用于需要实时调用插件的来源，不能反过来成为 Host 文档查询的前置。调用者仍只提交 contract 子集与必要参数，ref 仅可选精确定位，存储选型不改变这一入口。
+调用者仍只提交 contract 子集与必要定位参数，ref 仅可选精确定位。Host 托管数据在匹配后直接查询数据库；插件发布的结构化视图同样查询其正文并保存来源关系；仍在插件私有数据库或文件内的数据，只有插件主动公开的访问能力参与读取。不强制迁库，不把任意返回 DTO 的方法自动当来源，也不要求 Host 文档查询先实例化业务对象或遍历 getter。
 
-同一请求分三种实际承接：① Host 已托管结构化数据，目录匹配后直接查询数据库；② 插件主动发布带版本关系的结构化视图，查询该视图并保留其来源/修订事实；③ 数据仍在插件自有数据库或文件且需实时访问，沿其明确公开的普通访问能力读取。插件可选其适用方式，不强制迁库、不自动理解未接入的私有存储，也不为第一、第二种路径强加来源业务对象或新注解。数据库的行/文档字段查询与 Kotlin 返回对象构造分开；Moshi、GraphQL 等调查只用于判断相关环节是否值得复用，不再主导整个 Resource 存储架构。
+**最小持久模型。** 保留可见来源/schema、逻辑条目及当前指向、不可变内容修订、实际保留关系四类事实，并在相应记录保存内容准备／发布／回收状态。修订记录关联结构化正文、应保留的原始内容和转换事实；原始输入 bytes 不等于结构化正文，不能用重新序列化结果冒充原件。更新增加修订并切换当前指向，不覆盖仍被持有的内容。不为每个业务概念建一套物理仓库。
 
-当前推荐基线为 SQLite JSON + AndroidX BundledSQLiteDriver：官方驱动平台表含 Android 与 JVM Desktop，统一携带的 SQLite 能减少系统版本差异，JSON 能力仍按实际工件核验。若目标包含让成熟库同时承接 Resource 的流式二进制内容、内容寻址及引用回收，Couchbase Lite 的 Blob 路径有更大的删层潜力，需与其平台 SDK/升级成本一起比较。Nitrite 保留为文档数据库候选，不因支持 Android 就认定可替换当前原子发布/恢复：官方事务文档列出 auto-commit 操作，跨记录/跨集合的崩溃一致性还须按选定存储模块证明。此处是研究推荐，不是依赖或实施批准。
+**发布与故障。** 文件内容先完成可恢复的准备及必要持久化，再由短数据库事务发布 revision、引用和可见指向；普通查询看不到准备中的修订。准备任务的内容身份和 owner 必须受状态协调，不能让回收抢删尚待提交的材料。事务提交结果不明时保留内容，依据持久状态恢复判定；抛异常不等于未提交，不能立即删除可能已被发布引用的文件。没有有效引用的准备遗留可按其 owner 状态回收，不能误删仍在工作的准备任务。保留既定持久性要求，不把事务返回成功与文件已持久化混为一谈。
 
-必须按当前消费者计算替换收益：FileResourceLibrary 现在使用 catalog/resources.json、sharedState/indexStates、手工 type/acceptedContracts 过滤，发布时另行准备 content/original-source 对象再写索引并处理 deferToRecovery。只有使相应内容的可用性、原始 bytes、revision 与引用事实共同原子发布且可恢复，才能删除相应跨文件发布/恢复逻辑；库管理的外置 Blob 可以由库承接这一责任，不要求物理上把每个字节放进 SQL 行；只换 resources.json 不算整体替代。拟议而尚未实现的 getter 投影器属于避免新增成本，不能算已删除代码。HostObjectStore 还服务 Artifact、固定输入及迁移，不因 Resource 迁库就整体删除；只能退役已经切走的 Resource 分支及其无剩余消费者的辅助逻辑。
+**冻结与晚读取。** 在同一短写事务中选定具体不可变 revision 并建立实际保留关系，再释放事务；不得先无保护地读 revision 再补 pin，也不让整个运行占用长读事务。晚打开的流只读捕获的内容身份，不回查当前条目。后续更新、逻辑删除和回收不能改变其内容；实际使用 owner 与相关打开流结束后才释放相应保留。普通对象仍按调用者引用与 JVM 生命周期存活，不因管理 session close 或插件禁用而失效；对象回收与磁盘立即回收不是同一承诺。进程遗留保留关系按真实 owner 合同清理，不新增必须跨重启恢复所有运行快照的要求，也不能清理其他活跃 owner。
 
-数据库保留原承诺：原始内容与处理后内容不因入库就互相覆盖；结构化文档不等于原始输入 bytes，二者需要时分别保存并在同一事务发布对应事实。已核对 AndroidX SQLite 的公开接口：SQLiteStatement.bindBlob/getBlob 接收/返回完整 ByteArray；SQLiteConnection 未公开 sqlite3_blob_open 对应的增量 BLOB 句柄。SQLite C 引擎有增量接口不等于 BundledSQLiteDriver 已提供流式适配。因此 SQLite 基线不能直接计入“删除流式对象存储”的收益；若继续用现有文件对象存储，数据库与文件之间的准备、原子可见性及恢复责任仍保留。不得把当前 64 MiB 实现上限反推成产品要求，或通过强制全量载入、自研分块库/JNI 桥伪造零维护替代。Couchbase Lite Blob 是文档引用的内容寻址对象，支持按需流读取；普通 Document 对象被持有不等于 compaction 必然保留底层 Blob，需要实际保留引用。两条路线都保留 contract/owner、caller/domain 选择、revision、迁移选择与冻结保留政策，数据库只承接其物理实现。
+**回收与所有引用入口互斥。** 在同一数据库事务中，GC 仅能将无任何有效 owner／条目引用的具体内容身份转为 deleting；该状态禁止新增发布、copy、original-source、Artifact 或冻结引用继续指向它，也禁止准备路径复用正在删除的同一物理对象。删除及重试始终针对同一具体内容身份；删除完成后重新创建的对象不能被旧清理任务删除。这里只规定参与该状态模型后的统一规则，不授权迁移其他调用方；未切换消费者仍由旧 owner 协议保护，不能直接纳入新 GC。
 
-冻结采用短事务固定不可变 revision/内容或实际快照，并保留所需引用，随后释放数据库事务；不让整个运行长期占用读事务。SQLite 长读事务可能阻碍 WAL checkpoint；Couchbase Lite 的文档版本标识也不等于任意历史内容归档。运行后的更新、删除及回收不能影响已冻结内容的晚读，普通 live 访问仍保持实时语义。代码版本、数据 contract 版本、资源 revision 分开，不让数据库替代精确插件运行图或 caller-owned 对象/材料寿命。
+数据库负责持久实现，contract 覆盖、来源参与意图、caller/domain 选择、请求类型构造与 owner 释放仍为项目业务职责。读取选定字段后释放数据库连接，再执行任意业务对象构造，不能让插件业务代码长期占住连接。字段缺失、null、泛型及实际 Class 身份按已有类型合同处理，不借 JSON 转换默默填默认值制造匹配。插件私有存储的冻结需其实际稳定版本、快照或受控副本；固定插件代码不能冒充固定数据。
 
-证据：[AndroidX SQLite 平台与接口](https://developer.android.com/kotlin/multiplatform/sqlite)、[SQLite JSON](https://www.sqlite.org/json1.html)、[SQLite WAL](https://www.sqlite.org/wal.html)、[Couchbase Lite Blob](https://docs.couchbase.com/couchbase-lite/current/android/blob.html)、[Nitrite 事务](https://nitrite.dizitart.com/java-sdk/transaction/index.html)。旁支未改工作区或运行测试；主线程已复核当前 FileResourceLibrary 与 HostObjectStore 消费者及上述 AndroidX/Blob/事务文档。真实 Android 工件、内容体量下流式读写、捕获后删除/回收/晚读与故障恢复均未验证，不建独立资格工程，后续只在实际 Diagnose 链按所选变动验证。
+**AndroidX 选型依据与替代边界。** Room 适合 Host 固定模型和事务；RawQuery 的声明返回类型仍由编译器映射，动态插件申请类型须在 SQL 结果后做薄映射。AndroidX SQLiteStatement 的 bindBlob/getBlob 使用完整 ByteArray，公开连接未提供等效增量 BLOB 句柄，因此本方案保留流式文件层。DataStore 不承接部分更新与引用完整性；DocumentFile/AtomicFile 也不是跨数据库文件事务。AppSearch 的动态 schema、投影与 Blob 是实际候选能力，但不能把批量结果当成多操作全有全无事务；与 Room 混用还会引入 Blob 引用锚点协调。BlobStoreManager 的平台 lease 和 Media3 cache 也未直接消除本项目的修订、owner 与发布协调，故不作为本次默认依赖。它们不是被永久禁止。
 
-**最小持久模型与删除边界（候选共同职责，非数据库已选定）。** 原位替换 Resource 索引时只保存四类事实，不再另建并行资源仓库：
+Couchbase Lite 同时管理文档与流式 Blob 仍是比较项，但本次已选择 AndroidX 优先的 Room 路线，不混入第二数据库。SQLite 元数据与 BLOB 全入一个事务同样可消除对应跨文件协议，但当前公开接口的整块读写不能被当作流式等价替换。成熟库维护收益与仍需自研的协调分别计算，不宣称自研存储责任全部退出。
 
-| 事实 | 用途与事务边界 |
-| --- | --- |
-| 可见来源及 schema | 精确 owner、数据 contract/schema、已声明参数和查询能力；关联 Host 文档、已发布视图或插件读取 publication。只读元数据，不为发现来源实例化业务对象。 |
-| 逻辑条目与当前指向 | 稳定 resource id、当前不可变内容修订、可见/删除状态。更新在短事务内增加修订并切换指向，不能原地覆盖仍被持有的旧内容。 |
-| 不可变内容修订 | 结构化正文、原始 bytes/Blob 或现有对象引用、来源与转换事实。文档字段查询只从正文取申请字段，原始格式按原始 bytes 导出；数据库自身 revision 标识不能代替项目保留旧内容的记录。 |
-| 保留关系 | 既有 owner 捕获的具体修订/内容引用。捕获与回收互斥地确定可达内容；逻辑删除仅移除可见入口，已捕获内容继续可读。是否持久化取决于原 owner 的跨进程/恢复合同，不新加 TTL 或用管理 session close 强制失效。 |
+依据：[Room 多平台](https://developer.android.com/kotlin/multiplatform/room)、[Room RawQuery](https://developer.android.com/reference/kotlin/androidx/room3/RawQuery)、[AndroidX SQLiteStatement](https://developer.android.com/reference/kotlin/androidx/sqlite/SQLiteStatement)、[SQLiteConnection](https://developer.android.com/reference/kotlin/androidx/sqlite/SQLiteConnection)、[AppSearchSession](https://developer.android.com/reference/androidx/appsearch/app/AppSearchSession)、[Couchbase Lite Blob](https://docs.couchbase.com/couchbase-lite/current/android/blob.html)。当前是已批准设计方向，不是 Android 工件或产品行为 PASS。
 
-在 SQLite 路径中，正文、指向和保留关系可由数据库事务提交，原始大内容仍走现有 HostObjectStore 时不能删除跨文件协调。Couchbase Lite 路径中，可将每个不可变内容修订建为独立文档并实际引用 Blob，逻辑条目只切换当前修订；回收先依据真实保留关系删除无引用修订，再使用库的 Blob maintenance。该模型不依赖数据库自动保存全部历史，也不以仍持有一个 Document 对象代替保留事实。两条路径均须验证“捕获→更新/逻辑删除→回收→首次晚读”仍读到原内容，不能只验证保存后立即读回。
-
-数据库可以承接已迁入其中的索引读写、字段筛选和事务；contract 覆盖、caller/domain 选择、请求类型构造、来源参与意图和 owner 释放仍是业务职责。原生存储实现允许保留薄适配，不增加通用 repository 抽象或为每个数据 DTO 生成数据库表。插件自有存储保持不透明；仅其主动托管/发布的视图进入 Host 文档模型，实时访问的普通方法仍由插件负责实际读取。来源发布的最小语法尚待收口，以上模型不批准新增注解或强制接口。
-
-接口证据：[AndroidX SQLiteStatement](https://developer.android.com/reference/kotlin/androidx/sqlite/SQLiteStatement)、[SQLiteConnection](https://developer.android.com/reference/kotlin/androidx/sqlite/SQLiteConnection)、[SQLite C 增量 BLOB](https://www.sqlite.org/c3ref/blob_open.html)。本轮为文档与接口核对，未增加依赖、代码或独立验证工程。
+**实施时的必要验证。** 只接真实 Diagnose 链：申请子集与参数能取得正确来源及请求类型；捕获后更新／逻辑删除／回收，再首次打开仍读原内容；发布或复制与 deleting 交错不产生悬空引用；提交结果不明及删除重试不误删已发布或重新创建的内容。按实际变动选择必要场景，不建独立资格工程，不跑无关产品测试。本次没有修改生产代码、依赖或运行设备验证。
 
 **调用者申请与来源覆盖。** 调用者知道并申请自己需要的 typed 数据 contract 子集，系统自动检测来源合同是否覆盖该申请，再沿既有 caller/domain 精确选择确定来源；Host 托管文档直接查询数据库，需要实时调用插件的来源才经普通 contribution/factory 读取，再构造申请类型。Host 托管数据与插件主动对外提供的自有存储都沿此链访问；不要求调用者逐个挑 codec，不要求插件迁库或为已有普通能力再手写一套 repository 层。底层格式身份和实际 codec 的精确支持检查保留在相应读取/写入路径，不能用格式 ID 相等或手填 acceptedContracts 集合代替上层结构覆盖检测。该要求由用户于2026-12-26再次明确，不再列为是否需要统一访问的选择题。
 

@@ -6,7 +6,7 @@
 
 补充：用户追问 `@ResourceSource` 的来源。该注解是主线程新提出且未实现的方案，不是现有标准或用户要求；撤掉默认作者示例中的这一前提。来源参与读取的公开关系优先核对已有 contribution/Operation 及成熟框架注册能力，不能把普通返回同类 DTO 的方法全部自动纳入，也不能把现有 factory 参数误当读取参数。最新源码接入事实与组件级候选仅维护在上述 ResourceLibrary 设计原段，不代表框架已选定或 Android 已验证。
 
-最新研究输入：用户授权旁支转交 SQLite JSON、Nitrite、Couchbase Lite 对比，明确先不改代码。Host 托管结构化文档应优先直接由数据库投影/筛选，不再把普通来源对象/getter 作为所有读操作的默认路径。推荐基线 SQLite JSON + AndroidX BundledSQLiteDriver；若连 Resource 流式二进制内容一起交库，Couchbase Lite 有更大删层潜力；Nitrite 的跨记录事务/恢复替代证据仍需核对。主线程只读复核当前 FileResourceLibrary 的索引/对象发布与 HostObjectStore 其他消费者，正式设计中分别列出可替换责任、必须保留的原始内容/冻结/owner，以及未验证项。此转交不批准依赖、接口或生产实现。
+最新批准：用户同意以 Room + BundledSQLiteDriver 管理结构化正文、索引、修订、引用及发布／回收状态，流式文件层缩到内容准备、打开和删除，并保留跨存储协调；只批准更新正式设计，先不改代码。Document／Artifact 拆成两套物理仓库只是旧设想，不作为需求。不得新建平行 object store；共享旧账本与恢复层须在相关调用方全部切换后才能删除，本次不授权迁移其他调用方。正式职责、发布／冻结／回收合同及删除条件维护在 complete-plugin-host-non-ui/design.md §4；这取代此前数据库尚未选定的研究状态，不代表依赖引入、Android 验证或步骤7完成。
 
 ### 已定要求
 
