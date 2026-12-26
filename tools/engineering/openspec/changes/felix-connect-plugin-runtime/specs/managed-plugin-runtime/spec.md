@@ -12,7 +12,7 @@ Existing Operation, Contribution, PluginContext, resolve, extensions and Contain
 #### Scenario: Existing singleton or factory capability
 
 - **WHEN** an existing contribution uses an object or author factory
-- **THEN** a limited adapter SHALL expose a stateless generated definition through the verified declaration catalog, loaded from its exact Bundle revision and return the target to its caller without registering or caching that business target as a DS-owned instance
+- **THEN** a limited adapter SHALL expose a stateless generated definition through the verified declaration catalog, loaded from its exact captured code node and return the target to its caller without registering or caching that business target as a DS-owned instance
 - **AND** the framework is not claimed to natively construct arbitrary factory results
 
 ### Requirement: Business roles and explicit service publication remain distinct
@@ -27,7 +27,7 @@ Operation SHALL mark a business implementation without a required interface or C
 
 #### Scenario: No declared business contract
 
-- **WHEN** an implementation has only unmarked interfaces and has not explicitly declared a standard internal service
+- **WHEN** an implementation has only unmarked interfaces
 - **THEN** the default business pipeline does not publish those interfaces merely because the implementation exists
 - **AND** ambiguous marked contracts require explicit selection rather than publishing every directly implemented interface
 
@@ -72,8 +72,9 @@ Plugins SHALL be able to declare named typed extension points and contribute cod
 #### Scenario: Discovery without construction
 
 - **WHEN** a management view lists declared code and data contributions
-- **THEN** it reads generated declaration catalogs and business Feature extensions; explicitly requested advanced DS descriptions remain separate, without constructing plugin objects
+- **THEN** it reads generated declaration catalogs and interpretable business Feature extensions without constructing plugin objects; original DS/OSGi bytes may be retained without implying an advanced runtime channel
 - **AND** an unavailable declared contribution remains distinguishable from an available service reference and an instantiated object
+- **AND** preparation that requests unhandled runtime behavior reports UnsupportedRuntimeRequirement rather than ignoring or activating that input
 
 #### Scenario: Lazy use and incomplete activation
 
@@ -89,7 +90,7 @@ Plugins SHALL be able to declare named typed extension points and contribute cod
 
 ### Requirement: SDK declarations have one metadata authority
 
-Default SDK declarations SHALL have one generated catalog and definition authority, without automatic DS descriptions or duplicate registration. Explicit DS annotations/XML SHALL remain a separate advanced input. No second generic generator or registry SHALL duplicate this authority.
+Default SDK declarations SHALL have one generated catalog and definition authority, without automatic DS descriptions or duplicate registration. Original DS/OSGi bytes and interpretable static information MAY be preserved; an unhandled runtime requirement SHALL produce UnsupportedRuntimeRequirement rather than activate an advanced channel. No second generic generator or registry SHALL duplicate this authority.
 
 #### Scenario: Host queries contributions with the existing API
 
@@ -105,7 +106,7 @@ Default SDK declarations SHALL have one generated catalog and definition authori
 
 ### Requirement: Standard artifacts have single authorities
 
-Bundle manifests SHALL own module facts; generated declarations SHALL own default definition facts; explicit advanced DS XML SHALL own its component facts; Feature SHALL describe independently managed plugin contents and configurations; Repository resources SHALL own generic artifact capabilities and content metadata. Business extensions MUST NOT duplicate those authorities or embed the entire old plugin manifest.
+Final build artifacts and generated exact dependency/type-source projections SHALL own code facts; generated declarations SHALL own business definition facts; Feature SHALL describe independently managed plugin contents and configurations; Repository resources SHALL own generic artifact capabilities and content metadata. Business extensions MUST NOT duplicate those authorities or embed the entire old plugin manifest.
 
 #### Scenario: Offline and online installation
 
@@ -147,7 +148,7 @@ Bundle manifests SHALL own module facts; generated declarations SHALL own defaul
 
 ### Requirement: Public APIs are published contracts rather than extracted implementation closures
 
-Shared API types SHALL have explicit artifact and Class identity. Operation authors MUST NOT be forced to split an interface from their implementation. Host SHALL retain contract identity/shape compatibility checks; Felix wiring and actual assignability SHALL separately establish runtime type compatibility. Version ranges and baselining MAY assist package evolution but MUST NOT replace business shape checks. Concrete-type build projection remains subject to implementation and verification.
+Shared API types SHALL have exact artifact and Class identity. Operation authors MUST NOT be forced to split an interface from their implementation. Host SHALL check contract identity/shape, actual type-source routes and assignability separately. Concrete-type build projection remains UNKNOWN, including the canonical API/subclass candidate; shared names, shapes or package versions do not establish it. No alternative loader automatically solves this unknown.
 
 #### Scenario: Two implementations use one compatible API
 
@@ -156,7 +157,7 @@ Shared API types SHALL have explicit artifact and Class identity. Operation auth
 
 ### Requirement: Selection is distinct from frozen execution
 
-Discovery MAY use compatible ranges and declared default ranking policies. Explicit user selection and already frozen execution MUST NOT be replaced by ranking, installation order or management changes. Creation and injection SHALL use exact selected identities without a duplicate generic service container. DS configuration targets apply only to explicitly requested advanced DS services. Default business metadata SHALL be loaded directly from captured exact Bundle revisions.
+Discovery MAY use compatible ranges and declared default ranking policies. Explicit user selection and already frozen execution MUST NOT be replaced by ranking, installation order or management changes. Creation and injection SHALL use exact selected identities without a duplicate generic service container. Default business metadata SHALL be loaded directly from captured exact code nodes.
 
 #### Scenario: Standard domain management input is captured
 
@@ -170,16 +171,16 @@ Discovery MAY use compatible ranges and declared default ranking policies. Expli
 #### Scenario: Captured inputs feed Android provider metadata preparation
 
 - **WHEN** a caller-owned preparation handle acquires captured eligible content and then starts metadata preparation
-- **THEN** it owns verified private archive and bundle copies before framework loading and does not reselect from later live management state
-- **AND** default metadata preparation does not stage or start SCR/ConfigAdmin; explicit advanced DS inputs use the verified platform distribution and its standard content index
+- **THEN** it owns verified private archive and bundle copies before loader publication and does not reselect from later live management state
+- **AND** metadata preparation does not stage or start Framework, Connect, SCR or ConfigAdmin
 - **AND** removing the original temporary installation source after acquisition does not prevent loading metadata and resources from the owned copies
-- **AND** the complete known publication set and actual resolved Class identities and wires are verified without constructing SDK Context or calling business creation
+- **AND** the complete known publication set and actual Class identities and exact type-source routes are verified without constructing SDK Context or calling business creation
 
 #### Scenario: Metadata preparation cleanup fails
 
-- **WHEN** input acquisition, framework startup or metadata cleanup fails
+- **WHEN** input acquisition, loader publication or metadata cleanup fails
 - **THEN** the previously delivered handle retains ownership of its registered partial resources and failed cleanup items for retry
-- **AND** framework stop failure or timeout prevents deletion of still-required content; a later STOPPED event does not erase an earlier cleanup failure
+- **AND** any actual resource still in use prevents deletion of its content; a later local cleanup success does not erase an earlier failed item
 - **AND** child source cleanup cannot remove shared archives or siblings, and the parent root is removed only after its prerequisite cleanup succeeds
 - **AND** these metadata-only close rules are not applied as a lifetime limit to subsequently delivered ordinary business instances
 
@@ -219,42 +220,44 @@ Callers SHALL own Operation and Contribution instances through ordinary referenc
 
 ### Requirement: Frozen artifacts survive management changes
 
-Caller-held objects and actual running work SHALL retain their exact selected code, configuration and potentially late-loaded resources/native artifacts for as long as they can use them. A session boundary MUST NOT prematurely invalidate an existing caller-owned object. Persistent domains SHALL represent business policy rather than necessarily owning separate permanent frameworks. Framework granularity SHALL not be mistaken for native or Host-static-state isolation.
+Caller-held objects and actual running work SHALL retain their exact selected code, configuration and potentially late-loaded resources/native artifacts for as long as they can use them. A session boundary MUST NOT prematurely invalidate an existing caller-owned object. Persistent domains SHALL represent business policy rather than a mandatory loader or permanent execution container. Loader isolation SHALL not be mistaken for native or Host-static-state isolation.
 
 #### Scenario: Late load after uninstall
 
 - **WHEN** management uninstalls a selected version before an existing execution first loads its resource or native library
 - **THEN** that execution still loads its fixed version and a new execution follows the new eligibility state
 
-### Requirement: Android installation enters the Connect path
+### Requirement: Android executes a verified exact dependency graph
 
-Android bundles SHALL be connected via the public framework installation path that invokes ModuleConnector, using immutable content and public wiring APIs. A Feature model parser or standard Repository SHALL NOT be reported as providing complete Connect installation/lifecycle management by itself.
+Host SHALL derive and verify a frozen graph from final SDK code roots, exact dependency/content facts, same-source declarations and captured caller/domain selections. Android loaders SHALL execute fixed platform, shared API and private routes without first-loadable fallback. Platform/API and content checks remain required. OSGi package solving, Framework/Connect and advanced DS are not presumed product requirements.
 
-#### Scenario: Non-null installation stream
+#### Scenario: The graph has a missing or conflicting type source
 
-- **WHEN** a proposed deployment runtime always passes a non-null InputStream to installBundle
-- **THEN** that path is not accepted as proof that Android ModuleConnector was used
+- **WHEN** a required constructor or shared signature/DTO closure has no verified source or more than one incompatible source
+- **THEN** the affected creation or typed use fails with named evidence rather than switching providers, filtering SINGLE candidates by assignability or reading live management state
+- **AND** final metadata, code-root contents and the selected artifact identities are checked before nodes are published as one immutable graph
+- **AND** genuine shared contract/signature Classes come from one actual API node while private dependency versions retain separate identities
 
-### Requirement: Android platform runtime variants preserve upstream identity and declared requirements
+#### Scenario: An external artifact explicitly requires OSGi runtime behavior
 
-Approved by the user; implementation remains subject to the stated platform qualification.
+- **WHEN** captured content requires DS activation, dynamic package solving or another runtime requirement not mapped to the supported exact graph
+- **THEN** affected preparation reports UnsupportedRuntimeRequirement and does not activate, silently ignore or downgrade that input
+- **AND** installation may preserve original bytes and display unrelated interpretable metadata without claiming the unsupported input is executable
+- **AND** Feature/Repository and bnd may remain as formats/build tools, while Import-Package, Require-Bundle, uses or BundleWiring do not remain a second runtime graph authority
 
-Android SHALL retain API 31 and an unmodified official framework. Only SCR 2.3.0 and ConfigAdmin 1.10.0 MAY receive the platform EE adaptation described in design.md section 5. Variants SHALL preserve upstream provenance, source behavior and non-EE requirements, have distinct content identities, and pass actual Android qualification. Plugin authors' explicit EE requirements SHALL remain unchanged.
+#### Scenario: A selected source lacks a class or resource
 
-#### Scenario: A platform library requires JavaSE
+- **WHEN** a fixed route selects a provider and that provider lacks the requested material
+- **THEN** the request preserves that source and reports its defined failure rather than searching arbitrary neighbours or a local duplicate
+- **AND** resource-first and resource-enumeration semantics preserve their fixed root order and complete selected result set
 
-- **WHEN** the approved platform-library variant is built for Android
-- **THEN** its original upstream JAR remains unchanged and the derived artifact has distinct coordinates or classifier and verified content identity
-- **AND** standard bnd header handling and D8 perform the adaptation; only the platform EE requirement is translated, preserving component/service declarations, tool provenance and all non-EE requirements without claiming Android implements JavaSE
-- **AND** the approved Android Framework 7.0.5 baseline records its critical-fixes-only maintenance tradeoff and does not establish Desktop support
-- **AND** successful transformation alone does not establish compatibility: actual API 31 and applicable newer Android executions must resolve and start SCR/ConfigAdmin, activate components, apply configuration changes and stop correctly
+#### Scenario: Dynamic access cannot be completely inferred from source
 
-#### Scenario: An ordinary plugin explicitly requires JavaSE
+- **WHEN** a plugin later uses reflection, resources or native loading
+- **THEN** its fixed permitted graph and complete retained selected artifacts remain available after preparation or management withdrawal
+- **AND** lack of static inference does not invent a global ban on third-party dependencies, reflection or native APIs, nor claim automatic tracking of arbitrary escaped paths
 
-- **WHEN** an author bundle retains an explicit JavaSE requirement
-- **THEN** the platform-library exception is not applied and unresolved requirements are reported instead of silently filtered
-
-### Requirement: Business resources and explicit physical execution remain distinct from OSGi lifecycle
+### Requirement: Business resources and explicit physical execution remain distinct from loading infrastructure
 
 Host SHALL retain data transactions, original bytes, revisions, explicit conversion, successful-save-before-selection, process/UID execution, input/resource delivery, cancellation and infrastructure failure semantics. Only explicit execution or declarer-owned forwarding MAY cross processes. Ordinary local references MAY carry native objects without forced serialization.
 
@@ -265,7 +268,7 @@ Host SHALL retain data transactions, original bytes, revisions, explicit convers
 
 ### Requirement: Cleanup facts are not inferred from component disappearance
 
-DS SHALL release only its factory/infrastructure components. Ordinary business instances SHALL follow caller reference reachability. Actual task/resource owners SHALL report completion and failures of asynchronous or external-resource cleanup. Deactivate logs or Framework STOPPED alone MUST NOT establish that native handles, background work or artifact retention are fully released.
+Ordinary business instances SHALL follow caller reference reachability. Actual task and material owners SHALL retain resources until their real users finish and report completion or failures of asynchronous and external-resource cleanup. Metadata disappearance or loader bookkeeping alone MUST NOT establish that native handles, background work or artifact retention are fully released.
 
 #### Scenario: Cleanup fails after a delivered result
 
@@ -394,8 +397,10 @@ Host SHALL preserve contract identity/shape compatibility independently of packa
 
 - **WHEN** two callers in one domain and bundle select v1 and v2 of a structurally compatible directly annotated Operation
 - **THEN** both use their ordinary static Operation type and receive the respective exact implementation
-- **AND** class identity must be established by actual build artifacts and wiring, not by equal names or shape metadata
+- **AND** class identity must be established by actual build artifacts and type-source routes, not by equal names or shape metadata
 - **AND** no mandatory author interface split or caller-bundle split substitutes for this requirement
+- **AND** fixed-graph, standalone Resolver and Felix alternatives share this unresolved concrete-type qualification cost; final/static/inline/suspend semantics, initialization, fields, self-types, inheritance and signature/DTO closure cannot be assumed preserved by a bytecode library
+- **AND** actual SDK/Diagnose wiring answers this named unknown before declaring the dependent chain feasible, without blocking unrelated SDK consolidation or creating an independent qualification project
 
 #### Scenario: Old execution retains its selected version
 
@@ -405,7 +410,7 @@ Host SHALL preserve contract identity/shape compatibility independently of packa
 
 ### Requirement: Default definitions are loaded directly without DS mediation
 
-Default Operation and Contribution publications SHALL reuse the single generated declaration catalog and definitionProvider facts. Host SHALL load every expected generated metadata entry from its exact captured Bundle/revision and verify declared ownership, constructor, SDK interface Class identity, contract/product/dependency Classes and actual resolved wires. It SHALL NOT introduce a registry, Activator registration, global Class.forName lookup or business factory execution to discover types.
+Default publications SHALL reuse the single generated declaration catalog and definitionProvider. Host SHALL load every expected metadata entry from its exact captured code node and verify ownership, constructor, SDK interface identity and contract/product/dependency Classes against frozen routes. Discovery MUST NOT use an added registry, Activator, global Class.forName or business factory execution.
 
 #### Scenario: Complete metadata precedes caller-private construction
 
@@ -420,19 +425,19 @@ Default Operation and Contribution publications SHALL reuse the single generated
 
 - **WHEN** Diagnose uses only default Operation/Contribution definitions
 - **THEN** its normal SDK output has no automatically generated DS XML/extender requirement or componentResource field and preparation needs no provider ServiceTracker, ServiceReference borrowing, component.id association or default SCR/CM staging
-- **AND** declarations, type/factory adapters, platform requirements, explicit author requirements and exact publication/content identity remain intact
+- **AND** declarations, type/factory adapters, platform requirements, actual platform/API requirements and exact publication/content identity remain checked or explicitly diagnosed; unsupported OSGi inputs are not silently claimed as supported
 - **AND** previous DS qualifications do not establish this new chain as implemented or passing
 
-### Requirement: Advanced DS remains an explicit independent channel
+### Requirement: Runtime removal preserves product responsibilities and historical evidence
 
-The single SDK plugin SHALL preserve explicitly authored standard Component/DS XML/Service-Component and corresponding extender/configuration requirements. Captured explicit requirements and fixed platform dependencies SHALL determine advanced service startup. Default business declarations SHALL NOT silently opt into DS or cause helper interfaces to publish as business contracts.
+Framework, Connect, default DS mediation and SCR/ConfigAdmin SHALL retire from the proposed production path only through the design's actual consumer switch and cleanup mapping. Advanced DS is not a current core product requirement and SHALL NOT force retaining a Framework. Historical qualifications SHALL remain scoped evidence and SHALL NOT be relabelled as passing the exact-graph chain.
 
-#### Scenario: An advanced consumer needs a live Reference or configuration service
+#### Scenario: The actual bundled consumers switch
 
-- **WHEN** an author explicitly requests advanced DS and its required platform artifact, service, Reference, activation or configuration is unavailable or fails
-- **THEN** the affected consumer receives a named preparation/availability failure rather than being ignored or silently downgraded to a default definition
-- **AND** actual SCR/CM components and their service uses remain with a live infrastructure owner until their real consumers finish; ordinary metadata close cannot stop a service still required by delivered objects
-- **AND** advanced lifecycle, configuration and failure behavior have separate actual qualification, preserving Android platform-variant provenance and requirements
+- **WHEN** real Diagnose, independent contributions and directly annotated KernelSnitch Operation use the new SDK, loading and construction path
+- **THEN** the old production startup path is disconnected without two simultaneous selection or construction authorities
+- **AND** behavior checks for exact selection, complete contributions, platform compatibility, content identity and material lifetime remain with their new owners
+- **AND** tests bound only to obsolete infrastructure may retire while preserved product behavior still requires actual evidence
 
 ### Requirement: SDK consolidation uses real bundled consumers
 

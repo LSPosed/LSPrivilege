@@ -203,42 +203,37 @@ KernelSnitch archive仍由generic bundled index、installer、activation、Opera
 
 ## 标准插件运行时目标（重设计待裁定）
 
-本视图表示最新用户要求下的候选目标，不代表实施批准或产品已实现。核心主线为点声明→贡献→发现/使用→owner聚合→caller；原“统一holder、每domain永久framework”等前提由[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)在其取代范围内重审。批准沿革归Beads gl-l4k，gl-luo按Android-first路线实施；最新方向保留业务标记与同源目录，默认直接接caller私有Koin；高级DS按需。本轮design-only，新链未实现未验证，既有WIP保留，不把旧DS资格当新链PASS。唯一android-plugin真实实现归plugin-devel，根buildSrc为薄入口。
+本视图表示最新候选目标，不代表批准或实现。[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)优先精确依赖图＋自研Android加载器＋caller私有Koin，取代Felix必留/包级求解/高级DS前提。仅设计与独立审查授权，SDK/runtime实施暂停，既有WIP保留。业务标记与简单调用保持，唯一android-plugin真实实现归plugin-devel，根buildSrc薄入口。
 
 ~~~mermaid
 flowchart TD
   POINT[ExtensionPoint接口与具名点] --> AUTHOR[独立Contribution实现]
-  OP[Operation直接标记业务实现] --> DECL
-  AUTHOR --> DECL[Operation / EP / Contribution业务声明]
-  DECL --> ADAPT[薄KSP：同源声明目录 / 构造定义]
-  ADAPT --> BND[bnd打包标准Bundle]
-  BND --> DIST[Feature + Repository + 平台工件]
-  DIST --> CATALOG[只读声明目录 / 无需构造插件]
-  CATALOG --> SELECT[用户选择 / 全部适用贡献]
-  DIST --> STORE[Host信任 / 原子store / 工件保留]
-  SELECT --> SESSION[执行会话 / 固定集合与配置]
-  STORE --> SESSION
-  SESSION --> FELIX[参与进程中的Felix framework]
-  FELIX --> JVM[原生JVM loader]
-  FELIX --> ANDROID[公开Android Connect后端]
-  FELIX --> CONTRIB[精确Bundle revision加载definitionProvider / 元数据核验]
-  SESSION --> ADV[作者显式DS / 固定平台依赖与requirements]
-  ADV --> DS[按需SCR + ConfigAdmin / live服务owner与具名失败]
-  FELIX --> DS
-  CONTRIB --> DI[caller私有Koin factory / 不缓存业务实例]
-  DI --> AGG[调用者持有贡献实例 / 点owner业务聚合]
-  AGG --> CALL[最终caller原API调用 / 普通对象引用]
-  SESSION --> CONTRIB
-  CALL --> LAMBDA[通用Container.execute lambda / 普通方法亦可]
-  LAMBDA --> IR[执行适配候选 / 捕获与原R映射]
-  IR --> WORKER[显式Container / UID-PID / 冻结代码交付]
-  SESSION --> WORKER
-  WORKER --> GRAPH[成熟对象图codec / SDK与资源身份适配]
-  AGG --> DATA[Resource与Artifact事务 / 数据与native owner]
+  OP[Operation直接标记具体实现] --> DECL
+  AUTHOR --> DECL[同源业务声明 / 构造与类型事实]
+  DECL --> SDK[唯一SDK构建入口 / D8与成熟描述工具]
+  SDK --> DIST[精确代码根和依赖投影 / Feature与Repository]
+  DIST --> CATALOG[只读声明目录 / 不执行业务factory]
+  CATALOG --> SELECT[caller-domain精确选择 / shape-SINGLE-完整集合]
+  DIST --> STORE[Host信任 / 原子store / 精确材料]
+  SELECT --> GRAPH[同次capture生成核验依赖与类型闭包图]
+  STORE --> GRAPH
+  GRAPH --> ANDROID[Android固定图loader / class-resource-native]
+  GRAPH --> TYPE[实际Class来源与可赋值性 / 具体类双版本仍UNKNOWN]
+  ANDROID --> META[精确节点加载definitionProvider / 完整目录核验]
+  TYPE --> META
+  META --> DI[caller私有Koin exactKey factory / provider自身Context]
+  DI --> AGG[调用者持有贡献实例 / 点owner聚合]
+  AGG --> CALL[resolve-extensions普通调用 / 原Kotlin语义]
+  ANDROID --> TOKEN[材料token / transfer互斥 / 引用队列与实际资源owner]
+  CALL --> TOKEN
+  CALL --> LAMBDA[后续通用Container.execute lambda / 原R映射]
+  LAMBDA --> WORKER[显式UID-PID与冻结交付 / 实际物理终结]
+  WORKER --> TOKEN
+  AGG --> DATA[Resource-Artifact事务 / 数据与native owner]
 ~~~
 
-保留显眼业务标记与简单调用API；普通业务实例由调用者引用持有，框架只负责创建/注入及必要身份代理，不长期强缓存业务实例。默认无需DS服务中转、SCR/CM staging或tracker；显式高级DS保留实际服务owner。Koin factory直接承接动态创建/注入，具体平台及引用回收仍须资格，不把DS使用计数冒称GC。删除普通方法关闭准入桥，KSP仅保留必要声明与构造薄适配。删除typed本地通用dispatcher、普通class统一holder、独立实例容器、手写JVM模块图及专有通用发行模型；特殊factory发布适配仍需项目维护。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。
+固定图负责精确路由，Koin负责构造，普通对象由调用者引用持有；元数据、Class/闭包不得进入应用级永久强缓存。Framework/Connect、DS中转及SCR/CM不进入目标必需链，平台/API、内容身份、完整贡献和冻结责任由新owner承接。图来源与共享签名/DTO闭包不能省略；旧first-match loader不能替代。canonical具体API/实现投影未证实，不能以接口demo或拆caller bundle绕过同bundle两caller选v1/v2；三种加载方案共同承担该未知。管理更新/禁用/逻辑撤出与准备结束只影响新准备，持有对象仍可晚加载class/resource/native；GC、loader可回收与物理材料终结分别判定。
 
 Container新合同不要求Operation root、OperationCalls、Request/Report或Serializable；Attack/session随之去掉仅为传输存在的root/Q。上文旧root Operation图只代表被本节重审的历史目标；新候选在此范围优先，不能合并成双重必需合同。Kryo为首选资格候选，不代表Android release已通过。
 
-本目标的实施依赖见[H6后继路线图](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#roadmap)：SDK/Android产物→Android模块加载与组件/扩展调用→管理分发→冻结→Context服务→数据/Provider→通用Container→其他插件能力→双域worker→native/非UI审计→Android UI/产品完成→Desktop actual。JVM节点只表达最终平台能力，Desktop实际实现不作为Android前置；主机JVM单元测试仍可使用。执行适配节点是候选职责，不锁IR/字节码/反射工具。
+本目标的实施依赖见[H6后继路线图](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#roadmap)：SDK/Android产物→Android固定图加载（真实接线验证具体类未知）与组件/扩展调用→管理分发→冻结→Context服务→数据/Provider→通用Container→其他插件能力→双域worker→native/非UI审计→Android UI/产品完成→Desktop actual。Desktop只表达最终平台能力，Desktop实际实现不作为Android前置；主机JVM单元测试仍可使用。执行适配节点是候选职责，不锁IR/字节码/反射工具。
