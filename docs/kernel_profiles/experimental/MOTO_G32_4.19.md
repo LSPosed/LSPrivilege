@@ -372,3 +372,27 @@ it before execution). The standalone payload succeeded because it writes to
 runtime image virtual addresses (`g_text + offset`), not direct-map aliases.
 A future LSPrivilege 4.19 backend should either use runtime image VAs directly or
 recover `memstart_addr` at runtime.
+
+
+## MagiskSU / temporary root manager proof (2026-12-26)
+
+Using the same root command channel, Magisk v31.1 was started in userspace
+without flashing or patching any partition:
+
+* Magisk manager APK `Magisk-v31.1.apk` installed and reports Magisk installed
+  (`31.1:MAGISK:R (31100)`).
+* `magiskd` runs from `/debug_ramdisk/magisk` in `u:r:shell:s0` with socket
+  `/debug_ramdisk/.magisk/device/socket`; boot assets are in `/data/adb/magisk`.
+* Policies seeded for uid 2000 (shell), 1000 (system) and the Magisk app uid.
+* `adb shell /debug_ramdisk/magisk su -c id` returns
+  `uid=0(root) gid=0(root) groups=0(root) context=u:r:shell:s0`;
+  `getenforce` returns `Permissive`.
+* `/system/xbin` is absent on this build, so the setup script overlays
+  `/system/bin` inside the zygote mount namespaces with symlinks
+  `su`/`magisk`/`resetprop` -> `/debug_ramdisk/magisk`.
+* Note: policy rows must be inserted after `magiskd` is up; inserting before the
+  daemon starts fails with "Cannot connect to daemon". The adapted
+  `setup_magisk_devon.sh` was fixed accordingly.
+
+This is a temporary root manager: reboot removes `/debug_ramdisk` tmpfs mounts,
+magiskd, su symlinks and `/data/adb` state is overwritten on the next setup run.
