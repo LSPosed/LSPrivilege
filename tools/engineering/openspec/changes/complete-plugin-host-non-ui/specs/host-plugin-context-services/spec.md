@@ -24,25 +24,26 @@ PluginLocalization MUST 区分 bundle found、missing-locale、missing-namespace
 
 ### Requirement: PluginStorage 与 PluginFiles 物理 owner 明确
 
-Host MUST 分开提供 package read-only files、plugin-scoped persistent data、cache 与临时目录。路径解析 MUST 锁定 exact plugin/module scope，拒绝逃逸和 symlink 穿越；可信插件仍可通过普通 JVM/native 能力自行访问其进程可见资源，Host API 的边界只保证 Host-owned store 的路径与生命周期。
+Host MUST 分开提供 package 只读文件、按持久 Host domain＋Feature family＋bundle family 隔离的 persistent data、cache 与临时目录。路径解析锁定精确 scope，拒绝逃逸与 symlink 穿越；可信插件仍可使用普通 JVM/native 能力，不把 Host 路径边界冒充 sandbox。
 
-若PluginStorage向可信插件交付普通JVM `Path`，Host只保证交付时root选择和Host port解析正确；已经交付的raw Path不可在Context close后撤销，也不得宣称为sandbox capability。close后可拒绝的是新的Context/Host port调用及Host-owned reader/session/DataStore/logger handle。
+普通 DataStore、PluginStorage 与已交付 Path 继续使用捕获的数据代，管理 close、禁用或撤出 MUST NOT 强制使其失效或切代。Host 不能撤销普通 Path；显式可关闭的 reader/session/log handle 仍按自身 owner 合同终结。
 
 #### Scenario: update 后读取持久数据
 
-- **WHEN** 同 coordinate 的新版本被选择
-- **THEN** coordinate-scoped persistent data 保留
+- **WHEN** 同一持久 Host domain 内同 family 的新版本被选择
+- **THEN** 持久数据 scope 保留；只有显式迁移成功提交才切换当前数据代
+- **AND** 新建 Context 捕获当前代，既有 DataStore／PluginStorage／Path 保持原代
 - **AND** package files 仍指向各自 exact installation
 - **AND** version-scoped cache 不冒充持久数据
 
 ### Requirement: scoped settings 使用声明 owner
 
-Host MUST 提供 plugin/module scoped `DataStore<Preferences>`，允许插件在其上建立自己的 typed adapter，并具有 schema/version sidecar、插件声明的默认策略、原子提交、损坏诊断和显式 migration。一个插件不得通过 Host settings API 读取另一个插件 scope；Host 不解释插件业务字段。
+Host MUST 提供按持久 Host domain＋Feature family＋bundle family 隔离的 `DataStore<Preferences>`，允许插件在其上建立自己的 typed adapter，并具有 schema/version sidecar、插件声明的默认策略、原子提交、损坏诊断和显式 migration。一个插件不得通过 Host settings API 读取另一个插件 scope；Host 不解释插件业务字段。普通 Context、迁移和启动恢复 MUST 共用实际 contextRoot 的同一目录计算，域标识经确定性摘要进入 domains，不直接拼用户字符串；版本和数据代不是新的 domain。
 
 #### Scenario: settings migration 失败
 
 - **WHEN** 新插件版本的 migration 无法提交
-- **THEN** 原 settings bytes 保持可恢复
+- **THEN** 当前 authority 与数据代不切换，原 settings bytes 保持可恢复
 - **AND** 新 Runtime 对该 scope fail closed 或使用插件明确声明的 default policy
 - **AND** Host 报告 migration failure
 
@@ -59,11 +60,11 @@ PluginContext logger 和 native bridge MUST 自动绑定 exact plugin、module�
 
 ### Requirement: Context 生命周期跟随贡献对象
 
-Host MUST 为 contribution/AttackSession/Operation/Provider 创建与其 owner 和 activation scope 一致的 Context，并在 close 后使新的Context调用及Host-owned settings/files reader/session/log handles拒绝新操作。已经交付给可信插件的普通OS Path不可撤销，不计作可关闭handle。Context 不得暴露 Container；Container 仍只在 Attack execution route 绑定。
+Host MUST 为 contribution/AttackSession/Operation/Provider 创建与其 owner 和 activation scope 一致的 Context，管理 close 不使已交付的普通 DataStore／PluginStorage 失效或切换数据代；显式可关闭的 Host-owned reader/session/log handle 按其自身 owner 合同终结。已经交付给可信插件的普通OS Path不可撤销，不计作可关闭handle。Context 不得暴露 Container；Container 仍只在 Attack execution route 绑定。
 
-#### Scenario: contribution close 后继续写 cache
+#### Scenario: 管理关闭后普通对象保持原代
 
-- **WHEN** contribution 已关闭后通过旧Context或Host-owned storage session发起Host store写入
-- **THEN** Host 返回 closed-scope failure
+- **WHEN** 管理关闭运行图后，调用者仍持有普通 DataStore、PluginStorage 或 Path
+- **THEN** 原对象继续使用捕获的数据代，管理关闭不切换或删除旧代
 - **AND** 不重开 Runtime 或创建隐式新 scope
 - **AND** 不宣称此前已交付的普通JVM Path已失效

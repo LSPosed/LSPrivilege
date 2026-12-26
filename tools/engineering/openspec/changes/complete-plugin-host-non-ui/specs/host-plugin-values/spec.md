@@ -114,7 +114,7 @@ Host MUST 让 Exporter 从冻结的 ResourceRef/ArtifactRef/Run result 读取，
 
 ### Requirement: 发布后迁移可恢复且按 scope 执行
 
-Resource/settings/storage schema migration MUST 声明输入版本、输出版本、scope 和幂等标识；Resource migration 还 MUST 声明 source contract 与 target contract。它的 exact migration implementation MUST 直接把 source-contract inputs 变成 target-contract outputs；Host不得隐式调用import converter。显式命令MUST先选定target plugin version与exact dependency closure；Freeze MUST 从该closure中的target contract owner解析并冻结唯一canonical codec，在切换authority前用它验证新对象。不得使用某个Attack domain override、ResourceType或加载顺序猜validator。
+迁移 MUST 声明输入／输出版本、scope 和幂等标识，并先选定精确目标版本及依赖闭包。Resource 还 MUST 声明 source/target contract，由指定 implementation 直接转换，Host 不隐式调用 import converter；Freeze 从目标 contract owner 冻结唯一 canonical codec，在切换 authority 前验证输出，不按 domain override、ResourceType 或加载顺序猜测。Settings／Storage 不参与 Resource codec 选择，沿各自原迁移合同验证输出。
 
 #### Scenario: 多版本并存时迁移
 
@@ -143,14 +143,21 @@ Resource/settings/storage schema migration MUST 声明输入版本、输出版�
 
 ### Requirement: Migration 使用冻结实现和 prepare/commit 生命周期
 
-Migration MUST 在锁内冻结selected target version/dependency closure、输入identity/revision/generation、exact migration implementation、contract owner、canonical target codec及其support fact，并取得相应installation/object lease。ledger MUST记录这些exact refs和expected availability。它 MUST 在锁外的具名有界Runtime/Context scope执行插件migration与冻结validator，再在锁内以CAS重新验证selection/closure、generation、输入revision及exact implementations的availability/support后提交。
+Migration MUST 冻结目标版本／依赖闭包、scope authority/generation、输入副本及精确实现并取得相应 lease；Resource 另冻结输入 revision、contract owner、canonical codec 及 support。账本记录精确引用和可用性预期。插件 Prepare 与验证在有界 scope 中锁外执行；Commit 锁内 CAS 目标闭包、authority/generation 和实现可用性，Resource 另核输入 revision 与 codec support。Settings／Storage 捕获后的旧代写入留在旧代，不合并、不作为 Commit 内容冲突；authority/generation 冲突仍 MUST 拒绝提交。
 
 #### Scenario: migration进行中selection改变
 
-- **WHEN** migration已在锁外prepare，而另一管理命令改变selected exact version或输入revision
+- **WHEN** migration已在锁外prepare，而另一管理命令改变 selected exact version、scope authority/generation，或 Resource 输入 revision
 - **THEN** commit CAS失败且不切换当前authority
 - **AND** prepared outputs被回收或留入同一recovery ledger
 - **AND** migration Runtime/Context和installation lease各关闭一次
+
+#### Scenario: Settings／Storage 捕获后旧对象继续写入
+
+- **WHEN** Settings／Storage 已完成输入捕获，而旧 DataStore、PluginStorage 或已交付 Path 继续写旧代
+- **THEN** 这些写入保留在旧代且不流入准备中的新代
+- **AND** 在 scope authority/generation 与真实目标可用性仍匹配时，本次迁移不因此提交失败
+- **AND** 提交后新建 Context 读取新代，原对象继续使用旧代
 
 #### Scenario: target codec在prepare后不可用
 
