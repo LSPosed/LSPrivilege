@@ -43,7 +43,7 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
         val ordered = functions.distinctBy(::declarationKey).sortedBy(::declarationKey)
         val packageName = ordered.first().packageName.asString()
         val suffix = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-            .digest(contractId.toByteArray(Charsets.UTF_8))).take(16)
+            .digest(contractId.toByteArray(Charsets.UTF_8)))
         val stem = "FunctionOperation_$suffix"
         val contractName = "${stem}Contract"
         val adapterName = "${stem}Adapter"
@@ -173,7 +173,6 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
             ${construction?.imports.orEmpty()}
             import org.lsposed.lsprivilege.plugin.api.Operations
             import org.lsposed.lsprivilege.plugin.api.internal.*
-            import org.koin.core.qualifier.StringQualifier
 
             public interface $contractName {
                 $declarations
@@ -182,10 +181,11 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
                 $methods
             }
             public class $providerName : PluginDefinitionProvider {
+                override val publicationId: String get() = "$packageName.$adapterName"
                 override val declaredProductType: Class<*> get() = $adapterName::class.java
                 override val serviceType: Class<*> get() = $contractName::class.java
                 override val dependencies: List<ConstructorDependency> get() = listOf(${construction?.metadata.orEmpty().joinToString(", ")})
-                override fun definition(input: DefinitionInput): CallerDefinition = CallerDefinition(input.exactKey) {
+                override fun definition(input: DefinitionInput): CallerDefinition = CallerDefinition(input.exactKey) { lookup ->
                     $creation
                 }
             }
@@ -209,12 +209,11 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
             } else CanonicalOperationSignatures.entry(contractId, function, function.kind(), descriptor,
                 mappedJvmName = jvmName) { error("Operation function return type is unresolved: $subject") }
         }
-        val component = StandardDsComponent(
+        val component = DefinitionProviderPublication(
             "$packageName.$adapterName", "$packageName.$contractName", contractId, contractId, false, null,
             if (shapeGaps.isEmpty()) CanonicalOperationSignatures.shape(entries) else null, shapeGaps.distinct().sorted(),
             "$packageName.$providerName", "$packageName.$adapterName", false,
         )
-        StandardDsRenderer(generator).generate(component, dependencies)
         projection.publication(component, ordered.first(), null, ordered)
     }
 

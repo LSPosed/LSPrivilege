@@ -6,28 +6,40 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 import org.lsposed.lsprivilege.plugin.api.ExternalEffectState
 import org.lsposed.lsprivilege.plugin.api.PluginContext
+import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
 
 @Operation(id = "diagnose.run.v1", domains = [ExecutionDomain.APP_UID])
-interface DiagnoseOperation {
-    suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport>
-}
-
-@Contribution
-class DiagnoseOperationImpl(private val context: PluginContext) : DiagnoseOperation {
-    override suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport> {
+class DiagnoseOperation(private val context: PluginContext) {
+    suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport> {
         val contextChecks = DiagnoseContextServices.workerChecks(context)
+        val declaredChecks = context.extensions.extensions(
+            ExtensionPointName("diagnose.checks", DiagnoseCheck::class.java),
+        ).map { it.run(context) }
         return OperationOutcome.Completed(
             DiagnoseReport(
                 label = request.label,
                 planRevision = request.plan.revision,
                 checks = listOf(
-                    DiagnoseCheckResult("app-uid", true, "Executed by the unprivileged app process"),
                     DiagnoseCheckResult("request", request.nonce.isNotBlank(), "Request transport completed"),
                     DiagnoseCheckResult("plan", request.planDocument?.checkIds?.isNotEmpty() == true,
                         request.planDocument?.displayName ?: "Plan snapshot was unavailable"),
-                ) + contextChecks,
+                ) + declaredChecks + contextChecks,
             ),
             ExternalEffectState.NONE,
+        )
+    }
+}
+
+@Contribution
+class AppUidDiagnoseCheck : DiagnoseCheck {
+    override suspend fun run(context: PluginContext): DiagnoseCheckResult {
+        val uid = runCatching {
+            Class.forName("android.os.Process").getMethod("myUid").invoke(null) as Int
+        }.getOrNull()
+        return DiagnoseCheckResult(
+            id = "app-uid",
+            passed = uid != null && uid >= 10_000,
+            detail = uid?.let { "Android process uid=$it" } ?: "Android process uid is unavailable",
         )
     }
 }

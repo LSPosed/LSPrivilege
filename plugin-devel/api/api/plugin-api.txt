@@ -267,18 +267,15 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactWriter interface public abstract
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackDefinition interface public abstract
   METHOD public abstract java.lang.String getId()
-  METHOD public abstract org.lsposed.lsprivilege.plugin.api.OperationRef<Q, R> getOperation()
   METHOD public java.util.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<?>>> getProviderPoints()
-  METHOD public abstract org.lsposed.lsprivilege.plugin.api.AttackSession<Q, R> open(org.lsposed.lsprivilege.plugin.api.PluginContext)
-  KOTLIN_TYPE_PARAMETER 0:Q:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_TYPE_PARAMETER 1:R:INVARIANT:reified=false:bounds=kotlin.Any
+  METHOD public abstract org.lsposed.lsprivilege.plugin.api.AttackSession<R> open(org.lsposed.lsprivilege.plugin.api.PluginContext)
+  KOTLIN_TYPE_PARAMETER 0:R:INVARIANT:reified=false:bounds=kotlin.Any?
   KOTLIN_PROPERTY id:kotlin.String
-  KOTLIN_PROPERTY operation:org.lsposed.lsprivilege.plugin.api.OperationRef<Q, R>
   KOTLIN_PROPERTY providerPoints:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<*>>>
-  KOTLIN_FUNCTION open(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.AttackSession<Q, R>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION open(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.AttackSession<R>:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackDefinition$DefaultImpls class public static final
-  METHOD public static java.util.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<?>>> getProviderPoints(org.lsposed.lsprivilege.plugin.api.AttackDefinition<Q, R>)
+  METHOD public static java.util.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<?>>> getProviderPoints(org.lsposed.lsprivilege.plugin.api.AttackDefinition<R>)
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackInputException class public final
   EXTENDS java.lang.IllegalArgumentException
@@ -286,19 +283,16 @@ TYPE org.lsposed.lsprivilege.plugin.api.AttackInputException class public final
   KOTLIN_CTOR(VALUE:message:kotlin.String:optional=false:vararg=false):typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackSession interface public abstract
-  METHOD public abstract java.lang.Object execute(org.lsposed.lsprivilege.plugin.api.Container,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.OperationOutcome<? extends R>>)
-  METHOD public abstract Q getQ()
+  METHOD public abstract java.lang.Object execute(org.lsposed.lsprivilege.plugin.api.Container,kotlin.coroutines.Continuation<? super R>)
   METHOD public void onResourceSelected(org.lsposed.lsprivilege.plugin.api.ResourceRef<?>)
-  METHOD public abstract void onResult(org.lsposed.lsprivilege.plugin.api.OperationOutcome<? extends R>)
-  KOTLIN_TYPE_PARAMETER 0:Q:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_TYPE_PARAMETER 1:R:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_FUNCTION execute(VALUE:container:org.lsposed.lsprivilege.plugin.api.Container:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationOutcome<R>:suspend=true:typeParameters=[]
-  KOTLIN_FUNCTION getQ():Q:suspend=false:typeParameters=[]
+  METHOD public abstract void onResult(R)
+  KOTLIN_TYPE_PARAMETER 0:R:INVARIANT:reified=false:bounds=kotlin.Any?
+  KOTLIN_FUNCTION execute(VALUE:container:org.lsposed.lsprivilege.plugin.api.Container:optional=false:vararg=false):R:suspend=true:typeParameters=[]
   KOTLIN_FUNCTION onResourceSelected(VALUE:ref:org.lsposed.lsprivilege.plugin.api.ResourceRef<*>:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION onResult(VALUE:outcome:org.lsposed.lsprivilege.plugin.api.OperationOutcome<R>:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION onResult(VALUE:outcome:R:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackSession$DefaultImpls class public static final
-  METHOD public static void onResourceSelected(org.lsposed.lsprivilege.plugin.api.AttackSession<Q, R>,org.lsposed.lsprivilege.plugin.api.ResourceRef<?>)
+  METHOD public static void onResourceSelected(org.lsposed.lsprivilege.plugin.api.AttackSession<R>,org.lsposed.lsprivilege.plugin.api.ResourceRef<?>)
 
 TYPE org.lsposed.lsprivilege.plugin.api.BuiltinOperationType enum public final
   ENUM_CONSTANTS UNIT,BOOLEAN,INT8,INT16,INT32,INT64,UINT8,UINT16,UINT32,UINT64,FLOAT32,FLOAT64,DECIMAL,STRING,BYTES
@@ -324,8 +318,8 @@ TYPE org.lsposed.lsprivilege.plugin.api.BuiltinOperationType enum public final
 TYPE org.lsposed.lsprivilege.plugin.api.ConfigurationDocument interface public abstract
 
 TYPE org.lsposed.lsprivilege.plugin.api.Container interface public abstract
-  METHOD public abstract java.lang.Object execute(org.lsposed.lsprivilege.plugin.api.OperationRef<Q, R>,Q,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.OperationOutcome<? extends R>>)
-  KOTLIN_FUNCTION execute(VALUE:operation:org.lsposed.lsprivilege.plugin.api.OperationRef<Q, R>:optional=false:vararg=false,VALUE:request:Q:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationOutcome<R>:suspend=true:typeParameters=[0:Q:INVARIANT:reified=false:bounds=kotlin.Any, 1:R:INVARIANT:reified=false:bounds=kotlin.Any]
+  METHOD public abstract java.lang.Object execute(kotlin.jvm.functions.Function1<? super kotlin.coroutines.Continuation<? super R>, ?>,kotlin.coroutines.Continuation<? super R>)
+  KOTLIN_FUNCTION execute(VALUE:block:suspend () -> R:optional=false:vararg=false):R:suspend=true:typeParameters=[0:R:INVARIANT:reified=false:bounds=kotlin.Any?]
 
 TYPE org.lsposed.lsprivilege.plugin.api.Contribution annotation public abstract
   IMPLEMENTS java.lang.annotation.Annotation

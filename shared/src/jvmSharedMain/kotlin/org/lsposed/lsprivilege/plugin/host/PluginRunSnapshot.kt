@@ -328,66 +328,16 @@ class PluginRunCoordinator internal constructor(
     private val hostApiMinor: Int,
     private val runLauncher: PluginRunLauncher,
 ) {
-    internal fun attackContainer(
-        caller: ExactExtensionRef,
-        activationDomain: OperationActivationDomain,
-        executionDomain: ExecutionDomain,
-        bindingPlan: OperationBindingPlan,
-    ): org.lsposed.lsprivilege.plugin.api.Container = object : org.lsposed.lsprivilege.plugin.api.Container {
-        override suspend fun <Q : Any, R : Any> execute(
-            operation: OperationRef<Q, R>,
-            request: Q,
-        ): OperationOutcome<R> {
-            try {
-                val activation = OperationActivationScope(
-                    caller,
-                    activationDomain,
-                    source.operations.contracts,
-                    dataRuntime.operationRoute(caller, activationDomain, executionDomain),
-                    bindingPlan,
-                )
-                dataRuntime.activate(activation)
-                val admitted = source.operations.activate(activationDomain, caller, bindingPlan).runtime(operation)
-                val adapter = requireNotNull(admitted.contributionFactory.transportAdapter) {
-                    "Attack root has no generated transport adapter"
-                }
-                val encoded = adapter.encode(operation, request)
-                require(encoded.operation == operation) { "request encoder changed the Attack operation identity" }
-                val root = RuntimeModuleId(caller.plugin.toPackageIdentity(), caller.moduleId)
-                val snapshot = freeze(
-                    PluginRunKind.ATTACK_ROOT,
-                    caller,
-                    executionDomain,
-                    activationDomain,
-                    operation,
-                    encoded.value,
-                    root,
-                    encoded.artifactRefs,
-                    encoded.resourceRefs,
-                )
-                val session = start(snapshot)
-                try {
-                    val terminal = session.await()
-                    if (terminal.runtimeFailure != null || terminal.primaryOutcome == null) {
-                        throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(
-                            terminal.runtimeFailure ?: "RunHost closed without a business outcome",
-                        )
-                    }
-                    @Suppress("UNCHECKED_CAST")
-                    return adapter.decodeResult(operation, terminal.primaryOutcome) as OperationOutcome<R>
-                } finally {
-                    session.close()
-                }
-            } catch (failure: org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure) {
-                throw failure
-            } catch (failure: Throwable) {
+    internal fun attackContainer(): org.lsposed.lsprivilege.plugin.api.Container =
+        object : org.lsposed.lsprivilege.plugin.api.Container {
+            override suspend fun <R> execute(block: suspend () -> R): R {
+                // The old OperationRef transport cannot transfer an arbitrary closure.
+                // Never execute it locally while presenting a physical Container result.
                 throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(
-                    "Attack root could not be invoked through its frozen run snapshot",
-                    failure,
+                    "The selected runtime does not yet provide generic Container execution",
                 )
             }
         }
-    }
 
     fun materializer(): LocalRunMaterializer = LocalRunMaterializer(workspaceRoot)
 

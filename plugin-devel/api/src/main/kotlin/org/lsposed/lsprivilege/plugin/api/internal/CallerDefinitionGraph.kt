@@ -1,27 +1,30 @@
 package org.lsposed.lsprivilege.plugin.api.internal
 
-import org.koin.core.qualifier.StringQualifier
-import org.koin.dsl.koinApplication
-import org.koin.dsl.module
+class ConstructionCycle(val publicationPath: List<String>) :
+    IllegalStateException("Synchronous construction cycle: ${publicationPath.joinToString(" -> ")}")
 
-/** Caller-owned definition container, with no business-instance cache or global registration. */
+/** Executes exact selected definitions without caching their business products. */
 class CallerDefinitionGraph(definitions: List<CallerDefinition>) {
+    private val definitionsByKey: Map<String, CallerDefinition>
+    private val activePath = ThreadLocal.withInitial { ArrayDeque<String>() }
+
     init {
         require(definitions.all { it.exactKey.isNotBlank() }) { "Definition keys must not be blank" }
         require(definitions.map { it.exactKey }.distinct().size == definitions.size) { "Duplicate exact definition key" }
-    }
-    private val keys = definitions.map { it.exactKey }.toSet()
-    private val application = koinApplication {
-        allowOverride(false)
-        modules(module {
-            definitions.forEach { definition ->
-                factory<Any>(StringQualifier(definition.exactKey)) { definition.create(this) }
-            }
-        })
+        definitionsByKey = definitions.associateBy(CallerDefinition::exactKey)
     }
 
     fun get(exactKey: String): Any {
-        check(exactKey in keys) { "No frozen definition for $exactKey" }
-        return application.koin.get<Any>(StringQualifier(exactKey))
+        val definition = checkNotNull(definitionsByKey[exactKey]) { "No frozen definition for $exactKey" }
+        val path = activePath.get()
+        if (exactKey in path) throw ConstructionCycle(path.toList() + exactKey)
+
+        path.addLast(exactKey)
+        try {
+            return definition.create(DefinitionLookup(::get))
+        } finally {
+            check(path.removeLast() == exactKey) { "Construction path was changed outside the active factory" }
+            if (path.isEmpty()) activePath.remove()
+        }
     }
 }

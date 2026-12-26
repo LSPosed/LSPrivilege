@@ -1,9 +1,8 @@
 package org.lsposed.lsprivilege.plugin.api.internal
 
-import org.koin.core.scope.Scope
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 
-/** Construction facts only. Selection belongs to the Host, recursive creation to Koin. */
+/** Construction facts only. Selection and exact dependency keys belong to the Host. */
 data class ConstructorDependency(val parameter: String, val contract: Class<*>, val point: String? = null)
 
 class DefinitionInput(
@@ -18,10 +17,16 @@ class DefinitionInput(
     fun collection(parameter: String): List<String> = checkNotNull(collections[parameter]) { "Missing frozen collection $exactKey/$parameter" }
 }
 
-class CallerDefinition(val exactKey: String, val create: Scope.() -> Any)
+fun interface DefinitionLookup {
+    fun get(exactKey: String): Any
+}
 
-/** SCR owns this stateless service; it must not retain inputs, caller containers or created objects. */
+class CallerDefinition(val exactKey: String, val create: (DefinitionLookup) -> Any)
+
+/** Stateless construction entry; it must not retain caller inputs or created business objects. */
 interface PluginDefinitionProvider {
+    /** Exact stable publication id projected into the bundle declaration catalog. */
+    val publicationId: String
     /** Static class/object type or factory return type; never an eagerly discovered runtime class. */
     val declaredProductType: Class<*>
     val serviceType: Class<*>

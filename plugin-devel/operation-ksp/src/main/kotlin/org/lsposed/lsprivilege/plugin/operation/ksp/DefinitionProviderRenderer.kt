@@ -16,18 +16,22 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
         dependencies: Dependencies, identity: String, factory: KSFunctionDeclaration? = null): String {
         val declarationSource = factory ?: type
         val packageName = declarationSource.packageName.asString()
-        val name = identity.removePrefix("$packageName.").replace(Regex("[^A-Za-z0-9_]"), "_") + "__Definitions"
+        val stableSuffix = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val name = identity.removePrefix("$packageName.")
+            .replace(Regex("[^A-Za-z0-9_]"), "_") + "__Definitions_$stableSuffix"
         val construction = construction(type, constructor, factory)
         val source = """
             package $packageName
             ${construction.imports}
             import org.lsposed.lsprivilege.plugin.api.internal.*
-            import org.koin.core.qualifier.StringQualifier
             public class $name : PluginDefinitionProvider {
+                override val publicationId: String get() = ${literal(identity)}
                 override val declaredProductType: Class<*> get() = ${type.qualifiedName!!.asString()}::class.java
                 override val serviceType: Class<*> get() = ${service.qualifiedName!!.asString()}::class.java
                 override val dependencies: List<ConstructorDependency> get() = listOf(${construction.metadata.joinToString(", ")})
-                override fun definition(input: DefinitionInput): CallerDefinition = CallerDefinition(input.exactKey) {
+                override fun definition(input: DefinitionInput): CallerDefinition = CallerDefinition(input.exactKey) { lookup ->
                     ${construction.expression}
                 }
             }
@@ -62,14 +66,14 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
                     }?.arguments?.singleOrNull { it.name?.asString() == "id" }?.value as? String
                     require(point != null) { "Collection dependency $parameterName needs a declared ExtensionPoint; other collection adapters are not implemented" }
                     metadata += "ConstructorDependency(${literal(parameterName)}, ${classLiteral(element)}, ${literal(point)})"
-                    "input.collection(${literal(parameterName)}).map { key -> get<Any>(StringQualifier(key)) as ${renderType(element)} }"
+                    "input.collection(${literal(parameterName)}).map { key -> lookup.get(key) as ${renderType(element)} }"
                 }
                 else -> {
                     require(!scalar) {
                         "Constructor value ${type.qualifiedName?.asString()}.$parameterName needs an explicit configuration adapter; it cannot be selected by type"
                     }
                     metadata += "ConstructorDependency(${literal(parameterName)}, ${classLiteral(resolved)})"
-                    "get<Any>(StringQualifier(input.dependency(${literal(parameterName)}))) as ${renderType(resolved)}"
+                    "lookup.get(input.dependency(${literal(parameterName)})) as ${renderType(resolved)}"
                 }
             }
         }
@@ -77,22 +81,23 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
             value?.let { if (declarationSource.origin == Origin.JAVA) it else "`${parameter.name!!.asString()}` = $it" }
         }
         val expression = factory?.callableExpression() ?: type.qualifiedName!!.asString()
-        val reflectDefaults = factory != null && parameters.any { it.hasDefault }
-        val factoryImport = if (reflectDefaults && factory!!.parentDeclaration == null)
+        val needsDefaultBridge = factory != null && parameters.any { it.hasDefault }
+        val factoryImport = if (needsDefaultBridge && factory!!.parentDeclaration == null)
             "import ${factory.qualifiedName!!.asString()} as __selectedFactory" else ""
         val creation = when {
-            reflectDefaults -> {
-                val functionType = parameters.joinToString(", ") { renderType(it.type.resolve()) }
+            needsDefaultBridge -> {
                 val resultType = renderType(factory!!.returnType!!.resolve())
                 val reference = (factory.parentDeclaration as? KSClassDeclaration)?.let {
                     "${it.qualifiedName!!.asString()}::`${factory.simpleName.asString()}`"
                 } ?: "::__selectedFactory"
-                val supplied = values.mapIndexedNotNull { index, value -> value?.let { "selected.parameters[$index] to ($it)" } }
+                val supplied = values.filterNotNull()
+                val callableType = parameters.joinToString(", ", "(", ") -> $resultType") {
+                    renderType(it.type.resolve())
+                }
+                val indexes = values.mapIndexedNotNull { index, value -> index.takeIf { value != null } }.joinToString(",")
                 """
-                    val callable: ($functionType) -> $resultType = $reference
-                    val selected = callable as kotlin.reflect.KFunction<$resultType>
-                    check(selected.parameters.size == ${parameters.size}) { "Factory parameter metadata mismatch" }
-                    selected.callBy(mapOf(${supplied.joinToString(", ")}))
+                    val callable: $callableType = $reference
+                    invokeDefaultFactory<$resultType>(callable, "$indexes"${supplied.joinToString("") { ", ($it)" }})
                 """.trimIndent()
             }
             factory == null && type.classKind == ClassKind.OBJECT -> expression

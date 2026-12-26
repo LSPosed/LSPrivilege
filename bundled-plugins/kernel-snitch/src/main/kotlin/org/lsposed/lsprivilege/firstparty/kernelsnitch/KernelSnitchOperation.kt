@@ -1,23 +1,13 @@
 package org.lsposed.lsprivilege.firstparty.kernelsnitch
 
-import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExternalEffectState
 import org.lsposed.lsprivilege.plugin.api.Operation
 import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 
 @Operation(id = "kernel.snitch.tool.v1", domains = [ExecutionDomain.APP_UID])
-interface KernelSnitchToolOperation {
-    fun findMmStruct(request: ExactMmStructFindRequest): OperationOutcome<MmStructFindReport>
-
-    fun probeMmStructSlabSize(
-        request: MmStructSlabSizeProbeRequest,
-    ): OperationOutcome<MmStructSlabSizeProbeReport>
-}
-
-@Contribution
-class KernelSnitchToolOperationImpl : KernelSnitchToolOperation {
-    override fun findMmStruct(request: ExactMmStructFindRequest): OperationOutcome<MmStructFindReport> {
+class KernelSnitchToolOperation {
+    fun findMmStruct(request: ExactMmStructFindRequest): OperationOutcome<MmStructFindReport> {
         validateConfig(request.config)?.let {
             return OperationOutcome.Refused("kernel-snitch.request.invalid", it)
         }
@@ -33,7 +23,7 @@ class KernelSnitchToolOperationImpl : KernelSnitchToolOperation {
         return exactOutcomeFor(KernelSnitchNativeRunner.run(request))
     }
 
-    override fun probeMmStructSlabSize(
+    fun probeMmStructSlabSize(
         request: MmStructSlabSizeProbeRequest,
     ): OperationOutcome<MmStructSlabSizeProbeReport> {
         return runProbe(request, exactRunner = KernelSnitchNativeRunner::run)

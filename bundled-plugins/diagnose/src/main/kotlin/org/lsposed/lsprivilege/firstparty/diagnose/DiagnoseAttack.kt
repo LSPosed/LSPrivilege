@@ -12,36 +12,32 @@ import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.api.ResourceType
-import org.lsposed.lsprivilege.plugin.api.OperationRef
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
+import org.lsposed.lsprivilege.plugin.api.Contribution
+import org.lsposed.lsprivilege.plugin.api.resolve
 import org.lsposed.lsprivilege.plugin.ui.AttackUiProfile
 import org.lsposed.lsprivilege.plugin.ui.AttackUiScope
-import org.lsposed.lsprivilege.generated.LSPrivilegeGeneratedOperationRefs
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.launch
 
 private val planType = ResourceType("org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanCodec)
 
-class DiagnoseAttackDefinition(@Suppress("unused") private val pluginContext: PluginContext) : AttackDefinition<DiagnoseRequest, DiagnoseReport> {
+@Contribution
+class DiagnoseAttackDefinition(@Suppress("unused") private val pluginContext: PluginContext) :
+    AttackDefinition<OperationOutcome<DiagnoseReport>> {
     override val id: String = "org.lsposed.lsprivilege.firstparty.diagnose"
     @Suppress("UNCHECKED_CAST")
     override val providerPoints = listOf(
         ExtensionPointName("diagnose.planProviders", org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)
             as ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<*>>,
     )
-    @Suppress("UNCHECKED_CAST")
-    override val operation: OperationRef<DiagnoseRequest, DiagnoseReport> =
-        LSPrivilegeGeneratedOperationRefs.byContractId.getValue("diagnose.run.v1").single()
-            as OperationRef<DiagnoseRequest, DiagnoseReport>
-
-    override fun open(context: PluginContext): AttackSession<DiagnoseRequest, DiagnoseReport> =
-        DiagnoseSession(context, operation)
+    override fun open(context: PluginContext): AttackSession<OperationOutcome<DiagnoseReport>> =
+        DiagnoseSession(context)
 }
 
 class DiagnoseSession(
     private val context: PluginContext,
-    private val operation: org.lsposed.lsprivilege.plugin.api.OperationRef<DiagnoseRequest, DiagnoseReport>,
-) : AttackSession<DiagnoseRequest, DiagnoseReport> {
+) : AttackSession<OperationOutcome<DiagnoseReport>> {
     private var selected: ResourceRef<DiagnosePlanDocument>? = null
     private var revision: Long = 0
     var label = mutableStateOf("Diagnose")
@@ -58,7 +54,7 @@ class DiagnoseSession(
         revision = typed.revision
     }
 
-    override fun getQ(): DiagnoseRequest {
+    private fun buildRequest(): DiagnoseRequest {
         val ref = selected ?: throw AttackInputException("Create a plan before running Diagnose")
         return DiagnoseRequest(
             ref.copy(revision = revision),
@@ -69,17 +65,22 @@ class DiagnoseSession(
             .also { if (it.label.isBlank()) throw AttackInputException("Enter a report label") }
     }
 
-    override suspend fun execute(container: Container): OperationOutcome<DiagnoseReport> =
-        DiagnoseContextServices.prepareApp(context).let { container.execute(operation, getQ()) }
+    override suspend fun execute(container: Container): OperationOutcome<DiagnoseReport> {
+        DiagnoseContextServices.prepareApp(context)
+        val request = buildRequest()
+        return container.execute { context.operations.resolve<DiagnoseOperation>().run(request) }
+    }
 
     override fun onResult(outcome: OperationOutcome<DiagnoseReport>) {
         report.value = (outcome as? OperationOutcome.Completed)?.value
     }
 }
 
-class DiagnoseUiProfile(@Suppress("unused") private val pluginContext: PluginContext) : AttackUiProfile<DiagnoseRequest, DiagnoseReport> {
+@Contribution
+class DiagnoseUiProfile(@Suppress("unused") private val pluginContext: PluginContext) :
+    AttackUiProfile<OperationOutcome<DiagnoseReport>> {
     override val attackId: String = "org.lsposed.lsprivilege.firstparty.diagnose"
-    @Composable override fun Preparation(scope: AttackUiScope<DiagnoseRequest, DiagnoseReport>) {
+    @Composable override fun Preparation(scope: AttackUiScope<OperationOutcome<DiagnoseReport>>) {
         val session = scope.session as DiagnoseSession
         val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
         androidx.compose.material3.OutlinedTextField(
@@ -96,7 +97,7 @@ class DiagnoseUiProfile(@Suppress("unused") private val pluginContext: PluginCon
         androidx.compose.material3.Text(session.plan.value.displayName, modifier = androidx.compose.ui.Modifier.testTag("diagnose.plan-name"))
     }
 
-    @Composable override fun Runtime(scope: AttackUiScope<DiagnoseRequest, DiagnoseReport>) {
+    @Composable override fun Runtime(scope: AttackUiScope<OperationOutcome<DiagnoseReport>>) {
         val outcome = scope.outcomeState.value
         val failure = scope.infrastructureFailureState.value
         val inputFailure = scope.inputFailureState.value

@@ -8,20 +8,21 @@ plugins {
     id("kotlin-parcelize")
 }
 
-val androidPlatformDistribution = configurations.create("androidPlatformDistribution") { isCanBeConsumed = false; isTransitive = false }
-val androidScrBundle = configurations.create("androidScrBundle") { isCanBeConsumed = false; isTransitive = false }
-val androidConfigAdminBundle = configurations.create("androidConfigAdminBundle") { isCanBeConsumed = false; isTransitive = false }
+val diagnosePluginDistribution = configurations.create("diagnosePluginDistribution") { isCanBeConsumed = false; isTransitive = false }
+val diagnosePluginRemoteRepository = configurations.create("diagnosePluginRemoteRepository") { isCanBeConsumed = false; isTransitive = false }
 dependencies {
-    add(androidPlatformDistribution.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidPlatformDistributionElements")))
-    add(androidScrBundle.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidScrBundleElements")))
-    add(androidConfigAdminBundle.name, project(mapOf("path" to ":plugin-devel:android-runtime", "configuration" to "androidConfigAdminBundleElements")))
+    add(diagnosePluginDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginDistributionElements")))
+    add(diagnosePluginRemoteRepository.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginRemoteRepositoryElements")))
 }
-val androidComponentTestResources = layout.buildDirectory.dir("generated/android-component-test-bundles/resources")
-val stageAndroidComponentTestBundles = tasks.register<Sync>("stageAndroidComponentTestBundles") {
-    from(androidPlatformDistribution) { rename { "platform-runtime-android.zip" } }
-    from(androidScrBundle) { rename { "scr.jar" } }
-    from(androidConfigAdminBundle) { rename { "configadmin.jar" } }
-    into(androidComponentTestResources.map { it.dir("osgi-runtime") })
+val diagnoseDistributionTestResources = layout.buildDirectory.dir("generated/diagnose-distribution-test/resources")
+val stageDiagnoseDistributionTestResources = tasks.register<Sync>("stageDiagnoseDistributionTestResources") {
+    from(diagnosePluginDistribution)
+    into(diagnoseDistributionTestResources.map { it.dir("diagnose-distributions") })
+}
+val diagnoseRepositoryTestResources = layout.buildDirectory.dir("generated/diagnose-repository-test/resources")
+val stageDiagnoseRepositoryTestResources = tasks.register<Sync>("stageDiagnoseRepositoryTestResources") {
+    from(diagnosePluginRemoteRepository) { into("remote") }
+    into(diagnoseRepositoryTestResources.map { it.dir("diagnose-distributions") })
 }
 
 val pluginSchemaSource = rootProject.file(
@@ -135,6 +136,7 @@ kotlin {
             }
         }
         getByName("jvmTest") {
+            resources.srcDir(files(diagnoseDistributionTestResources).builtBy(stageDiagnoseDistributionTestResources))
             dependencies {
                 implementation("biz.aQute.bnd:biz.aQute.bndlib:7.5.0")
                 implementation(project(":tools:tests:testkit"))
@@ -152,6 +154,7 @@ kotlin {
             }
         }
         getByName("androidHostTest") {
+            resources.srcDir(files(diagnoseDistributionTestResources).builtBy(stageDiagnoseDistributionTestResources))
             dependencies {
                 implementation(kotlin("test"))
                 implementation("junit:junit:4.13.2")
@@ -161,7 +164,8 @@ kotlin {
             }
         }
         getByName("androidDeviceTest") {
-            resources.srcDir(files(androidComponentTestResources).builtBy(stageAndroidComponentTestBundles))
+            resources.srcDir(files(diagnoseDistributionTestResources).builtBy(stageDiagnoseDistributionTestResources))
+            resources.srcDir(files(diagnoseRepositoryTestResources).builtBy(stageDiagnoseRepositoryTestResources))
             dependencies {
                 implementation("androidx.test:runner:1.7.0")
                 implementation("androidx.test.ext:junit:1.3.0")
@@ -172,11 +176,6 @@ kotlin {
         getByName("androidMain") {
             dependsOn(jvmSharedMain)
             dependencies {
-                implementation("org.apache.felix:org.apache.felix.framework:7.0.5")
-                implementation("org.osgi:org.osgi.service.cm:1.6.1")
-                implementation("org.osgi:org.osgi.service.component:1.5.1")
-                implementation("org.osgi:org.osgi.util.function:1.2.0")
-                implementation("org.osgi:org.osgi.util.promise:1.3.0")
                 compileOnly("net.java.dev.jna:jna:5.19.1")
                 implementation("androidx.activity:activity-compose:1.13.0")
                 implementation("org.luaj:luaj-jse:3.0.1")

@@ -2,7 +2,7 @@ plugins {
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("org.lsposed.lsprivilege.plugin-package")
+    id("org.lsposed.lsprivilege.android-plugin")
 }
 
 group = "org.lsposed.lsprivilege.firstparty"
@@ -13,48 +13,22 @@ kotlin { jvmToolchain(21) }
 dependencies {
     implementation(project(":plugin-devel:api"))
     implementation(project(":plugin-devel:ui-api"))
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("androidx.compose.material3:material3:1.5.0-beta02")
-    lsprivilegeOperationProcessor(project(":plugin-devel:operation-ksp"))
+    testImplementation("junit:junit:4.13.2")
+    testRuntimeOnly(project(":bundled-plugins:diagnose-plan-provider"))
 }
 
-lsprivilegePluginPackage {
-    sourceManifest.set(layout.projectDirectory.file("plugin.conf"))
-    operationModuleId.set("diagnose")
-    targets {
-        register("androidArm64") {
-            platform.set("ANDROID")
-            architecture.set("ARM64")
-            minPlatform.set(31)
-            operationOutputs.from(tasks.named("kspKotlin"))
-            artifacts {
-                register("diagnoseCode") {
-                    moduleId.set("diagnose")
-                    role.set("CODE")
-                    from(tasks.named("jar"))
-                }
-                register("diagnoseFixture") {
-                    moduleId.set("diagnose")
-                    role.set("RESOURCE")
-                    resourceId.set("diagnose.fixture")
-                    from(layout.projectDirectory.file("src/main/pluginResources/diagnose-fixture.txt"))
-                }
-                register("diagnoseEnglish") {
-                    moduleId.set("diagnose")
-                    role.set("I18N")
-                    i18nNamespace.set("diagnose")
-                    i18nLocale.set("en")
-                    from(layout.projectDirectory.file("src/main/pluginResources/diagnose-en.json"))
-                }
-                register("diagnoseChinese") {
-                    moduleId.set("diagnose")
-                    role.set("I18N")
-                    i18nNamespace.set("diagnose")
-                    i18nLocale.set("zh-Hans")
-                    from(layout.projectDirectory.file("src/main/pluginResources/diagnose-zh-Hans.json"))
-                }
-            }
-        }
+androidPlugin {
+    minSdk.set(31)
+    content {
+        file("diagnose.fixture", "diagnose-fixture.txt", "text/plain")
+        localization("diagnose", "en", "diagnose-en.json", default = true)
+        localization("diagnose", "zh-Hans", "diagnose-zh-Hans.json")
     }
+}
+
+tasks.named<Jar>("jar") {
+    from(layout.projectDirectory.dir("src/main/pluginResources"))
 }

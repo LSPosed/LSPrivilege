@@ -51,7 +51,7 @@ abstract class StageBundledPluginArchives : org.gradle.api.DefaultTask() {
         val paths = archives.files.sortedWith(compareBy<File>({ it.name }, { it.absolutePath }))
             .mapIndexed { index, source ->
                 check(source.isFile) { "bundled plugin archive is missing: ${source.absolutePath}" }
-                val path = "lsprivilege-plugins/archives/${index.toString().padStart(4, '0')}.glplugin.zip"
+                val path = "lsprivilege-plugins/archives/${index.toString().padStart(4, '0')}.zip"
                 source.copyTo(output.resolve(path), overwrite = false)
                 path
             }
@@ -112,17 +112,21 @@ val bundledPluginProjects = listOf(
     ":bundled-plugins:diagnose-plan-provider",
     ":bundled-plugins:kernel-snitch",
 )
-val bundledPluginArchiveTasks = bundledPluginProjects.map { "$it:packageAndroidArm64GlPlugin" }
-val bundledPluginArchiveInputs = bundledPluginProjects.map { projectPath ->
-    val pluginProject = project(projectPath)
-    pluginProject.layout.buildDirectory.file(
-        "outputs/glplugin/androidArm64/${pluginProject.name}.glplugin.zip",
-    )
+val bundledPluginDistributions = configurations.create("bundledPluginDistributions") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+dependencies {
+    bundledPluginProjects.forEach { projectPath ->
+        add(
+            bundledPluginDistributions.name,
+            project(mapOf("path" to projectPath, "configuration" to "androidPluginDistributionElements")),
+        )
+    }
 }
 val bundledPluginAssets = layout.buildDirectory.dir("generated/assets/bundledPlugins")
 val stageBundledPluginArchives = tasks.register<StageBundledPluginArchives>("stageBundledPluginArchives") {
-    dependsOn(bundledPluginArchiveTasks)
-    archives.from(bundledPluginArchiveInputs.map { it.get().asFile })
+    archives.from(bundledPluginDistributions)
     assetsDirectory.set(bundledPluginAssets)
 }
 

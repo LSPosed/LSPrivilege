@@ -1,0 +1,15 @@
+package org.lsposed.lsprivilege.plugin.operation.ksp
+
+internal data class DefinitionProviderPublication(
+    val implementation: String,
+    val service: String,
+    val contractId: String,
+    val contributionId: String,
+    val extension: Boolean,
+    val cardinality: String?,
+    val shape: String?,
+    val shapeGaps: List<String>,
+    val definitionProvider: String,
+    val declaredProductType: String,
+    val factory: Boolean,
+)

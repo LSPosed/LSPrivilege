@@ -20,7 +20,7 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
             shape.value, shape.gaps, shape.functions, point?.argument("cardinality")?.toString()?.substringAfterLast('.') ?: if (point != null) "SINGLE" else null))
     }
 
-    fun publication(component: StandardDsComponent, source: KSDeclaration, contract: KSClassDeclaration?, functions: List<KSFunctionDeclaration>) {
+    fun publication(component: DefinitionProviderPublication, source: KSDeclaration, contract: KSClassDeclaration?, functions: List<KSFunctionDeclaration>) {
         val direct = source.annotation("Operation") != null
         val kind = if (direct) "operation" else "contribution"
         val record = record(kind, if (direct) component.contractId else component.contributionId, component.service,
@@ -32,13 +32,17 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
     }
 
     private fun put(record: JsonObject) {
-        val location = (record["publication"] as? JsonObject)?.get("componentName")?.jsonPrimitive?.content.orEmpty()
+        val location = (record["publication"] as? JsonObject)?.get("publicationId")?.jsonPrimitive?.content.orEmpty()
         val key = listOf(record.getValue("kind"), record.getValue("id"), record.getValue("type")).joinToString("|") +
             if (record.getValue("kind").jsonPrimitive.content == "contribution") "|$location" else ""
+        val previous = records[key]
+        require(previous == null || previous == record) {
+            "Conflicting declaration records share projection key: $key"
+        }
         records[key] = record
     }
 
-    private fun record(kind: String, id: String, type: String, intent: KSDeclaration, component: StandardDsComponent?,
+    private fun record(kind: String, id: String, type: String, intent: KSDeclaration, component: DefinitionProviderPublication?,
         shape: String?, gaps: List<String>, functions: List<KSFunctionDeclaration>, cardinality: String?, functionGroup: Boolean = false,
         sourceKind: String = "class"): JsonObject = buildJsonObject {
         put("kind", kind); put("id", id); put("type", type)
@@ -58,8 +62,7 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
         put("publication", component?.let { buildJsonObject {
             put("sourceKind", sourceKind)
             put("source", component.implementation); put("declaredProductType", component.declaredProductType)
-            put("definitionProvider", component.definitionProvider); put("componentName", component.implementation)
-            put("componentResource", "OSGI-INF/lsprivilege/${component.implementation}.xml")
+            put("definitionProvider", component.definitionProvider); put("publicationId", component.implementation)
         } } ?: JsonNull)
         put("callables", JsonArray(functions.map { function ->
             val annotation = function.annotation("Operation")

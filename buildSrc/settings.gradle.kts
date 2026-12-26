@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "buildSrc"
+rootProject.buildFileName = "../plugin-devel/sdk-gradle-plugin/build.gradle.kts"

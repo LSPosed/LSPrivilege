@@ -104,7 +104,7 @@ internal object KernelSnitchNativeRunner {
         }
         val nativeResult = KernelSnitchFindResult().apply { write() }
         val transport = runCatching {
-            Native.load("lsprivilege_kernel_snitch", KernelSnitchNativeLibrary::class.java)
+            loadKernelSnitchLibrary()
                 .ks_find_mm_struct_exact(nativeRequest, nativeResult)
         }.getOrElse { throwable ->
             return failedLoadReport(request, started, throwable)
@@ -175,6 +175,16 @@ internal object KernelSnitchNativeRunner {
         5 -> "COMPLETE"
         else -> "UNKNOWN"
     }
+}
+
+internal fun loadKernelSnitchLibrary(): KernelSnitchNativeLibrary {
+    val resourceName = System.mapLibraryName("lsprivilege_kernel_snitch")
+    val classLoader = requireNotNull(KernelSnitchNativeLibrary::class.java.classLoader)
+    val resource = requireNotNull(classLoader.getResource(resourceName)) {
+        "Selected KernelSnitch native resource is missing: $resourceName"
+    }
+    require(resource.protocol == "file") { "Selected KernelSnitch native resource is not an extracted file: $resource" }
+    return Native.load(File(resource.toURI()).absolutePath, KernelSnitchNativeLibrary::class.java)
 }
 
 internal fun kernelSnitchStatusName(status: Int): String = when (status) {

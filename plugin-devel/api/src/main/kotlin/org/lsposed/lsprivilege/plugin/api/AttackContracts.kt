@@ -6,22 +6,21 @@ import kotlinx.serialization.Serializable
 class RunInfrastructureFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 interface Container {
-    suspend fun <Q : Any, R : Any> execute(operation: OperationRef<Q, R>, request: Q): OperationOutcome<R>
+    suspend fun <R> execute(block: suspend () -> R): R
 }
 
-interface AttackDefinition<Q : Any, R : Any> {
+@ExtensionPoint(id = "lsprivilege.attack", cardinality = ExtensionCardinality.MULTIPLE)
+interface AttackDefinition<R> {
     val id: String
-    val operation: OperationRef<Q, R>
-    /** Manifest backed provider points the Host exposes for this Attack activation. */
+    /** Named provider points the Host exposes for this Attack activation. */
     val providerPoints: List<ExtensionPointName<ProviderDefinition<*>>> get() = emptyList()
-    fun open(context: PluginContext): AttackSession<Q, R>
+    fun open(context: PluginContext): AttackSession<R>
 }
 
-interface AttackSession<Q : Any, R : Any> {
-    fun getQ(): Q
+interface AttackSession<R> {
     fun onResourceSelected(ref: ResourceRef<*>) {}
-    suspend fun execute(container: Container): OperationOutcome<R>
-    fun onResult(outcome: OperationOutcome<R>)
+    suspend fun execute(container: Container): R
+    fun onResult(outcome: R)
 }
 
 class AttackInputException(message: String) : IllegalArgumentException(message)

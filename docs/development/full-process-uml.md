@@ -37,13 +37,13 @@ flowchart TB
     SCHEMA["approved manifest 2.0 JSON Schema\nOpenSpec single source"]
     COREPKG[":shared jvmSharedMain\nmanifest 2 static package admission\nPluginCoordinate(groupId, pluginId) · module/package metadata"]
     SDKAPI["plugin/module/extension identity + scoped runtime\nOperation / Attack / Provider contracts and generated proxy ABI\nPluginContext · ResourceLibrary · committed API dump"]
-    OPKSP[":plugin-devel:operation-ksp\ncontract shape + dispatch key generation\nclass/function · overload · normal/suspend · instance forms\ntyped proxy + GeneratedOperationModule + local dispatcher\nmanaged Operation holder + DS XML/index generation\noptional transport adapter + package descriptors"]
-    PKGPRODUCER["buildSrc<br/>target-aware producer"]
-    DIAGNOSEPKG[":bundled-plugins:diagnose<br/>format-2 source manifest · groupId=org.lsposed.lsprivilege.firstparty<br/>pluginId=diagnose · Attack / AttackUiProfile"]
+    OPKSP[":plugin-devel:operation-ksp<br/>business declarations + contract shape<br/>generated constructor/object/factory entry<br/>ordinary class/function Operations; no DS or dispatcher generation"]
+    PKGPRODUCER["plugin-devel/sdk-gradle-plugin<br/>sole android-plugin ID<br/>root buildSrc settings bootstrap"]
+    DIAGNOSEPKG[":bundled-plugins:diagnose<br/>direct concrete Operation + extension point/contributions<br/>Attack / AttackUiProfile"]
     PLANPROVIDERPKG["independent plan Provider package<br/>pluginId=diagnose-plan-provider"]
     KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter<br/>ARM64 DSO · one exported exact-size primitive"]
-    PACKAGE["per-target package task graph<br/>Provider producers → isolated staging → derived apiVersion / files[].usage / hashes → verified temporary ZIP → atomic artifact"]
-    APKASSET["androidApp generated assets\nlsprivilege-plugins/index.json\nnumbered archives/*.glplugin.zip"]
+    PACKAGE["standard bundle → D8<br/>Feature + Repository → distribution ZIP<br/>generated declarations/content + native resources"]
+    APKASSET["androidApp generated assets<br/>lsprivilege-plugins/index.json<br/>numbered standard distribution ZIPs"]
     UIAPI[":plugin-devel:ui-api jvmSharedMain\nAndroid + Desktop Compose ABI\nplugin UI contribution contracts"]
     TESTKIT[":tools:tests:testkit jvmSharedMain\nmetadata/archive / lifecycle / fake RUN_SESSION / classloader / Compose fixtures\nSDK contract tests only; no production Host"]
     HOST[":shared jvmSharedMain + Android/JVM loaders\nversion-qualified PluginSet / module graph / classloaders\nGeneratedOperationModule admission + local proxy dispatch\nactivation domain: exact global AND domain-enabled installs\ncaller-specific Operation + Extension Point bindings\nHost UI/persistent enable management NOT_RUN"]
@@ -54,9 +54,9 @@ flowchart TB
     HOST --> LOGADAPTER
     SDKAPI -. generated code target ABI .-> OPKSP
     OPKSP --> PKGPRODUCER
-    DIRECTDS --> ANDROIDBUNDLE["Android standard build entry<br/>bnd Bundle → D8 Android JAR<br/>FeatureService + bnd Index → offline ZIP<br/>author requirements / DS / resources retained<br/>typed Android qualification inputs; product bootstrap not switched"]
-    OPKSP -. "explicit ds build mode; product Host not switched" .-> DIRECTDS["StandardDsProcessor / DefinitionProvider / FunctionOperation renderer<br/>stateless DS definitions; caller-private Koin construction<br/>class / object / Contribution factory<br/>typed function contracts + named Operations extensions<br/>generic bounds / explicit extension receiver / named context forwarding<br/>unmapped contract shape → UNAVAILABLE + named gaps<br/>no holder or local dispatcher in this mode"]
-    OPKSP -. "generated internal SPI; product Host not switched" .-> MANAGEDSPI["api.internal ManagedOperationContext / Instance<br/>exact context check + owner cleanup collector"]
+    DIRECTFACTORY --> ANDROIDBUNDLE["Android standard build entry<br/>bnd Bundle → D8 Android JAR<br/>FeatureService + bnd Index → offline ZIP<br/>three real bundled distributions; no SCR/CM platform"]
+    OPKSP --> DIRECTFACTORY["PluginDefinitionProvider / DefinitionLookup<br/>CallerDefinitionGraph exact factory execution<br/>no Koin Scope/qualifier; no business instance cache<br/>Host standard caller chain not connected"]
+
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE
     KSNITCHPKG --> PACKAGE
@@ -102,12 +102,12 @@ flowchart TB
 
   subgraph APPHOST["Android app-process generic Host path"]
     APKPLUGIN["APK assets\nindex.json + numbered plugin archives"]
-    BOOTSTRAP["AndroidPluginHostBootstrap\nread paths-only index → copy archives → PluginManager.installBundled"]
+    BOOTSTRAP["AndroidPluginHostBootstrap<br/>import standard bundled distributions<br/>returns Unavailable: caller activation not connected"]
     BINDING["PluginActivationStore per Host domain\ndomain installations + exact Attack / Operation / ordered Extension refs\nglobal enable remains in PluginSelectionStore"]
     RUNTIMESET["PluginRuntimeSet\nmanifest admission + Android module loader\nAttack / AttackUiProfile / Provider contributions"]
     ATTACKHOST["AttackRuntimeHost\nlist/open exact Attack\nresolve profile refs by point + attackId"]
     RESOURCE["ResourceLibrary\nProvider opened on demand → value → commit → ResourceRef"]
-    CONTAINER["AttackRuntimeHandle\nHost binds App UID Container\nplugin Operation executes in :flowhost"]
+    CONTAINER["AttackRuntimeHandle&lt;R&gt;<br/>generic Container API<br/>physical lambda executor not connected<br/>explicit RunInfrastructureFailure"]
     RUNPAGE["RunPage Material / Miuix\nPluginRunController: Loading / NoAttackSelected / Ready / Unavailable\nonly Ready enables shared Run action"]
     OVERLAY["AttackUiProfile.Runtime\nHost result / failure in Run dialog overlay"]
     APKPLUGIN --> BOOTSTRAP --> RUNTIMESET --> ATTACKHOST
@@ -119,7 +119,7 @@ flowchart TB
     CONTAINER --> OVERLAY
   end
 
-  subgraph H6ANDROID3A["Android IRunHost physical carrier used by App UID Container"]
+  subgraph H6ANDROID3A["Existing Android IRunHost carrier; generic Container not connected"]
     EXECPARCEL["IRunHost.prepareExecution\nrun identity + physical descriptor + keyed PFDs"]
     EXECPREP["AppUid one-shot prepared owner\nlock registers attempt/publishes owner; physical I/O stays outside"]
     EXECQUIESCE["worker-owned async quiescence\nwaits for attempt + Binder borrow + active/closing owner"]
@@ -182,7 +182,7 @@ flowchart TB
 - `PluginSetResolver` 以完整 `PluginPackageIdentity`（plugin ID、versionCode、target）构造安装集合和 module graph；module identity、依赖边和 classloader 索引均保留版本。依赖声明匹配多个已启用版本时报告歧义，不按安装或遍历顺序选择。全局启用集合与 activation domain 的精确成员集合分开；一个安装只有在二者均启用时才进入该 domain。
 - `OperationBindingPlan` 在 Host activation 时按 `(domain, caller, contract)` 选取精确 Operation contribution，并为 Extension Point 按 caller/domain筛选贡献与执行 cardinality 检查。重复 point ID 的定义按 JVM `Class` identity 处理；同一 Class 的多个 owner 全部保留，shape 不一致或 caller 可见的 Class identity 歧义会明确失败。
 - Host 将 activation domain 成员、caller-specific Operation/Extension 选择及精确依赖闭包冻结到 `PhysicalRunCarrier`；`RunExecuteRequest` 携带本次 operation caller。worker 还原相同安装版本、模块闭包和绑定后调用生成 dispatcher。清理失败通过现有 runtime 日志/终态路径处理；`RunCleanupFact` 不属于公开结果合同。
-- `PluginContext.operations.resolve<T>()` 是公开的 typed proxy 入口；旧 `OperationClient`、`OperationExecutor`、`OperationCatalog` 及公开 Service/State 持久化合同已从 SDK API 移除，`PersistentStateStore` 与 `ServiceContainerImpl` 源文件已删除。Extension 实例仍由 Host runtime 按 activation domain 管理生命周期。
+- `PluginContext.operations.resolve<T>()` 是公开的普通对象入口；新生成器输出直接 factory，旧 Host dispatcher 尚待接替；旧 `OperationClient`、`OperationExecutor`、`OperationCatalog` 及公开 Service/State 持久化合同已从 SDK API 移除，`PersistentStateStore` 与 `ServiceContainerImpl` 源文件已删除。Extension 实例仍由 Host runtime 按 activation domain 管理生命周期。
 - `PluginActivationStore` 现有 JVM 集成测试将 exact records 写入后关闭 Store/PluginManager/runtime，再以新实例恢复 Attack/UI/Provider bindings；同一 caller 可在两个 domain 绑定不同 Provider 版本，卸载已选 Provider 后保留 invalid record 并明确失败，不回退。
 - 通用 JVM Host 的独立外部插件 fixture 覆盖 `installExternal` → PluginSet/classloader → AttackRuntimeHost → generated Operation reference → `ATTACK_ROOT` frozen snapshot；fake launcher 只验证 Host snapshot/结果处理边界，不声称物理 worker 执行。
 - `AttackRuntimeHost` 允许多个来自不同安装/模块的 UI profile；首次 activation

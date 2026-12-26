@@ -1,6 +1,10 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
 import org.lsposed.lsprivilege.plugin.api.ConfigurationDocument
+import org.lsposed.lsprivilege.plugin.api.ExtensionCardinality
+import org.lsposed.lsprivilege.plugin.api.ExtensionPoint
+import org.lsposed.lsprivilege.plugin.api.PluginContext
+import org.lsposed.lsprivilege.plugin.api.ProviderDefinition
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import kotlinx.serialization.Serializable
 
@@ -33,3 +37,11 @@ data class DiagnoseReport(
     val planRevision: Long,
     val checks: List<DiagnoseCheckResult>,
 )
+
+@ExtensionPoint(id = "diagnose.checks", cardinality = ExtensionCardinality.MULTIPLE)
+interface DiagnoseCheck {
+    suspend fun run(context: PluginContext): DiagnoseCheckResult
+}
+
+@ExtensionPoint(id = "diagnose.planProviders", cardinality = ExtensionCardinality.SINGLE)
+interface DiagnosePlanProviderContract : ProviderDefinition<DiagnosePlanDocument>
