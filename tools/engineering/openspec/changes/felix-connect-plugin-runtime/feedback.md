@@ -16,9 +16,9 @@
 
 ResourceLibrary.query(type) 当前只按 type.id 与 acceptedContracts 筛记录；read/freeze 面向完整内容。ResourceContractId 标识和普通 Operation 的 callable shape 目前都不能证明 Resource 字段子集投影已实现。PluginStorage 只提供路径，插件自有存储尚未接入上述统一访问。普通贡献、精确绑定、factory 和已验证原始字节保存可复用，但不能将这些局部成功记成子集访问完成。
 
-最小待细化事实是申请类型/shape、来源可提供的类型/shape，以及关联来源的精确访问入口。schema 提取和稳定字段身份、覆盖规则、跨 Class 的申请类型构造、结果投影、资源定位、失败语义和内容快照在原数据设计中继续细化；不得把匹配阶段简化为同名字段或任意 getter 的静态求值。已声明的类型、可空性及语义不兼容不得猜转换；多个可满足来源继续沿用精确选择和歧义规则，不按发现顺序取第一个。
+技术细化已写入 complete-plugin-host-non-ui/design.md 的 ResourceLibrary 原段，仍是待批准草案：完整申请类型令牌、普通读取方法的一次 ResourceSource 标记、不透明进程内来源引用、统一 typed read、按实际来源区分结果身份，以及 typed 内容 snapshot。目标构造推荐复用已有 Kotlin 反射，不为此另添 JSON mapper；自动来源发现不冒充私有记录枚举，固定代码不冒充固定内容。实际 schema/覆盖/投影及 Android 行为均未实现，不能以文档审查代证。
 
-无当前实现上下文的 gpt-6.1-sol medium 已按该纠正给出同一最小链路建议。先前 ScanRecords 领域方法只是访问实现示意，不能替代自动 contract 子集机制。本轮不新增数据库、查询 DSL 或组件容器，也不提前确定具体 API 名称；正式需求同步至 complete-plugin-host-non-ui/design.md 的 ResourceLibrary 段，步骤7保留未完成状态。
+无当前实现上下文的 gpt-6.1-sol medium 已按该纠正给出同一最小链路建议。先前 ScanRecords 领域方法只是访问实现示意，不能替代自动 contract 子集机制。本轮不新增数据库、查询 DSL 或组件容器；具体 API 用法只在上述正式设计原段维护为待批准草案，不视为实施授权，步骤7保留未完成状态。
 
 ## 最新方向：优先评估精确依赖图与自研 Android 加载器，构造层比较 Koin 和直接生成 factory
 
