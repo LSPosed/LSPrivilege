@@ -423,6 +423,11 @@ Two non-obvious fixes were required for the app path to work reliably:
    sampling loop can miss `__schedule` when the timer expires before
    `schedule_hrtimeout_range_clock()` reaches `schedule()`. The backend retries
    up to three times with 50 µs sleeps and logs sample counts on failure.
+4. **Clean import of the experimental profile.** `kernel_major = 4` profiles
+   may leave `task_struct.pid`/`tgid`/`atomic_flags`/`tasks` null (the legacy
+   backend does not consume them), and unset optional fields are no longer
+   marked red in the advanced editor. A fresh app install can import
+   `4.19.157-perf+.conf` without editing any field.
 
 Because the exploit leaves dangling `pi_blocked_on` state per stage, run it
 once per boot and let post-boot load settle before running.

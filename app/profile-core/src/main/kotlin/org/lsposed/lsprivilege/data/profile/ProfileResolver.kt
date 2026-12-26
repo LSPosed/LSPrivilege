@@ -29,6 +29,9 @@ object ProfileResolver {
     private val RequiredOffset = listOf(
         "init_task", "init_cred", "root_task_group", "selinux_enforcing",
     )
+    /* The 4.19 legacy backend only consumes task_struct.cred; these fields
+     * stay optional so a legacy profile can leave them null. */
+    private val Legacy419OptionalTaskFields = setOf("pid", "tgid", "atomic_flags", "tasks")
 
     /**
      * Canonical native field lookup over the declared route branches. The v2
@@ -142,7 +145,9 @@ object ProfileResolver {
         if (task == null) {
             errors += ConfigError("task_struct", "not an object")
         } else {
+            val legacy419 = (profile["kernel_major"] as? Number)?.toLong() == 4L
             for (field in RequiredTaskStruct) {
+                if (legacy419 && field in Legacy419OptionalTaskFields) continue
                 if (task[field] !is Number) errors += ConfigError("task_struct.$field", "missing")
             }
         }
