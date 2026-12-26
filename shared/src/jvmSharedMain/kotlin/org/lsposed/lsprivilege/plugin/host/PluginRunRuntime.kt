@@ -1,21 +1,8 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import org.lsposed.lsprivilege.plugin.api.ArtifactRef
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
-import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
-import org.lsposed.lsprivilege.plugin.api.FrozenRefStatus
-import org.lsposed.lsprivilege.plugin.api.OperationCall
 import org.lsposed.lsprivilege.plugin.api.OperationCallResult
 import org.lsposed.lsprivilege.plugin.api.OperationFact
-import org.lsposed.lsprivilege.plugin.api.PluginContext
-import org.lsposed.lsprivilege.plugin.api.PluginTypeId
-import org.lsposed.lsprivilege.plugin.api.RunArtifact
-import org.lsposed.lsprivilege.plugin.api.RunResources
 import java.util.concurrent.CompletableFuture
-import java.util.Collections
-import java.lang.reflect.Modifier
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
@@ -224,72 +211,6 @@ class PluginRunRuntime internal constructor(
         cleanupBestEffort(listOf("execution" to releaseExecution, "workspace" to { workspace.close() }), reportCleanup)
     }
 }
-
-private class FrozenRunResources(
-    private val workspace: MaterializedRunWorkspace,
-    private val modules: PluginModuleRuntime,
-) : RunResources {
-    override val executionDomain: ExecutionDomain = workspace.executionDomain
-    private val artifactsById = workspace.artifacts.associateBy { it.ref.id }
-    private val resourcesById = workspace.resources.associateBy { it.ref.id }
-
-    override fun checkArtifact(ref: ArtifactRef): FrozenRefStatus {
-        val frozen = artifactsById[ref.id] ?: return FrozenRefStatus.MISSING
-        if (frozen.ref.kind != ref.kind) return FrozenRefStatus.TYPE_MISMATCH
-        if (frozen.ref.digest != ref.digest) return FrozenRefStatus.DIGEST_MISMATCH
-        return FrozenRefStatus.MATCH
-    }
-
-    override fun checkResource(ref: org.lsposed.lsprivilege.plugin.api.ResourceRef<*>): FrozenRefStatus {
-        val frozen = resourcesById[ref.id] ?: return FrozenRefStatus.MISSING
-        if (frozen.ref.typeId != ref.typeId) return FrozenRefStatus.TYPE_MISMATCH
-        if (frozen.ref.contract != ref.contract) return FrozenRefStatus.TYPE_MISMATCH
-        if (frozen.ref.revision != ref.revision) return FrozenRefStatus.REVISION_MISMATCH
-        return FrozenRefStatus.MATCH
-    }
-
-    override fun artifact(ref: ArtifactRef): RunArtifact {
-        val frozen = requireNotNull(artifactsById[ref.id]) { "artifact is not frozen" }
-        require(checkArtifact(ref) == FrozenRefStatus.MATCH) { "artifact ref differs from the frozen input" }
-        return object : RunArtifact {
-            override val ref: ArtifactRef = frozen.ref
-            override val verifiedPath: String = frozen.path.toString()
-        }
-    }
-
-    override fun <T : Any> resource(
-        ref: org.lsposed.lsprivilege.plugin.api.ResourceRef<T>,
-        decode: (ByteArray) -> T,
-    ): T {
-        try {
-            val frozen = requireNotNull(resourcesById[ref.id]) { "resource is not frozen for this run" }
-            require(checkResource(ref) == FrozenRefStatus.MATCH) { "resource ref differs from the frozen run input" }
-            val value = decode(Files.readAllBytes(frozen.path))
-            val owner = modules.resolveUniqueModule(frozen.valueType.coordinate, frozen.valueType.moduleId)
-            val expectedClass = modules.loader(owner).loadClass(frozen.valueType.className)
-            require(expectedClass.isInstance(value)) { "resource decoder returned the wrong document class" }
-            return value
-        } catch (failure: org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure) {
-            throw failure
-        } catch (failure: Throwable) {
-            throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(
-                "frozen ResourceRef could not be materialized or decoded",
-                failure,
-            )
-        }
-    }
-}
-
-private fun MaterializedRunWorkspace.materializedNativeLibraries(): List<MaterializedNativeLibrary> =
-    modules.flatMap { frozen ->
-        frozen.model.nativeLibraries.map { native ->
-            val file = requireNotNull(files[fileId(frozen.plugin, native.path)]) {
-                "materialized native library is missing: ${native.logicalName}"
-            }
-            require(Files.isRegularFile(file)) { "materialized native library is not a regular file: $file" }
-            MaterializedNativeLibrary(frozen.id, native.logicalName, file)
-        }
-    }
 
 internal fun cleanupBestEffort(
     steps: List<Pair<String, () -> Unit>>,

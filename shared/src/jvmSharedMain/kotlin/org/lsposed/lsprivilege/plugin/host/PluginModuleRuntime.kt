@@ -1,6 +1,5 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import org.lsposed.lsprivilege.plugin.api.PluginContext
 import java.nio.file.Path
 import java.util.Collections
 import org.lsposed.lsprivilege.plugin.host.distribution.sha256
@@ -37,17 +36,8 @@ interface ModuleClassLoaderFactory {
 
 class PluginModuleRuntime private constructor(
     private val runtimeLoaders: Map<String, ModuleRuntimeClassLoader>,
-    private val legacyIds: Map<RuntimeModuleId, String> = emptyMap(),
 ) : AutoCloseable {
-    val loaders: Map<RuntimeModuleId, ClassLoader> = Collections.unmodifiableMap(
-        legacyIds.mapValues { runtimeLoaders.getValue(it.value).classLoader },
-    )
     private var closed = false
-
-    fun loader(id: RuntimeModuleId): ClassLoader =
-        requireNotNull(loaders[id]) {
-            "module is not loaded: $id"
-        }
 
     internal fun loader(location: String): ClassLoader = runtimeLoaders.getValue(location).classLoader
 
@@ -57,44 +47,6 @@ class PluginModuleRuntime private constructor(
         return runtime.classLoader.loadClass(name).also {
             require(it.classLoader === runtime.classLoader) { "Publication class $name escaped $location" }
         }
-    }
-
-    internal fun resolveUniqueModule(coordinate: org.lsposed.lsprivilege.plugin.api.PluginCoordinate, moduleId: String): RuntimeModuleId {
-        val matches = legacyIds.keys.filter { it.coordinate == coordinate && it.moduleId == moduleId }
-        require(matches.size == 1) {
-            "module reference $coordinate/$moduleId is ambiguous across ${matches.size} loaded installations"
-        }
-        return matches.single()
-    }
-
-    fun requireOwnedClass(moduleId: RuntimeModuleId, className: String): Class<*> {
-        val runtime = requireNotNull(runtimeLoaders[legacyIds.getValue(moduleId)]) { "module is not loaded: $moduleId" }
-        require(className in runtime.ownedClassNames) { "class $className is not owned by declaring module $moduleId" }
-        return runtime.classLoader.loadClass(className).also { loaded ->
-            require(loaded.classLoader === runtime.classLoader) {
-                "class $className resolved outside declaring module $moduleId"
-            }
-        }
-    }
-
-    /** Resolves SDK contracts through the Host SDK loader and plugin declarations through their owner. */
-    fun requireManifestContractClass(moduleId: RuntimeModuleId, className: String): Class<*> =
-        if (className.startsWith("org.lsposed.lsprivilege.plugin.api.") || className.startsWith("org.lsposed.lsprivilege.plugin.ui.")) {
-            val sdkLoader = requireNotNull(PluginContext::class.java.classLoader)
-            Class.forName(className, false, sdkLoader).also { loaded ->
-                require(loaded.classLoader === sdkLoader) { "SDK contract $className resolved outside the Host SDK loader" }
-            }
-        } else {
-            requireOwnedClass(moduleId, className)
-        }
-
-    internal fun ownerOf(type: Class<*>): RuntimeModuleId {
-        val matches = runtimeLoaders.filter { (_, runtime) ->
-            type.name in runtime.ownedClassNames &&
-                runCatching { runtime.classLoader.loadClass(type.name) }.getOrNull() === type
-        }.keys
-        require(matches.size == 1) { "class ${type.name} does not have one exact runtime owner" }
-        return legacyIds.entries.single { it.value == matches.single() }.key
     }
 
     @Synchronized
@@ -115,26 +67,6 @@ class PluginModuleRuntime private constructor(
     }
 
     companion object {
-        fun open(
-            pluginSet: PluginSet,
-            factory: ModuleClassLoaderFactory,
-            platformLoader: ClassLoader = requireNotNull(PluginContext::class.java.classLoader),
-            nativeLibrarySearchPathByModule: Map<RuntimeModuleId, List<Path>> = emptyMap(),
-        ): PluginModuleRuntime {
-            val loaded = pluginSet.moduleOrder.associateBy { it.runtimeId().toString() }
-            val ids = pluginSet.moduleOrder.associate { it.runtimeId() to it.runtimeId().toString() }
-            val dependencies = pluginSet.moduleOrder.associate { module ->
-                module.runtimeId().toString() to module.resolvedDependencies.map { ids.getValue(it) }
-            }
-            return open(dependencies, ids) { location, parents ->
-                val module = loaded.getValue(location)
-                val id = module.runtimeId()
-                factory.open(ModuleCodeSource(id, module.module.codeRoots.map(module.plugin.directory::resolve),
-                    moduleNativeSearchPath(id, pluginSet.moduleOrder.associate { it.runtimeId() to it.resolvedDependencies },
-                        pluginSet.moduleOrder.map(LoadedPluginModule::runtimeId), nativeLibrarySearchPathByModule)), parents, platformLoader)
-            }
-        }
-
         internal fun openCaptured(
             copies: List<StandardBundleCopy>,
             create: (StandardBundleCopy, List<ModuleRuntimeClassLoader>) -> ModuleRuntimeClassLoader,
@@ -225,7 +157,6 @@ class PluginModuleRuntime private constructor(
         /** Executes a complete fixed graph; it does not discover dependencies by trying loaders. */
         internal fun open(
             dependencies: Map<String, List<String>>,
-            legacyIds: Map<RuntimeModuleId, String> = emptyMap(),
             create: (String, List<ModuleRuntimeClassLoader>) -> ModuleRuntimeClassLoader,
         ): PluginModuleRuntime {
             val graph = dependencies.mapValues { it.value.toList() }
@@ -253,7 +184,7 @@ class PluginModuleRuntime private constructor(
                     require(runtime.ownedClassNames.none { it in inherited }) { "Module duplicates a fixed dependency class: $location" }
                     require(runtime.ownedClassNames.none(::isPlatformClass)) { "Module packages platform classes: $location" }
                 }
-                return PluginModuleRuntime(loaders, legacyIds)
+                return PluginModuleRuntime(loaders)
             } catch (failure: Throwable) {
                 loaders.values.toList().asReversed().forEach { runtime ->
                     runCatching(runtime::close).onFailure(failure::addSuppressed)

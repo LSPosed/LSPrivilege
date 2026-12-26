@@ -89,7 +89,7 @@ class PluginSetResolverTest {
     }
 
     @Test
-    fun `same plugin versions remain distinct through PluginSet and module loader index`() {
+    fun `same plugin versions remain distinct through PluginSet`() {
         val root = createTempDirectory("plugin-host-multi-version")
         val installer = PluginPackageInstaller(root, ANDROID_ARM64_HOST)
         val v1 = installer.install(
@@ -103,26 +103,7 @@ class PluginSetResolverTest {
 
         assertEquals(setOf(v1.identity, v2.identity), identities.toSet())
         assertNotEquals(identities[0], identities[1])
-        val opened = arrayListOf<RuntimeModuleId>()
-        val runtime = PluginModuleRuntime.open(
-            result.pluginSet,
-            object : ModuleClassLoaderFactory {
-                override fun open(
-                    source: ModuleCodeSource,
-                    dependencies: List<ModuleRuntimeClassLoader>,
-                    platformLoader: ClassLoader,
-                ) = object : ModuleRuntimeClassLoader {
-                    override val classLoader: ClassLoader = platformLoader
-                    override val ownedClassNames: Set<String> = emptySet()
-                    override val visibleClassNames: Set<String> = emptySet()
-                    override fun close() = Unit
-                }.also { opened += source.id }
-            },
-        )
-
-        assertEquals(setOf(v1.identity, v2.identity), opened.map { it.plugin }.toSet())
-        assertEquals(2, runtime.loaders.size)
-        runtime.close()
+        result.pluginSet.close()
     }
 
     @Test
