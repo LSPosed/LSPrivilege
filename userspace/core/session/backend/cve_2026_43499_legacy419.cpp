@@ -312,7 +312,9 @@ namespace lsprivilege::session::backend {
                 memcpy(buf + 0x78 + 0x38, &s->lock, 8);
                 uint32_t prio = 111;
                 memcpy(buf + 0x78 + 0x40, &prio, 4);
-                s->stamp_ret = setsockopt(s->sock, IPPROTO_IP, 43, buf, sizeof(buf));
+                errno = 0;
+                const int sr = setsockopt(s->sock, IPPROTO_IP, 43, buf, sizeof(buf));
+                s->stamp_ret = (sr < 0) ? -errno : sr;
             }
             s->w_stamped = 1;
             {
