@@ -198,7 +198,7 @@ Couchbase Lite 同时管理文档与流式 Blob 仍是比较项，但本次已�
 
 统一可见来源目录同时承接 Host 文档、已发布结构化视图及插件主动公开的读取入口；前两者使用真实文档/schema 与访问事实。对于需要执行插件代码的来源，不把任意返回 DTO 的方法自动认定为数据来源。需要执行插件代码的来源关联一次读取扩展点的 contribution publication、服务执行入口、返回数据类型及定位参数；factory、注入与 caller/domain 可见性复用现有链，不新建实例容器。来源作者写一次读取业务及返回类型，生成工具承接关联与类型描述，不为每一种子集写 adapter。来源声明与引用按下文草案收敛，尚未实施；现有 ResourceRef 的 Host revision 不能冒充插件私有数据库 revision；现有 ResourceReadResult.Value 绑定 ResourceRecord 的 length/digest/mediaType，私有来源也不能靠虚构这些物理元数据接入。引用与返回值支持来源实际提供的身份事实，并与 Host 物理记录分清。默认路径从当前 caller/domain 的可见来源目录按结果 contract 覆盖与 key 可绑定性筛选候选；可选精确 source 限定候选，仍不唯一就报告歧义；调用者不先 resolve 某个来源 Operation，不手工建立引用。仅在显式传入来源引用时，覆盖检测只检查该来源，不因另一个来源恰好兼容而偷偷换源。两种路径均不暗中拼接多个来源的字段凑成结果。
 
-**来源公开与调用者入口（本次待批准的具体方案）。** Host 托管数据继续走原 `ResourceProviderScope<T>.publish(value)`、`ResourceLibrary.create(type, request)`，不增加来源注解或第二次注册。将类型创建入口收敛为 `ResourceType.of<T>(id, codec, ...)`：普通 inline/reified companion 工厂保存 `typeOf<T>()`，其余 contract、codec、matcher、hooks 配置照旧；T 可由 codec 或期望类型推断。不改变数据类、不要求 Serializable，也不需要额外编译器插件。非 reified 框架入口显式传完整 KType；`copy(codec=...)` 保留类型事实。现有 erased 构造入口随 bundled 调用者一起替换，不保留一个静默缺失 schema 的平行入口；原始 bytes 导入仍可沿其已声明 contract 使用，不因缺少结构化 schema 被自动宣称可字段查询。
+**来源公开与调用者入口。** Host 托管数据继续走原 `ResourceProviderScope<T>.publish(value)`、`ResourceLibrary.create(type, request)`，不增加来源注解或第二次注册。将类型创建入口收敛为 `ResourceType.of<T>(id, codec, ...)`：普通 inline/reified companion 工厂保存 `typeOf<T>()`，其余 contract、codec、matcher、hooks 配置照旧；T 可由 codec 或期望类型推断。不改变数据类、不要求 Serializable，也不需要额外编译器插件。非 reified 框架入口显式传完整 KType；`copy(codec=...)` 保留类型事实。现有 erased 构造入口随 bundled 调用者一起替换，不保留一个静默缺失 schema 的平行入口；原始 bytes 导入仍可沿其已声明 contract 使用，不因缺少结构化 schema 被自动宣称可字段查询。
 
 ```kotlin
 // 原：ResourceType("org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanCodec)
@@ -230,7 +230,7 @@ val result = context.resourceLibrary.read<PlanHeading>(
 )
 ```
 
-**读取扩展点的最小合同（待批准）。** SDK 提供一个普通 MULTIPLE 扩展点，作者只实现一次服务，不为每个申请子集提供实现；以下代码是本批目标 API，尚未存在：
+**读取扩展点的最小合同。** SDK 提供一个普通 MULTIPLE 扩展点，作者只实现一次服务，不为每个申请子集提供实现；SDK 合同如下：
 
 ```kotlin
 @ExtensionPoint(id = "lsprivilege.resource-reader", cardinality = ExtensionCardinality.MULTIPLE)
@@ -241,7 +241,7 @@ interface ResourceReader<K, T : Any> {
 
 K 是本次定位输入，T 是实际公开数据类型。单值定位直接用 String 等普通类型；复合条件用插件自己的普通 key 类，不要求继承 SDK Request、Serializable 或每子集注册。无定位信息用 Unit；明确传 null 只可满足 nullable K，不能把 null 和未传 key 混为一谈。T? 的根 null 表示没有该条内容，嵌套字段的可空性仍由 T 的完整声明决定。固定一个 read(key) 是此服务扩展点的合同，不是普通 Operation 的签名限制。接口不额外要求 type/schema/id 属性：贡献身份沿现有声明取得，K/T 从具体贡献类型取得。
 
-下面的 Diagnose 私有文件示例复用已有 PluginContext.storage、DiagnosePlanCodec 和 DiagnosePlanDocument；只有 ResourceReader 是拟新增合同。各 public 类型分文件：
+下面的 Diagnose 私有文件示例复用已有 PluginContext.storage、DiagnosePlanCodec 和 DiagnosePlanDocument；ResourceReader 沿普通扩展点机制接线。各 public 类型分文件：
 
 ```kotlin
 @Contribution
@@ -333,7 +333,7 @@ mapper 随本次捕获图/请求 owner 持有，无全局 plugin Class/adapter �
 
 请求执行计划捕获来源 A-v1 后，升级/禁用/逻辑撤出不改变该次选中的贡献及实际调用实例；来源引用固定 A-v1 的材料与代码身份，但不自行增加实例缓存。其晚加载材料沿原普通对象持有规则保留。若私有库随后变更，普通 live read 可以看到新内容；已完成 typed 内容冻结则继续返回原捕获字段，不再调用来源。验证在现有 Diagnose 真实路径对比这两者，不能用一次成功读回代证。原 DiagnoseSession 读取完整计划仍能申请 DiagnosePlanDocument；追加独立 PlanHeading 用法证明子集，原 Host Provider 保存/选择/导出链不由测试私造入口替代。
 
-事实依据：[Spring Data projections](https://docs.spring.io/spring-data/commons/reference/repositories/projections.html)、[GraphQL execution](https://graphql.org/learn/execution/)、[Calcite adapters](https://calcite.apache.org/docs/adapter.html)、[JDBC 执行流程](https://docs.oracle.com/javase/tutorial/jdbc/basics/processingsqlstatements.html)、[TypeORM find options](https://typeorm.io/docs/working-with-entity-manager/find-options/)、[KSP 官方能力边界](https://kotlinlang.org/docs/ksp-overview.html)、[Kotlin 反射](https://kotlinlang.org/docs/reflection.html)、[Kotlin 构造调用](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.reflect/-k-callable/call-by.html)、[Jackson Kotlin 构造与配置](https://github.com/FasterXML/jackson-module-kotlin)。本轮按用户纠正将默认链改为 contract/参数驱动，撤回 b5aba7f9 的 ref 优先实施批准请求；用户已同意 Jackson 选型；最新纠正撤回 Operation 读取用途位，统一读取改由服务扩展点与 contribution 承接。ResourceType.of 与本节 ResourceReader<K,T>/key/source 的具体合同已细化，仍待批准，不延续上一版两个接口的批准请求。以上未改变生产 API、引入运行时依赖或获得实施通过；普通数据请求的实际类型覆盖、来源引用生成和 Android 运行仍待实施证据。
+事实依据：[Spring Data projections](https://docs.spring.io/spring-data/commons/reference/repositories/projections.html)、[GraphQL execution](https://graphql.org/learn/execution/)、[Calcite adapters](https://calcite.apache.org/docs/adapter.html)、[JDBC 执行流程](https://docs.oracle.com/javase/tutorial/jdbc/basics/processingsqlstatements.html)、[TypeORM find options](https://typeorm.io/docs/working-with-entity-manager/find-options/)、[KSP 官方能力边界](https://kotlinlang.org/docs/ksp-overview.html)、[Kotlin 反射](https://kotlinlang.org/docs/reflection.html)、[Kotlin 构造调用](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.reflect/-k-callable/call-by.html)、[Jackson Kotlin 构造与配置](https://github.com/FasterXML/jackson-module-kotlin)。本轮按用户纠正将默认链改为 contract/参数驱动，撤回 b5aba7f9 的 ref 优先实施批准请求；用户已同意 Jackson 选型；最新纠正撤回 Operation 读取用途位，统一读取改由服务扩展点与 contribution 承接。ResourceType.of 与本节 ResourceReader<K,T>/key/source 的具体合同已获用户批准，按原 Host 与 Diagnose 链实施；批准、代码审查和实际 Android 证据见 gl-c84.6 的对应记录，不以本节设计正文代替验收。
 
 公开 `ResourceLibrary` 从当前仅 `commit/read/freeze` 扩充为 type-scoped query/create/update(expected revision)/delete(expected revision)/freeze，并返回 typed success/conflict/missing/unsupported-contract/decode/validation结果。metadata含ResourceRef、type、exact contract identity、owner group、origin（package/import/provider/derived）、revision、object digest/length/media type、display metadata和provenance。用户资源按plugin group保存，不位于安装目录；package资源由manifest中声明的contract投影为只读revision并进入同一query视图。
 
