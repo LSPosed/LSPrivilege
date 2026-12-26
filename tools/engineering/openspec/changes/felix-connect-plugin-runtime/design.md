@@ -61,7 +61,7 @@
 | 需要context的作者 | 原PluginContext构造 | 生成构造定义，caller侧factory按精确key注入本provider的Context |
 | 物理执行caller | container.execute { 普通或suspend代码 }，返回原R | Container独立，不要求OperationCalls/DTO/Serializable |
 
-唯一公开构建入口为`org.lsposed.lsprivilege.android-plugin`，真实SDK源码/配置归`plugin-devel`，根settings通过`pluginManagement.includeBuild("plugin-devel/sdk-gradle-plugin")`加载同目录的SDK构建，随主工程导入、不另行手工链接；用户已明确删除根`buildSrc`，不恢复薄bootstrap；旧producer ID/实现待真实bundled切换后同批删除，不把旧.glplugin包装为标准ZIP。KernelSnitch直接标记具体Operation类，不增加interface+Contribution拆分。真实业务测试以Diagnose及独立Provider为入口，不恢复example。
+唯一公开构建入口为`org.lsposed.lsprivilege.plugin-sdk`，真实SDK源码/配置归`plugin-devel`，根settings通过`pluginManagement.includeBuild("plugin-devel/sdk-gradle-plugin")`加载同目录的SDK构建，随主工程导入、不另行手工链接；用户已明确删除根`buildSrc`，不恢复薄bootstrap；真实bundled已使用此入口，旧producer ID/实现已删除且不留别名，不把旧.glplugin包装为标准ZIP。KernelSnitch直接标记具体Operation类，不增加interface+Contribution拆分。真实业务测试以Diagnose及独立Provider为入口，不恢复example。
 
 ### 2. 唯一选择权威、打包与合同Class身份
 
@@ -196,7 +196,7 @@ KSP只读取符号并输出发布/构造事实，不自行创建、缓存或关�
 
 有限IR候选已通过`CallerFactoryInjectionQualificationTest`正常SDK→bnd→DEX/发行物及JVM组件创建资格，并通过原Android scan两例的API31 ART默认factory调用及停止框架后资源/业务访问资格。当前实证覆盖零参/全默认重载、混合注入与默认实参、顶层factory、带默认参数的object/companion、原有静态factory路径、初始化/default/body顺序及默认表达式异常原对象与cause；最终生成入口没有callBy或未转换marker调用。继承default、value-class/mangled及其他未覆盖形态仍未资格，不据此预设作者签名禁令；factory body异常与更广泛异常形态也不由默认表达式异常结果代证。证据及调试失败沿革归原Beads记录，本段不覆盖或改判先前失败。移除该框架入口不等于第三方任意反射缓存消失，更不等于完整loader/材料GC退役已证明。
 
-SDK在一处Gradle集成，所有使用该SDK构建插件的工程都会加载匹配工具链的编译器插件，即使仅默认factory wrapper被转换。当前资格固定Kotlin 2.4.20；编译器插件/IR API并非跨版本稳定ABI，版本配套、编译顺序、增量构建及发布/D8兼容维护由项目承担，升级不能直接沿用本次证据。本提案不扩为任意lambda或Container路线；未覆盖形态或后继资格失败回本段设计处理，不静默reflect fallback、不新增签名禁令。替换差异已完成独立审查，用户现已明确批准生产整合；由现有`org.lsposed.lsprivilege.android-plugin`自动接入，不要求作者另行配置编译器插件。批准不等于生产整合或完整GC资格已完成；接续验证使用真实Diagnose工厂及调用链，不恢复已删除的scan工程。
+SDK在一处Gradle集成，所有使用该SDK构建插件的工程都会加载匹配工具链的编译器插件，即使仅默认factory wrapper被转换。当前资格固定Kotlin 2.4.20；编译器插件/IR API并非跨版本稳定ABI，版本配套、编译顺序、增量构建及发布/D8兼容维护由项目承担，升级不能直接沿用本次证据。本提案不扩为任意lambda或Container路线；未覆盖形态或后继资格失败回本段设计处理，不静默reflect fallback、不新增签名禁令。替换差异已完成独立审查，用户现已明确批准生产整合；由现有`org.lsposed.lsprivilege.plugin-sdk`自动接入，不要求作者另行配置编译器插件。批准不等于生产整合或完整GC资格已完成；接续验证使用真实Diagnose工厂及调用链，不恢复已删除的scan工程。
 
 **Operation调用与冻结保留。** `@Operation class ScanOperations`以及`resolve<ScanOperations>().scan(...)`继续是默认接口，方法签名按普通Kotlin能力表达。普通调用没有额外逐方法准入/在途计数；final、继承、inline和suspend不再因关闭拦截而需要专门变换。此前桥资格仅保留历史证据，不再作为当前交付门，也不能以旧测试要求恢复该机制。对象仍可调用时，所依赖的冻结代码、配置、资源和可能晚加载native输入必须保留；管理变化只改变后续选择，不能提前破坏现有对象。对象/ClassLoader的引用、模块注册及工件保留的具体承接仍须实证，单看一个WeakReference或一次System.gc()不能证明整个图可回收。
 

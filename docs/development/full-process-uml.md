@@ -2680,7 +2680,7 @@ flowchart LR
   FEATURE_ENABLE --> PREP_FACTS
   PREP_FACTS --> COPY[copyStandardPreparation<br/>原事务内复制已捕获归档与Feature bytes<br/>核digest-size / 只读source；不回读live选择]
   COPY --> MATERIAL[AndroidBundleMaterializer<br/>有序代码根、资源与选定ABI native文件]
-  SDK[唯一Android SDK producer] --> PROJECTION[OperationClassProjection / D8<br/>原FQN API与版本私有Implementation<br/>最终DEX清单 / 精确源JAR摘要 / API内容摘要]
+  SDK[唯一plugin-sdk入口 / 当前Android后端] --> PROJECTION[OperationClassProjection / D8<br/>原FQN API与版本私有Implementation<br/>最终DEX清单 / 精确源JAR摘要 / API内容摘要]
   PROJECTION --> SCAN_ZIP
   MATERIAL --> MODULES[原PluginModuleRuntime.openCaptured<br/>完整固定依赖图先核验再开loader<br/>共享API节点 / 独立实现节点]
   MODULES --> LOADER[原AndroidModuleClassLoaderFactory<br/>固定Class来源 / 缺失不回退<br/>固定资源与native file URL]
@@ -2691,6 +2691,8 @@ flowchart LR
   FACTORY --> CONTEXT[原ScopedPluginContext / Settings / Storage / Files / Locale / Data<br/>普通对象持有服务；管理close不强制失效]
   CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>固定Class与key / 完整集合]
   QUERIES --> FACTORY
+  CONTEXT --> PROVIDER[原AttackRuntimeHost.prepareProvider<br/>独立Provider生成 / ResourceLibrary保存 / 精确ref选择]
+  PROVIDER --> PLAN[DiagnoseSession.refreshPlan / buildRequest<br/>通过同一ref及revision读回真实文档]
   LOADER --> RETENTION[AndroidMaterialRetention<br/>loader持有token / phantom动作只持路径<br/>普通对象不因禁用、更新或会话结束被关闭]
   RETENTION --> FILES[准备目录中的完整原材料与派生文件<br/>旧对象可晚加载类、资源及native路径]
 ```
@@ -2705,3 +2707,5 @@ Android 31 AVD 的 DiagnoseCallerRuntimeDeviceTest 已通过一个实际安装�
 
 
 独立贡献聚合当前证据：2026-12-26，原 DiagnoseCallerRuntimeDeviceTest 的独立 contribution 用例使用正常 diagnose-plan-provider 发行物（包含核心与独立贡献两个 bundle），经原 Bootstrap 创建普通 DiagnoseOperation；禁用 Feature 并关闭管理 Runtime 后首次调用 checks()，完整返回 app-uid/runtime 两项且均通过。API 31 AVD 1 test / 0 failures；不计为通用 Container 或 native 证据。用户明确删除 buildSrc 后，SDK 改由根 settings 的 pluginManagement.includeBuild 加载，公开仍只有 android-plugin ID；IDEA 已重新导入 SDK main/test 模块且旧 buildSrc 模块消失，GUI 树分组层级未据模块列表断言。
+
+2026-12-26，独立贡献同一用例进一步经过原 AttackRuntimeHost.prepareProvider、ResourceLibrary 保存、session 选择与读回；核对独立 Provider 产生的名称和 checkIds 后继续禁用/关闭与普通 Operation 聚合（API 31 AVD，1 test / 0 failures）。KSP 同时投影贡献所引用的外部扩展点声明，Host 不再因 ui-api 点缺少 cardinality 声明而失败。公开构建入口已统一为 `org.lsposed.lsprivilege.plugin-sdk`；本次没有执行通用 Container backend 或物理真机。
