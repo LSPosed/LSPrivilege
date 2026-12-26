@@ -1,5 +1,9 @@
 package org.lsposed.lsprivilege.firstparty.kernelsnitch
 
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.KernelSnitchConfig
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.StepCandidateWindow
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.StrideCandidates
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

@@ -1,14 +1,11 @@
 package org.lsposed.lsprivilege.firstparty.kernelsnitch
 
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.KernelSnitchConfig
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.SlabSizeCandidate
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.StrideCandidates
 import java.io.File
 
-internal data class SlabSizeCandidate(
-    val value: ULong,
-    val source: String,
-    val refusal: String?,
-)
-
-internal object SlabSizeCandidatePolicy {
+object SlabSizeCandidatePolicy {
     fun generate(
         input: StrideCandidates,
         config: KernelSnitchConfig,
@@ -58,15 +55,15 @@ internal object SlabSizeCandidatePolicy {
 
     private fun readSysfsStride(): String? =
         runCatching { File("/sys/kernel/slab/mm_struct/slab_size").readText() }.getOrNull()
-}
 
-private fun ULong.checkedAdd(other: ULong): ULong {
-    require(ULong.MAX_VALUE - this >= other) { "candidate arithmetic overflows" }
-    return this + other
-}
+    private fun ULong.checkedAdd(other: ULong): ULong {
+        require(ULong.MAX_VALUE - this >= other) { "candidate arithmetic overflows" }
+        return this + other
+    }
 
-private fun ULong.checkedMultiply(other: ULong): ULong {
-    if (this == 0UL || other == 0UL) return 0UL
-    require(ULong.MAX_VALUE / this >= other) { "candidate arithmetic overflows" }
-    return this * other
+    private fun ULong.checkedMultiply(other: ULong): ULong {
+        if (this == 0UL || other == 0UL) return 0UL
+        require(ULong.MAX_VALUE / this >= other) { "candidate arithmetic overflows" }
+        return this * other
+    }
 }

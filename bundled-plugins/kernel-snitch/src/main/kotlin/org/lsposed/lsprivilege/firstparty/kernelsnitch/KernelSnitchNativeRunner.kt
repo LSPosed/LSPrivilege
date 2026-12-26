@@ -2,88 +2,13 @@ package org.lsposed.lsprivilege.firstparty.kernelsnitch
 
 import com.sun.jna.Library
 import com.sun.jna.Native
-import com.sun.jna.Structure
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.ADDRESS_SCOPE
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.deadlineAfter
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.elapsedSince
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.*
 import java.io.File
 
-@Structure.FieldOrder(
-    "structSize",
-    "abiVersion",
-    "mmStructSlabSize",
-    "mmSlabOrder",
-    "threadCount",
-    "collisionCount",
-    "waiterCount",
-    "pinCpu",
-    "possibleCpuCount",
-    "flags",
-    "directMapStart",
-    "directMapEnd",
-    "canonicalAddressMask",
-    "canonicalAddressValue",
-    "deadlineMonotonicNanos",
-)
-internal class KernelSnitchFindRequest : Structure() {
-    @JvmField var structSize: Int = size()
-    @JvmField var abiVersion: Int = 1
-    @JvmField var mmStructSlabSize: Long = 0
-    @JvmField var mmSlabOrder: Int = 0
-    @JvmField var threadCount: Int = 0
-    @JvmField var collisionCount: Int = 0
-    @JvmField var waiterCount: Int = 0
-    @JvmField var pinCpu: Int = 0
-    @JvmField var possibleCpuCount: Int = 0
-    @JvmField var flags: Int = 0
-    @JvmField var directMapStart: Long = 0
-    @JvmField var directMapEnd: Long = 0
-    @JvmField var canonicalAddressMask: Long = 0
-    @JvmField var canonicalAddressValue: Long = 0
-    @JvmField var deadlineMonotonicNanos: Long = 0
-
-    internal fun offsetOf(field: String): Int = fieldOffset(field)
-}
-
-@Structure.FieldOrder(
-    "structSize",
-    "abiVersion",
-    "status",
-    "stage",
-    "systemErrno",
-    "cleanupComplete",
-    "mmStructAddress",
-    "canonicalMmStructAddress",
-    "elapsedNanos",
-    "ownerPid",
-    "ownerStartTimeTicks",
-    "attemptedCandidates",
-    "futexTableSize",
-    "collisionCount",
-    "reserved",
-)
-internal class KernelSnitchFindResult : Structure() {
-    @JvmField var structSize: Int = size()
-    @JvmField var abiVersion: Int = 1
-    @JvmField var status: Int = 0
-    @JvmField var stage: Int = 0
-    @JvmField var systemErrno: Int = 0
-    @JvmField var cleanupComplete: Int = 0
-    @JvmField var mmStructAddress: Long = 0
-    @JvmField var canonicalMmStructAddress: Long = 0
-    @JvmField var elapsedNanos: Long = 0
-    @JvmField var ownerPid: Long = 0
-    @JvmField var ownerStartTimeTicks: Long = 0
-    @JvmField var attemptedCandidates: Long = 0
-    @JvmField var futexTableSize: Long = 0
-    @JvmField var collisionCount: Int = 0
-    @JvmField var reserved: Int = 0
-
-    internal fun offsetOf(field: String): Int = fieldOffset(field)
-}
-
-internal interface KernelSnitchNativeLibrary : Library {
-    fun ks_find_mm_struct_exact(request: KernelSnitchFindRequest, result: KernelSnitchFindResult): Int
-}
-
-internal object KernelSnitchNativeRunner {
+object KernelSnitchNativeRunner {
     fun run(request: ExactMmStructFindRequest): MmStructFindReport {
         val started = System.nanoTime()
         val nativeRequest = KernelSnitchFindRequest().apply {
@@ -118,7 +43,7 @@ internal object KernelSnitchNativeRunner {
         val reportedStatus = if (
             status == "FOUND" &&
             (canonicalAddress == null || canonicalAddress < request.config.directMapStart ||
-                canonicalAddress >= request.config.directMapEnd)
+                    canonicalAddress >= request.config.directMapEnd)
         ) {
             "INVALID_ADDRESS"
         } else {
@@ -175,37 +100,29 @@ internal object KernelSnitchNativeRunner {
         5 -> "COMPLETE"
         else -> "UNKNOWN"
     }
-}
 
-internal fun loadKernelSnitchLibrary(): KernelSnitchNativeLibrary {
-    val resourceName = System.mapLibraryName("lsprivilege_kernel_snitch")
-    val classLoader = requireNotNull(KernelSnitchNativeLibrary::class.java.classLoader)
-    val resource = requireNotNull(classLoader.getResource(resourceName)) {
-        "Selected KernelSnitch native resource is missing: $resourceName"
+    internal interface KernelSnitchNativeLibrary : Library {
+        fun ks_find_mm_struct_exact(request: KernelSnitchFindRequest, result: KernelSnitchFindResult): Int
     }
-    require(resource.protocol == "file") { "Selected KernelSnitch native resource is not an extracted file: $resource" }
-    return Native.load(File(resource.toURI()).absolutePath, KernelSnitchNativeLibrary::class.java)
-}
 
-internal fun kernelSnitchStatusName(status: Int): String = when (status) {
-    0 -> "FOUND"
-    1 -> "NOT_FOUND"
-    2 -> "INVALID_REQUEST"
-    3 -> "SYSTEM_ERROR"
-    4 -> "DEADLINE"
-    5 -> "CLEANUP_UNKNOWN"
-    6 -> "INVALID_ADDRESS"
-    else -> "UNKNOWN_NATIVE_STATUS"
-}
-
-internal data class RuntimeIdentity(val pid: ULong, val startTime: ULong) {
-    companion object {
-        fun capture(): RuntimeIdentity {
-            val fields = runCatching {
-                val text = File("/proc/self/stat").readText()
-                text.substringBefore(' ').toULong() to text.substringAfterLast(") ").split(' ')[19].toULong()
-            }.getOrDefault(0UL to 0UL)
-            return RuntimeIdentity(fields.first, fields.second)
+    internal fun loadKernelSnitchLibrary(): KernelSnitchNativeLibrary {
+        val resourceName = System.mapLibraryName("lsprivilege_kernel_snitch")
+        val classLoader = requireNotNull(KernelSnitchNativeLibrary::class.java.classLoader)
+        val resource = requireNotNull(classLoader.getResource(resourceName)) {
+            "Selected KernelSnitch native resource is missing: $resourceName"
         }
+        require(resource.protocol == "file") { "Selected KernelSnitch native resource is not an extracted file: $resource" }
+        return Native.load(File(resource.toURI()).absolutePath, KernelSnitchNativeLibrary::class.java)
+    }
+
+    internal fun kernelSnitchStatusName(status: Int): String = when (status) {
+        0 -> "FOUND"
+        1 -> "NOT_FOUND"
+        2 -> "INVALID_REQUEST"
+        3 -> "SYSTEM_ERROR"
+        4 -> "DEADLINE"
+        5 -> "CLEANUP_UNKNOWN"
+        6 -> "INVALID_ADDRESS"
+        else -> "UNKNOWN_NATIVE_STATUS"
     }
 }

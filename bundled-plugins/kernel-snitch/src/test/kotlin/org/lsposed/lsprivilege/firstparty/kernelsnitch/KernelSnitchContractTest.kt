@@ -1,5 +1,21 @@
 package org.lsposed.lsprivilege.firstparty.kernelsnitch
 
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.KernelSnitchFindRequest
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.KernelSnitchFindResult
+
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.KernelSnitchConfig
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.StrideCandidates
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.MmStructSlabSizeProbeRequest
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.MmStructEvidence
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.MmStructFindReport
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.MmStructSlabSizeProbeReport
+
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.exactOutcomeFor
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.runProbe
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.ADDRESS_SCOPE
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.deadlineAfter
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchNativeRunner.kernelSnitchStatusName
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
