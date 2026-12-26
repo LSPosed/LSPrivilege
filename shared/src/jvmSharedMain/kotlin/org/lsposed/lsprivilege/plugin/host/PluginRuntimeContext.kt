@@ -89,9 +89,12 @@ internal class PluginRuntimeContextFactory(
                 module = ModuleIdentity(plugin, loaded.module.id),
                 operations = operations,
                 extensionDelegate = extensions(moduleId, activation),
-                localization = PluginLocalizationImpl(environment.locale, loaded, compatibility, scope),
-                storage = scope.own(PluginStorageImpl(loaded, contextRoot, scope)),
-                files = PluginFilesImpl(loaded, compatibility, scope),
+                localization = PluginLocalizationImpl(environment.locale, loaded.plugin.directory,
+                    loaded.plugin.admitted.manifest.files, loaded.module.i18n, compatibility, scope),
+                storage = scope.own(PluginStorageImpl(loaded.plugin.identity.coordinate, loaded.module.id,
+                    loaded.plugin.identity.directoryName, contextRoot, scope)),
+                files = PluginFilesImpl(loaded.plugin.directory, loaded.plugin.admitted.manifest.files,
+                    loaded.module.resources, compatibility, scope),
                 settings = settings.scoped(loaded, scope),
                 resourceLibraryProvider = {
                     environment.resourceLibraryFactory(plugin, ModuleIdentity(plugin, loaded.module.id))

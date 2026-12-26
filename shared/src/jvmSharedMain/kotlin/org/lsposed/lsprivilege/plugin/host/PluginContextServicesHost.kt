@@ -645,19 +645,23 @@ private fun sameBytes(first: ByteArray?, second: ByteArray?): Boolean = when {
 
 internal class PluginLocalizationImpl(
     locale: StateFlow<String>,
-    private val loaded: LoadedPluginModule,
+    private val contentRoot: Path,
+    files: List<org.lsposed.lsprivilege.plugin.core.FileModel>,
+    bundles: List<I18nBundleModel>,
     private val compatibility: HostCompatibility,
     private val scope: PluginContextScope,
 ) : PluginLocalization {
+    private val files = files.toList()
+    private val bundles = bundles.toList()
     override val locale: StateFlow<String> = CanonicalLocaleStateFlow(locale, scope)
 
     override fun openBundle(namespace: String, requestedLocale: String): PluginBundleOpenResult {
         scope.requireOpen()
-        val declaredBundles = loaded.module.i18n.filter { it.namespace == namespace }
+        val declaredBundles = this.bundles.filter { it.namespace == namespace }
         if (declaredBundles.isEmpty()) return PluginBundleOpenResult.MissingNamespace(namespace)
         val requested = canonicalPluginLocale(requestedLocale)
         val bundles = declaredBundles.filter { bundle ->
-            val file = loaded.plugin.admitted.manifest.files.single { it.path == bundle.path }
+            val file = files.single { it.path == bundle.path }
             file.target?.let(compatibility::accepts) ?: true
         }
         if (bundles.isEmpty()) return PluginBundleOpenResult.IncompatibleTarget(namespace, requested)
@@ -671,7 +675,7 @@ internal class PluginLocalizationImpl(
             PluginBundleOpenResult.Found(
                 actualLocale = match.second,
                 fallback = match.third,
-                source = openPackageSource(loaded, match.first.path, scope),
+                source = openPackageSource(contentRoot, match.first.path, scope),
             )
         } catch (error: Throwable) {
             PluginBundleOpenResult.LoadFailure(
@@ -684,16 +688,20 @@ internal class PluginLocalizationImpl(
 }
 
 internal class PluginFilesImpl(
-    private val loaded: LoadedPluginModule,
+    private val contentRoot: Path,
+    files: List<org.lsposed.lsprivilege.plugin.core.FileModel>,
+    resources: List<org.lsposed.lsprivilege.plugin.core.ResourceModel>,
     private val compatibility: HostCompatibility,
     private val scope: PluginContextScope,
 ) : PluginFiles {
+    private val files = files.toList()
+    private val resources = resources.toList()
     override fun open(resourceId: String, child: String?): PluginFileOpenResult {
         scope.requireOpen()
-        val resource = loaded.module.resources.singleOrNull { it.id == resourceId }
+        val resource = resources.singleOrNull { it.id == resourceId }
             ?: return PluginFileOpenResult.MissingResource(resourceId)
         return try {
-            val file = loaded.plugin.admitted.manifest.files.single { it.path == resource.path }
+            val file = files.single { it.path == resource.path }
             if (file.target?.let(compatibility::accepts) == false) {
                 return PluginFileOpenResult.IncompatibleTarget(resourceId)
             }
@@ -714,14 +722,14 @@ internal class PluginFilesImpl(
                     "${resource.path}/${childPath.joinToString("/")}"
                 }
             }
-            val path = loaded.plugin.directory.resolve(relative).normalize()
+            val path = contentRoot.resolve(relative).normalize()
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
                 return PluginFileOpenResult.MissingChild(resourceId, child.orEmpty())
             }
             val authorityRoot = if (file.kind == FileKindModel.DIRECTORY) {
-                loaded.plugin.directory.resolve(resource.path)
+                contentRoot.resolve(resource.path)
             } else {
-                loaded.plugin.directory
+                contentRoot
             }
             requireNoFollowFile(authorityRoot, path)
             val size = Files.size(path)
@@ -732,7 +740,7 @@ internal class PluginFilesImpl(
                     size,
                     file.sha256 ?: sha256File(path),
                 ),
-                openPackageSource(loaded, relative, scope),
+                openPackageSource(contentRoot, relative, scope),
             )
         } catch (error: Throwable) {
             PluginFileOpenResult.LoadFailure(resourceId, error.message ?: error::class.java.name)
@@ -741,26 +749,25 @@ internal class PluginFilesImpl(
 }
 
 internal class PluginStorageImpl(
-    loaded: LoadedPluginModule,
+    coordinate: org.lsposed.lsprivilege.plugin.api.PluginCoordinate,
+    moduleId: String,
+    contentIdentity: String,
     root: Path,
     private val scope: PluginContextScope,
 ) : PluginStorage, AutoCloseable {
-    private val plugin = loaded.plugin.identity
-    private val moduleId = loaded.module.id
-    private val coordinate = plugin.coordinate
     private val relativeData = Path.of("data", coordinate.groupId, coordinate.pluginId, moduleId)
     private val relativeCache = Path.of(
         "cache",
         coordinate.groupId,
         coordinate.pluginId,
-        plugin.directoryName,
+        contentIdentity,
         moduleId,
     )
     private val relativeTemporary = Path.of(
         "temporary",
         coordinate.groupId,
         coordinate.pluginId,
-        plugin.directoryName,
+        contentIdentity,
         moduleId,
         UUID.randomUUID().toString(),
     )
@@ -895,13 +902,13 @@ private class ScopedInputSource(
 }
 
 private fun openPackageSource(
-    loaded: LoadedPluginModule,
+    contentRoot: Path,
     relative: String,
     scope: PluginContextScope,
 ): PluginReadableSource {
     scope.requireOpen()
-    val path = loaded.plugin.directory.resolve(relative).normalize()
-    requireNoFollowFile(loaded.plugin.directory, path)
+    val path = contentRoot.resolve(relative).normalize()
+    requireNoFollowFile(contentRoot, path)
     val input = Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)
     return scope.own(ScopedInputSource(Files.size(path), input, scope))
 }
