@@ -55,6 +55,25 @@ class DiagnoseCallerRuntimeDeviceTest {
             val captured = bootstrap.prepareCaller("diagnose-contributions")
             val type = captured.plan.caller.metadata.serviceType
             val operation = captured.create(type)
+            val data = captured.runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
+            val coordinator = captured.runtime.runCoordinator(data, root.toPath().resolve("runs"),
+                PluginRunLauncher { error("Provider preparation must not start a Container") })
+            captured.runtime.openAttackHost(data, coordinator, "diagnose-contributions", ExecutionDomain.APP_UID).use { attacks ->
+                attacks.open(attacks.entries().single().exactRef).use { handle ->
+                    handle.prepareProvider("diagnose.planProviders")
+                    val document = suspendCoroutineUninterceptedOrReturn<Any> { continuation ->
+                        try {
+                            handle.session.javaClass.getMethod("refreshPlan", Continuation::class.java)
+                                .invoke(handle.session, continuation)
+                        } catch (failure: InvocationTargetException) {
+                            throw failure.targetException
+                        }
+                    }
+                    val name = document.javaClass.getMethod("getDisplayName").invoke(document).toString()
+                    assertTrue("The session must read the independently published plan", name.startsWith("Default checks "))
+                    assertEquals(listOf("app-uid", "runtime"), document.javaClass.getMethod("getCheckIds").invoke(document))
+                }
+            }
             manager.setFeatureGloballyEnabled(installation, false)
             captured.runtime.close()
             val result = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->

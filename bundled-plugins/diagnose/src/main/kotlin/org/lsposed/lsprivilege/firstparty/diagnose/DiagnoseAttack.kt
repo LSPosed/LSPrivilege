@@ -12,6 +12,7 @@ import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.api.ResourceType
+import org.lsposed.lsprivilege.plugin.api.ResourceReadResult
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.resolve
@@ -39,7 +40,6 @@ class DiagnoseSession(
     private val context: PluginContext,
 ) : AttackSession<OperationOutcome<DiagnoseReport>> {
     private var selected: ResourceRef<DiagnosePlanDocument>? = null
-    private var revision: Long = 0
     var label = mutableStateOf("Diagnose")
     var plan = mutableStateOf(DiagnosePlanDocument.defaultPlan())
         private set
@@ -51,14 +51,25 @@ class DiagnoseSession(
         @Suppress("UNCHECKED_CAST")
         val typed = ref as ResourceRef<DiagnosePlanDocument>
         selected = typed
-        revision = typed.revision
     }
 
-    private fun buildRequest(): DiagnoseRequest {
+    suspend fun refreshPlan(): DiagnosePlanDocument = readPlan(
+        selected ?: throw AttackInputException("Create a plan before running Diagnose"),
+    ).also { plan.value = it }
+
+    private suspend fun readPlan(ref: ResourceRef<DiagnosePlanDocument>): DiagnosePlanDocument =
+        when (val result = context.resourceLibrary.read(planType, ref, ref.revision)) {
+            is ResourceReadResult.Value -> result.value
+            is ResourceReadResult.Missing -> throw AttackInputException("The selected Diagnose plan is unavailable")
+            is ResourceReadResult.UnsupportedContract -> throw AttackInputException("The selected Diagnose plan has an unsupported format")
+            is ResourceReadResult.DecodeFailed -> throw AttackInputException("The selected Diagnose plan could not be decoded")
+        }
+
+    private suspend fun buildRequest(): DiagnoseRequest {
         val ref = selected ?: throw AttackInputException("Create a plan before running Diagnose")
         return DiagnoseRequest(
-            ref.copy(revision = revision),
-            null,
+            ref,
+            readPlan(ref),
             label.value.trim(),
             java.util.UUID.randomUUID().toString(),
         )
@@ -90,7 +101,10 @@ class DiagnoseUiProfile(@Suppress("unused") private val pluginContext: PluginCon
             label = { androidx.compose.material3.Text("Report label") },
         )
         androidx.compose.material3.Button(modifier = androidx.compose.ui.Modifier.testTag("diagnose.create-plan"), onClick = {
-            coroutineScope.launch { scope.prepareProvider(session.providerPointId) }
+            coroutineScope.launch {
+                scope.prepareProvider(session.providerPointId)
+                session.refreshPlan()
+            }
         }) {
             androidx.compose.material3.Text("Create default plan")
         }

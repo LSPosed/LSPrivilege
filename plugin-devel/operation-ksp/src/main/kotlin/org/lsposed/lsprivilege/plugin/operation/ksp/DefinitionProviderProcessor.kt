@@ -134,6 +134,10 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
                 val contractId = contract.contractId()
                 require(contractId.isNotBlank()) { "extension point id must not be blank: ${contract.binaryName()}" }
                 val shape = contractShapeFacts(contract, contractId, contract.binaryName(), resolver)
+                // Dependency contracts are absent from getSymbolsWithAnnotation; publish their
+                // declaration alongside the contribution so the captured catalog is complete.
+                if (!directOperation && contract.containingFile == null)
+                    projection.contract(contract, contractId, contract.binaryName(), shape)
                 val constructor = if (factory != null || declaration.classKind == ClassKind.OBJECT) null else {
                     val constructors = declaration.getConstructors().filter { it.isPublic() }.toList()
                     declaration.primaryConstructor?.takeIf { it.isPublic() } ?: constructors.singleOrNull()
