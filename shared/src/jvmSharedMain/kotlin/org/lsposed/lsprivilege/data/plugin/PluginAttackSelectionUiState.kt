@@ -18,7 +18,7 @@ internal data class PluginAttackSelectionUiState(
 
     fun label(entry: AttackRuntimeEntry): String {
         requireCandidate(entry.exactRef)
-        val plugin = entry.exactRef.plugin
-        return "${entry.id} · ${plugin.coordinate.groupId}:${plugin.coordinate.pluginId} v${plugin.versionCode}"
+        val plugin = entry.exactRef.module.plugin
+        return "${entry.id} · ${plugin.feature}"
     }
 }

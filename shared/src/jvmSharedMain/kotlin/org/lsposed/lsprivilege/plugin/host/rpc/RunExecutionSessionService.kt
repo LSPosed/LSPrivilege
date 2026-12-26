@@ -25,6 +25,7 @@ internal class RunExecutionSessionService(
     private val environment: PluginRuntimeEnvironment,
     private val compatibility: HostCompatibility,
     private val testHooks: RunExecutionSessionTestHooks = RunExecutionSessionTestHooks(),
+    private val prepareExecution: ((MaterializedRunWorkspace, FrozenOperationInvocation) -> PluginRunRuntime)? = null,
     private val nativeLibrarySearchPathConfigurer: NativeLibrarySearchPathConfigurer =
         platformNativeLibrarySearchPathConfigurer(),
 ) : AutoCloseable {
@@ -86,14 +87,9 @@ internal class RunExecutionSessionService(
                 RunExecutionWireCodec.operationRef(request.operation),
                 RunExecutionWireCodec.operationValue(request.request),
             )
-            val runtime = PluginRunRuntime.open(
-                workspace,
-                invocation,
-                classLoaders,
-                environment,
-                compatibility,
-                nativeLibrarySearchPathConfigurer,
-            )
+            val prepare = requireNotNull(prepareExecution) { "The retired Operation request transport has no execution backend" }
+            val runtime = prepare(workspace, invocation)
+            require(runtime.workspace === workspace) { "Prepared execution owns a different workspace" }
             if (
                 testHooks.beforeSessionCloseTerminalAwait != null ||
                 testHooks.afterTerminalReadyBeforePublish != null ||

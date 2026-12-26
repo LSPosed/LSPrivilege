@@ -69,9 +69,13 @@ class DiagnoseCallerRuntimeDeviceTest {
                     StandardCallerSelection(callerB, "operation", "diagnose.version", versionTwo),
                 )), 0)
             val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Ordinary Operations must not start a Container") })
-            val frozen = bootstrap.prepareCaller("diagnose-versions") { _, _, _ ->
-                error("These constructor-injected Diagnose Operations must not manufacture a Context")
-            }
+            val frozen = bootstrap.prepareCaller("diagnose-versions", PluginRuntimeEnvironment(
+                locale = kotlinx.coroutines.flow.MutableStateFlow("en"),
+                loggerProvider = { org.apache.logging.log4j.LogManager.getLogger(it) },
+                contextRoot = store.resolve("plugin-context"),
+                preferencesStoreFactory = ::androidPluginPreferencesStore,
+            ))
+            frozen.runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
             assertEquals(JsonObject(emptyMap()), frozen.plan.caller.configuration)
             assertEquals(JsonPrimitive("one"), frozen.plan.providers.single { it.publication == versionOne }.configuration["version"])
             assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
@@ -79,6 +83,11 @@ class DiagnoseCallerRuntimeDeviceTest {
             val caller = frozen.create(type)
             val another = frozen.create(type)
             assertNotSame(caller, another)
+            val expectedIdentities = listOf(versionOne, versionTwo).map {
+                listOf(it.installation.featureId.toString(), it.installation.archiveSha256,
+                    it.bundleId.toString(), it.bundleSha256).joinToString("|")
+            }
+            assertEquals(expectedIdentities, type.getMethod("identities").invoke(caller))
             assertEquals(true, type.getMethod("sameContract").invoke(caller))
             assertEquals(true, type.getMethod("separateImplementations").invoke(caller))
 
@@ -86,12 +95,13 @@ class DiagnoseCallerRuntimeDeviceTest {
             manager.requestFeatureUninstall(identity(first))
             manager.setFeatureGloballyEnabled(identity(second), false)
             assertThrows(StandardPreparationException::class.java) {
-                bootstrap.prepareCaller("diagnose-versions") { _, _, _ -> error("Ineligible caller must fail before Context") }
+                bootstrap.prepareCaller("diagnose-versions")
             }
             listOf(first, second).forEach { distribution ->
                 Files.delete(distribution.directory.resolve("archive.zip"))
                 distribution.bundles.forEach { Files.delete(distribution.bundleFile(it)) }
             }
+            frozen.runtime.close()
             PluginContextScope().use { scope ->
                 fun read(source: org.lsposed.lsprivilege.plugin.api.PluginReadableSource): String = source.use {
                     val output = java.io.ByteArrayOutputStream()
@@ -112,18 +122,32 @@ class DiagnoseCallerRuntimeDeviceTest {
                 assertEquals(org.lsposed.lsprivilege.plugin.api.PluginLocaleFallback.DEFAULT, bundle.fallback)
                 assertEquals("{\"contextServices\":\"ready\"}", read(bundle.source))
             }
-            suspend fun compare(instance: Any): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
+            suspend fun invoke(instance: Any, method: String): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
                 try {
-                    type.getMethod("compare", Continuation::class.java).invoke(instance, continuation)
+                    type.getMethod(method, Continuation::class.java).invoke(instance, continuation)
                 } catch (failure: InvocationTargetException) {
                     throw failure.targetException
                 }
             }
             assertEquals(JsonPrimitive("one"), frozen.plan.providers.single { it.publication == versionOne }.configuration["version"])
             assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
-            assertEquals(listOf("one:1", "two:1"), compare(caller))
-            assertEquals(listOf("one:1", "two:1"), compare(another))
-            assertEquals(listOf("one:2", "two:2"), compare(caller))
+            assertEquals(0, invoke(caller, "resourceCount"))
+            val index = store.resolve("plugin-resources")
+                .resolve(versionOne.installation.featureId.groupId)
+                .resolve(versionOne.installation.featureId.artifactId)
+                .resolve("catalog/resources.json")
+            // A real filesystem publication failure must not become a successful in-memory commit.
+            Files.createDirectory(index)
+            try {
+                val failure = runCatching { invoke(caller, "compare") }.exceptionOrNull()
+                assertTrue("Resource publication must report its write failure", failure is java.io.IOException)
+                assertEquals(0, invoke(caller, "resourceCount"))
+            } finally {
+                Files.delete(index)
+            }
+            assertEquals(listOf("one:1", "two:1"), invoke(caller, "compare"))
+            assertEquals(listOf("one:1", "two:1"), invoke(another, "compare"))
+            assertEquals(listOf("one:2", "two:2"), invoke(caller, "compare"))
             assertTrue(Files.list(store.resolve("prepared")).use { it.findAny().isPresent })
         } finally {
             root.deleteRecursively()

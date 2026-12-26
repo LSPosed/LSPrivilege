@@ -116,12 +116,12 @@ class CallerDefinitionGraphTest {
     }
 
     private fun context(graph: () -> CallerDefinitionGraph): PluginContext = object : PluginContext {
+        private val features = java.util.ServiceLoader.load(org.osgi.service.feature.FeatureService::class.java).first()
         override val plugin = PluginIdentity(
-            PluginCoordinate("test.fixture", "caller-graph"),
-            1,
-            PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.ARM64, 31),
+            features.getIDfromMavenCoordinates("test.fixture:caller-graph:osgifeature:1.0.0"), "a".repeat(64),
         )
-        override val module = ModuleIdentity(plugin, "caller-graph")
+        override val module = ModuleIdentity(plugin,
+            features.getIDfromMavenCoordinates("test.fixture:caller-graph:jar:1.0.0"), "b".repeat(64))
         override val operations = object : Operations {
             override fun <T : Any> resolve(contract: Class<T>): T = contract.cast(graph().get(contract.name))
         }
@@ -131,6 +131,7 @@ class CallerDefinitionGraphTest {
         }
         override val localization: PluginLocalization get() = error("unused")
         override val resourceLibrary: ResourceLibrary get() = error("unused")
+        override val artifacts: ArtifactStore get() = error("unused")
         override val storage: PluginStorage get() = error("unused")
         override val files: PluginFiles get() = error("unused")
         override val settings: DataStore<Preferences> get() = error("unused")

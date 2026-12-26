@@ -14,8 +14,6 @@ import org.lsposed.lsprivilege.plugin.api.ResourceProvider
 import org.lsposed.lsprivilege.plugin.api.ResourceLibrary
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
-import org.lsposed.lsprivilege.plugin.core.OperationSurfaceBeanModel
-import org.lsposed.lsprivilege.plugin.core.ExtensionPointCardinalityModel
 import org.lsposed.lsprivilege.plugin.ui.AttackUiProfile
 import org.lsposed.lsprivilege.plugin.ui.AttackUiScope
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +31,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.locks.ReentrantLock
 
 data class AttackRuntimeEntry(val id: String, val exactRef: ExactExtensionRef)
@@ -41,12 +38,15 @@ data class AttackRuntimeEntry(val id: String, val exactRef: ExactExtensionRef)
 /** Discovers and owns Attack contributions from the already loaded package set. */
 class AttackRuntimeHost internal constructor(
     private val runtime: PluginRuntimeSet,
-    private val dataRuntime: PluginDataRuntime,
     private val coordinator: PluginRunCoordinator,
     private val hostDomainId: String,
     private val executionDomain: ExecutionDomain,
-    private val bindings: OperationBindingPlan,
 ) : AutoCloseable {
+    init {
+        require(hostDomainId == runtime.plan.hostDomainId && executionDomain == runtime.input.domain.record.executionDomain) {
+            "Attack Host must use the captured execution domain"
+        }
+    }
     private val discovered = discover()
     private val openHandles = LinkedHashSet<AttackRuntimeHandle<*>>()
 
@@ -55,45 +55,20 @@ class AttackRuntimeHost internal constructor(
     fun open(exactRef: ExactExtensionRef): AttackRuntimeHandle<*> {
         val contribution = discovered.singleOrNull { it.entry.exactRef == exactRef }
             ?: error("Attack contribution is not active: $exactRef")
-        val activationDomain = OperationActivationDomain(contribution.entry.exactRef, hostDomainId)
-        val caller = contribution.operationCaller
-        val activation = OperationActivationScope(
-            caller,
-            activationDomain,
-            runtime.operations.contracts,
-            dataRuntime.operationRoute(caller, activationDomain, executionDomain),
-            bindings,
-        )
-        dataRuntime.activate(activation)
-        val context = runtime.contextForAttack(contribution.module, activation)
+        val context = runtime.contextForAttack(exactRef)
         var openedSession: AttackSession<Any?>? = null
         var openedContainer: org.lsposed.lsprivilege.plugin.api.Container? = null
         try {
             @Suppress("UNCHECKED_CAST")
-            val attackPoint = ExtensionPointName(
-                ATTACK_POINT,
-                AttackDefinition::class.java as Class<AttackDefinition<Any?>>,
-            )
-            val definition = context.extensions.extensions(attackPoint).singleOrNull { it.id == contribution.entry.id }
-                ?: error("exact Attack contribution is not active in this domain: $exactRef")
+            val definition = runtime.contribution(exactRef, AttackDefinition::class.java) as AttackDefinition<Any?>
             @Suppress("UNCHECKED_CAST")
             val uiPoint = ExtensionPointName(
-                contribution.uiPointId,
-                AttackUiProfile::class.java as Class<AttackUiProfile<Any?>>,
+                UI_POINT, AttackUiProfile::class.java as Class<AttackUiProfile<Any?>>,
             )
-            val selectedProfiles = bindings.selectedExtensions(caller, contribution.uiPointId)
-                ?: error("Attack UI profiles must be selected by the activation record: $exactRef")
-            require(selectedProfiles.isNotEmpty()) { "Attack activation has no selected UI profile: $exactRef" }
-            val loadedProfiles = context.extensions.extensions(uiPoint)
-            require(loadedProfiles.size == selectedProfiles.size) {
-                "selected Attack UI profile count differs from activation bindings: $exactRef"
-            }
-            val profiles = selectedProfiles.zip(loadedProfiles).map { (profileRef, profile) ->
-                require(profile.attackId == contribution.entry.id) {
-                    "Attack UI profile ${profileRef.extensionId} declares attackId=${profile.attackId}, expected ${contribution.entry.id}"
-                }
-                AttackUiProfileEntry(profileRef, profile)
-            }
+            val profiles = runtime.contributions(contribution.routes.publication, uiPoint)
+                .filter { (_, profile) -> profile.attackId == definition.id }
+                .map { (reference, profile) -> AttackUiProfileEntry(reference, profile) }
+            require(profiles.isNotEmpty()) { "Attack has no matching selected UI profile: $exactRef" }
             val session = definition.open(context).also { openedSession = it }
             val container = coordinator.attackContainer()
                 .also { openedContainer = it }
@@ -105,7 +80,9 @@ class AttackRuntimeHost internal constructor(
                 context,
                 definition.providerPoints,
                 context.resourceLibrary,
-                runtime.extensions::openSiblingContext,
+                runtime::contextForAttack,
+                { point -> runtime.contributions(contribution.routes.publication, point).singleOrNull()
+                    ?: error("Provider point is absent or ambiguous: ${point.name}") },
                 runtime::closeFailure,
             ) { closed -> synchronized(openHandles) { openHandles.remove(closed) } }
             openedSession = null
@@ -148,32 +125,28 @@ class AttackRuntimeHost internal constructor(
         hostDomainId: String,
         executionDomain: ExecutionDomain,
     ): PluginActivationRecord {
-        val attack = discovered.singleOrNull { it.entry.exactRef == exactRef }
-            ?: error("selected Attack is not active: $exactRef")
-        val enabled = runtime.pluginSet.plugins.mapTo(linkedSetOf()) { it.installed.identity }
-        val operationSelection = OperationBindingSelection(
-            caller = attack.operationCaller,
-            contractId = attack.operationContractId,
-            implementation = attack.operationCaller,
-        )
-        val attackAndUi = extensionSelectionsForAttack(
-            attack,
-            enabled,
-            hostDomainId,
-            executionDomain,
-        )
-        val bindings = OperationBindingPlan(
-            selections = listOf(operationSelection),
-            domainEnabledInstallations = enabled,
-            extensionSelections = attackAndUi,
-        )
+        require(discovered.any { it.entry.exactRef == exactRef }) { "selected Attack is not active: $exactRef" }
+        require(hostDomainId == runtime.plan.hostDomainId && executionDomain == runtime.input.domain.record.executionDomain) {
+            "Activation domain differs from the captured caller domain"
+        }
+        val enabled = runtime.input.eligibleFeatures
+        val operationSelections = runtime.plan.providers.flatMap { routes ->
+            routes.operations.values.map { key ->
+                val selected = runtime.plan.providers.single { it.exactKey == key }
+                OperationBindingSelection(routes.exactReference, selected.metadata.contractId ?: selected.publication.declarationId, selected.exactReference)
+            }
+        }.distinct()
+        val extensionSelections = runtime.plan.providers.flatMap { routes ->
+            routes.extensions.map { (point, keys) -> ExtensionBindingSelection(routes.exactReference, point,
+                keys.map { key -> runtime.plan.providers.single { it.exactKey == key }.exactReference }) }
+        }
         return PluginActivationRecord(
             hostDomainId = hostDomainId,
             executionDomain = executionDomain,
             domainEnabledInstallations = enabled,
             attack = exactRef,
-            operationSelections = bindings.selections,
-            extensionSelections = bindings.extensionSelections,
+            operationSelections = operationSelections,
+            extensionSelections = extensionSelections,
         )
     }
 
@@ -186,141 +159,22 @@ class AttackRuntimeHost internal constructor(
         }
     }
 
-    private fun discover(): List<LoadedAttack> = runtime.modules.loaders.entries.flatMap { (module, loader) ->
-        if (module.plugin !in bindings.domainEnabledInstallations) return@flatMap emptyList()
-        val loadedModule = runtime.pluginSet.moduleOrder.single { it.runtimeId() == module }
-        val attackPointModel = loadedModule.module.extensionPoints.singleOrNull { it.id == ATTACK_POINT }
-            ?: return@flatMap emptyList()
-        require(attackPointModel.interfaceClass == AttackDefinition::class.java.name) {
-            "Attack point must declare the API AttackDefinition interface"
+    private fun discover(): List<LoadedAttack> = runtime.plan.providers
+        .filter { it.metadata.extensionPointId == ATTACK_POINT }
+        .map { routes ->
+            require(AttackDefinition::class.java.isAssignableFrom(routes.metadata.serviceType)) {
+                "Attack publication has a different API Class: ${routes.exactReference}"
+            }
+            LoadedAttack(AttackRuntimeEntry(routes.publication.declarationId, routes.exactReference), routes)
         }
-        loadedModule.module.extensions.filter { it.point == ATTACK_POINT }.map { extension ->
-            requireNotNull(extension.implementationClass) { "Attack contribution requires an implementation class" }
-            val attackClass = loader.loadClass(extension.implementationClass)
-            require(AttackDefinition::class.java.isAssignableFrom(attackClass)) {
-                "Attack contribution class does not implement AttackDefinition"
-            }
-            val operationContractId = extension.properties["operationContractId"]?.jsonPrimitive?.content
-                ?: error("Attack manifest contribution has no operationContractId")
-            val declaredSurface = loadedModule.plugin.admitted.operationSurfaces.singleOrNull {
-                it.contractId == operationContractId
-            } ?: error("Attack manifest operation contract $operationContractId has no admitted manifest surface")
-            val operation = runtime.operations.contracts.singleOrNull {
-                it.contractId == operationContractId && loader.loadClass(it.contractClass.name) === it.contractClass
-            } ?: error(
-                "Attack manifest operation contract $operationContractId is not owned by $module; " +
-                    "available=${runtime.operations.contracts.map { it.contractId to it.contractClass.name }}",
-            )
-            val uiPoints = loadedModule.module.extensionPoints.filter {
-                it.interfaceClass == AttackUiProfile::class.java.name
-            }
-            require(uiPoints.size == 1) {
-                "Attack module must declare exactly one AttackUiProfile extension point: $module"
-            }
-            val operationCaller = runtime.extensions.coreContributions("lsprivilege.operationSurface")
-                .singleOrNull { contribution ->
-                    contribution.owner.runtimeId() == module &&
-                        (contribution.properties as? OperationSurfaceBeanModel)?.contractId == operation.contractId
-                }?.exactRef() ?: error(
-                    "Attack root has no exact generated operation contribution; operation surfaces=" +
-                        runtime.extensions.coreContributions("lsprivilege.operationSurface").map {
-                            it.owner.runtimeId() to it.properties
-                        },
-                )
-            val root = ExactExtensionRef(
-                module.plugin.toApiIdentity(),
-                module.moduleId,
-                ATTACK_POINT,
-                extension.id,
-            )
-            LoadedAttack(
-                AttackRuntimeEntry(extension.id, root),
-                module,
-                operationCaller,
-                operationContractId,
-                declaredSurface.operations.mapTo(linkedSetOf()) { it.dispatchKey },
-                uiPoints.single().id,
-            )
-        }
-    }
-
-    private fun extensionSelectionsForAttack(
-        attack: LoadedAttack,
-        enabled: Set<PluginPackageIdentity>,
-        hostDomainId: String,
-        executionDomain: ExecutionDomain,
-    ): List<ExtensionBindingSelection> {
-        val caller = attack.operationCaller
-        val attackRef = attack.entry.exactRef
-        val selected = mutableListOf(
-            ExtensionBindingSelection(caller, ATTACK_POINT, listOf(attackRef)),
-        )
-
-        val operationSelection = OperationBindingSelection(caller, attack.operationContractId, caller)
-        val discoveryPlan = OperationBindingPlan(
-            selections = listOf(operationSelection),
-            domainEnabledInstallations = enabled,
-            extensionSelections = selected,
-        )
-        // Discovery constructs profiles to read attackId; use a distinct scope because
-        // extension instances capture their activation context and the final binding differs.
-        val discoveryDomain = OperationActivationDomain(
-            attack.entry.exactRef,
-            "ui-profile-discovery-${java.util.UUID.randomUUID()}",
-        )
-        val discoveryActivation = OperationActivationScope(
-            caller = caller,
-            domain = discoveryDomain,
-            contracts = runtime.operations.contracts,
-            route = dataRuntime.operationRoute(caller, discoveryDomain, executionDomain),
-            bindingPlan = discoveryPlan,
-        )
-        @Suppress("UNCHECKED_CAST")
-        val uiPoint = ExtensionPointName(
-            attack.uiPointId,
-            AttackUiProfile::class.java as Class<AttackUiProfile<Any?>>,
-        )
-        val uiMatches = runtime.extensions.resolveWithRefs(attack.module, discoveryActivation, uiPoint)
-            .filter { (_, profile) -> profile.attackId == attack.entry.id }
-            .map { (ref, _) -> ref }
-        require(uiMatches.isNotEmpty()) {
-            "first-install Attack binding has no UI profile declaring attackId=${attack.entry.id}"
-        }
-        selected += ExtensionBindingSelection(caller, attack.uiPointId, uiMatches)
-
-        val attackModule = runtime.pluginSet.moduleOrder.single { it.runtimeId() == attack.module }
-        attackModule.module.extensionPoints
-            .filter { it.cardinality == ExtensionPointCardinalityModel.ONE }
-            .forEach { point ->
-                val matches = runtime.pluginSet.moduleOrder.flatMap { loaded ->
-                    loaded.module.extensions.filter { it.point == point.id }.map { extension ->
-                        ExactExtensionRef(
-                            loaded.plugin.toApiIdentity(), loaded.module.id, point.id, extension.id,
-                        )
-                    }
-                }
-                if (matches.isNotEmpty()) {
-                    require(matches.size == 1) {
-                        "first-install Attack binding is ambiguous for SINGLE point ${point.id}"
-                    }
-                    selected += ExtensionBindingSelection(caller, point.id, matches)
-                }
-            }
-        return selected
-    }
 
     companion object {
         private const val ATTACK_POINT = "lsprivilege.attack"
+        private const val UI_POINT = "lsprivilege.attackUiProfile"
     }
 
-    private data class LoadedAttack(
-        val entry: AttackRuntimeEntry,
-        val module: RuntimeModuleId,
-        val operationCaller: ExactExtensionRef,
-        val operationContractId: String,
-        val operationDispatchKeys: Set<String>,
-        val uiPointId: String,
-    )
+    private data class LoadedAttack(val entry: AttackRuntimeEntry, val routes: StandardProviderRoutes)
+
 }
 
 class AttackRuntimeHandle<R> internal constructor(
@@ -331,7 +185,8 @@ class AttackRuntimeHandle<R> internal constructor(
     private val pluginContext: ScopedPluginContext,
     private val providerPoints: List<ExtensionPointName<ProviderDefinition<*>>>,
     private val resourceLibrary: ResourceLibrary,
-    private val openProviderContext: (Any) -> ScopedPluginContext,
+    private val openProviderContext: (ExactExtensionRef) -> ScopedPluginContext,
+    private val resolveProvider: (ExtensionPointName<ProviderDefinition<*>>) -> Pair<ExactExtensionRef, ProviderDefinition<*>>,
     private val closeFailure: (ScopedPluginContext, String, Throwable) -> org.lsposed.lsprivilege.plugin.api.PluginFailure,
     private val onClose: (AttackRuntimeHandle<R>) -> Unit,
 ) : AttackUiScope<R>, AutoCloseable {
@@ -457,12 +312,12 @@ class AttackRuntimeHandle<R> internal constructor(
             }
             val point = providerPoints.singleOrNull { it.name == pointId }
                 ?: throw IllegalStateException("provider point is not active: $pointId")
-            val definition = pluginContext.extensions.extensions(point).singleOrNull()
-                ?: throw IllegalStateException("provider point is not active or is ambiguous: $pointId")
             val opened = withLifecycleLock { openedProviders[pointId] } ?: run {
-                val providerContext = openProviderContext(definition)
+                val (reference, definition) = resolveProvider(point)
+                val providerContext = openProviderContext(reference)
                 val created = try {
                     OpenedProvider(
+                        reference,
                         definition.resourceType,
                         definition.open(providerContext),
                         providerContext,
@@ -513,7 +368,8 @@ class AttackRuntimeHandle<R> internal constructor(
                 check(!closed && !running) { "Attack closed or started during provider preparation" }
             }
             val value = requireNotNull(publisher.value) { "provider completed without publishing a resource" }
-            val ref = commitErased(resourceLibrary, opened.resourceType, value)
+            val providerRef = opened.reference
+            val ref = commitErased(resourceLibrary, opened.resourceType, value, providerRef)
             withLifecycleLock {
                 check(!closed && !running) { "Attack closed or started during provider publication" }
                 session.onResourceSelected(ref)
@@ -615,6 +471,7 @@ class AttackRuntimeHandle<R> internal constructor(
 }
 
 private data class OpenedProvider(
+    val reference: ExactExtensionRef,
     val resourceType: org.lsposed.lsprivilege.plugin.api.ResourceType<*>,
     val provider: ResourceProvider<*>,
     val context: ScopedPluginContext,
@@ -635,5 +492,31 @@ private class PendingResourcePublisher<T : Any> : org.lsposed.lsprivilege.plugin
 }
 
 @Suppress("UNCHECKED_CAST")
-private suspend fun commitErased(library: ResourceLibrary, type: org.lsposed.lsprivilege.plugin.api.ResourceType<*>, value: Any): ResourceRef<*> =
-    library.commit(type as org.lsposed.lsprivilege.plugin.api.ResourceType<Any>, value).ref
+private suspend fun commitErased(
+    library: ResourceLibrary,
+    type: org.lsposed.lsprivilege.plugin.api.ResourceType<*>,
+    value: Any,
+    provider: ExactExtensionRef,
+): ResourceRef<*> = when (
+    val result = (library as? HostManagedResourceLibrary
+        ?: error("Provider ResourceLibrary is not Host-owned")).createFromHost(
+        type as org.lsposed.lsprivilege.plugin.api.ResourceType<Any>,
+        value,
+        type.defaultContract,
+        org.lsposed.lsprivilege.plugin.api.ResourceOrigin.Provider(provider),
+        "application/octet-stream",
+        org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata(),
+    )
+) {
+    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.Committed -> result.record.ref
+    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.Conflict ->
+        error("Provider resource commit conflicted at revision ${result.currentRevision}")
+    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.Missing ->
+        error("Provider resource commit dependency is missing: ${result.resourceId}")
+    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.UnsupportedContract ->
+        error("Provider resource contract is unsupported: ${result.contract}")
+    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.DecodeFailed ->
+        error("Provider resource commit decode failed: ${result.code}")
+    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.ValidationFailed ->
+        error("Provider resource commit validation failed: ${result.code}")
+}

@@ -181,7 +181,7 @@ private object ManifestParser {
             "resources",
             "i18n",
         )
-        val reader = value.reader(label, required, required + setOf("target", "settings"))
+        val reader = value.reader(label, required, required + setOf("target", "settings", "migrations"))
         return ModuleModel(
             id = reader.id("id"),
             loading = reader.enum("loading"),
@@ -194,6 +194,37 @@ private object ManifestParser {
             resources = reader.array("resources").objects("$label.resources").map(::resource),
             i18n = reader.array("i18n").objects("$label.i18n").map(::i18n),
             settings = reader.optionalObj("settings")?.let { settings(it, "$label.settings") },
+            migrations = reader.optionalArray("migrations")?.objects("$label.migrations")?.mapIndexed { index, entry ->
+                val migration = entry.reader(
+                    "$label.migrations[$index]",
+                    setOf(
+                        "scope", "scopeId", "fromVersion", "toVersion", "idempotencyKey",
+                        "implementationPoint", "implementationId",
+                    ),
+                    setOf(
+                        "scope", "scopeId", "fromVersion", "toVersion", "idempotencyKey",
+                        "implementationPoint", "implementationId", "sourceContract", "targetContract",
+                        "targetCodecGroupId", "targetCodecPluginId", "targetCodecModuleId",
+                        "targetCodecPoint", "targetCodecId",
+                    ),
+                )
+                DataMigrationModel(
+                    migration.enum("scope"),
+                    migration.stableCode("scopeId"),
+                    migration.long("fromVersion"),
+                    migration.long("toVersion", minimum = 1),
+                    migration.stableCode("idempotencyKey"),
+                    migration.id("implementationPoint"),
+                    migration.id("implementationId"),
+                    migration.optionalString("sourceContract")?.let(::requireStableCode),
+                    migration.optionalString("targetContract")?.let(::requireStableCode),
+                    migration.optionalString("targetCodecGroupId")?.let(::requireId),
+                    migration.optionalString("targetCodecPluginId")?.let(::requireId),
+                    migration.optionalString("targetCodecModuleId")?.let(::requireId),
+                    migration.optionalString("targetCodecPoint")?.let(::requireId),
+                    migration.optionalString("targetCodecId")?.let(::requireId),
+                )
+            }.orEmpty(),
         )
     }
 
@@ -337,9 +368,12 @@ private object ManifestParser {
         val reader = value.reader(
             "resource",
             setOf("id", "path"),
-            setOf("id", "path", "mediaType"),
+            setOf("id", "path", "mediaType", "typeId", "contractId"),
         )
-        return ResourceModel(reader.id("id"), reader.path("path"), reader.optionalString("mediaType"))
+        return ResourceModel(
+            reader.id("id"), reader.path("path"), reader.optionalString("mediaType"),
+            reader.optionalString("typeId"), reader.optionalString("contractId")?.let(::requireStableCode),
+        )
     }
 
     private fun i18n(value: JsonObject): I18nBundleModel {
@@ -373,6 +407,9 @@ internal class ObjectReader(
     fun obj(name: String): JsonObject = element(name).asObject("$label.$name")
     fun optionalObj(name: String): JsonObject? = value[name]?.asObject("$label.$name")
     fun array(name: String): JsonArray = element(name) as? JsonArray ?: fail("$label.$name must be an array")
+    fun optionalArray(name: String): JsonArray? = value[name]?.let {
+        it as? JsonArray ?: fail("$label.$name must be an array")
+    }
     fun string(name: String): String = element(name).asString("$label.$name")
     fun optionalString(name: String): String? = value[name]?.asString("$label.$name")
     fun id(name: String): String = requireId(string(name))

@@ -9,36 +9,29 @@ import org.apache.logging.log4j.spi.ExtendedLogger
 import org.apache.logging.log4j.spi.ExtendedLoggerWrapper
 
 internal data class PluginLogIdentity(
-    val pluginCoordinate: String,
-    val pluginVersionCode: Long,
-    val moduleId: String,
+    val module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
     val domainId: String,
     val runId: String? = null,
     val runGeneration: Long? = null,
 ) {
     init {
-        require(pluginCoordinate.isNotBlank() && pluginVersionCode >= 0 && moduleId.isNotBlank() && domainId.isNotBlank())
-        require((runId == null) == (runGeneration == null)) { "run identity must include both id and generation" }
+        require(domainId.isNotBlank())
+        require((runId == null) == (runGeneration == null))
         require(runId == null || runId.isNotBlank())
         require(runGeneration == null || runGeneration >= 0)
     }
-
     fun reservedContext(): Map<String, String> = buildMap {
-        put(PLUGIN_COORDINATE, pluginCoordinate)
-        put(PLUGIN_VERSION_CODE, pluginVersionCode.toString())
-        put(MODULE_ID, moduleId)
+        put("lsprivilege.plugin.feature", module.plugin.feature.toString())
+        put("lsprivilege.plugin.archiveSha256", module.plugin.archiveSha256)
+        put("lsprivilege.module.artifact", module.artifact.toString())
+        put("lsprivilege.module.contentSha256", module.contentSha256)
         put(DOMAIN_ID, domainId)
         if (runId != null) {
-            put(RUN_ID, requireNotNull(runId))
+            put(RUN_ID, runId)
             put(RUN_GENERATION, requireNotNull(runGeneration).toString())
         }
     }
-
     companion object {
-        const val PLUGIN_COORDINATE = "lsprivilege.plugin.coordinate"
-        const val PLUGIN_ID = PLUGIN_COORDINATE
-        const val PLUGIN_VERSION_CODE = "lsprivilege.plugin.versionCode"
-        const val MODULE_ID = "lsprivilege.module.id"
         const val DOMAIN_ID = "lsprivilege.domain.id"
         const val RUN_ID = "lsprivilege.run.id"
         const val RUN_GENERATION = "lsprivilege.run.generation"
@@ -48,48 +41,26 @@ internal data class PluginLogIdentity(
 /** Owns contextual Logger wrappers for one UI or RUN_SESSION scope. */
 internal class HostLoggerScope(
     private val runIdentity: Pair<String, Long>? = null,
+    private val closeWithOwner: Boolean = true,
 ) : AutoCloseable {
     private val accepting = AtomicBoolean(true)
     private val loggers = ConcurrentHashMap<List<Any>, org.apache.logging.log4j.Logger>()
 
     fun logger(
-        pluginCoordinate: String,
-        pluginVersionCode: Long,
-        moduleId: String,
+        module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
         domainId: String,
         name: String,
         delegate: org.apache.logging.log4j.Logger,
     ): org.apache.logging.log4j.Logger {
         check(accepting.get()) { "plugin logger scope is closed" }
-        val identity = PluginLogIdentity(
-            pluginCoordinate,
-            pluginVersionCode,
-            moduleId,
-            domainId,
-            runIdentity?.first,
-            runIdentity?.second,
-        )
-        return loggers.computeIfAbsent(listOf(pluginCoordinate, pluginVersionCode, moduleId, domainId, name)) {
+        val identity = PluginLogIdentity(module, domainId, runIdentity?.first, runIdentity?.second)
+        return loggers.computeIfAbsent(listOf(module, domainId, name)) {
             ContextualLogger(delegate, identity, accepting)
         }
     }
 
-    internal fun logger(
-        pluginId: String,
-        moduleId: String,
-        name: String,
-        delegate: org.apache.logging.log4j.Logger,
-    ): org.apache.logging.log4j.Logger = logger(
-        pluginCoordinate = pluginId,
-        pluginVersionCode = 0,
-        moduleId = moduleId,
-        domainId = "host",
-        name = name,
-        delegate = delegate,
-    )
-
     override fun close() {
-        accepting.set(false)
+        if (closeWithOwner) accepting.set(false)
         loggers.clear()
     }
 }

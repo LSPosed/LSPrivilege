@@ -69,29 +69,68 @@ internal class PluginDistributionStorage(private val root: Path) {
     private val staging = root.resolve("distribution-staging")
     private val json = Json { ignoreUnknownKeys = false }
 
-    fun install(archive: FixedPluginArchive): InstalledPluginDistribution {
+    fun install(archive: FixedPluginArchive): InstalledPluginDistribution =
+        requireNotNull(installArchive(archive) { false })
+
+    /** Imports verified built-in content without changing Feature selection or withdrawal state. */
+    fun importBundled(
+        archive: FixedPluginArchive,
+        withdrawnFeatureIds: Set<ID>,
+    ): InstalledPluginDistribution? {
+        require(archive.source.kind == PluginArchiveSourceKind.BUNDLED) {
+            "bundled import requires BUNDLED source provenance"
+        }
+        return installArchive(archive) { features -> features.all { feature -> feature.id in withdrawnFeatureIds } }
+    }
+
+    private fun installArchive(
+        archive: FixedPluginArchive,
+        skip: (List<Feature>) -> Boolean,
+    ): InstalledPluginDistribution? {
         archive.requireValid()
         Files.createDirectories(published)
         val destination = published.resolve(archive.sha256)
         if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) return read(destination).also {
             require(it.archiveSha256 == archive.sha256 && it.archiveLength == archive.length) { "Distribution content identity differs" }
-        }
+        }.takeUnless { skip(it.features) }
         Files.createDirectories(staging)
         Files.list(staging).use { entries -> entries.forEach(::deleteTree) }
         val candidate = Files.createTempDirectory(staging, "install-")
+        var failure: Throwable? = null
+        var publishedCandidate = false
         try {
             val content = Files.createDirectory(candidate.resolve("content"))
             extract(archive.path, content)
             val models = readContent(archive.path, content)
+            if (skip(models.first)) return null
             Files.copy(archive.path, candidate.resolve("archive.zip"))
-            val record = DistributionOrigin(archive.sha256, archive.length, System.currentTimeMillis(),
-                archive.source.kind.name, archive.source.repositoryId, archive.source.catalogGeneration, archive.source.verifiedKeyId)
-            atomicWrite(candidate.resolve("origin.json"), json.encodeToString(DistributionOrigin.serializer(), record).toByteArray(Charsets.UTF_8))
+            val record = DistributionOrigin(
+                archive.sha256,
+                archive.length,
+                System.currentTimeMillis(),
+                archive.source.kind.name,
+                archive.source.repositoryId,
+                archive.source.catalogGeneration,
+                archive.source.verifiedKeyId,
+            )
+            atomicWrite(
+                candidate.resolve("origin.json"),
+                json.encodeToString(DistributionOrigin.serializer(), record).toByteArray(Charsets.UTF_8),
+            )
             Files.move(candidate, destination, StandardCopyOption.ATOMIC_MOVE)
+            publishedCandidate = true
             return record.installed(destination, models.first, models.second)
-        } catch (failure: Throwable) {
-            runCatching { if (Files.exists(candidate)) deleteTree(candidate) }.onFailure(failure::addSuppressed)
-            throw failure
+        } catch (error: Throwable) {
+            failure = error
+            throw error
+        } finally {
+            if (!publishedCandidate && Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    deleteTree(candidate)
+                } catch (cleanup: Throwable) {
+                    failure?.addSuppressed(cleanup) ?: throw cleanup
+                }
+            }
         }
     }
 

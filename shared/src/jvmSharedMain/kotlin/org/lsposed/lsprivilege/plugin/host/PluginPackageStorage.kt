@@ -276,7 +276,7 @@ internal object PluginDirectoryReader {
     }
 }
 
-internal fun atomicWrite(path: Path, content: ByteArray) {
+internal fun atomicWrite(path: Path, content: ByteArray, onReplaced: () -> Unit = {}) {
     Files.createDirectories(path.parent)
     val temporary = path.parent.resolve(".${path.fileName}.${UUID.randomUUID()}.tmp")
     try {
@@ -294,6 +294,7 @@ internal fun atomicWrite(path: Path, content: ByteArray) {
         } catch (error: AtomicMoveNotSupportedException) {
             throw IllegalStateException("plugin state store does not support atomic replace", error)
         }
+        onReplaced()
         FileChannel.open(path.parent, StandardOpenOption.READ).use { it.force(true) }
     } finally {
         Files.deleteIfExists(temporary)

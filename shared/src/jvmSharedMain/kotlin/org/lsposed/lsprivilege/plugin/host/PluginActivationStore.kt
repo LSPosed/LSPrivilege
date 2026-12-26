@@ -26,7 +26,7 @@ import kotlinx.serialization.json.long
 internal data class PluginActivationRecord(
     val hostDomainId: String,
     val executionDomain: ExecutionDomain,
-    val domainEnabledInstallations: Set<PluginPackageIdentity>,
+    val domainEnabledInstallations: Set<InstalledFeatureIdentity>,
     val attack: ExactExtensionRef,
     val operationSelections: List<OperationBindingSelection>,
     val extensionSelections: List<ExtensionBindingSelection>,
@@ -34,7 +34,7 @@ internal data class PluginActivationRecord(
     init {
         require(hostDomainId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid Host domain ID" }
         require(domainEnabledInstallations.isNotEmpty()) { "activation domain must enable at least one installation" }
-        require(attack.plugin.toPackageIdentity() in domainEnabledInstallations) {
+        require(attack.module.plugin.toFeatureInstallation() in domainEnabledInstallations) {
             "selected Attack is not enabled in its activation domain"
         }
     }
@@ -269,7 +269,7 @@ internal class PluginActivationStore(private val root: Path) {
             "hostDomainId" to JsonPrimitive(stored.record.hostDomainId),
             "executionDomain" to JsonPrimitive(stored.record.executionDomain.name),
             "domainEnabledInstallations" to JsonArray(stored.record.domainEnabledInstallations
-                .sortedWith(PACKAGE_IDENTITY_ORDER).map(::encodeIdentity)),
+                .sortedWith(compareBy<InstalledFeatureIdentity> { it.featureId.toString() }.thenBy { it.archiveSha256 }).map(::encodeStandardIdentity)),
             "attack" to encodeRef(stored.record.attack),
             "operationSelections" to JsonArray(stored.record.operationSelections
                 .map { selection -> JsonObject(mapOf(
@@ -301,7 +301,7 @@ internal class PluginActivationStore(private val root: Path) {
             hostDomainId = root.requiredString("hostDomainId"),
             executionDomain = ExecutionDomain.valueOf(root.requiredString("executionDomain")),
             domainEnabledInstallations = root.getValue("domainEnabledInstallations").jsonArray
-                .map(::decodeIdentity).toSet().also { values ->
+                .map { decodeStandardIdentity(it.jsonObject) }.toSet().also { values ->
                     require(values.size == root.getValue("domainEnabledInstallations").jsonArray.size) {
                         "duplicate domain-enabled installation"
                     }
@@ -329,58 +329,24 @@ internal class PluginActivationStore(private val root: Path) {
         return StoredPluginActivation(record, revision)
     }
 
-    private fun encodeIdentity(identity: PluginPackageIdentity): JsonObject = JsonObject(mapOf(
-        "groupId" to JsonPrimitive(identity.coordinate.groupId),
-        "pluginId" to JsonPrimitive(identity.coordinate.pluginId),
-        "versionCode" to JsonPrimitive(identity.versionCode),
-        "target" to JsonObject(mapOf(
-            "platform" to JsonPrimitive(identity.target.platform.name),
-            "architecture" to JsonPrimitive(identity.target.architecture.name),
-            "minimumPlatformVersion" to (identity.target.minimumPlatformVersion?.let(::JsonPrimitive) ?: JsonNull),
-        )),
-    ))
-
-    private fun decodeIdentity(value: JsonElement): PluginPackageIdentity {
-        val item = value.jsonObject
-        require(item.keys == setOf("groupId", "pluginId", "versionCode", "target"))
-        val target = item.getValue("target").jsonObject
-        require(target.keys == setOf("platform", "architecture", "minimumPlatformVersion"))
-        return PluginPackageIdentity(
-            PluginCoordinate(item.requiredString("groupId"), item.requiredString("pluginId")),
-            item.getValue("versionCode").jsonPrimitive.long,
-            TargetModel(
-                PlatformModel.valueOf(target.requiredString("platform")),
-                ArchitectureModel.valueOf(target.requiredString("architecture")),
-                target.getValue("minimumPlatformVersion").nullableInt(),
-            ),
-        )
-    }
-
     private fun encodeRef(ref: ExactExtensionRef): JsonObject = JsonObject(mapOf(
-        "identity" to encodeIdentity(ref.plugin.toPackageIdentity()),
-        "moduleId" to JsonPrimitive(ref.moduleId),
+        "feature" to JsonPrimitive(ref.module.plugin.feature.toString()),
+        "archiveSha256" to JsonPrimitive(ref.module.plugin.archiveSha256),
+        "artifact" to JsonPrimitive(ref.module.artifact.toString()),
+        "contentSha256" to JsonPrimitive(ref.module.contentSha256),
         "extensionPointId" to JsonPrimitive(ref.extensionPointId),
         "extensionId" to JsonPrimitive(ref.extensionId),
     ))
 
     private fun decodeRef(value: JsonElement): ExactExtensionRef {
         val item = value.jsonObject
-        require(item.keys == setOf("identity", "moduleId", "extensionPointId", "extensionId"))
-        return ExactExtensionRef(
-            decodeIdentity(item.getValue("identity")).toApiIdentity(),
-            item.requiredString("moduleId"),
-            item.requiredString("extensionPointId"),
-            item.requiredString("extensionId"),
-        )
+        require(item.keys == setOf("feature", "archiveSha256", "artifact", "contentSha256", "extensionPointId", "extensionId"))
+        val plugin = org.lsposed.lsprivilege.plugin.api.PluginIdentity(standardId(item.requiredStandardString("feature")), item.requiredStandardString("archiveSha256"))
+        val module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(plugin, standardId(item.requiredStandardString("artifact")), item.requiredStandardString("contentSha256"))
+        return ExactExtensionRef(module, item.requiredStandardString("extensionPointId"), item.requiredStandardString("extensionId"))
     }
 
     private fun JsonObject.requiredString(name: String): String = getValue(name).jsonPrimitive.content
     private fun JsonElement.nullableInt(): Int? = if (this is JsonNull) null else jsonPrimitive.int
 
-    companion object {
-        private val PACKAGE_IDENTITY_ORDER = compareBy<PluginPackageIdentity>(
-            { it.coordinate.groupId }, { it.coordinate.pluginId }, { it.versionCode },
-            { it.target.platform.name }, { it.target.architecture.name }, { it.target.minimumPlatformVersion ?: -1 },
-        )
-    }
 }

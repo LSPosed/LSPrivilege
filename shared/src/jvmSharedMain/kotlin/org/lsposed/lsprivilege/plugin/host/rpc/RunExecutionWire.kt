@@ -28,13 +28,10 @@ internal data class RunExecuteRequest(
 
 @Serializable
 internal data class OperationCallerWire(
-    val groupId: String,
-    val pluginId: String,
-    val versionCode: Long,
-    val platform: String,
-    val architecture: String,
-    val minimumPlatformVersion: Int?,
-    val moduleId: String,
+    val feature: String,
+    val archiveSha256: String,
+    val artifact: String,
+    val contentSha256: String,
     val extensionPointId: String,
     val extensionId: String,
 )
@@ -111,30 +108,16 @@ internal data class OperationFactWire(
 
 internal object RunExecutionWireCodec {
     fun caller(value: ExactExtensionRef): OperationCallerWire = OperationCallerWire(
-        value.plugin.coordinate.groupId,
-        value.plugin.coordinate.pluginId,
-        value.plugin.versionCode,
-        value.plugin.target.platform.name,
-        value.plugin.target.architecture.name,
-        value.plugin.target.minimumPlatformVersion,
-        value.moduleId,
-        value.extensionPointId,
-        value.extensionId,
+        value.module.plugin.feature.toString(), value.module.plugin.archiveSha256,
+        value.module.artifact.toString(), value.module.contentSha256,
+        value.extensionPointId, value.extensionId,
     )
 
     fun caller(value: OperationCallerWire): ExactExtensionRef = ExactExtensionRef(
-        PluginIdentity(
-            org.lsposed.lsprivilege.plugin.api.PluginCoordinate(value.groupId, value.pluginId),
-            value.versionCode,
-            PluginRuntimeTarget(
-                PluginPlatform.valueOf(value.platform),
-                PluginArchitecture.valueOf(value.architecture),
-                value.minimumPlatformVersion,
-            ),
-        ),
-        value.moduleId,
-        value.extensionPointId,
-        value.extensionId,
+        org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
+            PluginIdentity(org.lsposed.lsprivilege.plugin.host.standardId(value.feature), value.archiveSha256),
+            org.lsposed.lsprivilege.plugin.host.standardId(value.artifact), value.contentSha256),
+        value.extensionPointId, value.extensionId,
     )
 
     fun operationRef(value: OperationRef<*, *>): OperationRefWire = OperationRefWire(

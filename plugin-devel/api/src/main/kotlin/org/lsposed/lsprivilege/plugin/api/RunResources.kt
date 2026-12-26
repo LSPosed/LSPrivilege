@@ -4,23 +4,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
 data class ExactExtensionRef(
-    val plugin: PluginIdentity,
-    val moduleId: String,
+    val module: ModuleIdentity,
     val extensionPointId: String,
     val extensionId: String,
 ) {
     init {
-        ApiValidation.manifestId(moduleId, "moduleId")
         ApiValidation.manifestId(extensionPointId, "extensionPointId")
         ApiValidation.manifestId(extensionId, "extensionId")
     }
-
-    fun stable(): StableExtensionRef = StableExtensionRef(
-        plugin.coordinate,
-        moduleId,
-        extensionPointId,
-        extensionId,
-    )
 }
 
 data class StableExtensionRef(
@@ -37,14 +28,10 @@ data class StableExtensionRef(
 }
 
 data class PluginResourceRef(
-    val plugin: PluginIdentity,
-    val moduleId: String,
+    val module: ModuleIdentity,
     val resourceId: String,
 ) {
-    init {
-        ApiValidation.manifestId(moduleId, "moduleId")
-        ApiValidation.manifestId(resourceId, "resourceId")
-    }
+    init { ApiValidation.manifestId(resourceId, "resourceId") }
 }
 
 @Serializable
@@ -75,11 +62,33 @@ data class ArtifactRecord(
     val origin: ArtifactOrigin,
     val displayName: String,
     val mediaType: String,
-    val available: Boolean,
+    val size: Long,
+    val owner: PluginCoordinate?,
+    val retention: ArtifactRetention,
+    val availability: ArtifactAvailability,
 ) {
     init {
         ApiValidation.text(displayName, "displayName")
         ApiValidation.stableCode(mediaType, "mediaType")
+        require(size >= 0) { "artifact size must not be negative" }
+    }
+
+    val available: Boolean get() = availability is ArtifactAvailability.Available
+}
+
+enum class ArtifactRetention {
+    PACKAGE,
+    PERSISTENT,
+    PINNED,
+}
+
+sealed interface ArtifactAvailability {
+    data object Available : ArtifactAvailability
+
+    data class Unavailable(val reason: String) : ArtifactAvailability {
+        init {
+            ApiValidation.technicalDetail(reason)
+        }
     }
 }
 
@@ -123,10 +132,8 @@ interface ArtifactSnapshot : AutoCloseable {
     val source: ReadablePayload
 }
 
-interface ArtifactManager {
+interface ArtifactStore {
     fun observe(kind: String): Flow<List<ArtifactRecord>>
-
-    suspend fun import(kind: String): ArtifactRef?
 
     suspend fun ingest(
         kind: String,
@@ -137,16 +144,55 @@ interface ArtifactManager {
 
     suspend fun open(ref: ArtifactRef): ArtifactReader
 
-    suspend fun export(ref: ArtifactRef): Boolean
-
     suspend fun snapshot(ref: ArtifactRef): ArtifactSnapshot
 
     suspend fun delete(ref: ArtifactRef): ArtifactDeleteResult
+
+    suspend fun pin(ref: ArtifactRef, pinned: Boolean): ArtifactPinResult
 }
 
 sealed interface ArtifactIngestResult {
     data class Committed(val ref: ArtifactRef) : ArtifactIngestResult
     data class Failed(val code: String) : ArtifactIngestResult
+}
+
+sealed interface ArtifactPinResult {
+    data class Updated(val record: ArtifactRecord) : ArtifactPinResult
+    data class Missing(val artifactId: String) : ArtifactPinResult
+    data class Conflict(val reason: String) : ArtifactPinResult
+}
+
+sealed interface FrozenExportSource : AutoCloseable {
+    val mediaType: String
+    val suggestedName: String
+    val payload: ReadablePayload
+
+    interface Resource : FrozenExportSource {
+        val ref: ResourceRef<*>
+    }
+
+    interface Artifact : FrozenExportSource {
+        val ref: ArtifactRef
+    }
+
+    interface RunResult : FrozenExportSource {
+        val runId: String
+        val descriptor: String
+    }
+}
+
+interface ExportSink : AutoCloseable {
+    val destinationFact: String
+    fun writer(): ArtifactWriter
+}
+
+interface Exporter {
+    suspend fun export(source: FrozenExportSource, sink: ExportSink): ExportWriteResult
+}
+
+sealed interface ExportWriteResult {
+    data class Completed(val bytesWritten: Long) : ExportWriteResult
+    data class Failed(val code: String, val partial: Boolean) : ExportWriteResult
 }
 
 interface RunArtifact {

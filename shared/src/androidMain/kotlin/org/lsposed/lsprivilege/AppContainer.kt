@@ -340,8 +340,7 @@ class AppContainer(
 }
 
 private fun uiProfileLabel(ref: ExactExtensionRef): String =
-    "${ref.plugin.coordinate.groupId}/${ref.plugin.coordinate.pluginId}@${ref.plugin.versionCode}:" +
-        "${ref.moduleId}/${ref.extensionId}"
+    "${ref.module.plugin.feature}/${ref.module.artifact}/${ref.extensionId}"
 
 private fun uiProfileTestTag(ref: ExactExtensionRef): String =
-    "plugin.attack-ui-profile." + uiProfileLabel(ref).replace(Regex("[^A-Za-z0-9._-]"), "_")
+    "plugin.attack-ui-profile." + ("${uiProfileLabel(ref)}.${ref.module.plugin.archiveSha256}.${ref.module.contentSha256}").replace(Regex("[^A-Za-z0-9._-]"), "_")

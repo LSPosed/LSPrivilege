@@ -4,6 +4,7 @@ import org.lsposed.lsprivilege.plugin.api.ArtifactReader
 import org.lsposed.lsprivilege.plugin.api.ArtifactRef
 import org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
+import org.lsposed.lsprivilege.plugin.api.ResourceContractId
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginIdentity
@@ -23,15 +24,12 @@ import kotlinx.serialization.json.Json
 /** Physical-only carrier descriptor. Operation invocation Q is deliberately absent. */
 @Serializable
 internal data class PhysicalRunDescriptor(
-    val format: Int = 2,
+    val format: Int = 3,
     val hostApiMajor: Int,
     val hostApiMinor: Int,
     val kind: String,
     val executionDomain: String,
-    val activationRootPlugin: PhysicalPackageIdentityDescriptor,
-    val activationRootModuleId: String,
-    val activationRootExtensionPointId: String,
-    val activationRootExtensionId: String,
+    val activationRoot: PhysicalExtensionRefDescriptor,
     val hostDomainId: String,
     val locale: String,
     val modules: List<PhysicalModuleDescriptor>,
@@ -39,11 +37,16 @@ internal data class PhysicalRunDescriptor(
     val artifacts: List<PhysicalArtifactDescriptor> = emptyList(),
     val resources: List<PhysicalResourceDescriptor> = emptyList(),
     val operationBindings: List<PhysicalOperationBindingDescriptor> = emptyList(),
-    val domainEnabledInstallations: List<PhysicalPackageIdentityDescriptor> = emptyList(),
+    val domainEnabledInstallations: List<PhysicalFeatureIdentityDescriptor> = emptyList(),
     val extensionBindings: List<PhysicalExtensionBindingDescriptor> = emptyList(),
 )
 
+@Serializable internal data class PhysicalFeatureIdentityDescriptor(val feature: String, val archiveSha256: String)
+@Serializable internal data class PhysicalModuleIdentityDescriptor(
+    val feature: String, val archiveSha256: String, val artifact: String, val contentSha256: String,
+)
 @Serializable internal data class PhysicalModuleDescriptor(
+    val identity: PhysicalModuleIdentityDescriptor,
     val plugin: PhysicalPackageIdentityDescriptor,
     val moduleId: String,
     val dependencies: List<PhysicalModuleRefDescriptor>,
@@ -80,6 +83,7 @@ internal data class PhysicalRunDescriptor(
     val id: String,
     val revision: Long,
     val typeId: String,
+    val contract: String,
     val valueGroupId: String,
     val valuePluginId: String,
     val valueModuleId: String,
@@ -97,13 +101,10 @@ internal data class PhysicalRunDescriptor(
     val contributions: List<PhysicalExtensionRefDescriptor>,
 )
 @Serializable internal data class PhysicalExtensionRefDescriptor(
-    val groupId: String,
-    val pluginId: String,
-    val versionCode: Long,
-    val platform: String,
-    val architecture: String,
-    val minimumPlatformVersion: Int?,
-    val moduleId: String,
+    val feature: String,
+    val archiveSha256: String,
+    val artifact: String,
+    val contentSha256: String,
     val extensionPointId: String,
     val extensionId: String,
 )
@@ -116,7 +117,7 @@ internal object PhysicalRunCarrierCodec {
 
     fun decode(bytes: ByteArray): PhysicalRunDescriptor =
         json.decodeFromString<PhysicalRunDescriptor>(bytes.decodeToString()).also {
-            require(it.format == 2)
+            require(it.format == 3)
             requireCanonicalFrozenLocale(it.locale)
         }
 }
@@ -164,25 +165,24 @@ internal fun physicalPreparationFromCarrier(
                 files.singleOrNull { it.plugin == identity && it.relativePath == path }?.id
                     ?: throw IllegalArgumentException("included module file is missing")
             },
-            module.dependencies.map { RuntimeModuleId(it.plugin.toIdentity(), it.moduleId) })
+            module.dependencies.map { RuntimeModuleId(it.plugin.toIdentity(), it.moduleId) }, module.identity.toApiIdentity())
     }
     val artifacts = descriptor.artifacts.map { value -> CarrierArtifactSnapshot(value, sources.getValue(value.fileId)) }
     val resources = descriptor.resources.map { value ->
         FrozenRunResource(
-            ResourceRef<Any>(value.id, value.revision, value.typeId),
+            ResourceRef<Any>(value.id, value.revision, value.typeId, ResourceContractId(value.contract)),
             PluginTypeId(org.lsposed.lsprivilege.plugin.api.PluginCoordinate(value.valueGroupId, value.valuePluginId), value.valueModuleId, value.valueClassName),
             value.bytes,
         )
     }
-    val rootIdentity = requireNotNull(identities[descriptor.activationRootPlugin.toIdentity()]) {
-        "activation root plugin is not included in the frozen package set"
+    val activationRoot = descriptor.activationRoot.toApiRef()
+    require(modules.any { it.identity == activationRoot.module }) { "Activation root is outside the frozen modules" }
+    require(modules.map { it.identity }.distinct().size == modules.size) { "Duplicate exact module identity" }
+    modules.forEach { module ->
+        require(files.any { it.id in module.fileIds && it.sha256 == module.identity.contentSha256 }) {
+            "Exact module content digest is absent from the physical inputs"
+        }
     }
-    val activationRoot = ExactExtensionRef(
-        plugin = rootIdentity.toApiIdentity(),
-        moduleId = descriptor.activationRootModuleId,
-        extensionPointId = descriptor.activationRootExtensionPointId,
-        extensionId = descriptor.activationRootExtensionId,
-    )
     val activationDomain = OperationActivationDomain(activationRoot, descriptor.hostDomainId)
     val operationBindings = OperationBindingPlan(
         selections = descriptor.operationBindings.map { value ->
@@ -192,7 +192,7 @@ internal fun physicalPreparationFromCarrier(
                 value.implementation.toApiRef(),
             )
         },
-        domainEnabledInstallations = descriptor.domainEnabledInstallations.map { it.toIdentity() },
+        domainEnabledInstallations = descriptor.domainEnabledInstallations.map { InstalledFeatureIdentity(it.archiveSha256, standardId(it.feature)) },
         extensionSelections = descriptor.extensionBindings.map { value ->
             ExtensionBindingSelection(
                 caller = value.caller.toApiRef(),
@@ -202,27 +202,25 @@ internal fun physicalPreparationFromCarrier(
         },
     )
     operationBindings.requireDomainEnabledSelections()
-    require(activationRoot.plugin.toPackageIdentity() in operationBindings.domainEnabledInstallations) {
+    require(activationRoot.module.plugin.toFeatureInstallation() in operationBindings.domainEnabledInstallations) {
         "activation root is not enabled in the frozen domain"
     }
     operationBindings.selections.forEach { selection ->
         require(modules.any { module ->
-            module.plugin.toApiIdentity() == selection.caller.plugin &&
-                module.id.moduleId == selection.caller.moduleId &&
+            module.identity == selection.caller.module &&
                 module.model.extensions.any {
                     it.point == selection.caller.extensionPointId && it.id == selection.caller.extensionId
                 }
         }) { "operation binding caller is outside the frozen plugin set" }
         require(modules.any { module ->
-            module.plugin.toApiIdentity() == selection.implementation.plugin &&
-                module.id.moduleId == selection.implementation.moduleId &&
+            module.identity == selection.implementation.module &&
                 module.model.extensions.any {
                     it.point == selection.implementation.extensionPointId && it.id == selection.implementation.extensionId
                 }
         }) { "operation binding implementation is outside the frozen plugin set" }
     }
     operationBindings.domainEnabledInstallations.forEach { identity ->
-        require(modules.any { it.plugin == identity }) {
+        require(modules.any { it.identity.plugin.toFeatureInstallation() == identity }) {
             "domain-enabled installation is outside the frozen plugin set"
         }
     }
@@ -236,14 +234,13 @@ private fun FrozenPhysicalRunPreparation.toDescriptor(): PhysicalRunDescriptor =
     hostApiMinor = hostApiMinor,
     kind = kind.name,
     executionDomain = executionDomain.name,
-    activationRootPlugin = activationDomain.attackRoot.plugin.toPackageIdentity().toDescriptor(),
-    activationRootModuleId = activationDomain.attackRoot.moduleId,
-    activationRootExtensionPointId = activationDomain.attackRoot.extensionPointId,
-    activationRootExtensionId = activationDomain.attackRoot.extensionId,
+    activationRoot = activationDomain.attackRoot.toWireRef(),
     hostDomainId = activationDomain.hostDomainId,
     locale = requireCanonicalFrozenLocale(locale),
     modules = modules.map { module ->
         PhysicalModuleDescriptor(
+            PhysicalModuleIdentityDescriptor(module.identity.plugin.feature.toString(), module.identity.plugin.archiveSha256,
+                module.identity.artifact.toString(), module.identity.contentSha256),
             module.plugin.toDescriptor(),
             module.id.moduleId,
             module.resolvedDependencies.map { PhysicalModuleRefDescriptor(it.plugin.toDescriptor(), it.moduleId) },
@@ -258,6 +255,7 @@ private fun FrozenPhysicalRunPreparation.toDescriptor(): PhysicalRunDescriptor =
             id = value.ref.id,
             revision = value.ref.revision,
             typeId = value.ref.typeId,
+            contract = value.ref.contract.value,
             valueGroupId = value.valueType.coordinate.groupId,
             valuePluginId = value.valueType.coordinate.pluginId,
             valueModuleId = value.valueType.moduleId,
@@ -272,7 +270,7 @@ private fun FrozenPhysicalRunPreparation.toDescriptor(): PhysicalRunDescriptor =
             value.implementation.toWireRef(),
         )
     },
-    domainEnabledInstallations = operationBindings.domainEnabledInstallations.map { it.toDescriptor() },
+    domainEnabledInstallations = operationBindings.domainEnabledInstallations.map { PhysicalFeatureIdentityDescriptor(it.featureId.toString(), it.archiveSha256) },
     extensionBindings = operationBindings.extensionSelections.map { value ->
         PhysicalExtensionBindingDescriptor(
             caller = value.caller.toWireRef(),
@@ -283,15 +281,8 @@ private fun FrozenPhysicalRunPreparation.toDescriptor(): PhysicalRunDescriptor =
 )
 
 private fun ExactExtensionRef.toWireRef() = PhysicalExtensionRefDescriptor(
-    groupId = plugin.coordinate.groupId,
-    pluginId = plugin.coordinate.pluginId,
-    versionCode = plugin.versionCode,
-    platform = plugin.target.platform.name,
-    architecture = plugin.target.architecture.name,
-    minimumPlatformVersion = plugin.target.minimumPlatformVersion,
-    moduleId = moduleId,
-    extensionPointId = extensionPointId,
-    extensionId = extensionId,
+    module.plugin.feature.toString(), module.plugin.archiveSha256,
+    module.artifact.toString(), module.contentSha256, extensionPointId, extensionId,
 )
 
 private fun PluginPackageIdentity.toDescriptor() = PhysicalPackageIdentityDescriptor(
@@ -317,18 +308,9 @@ private fun org.lsposed.lsprivilege.plugin.core.PluginPackageManifest.toPackageI
     PluginPackageIdentity(plugin.coordinate, plugin.versionCode, target)
 
 private fun PhysicalExtensionRefDescriptor.toApiRef() = ExactExtensionRef(
-    plugin = PluginIdentity(
-        coordinate = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(groupId, pluginId),
-        versionCode = versionCode,
-        target = PluginRuntimeTarget(
-            platform = PluginPlatform.valueOf(platform),
-            architecture = PluginArchitecture.valueOf(architecture),
-            minimumPlatformVersion = minimumPlatformVersion,
-        ),
-    ),
-    moduleId = moduleId,
-    extensionPointId = extensionPointId,
-    extensionId = extensionId,
+    org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
+        PluginIdentity(standardId(feature), archiveSha256), standardId(artifact), contentSha256),
+    extensionPointId, extensionId,
 )
 
 internal fun requireCanonicalFrozenLocale(value: String): String {
@@ -358,3 +340,7 @@ private class CarrierArtifactSnapshot(
     }
     override fun close() = Unit
 }
+
+private fun PhysicalModuleIdentityDescriptor.toApiIdentity() = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
+    PluginIdentity(standardId(feature), archiveSha256), standardId(artifact), contentSha256,
+)

@@ -12,18 +12,19 @@ import org.lsposed.lsprivilege.plugin.host.AttackRuntimeEntry
 import org.lsposed.lsprivilege.plugin.host.HostCompatibility
 import org.lsposed.lsprivilege.plugin.host.PluginActivationRecord
 import org.lsposed.lsprivilege.plugin.host.PluginActivationStore
-import org.lsposed.lsprivilege.plugin.host.PluginDataExportRequest
-import org.lsposed.lsprivilege.plugin.host.PluginDataImportRequest
-import org.lsposed.lsprivilege.plugin.host.PluginDataIo
 import org.lsposed.lsprivilege.plugin.host.PluginDataRuntime
 import org.lsposed.lsprivilege.plugin.host.materializeContent
 import org.lsposed.lsprivilege.plugin.host.PluginManager
+import org.lsposed.lsprivilege.plugin.host.InstalledInventory
+import org.lsposed.lsprivilege.plugin.host.SelectionSnapshot
 import org.lsposed.lsprivilege.plugin.host.PluginRunCoordinator
 import org.lsposed.lsprivilege.plugin.host.PluginRunLauncher
 import org.lsposed.lsprivilege.plugin.host.PluginRuntimeEnvironment
 import org.lsposed.lsprivilege.plugin.host.PluginRuntimeSet
-import org.lsposed.lsprivilege.plugin.host.OperationBindingPlan
 import org.lsposed.lsprivilege.plugin.host.BundledPluginArchiveIndex
+import org.lsposed.lsprivilege.plugin.host.distribution.PathPluginArchiveSource
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
 import org.lsposed.lsprivilege.plugin.host.requireAvailableAttack
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
@@ -44,9 +45,13 @@ internal data class PluginHostRuntime(
     val coordinator: PluginRunCoordinator,
     val attacks: AttackRuntimeHost,
     val activation: PluginActivationRecord?,
+    val documentRequests: AndroidPluginDocumentRequests,
+    val inventory: List<org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution>,
 ) : AutoCloseable {
     override fun close() {
-        closePluginHostRuntimeOwners(attacks, dataRuntime, runtime)
+        // Data services remain usable by ordinary objects from this captured graph.
+        // Physical Attack owners still cancel/join their work before management closes.
+        closePluginHostRuntimeOwners(attacks, runtime)
     }
 }
 
@@ -71,14 +76,19 @@ internal class AndroidPluginHostBootstrap(
     private val context: Context,
     private val runLauncher: PluginRunLauncher,
 ) {
-    private val activationStore = PluginActivationStore(runtimeRoot())
     private val localeSource = AndroidPluginLocaleSource(context)
+    private val documentIo = AndroidPluginDocumentIo(context.contentResolver)
 
     fun selectAttack(runtime: PluginHostRuntime, exactRef: ExactExtensionRef) {
-        val hostDomainId = "default-app-uid"
-        val executionDomain = ExecutionDomain.APP_UID
-        val activation = runtime.attacks.defaultActivationRecord(exactRef, hostDomainId, executionDomain)
-        persistActivation(PluginManager(runtimeRoot(), compatibility()), activation)
+        val captured = runtime.runtime.input.domain
+        val selected = runtime.runtime.plan.providers.single { it.exactReference == exactRef }
+        require(selected.metadata.extensionPointId == "lsprivilege.attack") { "Selected publication is not an Attack" }
+        val previous = captured.record
+        PluginManager(runtimeRoot(), compatibility()).putStandardDomain(
+            org.lsposed.lsprivilege.plugin.host.StandardDomainRecord(previous.hostDomainId, previous.executionDomain,
+                previous.visibleFeatures, selected.publication, previous.configurations, previous.selections),
+            captured.revision,
+        )
     }
 
     fun reloadAfterActivationChange(runtime: PluginHostRuntime): PluginHostBootstrapState {
@@ -98,117 +108,70 @@ internal class AndroidPluginHostBootstrap(
         val archives = mutableListOf<Path>()
         try {
             archivePaths.forEachIndexed { index, assetPath ->
-                val destination = Files.createTempFile(archiveDirectory, "bundle-$index-", ".glplugin.zip")
+                val destination = Files.createTempFile(archiveDirectory, "bundle-$index-", ".zip")
                 try {
                     context.assets.open(assetPath).use { input ->
                         Files.newOutputStream(destination).use(input::copyTo)
                     }
                     archives.add(destination)
+                    manager.importBundledDistribution(
+                        PathPluginArchiveSource(destination, PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)),
+                    )
                 } catch (failure: Throwable) {
                     Files.deleteIfExists(destination)
                     throw failure
                 }
             }
-            manager.installBundled(archives)
-            val environment = PluginRuntimeEnvironment(
-                localeSource.locale,
-                { name -> LogManager.getLogger(name) },
-                contextRoot = runtimeRoot().resolve("plugin-context"),
-                preferencesStoreFactory = ::androidPluginPreferencesStore,
-            )
-            val build = manager.buildRuntime(
-                AndroidModuleClassLoaderFactory(context.codeCacheDir.toPath().resolve("plugin-dex")),
-                environment,
-            )
-            val runtime = requireNotNull(build.runtime) {
-                build.minimalHostReason ?: "No compatible enabled plugin runtime is available"
-            }
-            var dataRuntime: PluginDataRuntime? = null
-            var attacks: AttackRuntimeHost? = null
-            try {
-                dataRuntime = runtime.openDataRuntime(object : PluginDataIo {
-                    override suspend fun openImport(request: PluginDataImportRequest) = null
-                    override suspend fun openExport(request: PluginDataExportRequest) = null
-                })
-                val runWorkspace = context.cacheDir.toPath().resolve("plugin-runs")
-                val coordinator = runtime.runCoordinator(
-                    dataRuntime,
-                    runWorkspace,
-                    runLauncher,
-                )
-                val hostDomainId = "default-app-uid"
-                val executionDomain = ExecutionDomain.APP_UID
-                val enabled = runtime.pluginSet.plugins.mapTo(linkedSetOf()) { it.installed.identity }
-                val discoveryPlan = OperationBindingPlan(domainEnabledInstallations = enabled)
-                attacks = runtime.openAttackHost(
-                    dataRuntime,
-                    coordinator,
-                    hostDomainId,
-                    executionDomain,
-                    discoveryPlan,
-                )
-                var activation = activationStore.read(hostDomainId)
-                if (activation == null) {
-                    val candidates = attacks.entries()
-                    val soleCandidate = singleAttackForFirstActivation(candidates)
-                    if (soleCandidate != null) {
-                        activation = attacks.defaultActivationRecord(
-                            soleCandidate.exactRef,
-                            hostDomainId,
-                            executionDomain,
-                        )
-                        persistActivation(manager, requireNotNull(activation), expectedRevision = 0)
-                    } else {
-                        manager.markReady(runtime.pluginSet)
-                        val opened = PluginHostRuntime(runtime, dataRuntime, coordinator, attacks, null)
-                        dataRuntime = null
-                        attacks = null
-                        return PluginHostBootstrapState.NoAttackSelected(opened)
-                    }
-                }
-                val selectedActivation = requireNotNull(activation)
-                require(selectedActivation.hostDomainId == hostDomainId && selectedActivation.executionDomain == executionDomain) {
-                    "saved activation belongs to another Host execution domain"
-                }
-                require(selectedActivation.domainEnabledInstallations.all { identity -> enabled.contains(identity) }) {
-                    "saved activation references a missing or inactive exact plugin installation"
-                }
-                selectedActivation.requireAvailableAttack(attacks.entries().map { it.exactRef })
-                attacks.close()
-                attacks = runtime.openAttackHost(
-                    dataRuntime,
-                    coordinator,
-                    hostDomainId,
-                    executionDomain,
-                    selectedActivation.bindingPlan(),
-                )
-                attacks.open(selectedActivation.attack).close()
-                manager.markReady(runtime.pluginSet)
-                val opened = PluginHostRuntime(runtime, dataRuntime, coordinator, attacks, selectedActivation)
-                dataRuntime = null
-                attacks = null
-                return PluginHostBootstrapState.Ready(opened)
-            } catch (failure: Throwable) {
-                runCatching { attacks?.close() }.onFailure(failure::addSuppressed)
-                runCatching { dataRuntime?.close() }.onFailure(failure::addSuppressed)
-                runCatching { runtime.close() }.onFailure(failure::addSuppressed)
-                manager.markStartupFailed(runtime.pluginSet)
-                throw failure
-            }
+            return openPreparedHost()
         } finally {
             archives.forEach(Files::deleteIfExists)
+        }
+    }
+
+    private fun openPreparedHost(): PluginHostBootstrapState {
+        val prepared = try {
+            prepareCaller("default-app-uid")
+        } catch (error: org.lsposed.lsprivilege.plugin.host.StandardPreparationException) {
+            return PluginHostBootstrapState.Unavailable("${error.code}: ${error.message}")
+        }
+        val runtime = prepared.runtime
+        var data: PluginDataRuntime? = null
+        var attacks: AttackRuntimeHost? = null
+        try {
+            val openedData = runtime.openDataRuntime(documentIo).also { data = it }
+            val coordinator = runtime.runCoordinator(openedData, runtimeRoot().resolve("runs"), runLauncher)
+            val domain = runtime.input.domain.record
+            val openedAttacks = runtime.openAttackHost(openedData, coordinator, domain.hostDomainId, domain.executionDomain).also { attacks = it }
+            val selected = prepared.plan.caller.takeIf { it.metadata.extensionPointId == "lsprivilege.attack" }
+            val activation = selected?.let { openedAttacks.defaultActivationRecord(it.exactReference, domain.hostDomainId, domain.executionDomain) }
+            val opened = PluginHostRuntime(runtime, openedData, coordinator, openedAttacks, activation, documentIo.requests, PluginManager(runtimeRoot(), compatibility()).distributionInventory())
+            return if (activation == null) PluginHostBootstrapState.NoAttackSelected(opened) else PluginHostBootstrapState.Ready(opened)
+        } catch (error: Throwable) {
+            listOfNotNull(attacks, data, runtime).forEach { owner -> runCatching(owner::close).onFailure(error::addSuppressed) }
+            throw error
         }
     }
 
     /** Capture and loading use the same installed Host store as management and bundled import. */
     internal fun prepareCaller(
         hostDomainId: String,
-        contextFactory: (org.lsposed.lsprivilege.plugin.host.StandardProviderRoutes,
-            org.lsposed.lsprivilege.plugin.api.Operations, org.lsposed.lsprivilege.plugin.api.ExtensionArea) ->
-            org.lsposed.lsprivilege.plugin.api.PluginContext,
+        environment: PluginRuntimeEnvironment = PluginRuntimeEnvironment(
+            localeSource.locale, { name -> LogManager.getLogger(name) },
+            contextRoot = runtimeRoot().resolve("plugin-context"),
+            preferencesStoreFactory = ::androidPluginPreferencesStore,
+        ),
     ): PluginRuntimeSet.Companion.PreparedCaller {
         val manager = PluginManager(runtimeRoot(), compatibility())
-        val input = manager.captureStandardPreparation(hostDomainId)
+        return PluginRuntimeSet.Companion.PreparedCaller(manager.buildRuntime(hostDomainId) { input ->
+            prepareCaptured(manager, input, environment).runtime
+        })
+    }
+
+    private fun prepareCaptured(
+        manager: PluginManager,
+        input: org.lsposed.lsprivilege.plugin.host.StandardPreparationInput,
+        environment: PluginRuntimeEnvironment,
+    ): PluginRuntimeSet.Companion.PreparedCaller {
         val parent = runtimeRoot().resolve("prepared")
         Files.createDirectories(parent)
         val directory = Files.createTempDirectory(parent, "caller-")
@@ -233,7 +196,7 @@ internal class AndroidPluginHostBootstrap(
                 factory.open(material.revision, dependencies, platform, retention)
             }
             val content = copies.associate { it.location to it.materializeContent(retention) }
-            return PluginRuntimeSet.prepareCaller(input, modules, contextFactory, content)
+            return PluginRuntimeSet.prepareCaller(input, modules, content, factory, environment, compatibility())
         } catch (failure: Throwable) {
             modules?.let { runCatching(it::close).onFailure(failure::addSuppressed) }
             runCatching(retention::close).onFailure(failure::addSuppressed)
@@ -242,19 +205,6 @@ internal class AndroidPluginHostBootstrap(
     }
 
     private fun compatibility(): HostCompatibility = androidPluginHostCompatibility()
-
-    private fun persistActivation(
-        manager: PluginManager,
-        activation: PluginActivationRecord,
-        expectedRevision: Long? = null,
-    ) {
-        when (val result = manager.putActivation(activation, expectedRevision)) {
-            is ActivationMutationResult.Applied -> Unit
-            is ActivationMutationResult.Rejected -> error(
-                "activation mutation rejected (${result.code}): ${result.diagnostic}",
-            )
-        }
-    }
 
     private fun runtimeRoot(): Path = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
 }

@@ -22,7 +22,7 @@ internal object BundledPluginArchiveIndex {
             require(!path.contains('\\') && path.split('/').none { it.isEmpty() || it == "." || it == ".." }) {
                 "bundled plugin archive path is not normalized"
             }
-            require(path.endsWith(".glplugin.zip")) { "bundled plugin entry is not a plugin ZIP archive" }
+            require(path.endsWith(".zip")) { "bundled plugin entry is not a distribution ZIP archive" }
         }
         return paths
     }

@@ -77,6 +77,26 @@ data class ModuleModel(
     val resources: List<ResourceModel>,
     val i18n: List<I18nBundleModel>,
     val settings: SettingsModel?,
+    val migrations: List<DataMigrationModel> = emptyList(),
+)
+
+enum class DataMigrationScopeModel { RESOURCE, SETTINGS, STORAGE }
+
+data class DataMigrationModel(
+    val scope: DataMigrationScopeModel,
+    val scopeId: String,
+    val fromVersion: Long,
+    val toVersion: Long,
+    val idempotencyKey: String,
+    val implementationPoint: String,
+    val implementationId: String,
+    val sourceContract: String?,
+    val targetContract: String?,
+    val targetCodecGroupId: String?,
+    val targetCodecPluginId: String?,
+    val targetCodecModuleId: String?,
+    val targetCodecPoint: String?,
+    val targetCodecId: String?,
 )
 
 enum class SettingsDefaultPolicyModel { FAIL_CLOSED, USE_DEFAULTS }
@@ -126,6 +146,8 @@ data class ResourceModel(
     val id: String,
     val path: String,
     val mediaType: String?,
+    val typeId: String? = null,
+    val contractId: String? = null,
 )
 
 data class I18nBundleModel(

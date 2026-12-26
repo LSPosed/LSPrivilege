@@ -84,17 +84,6 @@ data class PluginPackageIdentity(
     }
 }
 
-internal fun org.lsposed.lsprivilege.plugin.api.PluginIdentity.toPackageIdentity(): PluginPackageIdentity =
-    PluginPackageIdentity(
-        coordinate = coordinate,
-        versionCode = versionCode,
-        target = TargetModel(
-            platform = PlatformModel.valueOf(target.platform.name),
-            architecture = ArchitectureModel.valueOf(target.architecture.name),
-            minimumPlatformVersion = target.minimumPlatformVersion,
-        ),
-    )
-
 data class InstalledPluginPackage(
     val identity: PluginPackageIdentity,
     val directory: Path,

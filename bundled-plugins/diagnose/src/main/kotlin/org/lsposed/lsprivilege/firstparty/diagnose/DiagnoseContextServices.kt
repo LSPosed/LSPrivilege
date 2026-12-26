@@ -5,13 +5,47 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import kotlinx.coroutines.flow.first
+import org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult
+import org.lsposed.lsprivilege.plugin.api.ArtifactReader
+import org.lsposed.lsprivilege.plugin.api.ArtifactRef
 import org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult
 import org.lsposed.lsprivilege.plugin.api.PluginReadableSource
+import org.lsposed.lsprivilege.plugin.api.ReadablePayload
 
 internal object DiagnoseContextServices {
     private val appMarkerKey = stringPreferencesKey("diagnose.app.marker")
+    private val artifactIdKey = stringPreferencesKey("diagnose.artifact.id")
+    private val artifactKindKey = stringPreferencesKey("diagnose.artifact.kind")
+    private val artifactDigestKey = stringPreferencesKey("diagnose.artifact.digest")
+
+    private val resourceType = org.lsposed.lsprivilege.plugin.api.ResourceType(
+        "diagnose.frozen.resource",
+        codec = object : org.lsposed.lsprivilege.plugin.api.ResourceCodec<String> {
+            override fun encode(value: String) = value.encodeToByteArray()
+            override fun decode(bytes: ByteArray) = bytes.decodeToString()
+        },
+    )
+
+    suspend fun resourceCount(context: PluginContext): Int = context.resourceLibrary.query(resourceType).size
+
+    suspend fun resourceRoundTrip(context: PluginContext, value: String) {
+        val library = context.resourceLibrary
+        val result = library.create(resourceType, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value))
+            as org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.Committed
+        val read = library.read(resourceType, result.record.ref, result.record.ref.revision)
+            as org.lsposed.lsprivilege.plugin.api.ResourceReadResult.Value
+        check(read.value == value)
+    }
+
+    suspend fun artifactRoundTrip(context: PluginContext, value: String): Boolean {
+        val result = context.artifacts.ingest(ARTIFACT_KIND, "Frozen caller marker", "text/plain",
+            ByteArrayPayload(value.encodeToByteArray()))
+        val ref = (result as? ArtifactIngestResult.Committed)?.ref
+            ?: error("Diagnose artifact ingest failed: $result")
+        return context.artifacts.open(ref).use(::readUtf8) == value
+    }
 
     suspend fun prepareApp(context: PluginContext) {
         Files.writeString(
@@ -19,7 +53,21 @@ internal object DiagnoseContextServices {
             APP_MARKER,
             StandardCharsets.UTF_8,
         )
-        context.settings.edit { preferences -> preferences[appMarkerKey] = APP_MARKER }
+        val artifact = when (val result = context.artifacts.ingest(
+            kind = ARTIFACT_KIND,
+            displayName = "Diagnose context marker",
+            mediaType = "text/plain",
+            payload = ByteArrayPayload(APP_MARKER.encodeToByteArray()),
+        )) {
+            is ArtifactIngestResult.Committed -> result.ref
+            is ArtifactIngestResult.Failed -> error("Diagnose artifact ingest failed: ${result.code}")
+        }
+        context.settings.edit { preferences ->
+            preferences[appMarkerKey] = APP_MARKER
+            preferences[artifactIdKey] = artifact.id
+            preferences[artifactKindKey] = artifact.kind
+            preferences[artifactDigestKey] = artifact.digest
+        }
         context.logger("diagnose.context.app").info("Diagnose App context services prepared")
     }
 
@@ -31,7 +79,18 @@ internal object DiagnoseContextServices {
         val marker = runCatching {
             Files.readString(context.storage.resolveData("app-context.marker"), StandardCharsets.UTF_8)
         }.getOrNull()
-        val settingsMarker = context.settings.data.first()[appMarkerKey]
+        val settings = context.settings.data.first()
+        val settingsMarker = settings[appMarkerKey]
+        val artifactRef = runCatching {
+            ArtifactRef(
+                requireNotNull(settings[artifactIdKey]),
+                requireNotNull(settings[artifactKindKey]),
+                requireNotNull(settings[artifactDigestKey]),
+            )
+        }.getOrNull()
+        val artifactMarker = artifactRef?.let { ref ->
+            runCatching { context.artifacts.open(ref).use(::readUtf8) }.getOrNull()
+        }
         val cache = context.storage.resolveCache("worker-context.marker")
         val temporary = context.storage.resolveTemporary("worker-context.marker")
         Files.writeString(cache, WORKER_MARKER, StandardCharsets.UTF_8)
@@ -62,6 +121,11 @@ internal object DiagnoseContextServices {
                 settingsMarker == APP_MARKER,
                 settingsMarker ?: "Plugin settings marker was unavailable",
             ),
+            DiagnoseCheckResult(
+                "plugin-artifact-store",
+                artifactMarker == APP_MARKER,
+                artifactMarker ?: "Plugin ArtifactStore marker was unavailable",
+            ),
         )
     }
 
@@ -77,6 +141,37 @@ internal object DiagnoseContextServices {
         return output.toString("UTF-8")
     }
 
+    private fun readUtf8(source: ArtifactReader): String {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(4096)
+        while (true) {
+            val count = source.read(buffer, 0, buffer.size)
+            if (count < 0) break
+            if (count == 0) continue
+            output.write(buffer, 0, count)
+        }
+        return output.toString("UTF-8")
+    }
+
+    private class ByteArrayPayload(private val bytes: ByteArray) : ReadablePayload {
+        override fun open(): ArtifactReader = object : ArtifactReader {
+            private var offset = 0
+            override val size: Long = bytes.size.toLong()
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                require(offset >= 0 && length >= 0 && offset + length <= buffer.size)
+                if (this.offset == bytes.size) return -1
+                val count = minOf(length, bytes.size - this.offset)
+                bytes.copyInto(buffer, offset, this.offset, this.offset + count)
+                this.offset += count
+                return count
+            }
+
+            override fun close() = Unit
+        }
+    }
+
     private const val APP_MARKER = "app-context-ready"
     private const val WORKER_MARKER = "worker-context-ready"
+    private const val ARTIFACT_KIND = "diagnose-context"
 }

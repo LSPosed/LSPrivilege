@@ -69,11 +69,13 @@ tasks.withType<JavaCompile>().configureEach {
 dependencies {
     api("org.apache.logging.log4j:log4j-api:2.26.1")
     api(kotlin("stdlib"))
+    api("org.osgi:org.osgi.service.feature:1.0.0")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     api("org.jetbrains.kotlinx:kotlinx-serialization-core:1.12.0")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     api("androidx.datastore:datastore-preferences-core:1.3.0")
     api("net.java.dev.jna:jna:5.19.1")
+    testRuntimeOnly("org.apache.felix:org.apache.felix.feature:1.0.2")
     testImplementation(kotlin("reflect"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.apache.logging.log4j:log4j-core:2.26.1")

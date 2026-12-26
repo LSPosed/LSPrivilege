@@ -46,6 +46,7 @@ data class FrozenRunModule(
     val model: ModuleModel,
     val fileIds: List<String>,
     val resolvedDependencies: List<RuntimeModuleId> = emptyList(),
+    val identity: org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
 )
 
 data class FrozenRunFile(
@@ -255,15 +256,7 @@ internal class FrozenPhysicalRunPreparation(
     }
 }
 
-private fun FrozenRunModule.contains(ref: ExactExtensionRef): Boolean {
-    val target = plugin.target
-    return plugin.coordinate == ref.plugin.coordinate &&
-        plugin.versionCode == ref.plugin.versionCode &&
-        target.platform.name == ref.plugin.target.platform.name &&
-        target.architecture.name == ref.plugin.target.architecture.name &&
-        target.minimumPlatformVersion == ref.plugin.target.minimumPlatformVersion &&
-        id.moduleId == ref.moduleId
-}
+private fun FrozenRunModule.contains(ref: ExactExtensionRef): Boolean = identity == ref.module
 
 private enum class FrozenSnapshotState { AVAILABLE, SPLIT, CLOSED }
 
@@ -281,6 +274,7 @@ class LocalPluginRunLauncher internal constructor(
     private val classLoaders: ModuleClassLoaderFactory,
     private val environment: PluginRuntimeEnvironment,
     private val compatibility: HostCompatibility,
+    private val prepareExecution: ((MaterializedRunWorkspace, FrozenOperationInvocation) -> PluginRunRuntime)? = null,
 ) : PluginRunLauncher {
     override fun start(snapshot: FrozenRunSnapshot): PluginRunHandle = startSession(snapshot)
 
@@ -298,7 +292,9 @@ class LocalPluginRunLauncher internal constructor(
         val parts = snapshot.split()
         val workspace = LocalRunMaterializer(workspaceRoot).materialize(parts.physical)
         return try {
-            val runtime = PluginRunRuntime.open(workspace, parts.invocation, classLoaders, environment, compatibility)
+            val prepare = requireNotNull(prepareExecution) { "The retired Operation request transport has no execution backend" }
+            val runtime = prepare(workspace, parts.invocation)
+            require(runtime.workspace === workspace) { "Prepared execution owns a different workspace" }
             if (beforeOperationAdmission == null) {
                 runtime.start()
             } else {
@@ -319,13 +315,7 @@ class LocalPluginRunLauncher internal constructor(
 }
 
 class PluginRunCoordinator internal constructor(
-    private val source: PluginRuntimeSet,
-    private val dataRuntime: PluginDataRuntime,
     private val workspaceRoot: Path,
-    private val classLoaders: ModuleClassLoaderFactory,
-    private val environment: PluginRuntimeEnvironment,
-    private val hostApiMajor: Int,
-    private val hostApiMinor: Int,
     private val runLauncher: PluginRunLauncher,
 ) {
     internal fun attackContainer(): org.lsposed.lsprivilege.plugin.api.Container =
@@ -357,341 +347,7 @@ class PluginRunCoordinator internal constructor(
         runLauncher as? LocalPluginRunLauncher
             ?: error("admission test hook requires the explicitly selected local run launcher")
 
-    internal fun operationRoute(
-        caller: ExactExtensionRef,
-        activationDomain: OperationActivationDomain,
-        executionDomain: ExecutionDomain,
-        bindingPlan: OperationBindingPlan = OperationBindingPlan.EMPTY,
-    ): GeneratedOperationRoute = object : GeneratedOperationRoute, AutoCloseable {
-        private var closed = false
-        private val childSessions = LinkedHashSet<PluginRunHandle>()
-
-        override suspend fun invoke(
-            ref: OperationRef<*, *>,
-            arguments: List<Any?>,
-        ): Any? {
-            val admitted = this@PluginRunCoordinator.source.operations
-                .activate(activationDomain, caller, bindingPlan).runtime(ref)
-            val adapter = requireNotNull(admitted.contributionFactory.transportAdapter) {
-                "tool Operation has no generated transport adapter"
-            }
-            require(arguments.size == 1) { "container Operation transport requires one request argument" }
-            val request = adapter.encode(ref, requireNotNull(arguments.single()) { "Operation request is null" })
-            return adapter.decodeResult(ref, invokeEncoded(ref, request))
-        }
-
-        private suspend fun invokeEncoded(
-            ref: OperationRef<*, *>,
-            request: org.lsposed.lsprivilege.plugin.api.EncodedOperationRequest,
-        ): org.lsposed.lsprivilege.plugin.api.OperationCallResult {
-            check(!synchronized(this) { closed }) { "source operation executor is closed" }
-            val callerContribution = try {
-                this@PluginRunCoordinator.source.extensions.requireCoreContribution(caller)
-            } catch (_: RuntimeException) {
-                return OperationOutcome.Refused("operation.caller.unavailable", "operation caller is unavailable")
-            }
-            val operation = ref
-            if (request.operation != operation) {
-                return OperationOutcome.Refused("operation.request.invalid", "encoded request identifies another operation")
-            }
-            val admitted = this@PluginRunCoordinator.source.operations
-                .activate(activationDomain, caller, bindingPlan).runtime(operation)
-            val descriptor = admitted.descriptor.operations.singleOrNull { it.ref == operation }
-                ?: return OperationOutcome.Refused("operation.missing", "tool operation is not admitted")
-            if (executionDomain !in descriptor.domains) {
-                return OperationOutcome.Refused("operation.domain.mismatch", "tool operation is unavailable in this domain")
-            }
-            try {
-                requireProviderVisible(callerContribution.owner, admitted.owner)
-            } catch (_: IllegalArgumentException) {
-                return OperationOutcome.Refused("operation.provider.unavailable", "tool operation is not visible to this source")
-            }
-            val snapshot = try {
-                freeze(
-                    PluginRunKind.NESTED_OPERATION,
-                    caller,
-                    executionDomain,
-                    activationDomain,
-                    operation,
-                    request.value,
-                    RuntimeModuleId(caller.plugin.toPackageIdentity(), caller.moduleId),
-                    request.artifactRefs,
-                    request.resourceRefs,
-                )
-            } catch (_: RuntimeException) {
-                return OperationOutcome.Refused("operation.request.resources-invalid", "tool request resources are invalid")
-            }
-            val session = try {
-                start(snapshot)
-            } catch (_: RuntimeException) {
-                return OperationOutcome.Refused("operation.run.unavailable", "tool operation could not be started")
-            }
-            synchronized(this) {
-                if (closed) {
-                    session.close()
-                    return OperationOutcome.Cancelled(org.lsposed.lsprivilege.plugin.api.ExternalEffectState.NONE)
-                }
-                childSessions += session
-            }
-            return try {
-                val terminal = session.await()
-                val result = terminal.primaryOutcome ?: OperationOutcome.Unknown(
-                    "operation.result.missing",
-                    "tool operation returned no result",
-                    org.lsposed.lsprivilege.plugin.api.ExternalEffectState.UNKNOWN,
-                )
-                result
-            } finally {
-                session.close()
-                synchronized(this) { childSessions.remove(session) }
-            }
-        }
-
-        override fun invokeBlocking(
-            ref: OperationRef<*, *>,
-            arguments: List<Any?>,
-        ): Any? = kotlinx.coroutines.runBlocking {
-            invoke(ref, arguments)
-        }
-
-        override fun close() {
-            val sessions = synchronized(this) {
-                if (closed) return
-                closed = true
-                childSessions.toList()
-            }
-            sessions.forEach(PluginRunHandle::close)
-        }
-    }
-
-    private suspend fun freeze(
-        kind: PluginRunKind,
-        caller: ExactExtensionRef,
-        executionDomain: ExecutionDomain,
-        activationDomain: OperationActivationDomain,
-        operation: OperationRef<*, *>,
-        request: OperationValue,
-        root: RuntimeModuleId,
-        artifactRefs: List<ArtifactRef>,
-        resourceRefs: List<EncodedResourceRef> = emptyList(),
-    ): FrozenRunSnapshot {
-        val artifacts = ArrayList<ArtifactSnapshot>()
-        var delegatedCleanup = false
-        try {
-            return afterCanonicalFrozenLocale(environment.locale) { locale ->
-                val resources = resourceRefs.map { encoded ->
-                    val type = encoded.valueType
-                    val owner = source.modules.resolveUniqueModule(type.coordinate, type.moduleId)
-                    val expectedClass = source.modules.requireOwnedClass(owner, type.className)
-                    require(encoded.ref.typeId.isNotBlank()) { "resource reference has no resource type id" }
-                    val resourceLibrary = environment.resourceLibraryFactory(
-                        owner.plugin.toApiIdentity(),
-                        org.lsposed.lsprivilege.plugin.api.ModuleIdentity(owner.plugin.toApiIdentity(), owner.moduleId),
-                    )
-                    val frozen = resourceLibrary.freeze(encoded.ref)
-                    require(frozen.ref == encoded.ref) { "resource library froze another reference" }
-                    FrozenRunResource(encoded.ref, type, frozen.bytes).also {
-                        require(expectedClass.classLoader === source.modules.loader(owner)) {
-                            "resource type has the wrong loaded owner"
-                        }
-                    }
-                }
-                artifactRefs.forEach { ref -> artifacts += dataRuntime.freezeRunArtifact(ref) }
-                delegatedCleanup = true
-                freezePrepared(
-                    kind,
-                    caller,
-                    executionDomain,
-                    activationDomain,
-                    operation,
-                    request,
-                    locale,
-                    root,
-                    artifacts,
-                    dataRuntime.operationBindingPlan(activationDomain),
-                    resources,
-                )
-            }
-        } catch (error: Throwable) {
-            if (!delegatedCleanup) {
-                artifacts.asReversed().forEach { artifact ->
-                    try {
-                        artifact.close()
-                    } catch (cleanup: Throwable) {
-                        error.addSuppressed(cleanup)
-                    }
-                }
-            }
-            throw error
-        }
-    }
-
-    private fun freezePrepared(
-        kind: PluginRunKind,
-        caller: ExactExtensionRef,
-        executionDomain: ExecutionDomain,
-        activationDomain: OperationActivationDomain,
-        operation: OperationRef<*, *>,
-        request: OperationValue,
-        locale: String,
-        root: RuntimeModuleId,
-        artifacts: List<ArtifactSnapshot>,
-        operationBindings: OperationBindingPlan,
-        resources: List<FrozenRunResource> = emptyList(),
-    ): FrozenRunSnapshot {
-            val selectedOperationRoots = operationBindings.selections.asSequence()
-                .filter { it.caller == caller }
-                .map { RuntimeModuleId(it.implementation.plugin.toPackageIdentity(), it.implementation.moduleId) }
-                .plus(
-                    operationBindings.extensionSelections.asSequence()
-                        .filter { it.caller == caller }
-                        .flatMap { it.contributions.asSequence() }
-                        .map { RuntimeModuleId(it.plugin.toPackageIdentity(), it.moduleId) },
-                )
-                .plus(
-                    operationBindings.domainEnabledInstallations.asSequence().flatMap { identity ->
-                        source.pluginSet.moduleOrder.asSequence()
-                            .filter { it.plugin.identity == identity }
-                            .map { it.runtimeId() }
-                    },
-                )
-                .toList()
-            val closure = moduleClosure(root, selectedOperationRoots)
-        val plugins = closure.map { it.plugin }.distinctBy { it.identity }
-        val retention = source.pluginSet.retainInstalledDirectories(plugins.map { it.directory })
-        try {
-            val (modules, files) = freezeModuleFiles(closure)
-            return FrozenRunSnapshot(
-                runId = java.util.UUID.randomUUID().toString().replace("-", ""),
-                hostApiMajor = hostApiMajor,
-                hostApiMinor = hostApiMinor,
-                kind = kind,
-                caller = caller,
-                executionDomain = executionDomain,
-                activationDomain = activationDomain,
-                operation = operation,
-                request = request,
-                locale = locale,
-                modules = modules,
-                files = files,
-                artifacts = artifacts,
-                resources = resources,
-                directoryRetention = retention,
-                operationBindings = operationBindings,
-            )
-        } catch (error: Throwable) {
-            artifacts.asReversed().forEach { artifact ->
-                try {
-                    artifact.close()
-                } catch (cleanup: Throwable) {
-                    error.addSuppressed(cleanup)
-                }
-            }
-            try {
-                retention.close()
-            } catch (cleanup: Throwable) {
-                error.addSuppressed(cleanup)
-            }
-            throw error
-        }
-    }
-
-    private fun moduleClosure(
-        root: RuntimeModuleId,
-        additionalRoots: Collection<RuntimeModuleId> = emptyList(),
-    ): List<LoadedPluginModule> {
-        val byId = source.pluginSet.moduleOrder.associateBy(LoadedPluginModule::runtimeId)
-        val included = linkedSetOf<RuntimeModuleId>()
-        fun include(id: RuntimeModuleId) {
-            if (!included.add(id)) return
-            val loaded = requireNotNull(byId[id]) { "run module is not loaded: $id" }
-            loaded.resolvedDependencies.forEach(::include)
-        }
-        include(root)
-        additionalRoots.forEach(::include)
-        return source.pluginSet.moduleOrder.filter { it.runtimeId() in included }
-    }
-
-    private fun requireProviderVisible(caller: LoadedPluginModule, provider: RuntimeModuleId) {
-        val visible = moduleClosure(caller.runtimeId())
-            .mapTo(hashSetOf(), LoadedPluginModule::runtimeId)
-        require(provider in visible) { "operation surface provider is not visible to the backend module" }
-    }
-
-    private fun freezeModuleFiles(
-        closure: List<LoadedPluginModule>,
-    ): Pair<List<FrozenRunModule>, List<FrozenRunFile>> {
-        val files = linkedMapOf<String, FrozenRunFile>()
-        val modules = closure.map { loaded ->
-            val plugin = loaded.plugin.identity
-            val roles = linkedMapOf<String, FrozenRunFileRole>()
-            loaded.module.codeRoots.forEach { roles[it] = FrozenRunFileRole.CODE }
-            loaded.module.nativeLibraries.forEach { roles[it.path] = FrozenRunFileRole.NATIVE }
-            loaded.module.resources.forEach { roles.putIfAbsent(it.path, FrozenRunFileRole.RESOURCE) }
-            loaded.module.i18n.forEach { roles.putIfAbsent(it.path, FrozenRunFileRole.I18N) }
-            val fileIds = roles.flatMap { (relative, role) ->
-                val declaration = loaded.plugin.admitted.manifest.files.single { it.path == relative }
-                val declaredPath = loaded.plugin.directory.resolve(relative).normalize()
-                val payloadPaths = when (declaration.kind) {
-                    FileKindModel.FILE -> listOf(declaredPath)
-                    FileKindModel.DIRECTORY -> Files.walk(declaredPath).use { paths ->
-                        paths.peek { path ->
-                            require(!Files.isSymbolicLink(path)) {
-                                "run directory payload contains a symbolic link: $relative"
-                            }
-                        }.filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
-                            .sorted()
-                            .toList()
-                    }.also { children ->
-                        require(children.isNotEmpty()) { "run directory payload is empty: $relative" }
-                    }
-                }
-                payloadPaths.map { path ->
-                    require(path.startsWith(loaded.plugin.directory) && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-                        "run payload is not a regular installed file: $path"
-                    }
-                    val payloadRelative = loaded.plugin.directory.relativize(path).joinToString("/")
-                    val id = fileId(plugin, payloadRelative)
-                    val digest = declaration.sha256?.takeIf { declaration.kind == FileKindModel.FILE } ?: runSha256(path)
-                    val frozen = FrozenRunFile(id, plugin, payloadRelative, role, Files.size(path), digest, path)
-                    files[id]?.let { require(it == frozen) { "shared run file declaration differs" } }
-                    files.putIfAbsent(id, frozen)
-                    id
-                }
-            }
-            FrozenRunModule(
-                RuntimeModuleId(plugin, loaded.module.id),
-                plugin,
-                loaded.module,
-                java.util.List.copyOf(fileIds),
-                loaded.resolvedDependencies,
-            )
-        }
-        closure.map { it.plugin }.distinctBy { it.identity }.forEach { installed ->
-            val relative = PLUGIN_MANIFEST_PATH
-            val path = installed.directory.resolve(relative)
-            val id = fileId(installed.identity, relative)
-            files[id] = FrozenRunFile(
-                id,
-                installed.identity,
-                relative,
-                FrozenRunFileRole.MANIFEST,
-                Files.size(path),
-                runSha256(path),
-                path,
-            )
-        }
-        return java.util.List.copyOf(modules) to java.util.List.copyOf(files.values)
-    }
-
-    private fun <T> requireExactRefs(label: String, declared: List<T>, encoded: List<T>) {
-        require(declared.toSet().size == declared.size) { "$label refs contain duplicates" }
-        require(encoded.toSet().size == encoded.size) { "encoded $label refs contain duplicates" }
-        require(declared.toSet() == encoded.toSet()) { "$label refs differ from the encoded request" }
-    }
 }
-
-private fun OperationRefModel.toApi() = OperationRef<Any, Any>(contractId, dispatchKey)
 
 internal fun fileId(plugin: PluginPackageIdentity, relativePath: String): String =
     "${plugin.coordinate.groupId}:${plugin.coordinate.pluginId}:${plugin.versionCode}:${plugin.target.platform.name}:${plugin.target.architecture.name}:${plugin.target.minimumPlatformVersion ?: "any"}:$relativePath"

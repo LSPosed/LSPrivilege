@@ -2,6 +2,7 @@ package org.lsposed.lsprivilege.plugin.host
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -19,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -42,22 +44,28 @@ import org.lsposed.lsprivilege.plugin.api.PluginLocaleFallback
 import org.lsposed.lsprivilege.plugin.api.PluginLocalization
 import org.lsposed.lsprivilege.plugin.api.PluginReadableSource
 import org.lsposed.lsprivilege.plugin.api.PluginStorage
+import org.lsposed.lsprivilege.plugin.api.ResourceContractId
 import org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration
+import org.lsposed.lsprivilege.plugin.api.PluginMigrationDescriptor
+import org.lsposed.lsprivilege.plugin.api.PluginMigrationInput
+import org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind
+import org.lsposed.lsprivilege.plugin.api.ReadablePayload
 import org.lsposed.lsprivilege.plugin.core.I18nBundleModel
 import org.lsposed.lsprivilege.plugin.core.FileKindModel
 import org.lsposed.lsprivilege.plugin.core.SettingsDefaultPolicyModel
 import org.lsposed.lsprivilege.plugin.core.SettingsMigrationModel
 
-internal class PluginContextScope : AutoCloseable {
+internal class PluginContextScope(private val closeWithOwner: Boolean = true) : AutoCloseable {
     private val accepting = AtomicBoolean(true)
     private val handles = ConcurrentHashMap.newKeySet<AutoCloseable>()
 
     fun requireOpen() {
-        check(accepting.get()) { "plugin context scope is closed" }
+        check(!closeWithOwner || accepting.get()) { "plugin context scope is closed" }
     }
 
     @Synchronized
     fun <T : AutoCloseable> own(handle: T): T {
+        if (!closeWithOwner) return handle
         requireOpen()
         handles += handle
         if (!accepting.get()) {
@@ -78,11 +86,13 @@ internal class PluginContextScope : AutoCloseable {
     }
 
     fun stopAccepting() {
+        if (!closeWithOwner) return
         accepting.set(false)
     }
 
     @Synchronized
     override fun close() {
+        if (!closeWithOwner) return
         stopAccepting()
         val failures = ArrayList<Throwable>()
         handles.toList().asReversed().forEach { handle ->
@@ -113,6 +123,27 @@ internal class PluginSettingsOwner(
 
     init {
         require(migrationTimeoutMillis > 0) { "settings migration timeout must be positive" }
+    }
+
+    /** Process infrastructure only: cached stores retain paths and scopes, never a caller graph. */
+    fun standard(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): DataStore<Preferences> {
+        val featureFamily = listOf(module.plugin.feature.groupId, module.plugin.feature.artifactId,
+            module.plugin.feature.type, module.plugin.feature.classifier).joinToString("|")
+        val artifactFamily = listOf(module.artifact.groupId, module.artifact.artifactId,
+            module.artifact.type, module.artifact.classifier).joinToString("|")
+        val relative = Paths.get("standard", dataSha256(featureFamily.encodeToByteArray()),
+            dataSha256(artifactFamily.encodeToByteArray()))
+        createNoFollowDirectories(root, relative)
+        val path = root.resolve(relative).resolve("preferences.preferences_pb").toAbsolutePath().normalize()
+        return standardStores.computeIfAbsent(path) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try { StoreEntry(storeFactory(path, scope), scope) }
+            catch (error: Throwable) { scope.cancel(); throw error }
+        }.store
+    }
+
+    companion object {
+        private val standardStores = ConcurrentHashMap<Path, StoreEntry>()
     }
 
     @Synchronized
@@ -442,14 +473,7 @@ private class SettingsAuthorityCoordinator(
     }
 
     private fun validateDataFile(name: String) {
-        val data = directory.resolve(name)
-        requireNoFollowFile(directory, data)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            runBlocking { withTimeout(migrationTimeoutMillis) { storeFactory(data, scope).data.first() } }
-        } finally {
-            scope.cancel()
-        }
+        validatePreferencesDataFile(directory, name, storeFactory, migrationTimeoutMillis)
     }
 
     private fun freshGeneration(minimum: Long? = null): Long {
@@ -585,7 +609,19 @@ private data class SettingsAuthority(
     val dataFile: String,
     val packageIdentity: String,
     val lastMigrationKey: String?,
+    val dataMigrationKey: String? = null,
+    val dataMigrationOutputs: List<SettingsMigrationOutputFact> = emptyList(),
 )
+
+private data class SettingsMigrationOutputFact(
+    val id: String,
+    val mediaType: String,
+    val key: String,
+    val length: Long,
+    val digest: String,
+) {
+    fun prepared() = MigrationPreparedObject(id, mediaType, HostObjectRef(key, length, digest))
+}
 
 private fun migrationChain(
     fromVersion: Long,
@@ -611,12 +647,26 @@ private fun encodeSettingsAuthority(value: SettingsAuthority): ByteArray = JsonO
         "dataFile" to JsonPrimitive(value.dataFile),
         "packageIdentity" to JsonPrimitive(value.packageIdentity),
         "lastMigrationKey" to (value.lastMigrationKey?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull),
+        "dataMigrationKey" to (value.dataMigrationKey?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull),
+        "dataMigrationOutputs" to kotlinx.serialization.json.JsonArray(value.dataMigrationOutputs.map { output ->
+            JsonObject(
+                mapOf(
+                    "id" to JsonPrimitive(output.id),
+                    "mediaType" to JsonPrimitive(output.mediaType),
+                    "key" to JsonPrimitive(output.key),
+                    "length" to JsonPrimitive(output.length),
+                    "digest" to JsonPrimitive(output.digest),
+                ),
+            )
+        }),
     ),
 ).toString().encodeToByteArray()
 
 private fun decodeSettingsAuthority(bytes: ByteArray): SettingsAuthority {
     val value = kotlinx.serialization.json.Json.parseToJsonElement(bytes.decodeToString()).jsonObject
-    require(value.keys == setOf("schemaVersion", "generation", "dataFile", "packageIdentity", "lastMigrationKey")) {
+    val legacyKeys = setOf("schemaVersion", "generation", "dataFile", "packageIdentity", "lastMigrationKey")
+    val currentKeys = legacyKeys + setOf("dataMigrationKey", "dataMigrationOutputs")
+    require(value.keys == legacyKeys || value.keys == currentKeys) {
         "settings authority has missing or unknown fields"
     }
     val dataFile = value.getValue("dataFile").jsonPrimitive.content
@@ -631,8 +681,368 @@ private fun decodeSettingsAuthority(bytes: ByteArray): SettingsAuthority {
                 require(key.isNotBlank()) { "settings authority migration key is blank" }
             }
         },
+        dataMigrationKey = value["dataMigrationKey"]?.let {
+            if (it is kotlinx.serialization.json.JsonNull) null else it.jsonPrimitive.content.also { key ->
+                require(key.isNotBlank()) { "settings data migration key is blank" }
+            }
+        },
+        dataMigrationOutputs = value["dataMigrationOutputs"]?.let { element ->
+            element as kotlinx.serialization.json.JsonArray
+            element.map { item ->
+                val output = item.jsonObject
+                require(output.keys == setOf("id", "mediaType", "key", "length", "digest"))
+                SettingsMigrationOutputFact(
+                    output.getValue("id").jsonPrimitive.content,
+                    output.getValue("mediaType").jsonPrimitive.content,
+                    output.getValue("key").jsonPrimitive.content,
+                    output.getValue("length").jsonPrimitive.content.toLong(),
+                    output.getValue("digest").jsonPrimitive.content,
+                ).also { it.prepared() }
+            }
+        }.orEmpty(),
     )
 }
+
+internal class SettingsDataMigrationRecoveryAuthority(root: Path) : PluginMigrationRecoveryAuthority {
+    internal val directory = root.toAbsolutePath().normalize().also(::createNoFollowDirectory)
+    internal val objects = HostObjectStore(directory.resolve("data-migration-objects"))
+
+    init {
+        PluginStoreTransactionLock.withLock(directory) { recoverInterruptedCommit() }
+    }
+
+    override fun committed(idempotencyKey: String): MigrationCommitFact? =
+        PluginStoreTransactionLock.withLock(directory) {
+            val authority = readAuthority() ?: return@withLock null
+            if (authority.dataMigrationKey != idempotencyKey) return@withLock null
+            MigrationCommitFact(
+                idempotencyKey,
+                authority.packageIdentity,
+                authority.generation,
+                authority.dataMigrationOutputs.map(SettingsMigrationOutputFact::prepared),
+            )
+        }
+
+    override fun recoverOutputs(referenced: Set<HostObjectRef>): HostObjectRecovery =
+        PluginStoreTransactionLock.withLock(directory) {
+            recoverInterruptedCommit()
+            val committedRefs = readAuthority()?.dataMigrationOutputs.orEmpty()
+                .mapTo(linkedSetOf()) { it.prepared().ref }
+            objects.recover(
+                mapOf(
+                    SETTINGS_MIGRATION_INPUT_OWNER to emptySet(),
+                    SETTINGS_MIGRATION_OUTPUT_OWNER to (committedRefs + referenced),
+                ),
+            )
+        }
+
+    internal fun recoverInterruptedCommit() {
+        Files.list(directory).use { entries ->
+            entries.filter {
+                SETTINGS_DATA_MIGRATION_STAGING.matches(it.fileName.toString()) &&
+                    it.toAbsolutePath().normalize() !in activeSettingsMigrationStaging
+            }
+                .sorted()
+                .forEach { path ->
+                    require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) {
+                        "settings migration staging is not a regular file"
+                    }
+                    Files.delete(path)
+                }
+        }
+        val ledger = directory.resolve(SETTINGS_DATA_MIGRATION_PREPARE_LEDGER)
+        if (Files.notExists(ledger, LinkOption.NOFOLLOW_LINKS)) return
+        requireNoFollowFile(directory, ledger)
+        val target = Files.readAllBytes(ledger).toString(Charsets.UTF_8)
+        require(SETTINGS_DATA_FILE.matches(target)) { "settings data migration ledger target is invalid" }
+        val active = readAuthority()?.dataFile
+        if (active != target) Files.deleteIfExists(directory.resolve(target))
+        Files.deleteIfExists(ledger)
+    }
+
+    internal fun authorityBytes(): ByteArray? {
+        val path = directory.resolve(SETTINGS_AUTHORITY)
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return null
+        requireNoFollowFile(directory, path)
+        return Files.readAllBytes(path)
+    }
+
+    internal fun publishedMigrationKey(): String? = readAuthority()?.dataMigrationKey
+
+    private fun readAuthority(): SettingsAuthority? = authorityBytes()?.let(::decodeSettingsAuthority)
+}
+
+internal class SettingsDataMigrationAuthority(
+    root: Path,
+    private val descriptor: PluginMigrationDescriptor,
+    private val storeFactory: (Path, CoroutineScope) -> DataStore<Preferences>,
+    private val validationTimeoutMillis: Long,
+) : PluginMigrationAuthority, StagedPluginMigrationAuthority {
+    private val recovery = SettingsDataMigrationRecoveryAuthority(root)
+    private val directory = recovery.directory
+    private val objects = recovery.objects
+
+    init {
+        require(descriptor.scopeKind == PluginMigrationScopeKind.SETTINGS)
+        require(validationTimeoutMillis > 0) { "settings migration validation timeout must be positive" }
+    }
+
+    override fun committed(idempotencyKey: String): MigrationCommitFact? = recovery.committed(idempotencyKey)
+
+    override fun freeze(descriptor: PluginMigrationDescriptor): FrozenMigrationAuthority =
+        PluginStoreTransactionLock.withLock(directory) {
+            require(descriptor == this.descriptor)
+            recovery.recoverInterruptedCommit()
+            val authorityBytes = recovery.authorityBytes()
+            val authority = authorityBytes?.let(::decodeSettingsAuthority)
+            val version = authority?.schemaVersion ?: 0L
+            require(version == descriptor.fromVersion) {
+                "settings migration source schema does not match the active authority"
+            }
+            val generation = authority?.generation ?: 0L
+            val active = authority?.dataFile?.let(directory::resolve)
+                ?: directory.resolve(LEGACY_SETTINGS_FILE).takeIf { Files.exists(it, LinkOption.NOFOLLOW_LINKS) }
+            val prepared = if (active == null) {
+                objects.ingest(SETTINGS_MIGRATION_INPUT_OWNER, ByteArrayInputStream(ByteArray(0)), MAX_SETTINGS_MIGRATION_BYTES)
+            } else {
+                requireNoFollowFile(directory, active)
+                Files.newInputStream(active, LinkOption.NOFOLLOW_LINKS).use { input ->
+                    objects.ingest(SETTINGS_MIGRATION_INPUT_OWNER, input, MAX_SETTINGS_MIGRATION_BYTES)
+                }
+            }
+            val lease = objects.lease(prepared.ref)
+            FrozenSettingsDataMigrationAuthority(
+                listOf(descriptor.implementation.module.plugin.feature.toString(), descriptor.implementation.module.plugin.archiveSha256, descriptor.implementation.module.artifact.toString(), descriptor.implementation.module.contentSha256).joinToString("|"),
+                generation,
+                listOf(
+                    PluginMigrationInput(
+                        "settings",
+                        generation,
+                        "application/x-protobuf",
+                        LeasedHostObjectPayload(lease),
+                    ),
+                ),
+                listOf(MigrationInputRevision("settings", generation)),
+                authorityBytes,
+                active?.fileName?.toString(),
+                active?.let { MigrationFileIdentity(prepared.ref.length, prepared.ref.sha256) },
+                prepared,
+                lease,
+            )
+        }
+
+    override fun prepareOutput(
+        id: String,
+        mediaType: String,
+        payload: ReadablePayload,
+        maximumLength: Long,
+    ): Pair<MigrationPreparedObject, PreparedHostObject> {
+        return objects.prepareMigrationOutput(
+            SETTINGS_MIGRATION_OUTPUT_OWNER,
+            id,
+            mediaType,
+            payload,
+            null,
+            minOf(maximumLength, MAX_SETTINGS_MIGRATION_BYTES),
+        )
+    }
+
+    override fun recoverOutputs(referenced: Set<HostObjectRef>): HostObjectRecovery =
+        recovery.recoverOutputs(referenced)
+
+    override fun commit(
+        descriptor: PluginMigrationDescriptor,
+        expected: FrozenMigrationAuthority,
+        outputs: List<MigrationPreparedObject>,
+    ): MigrationAuthorityCommitResult = runBlocking {
+        prepareAuthorityCommit(descriptor, expected, outputs).use { prepared ->
+            commitPrepared(descriptor, expected, outputs, prepared)
+        }
+    }
+
+    override suspend fun prepareAuthorityCommit(
+        descriptor: PluginMigrationDescriptor,
+        expected: FrozenMigrationAuthority,
+        outputs: List<MigrationPreparedObject>,
+    ): PreparedMigrationAuthorityCommit {
+        require(descriptor == this.descriptor)
+        require(expected is FrozenSettingsDataMigrationAuthority) { "settings freeze owner is missing" }
+        val output = outputs.singleOrNull { it.id == "settings" }
+            ?: error("settings migration must publish one settings output")
+        require(output.mediaType == SETTINGS_MIGRATION_MEDIA_TYPE) {
+            "settings migration output media type is invalid"
+        }
+        val staged = directory.resolve(".migration-${java.util.UUID.randomUUID()}.preferences_pb")
+            .toAbsolutePath().normalize()
+        check(activeSettingsMigrationStaging.add(staged)) { "settings migration staging identity collided" }
+        try {
+            objects.open(output.ref).use { input ->
+                Files.newOutputStream(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { out ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer, 0, buffer.size)
+                        if (count < 0) break
+                        out.write(buffer, 0, count)
+                    }
+                }
+            }
+            validatePreferencesDataFileSuspend(
+                directory,
+                staged.fileName.toString(),
+                storeFactory,
+                validationTimeoutMillis,
+            )
+            return PreparedSettingsMigrationCommit(staged, outputs)
+        } catch (error: Throwable) {
+            Files.deleteIfExists(staged)
+            activeSettingsMigrationStaging.remove(staged)
+            throw error
+        }
+    }
+
+    override fun commitPrepared(
+        descriptor: PluginMigrationDescriptor,
+        expected: FrozenMigrationAuthority,
+        outputs: List<MigrationPreparedObject>,
+        prepared: PreparedMigrationAuthorityCommit,
+    ): MigrationAuthorityCommitResult = PluginStoreTransactionLock.withLock(directory) {
+        require(descriptor == this.descriptor)
+        val frozen = expected as? FrozenSettingsDataMigrationAuthority
+            ?: return@withLock MigrationAuthorityCommitResult.Stale("settings freeze owner is missing")
+        val staged = prepared as? PreparedSettingsMigrationCommit
+            ?: error("settings migration prepared authority has the wrong owner")
+        require(staged.outputs == outputs) { "settings migration prepared outputs changed" }
+        if (!sameBytes(recovery.authorityBytes(), frozen.expectedAuthority)) {
+            return@withLock MigrationAuthorityCommitResult.Stale("settings authority changed")
+        }
+        val currentDataIdentity = frozen.expectedDataFile?.let { fileName ->
+            val path = directory.resolve(fileName)
+            if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) null else {
+                requireNoFollowFile(directory, path)
+                MigrationFileIdentity(Files.size(path), sha256File(path))
+            }
+        }
+        if (currentDataIdentity != frozen.expectedDataIdentity ||
+            (frozen.expectedDataFile == null && Files.exists(directory.resolve(LEGACY_SETTINGS_FILE), LinkOption.NOFOLLOW_LINKS))
+        ) {
+            return@withLock MigrationAuthorityCommitResult.Stale("settings data changed")
+        }
+        val nextGeneration = frozen.generation + 1
+        val publishedFile = dataFile(nextGeneration)
+        val fact = MigrationCommitFact(
+            descriptor.idempotencyKey,
+            frozen.selectionIdentity,
+            nextGeneration,
+            outputs,
+        )
+        val nextAuthority = SettingsAuthority(
+            descriptor.toVersion,
+            nextGeneration,
+            publishedFile,
+            frozen.selectionIdentity,
+            lastMigrationKey = null,
+            dataMigrationKey = descriptor.idempotencyKey,
+            dataMigrationOutputs = outputs.map {
+                SettingsMigrationOutputFact(it.id, it.mediaType, it.ref.key, it.ref.length, it.ref.sha256)
+            },
+        )
+        try {
+            atomicWrite(
+                directory.resolve(SETTINGS_DATA_MIGRATION_PREPARE_LEDGER),
+                publishedFile.encodeToByteArray(),
+            )
+            require(Files.notExists(directory.resolve(publishedFile), LinkOption.NOFOLLOW_LINKS)) {
+                "settings migration target exists without recovery completing"
+            }
+            Files.move(
+                staged.path,
+                directory.resolve(publishedFile),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+            atomicWrite(directory.resolve(SETTINGS_AUTHORITY), encodeSettingsAuthority(nextAuthority))
+            Files.deleteIfExists(directory.resolve(SETTINGS_DATA_MIGRATION_PREPARE_LEDGER))
+            MigrationAuthorityCommitResult.Committed(fact)
+        } catch (error: Throwable) {
+            val published = recovery.publishedMigrationKey() == descriptor.idempotencyKey
+            if (published) MigrationAuthorityCommitResult.Committed(fact) else throw error
+        }
+    }
+}
+
+private class PreparedSettingsMigrationCommit(
+    val path: Path,
+    val outputs: List<MigrationPreparedObject>,
+) : PreparedMigrationAuthorityCommit {
+    override fun close() {
+        try {
+            Files.deleteIfExists(path)
+        } finally {
+            activeSettingsMigrationStaging.remove(path)
+        }
+    }
+}
+
+private const val SETTINGS_MIGRATION_INPUT_OWNER = "settings-migration-inputs"
+private const val SETTINGS_MIGRATION_OUTPUT_OWNER = "settings-migration-outputs"
+private const val SETTINGS_MIGRATION_MEDIA_TYPE = "application/x-protobuf"
+private const val MAX_SETTINGS_MIGRATION_BYTES = 64L * 1024L * 1024L
+private val SETTINGS_DATA_MIGRATION_STAGING = Regex("\\.migration-[0-9a-f-]+\\.preferences_pb")
+private val activeSettingsMigrationStaging = ConcurrentHashMap.newKeySet<Path>()
+
+private fun validatePreferencesDataFile(
+    directory: Path,
+    name: String,
+    storeFactory: (Path, CoroutineScope) -> DataStore<Preferences>,
+    timeoutMillis: Long,
+) {
+    val data = directory.resolve(name)
+    requireNoFollowFile(directory, data)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    try {
+        runBlocking { withTimeout(timeoutMillis) { storeFactory(data, scope).data.first() } }
+    } finally {
+        scope.cancel()
+    }
+}
+
+private suspend fun validatePreferencesDataFileSuspend(
+    directory: Path,
+    name: String,
+    storeFactory: (Path, CoroutineScope) -> DataStore<Preferences>,
+    timeoutMillis: Long,
+) {
+    val data = directory.resolve(name)
+    requireNoFollowFile(directory, data)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    try {
+        withTimeout(timeoutMillis) { storeFactory(data, scope).data.first() }
+    } finally {
+        scope.cancel()
+    }
+}
+
+private class FrozenSettingsDataMigrationAuthority(
+    override val selectionIdentity: String,
+    override val generation: Long,
+    override val inputs: List<PluginMigrationInput>,
+    override val revisions: List<MigrationInputRevision>,
+    val expectedAuthority: ByteArray?,
+    val expectedDataFile: String?,
+    val expectedDataIdentity: MigrationFileIdentity?,
+    private val preparedInput: PreparedHostObject,
+    private val lease: HostObjectLease,
+) : FrozenMigrationAuthority {
+    override fun close() {
+        try {
+            lease.close()
+        } finally {
+            preparedInput.close()
+        }
+    }
+}
+
+private data class MigrationFileIdentity(val length: Long, val sha256: String)
 
 private fun LoadedPluginModule.settingsScopeLabel(): String =
     "${plugin.identity.coordinate.groupId}:${plugin.identity.coordinate.pluginId}/${module.id}"
@@ -757,6 +1167,8 @@ internal class PluginStorageImpl(
     contentIdentity: String,
     root: Path,
     private val scope: PluginContextScope,
+    private val capturedTemporaryRoot: Path? = null,
+    @field:androidx.annotation.Keep private val retainedContent: Any? = null,
 ) : PluginStorage, AutoCloseable {
     private val relativeData = Paths.get("data", coordinate.groupId, coordinate.pluginId, moduleId)
     private val relativeCache = Paths.get(
@@ -778,29 +1190,42 @@ internal class PluginStorageImpl(
         createNoFollowDirectories(requireNotNull(requested.parent), Paths.get(requested.fileName.toString()))
         requested.toRealPath()
     }
+    private val dataLayout = PluginStorageAuthorityLayout(
+        authorityRoot,
+        coordinate,
+        moduleId,
+        contentIdentity,
+    )
 
     init {
         createNoFollowDirectories(authorityRoot, relativeData)
         createNoFollowDirectories(authorityRoot, relativeCache)
-        createNoFollowDirectories(authorityRoot, relativeTemporary)
+        if (capturedTemporaryRoot == null) createNoFollowDirectories(authorityRoot, relativeTemporary)
+        else requireDirectoryChain(capturedTemporaryRoot)
     }
 
     override val dataRoot: Path
-        get() = root(relativeData)
+        get() {
+            scope.requireOpen()
+            return dataLayout.activeRoot()
+        }
     override val cacheRoot: Path
         get() = root(relativeCache)
     override val temporaryRoot: Path
-        get() = root(relativeTemporary)
+        get() {
+            scope.requireOpen()
+            return capturedTemporaryRoot?.also(::requireDirectoryChain) ?: root(relativeTemporary)
+        }
 
-    override fun resolveData(relative: String): Path = resolve(relativeData, relative)
+    override fun resolveData(relative: String): Path = resolveFromRoot(dataRoot, relative)
 
     override fun resolveCache(relative: String): Path = resolve(relativeCache, relative)
 
-    override fun resolveTemporary(relative: String): Path = resolve(relativeTemporary, relative)
+    override fun resolveTemporary(relative: String): Path = resolveFromRoot(temporaryRoot, relative)
 
     override fun close() {
-        val temporary = authorityRoot.resolve(relativeTemporary).normalize()
-        require(temporary.startsWith(authorityRoot.resolve("temporary"))) {
+        val temporary = capturedTemporaryRoot ?: authorityRoot.resolve(relativeTemporary).normalize()
+        require(capturedTemporaryRoot != null || temporary.startsWith(authorityRoot.resolve("temporary"))) {
             "plugin temporary root escapes its authority"
         }
         requireDirectoryChain(temporary.parent)
@@ -823,12 +1248,16 @@ internal class PluginStorageImpl(
 
     private fun resolve(rootRelative: Path, relative: String): Path {
         scope.requireOpen()
+        return resolveFromRoot(root(rootRelative), relative)
+    }
+
+    private fun resolveFromRoot(root: Path, relative: String): Path {
+        scope.requireOpen()
         val child = Paths.get(relative)
         require(relative.isNotBlank() && !child.isAbsolute && child.normalize() == child) {
             "plugin storage path must be a normalized relative path"
         }
         require(child.none { it.toString() == ".." }) { "plugin storage path escapes its root" }
-        val root = root(rootRelative)
         val resolved = root.resolve(child).normalize()
         require(resolved.startsWith(root)) { "plugin storage path escapes its root" }
         var current = root
@@ -956,5 +1385,6 @@ private const val LEGACY_SETTINGS_FILE = "preferences.preferences_pb"
 private const val SETTINGS_AUTHORITY = "settings-authority.json"
 private const val SETTINGS_FAILURE = "settings-failure.json"
 private const val SETTINGS_PREPARE_LEDGER = "settings-migration-preparing.json"
+private const val SETTINGS_DATA_MIGRATION_PREPARE_LEDGER = "settings-data-migration-preparing"
 private val SETTINGS_DATA_FILE = Regex("preferences-[1-9][0-9]*\\.preferences_pb")
 private val SETTINGS_PREPARED_FILE = Regex("\\.preparing-[0-9a-f-]+\\.preferences_pb")

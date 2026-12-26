@@ -29,22 +29,18 @@ data class PluginCoordinate(
 }
 
 data class PluginIdentity(
-    val coordinate: PluginCoordinate,
-    val versionCode: Long,
-    val target: PluginRuntimeTarget,
+    val feature: org.osgi.service.feature.ID,
+    val archiveSha256: String,
 ) {
-    init {
-        require(versionCode >= 0) { "versionCode must not be negative" }
-    }
+    init { ApiValidation.sha256(archiveSha256) }
 }
 
 data class ModuleIdentity(
     val plugin: PluginIdentity,
-    val id: String,
+    val artifact: org.osgi.service.feature.ID,
+    val contentSha256: String,
 ) {
-    init {
-        ApiValidation.manifestId(id, "module id")
-    }
+    init { ApiValidation.sha256(contentSha256) }
 }
 
 class ExtensionPointName<T : Any>(
@@ -70,6 +66,7 @@ interface PluginContext {
     val extensions: ExtensionArea
     val localization: PluginLocalization
     val resourceLibrary: ResourceLibrary
+    val artifacts: ArtifactStore
     val storage: PluginStorage
     val files: PluginFiles
     val settings: DataStore<Preferences>

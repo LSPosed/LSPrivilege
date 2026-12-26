@@ -1,20 +1,63 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import java.nio.file.Path
+import java.nio.file.Paths
 
 class PluginRuntimeSet private constructor(
-    val pluginSet: PluginSet,
+    internal val input: StandardPreparationInput,
     val modules: PluginModuleRuntime,
-    val extensions: PluginExtensionRuntime,
-    val operations: OperationRuntimeAdmission,
-    private val contexts: PluginRuntimeContextFactory,
-    private val dataRoot: Path,
+    internal val plan: StandardBindingPlan,
+    private val definitions: org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph,
+    content: Map<String, StandardBundleContent>,
     private val classLoaders: ModuleClassLoaderFactory,
     private val environment: PluginRuntimeEnvironment,
     private val compatibility: HostCompatibility,
-    private val hostApiMajor: Int,
-    private val hostApiMinor: Int,
+    private val contextFactory: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
+        org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
 ) : AutoCloseable {
+    internal val content = content.toMap()
+    private val dataRoot = requireNotNull(environment.contextRoot).resolveSibling("plugin-data")
+    private val hostApiMajor = compatibility.hostApiMajor
+    private val hostApiMinor = compatibility.hostApiMinor
+    private val artifactStore = java.util.concurrent.atomic.AtomicReference<PluginDataRuntime?>()
+
+    internal fun provider(publication: StandardPublicationRef): StandardProviderRoutes =
+        plan.providers.single { it.publication == publication }
+
+    internal fun <T : Any> create(publication: StandardPublicationRef, type: Class<T>): T {
+        val selected = provider(publication)
+        require(type.isAssignableFrom(selected.metadata.serviceType)) { "Requested Class differs from frozen publication" }
+        return type.cast(definitions.get(selected.exactKey))
+    }
+
+    internal fun owns(reference: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef): Boolean =
+        plan.providers.count { it.exactReference == reference } == 1
+
+    internal fun <T : Any> contribution(
+        reference: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef, type: Class<T>,
+    ): T = create(plan.providers.single { it.exactReference == reference }.publication, type)
+
+    internal fun <T : Any> contributions(
+        caller: StandardPublicationRef, point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>,
+    ): List<Pair<org.lsposed.lsprivilege.plugin.api.ExactExtensionRef, T>> {
+        val routes = provider(caller)
+        routes.extensionDiagnostics[point.name]?.let { error(it.toString()) }
+        val keys = routes.extensions[point.name] ?: error("No frozen extension point: ${point.name}")
+        val selected = keys.map { key -> plan.providers.single { it.exactKey == key } }
+        selected.forEach { require(point.type.isAssignableFrom(it.metadata.serviceType)) { "Contribution Class differs for ${point.name}" } }
+        return selected.map { it.exactReference to create(it.publication, point.type) }
+    }
+
+    internal fun contentFor(publication: StandardPublicationRef): StandardBundleContent =
+        content.getValue(provider(publication).metadata.location)
+
+    internal fun contentFor(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): StandardBundleContent {
+        val feature = input.features.single { it.installation == module.plugin.toFeatureInstallation() }
+        require(feature.installation in input.eligibleFeatures) { "Content owner is not in the captured graph" }
+        val bundle = feature.bundles.single { it.id == module.artifact && it.sha256 == module.contentSha256 }
+        return content.getValue("bundle:${bundle.id}:${bundle.sha256}")
+    }
+
     private var dataRuntime: PluginDataRuntime? = null
     private var activeDataRuntimeOpenCalls = 0
     private var state = RuntimeSetState.OPEN
@@ -30,16 +73,7 @@ class PluginRuntimeSet private constructor(
                 "run coordinator data runtime is not owned by this plugin runtime"
             }
         }
-        return PluginRunCoordinator(
-            source = this,
-            dataRuntime = dataRuntime,
-            workspaceRoot = workspaceRoot,
-            classLoaders = classLoaders,
-            environment = environment,
-            hostApiMajor = hostApiMajor,
-            hostApiMinor = hostApiMinor,
-            runLauncher = runLauncher,
-        ).also(dataRuntime::bindRunCoordinator)
+        return PluginRunCoordinator(workspaceRoot, runLauncher)
     }
 
     /** Returns a local launcher for callers that explicitly select in-process execution. */
@@ -57,19 +91,17 @@ class PluginRuntimeSet private constructor(
             activeDataRuntimeOpenCalls++
         }
         try {
-            createNoFollowDirectories(requireNotNull(dataRoot.parent), Path.of(dataRoot.fileName.toString()))
+            createNoFollowDirectories(requireNotNull(dataRoot.parent), Paths.get(dataRoot.fileName.toString()))
             val opened = PluginDataRuntime.open(
                 owner = this,
                 root = dataRoot,
-                extensions = extensions,
-                modules = modules,
-                contexts = contexts,
                 io = io,
             )
             synchronized(this) {
                 check(state == RuntimeSetState.OPEN) { "plugin runtime closed while opening a data runtime" }
                 check(dataRuntime == null)
                 dataRuntime = opened
+                artifactStore.set(opened)
             }
             return opened
         } finally {
@@ -80,26 +112,100 @@ class PluginRuntimeSet private constructor(
     @Synchronized
     internal fun dataRuntimeClosed(runtime: PluginDataRuntime) {
         check(dataRuntime === runtime) { "data runtime is not owned by this plugin runtime" }
+        artifactStore.compareAndSet(runtime, null)
         dataRuntime = null
     }
 
     internal fun contextForAttack(
-        module: RuntimeModuleId,
-        activation: OperationActivationScope,
-    ): ScopedPluginContext = contexts.context(module, activation)
+        reference: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef,
+    ): ScopedPluginContext {
+        synchronized(this) { requireOpen("open an Attack context") }
+        val routes = plan.providers.single { it.exactReference == reference }
+        return plan.contextFor(routes, definitions, contextFactory) as ScopedPluginContext
+    }
+
+    /** The migration coordinator supplies an already admitted descriptor; discovery is not preparation. */
+    internal fun migrationRuntimeFactory(): PluginMigrationRuntimeFactory = PluginMigrationRuntimeFactory { descriptor ->
+        synchronized(this) { requireOpen("retain a migration implementation") }
+        val implementation = plan.providers.single { it.exactReference == descriptor.implementation }
+        require(org.lsposed.lsprivilege.plugin.api.PluginDataMigration::class.java.isAssignableFrom(implementation.metadata.serviceType)) {
+            "Migration publication has a different API Class"
+        }
+        val codec = descriptor.targetCodec?.let { reference ->
+            plan.providers.single { it.exactReference == reference }.also {
+                require(org.lsposed.lsprivilege.plugin.api.ResourceCodec::class.java.isAssignableFrom(it.metadata.serviceType)) {
+                    "Migration codec publication has a different API Class"
+                }
+            }
+        }
+        // These closures retain the captured definition graph and its material, never live selection.
+        object : RetainedMigrationImplementation {
+            private var opened = false
+            private var closed = false
+            override fun open(context: org.lsposed.lsprivilege.plugin.api.PluginMigrationContext): OpenedMigrationRuntime {
+                synchronized(this) {
+                    check(!opened && !closed) { "Retained migration is already opened or closed" }
+                    require(context.descriptor == descriptor) { "Migration descriptor changed after capture" }
+                    opened = true
+                }
+                val instance = create(implementation.publication, org.lsposed.lsprivilege.plugin.api.PluginDataMigration::class.java)
+                var createdCodec: org.lsposed.lsprivilege.plugin.api.ResourceCodec<Any>? = null
+                val validator = try {
+                    @Suppress("UNCHECKED_CAST")
+                    val value = codec?.let { create(it.publication, org.lsposed.lsprivilege.plugin.api.ResourceCodec::class.java)
+                        as org.lsposed.lsprivilege.plugin.api.ResourceCodec<Any> }
+                    createdCodec = value
+                    value?.also {
+                        require(requireNotNull(descriptor.targetContract) in it.supportedContracts) {
+                            "Migration codec does not support the target contract"
+                        }
+                    }
+                } catch (error: Throwable) {
+                    (createdCodec as? AutoCloseable)?.let { runCatching(it::close).onFailure(error::addSuppressed) }
+                    (instance as? AutoCloseable)?.let { runCatching(it::close).onFailure(error::addSuppressed) }
+                    throw error
+                }
+                val scope = PluginContextScope()
+                return object : OpenedMigrationRuntime {
+                    private var closed = false
+                    override val implementation = instance
+                    override val contextOwner: AutoCloseable = scope
+                    override fun validate(output: org.lsposed.lsprivilege.plugin.api.PluginMigrationOutput): org.lsposed.lsprivilege.plugin.api.PluginMigrationOutput {
+                        scope.requireOpen()
+                        val codec = validator ?: return output
+                        val bytes = output.payload.readMigrationBytes(MAX_RESOURCE_MIGRATION_VALIDATION_BYTES)
+                        codec.decode(requireNotNull(descriptor.targetContract), bytes)
+                        scope.requireOpen()
+                        return output.copy(payload = MigrationByteArrayPayload(bytes))
+                    }
+                    override fun close() {
+                        synchronized(this) { if (closed) return; closed = true }
+                        val failures = arrayListOf<Throwable>()
+                        (validator as? AutoCloseable)?.let { closeInto(it, failures) }
+                        (instance as? AutoCloseable)?.let { closeInto(it, failures) }
+                        closeInto(scope, failures)
+                        if (failures.isNotEmpty()) throw PluginRuntimeCloseException("Migration runtime failed to close", failures)
+                    }
+                }
+            }
+            override fun close() { synchronized(this) { closed = true } }
+        }
+    }
 
     internal fun closeFailure(
         context: ScopedPluginContext,
         subject: String,
         error: Throwable,
-    ) = contexts.closeFailure(context, subject, error)
+    ) = org.lsposed.lsprivilege.plugin.api.PluginFailure(
+        context.plugin, context.module, subject, org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE,
+        error.message ?: error::class.java.name, error,
+    )
 
     internal fun openAttackHost(
         dataRuntime: PluginDataRuntime,
         coordinator: PluginRunCoordinator,
         hostDomainId: String,
         executionDomain: org.lsposed.lsprivilege.plugin.api.ExecutionDomain,
-        bindings: OperationBindingPlan,
     ): AttackRuntimeHost {
         synchronized(this) {
             requireOpen("open Attack contributions")
@@ -107,7 +213,7 @@ class PluginRuntimeSet private constructor(
                 "Attack Host data runtime is not owned by this plugin runtime"
             }
         }
-        return AttackRuntimeHost(this, dataRuntime, coordinator, hostDomainId, executionDomain, bindings)
+        return AttackRuntimeHost(this, coordinator, hostDomainId, executionDomain)
     }
 
     override fun close() {
@@ -117,22 +223,16 @@ class PluginRuntimeSet private constructor(
                 RuntimeSetState.CLOSING -> throw IllegalStateException("plugin runtime close is already in progress")
                 RuntimeSetState.OPEN -> Unit
             }
-            if (activeDataRuntimeOpenCalls != 0 || dataRuntime != null) {
-                throw IllegalStateException(
-                    "plugin runtime still has $activeDataRuntimeOpenCalls data runtime open call(s) " +
-                        "and ${if (dataRuntime == null) 0 else 1} open data runtime",
-                )
-            }
+            check(activeDataRuntimeOpenCalls == 0) { "Data runtime creation is still in progress" }
             state = RuntimeSetState.CLOSING
         }
         val failures = ArrayList<Throwable>()
-        closeInto(extensions, failures)
-        closeInto(contexts, failures)
+        // Management closure releases its loader handles; ordinary objects keep their captured
+        // classes, Context and material token alive independently of this owner.
         closeInto(modules, failures)
-        closeInto(pluginSet, failures)
         synchronized(this) { state = RuntimeSetState.CLOSED }
         if (failures.isNotEmpty()) {
-            throw PluginRuntimeCloseException("one or more PluginSet runtime owners failed to close", failures)
+            throw PluginRuntimeCloseException("captured runtime loader handles failed to close", failures)
         }
     }
 
@@ -144,9 +244,10 @@ class PluginRuntimeSet private constructor(
         internal fun prepareCaller(
             input: StandardPreparationInput,
             modules: PluginModuleRuntime,
-            context: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
-                org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
-            content: Map<String, StandardBundleContent> = emptyMap(),
+            content: Map<String, StandardBundleContent>,
+            classLoaders: ModuleClassLoaderFactory,
+            environment: PluginRuntimeEnvironment,
+            compatibility: HostCompatibility,
         ): PreparedCaller {
             val publications = input.features.filter { it.installation in input.eligibleFeatures }
                 .flatMap { it.bundles }.distinctBy { it.id.toString() to it.sha256 }.flatMap { bundle ->
@@ -167,25 +268,43 @@ class PluginRuntimeSet private constructor(
                         }
                         PreparedProviderMetadata(location, publication.publicationId, provider,
                             provider.serviceType, provider.declaredProductType, provider.dependencies.toList(),
-                            declaration.contract?.takeIf { it.kind == "extension-point" }?.id)
+                            declaration.contract?.takeIf { it.kind == "extension-point" }?.id, declaration.contract?.id)
                     }
                 }
             val plan = StandardBindingPlan.create(input, publications) { location, name ->
                 try { modules.loader(location).loadClass(name) } catch (_: ClassNotFoundException) { null }
             }
-            return PreparedCaller(plan, plan.definitions(context), content)
+            lateinit var runtime: PluginRuntimeSet
+            val contextRoot = requireNotNull(environment.contextRoot)
+            createNoFollowDirectories(requireNotNull(contextRoot.parent), contextRoot.fileName)
+            val settings = PluginSettingsOwner(contextRoot.resolve("settings"), environment.preferencesStoreFactory)
+            val services = environment.copy(
+                resourceLibraryFactory = { plugin, _ ->
+                    val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.feature.groupId, plugin.feature.artifactId)
+                    val resourceRoot = contextRoot.resolveSibling("plugin-resources")
+                    createNoFollowDirectories(requireNotNull(resourceRoot.parent),
+                        Paths.get(resourceRoot.fileName.toString(), owner.groupId, owner.pluginId))
+                    FileResourceLibrary(resourceRoot.resolve(owner.groupId).resolve(owner.pluginId), owner)
+                },
+                artifactStoreFactory = { plugin, _ ->
+                    requireNotNull(runtime.artifactStore.get()) { "Host Data runtime has not been opened" }
+                        .artifactsFor(org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.feature.groupId, plugin.feature.artifactId))
+                },
+            )
+            val context: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
+                org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext = { routes, operations, extensions ->
+                ScopedPluginContext.fromCaptured(routes, input.domain.record.hostDomainId, operations, extensions,
+                    content.getValue(routes.metadata.location), services, compatibility, settings.standard(routes.moduleIdentity))
+            }
+            runtime = PluginRuntimeSet(input, modules, plan, plan.definitions(context), content,
+                classLoaders, services, compatibility, context)
+            return PreparedCaller(runtime)
         }
 
-        internal class PreparedCaller(
-            val plan: StandardBindingPlan,
-            private val definitions: org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph,
-            content: Map<String, StandardBundleContent>,
-        ) {
-            val content = content.toMap()
-            private fun contentFor(publication: StandardPublicationRef): StandardBundleContent {
-                val provider = plan.providers.single { it.publication == publication }
-                return content.getValue(provider.metadata.location)
-            }
+        internal class PreparedCaller(internal val runtime: PluginRuntimeSet) {
+            val plan get() = runtime.plan
+            val content get() = runtime.content
+            private fun contentFor(publication: StandardPublicationRef) = runtime.contentFor(publication)
             fun files(publication: StandardPublicationRef, compatibility: HostCompatibility, scope: PluginContextScope): org.lsposed.lsprivilege.plugin.api.PluginFiles {
                 val source = contentFor(publication)
                 return PluginFilesImpl(source.root, source.files, source.resources, compatibility, scope, source.retention)
@@ -197,79 +316,10 @@ class PluginRuntimeSet private constructor(
             }
             fun <T : Any> create(type: Class<T>): T {
                 require(type.isAssignableFrom(plan.caller.metadata.serviceType)) { "Caller Class differs from its frozen entry" }
-                return type.cast(definitions.get(plan.callerKey))
+                return runtime.create(plan.caller.publication, type)
             }
         }
 
-        fun open(
-            pluginSet: PluginSet,
-            stateRoot: Path,
-            classLoaders: ModuleClassLoaderFactory,
-            environment: PluginRuntimeEnvironment,
-            compatibility: HostCompatibility,
-        ): PluginRuntimeSet {
-            val opened = ArrayList<AutoCloseable>()
-            try {
-                val scopedEnvironment = environment.copy(
-                    resourceLibraryFactory = { plugin, module ->
-                        FileResourceLibrary(
-                            stateRoot.toAbsolutePath().normalize().resolve("plugin-resources")
-                                .resolve(plugin.coordinate.groupId)
-                                .resolve("${plugin.coordinate.pluginId}-${plugin.versionCode}")
-                                .resolve(module.id),
-                        )
-                    },
-                )
-                val modules = PluginModuleRuntime.open(pluginSet, classLoaders).also(opened::add)
-                val loadedModules = pluginSet.moduleOrder.associateBy {
-                    it.runtimeId()
-                }
-                val contexts = PluginRuntimeContextFactory(
-                    loadedModules,
-                    scopedEnvironment,
-                    compatibility,
-                    scopedEnvironment.contextRoot ?: stateRoot.toAbsolutePath().normalize().resolve("plugin-context"),
-                    settingsMigrationFactory = { loaded, migration ->
-                        val extension = loaded.module.extensions.single {
-                            it.point == migration.implementationPoint && it.id == migration.implementationId
-                        }
-                        val className = requireNotNull(extension.implementationClass)
-                        val implementation = modules.requireOwnedClass(loaded.runtimeId(), className)
-                        require(org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration::class.java.isAssignableFrom(implementation)) {
-                            "settings migration $className does not implement PluginSettingsMigration"
-                        }
-                        @Suppress("UNCHECKED_CAST")
-                        val constructor = implementation.getDeclaredConstructor()
-                        require(java.lang.reflect.Modifier.isPublic(constructor.modifiers)) {
-                            "settings migration $className must expose a public no-argument constructor"
-                        }
-                        constructor.newInstance() as org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration
-                    },
-                ).also(opened::add)
-                val extensions = PluginExtensionRuntime(pluginSet, modules, contexts).also(opened::add)
-                contexts.extensions = extensions::view
-                val operations = OperationRuntimeAdmission(modules, extensions, contexts)
-                return PluginRuntimeSet(
-                    pluginSet,
-                    modules,
-                    extensions,
-                    operations,
-                    contexts,
-                    stateRoot.toAbsolutePath().normalize().resolve("plugin-data"),
-                    classLoaders,
-                    scopedEnvironment,
-                    compatibility,
-                    compatibility.hostApiMajor,
-                    compatibility.hostApiMinor,
-                )
-            } catch (error: Throwable) {
-                val failures = arrayListOf(error)
-                opened.asReversed().forEach { closeInto(it, failures) }
-                closeInto(pluginSet, failures)
-                failures.drop(1).forEach(error::addSuppressed)
-                throw error
-            }
-        }
     }
 }
 
@@ -279,24 +329,47 @@ private enum class RuntimeSetState {
     CLOSED,
 }
 
-class PluginRuntimeBuildResult internal constructor(
-    val runtime: PluginRuntimeSet?,
-    val unavailable: Map<org.lsposed.lsprivilege.plugin.api.PluginCoordinate, String>,
-    val installedButUnselected: Set<org.lsposed.lsprivilege.plugin.api.PluginCoordinate>,
-    val corruptSelections: Set<org.lsposed.lsprivilege.plugin.api.PluginCoordinate>,
-    val minimalHostReason: String?,
-) {
-    init {
-        require((runtime == null) == (minimalHostReason != null)) {
-            "minimal Host must not expose a plugin runtime"
-        }
-    }
-}
-
 internal fun closeInto(closeable: AutoCloseable, failures: MutableList<Throwable>) {
     try {
         closeable.close()
     } catch (error: Throwable) {
         failures += error
+    }
+}
+
+private const val MAX_RESOURCE_MIGRATION_VALIDATION_BYTES = 64L * 1024L * 1024L
+
+private fun org.lsposed.lsprivilege.plugin.api.ReadablePayload.readMigrationBytes(maximum: Long): ByteArray =
+    open().use { reader ->
+        require(reader.size in 0..maximum) { "migration validation payload exceeds its byte budget" }
+        val output = java.io.ByteArrayOutputStream(reader.size.toInt())
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("migration validation read interrupted")
+            val count = reader.read(buffer, 0, buffer.size)
+            if (count < 0) break
+            output.write(buffer, 0, count)
+            require(output.size().toLong() <= maximum) { "migration validation payload exceeds its byte budget" }
+        }
+        output.toByteArray()
+    }
+
+private class MigrationByteArrayPayload(
+    private val bytes: ByteArray,
+) : org.lsposed.lsprivilege.plugin.api.ReadablePayload {
+    override fun open(): org.lsposed.lsprivilege.plugin.api.ArtifactReader = object :
+        org.lsposed.lsprivilege.plugin.api.ArtifactReader {
+        private var offset = 0
+        override val size: Long = bytes.size.toLong()
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (this.offset == bytes.size) return -1
+            val count = minOf(length, bytes.size - this.offset)
+            bytes.copyInto(buffer, offset, this.offset, this.offset + count)
+            this.offset += count
+            return count
+        }
+
+        override fun close() = Unit
     }
 }

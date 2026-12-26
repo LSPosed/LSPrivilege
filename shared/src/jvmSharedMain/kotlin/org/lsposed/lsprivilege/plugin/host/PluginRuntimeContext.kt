@@ -24,9 +24,35 @@ import org.lsposed.lsprivilege.plugin.api.ResourceLibrary
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.api.ResourceRevision
 import org.lsposed.lsprivilege.plugin.api.ResourceType
+import org.lsposed.lsprivilege.plugin.api.ArtifactStore
+import org.lsposed.lsprivilege.plugin.api.ArtifactRecord
+import org.lsposed.lsprivilege.plugin.api.ArtifactRef
+import org.lsposed.lsprivilege.plugin.api.ArtifactReader
+import org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot
+import org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult
+import org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult
+import org.lsposed.lsprivilege.plugin.api.ArtifactPinResult
+import org.lsposed.lsprivilege.plugin.api.ReadablePayload
+import org.lsposed.lsprivilege.plugin.api.FrozenExportSource
+import org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest
+import org.lsposed.lsprivilege.plugin.api.ResourceMutationResult
+import org.lsposed.lsprivilege.plugin.api.ResourceUpdateRequest
+import org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+import org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult
+import org.lsposed.lsprivilege.plugin.api.ResourceRecord
+import org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata
+import org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks
+import org.lsposed.lsprivilege.plugin.api.ResourceMatcher
+import org.lsposed.lsprivilege.plugin.api.ResourceCodec
+import org.lsposed.lsprivilege.plugin.api.ResourceContractId
+import org.lsposed.lsprivilege.plugin.api.ResourceCommitRequest
+import org.lsposed.lsprivilege.plugin.api.ResourceHookResult
+import org.lsposed.lsprivilege.plugin.api.ResourceOrigin
 import java.nio.file.Path
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import org.apache.logging.log4j.Logger
 
 data class PluginRuntimeEnvironment(
@@ -41,166 +67,10 @@ data class PluginRuntimeEnvironment(
     val resourceLibraryFactory: (PluginIdentity, ModuleIdentity) -> ResourceLibrary = { _, _ ->
         throw IllegalStateException("ResourceLibrary factory is unavailable")
     },
-)
-
-internal class PluginRuntimeContextFactory(
-    private val modules: Map<RuntimeModuleId, LoadedPluginModule>,
-    private val environment: PluginRuntimeEnvironment,
-    private val compatibility: HostCompatibility,
-    contextRoot: Path,
-    runIdentity: Pair<String, Long>? = null,
-    settingsMigrationFactory: (LoadedPluginModule, SettingsMigrationModel) -> PluginSettingsMigration = { _, migration ->
-        error("settings migration implementation is unavailable: ${migration.implementationPoint}/${migration.implementationId}")
+    val artifactStoreFactory: (PluginIdentity, ModuleIdentity) -> ArtifactStore = { _, _ ->
+        throw IllegalStateException("ArtifactStore factory is unavailable")
     },
-) : AutoCloseable {
-    private val authorityRoot = contextRoot.toAbsolutePath().normalize().also { root ->
-        createNoFollowDirectories(requireNotNull(root.parent), Path.of(root.fileName.toString()))
-    }
-    private val settings = PluginSettingsOwner(
-        authorityRoot.resolve("settings"),
-        environment.preferencesStoreFactory,
-        settingsMigrationFactory,
-        environment.settingsMigrationTimeoutMillis,
-    )
-    private val contextRoot = authorityRoot.resolve("storage")
-    private val contexts = java.util.concurrent.ConcurrentHashMap.newKeySet<ScopedPluginContext>()
-    private val runIdentity = runIdentity
-    private var closed = false
-    lateinit var extensions: (RuntimeModuleId, OperationActivationScope) -> ExtensionArea
-
-    @Synchronized
-    fun context(
-        moduleId: RuntimeModuleId,
-        activation: OperationActivationScope,
-    ): ScopedPluginContext {
-        check(!closed) { "plugin context factory is closed" }
-        val loaded = requireNotNull(modules[moduleId]) { "unknown runtime module $moduleId" }
-        val plugin = loaded.plugin.toApiIdentity()
-        val scope = PluginContextScope()
-        val operations = ScopedOperations(
-            activation.contracts.associate { contract ->
-                contract.contractClass to { contract.createProxy(activation.route) }
-            },
-        )
-        val loggerScope = HostLoggerScope(runIdentity)
-        return try {
-            ScopedPluginContext(
-                plugin = plugin,
-                module = ModuleIdentity(plugin, loaded.module.id),
-                operations = operations,
-                extensionDelegate = extensions(moduleId, activation),
-                localization = PluginLocalizationImpl(environment.locale, loaded.plugin.directory,
-                    loaded.plugin.admitted.manifest.files, loaded.module.i18n, compatibility, scope),
-                storage = scope.own(PluginStorageImpl(loaded.plugin.identity.coordinate, loaded.module.id,
-                    loaded.plugin.identity.directoryName, contextRoot, scope)),
-                files = PluginFilesImpl(loaded.plugin.directory, loaded.plugin.admitted.manifest.files,
-                    loaded.module.resources, compatibility, scope),
-                settings = settings.scoped(loaded, scope),
-                resourceLibraryProvider = {
-                    environment.resourceLibraryFactory(plugin, ModuleIdentity(plugin, loaded.module.id))
-                },
-                loggerProvider = { name ->
-                    loggerScope.logger(
-                        pluginCoordinate = "${plugin.coordinate.groupId}:${plugin.coordinate.pluginId}",
-                        pluginVersionCode = plugin.versionCode,
-                        moduleId = loaded.module.id,
-                        domainId = activation.domain.hostDomainId,
-                        name = name,
-                        delegate = environment.loggerProvider(name),
-                    )
-                },
-                scope = scope,
-                loggerScope = loggerScope,
-                onClose = contexts::remove,
-            ).also(contexts::add)
-        } catch (error: Throwable) {
-            try {
-                scope.close()
-            } catch (cleanup: Throwable) {
-                error.addSuppressed(cleanup)
-            }
-            try {
-                loggerScope.close()
-            } catch (cleanup: Throwable) {
-                error.addSuppressed(cleanup)
-            }
-            throw error
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        if (closed) return
-        closed = true
-        val failures = ArrayList<Throwable>()
-        contexts.toList().asReversed().forEach { context ->
-            closeContext(context, "context-factory/residual-context", failures)
-        }
-        closeInto(settings, failures)
-        if (failures.isNotEmpty()) {
-            throw PluginRuntimeCloseException("one or more plugin contexts failed to close", failures)
-        }
-    }
-
-    internal fun logCleanupFailure(owner: String, error: Throwable) {
-        try {
-            environment.loggerProvider("lsprivilege.plugin.host.runtime").warn(
-                "runtime cleanup failed for $owner: ${error.message ?: error::class.java.name}",
-            )
-        } catch (_: Throwable) {
-            // Cleanup reporting must not replace the original close failure.
-        }
-    }
-
-    internal fun closeFailure(context: ScopedPluginContext, subject: String, error: Throwable): PluginFailure =
-        failure(
-            RuntimeModuleId(context.plugin.toPackageIdentity(), context.module.id),
-            subject,
-            PluginFailurePhase.CLOSE,
-            error,
-        )
-
-    internal fun suppressCloseFailure(
-        primary: Throwable,
-        context: ScopedPluginContext,
-        subject: String,
-        error: Throwable,
-    ) {
-        val failure = closeFailure(context, subject, error)
-        primary.addSuppressed(failure)
-        logCleanupFailure(subject, failure)
-    }
-
-    internal fun closeContext(
-        context: ScopedPluginContext,
-        subject: String,
-        failures: MutableList<Throwable>,
-    ) {
-        try {
-            context.close()
-        } catch (error: Throwable) {
-            failures += closeFailure(context, subject, error)
-        }
-    }
-
-    fun failure(
-        moduleId: RuntimeModuleId,
-        subject: String,
-        phase: PluginFailurePhase,
-        error: Throwable,
-    ): PluginFailure {
-        val loaded = requireNotNull(modules[moduleId])
-        val plugin = loaded.plugin.toApiIdentity()
-        return PluginFailure(
-            plugin = plugin,
-            module = ModuleIdentity(plugin, loaded.module.id),
-            subject = subject,
-            phase = phase,
-            detail = error.message ?: error::class.java.name,
-            cause = error,
-        )
-    }
-}
+)
 
 internal class ScopedPluginContext(
     override val plugin: PluginIdentity,
@@ -212,12 +82,56 @@ internal class ScopedPluginContext(
     override val files: PluginFiles,
     override val settings: DataStore<Preferences>,
     private val resourceLibraryProvider: () -> ResourceLibrary,
+    private val artifactStoreProvider: () -> ArtifactStore,
     private val loggerProvider: (String) -> Logger,
     private val scope: PluginContextScope,
     private val loggerScope: HostLoggerScope,
     private val onClose: (ScopedPluginContext) -> Unit,
     configuration: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
 ) : PluginContext, AutoCloseable {
+    companion object {
+        internal fun fromCaptured(
+            routes: StandardProviderRoutes,
+            domainId: String,
+            operations: Operations,
+            extensions: ExtensionArea,
+            content: StandardBundleContent,
+            environment: PluginRuntimeEnvironment,
+            compatibility: HostCompatibility,
+            settings: DataStore<Preferences>,
+        ): ScopedPluginContext {
+            val module = routes.moduleIdentity
+            val plugin = module.plugin
+            // Ordinary Context services follow their caller's references, not management close.
+            val scope = PluginContextScope(closeWithOwner = false)
+            val loggerScope = HostLoggerScope(environment.runIdentity, closeWithOwner = false)
+            val coordinate = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.feature.groupId, plugin.feature.artifactId)
+            val family = listOf(module.artifact.groupId, module.artifact.artifactId,
+                module.artifact.type, module.artifact.classifier).joinToString("|")
+            val moduleScope = dataSha256(family.encodeToByteArray())
+            try {
+                return ScopedPluginContext(
+                    plugin, module, operations, extensions,
+                    PluginLocalizationImpl(environment.locale, content.root, content.files, content.localization,
+                        compatibility, scope, content.retention),
+                    scope.own(PluginStorageImpl(coordinate, moduleScope, module.contentSha256,
+                        requireNotNull(environment.contextRoot), scope,
+                        java.nio.file.Files.createTempDirectory(content.root.parent, "context-temporary-").toRealPath(), content.retention)),
+                    PluginFilesImpl(content.root, content.files, content.resources, compatibility, scope, content.retention),
+                    settings,
+                    { environment.resourceLibraryFactory(plugin, module) },
+                    { environment.artifactStoreFactory(plugin, module) },
+                    { name -> loggerScope.logger(module, domainId, name, environment.loggerProvider(name)) },
+                    scope, loggerScope, {}, routes.configuration,
+                )
+            } catch (error: Throwable) {
+                runCatching(scope::close).onFailure(error::addSuppressed)
+                runCatching(loggerScope::close).onFailure(error::addSuppressed)
+                throw error
+            }
+        }
+    }
+
     private val configurationText = configuration.toString()
     override val configuration: kotlinx.serialization.json.JsonObject
         get() = kotlinx.serialization.json.Json.parseToJsonElement(configurationText) as kotlinx.serialization.json.JsonObject
@@ -232,7 +146,25 @@ internal class ScopedPluginContext(
     override val resourceLibrary: ResourceLibrary
         get() {
             scope.requireOpen()
-            return ScopedResourceLibrary(resourceLibraryDelegate, scope)
+            return ScopedResourceLibrary(
+                resourceLibraryDelegate,
+                extensionDelegate,
+                scope,
+            ) { typeId, error ->
+                runCatching {
+                    loggerProvider("resource-hooks").warn(
+                        "RESOURCE_AFTER_COMMIT_FAILED type={} detail={}",
+                        typeId,
+                        error.message ?: error::class.java.name,
+                    )
+                }
+            }
+        }
+    private val artifactStoreDelegate: ArtifactStore by lazy(artifactStoreProvider)
+    override val artifacts: ArtifactStore
+        get() {
+            scope.requireOpen()
+            return ScopedArtifactStore(artifactStoreDelegate, scope)
         }
 
     override fun logger(name: String): Logger {
@@ -260,44 +192,277 @@ internal class ScopedPluginContext(
 
 private class ScopedResourceLibrary(
     private val delegate: ResourceLibrary,
+    private val extensions: ExtensionArea,
     private val scope: PluginContextScope,
-) : ResourceLibrary {
-    override suspend fun <T : Any> commit(type: ResourceType<T>, value: T): ResourceRevision<T> {
+    private val reportAfterCommitFailure: (String, Throwable) -> Unit,
+) : HostManagedResourceLibrary, HostResourceExportSnapshots {
+    override suspend fun <T : Any> query(type: ResourceType<T>): List<ResourceRecord<T>> {
         scope.requireOpen()
-        return delegate.commit(type, value).also { scope.requireOpen() }
+        return delegate.query(type).also { scope.requireOpen() }
+    }
+
+    override suspend fun <T : Any> create(
+        type: ResourceType<T>,
+        request: ResourceCreateRequest<T>,
+    ): ResourceMutationResult<T> = createFromHost(
+        type,
+        request.value,
+        request.contract ?: type.defaultContract,
+        ResourceOrigin.UserCreated,
+        request.mediaType,
+        request.display,
+    )
+
+    override suspend fun <T : Any> createFromHost(
+        type: ResourceType<T>,
+        value: T,
+        contract: ResourceContractId,
+        origin: ResourceOrigin,
+        mediaType: String,
+        display: ResourceDisplayMetadata,
+    ): ResourceMutationResult<T> {
+        scope.requireOpen()
+        if (contract !in type.acceptedContracts) return ResourceMutationResult.UnsupportedContract(contract)
+        val resolved = resolve(type, contract)
+        val processedValue = when (val hook = resolved.hooks?.beforeCommit(
+            ResourceCommitRequest(type, value, null, origin),
+        )) {
+            null -> value
+            is ResourceHookResult.Accept -> hook.value
+            is ResourceHookResult.Reject -> return ResourceMutationResult.ValidationFailed(hook.code)
+        }
+        if (resolved.matcher?.matches(processedValue) == false) {
+            return ResourceMutationResult.ValidationFailed("RESOURCE_MATCH_REJECTED")
+        }
+        val hostDelegate = delegate as? HostManagedResourceLibrary
+            ?: return ResourceMutationResult.ValidationFailed("RESOURCE_LIBRARY_NOT_HOST_OWNED")
+        return hostDelegate.createFromHost(
+            resolved.type,
+            processedValue,
+            contract,
+            origin,
+            mediaType,
+            display,
+        ).also { result ->
+            scope.requireOpen()
+            (result as? ResourceMutationResult.Committed)?.record?.let { record ->
+                runCatching { resolved.hooks?.afterCommit(record) }.onFailure { error ->
+                    reportAfterCommitFailure(type.id, error)
+                }
+            }
+        }
+    }
+
+    override suspend fun <T : Any> update(
+        type: ResourceType<T>,
+        request: ResourceUpdateRequest<T>,
+    ): ResourceMutationResult<T> {
+        scope.requireOpen()
+        if (request.ref.contract !in type.acceptedContracts) {
+            return ResourceMutationResult.UnsupportedContract(request.ref.contract)
+        }
+        val resolved = resolve(type, request.ref.contract)
+        val previous = delegate.query(resolved.type).singleOrNull { it.ref.id == request.ref.id }
+        val value = when (val hook = resolved.hooks?.beforeCommit(
+            ResourceCommitRequest(type, request.value, previous, previous?.origin ?: ResourceOrigin.UserCreated),
+        )) {
+            null -> request.value
+            is ResourceHookResult.Accept -> hook.value
+            is ResourceHookResult.Reject -> return ResourceMutationResult.ValidationFailed(hook.code)
+        }
+        if (resolved.matcher?.matches(value) == false) {
+            return ResourceMutationResult.ValidationFailed("RESOURCE_MATCH_REJECTED")
+        }
+        return delegate.update(resolved.type, request.copy(value = value)).also { result ->
+            scope.requireOpen()
+            (result as? ResourceMutationResult.Committed)?.record?.let { record ->
+                runCatching { resolved.hooks?.afterCommit(record) }.onFailure { error ->
+                    reportAfterCommitFailure(type.id, error)
+                }
+            }
+        }
+    }
+
+    override suspend fun <T : Any> importEncodedFromHost(
+        type: ResourceType<T>,
+        request: HostResourceEncodedImportRequest,
+    ): ResourceMutationResult<T> {
+        scope.requireOpen()
+        if (request.targetContract !in type.acceptedContracts) {
+            return ResourceMutationResult.UnsupportedContract(request.targetContract)
+        }
+        val resolved = resolve(type, request.targetContract)
+        val converted = if (request.sourceContract == request.targetContract) {
+            request.bytes
+        } else {
+            val converter = request.converter
+                ?: return ResourceMutationResult.UnsupportedContract(request.sourceContract)
+            if (converter.sourceContract != request.sourceContract || converter.targetContract != request.targetContract) {
+                return ResourceMutationResult.UnsupportedContract(request.sourceContract)
+            }
+            runCatching { converter.convert(request.bytes) }.getOrElse {
+                return ResourceMutationResult.DecodeFailed("RESOURCE_CONVERSION_FAILED")
+            }
+        }
+        val decoded = runCatching {
+            requireNotNull(resolved.type.codec).decode(request.targetContract, converted)
+        }.getOrElse {
+            return ResourceMutationResult.DecodeFailed("RESOURCE_DECODE_FAILED")
+        }
+        return createFromHost(
+            type,
+            decoded,
+            request.targetContract,
+            request.origin,
+            request.origin.mediaType,
+            request.display,
+        )
     }
 
     override suspend fun <T : Any> read(
         type: ResourceType<T>,
         ref: ResourceRef<T>,
         expectedRevision: Long,
-    ): T {
+    ): ResourceReadResult<T> {
         scope.requireOpen()
-        return delegate.read(type, ref, expectedRevision).also { scope.requireOpen() }
+        if (ref.contract !in type.acceptedContracts) {
+            return ResourceReadResult.UnsupportedContract(ref.id, ref.contract)
+        }
+        return delegate.read(resolve(type, ref.contract).type, ref, expectedRevision).also { scope.requireOpen() }
+    }
+
+    override suspend fun delete(ref: ResourceRef<*>, expectedRevision: Long): ResourceDeleteResult {
+        scope.requireOpen()
+        return delegate.delete(ref, expectedRevision).also { scope.requireOpen() }
+    }
+
+    override suspend fun <T : Any> copyAndUpdate(
+        type: ResourceType<T>,
+        source: ResourceRef<T>,
+        value: T,
+        display: ResourceDisplayMetadata?,
+    ): ResourceMutationResult<T> {
+        scope.requireOpen()
+        if (source.contract !in type.acceptedContracts) {
+            return ResourceMutationResult.UnsupportedContract(source.contract)
+        }
+        val resolved = resolve(type, source.contract)
+        val previous = delegate.query(resolved.type).singleOrNull { it.ref == source }
+            ?: return ResourceMutationResult.Missing(source.id)
+        val normalized = when (val hook = resolved.hooks?.beforeCommit(
+            ResourceCommitRequest(type, value, previous, ResourceOrigin.Derived(source, null)),
+        )) {
+            null -> value
+            is ResourceHookResult.Accept -> hook.value
+            is ResourceHookResult.Reject -> return ResourceMutationResult.ValidationFailed(hook.code)
+        }
+        if (resolved.matcher?.matches(normalized) == false) {
+            return ResourceMutationResult.ValidationFailed("RESOURCE_MATCH_REJECTED")
+        }
+        return delegate.copyAndUpdate(resolved.type, source, normalized, display).also { result ->
+            scope.requireOpen()
+            (result as? ResourceMutationResult.Committed)?.record?.let { record ->
+                runCatching { resolved.hooks?.afterCommit(record) }.onFailure { error ->
+                    reportAfterCommitFailure(type.id, error)
+                }
+            }
+        }
     }
 
     override suspend fun freeze(ref: ResourceRef<*>): org.lsposed.lsprivilege.plugin.api.FrozenResourceSnapshot {
         scope.requireOpen()
         return delegate.freeze(ref).also { scope.requireOpen() }
     }
+
+    override suspend fun freezeForExport(
+        ref: ResourceRef<*>,
+        suggestedName: String,
+    ): FrozenExportSource.Resource {
+        scope.requireOpen()
+        val owner = delegate as? HostResourceExportSnapshots
+            ?: error("resource library does not expose Host-owned export snapshots")
+        return owner.freezeForExport(ref, suggestedName).also { scope.requireOpen() }
+    }
+
+    private fun <T : Any> resolve(
+        type: ResourceType<T>,
+        contract: ResourceContractId,
+    ): ScopedResourceBindings<T> {
+        require(contract in type.acceptedContracts) { "resource type ${type.id} does not accept $contract" }
+        val codec = type.codecPoint?.let { point ->
+            single(
+                "${point.name}[$contract]",
+                (extensions as? ContractAwareExtensionArea
+                    ?: error("resource codec static admission is unavailable"))
+                    .resourceCodecs(point, contract),
+            )
+        } ?: requireNotNull(type.codec) { "resource type ${type.id} has no codec" }.also {
+            require(contract in it.supportedContracts ||
+                (it.supportedContracts.isEmpty() && contract == type.defaultContract)
+            ) { "resource codec does not support $contract" }
+        }
+        val matcher = type.matcherPoint?.let { point -> optionalSingle(point.name, extensions.extensions(point)) }
+        val hooks = type.hooksPoint?.let { point -> optionalSingle(point.name, extensions.extensions(point)) }
+        return ScopedResourceBindings(
+            type.copy(codec = codec, codecPoint = null, matcherPoint = null, hooksPoint = null),
+            matcher,
+            hooks,
+        )
+    }
+
+    private fun <T : Any> single(point: String, values: List<T>): T =
+        values.singleOrNull() ?: error("resource binding for $point must resolve exactly one contribution")
+
+    private fun <T : Any> optionalSingle(point: String, values: List<T>): T? {
+        require(values.size <= 1) { "resource binding conflict for $point" }
+        return values.singleOrNull()
+    }
 }
 
-internal data class OperationActivationScope(
-    val caller: ExactExtensionRef,
-    val domain: OperationActivationDomain,
-    val contracts: Collection<GeneratedOperationContract<*>>,
-    val route: GeneratedOperationRoute,
-    val bindingPlan: OperationBindingPlan = OperationBindingPlan.EMPTY,
+private data class ScopedResourceBindings<T : Any>(
+    val type: ResourceType<T>,
+    val matcher: ResourceMatcher<T>?,
+    val hooks: ResourceCrudHooks<T>?,
 )
 
-internal fun InstalledPluginPackage.toApiIdentity(): PluginIdentity = identity.toApiIdentity()
+private class ScopedArtifactStore(
+    private val delegate: ArtifactStore,
+    private val scope: PluginContextScope,
+) : ArtifactStore {
+    override fun observe(kind: String): kotlinx.coroutines.flow.Flow<List<ArtifactRecord>> {
+        scope.requireOpen()
+        return delegate.observe(kind)
+            .onStart { scope.requireOpen() }
+            .onEach { scope.requireOpen() }
+    }
 
-internal fun PluginPackageIdentity.toApiIdentity(): PluginIdentity = PluginIdentity(
-    coordinate = coordinate,
-    versionCode = versionCode,
-    target = PluginRuntimeTarget(
-        platform = PluginPlatform.valueOf(target.platform.name),
-        architecture = PluginArchitecture.valueOf(target.architecture.name),
-        minimumPlatformVersion = target.minimumPlatformVersion,
-    ),
-)
+    override suspend fun ingest(
+        kind: String,
+        displayName: String,
+        mediaType: String,
+        payload: ReadablePayload,
+    ): ArtifactIngestResult {
+        scope.requireOpen()
+        return delegate.ingest(kind, displayName, mediaType, payload).also { scope.requireOpen() }
+    }
+
+    override suspend fun open(ref: ArtifactRef): ArtifactReader {
+        scope.requireOpen()
+        return delegate.open(ref).also { scope.own(it) }
+    }
+
+    override suspend fun snapshot(ref: ArtifactRef): ArtifactSnapshot {
+        scope.requireOpen()
+        return delegate.snapshot(ref).also { scope.own(it) }
+    }
+
+    override suspend fun delete(ref: ArtifactRef): ArtifactDeleteResult {
+        scope.requireOpen()
+        return delegate.delete(ref).also { scope.requireOpen() }
+    }
+
+    override suspend fun pin(ref: ArtifactRef, pinned: Boolean): ArtifactPinResult {
+        scope.requireOpen()
+        return delegate.pin(ref, pinned).also { scope.requireOpen() }
+    }
+}

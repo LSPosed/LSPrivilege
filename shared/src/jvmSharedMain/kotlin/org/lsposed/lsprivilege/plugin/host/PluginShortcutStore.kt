@@ -84,59 +84,21 @@ internal class PluginShortcutStore(private val root: Path) {
         )
     }
 
-    private fun encodeRef(ref: ExactExtensionRef): JsonObject = JsonObject(
-        linkedMapOf(
-            "identity" to encodeIdentity(ref.plugin.toPackageIdentity()),
-            "moduleId" to JsonPrimitive(ref.moduleId),
-            "extensionPointId" to JsonPrimitive(ref.extensionPointId),
-            "extensionId" to JsonPrimitive(ref.extensionId),
-        ),
-    )
+    private fun encodeRef(ref: ExactExtensionRef): JsonObject = JsonObject(mapOf(
+        "feature" to JsonPrimitive(ref.module.plugin.feature.toString()),
+        "archiveSha256" to JsonPrimitive(ref.module.plugin.archiveSha256),
+        "artifact" to JsonPrimitive(ref.module.artifact.toString()),
+        "contentSha256" to JsonPrimitive(ref.module.contentSha256),
+        "extensionPointId" to JsonPrimitive(ref.extensionPointId),
+        "extensionId" to JsonPrimitive(ref.extensionId),
+    ))
 
     private fun decodeRef(value: JsonElement): ExactExtensionRef {
         val item = value.jsonObject
-        require(item.keys == setOf("identity", "moduleId", "extensionPointId", "extensionId"))
-        return ExactExtensionRef(
-            decodeIdentity(item.getValue("identity")).toApiIdentity(),
-            item.requiredString("moduleId"),
-            item.requiredString("extensionPointId"),
-            item.requiredString("extensionId"),
-        )
-    }
-
-    private fun encodeIdentity(identity: PluginPackageIdentity): JsonObject = JsonObject(
-        linkedMapOf(
-            "groupId" to JsonPrimitive(identity.coordinate.groupId),
-            "pluginId" to JsonPrimitive(identity.coordinate.pluginId),
-            "versionCode" to JsonPrimitive(identity.versionCode),
-            "target" to JsonObject(
-                linkedMapOf(
-                    "platform" to JsonPrimitive(identity.target.platform.name),
-                    "architecture" to JsonPrimitive(identity.target.architecture.name),
-                    "minimumPlatformVersion" to (
-                        identity.target.minimumPlatformVersion?.let(::JsonPrimitive) ?: JsonNull
-                        ),
-                ),
-            ),
-        ),
-    )
-
-    private fun decodeIdentity(value: JsonElement): PluginPackageIdentity {
-        val item = value.jsonObject
-        require(item.keys == setOf("groupId", "pluginId", "versionCode", "target"))
-        val target = item.getValue("target").jsonObject
-        require(target.keys == setOf("platform", "architecture", "minimumPlatformVersion"))
-        return PluginPackageIdentity(
-            coordinate = PluginCoordinate(item.requiredString("groupId"), item.requiredString("pluginId")),
-            versionCode = item.getValue("versionCode").jsonPrimitive.long,
-            target = TargetModel(
-                PlatformModel.valueOf(target.requiredString("platform")),
-                ArchitectureModel.valueOf(target.requiredString("architecture")),
-                target.getValue("minimumPlatformVersion").let {
-                    if (it is JsonNull) null else it.jsonPrimitive.content.toInt()
-                },
-            ),
-        )
+        require(item.keys == setOf("feature", "archiveSha256", "artifact", "contentSha256", "extensionPointId", "extensionId"))
+        val plugin = org.lsposed.lsprivilege.plugin.api.PluginIdentity(standardId(item.requiredString("feature")), item.requiredString("archiveSha256"))
+        val module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(plugin, standardId(item.requiredString("artifact")), item.requiredString("contentSha256"))
+        return ExactExtensionRef(module, item.requiredString("extensionPointId"), item.requiredString("extensionId"))
     }
 
     private fun JsonObject.requiredString(name: String): String = getValue(name).jsonPrimitive.content

@@ -3,6 +3,7 @@ package org.lsposed.lsprivilege.plugin.host
 import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
+import org.lsposed.lsprivilege.plugin.api.PluginMigrationDescriptor
 import org.lsposed.lsprivilege.plugin.core.DependencyModel
 import org.lsposed.lsprivilege.plugin.core.ExtensionPointCardinalityModel
 import org.lsposed.lsprivilege.plugin.core.ExtensionModel
@@ -55,6 +56,11 @@ import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
 private const val OPERATION_SURFACE_POINT = "lsprivilege.operationSurface"
 private const val ATTACK_POINT = "lsprivilege.attack"
 private const val DEFAULT_MAXIMUM_PLUGIN_ARCHIVE_LENGTH = 512L * 1024L * 1024L
+
+internal sealed interface BundledDistributionImportResult {
+    data class Imported(val distribution: InstalledPluginDistribution) : BundledDistributionImportResult
+    data object SkippedWithdrawn : BundledDistributionImportResult
+}
 
 class PluginManager(
     private val root: Path,
@@ -123,6 +129,28 @@ class PluginManager(
         val restored = installed.features.mapTo(hashSetOf()) { InstalledFeatureIdentity(installed.archiveSha256, it.id) }
         selections.updateFeatureManagement { it.copy(withdrawn = it.withdrawn - restored) }
         installed
+    }
+
+    internal fun importBundledDistribution(
+        source: PluginArchiveSource,
+        maximumLength: Long = maximumPluginArchiveLength,
+    ): BundledDistributionImportResult = mutateState {
+        require(source.fact.kind == PluginArchiveSourceKind.BUNDLED) {
+            "bundled distribution import requires BUNDLED source provenance"
+        }
+        val management = selections.featureManagementForMutation()
+        archiveStager.stage(source, maximumLength).use { archive ->
+            val withdrawn = management.withdrawn
+                .asSequence()
+                .filter { it.archiveSha256 == archive.sha256 }
+                .mapTo(hashSetOf()) { it.featureId }
+            val installed = distributions.importBundled(archive, withdrawn)
+            if (installed == null) {
+                BundledDistributionImportResult.SkippedWithdrawn
+            } else {
+                BundledDistributionImportResult.Imported(installed)
+            }
+        }
     }
 
     private fun prepareDistributionContent(
@@ -501,63 +529,29 @@ class PluginManager(
                 current?.revision,
             )
         }
-        val selection = selections.readDiagnostic()
-        val globallyEnabled = when (val global = selection.globalEnable) {
-            is GlobalEnableDiagnostic.Valid -> global.installations
-            GlobalEnableDiagnostic.Missing -> return@mutateState ActivationMutationResult.Rejected(
-                PluginManagementFailureCode.CORRUPT_AUTHORITY,
-                "global installation enable state is missing",
-                current?.revision,
-            )
-            is GlobalEnableDiagnostic.Corrupt -> return@mutateState ActivationMutationResult.Rejected(
-                PluginManagementFailureCode.CORRUPT_AUTHORITY,
-                global.reason,
-                current?.revision,
-            )
+        val management = when (val state = selections.readFeatureManagementDiagnostic()) {
+            is FeatureManagementDiagnostic.Valid -> state.state
+            FeatureManagementDiagnostic.Missing -> FeatureManagementState()
+            is FeatureManagementDiagnostic.Corrupt -> return@mutateState ActivationMutationResult.Rejected(
+                PluginManagementFailureCode.CORRUPT_AUTHORITY, state.reason, current?.revision)
         }
-        val inventory = scanner.scan()
-        val admitted = ArrayList<InstalledPluginPackage>(record.domainEnabledInstallations.size)
+        val installed = standardFeatureInstallations(distributions.inventory())
         for (identity in record.domainEnabledInstallations) {
-            val installed = inventory.find(identity)
-            if (installed == null) {
-                val invalid = inventory.invalid.singleOrNull {
-                    it.directory.toAbsolutePath().normalize() == installationDirectory(identity).toAbsolutePath().normalize()
-                }
-                return@mutateState ActivationMutationResult.Rejected(
-                    if (invalid == null) PluginManagementFailureCode.MISSING_INSTALLATION
-                    else PluginManagementFailureCode.INVALID_INSTALLATION,
-                    invalid?.reason ?: "missing exact installation $identity",
-                    current?.revision,
-                )
-            }
-            if (!compatibility.accepts(installed.admitted)) {
-                return@mutateState ActivationMutationResult.Rejected(
-                    PluginManagementFailureCode.INCOMPATIBLE_INSTALLATION,
-                    "incompatible exact installation $identity",
-                    current?.revision,
-                )
-            }
-            if (identity !in globallyEnabled) {
-                return@mutateState ActivationMutationResult.Rejected(
-                    PluginManagementFailureCode.GLOBALLY_DISABLED,
-                    "globally disabled exact installation $identity",
-                    current?.revision,
-                )
-            }
-            admitted += installed
+            if (identity !in installed) return@mutateState ActivationMutationResult.Rejected(
+                PluginManagementFailureCode.MISSING_INSTALLATION, "missing exact Feature installation $identity", current?.revision)
+            if (identity in management.withdrawn || identity !in management.enabled) return@mutateState ActivationMutationResult.Rejected(
+                PluginManagementFailureCode.GLOBALLY_DISABLED, "Feature is disabled or withdrawn: $identity", current?.revision)
         }
-        val available = admitted.flatMapTo(linkedSetOf()) { installed ->
-            installed.admitted.manifest.modules.flatMap { module ->
-                module.extensions.map { extension ->
-                    ExactExtensionRef(
-                        installed.identity.toApiIdentity(),
-                        module.id,
-                        extension.point,
-                        extension.id,
-                    )
-                }
-            }
+        val bindingIndex = try {
+            CatalogBindingIndex(installed.filterKeys { it in record.domainEnabledInstallations })
+        } catch (error: IllegalArgumentException) {
+            return@mutateState ActivationMutationResult.Rejected(
+                PluginManagementFailureCode.INVALID_INSTALLATION, error.message ?: "invalid declaration catalog", current?.revision)
+        } catch (error: IllegalStateException) {
+            return@mutateState ActivationMutationResult.Rejected(
+                PluginManagementFailureCode.INVALID_INSTALLATION, error.message ?: "uninterpretable declaration catalog", current?.revision)
         }
+        val available = bindingIndex.available
         val referenced = buildList {
             add(record.attack)
             record.operationSelections.forEach { selection ->
@@ -577,7 +571,6 @@ class PluginManager(
                 current?.revision,
             )
         }
-        val bindingIndex = CatalogBindingIndex.fromAdmitted(admitted)
         val extensionConflict = record.extensionSelections.firstOrNull { !bindingIndex.accepts(it) }
         if (extensionConflict != null) {
             return@mutateState ActivationMutationResult.Rejected(
@@ -594,10 +587,10 @@ class PluginManager(
                 current?.revision,
             )
         }
-        if (!bindingIndex.attackSupports(record.attack, record.executionDomain)) {
+        if (!bindingIndex.isAttack(record.attack)) {
             return@mutateState ActivationMutationResult.Rejected(
                 PluginManagementFailureCode.BINDING_CONFLICT,
-                "selected Attack does not support ${record.executionDomain}",
+                "selected publication is not an Attack contribution",
                 current?.revision,
             )
         }
@@ -653,42 +646,166 @@ class PluginManager(
         }
     }
 
-    fun buildRuntime(
-        classLoaders: ModuleClassLoaderFactory,
-        environment: PluginRuntimeEnvironment,
-    ): PluginRuntimeBuildResult {
-        val built = buildPluginSet()
-        if (built.minimalHostReason != null) {
-            built.pluginSet.close()
-            finishStartupAttempt(built.pluginSet)
-            return PluginRuntimeBuildResult(
-                runtime = null,
-                unavailable = built.unavailable,
-                installedButUnselected = built.installedButUnselected,
-                corruptSelections = built.corruptSelections,
-                minimalHostReason = built.minimalHostReason,
-            )
-        }
-        val runtime = try {
-            PluginRuntimeSet.open(
-                pluginSet = built.pluginSet,
-                stateRoot = root.resolve("plugin-state"),
-                classLoaders = classLoaders,
-                environment = environment,
-                compatibility = compatibility,
-            )
+    internal fun buildRuntime(
+        hostDomainId: String,
+        prepare: (StandardPreparationInput) -> PluginRuntimeSet,
+    ): PluginRuntimeSet {
+        val input = captureStandardPreparation(hostDomainId)
+        val runtime = prepare(input)
+        try {
+            require(runtime.input === input) { "Runtime was not built from the captured Host input" }
+            return runtime
         } catch (failure: Throwable) {
-            finishStartupAttempt(built.pluginSet)
+            runCatching(runtime::close).onFailure(failure::addSuppressed)
             throw failure
         }
-        return PluginRuntimeBuildResult(
-            runtime = runtime,
-            unavailable = built.unavailable,
-            installedButUnselected = built.installedButUnselected,
-            corruptSelections = built.corruptSelections,
-            minimalHostReason = null,
-        )
     }
+
+    /** Executes admitted migration facts; standard declaration discovery is a separate input. */
+    internal suspend fun migrateData(
+        descriptor: org.lsposed.lsprivilege.plugin.api.PluginMigrationDescriptor,
+        authority: PluginMigrationAuthority,
+        implementations: PluginMigrationRuntimeFactory,
+    ): PluginMigrationResult {
+        val migrationRoot = migrationRoot(descriptor)
+        val coordinator = PluginMigrationCoordinator(
+            migrationRoot,
+            authority,
+            implementations,
+            transactionRoot = root,
+        )
+        coordinator.recover()
+        return coordinator.migrate(descriptor)
+    }
+
+    internal fun recoverDataMigrations() = PluginStoreTransactionLock.withLock(root) {
+        val migrationBase = root.resolve("plugin-state/plugin-migrations")
+        pendingMigrationRecoveryScopes(migrationBase).forEach { scope ->
+            val authority: PluginMigrationRecoveryAuthority =
+                when (scope.scopeKind) {
+                    org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.RESOURCE ->
+                        FileResourceLibrary(
+                            root.resolve("plugin-state/plugin-resources")
+                                .resolve(scope.owner.groupId)
+                                .resolve(scope.owner.pluginId),
+                            scope.owner,
+                        ).migrationRecoveryAuthority()
+                    org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.SETTINGS ->
+                        SettingsDataMigrationRecoveryAuthority(
+                            root.resolve("plugin-state/plugin-context/settings")
+                                .resolve(scope.owner.groupId)
+                                .resolve(scope.owner.pluginId)
+                                .resolve(scope.scopeId),
+                        )
+                    org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.STORAGE ->
+                        StorageDataMigrationRecoveryAuthority(
+                            root.resolve("plugin-state/plugin-context/storage"),
+                            scope.owner,
+                            scope.scopeId,
+                            scope.selectionIdentity,
+                        )
+                }
+            PluginMigrationCoordinator(
+                migrationRoot(scope.owner, scope.scopeKind, scope.scopeId),
+                authority,
+                transactionRoot = root,
+            ).recover()
+        }
+        recoverMigrationObjectStores()
+    }
+
+    private fun recoverMigrationObjectStores() {
+        val settingsRoot = root.resolve("plugin-state/plugin-context/settings")
+        if (Files.exists(settingsRoot)) {
+            Files.walk(settingsRoot).use { paths ->
+                paths.filter { path -> path.fileName.toString() == "data-migration-objects" }
+                    .sorted()
+                    .forEach { objectStore ->
+                        require(Files.isDirectory(objectStore) && !Files.isSymbolicLink(objectStore)) {
+                            "settings migration object store is not a real directory"
+                        }
+                        val relative = settingsRoot.relativize(objectStore)
+                        require(relative.nameCount == 4) { "settings migration object store path is invalid" }
+                        val recovery = SettingsDataMigrationRecoveryAuthority(requireNotNull(objectStore.parent))
+                        check(recovery.recoverOutputs(emptySet()).failures.isEmpty()) {
+                            "settings migration object recovery failed"
+                        }
+                    }
+            }
+        }
+
+        val storageAuthorities = root.resolve("plugin-state/plugin-context/storage/authorities")
+        if (Files.exists(storageAuthorities)) {
+            Files.walk(storageAuthorities).use { paths ->
+                paths.filter { path -> path.fileName.toString() == "migration-objects" }
+                    .sorted()
+                    .forEach { objectStore ->
+                        require(Files.isDirectory(objectStore) && !Files.isSymbolicLink(objectStore)) {
+                            "storage migration object store is not a real directory"
+                        }
+                        val relative = storageAuthorities.relativize(objectStore)
+                        require(relative.nameCount == 4) { "storage migration object store path is invalid" }
+                        val recovery = StorageDataMigrationRecoveryAuthority(
+                            root.resolve("plugin-state/plugin-context/storage"),
+                            PluginCoordinate(relative.getName(0).toString(), relative.getName(1).toString()),
+                            relative.getName(2).toString(),
+                            "recovery",
+                        )
+                        check(recovery.recoverOutputs(emptySet()).failures.isEmpty()) {
+                            "storage migration object recovery failed"
+                        }
+                    }
+            }
+        }
+
+        val resourcesRoot = root.resolve("plugin-state/plugin-resources")
+        if (Files.exists(resourcesRoot)) {
+            Files.list(resourcesRoot).use { groups ->
+                groups.filter { Files.isDirectory(it) && !Files.isSymbolicLink(it) }.sorted().forEach { group ->
+                    Files.list(group).use { plugins ->
+                        plugins.filter { Files.isDirectory(it) && !Files.isSymbolicLink(it) }.sorted().forEach { plugin ->
+                            if (Files.exists(plugin.resolve("catalog/resources.json"))) {
+                                FileResourceLibrary(
+                                    plugin,
+                                    PluginCoordinate(group.fileName.toString(), plugin.fileName.toString()),
+                                ).migrationRecoveryAuthority().recoverOutputs(emptySet()).also { recovery ->
+                                    check(recovery.failures.isEmpty()) { "resource migration object recovery failed" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun migrationScopeKey(descriptor: PluginMigrationDescriptor): List<String> = listOf(
+        descriptor.owner.groupId,
+        descriptor.owner.pluginId,
+        descriptor.scopeKind.name,
+        descriptor.scopeId,
+    )
+
+    private fun migrationScopeKey(scope: MigrationRecoveryScope): List<String> = listOf(
+        scope.owner.groupId,
+        scope.owner.pluginId,
+        scope.scopeKind.name,
+        scope.scopeId,
+    )
+
+    private fun migrationRoot(descriptor: PluginMigrationDescriptor): Path =
+        migrationRoot(descriptor.owner, descriptor.scopeKind, descriptor.scopeId)
+
+    private fun migrationRoot(
+        owner: PluginCoordinate,
+        scopeKind: org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind,
+        scopeId: String,
+    ): Path =
+        root.resolve("plugin-state").resolve("plugin-migrations")
+            .resolve(owner.groupId)
+            .resolve(owner.pluginId)
+            .resolve(scopeKind.name.lowercase())
+            .resolve(migrationScopeDirectory(scopeId))
 
     fun markReady(pluginSet: PluginSet) = mutateState {
         val snapshot = selections.readAll()
@@ -754,8 +871,10 @@ class PluginManager(
                 source = selected.source,
             )
         }
+        val standardInstallations = standardFeatureInstallations(distributions.inventory())
+        val featureManagement = selections.readFeatureManagementDiagnostic()
         val activationRecords = activations.readDiagnostics().map { diagnostic ->
-            reconcileActivation(diagnostic, catalog, selection.globalEnable, admittedByIdentity, invalidByDirectory)
+            reconcileActivation(diagnostic, standardInstallations, featureManagement)
         }
         PluginManagementSnapshot(
             registry = catalog,
@@ -764,7 +883,7 @@ class PluginManager(
             selectionStates = selectionStates,
             activations = activationRecords,
             pendingDeletions = retention.pendingDeletions(),
-            actions = actionDescriptors(admittedInventory.packages, enabled),
+            actions = actionDescriptors(standardInstallations, featureManagement),
             shortcuts = shortcuts.readAll(),
             repositories = repositoryCoordinator.managementRecords(),
             updateCandidates = updateCandidates(),
@@ -963,10 +1082,8 @@ class PluginManager(
 
     private fun reconcileActivation(
         diagnostic: ActivationStoreDiagnostic,
-        catalog: PluginRegistrySnapshot,
-        globalEnable: GlobalEnableDiagnostic,
-        admittedByIdentity: Map<PluginPackageIdentity, InstalledPluginPackage>,
-        invalidByDirectory: Map<String, InvalidInstalledPackage>,
+        installed: Map<InstalledFeatureIdentity, InstalledPluginDistribution>,
+        management: FeatureManagementDiagnostic,
     ): PluginActivationManagementRecord {
         if (diagnostic is ActivationStoreDiagnostic.Corrupt) {
             return PluginActivationManagementRecord(
@@ -978,62 +1095,25 @@ class PluginManager(
         }
         diagnostic as ActivationStoreDiagnostic.Valid
         val record = diagnostic.record
-        val byIdentity = catalog.valid.associateBy(PluginCatalogRecord.Valid::identity)
-        val global = when (globalEnable) {
-            is GlobalEnableDiagnostic.Valid -> globalEnable.installations
-            GlobalEnableDiagnostic.Missing -> return activationResult(
-                diagnostic,
-                ActivationHealth.GLOBAL_ENABLE_STATE_UNAVAILABLE,
-                "global installation enable state is missing",
-            )
-            is GlobalEnableDiagnostic.Corrupt -> return activationResult(
-                diagnostic,
-                ActivationHealth.GLOBAL_ENABLE_STATE_UNAVAILABLE,
-                globalEnable.reason,
-            )
+        val state = when (management) {
+            is FeatureManagementDiagnostic.Valid -> management.state
+            FeatureManagementDiagnostic.Missing -> return activationResult(diagnostic,
+                ActivationHealth.GLOBAL_ENABLE_STATE_UNAVAILABLE, "Feature enable state is missing")
+            is FeatureManagementDiagnostic.Corrupt -> return activationResult(diagnostic,
+                ActivationHealth.GLOBAL_ENABLE_STATE_UNAVAILABLE, management.reason)
         }
-        val missing = record.domainEnabledInstallations.firstOrNull { it !in byIdentity }
-        if (missing != null) {
-            return activationResult(diagnostic, ActivationHealth.MISSING_INSTALLATION, missing.toString())
+        val missing = record.domainEnabledInstallations.firstOrNull { it !in installed }
+        if (missing != null) return activationResult(diagnostic, ActivationHealth.MISSING_INSTALLATION, missing.toString())
+        val disabled = record.domainEnabledInstallations.firstOrNull { it !in state.enabled || it in state.withdrawn }
+        if (disabled != null) return activationResult(diagnostic, ActivationHealth.GLOBALLY_DISABLED, disabled.toString())
+        val bindingIndex = try {
+            CatalogBindingIndex(installed.filterKeys { it in record.domainEnabledInstallations })
+        } catch (error: IllegalArgumentException) {
+            return activationResult(diagnostic, ActivationHealth.INVALID_INSTALLATION, error.message)
+        } catch (error: IllegalStateException) {
+            return activationResult(diagnostic, ActivationHealth.INVALID_INSTALLATION, error.message)
         }
-        val invalid = record.domainEnabledInstallations.firstNotNullOfOrNull { identity ->
-            if (identity in admittedByIdentity) null else {
-                val relative = listOf(
-                    identity.coordinate.groupId,
-                    identity.coordinate.pluginId,
-                    identity.directoryName,
-                ).joinToString("/")
-                invalidByDirectory[relative]?.let { identity to it.reason }
-            }
-        }
-        if (invalid != null) {
-            return activationResult(
-                diagnostic,
-                ActivationHealth.INVALID_INSTALLATION,
-                "${invalid.first}: ${invalid.second}",
-            )
-        }
-        val incompatible = record.domainEnabledInstallations.firstOrNull { identity ->
-            !compatibility.accepts(byIdentity.getValue(identity).manifest)
-        }
-        if (incompatible != null) {
-            return activationResult(diagnostic, ActivationHealth.INCOMPATIBLE_INSTALLATION, incompatible.toString())
-        }
-        val disabledIdentity = record.domainEnabledInstallations.firstOrNull { it !in global }
-        if (disabledIdentity != null) {
-            return activationResult(diagnostic, ActivationHealth.GLOBALLY_DISABLED, disabledIdentity.toString())
-        }
-
-        val available = buildSet {
-            record.domainEnabledInstallations.forEach { identity ->
-                val manifest = byIdentity.getValue(identity).manifest
-                manifest.modules.forEach { module ->
-                    module.extensions.forEach { extension ->
-                        add(ExactExtensionRef(identity.toApiIdentity(), module.id, extension.point, extension.id))
-                    }
-                }
-            }
-        }
+        val available = bindingIndex.available
         val referenced = buildList {
             add(record.attack)
             record.operationSelections.forEach { selection ->
@@ -1054,9 +1134,6 @@ class PluginManager(
             )
         }
 
-        val bindingIndex = CatalogBindingIndex.fromAdmitted(
-            record.domainEnabledInstallations.map(admittedByIdentity::getValue),
-        )
         val extensionConflict = record.extensionSelections.firstOrNull { !bindingIndex.accepts(it) }
         if (extensionConflict != null) {
             return activationResult(
@@ -1073,11 +1150,11 @@ class PluginManager(
                 operationConflict.contractId,
             )
         }
-        if (!bindingIndex.attackSupports(record.attack, record.executionDomain)) {
+        if (!bindingIndex.isAttack(record.attack)) {
             return activationResult(
                 diagnostic,
                 ActivationHealth.BINDING_CONFLICT,
-                "selected Attack does not support ${record.executionDomain}",
+                "selected publication is not an Attack contribution",
             )
         }
         return activationResult(diagnostic, ActivationHealth.VALID, null)
@@ -1097,81 +1174,46 @@ class PluginManager(
     )
 
     private fun actionDescriptors(
-        packages: List<InstalledPluginPackage>,
-        globallyEnabled: Set<PluginPackageIdentity>?,
-    ): List<PluginActionDescriptor> = packages.flatMap { installed ->
-        val manifest = installed.admitted.manifest
-        val surfaceByContract = installed.admitted.operationSurfaces.associateBy { it.contractId }
+        installations: Map<InstalledFeatureIdentity, InstalledPluginDistribution>,
+        management: FeatureManagementDiagnostic,
+    ): List<PluginActionDescriptor> = installations.flatMap { (identity, installed) ->
+        val state = (management as? FeatureManagementDiagnostic.Valid)?.state
         val unavailable = when {
-            !compatibility.accepts(installed.admitted) -> "incompatible with this Host"
-            globallyEnabled == null -> "global enable state is unavailable"
-            installed.identity !in globallyEnabled -> "exact installation is globally disabled"
+            state == null -> "Feature enable state is unavailable"
+            identity in state.withdrawn -> "exact Feature installation is withdrawn"
+            identity !in state.enabled -> "exact Feature installation is disabled"
             else -> null
         }
-        manifest.modules.flatMap { module ->
-            module.extensions.flatMap { extension ->
-                val owner = ExactExtensionRef(
-                    installed.identity.toApiIdentity(), module.id, extension.point, extension.id,
-                )
+        installed.declarationCatalog.single { it.featureId == identity.featureId.toString() }.bundles.flatMap { bundle ->
+            val declarations = (bundle.state as? DeclarationCatalogState.Available)?.declarations.orEmpty()
+            val module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
+                org.lsposed.lsprivilege.plugin.api.PluginIdentity(identity.featureId, identity.archiveSha256),
+                standardId(bundle.bundleId), bundle.bundle.sha256)
+            declarations.filter { it.publication != null }.flatMap { declaration ->
+                val contractId = declaration.contract?.id ?: declaration.id
+                val owner = ExactExtensionRef(module, contractId, declaration.id)
                 when {
-                    extension.point == OPERATION_SURFACE_POINT -> {
-                        val bean = extension.coreProperties as? OperationSurfaceBeanModel ?: return@flatMap emptyList()
-                        val surface = surfaceByContract[bean.contractId] ?: return@flatMap emptyList()
-                        surface.operations.map { operation ->
-                            PluginActionDescriptor(
-                                actionId = stableActionId(owner, PluginActionKind.OPERATION, operation.dispatchKey),
-                                exactOwner = owner,
-                                kind = PluginActionKind.OPERATION,
-                                contractId = surface.contractId,
-                                dispatchKey = operation.dispatchKey,
-                                requiredDomains = operation.domains.mapTo(linkedSetOf()) {
-                                    ExecutionDomain.valueOf(it.name)
-                                },
-                                unavailableReason = unavailable,
-                            )
+                    declaration.kind == "operation" || declaration.contract?.kind == "operation" ->
+                        declaration.callables.map { callable ->
+                            PluginActionDescriptor(stableActionId(owner, PluginActionKind.OPERATION, callable.signature),
+                                owner, PluginActionKind.OPERATION, contractId, callable.signature,
+                                callable.domains.mapTo(linkedSetOf(), ExecutionDomain::valueOf), unavailable)
                         }
-                    }
-                    extension.point == ATTACK_POINT -> {
-                        val contractId = extension.properties["operationContractId"]?.jsonPrimitive?.content
-                            ?: return@flatMap emptyList()
-                        val surface = surfaceByContract[contractId] ?: return@flatMap emptyList()
-                        listOf(
-                            PluginActionDescriptor(
-                                actionId = stableActionId(owner, PluginActionKind.ATTACK_RUN, null),
-                                exactOwner = owner,
-                                kind = PluginActionKind.ATTACK_RUN,
-                                contractId = contractId,
-                                dispatchKey = null,
-                                requiredDomains = surface.operations.flatMapTo(linkedSetOf()) { operation ->
-                                    operation.domains.map { ExecutionDomain.valueOf(it.name) }
-                                },
-                                unavailableReason = unavailable,
-                            ),
-                        )
-                    }
+                    declaration.contract?.kind == "extension-point" && contractId == ATTACK_POINT ->
+                        listOf(PluginActionDescriptor(stableActionId(owner, PluginActionKind.ATTACK_RUN, null),
+                            owner, PluginActionKind.ATTACK_RUN, null, null, emptySet(), unavailable))
                     else -> emptyList()
                 }
             }
         }
     }.sortedBy(PluginActionDescriptor::actionId)
 
-    private fun stableActionId(
-        owner: ExactExtensionRef,
-        kind: PluginActionKind,
-        dispatchKey: String?,
-    ): String {
-        val identity = owner.plugin.toPackageIdentity()
-        return listOf(
-            identity.coordinate.groupId,
-            identity.coordinate.pluginId,
-            identity.directoryName,
-            owner.moduleId,
-            owner.extensionPointId,
-            owner.extensionId,
-            kind.name,
-            dispatchKey ?: "-",
-        ).joinToString(":")
-    }
+    private fun stableActionId(owner: ExactExtensionRef, kind: PluginActionKind, callable: String?): String =
+        dataSha256(kotlinx.serialization.json.JsonArray(listOf(
+            owner.module.plugin.feature.toString(), owner.module.plugin.archiveSha256,
+            owner.module.artifact.toString(), owner.module.contentSha256,
+            owner.extensionPointId, owner.extensionId, kind.name, callable.orEmpty(),
+        ).map { kotlinx.serialization.json.JsonPrimitive(it) }).toString().encodeToByteArray())
 
     private fun registrySummary(snapshot: PluginRegistrySnapshot): String =
         "${snapshot.cacheCondition};valid=${snapshot.valid.size};invalid=${snapshot.invalid.size}"
@@ -1265,145 +1307,62 @@ class PluginManager(
     }
 }
 
-private class CatalogBindingIndex private constructor(
-    records: Collection<BindingCatalogPackage>,
-    private val admittedPackages: Map<PluginPackageIdentity, InstalledPluginPackage>,
+private class CatalogBindingIndex(
+    installations: Map<InstalledFeatureIdentity, InstalledPluginDistribution>,
 ) {
-    constructor(records: Collection<PluginCatalogRecord.Valid>) : this(
-        records.map { BindingCatalogPackage(it.identity, it.manifest) },
-        emptyMap(),
-    )
-
-    private val plugins = records.associateBy(BindingCatalogPackage::identity)
-    private val modules = records.flatMap { record ->
-        record.manifest.modules.map { module -> RuntimeModuleId(record.identity, module.id) to module }
-    }.toMap()
-    private val extensions = records.flatMap { record ->
-        record.manifest.modules.flatMap { module ->
-            module.extensions.map { extension ->
-                CatalogExtension(record.identity, module, extension).let { it.ref to it }
+    private data class Entry(val ref: ExactExtensionRef?, val declaration: StaticPluginDeclaration)
+    private val entries = installations.flatMap { (identity, distribution) ->
+        distribution.declarationCatalog.single { it.featureId == identity.featureId.toString() }.bundles.flatMap { bundle ->
+            val state = bundle.state as? DeclarationCatalogState.Available
+                ?: error("Uninterpretable declarations for ${bundle.bundleId}")
+            val module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
+                org.lsposed.lsprivilege.plugin.api.PluginIdentity(identity.featureId, identity.archiveSha256),
+                standardId(bundle.bundleId), bundle.bundle.sha256)
+            state.declarations.map { declaration ->
+                val point = declaration.contract?.id ?: declaration.id
+                Entry(declaration.publication?.let { ExactExtensionRef(module, point, declaration.id) }, declaration)
             }
         }
-    }.toMap()
-    private val points = records.flatMap { record ->
-        record.manifest.modules.flatMap { module ->
-            module.extensionPoints.map { point -> CatalogPoint(record.identity, module, point) }
-        }
-    }.groupBy { it.model.id }
+    }
+    init {
+        val refs = entries.mapNotNull { it.ref }
+        require(refs.distinct().size == refs.size) { "Ambiguous exact publication references" }
+    }
+    val available: Set<ExactExtensionRef> = entries.mapNotNull { it.ref }.toSet()
+    private fun declaration(ref: ExactExtensionRef) = entries.singleOrNull { it.ref == ref }?.declaration
 
     fun accepts(selection: ExtensionBindingSelection): Boolean {
-        val caller = extensions[selection.caller] ?: return false
-        val visiblePoints = points[selection.extensionPointId].orEmpty().filter { point ->
-            isVisible(caller.moduleId, point.moduleId)
-        }
-        if (visiblePoints.size != 1) return false
-        if (selection.contributions.any { ref ->
-                val contribution = extensions[ref] ?: return@any true
-                contribution.model.point != selection.extensionPointId
-            }) {
-            return false
-        }
-        return when (visiblePoints.single().model.cardinality) {
-            ExtensionPointCardinalityModel.ONE -> selection.contributions.size == 1
-            ExtensionPointCardinalityModel.ZERO_OR_ONE -> selection.contributions.size <= 1
-            ExtensionPointCardinalityModel.MANY -> true
+        if (declaration(selection.caller) == null) return false
+        val points = entries.filter { it.declaration.kind == "extension-point" && it.declaration.id == selection.extensionPointId }
+        if (points.isEmpty() || points.map { it.declaration.cardinality }.distinct().size != 1 ||
+            points.mapNotNull { it.declaration.shape.value }.distinct().size > 1) return false
+        val members = entries.filter { it.declaration.kind == "contribution" &&
+            it.declaration.contract?.kind == "extension-point" && it.declaration.contract.id == selection.extensionPointId }
+            .mapNotNull { it.ref }.toSet()
+        if (!members.containsAll(selection.contributions)) return false
+        return when (points.first().declaration.cardinality) {
+            "SINGLE" -> selection.contributions.size == 1
+            "MULTIPLE" -> selection.contributions.toSet() == members
+            else -> false
         }
     }
 
     fun accepts(selection: OperationBindingSelection): Boolean {
-        val caller = extensions[selection.caller] ?: return false
-        val implementation = extensions[selection.implementation] ?: return false
-        val operation = implementation.model.coreProperties as? OperationSurfaceBeanModel ?: return false
-        if (implementation.model.point != OPERATION_SURFACE_POINT ||
-            operation.contractId != selection.contractId ||
-            !isVisible(caller.moduleId, implementation.moduleId)
-        ) {
-            return false
-        }
-        if (admittedPackages.isEmpty()) return true
-        val selectedSurface = admittedPackages[implementation.identity]?.admitted?.operationSurfaces
-            ?.singleOrNull { it.contractId == selection.contractId } ?: return false
-        val shapes = admittedPackages.values.flatMap { installed ->
-            installed.admitted.operationSurfaces.filter { it.contractId == selection.contractId }.map { it.shape }
-        }.toSet()
-        if (shapes.size != 1 || selectedSurface.shape !in shapes) return false
-        val callerOperation = caller.model.coreProperties as? OperationSurfaceBeanModel ?: return true
-        if (callerOperation.contractId != selection.contractId) return true
-        val callerSurface = admittedPackages[caller.identity]?.admitted?.operationSurfaces
-            ?.singleOrNull { it.contractId == selection.contractId } ?: return false
-        return callerSurface.shape == selectedSurface.shape
+        if (declaration(selection.caller) == null) return false
+        val implementation = declaration(selection.implementation) ?: return false
+        val implementationContract = implementation.contract
+        if (!(implementation.kind == "operation" && implementation.id == selection.contractId) &&
+            !(implementationContract?.kind == "operation" && implementationContract.id == selection.contractId)) return false
+        val contracts = entries.filter { it.declaration.kind == "operation" && it.declaration.id == selection.contractId }
+        if (contracts.isEmpty()) return false
+        return (contracts.map { it.declaration.shape } + implementation.shape)
+            .mapNotNull { it.value }.distinct().size <= 1
     }
 
-    fun attackSupports(attack: ExactExtensionRef, executionDomain: ExecutionDomain): Boolean {
-        val contribution = extensions[attack] ?: return false
-        if (contribution.model.point != ATTACK_POINT || admittedPackages.isEmpty()) return false
-        val contractId = contribution.model.properties["operationContractId"]?.jsonPrimitive?.content ?: return false
-        val surface = admittedPackages[contribution.identity]?.admitted?.operationSurfaces
-            ?.singleOrNull { it.contractId == contractId } ?: return false
-        return surface.operations.any { operation ->
-            operation.domains.any { it.name == executionDomain.name }
-        }
-    }
-
-    private fun isVisible(caller: RuntimeModuleId, owner: RuntimeModuleId): Boolean {
-        if (caller == owner) return true
-        val visited = linkedSetOf<RuntimeModuleId>()
-        val pending = ArrayDeque<RuntimeModuleId>()
-        pending += caller
-        while (pending.isNotEmpty()) {
-            val current = pending.removeFirst()
-            if (!visited.add(current)) continue
-            val module = modules[current] ?: return false
-            module.dependencies.mapNotNull { dependency -> resolve(current.plugin, dependency) }.forEach { dependency ->
-                if (dependency == owner) return true
-                pending += dependency
-            }
-        }
-        return false
-    }
-
-    private fun resolve(requester: PluginPackageIdentity, dependency: DependencyModel): RuntimeModuleId? {
-        val maximum = dependency.version.maxVersionCode
-        val candidates = plugins.values.asSequence()
-            .filter { it.identity.coordinate == dependency.coordinate }
-            .filter { it.identity.versionCode >= dependency.version.minVersionCode }
-            .filter { maximum == null || it.identity.versionCode <= maximum }
-            .mapNotNull { record ->
-                val moduleId = dependency.moduleId ?: record.manifest.main.id
-                RuntimeModuleId(record.identity, moduleId).takeIf(modules::containsKey)
-            }
-            .toList()
-        return candidates.singleOrNull { it.plugin == requester } ?: candidates.singleOrNull()
-    }
-
-    private data class CatalogExtension(
-        val identity: PluginPackageIdentity,
-        val module: ModuleModel,
-        val model: ExtensionModel,
-    ) {
-        val moduleId = RuntimeModuleId(identity, module.id)
-        val ref = ExactExtensionRef(identity.toApiIdentity(), module.id, model.point, model.id)
-    }
-
-    private data class CatalogPoint(
-        val identity: PluginPackageIdentity,
-        val module: ModuleModel,
-        val model: ExtensionPointModel,
-    ) {
-        val moduleId = RuntimeModuleId(identity, module.id)
-    }
-
-    private data class BindingCatalogPackage(
-        val identity: PluginPackageIdentity,
-        val manifest: org.lsposed.lsprivilege.plugin.core.PluginPackageManifest,
-    )
-
-    companion object {
-        fun fromAdmitted(packages: Collection<InstalledPluginPackage>): CatalogBindingIndex =
-            CatalogBindingIndex(
-                records = packages.map { BindingCatalogPackage(it.identity, it.admitted.manifest) },
-                admittedPackages = packages.associateBy(InstalledPluginPackage::identity),
-            )
+    fun isAttack(attack: ExactExtensionRef): Boolean {
+        val declaration = declaration(attack) ?: return false
+        return declaration.kind == "contribution" && declaration.contract?.kind == "extension-point" &&
+            declaration.contract.id == ATTACK_POINT
     }
 }
 

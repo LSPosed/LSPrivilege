@@ -84,28 +84,23 @@ class PluginRunSession internal constructor(
                 }
                 onOperationAdmission?.invoke(operationAdmitted)
                 if (operationAdmitted) {
-                    outcome = runtime.registry.invokeRoot(
-                        OperationCall(runtime.invocation.operation, runtime.invocation.request),
-                        runtime.invocation.caller,
-                    )
+                    outcome = runtime.execute()
                 }
             } catch (error: Throwable) {
                 runtimeFailure = safeRunDetail(error)
             } finally {
                 synchronized(this@PluginRunSession) { closing = true }
                 mutableState.value = PluginRunSessionState.Closing
+                fun recordFailure(error: Throwable) {
+                    runtime.logCleanupFailure(error)
+                    runtimeFailure = listOfNotNull(runtimeFailure, safeRunDetail(error)).joinToString("; ")
+                }
                 synchronized(this@PluginRunSession) { stopDelivery }?.runCatching { join() }
-                    ?.fold(
-                        onSuccess = { failures -> failures.forEach(runtime::logCleanupFailure) },
-                        onFailure = runtime::logCleanupFailure,
-                    )
-                runtime.closeRuntime()
-                val completed = PluginRunTerminal(
-                    runtime.workspace.runId,
-                    outcome,
-                    runtime.recordedFacts(),
-                    runtimeFailure,
-                )
+                    ?.fold(onSuccess = { failures -> failures.forEach(::recordFailure) }, onFailure = ::recordFailure)
+                runCatching(runtime::closeRuntime).onFailure(::recordFailure)
+                val recordedFacts = runCatching { java.util.List.copyOf(runtime.recordedFacts()) }
+                    .getOrElse { error -> recordFailure(error); emptyList() }
+                val completed = PluginRunTerminal(runtime.workspace.runId, outcome, recordedFacts, runtimeFailure)
                 mutableState.value = PluginRunSessionState.Closed(completed)
                 synchronized(this@PluginRunSession) {
                     check(!terminalReadyToPublish) { "plugin run terminal is already ready for publication" }
@@ -115,8 +110,8 @@ class PluginRunSession internal constructor(
                     afterTerminalReadyBeforePublish?.invoke()
                 } finally {
                     terminal.complete(completed)
+                    scope.cancel()
                 }
-                scope.cancel()
             }
         }
     }
@@ -127,12 +122,17 @@ class PluginRunSession internal constructor(
         synchronized(this) {
             if (terminal.isCompleted || closing || stopRequested) return
             stopRequested = true
-            runtime.registry.stopAccepting()
+            val admissionFailure = runCatching(runtime::stopAccepting).exceptionOrNull()
             mutableState.value = PluginRunSessionState.StopRequested
             stopDelivery = try {
-                CompletableFuture.supplyAsync(runtime::requestStopHandlers)
+                CompletableFuture.supplyAsync {
+                    buildList {
+                        admissionFailure?.let(::add)
+                        try { addAll(runtime.requestStopHandlers()) } catch (error: Throwable) { add(error) }
+                    }
+                }
             } catch (error: Throwable) {
-                CompletableFuture.completedFuture(listOf(error))
+                CompletableFuture.completedFuture(listOfNotNull(admissionFailure, error))
             }
         }
     }
@@ -150,15 +150,18 @@ class PluginRunSession internal constructor(
 
 }
 
-class PluginRunRuntime private constructor(
+/** Lifecycle owner for an already prepared execution body; it does not discover or construct plugins. */
+class PluginRunRuntime internal constructor(
     internal val workspace: MaterializedRunWorkspace,
-    internal val invocation: FrozenOperationInvocation,
-    private val pluginSet: PluginSet,
-    private val modules: PluginModuleRuntime,
-    private val extensions: PluginExtensionRuntime,
-    private val contexts: PluginRuntimeContextFactory,
-    internal val registry: OperationRegistryImpl,
+    private val executeBody: suspend () -> OperationCallResult?,
+    private val stopAdmission: () -> Unit,
+    private val deliverStop: () -> List<Throwable>,
+    private val facts: () -> List<OperationFact>,
+    private val releaseExecution: () -> Unit,
+    private val reportCleanup: (String, Throwable) -> Unit,
 ) {
+    internal suspend fun execute(): OperationCallResult? = executeBody()
+    internal fun stopAccepting() = stopAdmission()
     private var started = false
     private var closed = false
 
@@ -207,12 +210,10 @@ class PluginRunRuntime private constructor(
         )
     }
 
-    internal fun recordedFacts(): List<OperationFact> = registry.facts()
-
-    internal fun requestStopHandlers(): List<Throwable> = registry.requestStopHandlers()
-
+    internal fun recordedFacts(): List<OperationFact> = facts()
+    internal fun requestStopHandlers(): List<Throwable> = deliverStop()
     internal fun logCleanupFailure(error: Throwable) {
-        contexts.logCleanupFailure("stop handlers", error)
+        runCatching { reportCleanup("execution cleanup", error) }
     }
 
     internal fun closeRuntime() {
@@ -220,123 +221,7 @@ class PluginRunRuntime private constructor(
             if (closed) return
             closed = true
         }
-        val steps = buildList {
-            add("dispatchers" to { registry.close() })
-            add("extensions" to { extensions.close() })
-            add("plugin-contexts" to { contexts.close() })
-            add("module-loaders" to { modules.close() })
-            add("plugin-set" to { pluginSet.close() })
-            add("workspace" to { workspace.close() })
-        }
-        cleanupBestEffort(steps, contexts::logCleanupFailure)
-    }
-
-    companion object {
-        internal fun open(
-            workspace: MaterializedRunWorkspace,
-            invocation: FrozenOperationInvocation,
-            classLoaders: ModuleClassLoaderFactory,
-            environment: PluginRuntimeEnvironment,
-            compatibility: HostCompatibility,
-            nativeLibrarySearchPathConfigurer: NativeLibrarySearchPathConfigurer? = null,
-        ): PluginRunRuntime {
-            require(workspace.executionDomain == ExecutionDomain.APP_UID) {
-                "in-process plugin runtime accepts APP_UID runs only"
-            }
-            workspace.plugins.forEach { installed ->
-                val range = installed.admitted.manifest.hostApi
-                val maximumMinor = range.maxMinor
-                require(
-                    range.major == workspace.hostApiMajor &&
-                        workspace.hostApiMinor >= range.minMinor &&
-                        (maximumMinor == null || workspace.hostApiMinor <= maximumMinor),
-                ) { "materialized plugin is incompatible with the frozen Host API" }
-            }
-            val opened = ArrayList<AutoCloseable>()
-            try {
-                val pluginSet = workspace.toPluginSet().also(opened::add)
-                val nativeLibraries = workspace.materializedNativeLibraries()
-                nativeLibrarySearchPathConfigurer?.let { configurer ->
-                    nativeLibraries.forEach { library ->
-                        configurer.addSearchPath(library.logicalName, library.file.parent)
-                    }
-                }
-                val nativeLibrarySearchPathByModule = nativeLibraries
-                    .groupBy(MaterializedNativeLibrary::module)
-                    .mapValues { (_, libraries) -> libraries.map { it.file.parent }.distinct() }
-                val modules = PluginModuleRuntime.open(
-                    pluginSet,
-                    classLoaders,
-                    nativeLibrarySearchPathByModule = nativeLibrarySearchPathByModule,
-                ).also(opened::add)
-                val loaded = pluginSet.moduleOrder.associateBy {
-                    it.runtimeId()
-                }
-                val contexts = PluginRuntimeContextFactory(
-                    loaded,
-                    environment,
-                    compatibility,
-                    environment.contextRoot ?: workspace.root.resolve("plugin-context"),
-                    environment.runIdentity,
-                    settingsMigrationFactory = { module, migration ->
-                        val extension = module.module.extensions.single {
-                            it.point == migration.implementationPoint && it.id == migration.implementationId
-                        }
-                        val className = requireNotNull(extension.implementationClass)
-                        val implementation = modules.requireOwnedClass(module.runtimeId(), className)
-                        require(org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration::class.java.isAssignableFrom(implementation)) {
-                            "settings migration $className does not implement PluginSettingsMigration"
-                        }
-                        @Suppress("UNCHECKED_CAST")
-                        val constructor = implementation.getDeclaredConstructor()
-                        require(java.lang.reflect.Modifier.isPublic(constructor.modifiers)) {
-                            "settings migration $className must expose a public no-argument constructor"
-                        }
-                        constructor.newInstance() as org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration
-                    },
-                ).also(opened::add)
-                val extensions = PluginExtensionRuntime(pluginSet, modules, contexts).also(opened::add)
-                contexts.extensions = extensions::view
-                val admission = OperationRuntimeAdmission(modules, extensions, contexts)
-                val expected = admission.activate(
-                    workspace.activationDomain,
-                    invocation.caller,
-                    workspace.operationBindings,
-                ).runtime(invocation.operation)
-                val operation = requireNotNull(expected.descriptor.operations.singleOrNull {
-                    it.ref == invocation.operation
-                }) { "materialized primary operation is not admitted" }
-                require(operationValueMatches(operation.requestType, invocation.request)) {
-                    "frozen operation request differs from the admitted request type"
-                }
-                val registry = OperationRegistryImpl(
-                    admission,
-                    contexts,
-                    workspace.activationDomain,
-                    workspace.operationBindings,
-                ).also(opened::add)
-                val resources = FrozenRunResources(workspace, modules)
-                registry.bindResources(resources)
-                return PluginRunRuntime(
-                    workspace,
-                    invocation,
-                    pluginSet,
-                    modules,
-                    extensions,
-                    contexts,
-                    registry,
-                )
-            } catch (error: Throwable) {
-                opened.asReversed().forEach { owner ->
-                    try {
-                        owner.close()
-                    } catch (cleanup: Throwable) {
-                        error.addSuppressed(cleanup)
-                    }
-                }
-                throw error
-            }
-        }
+        cleanupBestEffort(listOf("execution" to releaseExecution, "workspace" to { workspace.close() }), reportCleanup)
     }
 }
 
@@ -358,6 +243,7 @@ private class FrozenRunResources(
     override fun checkResource(ref: org.lsposed.lsprivilege.plugin.api.ResourceRef<*>): FrozenRefStatus {
         val frozen = resourcesById[ref.id] ?: return FrozenRefStatus.MISSING
         if (frozen.ref.typeId != ref.typeId) return FrozenRefStatus.TYPE_MISMATCH
+        if (frozen.ref.contract != ref.contract) return FrozenRefStatus.TYPE_MISMATCH
         if (frozen.ref.revision != ref.revision) return FrozenRefStatus.REVISION_MISMATCH
         return FrozenRefStatus.MATCH
     }
@@ -392,31 +278,6 @@ private class FrozenRunResources(
             )
         }
     }
-}
-
-private fun MaterializedRunWorkspace.toPluginSet(): PluginSet {
-    val installedByIdentity = plugins.associateBy { it.identity }
-    val order = modules.map { frozen ->
-        val installed = requireNotNull(installedByIdentity[frozen.plugin])
-        val sourceModel = installed.admitted.manifest.modules.singleOrNull { it.id == frozen.id.moduleId }
-            ?: error("materialized module is absent from its manifest")
-        require(sourceModel == frozen.model) { "materialized module declaration differs from the frozen closure" }
-        LoadedPluginModule(installed, sourceModel, frozen.resolvedDependencies)
-    }
-    val loadedPlugins = order.map { it.plugin }.distinctBy { it.identity }.map { installed ->
-        LoadedPlugin(installed, order.filter { it.plugin.identity == installed.identity }.map { it.module })
-    }
-    val reverse = linkedMapOf<PluginPackageIdentity, MutableSet<PluginPackageIdentity>>()
-    order.forEach { loaded ->
-        loaded.resolvedDependencies.forEach { dependency ->
-            if (dependency.plugin != loaded.plugin.identity) {
-                reverse.getOrPut(dependency.plugin, ::linkedSetOf) += loaded.plugin.identity
-            }
-        }
-    }
-    val retention = InstalledDirectoryRetention(root.resolve("plugins"))
-        .retain(loadedPlugins.map { it.installed.directory })
-    return PluginSet(loadedPlugins, order, reverse.mapValues { it.value.toSet() }, retention)
 }
 
 private fun MaterializedRunWorkspace.materializedNativeLibraries(): List<MaterializedNativeLibrary> =

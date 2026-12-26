@@ -12,6 +12,7 @@ internal data class PreparedProviderMetadata(
     val serviceType: Class<*>, val declaredProductType: Class<*>,
     val dependencies: List<ConstructorDependency>,
     val extensionPointId: String? = null,
+    val contractId: String? = null,
 )
 
 internal data class StandardBindingDiagnostic(val code: String, val subject: String, val detail: String) {
@@ -28,6 +29,13 @@ internal class StandardProviderRoutes(
     operationDiagnostics: Map<String, StandardBindingDiagnostic>, extensionDiagnostics: Map<String, StandardBindingDiagnostic>,
     constructionDiagnostics: List<StandardBindingDiagnostic>, diagnostics: List<StandardBindingDiagnostic>,
 ) {
+    val moduleIdentity = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
+        org.lsposed.lsprivilege.plugin.api.PluginIdentity(
+            standardIdCopy(publication.installation.featureId), publication.installation.archiveSha256),
+        standardIdCopy(publication.bundleId), publication.bundleSha256,
+    )
+    val exactReference = org.lsposed.lsprivilege.plugin.api.ExactExtensionRef(
+        moduleIdentity, metadata.contractId ?: publication.declarationId, publication.declarationId)
     private val configurationText = configuration.toString()
     val configuration: kotlinx.serialization.json.JsonObject
         get() = kotlinx.serialization.json.Json.parseToJsonElement(configurationText) as kotlinx.serialization.json.JsonObject
@@ -57,23 +65,8 @@ internal class StandardBindingPlan private constructor(
     ): org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph {
         lateinit var graph: org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph
         val definitions = providers.map { routes ->
-            val operations = ScopedOperations(routes.operations.mapValues { (_, key) -> { graph.get(key) } }, routes.operationDiagnostics)
-            val extensions = object : org.lsposed.lsprivilege.plugin.api.ExtensionArea {
-                override fun <T : Any> extensions(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<T> {
-                    routes.extensionDiagnostics[point.name]?.let { error(it.toString()) }
-                    val keys = routes.extensions[point.name] ?: error("No frozen extension point: ${point.name}")
-                    // Validate the whole set before constructing its first member.
-                    keys.forEach { key ->
-                        val selected = providers.single { it.exactKey == key }
-                        require(point.type.isAssignableFrom(selected.metadata.serviceType)) {
-                            "Extension Class identity differs for ${point.name}: $key"
-                        }
-                    }
-                    return keys.map { point.type.cast(graph.get(it)) }
-                }
-            }
             val input = org.lsposed.lsprivilege.plugin.api.internal.DefinitionInput(
-                routes.exactKey, { context(routes, operations, extensions) },
+                routes.exactKey, { contextFor(routes, graph, context) },
                 routes.dependencyKeys, routes.collectionKeys,
             )
             val definition = routes.metadata.provider.definition(input)
@@ -89,6 +82,31 @@ internal class StandardBindingPlan private constructor(
         }
         graph = org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph(definitions)
         return graph
+    }
+
+    internal fun contextFor(
+        routes: StandardProviderRoutes,
+        graph: org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph,
+        create: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
+            org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
+    ): org.lsposed.lsprivilege.plugin.api.PluginContext {
+        require(providers.any { it === routes }) { "Context routes are not owned by this captured plan" }
+        val operations = ScopedOperations(routes.operations.mapValues { (_, key) -> { graph.get(key) } }, routes.operationDiagnostics)
+        val extensions = object : org.lsposed.lsprivilege.plugin.api.ExtensionArea {
+            override fun <T : Any> extensions(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<T> {
+                routes.extensionDiagnostics[point.name]?.let { error(it.toString()) }
+                val keys = routes.extensions[point.name] ?: error("No frozen extension point: ${point.name}")
+                // Validate the whole set before constructing its first member.
+                keys.forEach { key ->
+                    val selected = providers.single { it.exactKey == key }
+                    require(point.type.isAssignableFrom(selected.metadata.serviceType)) {
+                        "Extension Class identity differs for ${point.name}: $key"
+                    }
+                }
+                return keys.map { point.type.cast(graph.get(it)) }
+            }
+        }
+        return create(routes, operations, extensions)
     }
 
     companion object {

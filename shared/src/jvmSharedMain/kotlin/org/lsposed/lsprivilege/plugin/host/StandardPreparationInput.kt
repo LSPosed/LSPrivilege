@@ -15,6 +15,9 @@ internal fun standardId(value: String): ID = ServiceLoader.load(FeatureService::
     .single().getIDfromMavenCoordinates(value)
 internal fun standardIdCopy(id: ID): ID = standardId(id.toString())
 
+internal fun org.lsposed.lsprivilege.plugin.api.PluginIdentity.toFeatureInstallation(): InstalledFeatureIdentity =
+    InstalledFeatureIdentity(archiveSha256, standardIdCopy(feature))
+
 internal fun featureIdentityCopy(identity: InstalledFeatureIdentity) = InstalledFeatureIdentity(identity.archiveSha256, standardIdCopy(identity.featureId))
 
 internal data class StandardPublicationRef(

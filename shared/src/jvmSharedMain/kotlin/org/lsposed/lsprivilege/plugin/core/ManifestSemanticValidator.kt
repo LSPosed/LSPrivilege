@@ -1,11 +1,15 @@
 package org.lsposed.lsprivilege.plugin.core
 
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+
 internal object ManifestSemanticValidator {
     private val corePoints = setOf(
         "lsprivilege.extractionCatalog",
         "lsprivilege.artifactResource",
         "lsprivilege.operationSurface",
         "lsprivilege.settingsMigration",
+        "lsprivilege.dataMigration",
     )
 
     fun validate(manifest: PluginPackageManifest) {
@@ -68,7 +72,7 @@ internal object ManifestSemanticValidator {
         }
         validateLocalDependencyGraph(manifest, modules)
         validateExtensionPointReferences(manifest, modules, extensionPoints)
-        validateCoreExtensions(manifest, modules, extensions)
+        validateCoreExtensions(manifest, modules, extensions, files)
         validateFileOwnership(manifest, files)
     }
 
@@ -152,8 +156,19 @@ internal object ManifestSemanticValidator {
             }
         }
         module.resources.forEach { resource ->
-            require(resource.path in files) {
+            val file = files[resource.path]
+            require(file != null) {
                 "resource ${resource.id} references missing file ${resource.path}"
+            }
+            resource.typeId?.let(::requireStableCode)
+            resource.contractId?.let(::requireStableCode)
+            require((resource.typeId == null) == (resource.contractId == null)) {
+                "resource ${resource.id} must declare typeId and contractId together"
+            }
+            if (resource.contractId != null) {
+                require(file.usage == "resource" && file.kind == FileKindModel.FILE) {
+                    "typed resource ${resource.id} must reference a regular files entry with usage=resource"
+                }
             }
         }
         module.i18n.forEach { bundle ->
@@ -197,6 +212,55 @@ internal object ManifestSemanticValidator {
                 "settings migrations must form one contiguous chain to schema ${settings.schemaVersion}"
             }
         }
+        module.migrations.associateUnique(DataMigrationModel::idempotencyKey, "data migration idempotencyKey")
+        module.migrations.forEach { migration ->
+            require(module.codeRoots.isNotEmpty()) { "data migration requires a code root" }
+            require(migration.fromVersion >= 0 && migration.toVersion > migration.fromVersion) {
+                "data migration must increase its schema version"
+            }
+            when (migration.scope) {
+                DataMigrationScopeModel.SETTINGS -> {
+                    require(migration.scopeId == module.id) {
+                        "settings data migration scopeId must identify its declaring module"
+                    }
+                    val settings = requireNotNull(module.settings) {
+                        "settings data migration requires a settings declaration"
+                    }
+                    require(settings.migrations.isEmpty()) {
+                        "settings data migration cannot duplicate legacy settings migrations"
+                    }
+                    require(migration.toVersion == settings.schemaVersion) {
+                        "settings data migration must publish the declared settings schema version"
+                    }
+                }
+                DataMigrationScopeModel.STORAGE -> require(migration.scopeId == module.id) {
+                    "storage migration scopeId must identify its declaring module"
+                }
+                DataMigrationScopeModel.RESOURCE -> {
+                    require(
+                        migration.sourceContract != null && migration.targetContract != null &&
+                            migration.targetCodecGroupId != null && migration.targetCodecPluginId != null &&
+                            migration.targetCodecModuleId != null && migration.targetCodecPoint != null &&
+                            migration.targetCodecId != null,
+                    ) { "resource migration must declare source/target contract and exact target codec" }
+                }
+            }
+            if (migration.scope != DataMigrationScopeModel.RESOURCE) {
+                require(
+                    migration.sourceContract == null && migration.targetContract == null &&
+                        migration.targetCodecGroupId == null && migration.targetCodecPluginId == null &&
+                        migration.targetCodecModuleId == null && migration.targetCodecPoint == null &&
+                        migration.targetCodecId == null,
+                ) { "settings/storage migration cannot declare resource contract fields" }
+            }
+            val implementation = module.extensions.singleOrNull {
+                it.point == migration.implementationPoint && it.id == migration.implementationId
+            }
+            requireNotNull(implementation) { "data migration references a missing exact same-module extension" }
+            require(implementation.point == "lsprivilege.dataMigration" && implementation.implementationClass != null) {
+                "data migration implementation must be a class contribution at lsprivilege.dataMigration"
+            }
+        }
     }
 
     private fun validateExtensionPointReferences(
@@ -206,9 +270,11 @@ internal object ManifestSemanticValidator {
     ) {
         manifest.modules.forEach { module ->
             module.extensions.filter { it.point !in corePoints }.forEach { extension ->
-                val localOwner = extensionPoints[extension.point]?.first
+                val localPoint = extensionPoints[extension.point]
+                val localOwner = localPoint?.first
                 if (localOwner != null) {
                     requireModuleVisible(manifest, modules, module, localOwner, "extension point ${extension.point}")
+                    validateResourceContractFacts(extension, requireNotNull(localPoint).second)
                 } else {
                     require(!extension.point.startsWith("${manifest.plugin.coordinate.pluginId}.")) {
                         "extension ${extension.id} references an undeclared same-plugin point ${extension.point}"
@@ -222,10 +288,37 @@ internal object ManifestSemanticValidator {
         }
     }
 
+    private fun validateResourceContractFacts(extension: ExtensionModel, point: ExtensionPointModel) {
+        when (point.interfaceClass) {
+            "org.lsposed.lsprivilege.plugin.api.ResourceCodec" -> {
+                val values = extension.properties["supportedContracts"] as? JsonArray
+                    ?: fail("ResourceCodec contribution must declare supportedContracts as an array")
+                val contracts = values.map { value ->
+                    val primitive = value as? JsonPrimitive
+                        ?: fail("ResourceCodec supportedContracts entries must be strings")
+                    require(primitive.isString) { "ResourceCodec supportedContracts entries must be strings" }
+                    primitive.content.also(::requireStableCode)
+                }
+                require(contracts.isNotEmpty() && contracts.distinct().size == contracts.size) {
+                    "ResourceCodec supportedContracts must be non-empty and unique"
+                }
+            }
+            "org.lsposed.lsprivilege.plugin.api.ResourceContractConverter" -> {
+                listOf("sourceContract", "targetContract").forEach { name ->
+                    val value = extension.properties[name] as? JsonPrimitive
+                        ?: fail("ResourceContractConverter contribution must declare $name")
+                    require(value.isString) { "ResourceContractConverter $name must be a string" }
+                    requireStableCode(value.content)
+                }
+            }
+        }
+    }
+
     private fun validateCoreExtensions(
         manifest: PluginPackageManifest,
         modules: Map<String, ModuleModel>,
         extensions: Map<Pair<String, String>, Pair<ModuleModel, ExtensionModel>>,
+        files: Map<String, FileModel>,
     ) {
         val surfaces = linkedMapOf<String, Pair<ModuleModel, OperationSurfaceBeanModel>>()
         manifest.modules.forEach { module ->
@@ -265,8 +358,12 @@ internal object ManifestSemanticValidator {
             when (val properties = extension.coreProperties) {
                 ExtractionCatalogBeanModel -> Unit
                 is ArtifactResourceBeanModel -> {
-                    require(module.resources.any { it.id == properties.resourceId }) {
+                    val resource = module.resources.singleOrNull { it.id == properties.resourceId }
+                    require(resource != null) {
                         "artifact resource references missing same-module resource ${properties.resourceId}"
+                    }
+                    require(files.getValue(resource.path).kind == FileKindModel.FILE) {
+                        "artifact resource ${properties.resourceId} must reference a regular file"
                     }
                     require(STABLE_CODE.matches(properties.mediaType)) {
                         "artifact resource mediaType is not a stable code"
