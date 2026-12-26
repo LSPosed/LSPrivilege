@@ -1,13 +1,26 @@
 # 设计意见
 
-## 最新方向：优先评估精确依赖图、自研 Android 加载器与 Koin
+## 最新方向：优先评估精确依赖图与自研 Android 加载器，构造层比较 Koin 和直接生成 factory
 
 状态：用户要求主线程按现有功能重新选型、按最新协作要求审查；**先不要改生产代码**。本节取代下文必须保留 Felix、包级解析及高级 DS 通道的前提，不直接批准替换实现。高级 DS 不是核心需求，不为它保留整个 Framework；历史资格只证明对应机制可行，不证明产品需要该机制。
 
 - **需求与机制分开**：保留 contract identity/shape 兼容性、caller/domain 精确选择、SINGLE 冲突、完整贡献聚合、多版本隔离和冻结。当前检查未发现独立产品需求要求按包版本范围自动组合供应者；现有设计中的标准包解析属于方案选择，不能把 OSGi 的能力反推成需求。
-- **优先候选**：Host 确定精确工件与合同绑定，生成或核验固定依赖图；Android 加载器执行明确的共享合同、平台与私有实现路由，Koin 负责构造。类/包名路由不等于包级约束求解。不恢复旧加载器按依赖顺序取第一个可加载类的行为，也不恢复整套旧自研容器。
+- **优先候选**：Host 确定精确工件与合同绑定，生成或核验固定依赖图；Android 加载器执行明确的共享合同、平台与私有实现路由。构造层比较 Koin 与直接生成 factory，Koin 不作为必留前提。类/包名路由不等于包级约束求解。不恢复旧加载器按依赖顺序取第一个可加载类的行为，也不恢复整套旧自研容器。
 - **同功能比较**：对照自研加载器加 Koin、独立 Resolver 加 Koin，逐项列出实际删除、保留、新增代码及测试。Resolver 不替代 Android DEX/资源/native 加载、业务绑定或冻结材料保留；单独列出 Resource/Requirement/Capability 投影、ResolveContext、候选检索、Wire 转加载图及诊断映射的成本。Framework、Connect、默认 DS 中转和标准包语义适配都是可删候选，需核对真实消费者。平台/API 检查、共享类型一致性和工件身份校验转移承接，不能随适配一起删掉。成熟构建、字节码和描述工具按价值保留，不将去掉 OSGi 等同重写所有工具。
 - **维护量证据边界**：先前统计旧 PluginSetResolver/PluginModuleRuntime/Android loader 共 574 Kotlin 非空行（含注释），其中包含产品策略及加载职责，不能全部算作 Resolver 可替代量；新 AndroidClassSpaceGraph/AndroidBundleClassSpace 共 160 行，说明实际加载执行仍自研。现有代码与未完成候选不构成同功能净减行数证明，不拿最小资格程序冒充生产成本，不把取消旧需求的收益归给框架。
+
+### 补充：Koin 与直接生成 factory 按真实消费者比较
+
+用户明确要求重开 Koin 必留前提，不预先决定删除 Koin。保持 Operation 直接标记实现、扩展点/contribution 区分、显式发布、构造注入、完整聚合及 resolve 后普通调用的作者/调用者体验；不增加作者手写注册、Koin module 或另一套注解。
+
+旁支读取的当前代码中，CallerDefinitionGraph 将所有定义注册为 `factory<Any>(StringQualifier(exactKey))`；Host 已提供精确依赖 key，DefinitionProviderRenderer 已生成 Context、普通依赖、贡献列表和具体构造表达式。PluginDefinitionProvider 的 `CallerDefinition.create` 使用 Koin `Scope.() -> Any`，生成产物直接引用 Koin qualifier。这证明本次检查的默认链主要消费按 key 查找与递归构造，不证明所有插件都不需要通用 DI；主线程须核对最新实现和真实消费者。
+
+- **可删候选**：Koin 容器创建、定义注册与 qualifier 转换、生成入口的 Scope/qualifier 二进制依赖，以及仅为这些接线存在的平台导出和测试。删除注册后仍需精确 factory 索引；不把整个绑定计划、生成器、类型检查或冻结层计作 Koin 删除收益。
+- **直接 factory 的新增责任**：执行已确定的构造计划，明确重复/缺失 key、递归构造、循环及失败路径诊断、并发下的构造状态、实例复用语义和引用持有。生成构造器/object/显式 factory 调用的必要 Kotlin 适配仍保留；不能以一个 Map 的 demo 冒充完整实现，也不能借此另造通用 DI 框架。
+- **保留 Koin 的收益判据**：核对真实普通内部依赖图、共享实例、scope、延迟依赖或既有 Koin module 消费者，明确它能替代哪些自研装配逻辑；这些只是核对项，不新增需求。分别列出两条路线保留、删除、新增的生产代码和测试，未实现的净减量标为估计，不因库成熟或体积小就认定省维护。
+- **共同验收**：保持 caller/domain 精确选择、contract shape、SINGLE、具体类 Operation 多版本 Class 身份和可赋值性；冻结后的构造不得读取 live 管理状态重选。factory 不缓存产出不等于无长期引用，须追踪定义、Context、查找闭包、加载器及材料的持有；不能用 Koin close 或新执行器关闭改变仍被调用者持有对象的语义。两条路线均不自动解决类型投影或晚加载 native。
+
+请主线程将此补充纳入当前选型，按最新协作要求自检和适用独立审查后再决定设计调整。**本次只授权意见更新、比较和审查，先不要改生产代码；不把“允许比较直接 factory”当成“批准删除 Koin”。**
 
 ### 本轮必须验证的关键语义
 

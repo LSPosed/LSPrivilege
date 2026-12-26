@@ -291,7 +291,7 @@ The deletion map SHALL be executed only after corresponding real consumers and d
 #### Scenario: Earlier holder qualification passes
 
 - **WHEN** an earlier KSP-holder fixture or API35 Connect experiment passed
-- **THEN** it does not close the current direct-definition discovery and caller-private Koin integration, Feature/Repository, platform or real product gates of this revised architecture
+- **THEN** it does not close the current direct-definition discovery and caller-private factory execution, Feature/Repository, platform or real product gates of this revised architecture
 
 ### Requirement: Local Kotlin signatures are independent of transport mapping
 
@@ -390,7 +390,7 @@ Host SHALL preserve contract identity/shape compatibility independently of packa
 #### Scenario: SINGLE ambiguity is not hidden by service filtering
 
 - **WHEN** two effective compatible contributions exist without an explicit SINGLE selection
-- **THEN** Host reports ambiguity before constructing the selected private Koin definitions, regardless of ranking or which service is currently assignable
+- **THEN** Host reports ambiguity before constructing the selected exact factory definitions, regardless of ranking or which service is currently assignable
 - **AND** an explicit missing, disabled or incompatible selection fails without fallback
 
 #### Scenario: Two callers in one bundle select different concrete Operation versions
@@ -417,7 +417,7 @@ Default publications SHALL reuse the single generated declaration catalog and de
 - **WHEN** real bundled Diagnose and independent contributions are prepared from one captured installation/configuration/binding set
 - **THEN** every expected publication is matched exactly; missing, duplicate, invalid or unloadable entries receive named diagnostics without dropping contributions
 - **AND** metadata reads do not call business factories, definition(input), graph.get or create SDK Contexts
-- **AND** private Koin factories use exact publication keys and the provider's own frozen Context/configuration; MULTIPLE retains the full selected set and SINGLE ambiguity or invalid explicit bindings never fall back
+- **AND** caller-private factories use exact publication keys and the provider's own frozen Context/configuration; MULTIPLE retains the full selected set and SINGLE ambiguity or invalid explicit bindings never fall back
 - **AND** actual Class identity/assignability and contract shape are checked separately from business candidate selection; equal names or shapes do not unify different Classes
 - **AND** updates affect only later captures; delivered ordinary objects and their late resource/native loads retain the transferred materials without per-method close gates or application-wide strong instance caches
 
@@ -450,3 +450,21 @@ Only android-plugin SHALL be a public SDK Gradle entry. Its actual implementatio
 - **AND** KernelSnitch uses a directly annotated concrete Operation without a required interface plus Contribution split
 - **AND** test business scenarios use Diagnose rather than independent examples or a renamed copy of the old scan suite
 - **AND** this change does not advance arbitrary lambda Container or worker implementation stages or report an unavailable real business path as completed migration
+
+### Requirement: Construction executes exact generated factories
+
+The default construction bridge SHALL execute generated concrete constructor, object or explicit factory expressions using frozen exact keys and each provider's own Context. A caller-private immutable factory index SHALL replace the Koin Scope/qualifier bridge as one implementation, subject to approval of this design difference. It SHALL NOT add author registration, type-based selection, automatic scopes or a second production chain.
+
+#### Scenario: Nested or reentrant construction fails
+
+- **WHEN** A creates B and B synchronously requests A, including through PluginContext operations or extensions
+- **THEN** the active creation interval propagates one path and reports a named ConstructionCycle rather than starting an empty path at graph.get
+- **AND** independent concurrent top-level requests have separate paths; all return and throw paths release interval state without retaining it in Context or later ordinary calls
+- **AND** failed products are not cached, selected providers are not replaced and already escaped dependencies are not arbitrarily closed
+
+#### Scenario: Repeated creation and retained objects
+
+- **WHEN** two requests create an ordinary factory publication
+- **THEN** each executes its factory without default instance caching or concurrent coalescing; author object or explicit factory sharing retains its own declared identity
+- **AND** exact constructor dependencies and the complete ordered contribution list retain their fixed selection and actual Class checks
+- **AND** definition closures and lookup state do not become application-wide roots; existing caller-held objects and late material access survive preparation completion

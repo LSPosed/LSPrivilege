@@ -201,9 +201,9 @@ sequenceDiagram
 KernelSnitch archive仍由generic bundled index、installer、activation、Operation与native-search合同承载，Host不认识其ID。公开合同有两个互相独立、无状态、同步、阻塞的方法：`findMmStruct`必须显式接收确定size，`probeMmStructSlabSize`按sysfs、显式或seed/BTF起点与`stepBytes`尝试不同size；probe不把结果写成find默认值。native只导出共享的exact-size primitive，历史阶段与session handle均为context内部细节。正常终态每轮waiter/scan thread与mapping终结后才返回或进入下一size；终结无法证明时返回`Unknown/HELD`并保留资源到one-shot RunHost退出，绝不进入下一size。成功报告带当前RunHost owner PID/start-time；同进程root caller可在该physical run内使用地址，standalone地址仅作证据。目标在取得并验证地址后终止：不进入payload preparation、PI route、W1/W2/W3、内核写入或handoff，也不把seed、sysfs值或单次成功直接写成supported profile。本次按用户知情强制越权直接实施，host/NDK/package 状态见当前图；真机行为、后补独立设计审查与合并批准仍须由后续门禁记录证明。
 
 
-## 标准插件运行时目标（重设计待裁定）
+## 标准插件运行时目标（固定图已批准，构造层待裁定）
 
-本视图表示最新候选目标，不代表批准或实现。[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)优先精确依赖图＋自研Android加载器＋caller私有Koin，取代Felix必留/包级求解/高级DS前提。仅设计与独立审查授权，SDK/runtime实施暂停，既有WIP保留。业务标记与简单调用保持，唯一android-plugin真实实现归plugin-devel，根buildSrc薄入口。
+本视图表示用户已批准的目标，不代表实现或验收完成。[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)优先精确依赖图＋自研Android加载器，构造层最新推荐直接生成factory（已审，待批准），取代Felix必留/包级求解/高级DS前提。3c6167a4曾获实施批准，后续仅重开构造层并暂停生产；固定图架构不重开，唯一SDK/真实bundled和Diagnose具体类链的原顺序保留；新链接替原职责并退役重复旧层，既有无关WIP保留。业务标记与简单调用保持，唯一android-plugin真实实现归plugin-devel，根buildSrc薄入口。
 
 ~~~mermaid
 flowchart TD
@@ -221,7 +221,7 @@ flowchart TD
   GRAPH --> TYPE[实际Class来源与可赋值性 / 具体类双版本仍UNKNOWN]
   ANDROID --> META[精确节点加载definitionProvider / 完整目录核验]
   TYPE --> META
-  META --> DI[caller私有Koin exactKey factory / provider自身Context]
+  META --> DI[caller侧exactKey生成factory / provider自身Context]
   DI --> AGG[调用者持有贡献实例 / 点owner聚合]
   AGG --> CALL[resolve-extensions普通调用 / 原Kotlin语义]
   ANDROID --> TOKEN[材料token / transfer互斥 / 引用队列与实际资源owner]
@@ -232,7 +232,7 @@ flowchart TD
   AGG --> DATA[Resource-Artifact事务 / 数据与native owner]
 ~~~
 
-固定图负责精确路由，Koin负责构造，普通对象由调用者引用持有；元数据、Class/闭包不得进入应用级永久强缓存。Framework/Connect、DS中转及SCR/CM不进入目标必需链，平台/API、内容身份、完整贡献和冻结责任由新owner承接。图来源与共享签名/DTO闭包不能省略；旧first-match loader不能替代。canonical具体API/实现投影未证实，不能以接口demo或拆caller bundle绕过同bundle两caller选v1/v2；三种加载方案共同承担该未知。管理更新/禁用/逻辑撤出与准备结束只影响新准备，持有对象仍可晚加载class/resource/native；GC、loader可回收与物理材料终结分别判定。
+固定图负责精确路由，生成factory执行既定构造，有限索引负责精确查找与调用区间循环诊断，普通对象由调用者引用持有；元数据、Class/闭包不得进入应用级永久强缓存。Framework/Connect、DS中转及SCR/CM不进入目标必需链，平台/API、内容身份、完整贡献和冻结责任由新owner承接。图来源与共享签名/DTO闭包不能省略；旧first-match loader不能替代。canonical具体API/实现投影未证实，不能以接口demo或拆caller bundle绕过同bundle两caller选v1/v2；三种加载方案共同承担该未知。管理更新/禁用/逻辑撤出与准备结束只影响新准备，持有对象仍可晚加载class/resource/native；GC、loader可回收与物理材料终结分别判定。
 
 Container新合同不要求Operation root、OperationCalls、Request/Report或Serializable；Attack/session随之去掉仅为传输存在的root/Q。上文旧root Operation图只代表被本节重审的历史目标；新候选在此范围优先，不能合并成双重必需合同。Kryo为首选资格候选，不代表Android release已通过。
 
