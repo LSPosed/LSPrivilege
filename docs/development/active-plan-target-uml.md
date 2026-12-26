@@ -231,10 +231,10 @@ flowchart TD
   WORKER --> TOKEN
   AGG --> DATA[Resource-Artifact事务 / 数据与native owner]
   CALL --> REQUEST[调用者申请typed数据contract子集]
-  REQUEST --> COVERAGE[来源合同覆盖检测 / 既有精确选择与歧义规则]
+  REQUEST --> COVERAGE[输出与key覆盖 / 精确source与歧义]
   COVERAGE --> SOURCE[Host托管或插件自有存储的访问入口]
   SOURCE --> ROOM[Host正文与视图 / Room和BundledSQLiteDriver]
-  DI --> LIVE[Resource读取扩展点贡献 / 复用普通factory]
+  DI --> LIVE[ResourceReader贡献 / 实际K-T类型与原factory]
   SOURCE --> LIVE
   ROOM --> CONTENT[原位收缩的流式文件层 / 准备-打开-删除]
   ROOM --> RETAIN[短事务固定revision与保留 / 发布和回收状态]
