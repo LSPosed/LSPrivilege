@@ -1,6 +1,7 @@
 import java.nio.file.Files
 
 plugins {
+    id("org.lsposed.lsprivilege.android-plugin") apply false
     id("org.jetbrains.kotlin.plugin.serialization") version "2.4.20" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.20" apply false
     id("org.jetbrains.compose") version "1.12.2" apply false
@@ -54,7 +55,7 @@ private fun resolveTool(name: String): String {
 tasks.register<Delete>("clean") {
     description = "Delete every module build/ directory."
     delete(layout.buildDirectory)
-    delete(layout.projectDirectory.dir("buildSrc/build"))
+    delete(layout.projectDirectory.dir("plugin-devel/sdk-gradle-plugin/build"))
     subprojects.forEach { delete(it.layout.buildDirectory) }
 }
 

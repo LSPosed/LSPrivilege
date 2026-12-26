@@ -10,15 +10,17 @@ plugins {
 
 val diagnosePluginDistribution = configurations.create("diagnosePluginDistribution") { isCanBeConsumed = false; isTransitive = false }
 val diagnoseVersionTwoDistribution = configurations.create("diagnoseVersionTwoDistribution") { isCanBeConsumed = false; isTransitive = false }
+val diagnoseProviderDistribution = configurations.create("diagnoseProviderDistribution") { isCanBeConsumed = false; isTransitive = false }
 val diagnosePluginRemoteRepository = configurations.create("diagnosePluginRemoteRepository") { isCanBeConsumed = false; isTransitive = false }
 dependencies {
+    add(diagnoseProviderDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose-plan-provider", "configuration" to "androidPluginDistributionElements")))
     add(diagnoseVersionTwoDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "diagnoseVersionTwoDistributionElements")))
     add(diagnosePluginDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginDistributionElements")))
     add(diagnosePluginRemoteRepository.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginRemoteRepositoryElements")))
 }
 val diagnoseDistributionTestResources = layout.buildDirectory.dir("generated/diagnose-distribution-test/resources")
 val stageDiagnoseDistributionTestResources = tasks.register<Sync>("stageDiagnoseDistributionTestResources") {
-    from(diagnosePluginDistribution, diagnoseVersionTwoDistribution)
+    from(diagnosePluginDistribution, diagnoseVersionTwoDistribution, diagnoseProviderDistribution)
     into(diagnoseDistributionTestResources.map { it.dir("diagnose-distributions") })
 }
 val diagnoseRepositoryTestResources = layout.buildDirectory.dir("generated/diagnose-repository-test/resources")

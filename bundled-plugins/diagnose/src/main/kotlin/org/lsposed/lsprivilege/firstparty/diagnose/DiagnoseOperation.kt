@@ -10,11 +10,13 @@ import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
 
 @Operation(id = "diagnose.run.v1", domains = [ExecutionDomain.APP_UID])
 class DiagnoseOperation(private val context: PluginContext) {
+    suspend fun checks(): List<DiagnoseCheckResult> = context.extensions.extensions(
+        ExtensionPointName("diagnose.checks", DiagnoseCheck::class.java),
+    ).map { it.run(context) }
+
     suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport> {
         val contextChecks = DiagnoseContextServices.workerChecks(context)
-        val declaredChecks = context.extensions.extensions(
-            ExtensionPointName("diagnose.checks", DiagnoseCheck::class.java),
-        ).map { it.run(context) }
+        val declaredChecks = checks()
         return OperationOutcome.Completed(
             DiagnoseReport(
                 label = request.label,

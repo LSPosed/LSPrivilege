@@ -1,6 +1,9 @@
 @file:Suppress("UnstableApiUsage")
 
 pluginManagement {
+    includeBuild("plugin-devel/sdk-gradle-plugin") {
+        name = "LSPrivilege.plugin-devel.sdk-gradle-plugin"
+    }
     repositories {
         google {
             mavenContent {

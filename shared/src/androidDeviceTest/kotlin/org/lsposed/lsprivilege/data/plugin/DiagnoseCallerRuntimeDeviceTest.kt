@@ -25,6 +25,58 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 @RunWith(AndroidJUnit4::class)
 class DiagnoseCallerRuntimeDeviceTest {
     @Test
+    fun independentContributionsAggregateThroughOrdinaryOperation() = runBlocking {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-contributions-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
+        }
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose-provider.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream(
+                "diagnose-distributions/diagnose-plan-provider-1.0.0-android.zip",
+            )).use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val feature = distribution.features.single()
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, feature.id)
+            val declarations = distribution.declarationCatalog.single().bundles
+            val (bundle, declaration) = declarations.flatMap { bundle ->
+                (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
+            }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == "diagnose.run.v1" }
+            val entry = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            manager.putStandardDomain(StandardDomainRecord("diagnose-contributions", ExecutionDomain.APP_UID,
+                setOf(installation), entry), 0)
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Ordinary checks must not start a Container") })
+            val captured = bootstrap.prepareCaller("diagnose-contributions")
+            val type = captured.plan.caller.metadata.serviceType
+            val operation = captured.create(type)
+            manager.setFeatureGloballyEnabled(installation, false)
+            captured.runtime.close()
+            val result = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+                try {
+                    type.getMethod("checks", Continuation::class.java).invoke(operation, continuation)
+                } catch (failure: InvocationTargetException) {
+                    throw failure.targetException
+                }
+            } as List<*>
+            val checks = result.map { requireNotNull(it) }
+            assertEquals(setOf("app-uid", "runtime"), checks.map { it.javaClass.getMethod("getId").invoke(it) }.toSet())
+            assertEquals(2, checks.size)
+            checks.forEach { check ->
+                assertEquals(check.javaClass.getMethod("getDetail").invoke(check).toString(), true,
+                    check.javaClass.getMethod("getPassed").invoke(check))
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun oneCallerBundleUsesBothConcreteVersionsAfterDisableAndWithdrawal() = runBlocking {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-callers-").toFile()

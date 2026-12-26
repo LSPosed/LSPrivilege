@@ -5,15 +5,6 @@ plugins {
 
 group = "org.lsposed.lsprivilege.buildlogic"
 
-// Gradle keeps the special buildSrc project directory and output tree. Only its
-// source and build definition live with the plugin SDK in plugin-devel.
-val sdkPluginRoot = buildFile.parentFile
-sourceSets.configureEach {
-    java.setSrcDirs(listOf(sdkPluginRoot.resolve("src/$name/java")))
-    kotlin.setSrcDirs(listOf(sdkPluginRoot.resolve("src/$name/kotlin")))
-    resources.setSrcDirs(listOf(sdkPluginRoot.resolve("src/$name/resources")))
-}
-
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(21))
 }
