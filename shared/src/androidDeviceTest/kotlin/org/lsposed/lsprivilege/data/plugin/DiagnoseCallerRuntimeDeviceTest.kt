@@ -12,6 +12,11 @@ import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertThrows
@@ -19,6 +24,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
+import org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult
+import org.lsposed.lsprivilege.plugin.api.ArtifactReader
+import org.lsposed.lsprivilege.plugin.api.ReadablePayload
 import org.lsposed.lsprivilege.plugin.host.*
 import org.lsposed.lsprivilege.plugin.host.distribution.*
 
@@ -55,7 +63,8 @@ class DiagnoseCallerRuntimeDeviceTest {
             val captured = bootstrap.prepareCaller("diagnose-contributions")
             val type = captured.plan.caller.metadata.serviceType
             val operation = captured.create(type)
-            val data = captured.runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
+            val documentIo = AndroidPluginDocumentIo(context.contentResolver)
+            val data = captured.runtime.openDataRuntime(documentIo)
             val coordinator = captured.runtime.runCoordinator(data, root.toPath().resolve("runs"),
                 PluginRunLauncher { error("Provider preparation must not start a Container") })
             captured.runtime.openAttackHost(data, coordinator, "diagnose-contributions", ExecutionDomain.APP_UID).use { attacks ->
@@ -74,6 +83,29 @@ class DiagnoseCallerRuntimeDeviceTest {
                     assertEquals(listOf("app-uid", "runtime"), document.javaClass.getMethod("getCheckIds").invoke(document))
                 }
             }
+            val report = "Independent Provider and two contributions are available".encodeToByteArray()
+            val artifact = data.artifacts.ingest("diagnose.report", "Diagnose report", "text/plain", object : ReadablePayload {
+                override fun open(): ArtifactReader = object : ArtifactReader {
+                    private val input = report.inputStream()
+                    override val size: Long = report.size.toLong()
+                    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = input.read(buffer, offset, length)
+                    override fun close() = input.close()
+                }
+            }) as ArtifactIngestResult.Committed
+            val exporter = captured.plan.providers.single { it.exactReference.extensionPointId == "lsprivilege.exporter" }.exactReference
+            AndroidContentUriPluginArchiveSourceDeviceTestProvider.prepareWrite()
+            val export = async { data.exports.exportArtifact(artifact.ref, exporter, "diagnose.txt") }
+            val request = withTimeout(10_000) { documentIo.requests.request.filterNotNull().first() }
+            assertEquals(AndroidPluginDocumentMode.CREATE, request.mode)
+            assertEquals("diagnose.txt", request.suggestedName)
+            val testContext = InstrumentationRegistry.getInstrumentation().context
+            documentIo.requests.complete(request.id, "content://${testContext.packageName}.plugin-archive-test/report")
+            val fact = export.await()
+            assertEquals(fact.toString(), ExportStatus.COMPLETED, fact.status)
+            assertEquals(exporter, fact.exporterIdentity)
+            val expectedExport = "Diagnose report\n".encodeToByteArray() + report
+            assertEquals(expectedExport.size.toLong(), fact.bytesWritten)
+            assertArrayEquals(expectedExport, AndroidContentUriPluginArchiveSourceDeviceTestProvider.awaitWrite())
             manager.setFeatureGloballyEnabled(installation, false)
             captured.runtime.close()
             val result = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
