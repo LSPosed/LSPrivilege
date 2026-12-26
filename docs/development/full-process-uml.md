@@ -2699,6 +2699,6 @@ Android 31 AVD 的 DiagnoseCallerRuntimeDeviceTest 已通过一个实际安装�
 
 当前 canonical 投影仅取得本次普通实例形态的证据：Object父类、私有字段、构造注入、编译器辅助静态引用与 suspend helper；共享粒度仍是整份 api.jar 内容摘要。不同API字节但合同shape相同的升级、直接构造、公开static/inline、自类型私有布局互访、精确Kotlin反射等不能据此标为支持。KernelSnitch发行物已用同一producer构建，native提取路径接到原loader的file资源映射；实际native执行未由此测试覆盖。
 
-原 PluginRuntimeSet 已原位改为固定图与直接 factory；旧 open、OperationRuntimeAdmission、OperationRegistry 和 ExtensionRuntime 构造中转已退出默认调用。Context 的文件、语言资源、设置、存储、日志和 Data 服务沿原 Host 接入；管理关闭不使调用者仍持有的普通对象失效。Data 不反向强持有整个 RuntimeSet。2026-12-26 的同一 Diagnose API 31 AVD 用例已验证管理关闭后的配置、晚类加载、资源、设置及 ArtifactStore 写入/读回（1 test / 0 failures）。这不是物理真机或 native 执行证据。
+原 PluginRuntimeSet 已原位改为固定图与直接 factory；旧 open、OperationRuntimeAdmission、OperationRegistry 和 ExtensionRuntime 构造中转已退出默认调用。Context 的文件、语言资源、设置、存储、日志和 Data 服务沿原 Host 接入；管理关闭不使调用者仍持有的普通对象失效。Data 不反向强持有整个 RuntimeSet。2026-12-26 的同一 Diagnose API 31 AVD 用例已验证管理关闭后的配置、晚类加载、资源、设置及 ArtifactStore 写入/读回，并在真实 ResourceLibrary 索引发布失败时核对未返回假成功、未污染查询，清除故障后沿同一对象完成资源读写（1 test / 0 failures）。这不是物理真机或 native 执行证据。
 
 原 PluginRunRuntime 保留物理 workspace、停止与终态清理职责，执行由显式 backend 注入；旧 Operation 专用重建/dispatch 已删除。通用 lambda backend、完整标准 worker 材料迁移尚未完成，缺少 backend 时明确失败，不将普通本地 Operation 的成功算作 Container 成功。
