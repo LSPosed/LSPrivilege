@@ -345,3 +345,30 @@ Remaining caveat: the LSPrivilege app profile/native path still needs its own
 device run; the standalone payload proved the offsets, geometry, KASLR/current
 leaks and write primitive on this exact firmware. Root-manager module loading
 remains blocked by `CONFIG_MODULE_SIG_FORCE=y`.
+
+
+## Live symbol cross-check and PHYS_OFFSET correction (2026-12-26)
+
+With the root channel active, `kptr_restrict` was set to 0 and `/proc/kallsyms`
+was read live. Runtime base `_text = 0xffffff9ebc080000`; every extracted
+offset matched exactly:
+
+| Symbol | Live address | `symbol - _text` | Profile offset |
+|---|---|---|---|
+| `_text` | `0xffffff9ebc080000` | 0 | — |
+| `_stext` | `0xffffff9ebc081000` | `0x1000` | — |
+| `init_task` | `0xffffff9ebde3ba80` | `0x1dbba80` | `0x1dbba80` |
+| `init_cred` | `0xffffff9ebde4b0d0` | `0x1dcb0d0` | `0x1dcb0d0` |
+| `selinux_state` | `0xffffff9ebe172000` | `0x20f2000` | `0x20f2000` |
+| `remove_waiter` | `0xffffff9ebc149d58` | `0xc9d58` | `0xc9d58` |
+
+`/proc/iomem` (root) shows System RAM starting at `0x40000000` and extending to
+`0x13fffffff`; DRAM is not a single contiguous bank. More importantly, 4.19
+arm64 with `CONFIG_RANDOMIZE_BASE=y` randomizes `memstart_addr` at boot
+(`arch/arm64/mm/init.c`, `memstart_offset_seed = seed >> 48`). Therefore a fixed
+`kernel_phys_offset` is invalid for LSPrivilege's image→direct-map alias
+calculation. The profile now leaves `kernel_phys_offset = null` (the app rejects
+it before execution). The standalone payload succeeded because it writes to
+runtime image virtual addresses (`g_text + offset`), not direct-map aliases.
+A future LSPrivilege 4.19 backend should either use runtime image VAs directly or
+recover `memstart_addr` at runtime.
