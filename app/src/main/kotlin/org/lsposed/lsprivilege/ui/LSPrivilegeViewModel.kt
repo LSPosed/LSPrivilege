@@ -905,6 +905,7 @@ class LSPrivilegeViewModel(
     fun onProfileInvalid() {
         val state = state.value
         val messageRes = when {
+            state.rootLocked -> R.string.root_locked_toast
             state.supportState == SupportState.DIRTY_REBOOT_REQUIRED ->
                 R.string.kernel_dirty_reboot_toast
 
@@ -935,6 +936,10 @@ class LSPrivilegeViewModel(
 
     private fun runExploit() {
         val snapshot = kernelSnapshot ?: return
+        if (snapshot.rootLocked) {
+            send(LSPrivilegeEffect.Toast(R.string.root_locked_toast))
+            return
+        }
         if (snapshot.supportState == SupportState.DIRTY_REBOOT_REQUIRED) {
             send(LSPrivilegeEffect.Toast(R.string.kernel_dirty_reboot_toast))
             return
@@ -1144,6 +1149,10 @@ class LSPrivilegeViewModel(
                 selectedManagerPackage = repository.selectedManagerPackage(),
                 supportState = snapshot.supportState,
                 dirtyBootReason = snapshot.dirtyBootReason,
+                rootActive = snapshot.rootActive,
+                rootDetail = snapshot.rootDetail,
+                rootLocked = snapshot.rootLocked,
+                rootLockReason = snapshot.rootLockReason,
                 strategies = snapshot.strategies,
                 probeQueue = snapshot.probeQueue,
                 selectedStrategyId = snapshot.selectedStrategyId,

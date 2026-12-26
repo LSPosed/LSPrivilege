@@ -1105,7 +1105,8 @@ private fun ProfileTree(
             }
         } else {
             val text = editing[node.path].orEmpty()
-            val invalid = (node.typedValue !is FieldValue.TextVal && isFieldInputInvalid(text)) ||
+            val invalid = (node.typedValue !is FieldValue.TextVal &&
+                node.typedValue !is FieldValue.Unset && isFieldInputInvalid(text)) ||
                 node.path in invalidPaths
             TextField(
                 value = text,

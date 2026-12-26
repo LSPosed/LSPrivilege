@@ -18,3 +18,16 @@ artifacts are vendored in this repository.
 Files under kernel/cve_2026_145930 remain licensed under GPL-2.0-only under the
 existing kernel license (kernel/LICENSE). All other parts of the repository
 remain licensed under GPL-3.0-or-later (LICENSE).
+
+
+Linux 4.19 legacy backend provenance
+
+userspace/core/session/backend/cve_2026_43499_legacy419.{hpp,cpp}
+is a 4.19 adaptation derived from:
+  mouyase/ghostlock-cve-2026-43499-4.19-alioth (GPL-2.0-only)
+  Repobor/ghostlock-cve-2026-43499-4.19-thyme (GPL-2.0)
+  ccp-p/ghostlock-cve-2026-43499-4.19-k40 (Apache-2.0)
+  NebuSec/CyberMeowfia / IonStack/CVE-2026-43499 (Apache-2.0)
+The legacy419 source file carries SPDX GPL-2.0-only. Upstream must resolve
+GPL-2.0-only vs GPL-3.0-or-later compatibility (e.g. permission or a clean-room
+reimplementation) before merging that file into the GPL-3.0-or-later tree.

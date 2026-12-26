@@ -20,6 +20,10 @@ namespace lsprivilege::target {
         inline constexpr std::uintptr_t kDirectMapBase = 0xffffff8000000000ULL;
         inline constexpr std::uintptr_t kDirectMapEnd = 0xffffff9000000000ULL;
         inline constexpr std::uintptr_t kVmemmapStart = 0xfffffffe00000000ULL;
+        /* Linux 4.19 arm64 (VA_BITS=39, no RANDOMIZE_MEMORY): PAGE_OFFSET is
+         * 0xffffffc000000000 and the 4 GiB DRAM linear map ends 4 GiB above. */
+        inline constexpr std::uintptr_t kLegacyPageOffset = 0xffffffc000000000ULL;
+        inline constexpr std::uintptr_t kLegacyDirectMapEnd = 0xffffffc100000000ULL;
     } // namespace address
 
     namespace payload {

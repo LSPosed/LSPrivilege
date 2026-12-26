@@ -184,6 +184,10 @@ data class LSPrivilegeUiState(
     val managerPickerVisible: Boolean = false,
     val supportState: SupportState = SupportState.UNSUPPORTED,
     val dirtyBootReason: String? = null,
+    val rootActive: Boolean = false,
+    val rootDetail: String? = null,
+    val rootLocked: Boolean = false,
+    val rootLockReason: String? = null,
     val strategies: List<StrategySummary> = emptyList(),
     val probeQueue: List<StrategySummary> = emptyList(),
     val selectedStrategyId: String? = null,
@@ -820,15 +824,17 @@ private fun MainContent(
         }
         item(key = "run") {
             val dirtyBlocked = state.supportState == SupportState.DIRTY_REBOOT_REQUIRED
+            val rootBlocked = state.rootLocked
             val genericRunnable = state.supportState == SupportState.GENERIC_AVAILABLE &&
                 state.probeQueue.isNotEmpty()
-            val runnable = !dirtyBlocked &&
+            val runnable = !dirtyBlocked && !rootBlocked &&
                 (genericRunnable || (state.kernelSupported && state.executionHasProfile)) &&
                 (!state.shizukuEnabled || state.shizukuStatus == ShizukuStatus.READY)
             RunButton(
                 running = state.running,
                 supported = runnable,
-                profileValid = !dirtyBlocked && (genericRunnable || state.profileInvalidPaths.isEmpty()),
+                profileValid = !dirtyBlocked && !rootBlocked &&
+                    (genericRunnable || state.profileInvalidPaths.isEmpty()),
                 labelRes = R.string.action_run,
                 onClick = actions::onRun,
                 onBlockedClick = actions::onProfileInvalid,
@@ -848,6 +854,10 @@ private fun ControlPanel(
         ActivationStatusCard(
             supportState = state.supportState,
             dirtyBootReason = state.dirtyBootReason,
+            rootActive = state.rootActive,
+            rootDetail = state.rootDetail,
+            rootLocked = state.rootLocked,
+            rootLockReason = state.rootLockReason,
             genericCount = state.probeQueue.size,
             supported = state.kernelSupported,
             profileAvailable = state.executionHasProfile || state.probeQueue.isNotEmpty(),
@@ -956,6 +966,10 @@ private fun ControlPanel(
 private fun ActivationStatusCard(
     supportState: SupportState,
     dirtyBootReason: String?,
+    rootActive: Boolean,
+    rootDetail: String?,
+    rootLocked: Boolean,
+    rootLockReason: String?,
     genericCount: Int,
     supported: Boolean,
     profileAvailable: Boolean,
@@ -969,8 +983,8 @@ private fun ActivationStatusCard(
     val dirtyReboot = supportState == SupportState.DIRTY_REBOOT_REQUIRED
     val genericMode = supportState == SupportState.GENERIC_AVAILABLE
     val accessReady = !shizukuEnabled || shizukuStatus == ShizukuStatus.READY
-    val ready = !dirtyReboot && supported && profileAvailable && profileValid && accessReady
-    val missing = !dirtyReboot && (!supported || !profileAvailable)
+    val ready = !dirtyReboot && !rootLocked && supported && profileAvailable && profileValid && accessReady
+    val missing = !dirtyReboot && !rootLocked && (!supported || !profileAvailable)
     val (backgroundColor, title, icon) = when {
         dirtyReboot -> Triple(
             when {
@@ -979,6 +993,26 @@ private fun ActivationStatusCard(
                 else -> Color(0xFFFFE0E0)
             },
             R.string.kernel_dirty_reboot_title,
+            Icons.Rounded.ErrorOutline,
+        )
+
+        rootLocked && rootActive -> Triple(
+            when {
+                MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.secondaryContainer
+                isSystemInDarkTheme() -> Color(0xFF1A3825)
+                else -> Color(0xFFDFFAE4)
+            },
+            R.string.root_active_title,
+            Icons.Rounded.CheckCircleOutline,
+        )
+
+        rootLocked -> Triple(
+            when {
+                MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.tertiaryContainer
+                isSystemInDarkTheme() -> Color(0xFF3E2F1B)
+                else -> Color(0xFFFFF0DB)
+            },
+            R.string.root_reboot_title,
             Icons.Rounded.ErrorOutline,
         )
 
@@ -1026,6 +1060,16 @@ private fun ActivationStatusCard(
             }
         }
 
+        rootLocked && rootActive ->
+            stringResource(R.string.root_active_summary, rootDetail ?: "su")
+
+        rootLocked -> buildString {
+            append(stringResource(R.string.root_reboot_summary))
+            if (!rootLockReason.isNullOrBlank()) {
+                append(" (").append(rootLockReason).append(')')
+            }
+        }
+
         ready && genericMode -> stringResource(R.string.kernel_generic_available_summary, genericCount.coerceAtLeast(1))
         ready && shizukuEnabled -> stringResource(R.string.kernel_profile_ready_shizuku)
         ready -> stringResource(R.string.kernel_profile_ready)
@@ -1038,7 +1082,7 @@ private fun ActivationStatusCard(
         else -> stringResource(R.string.shizuku_status_not_running)
     }
     val action = when {
-        dirtyReboot -> onParametersClick
+        dirtyReboot || rootLocked -> onParametersClick
         supported && profileAvailable && profileValid && !accessReady -> onShizukuClick
         else -> onParametersClick
     }

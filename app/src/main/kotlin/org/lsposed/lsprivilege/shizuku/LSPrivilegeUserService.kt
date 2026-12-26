@@ -5,6 +5,7 @@ import android.os.Process
 import androidx.annotation.Keep
 import org.lsposed.lsprivilege.data.DirtyWrapArtifactException
 import org.lsposed.lsprivilege.data.DirtyWrapArtifactStager
+import org.lsposed.lsprivilege.data.Legacy419MagiskStager
 import org.lsposed.lsprivilege.data.ManagerScanner
 import org.lsposed.lsprivilege.data.NativeProfileDocument
 import java.io.File
@@ -63,10 +64,11 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 }
                 val release = System.getProperty("os.version", "").orEmpty()
                 require(profileBlob.size >= 16) { "profile blob is too short" }
+                val document = NativeProfileDocument.fromBinary(profileBlob)
                 // PROFILE-SUGGEST-01: recommend_shizuku is a suggestion; the
                 // blob's meta section carries it, and the app already chose the
                 // Shizuku path, so it is logged, never a gate.
-                if (NativeProfileDocument.fromBinary(profileBlob)?.recommendShizuku != 1u) {
+                if (document?.recommendShizuku != 1u) {
                     callback.onLog("<s> kernel does not require Shizuku; running on user request")
                 }
 
@@ -80,6 +82,9 @@ class LSPrivilegeUserService(private val context: Context) : ILSPrivilegeUserSer
                 callback.onLog("<s> kernel: $release")
                 if (DirtyWrapArtifactStager(context).stageIfNeeded(workDir, profileBlob)) {
                     callback.onLog("<k> DirtyWrap artifacts staged in ${workDir.absolutePath}")
+                }
+                if (document?.kernelMajor == 4u) {
+                    Legacy419MagiskStager(context).stage { line -> callback.onLog(line) }
                 }
                 // Same resolution as the direct path: chosen manager first,
                 // then the built-ins. Native gets the path via LSPRIVILEGE_KSUD.

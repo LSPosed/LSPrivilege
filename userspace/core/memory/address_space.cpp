@@ -85,6 +85,7 @@ namespace lsprivilege::memory {
          * device byte-identical. */
         phys_offset = static_cast<uintptr_t>(
             values->misc.kernel_phys_offset.value_or(kernel::P0_PHYS_OFFSET));
+        legacy_419 = values->meta.kernel_major == 4 ? 1 : 0;
         if (values->misc.kernel_phys_load.value_or(0)) {
             kernel_phys_load = target::KernelAddress<target::PhysicalAddressDomain>(
                 values->misc.kernel_phys_load.value_or(0));
@@ -123,9 +124,12 @@ namespace lsprivilege::memory {
         const uintptr_t offset = image - kernel::KIMAGE_TEXT_BASE;
         const auto physical = kernel_phys_load.checked_add(offset);
         if (!physical || physical->value() < phys_offset) return std::nullopt;
+        const uintptr_t page_offset = legacy_419
+                                          ? target::address::kLegacyPageOffset
+                                          : kernel::P0_PAGE_OFFSET;
         const uintptr_t direct =
-                (physical->value() - phys_offset) | kernel::P0_PAGE_OFFSET;
-        if (direct < kernel::P0_PAGE_OFFSET) return std::nullopt;
+                (physical->value() - phys_offset) | page_offset;
+        if (direct < page_offset) return std::nullopt;
         return target::KernelAddress<target::DirectMapAddressDomain>(direct);
     }
 

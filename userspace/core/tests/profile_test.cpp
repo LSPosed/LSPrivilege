@@ -86,6 +86,17 @@ int32_t main(void) {
         return 1;
     }
 
+    /* Linux 4.19 experimental profile carries kernel_major 4 and the legacy
+     * multicast geometry; the snapshot keeps the value untouched. */
+    decoded.meta.kernel_major = 4;
+    decoded.route = lsprivilege::profile::kRouteMulticastWaiter;
+    lsprivilege::profile::TargetProfile legacy = lsprivilege::profile::TargetProfile::from(&decoded);
+    if (!legacy.values() || legacy.values()->meta.kernel_major != 4 ||
+        !legacy.supports(lsprivilege::profile::RouteKind::MulticastWaiter)) {
+        fputs("linux 4.19 profile snapshot test failed\n", stderr);
+        return 1;
+    }
+
     puts("target profile snapshot/accessor test passed");
     return 0;
 }

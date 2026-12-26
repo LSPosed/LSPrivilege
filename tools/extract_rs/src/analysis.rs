@@ -279,6 +279,11 @@ fn suggest(
         reasons.push("pselect/futex waiter layout derived from the kernel".to_string());
         return (Some("select_stack"), Confidence::High, reasons);
     }
+    if major == Some(4) && minor == Some(19) && available("multicast_waiter") {
+        reasons.push("Linux 4.19 legacy waiter layout with the multicast path present".to_string());
+        reasons.push("experimental candidate: 4.19 has no BTF and needs a device gate".to_string());
+        return (Some("multicast_waiter"), Confidence::Low, reasons);
+    }
     if major == Some(5) && available("multicast_waiter") {
         reasons.push("5.x kernel with the multicast path present".to_string());
         reasons.push("pselect route not derivable on this layout".to_string());
@@ -454,6 +459,15 @@ mod tests {
         let (route, confidence, _) = suggest(true, &no_routes, None, Some(5), Some(15));
         assert_eq!(route, Some("select_stack"));
         assert_eq!(confidence, Confidence::High);
+    }
+
+    #[test]
+    fn linux419_suggests_multicast_as_experimental_candidate() {
+        let available = |route: &str| route == "multicast_waiter";
+        let (route, confidence, reasons) = suggest(false, &available, None, Some(4), Some(19));
+        assert_eq!(route, Some("multicast_waiter"));
+        assert_eq!(confidence, Confidence::Low);
+        assert!(reasons.iter().any(|reason| reason.contains("experimental")));
     }
 
     #[test]

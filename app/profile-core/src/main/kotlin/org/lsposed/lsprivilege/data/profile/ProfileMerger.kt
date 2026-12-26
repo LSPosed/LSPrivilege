@@ -120,7 +120,7 @@ object ProfileMerger {
             "unsupported schema_version $schemaVersion"
         }
         if (schemaVersion == 1) {
-            require((profile["kernel_major"] as? Number)?.toInt() in 5..6) { "invalid kernel_major" }
+            require((profile["kernel_major"] as? Number)?.toInt() in 4..6) { "invalid kernel_major" }
         }
         require(profile.containsKey("execution")) { "missing execution tuning" }
     }
