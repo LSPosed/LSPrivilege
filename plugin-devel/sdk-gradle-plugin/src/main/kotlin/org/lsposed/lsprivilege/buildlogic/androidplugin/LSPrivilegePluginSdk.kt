@@ -31,7 +31,7 @@ abstract class AndroidPluginExtension @Inject constructor() {
 }
 
 /** The single SDK producer accepts JVM and AGP library inputs and emits standard Android bundles. */
-class LSPrivilegeAndroidPlugin : Plugin<Project> {
+class LSPrivilegePluginSdk : Plugin<Project> {
     override fun apply(project: Project): Unit = with(project) {
         // Keep the JVM and AGP adapters on one producer so declarations and publication share the same contract.
         val androidLibrary = pluginManager.hasPlugin("com.android.library")

@@ -1,7 +1,7 @@
 plugins {
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlin.plugin.serialization")
-    id("org.lsposed.lsprivilege.android-plugin")
+    id("org.lsposed.lsprivilege.plugin-sdk")
 }
 
 group = "org.lsposed.lsprivilege.firstparty"

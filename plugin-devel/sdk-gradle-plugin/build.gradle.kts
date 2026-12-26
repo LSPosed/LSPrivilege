@@ -31,10 +31,10 @@ dependencies {
 
 gradlePlugin {
     plugins {
-        register("lsprivilegeAndroidPlugin") {
-            id = "org.lsposed.lsprivilege.android-plugin"
-            implementationClass = "org.lsposed.lsprivilege.buildlogic.androidplugin.LSPrivilegeAndroidPlugin"
-            displayName = "LSPrivilege Android standard bundle"
+        register("lsprivilegePluginSdk") {
+            id = "org.lsposed.lsprivilege.plugin-sdk"
+            implementationClass = "org.lsposed.lsprivilege.buildlogic.androidplugin.LSPrivilegePluginSdk"
+            displayName = "LSPrivilege Plugin SDK"
             description = "Builds SDK declarations and standard Android DEX bundles."
         }
     }
