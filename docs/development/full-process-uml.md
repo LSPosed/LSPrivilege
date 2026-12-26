@@ -2686,6 +2686,9 @@ flowchart LR
   DIST_CATALOG --> STD_DOMAIN[既有PluginActivationStore<br/>plugin-activations/standard/ 精确Feature可见集合<br/>caller publication / 原生revision / 自有配置<br/>schema 2精确caller-contract-implementation选择<br/>未全局启用也可配置；不复制声明type]
   STD_DOMAIN --> PREP_FACTS[PluginManager.captureStandardPreparation<br/>原事务同读domain / E-W / 已验证安装与目录<br/>请求集合 / 有效交集 / 排除原因<br/>独立配置与目录副本 / 原Feature bytes受控副本<br/>只捕获管理事实：无pin、无provider路由、无Ready实例]
   FEATURE_ENABLE --> PREP_FACTS
+  HOST_BUILD[PluginManager.buildRuntime] --> DATA_RECOVER[原recoverDataMigrations<br/>Room库按catalog/resources.db发现<br/>恢复持久事实后才做caller准入]
+  DATA_RECOVER --> PREP_FACTS
+  DATA_RECOVER --> RESOURCE_SOURCE
   PREP_FACTS --> COPY[copyStandardPreparation<br/>原事务内复制已捕获归档与Feature bytes<br/>核digest-size / 只读source；不回读live选择]
   COPY --> MATERIAL[AndroidBundleMaterializer<br/>有序代码根、资源与选定ABI native文件]
   SDK[唯一plugin-sdk入口 / 当前Android后端] --> PROJECTION[OperationClassProjection / D8<br/>原FQN API与版本私有Implementation<br/>最终DEX清单 / 精确源JAR摘要 / API内容摘要]
@@ -2701,6 +2704,10 @@ flowchart LR
   QUERIES --> FACTORY
   FACTORY --> EXPORTER[Exporter普通MULTIPLE贡献 / 精确ref选择]
   EXPORTER --> EXPORT[原ExportCoordinator冻结Artifact或Resource快照<br/>AndroidPluginDocumentIo / ContentResolver输出<br/>记录实际长度、exporter身份及失败]
+  CONTEXT --> TYPED_READ[原ResourceLibrary.read / snapshot<br/>调用者声明字段子集与key / 可选精确source]
+  TYPED_READ --> RESOURCE_SOURCE
+  TYPED_READ --> READERS[普通ResourceReader贡献<br/>静态K-T筛选 / 选中后沿原factory调用]
+  READERS --> FACTORY
   CONTEXT --> RESOURCE_SOURCE[原FileResourceLibrary + Room / BundledSQLiteDriver<br/>条目-current、不可变revision、引用与迁移事实<br/>短写事务 / TRUNCATE-FULL持久删除决定]
   FEATURE_DECL --> MIGRATE[PluginManager.migrateResources<br/>精确目标Feature和迁移id / 原factory图]
   MIGRATE --> MIGRATE_CAS[原Freeze-Prepare-Commit<br/>管理revision与撤出重核 / 取消提交前检查]
@@ -2734,6 +2741,8 @@ Resource 原始来源当前证据：2026-12-26 原 Diagnose 独立贡献用例�
 
 普通 codec 注入证据：DiagnosePlanCodec 现为 SINGLE 点的普通 Contribution，DiagnoseOperation 构造参数由原 StandardBindingPlan 按实际 Class 与精确选择注入，再交给 ResourceType.codec。标量依赖解析已补入 ExtensionPoint，仍要求唯一合同与唯一结果，集合路径不变。2026-12-26 原 Android API 31 Diagnose 用例 1/0，覆盖注入 codec 后原 Provider/import/current-source export 业务链。本结果不是 codecPoint 静态支持筛选、同点多 codec 按数据 contract 自动选择或 canonical migration 的完成证据。
 
-Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 + BundledSQLiteDriver 2.7.1 的条目、不可变修订、内容状态、保留及迁移事实表，旧 resources.json 全量索引与 indexStates 已删除；新目录直接使用 catalog/resources.db，非空旧 JSON 显式拒绝，未增加导入迁移器。Resource 复用原 HostObjectWriter 的外部状态管理路径，不再写旧文件 ledger/deletion intent，未切换的 Artifact 等消费者保留原协议。Room 显式 TRUNCATE，由库对各连接设置 FULL；短写事务完成 revision/保留/删除决定后才进行物理回收，快照与打开 reader 分别保留，清理只重试未完成阶段。2026-12-26 最终 API31 AVD DiagnoseCallerRuntimeDeviceTest 2 tests / 0 failures / 0 errors / 0 skipped（XML 07:15:16），验证实际导入/复制/更新/删除/原始来源晚读取、snapshot.close 后 reader 继续读、写连接 FULL 与数据库发布失败不产生可见记录，以及同 caller bundle 的具体类双版本撤出后普通调用。未执行物理设备、断电恢复或强制 GC 资格；动态结构化正文 schema、字段投影及自动 typed 子集入口尚未实现，不能将本批索引/生命周期替换记为整个 Resource 目标完成。
+Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 + BundledSQLiteDriver 2.7.1 的条目、不可变修订、内容状态、保留及迁移事实表，旧 resources.json 全量索引与 indexStates 已删除；新目录直接使用 catalog/resources.db，非空旧 JSON 显式拒绝，未增加导入迁移器。Resource 复用原 HostObjectWriter 的外部状态管理路径，不再写旧文件 ledger/deletion intent，未切换的 Artifact 等消费者保留原协议。Room 显式 TRUNCATE，由库对各连接设置 FULL；短写事务完成 revision/保留/删除决定后才进行物理回收，快照与打开 reader 分别保留，清理只重试未完成阶段。2026-12-26 最终 API31 AVD DiagnoseCallerRuntimeDeviceTest 2 tests / 0 failures / 0 errors / 0 skipped（XML 07:15:16），验证实际导入/复制/更新/删除/原始来源晚读取、snapshot.close 后 reader 继续读、写连接 FULL 与数据库发布失败不产生可见记录，以及同 caller bundle 的具体类双版本撤出后普通调用。未执行物理设备、断电恢复或强制 GC 资格。动态正文 schema、SQLite 字段投影、Jackson 构造与普通 ResourceReader contribution 现已接入原 read/snapshot 调用链；上述 07:15:16 记录仅为持久化替换当时的证据，不代表后续能力或整个 Resource 目标已经验收。
 
 标准 Resource 迁移现沿唯一 SDK 的 data 配置合并最终声明，由 Android Host 的 `migrateResources(targetInstallation, migrationId)` 解析并执行。作者仍发布普通 Operation/contribution；canonical codec 引用与实际 T 属于 Host 内部解析事实，公开 `PluginMigrationDescriptor` 不再要求 codec ref。迁移的逻辑正文与 prepared object 同属原 Room 状态，Commit 同事务发布新 revision、正文和 marker；已替换手工拼装 descriptor/authority/runtime 的 Manager 入口与旧按全局坐标选择的 CAS 中转。迁移当前仅使用目标 Feature 明确携带的 bundle 集合，未声明的外部依赖/配置不从任意 domain 或最高版本补齐。旧专有 manifest 的 Settings/Storage 路径及共享 Artifact/fixed-input 存储未随本批迁移。
+
+Resource 启动恢复现由原 PluginManager.buildRuntime 在 caller 准入前调用；扫描依据当前 Room 数据库，已删除对旧 JSON 索引存在性的依赖。Diagnose 复用实际发布事务失败形成的遗留对象，核对普通运行准备清除 Room 准备行及物理内容，并保留尚有 FrozenExport lease 的已删除资源供晚读取。该场景没有杀死进程，不作为进程死亡或断电恢复的替代证据。
