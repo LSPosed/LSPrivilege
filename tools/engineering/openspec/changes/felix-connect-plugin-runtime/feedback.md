@@ -6,7 +6,7 @@
 
 补充：用户追问 `@ResourceSource` 的来源。该注解是主线程新提出且未实现的方案，不是现有标准或用户要求；撤掉默认作者示例中的这一前提。来源参与读取的公开关系优先核对已有 contribution/Operation 及成熟框架注册能力，不能把普通返回同类 DTO 的方法全部自动纳入，也不能把现有 factory 参数误当读取参数。最新源码接入事实与组件级候选仅维护在上述 ResourceLibrary 设计原段，不代表框架已选定或 Android 已验证。
 
-最新批准：用户同意以 Room + BundledSQLiteDriver 管理结构化正文、索引、修订、引用及发布／回收状态，流式文件层缩到内容准备、打开和删除，并保留跨存储协调；只批准更新正式设计，先不改代码。Document／Artifact 拆成两套物理仓库只是旧设想，不作为需求。不得新建平行 object store；共享旧账本与恢复层须在相关调用方全部切换后才能删除，本次不授权迁移其他调用方。正式职责、发布／冻结／回收合同及删除条件维护在 complete-plugin-host-non-ui/design.md §4；这取代此前数据库尚未选定的研究状态，不代表依赖引入、Android 验证或步骤7完成。
+最新批准：用户同意以 Room + BundledSQLiteDriver 管理结构化正文、索引、修订、引用及发布／回收状态，流式文件层缩到内容准备、打开和删除，并保留跨存储协调；最初只批准更新正式设计，随后用户明确“恢复”实施 Resource 原位替换。Document／Artifact 拆成两套物理仓库只是旧设想，不作为需求。不得新建平行 object store；共享旧账本与恢复层须在相关调用方全部切换后才能删除，本次不授权迁移其他调用方。正式职责、发布／冻结／回收合同及删除条件维护在 complete-plugin-host-non-ui/design.md §4；这取代此前数据库尚未选定的研究状态，生产实施批次 627e6d28 已接通 Room 持久化与原冻结调用链，结果见 gl-luo.2；动态结构化正文、字段投影与 typed 子集仍未实现，步骤7不因此完成。
 
 ### 已定要求
 
@@ -22,7 +22,7 @@ ResourceLibrary.query(type) 当前只按 type.id 与 acceptedContracts 筛记录
 
 技术细化仍在 complete-plugin-host-non-ui/design.md 的 ResourceLibrary 原段。主链已修正为“申请输出 contract 与参数 → 静态覆盖/参数适配 → caller/domain 精确选择 → 原 factory/读取链 → 投影”，并补充 Spring Data、GraphQL、Calcite、JDBC/TypeORM 的成熟机制核对；具体执行器选型仍待接入比较，不把 JVM 文档当 Android 证据。旧 ref 优先草案已被用户纠正取代，旧独立审查不等于新链实施批准。实际 schema/覆盖/投影及 Android 行为均未实现，步骤7未完成。
 
-无当前实现上下文的 gpt-6.1-sol medium 已按该纠正给出同一最小链路建议。先前 ScanRecords 领域方法只是访问实现示意，不能替代自动 contract 子集机制。本轮不新增数据库、查询 DSL 或组件容器；具体 API 用法只在上述正式设计原段维护为待批准草案，不视为实施授权，步骤7保留未完成状态。
+无当前实现上下文的 gpt-6.1-sol medium 已按该纠正给出同一最小链路建议。先前 ScanRecords 领域方法只是访问实现示意，不能替代自动 contract 子集机制。数据库持久化已按后续批准进入实施，不新增查询 DSL 或组件容器；具体 typed API 用法只在上述正式设计原段维护为待批准草案，不视为实施授权，步骤7保留未完成状态。
 
 ## 最新方向：优先评估精确依赖图与自研 Android 加载器，构造层比较 Koin 和直接生成 factory
 

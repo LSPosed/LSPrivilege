@@ -154,7 +154,7 @@ Context仍不含Container。Container只由Host在接受一次Attack run后交�
 
 #### 已批准的存储分工与原位替换边界
 
-用户已批准本节设计方向：Room + AndroidX BundledSQLiteDriver 管理结构化正文、索引、修订、引用与发布／回收状态；流式文件层缩到内容准备、打开和删除，保留必要的跨存储协调。**本次仅批准更新设计，不批准生产代码、依赖引入或其他调用方迁移。** Document／Artifact 是业务含义，不固定为两套物理仓库，也不另建平行 object store。本节取代此前以新增完整 HostObjectStore 为目标的方案；当前实现及历史资格不因设计变化自动消失。
+用户已批准本节设计方向：Room + AndroidX BundledSQLiteDriver 管理结构化正文、索引、修订、引用与发布／回收状态；流式文件层缩到内容准备、打开和删除，保留必要的跨存储协调。**最初仅批准更新设计；用户随后明确“恢复”，授权按本节实施 Resource 原位替换。其他调用方迁移与未定公开接口仍不因这次恢复自动获准。** Document／Artifact 是业务含义，不固定为两套物理仓库，也不另建平行 object store。本节取代此前以新增完整 HostObjectStore 为目标的方案；当前实现及历史资格不因设计变化自动消失。
 
 Room 管理 Host 固定持久模型、DAO、事务与 schema migration；插件动态字段放结构化 JSON 正文，不要求每个插件 DTO 成为 Room Entity、单独生成数据库表或接入 Room 编译器。BundledSQLiteDriver 统一引擎，Android 优先，后续 JVM 平台接入不在本批实施。Host 数据库 schema 迁移与插件 contract 的业务兼容分开。依赖版本在实施时选稳定工件，不直接照搬文档里的预发布示例。
 
@@ -188,7 +188,7 @@ Couchbase Lite 同时管理文档与流式 Blob 仍是比较项，但本次已�
 
 依据：[Room 多平台](https://developer.android.com/kotlin/multiplatform/room)、[Room RawQuery](https://developer.android.com/reference/kotlin/androidx/room3/RawQuery)、[AndroidX SQLiteStatement](https://developer.android.com/reference/kotlin/androidx/sqlite/SQLiteStatement)、[SQLiteConnection](https://developer.android.com/reference/kotlin/androidx/sqlite/SQLiteConnection)、[AppSearchSession](https://developer.android.com/reference/androidx/appsearch/app/AppSearchSession)、[Couchbase Lite Blob](https://docs.couchbase.com/couchbase-lite/current/android/blob.html)。当前是已批准设计方向，不是 Android 工件或产品行为 PASS。
 
-**实施时的必要验证。** 只接真实 Diagnose 链：申请子集与参数能取得正确来源及请求类型；捕获后更新／逻辑删除／回收，再首次打开仍读原内容；发布或复制与 deleting 交错不产生悬空引用；提交结果不明及删除重试不误删已发布或重新创建的内容。按实际变动选择必要场景，不建独立资格工程，不跑无关产品测试。本次没有修改生产代码、依赖或运行设备验证。
+**实施时的必要验证。** 只接真实 Diagnose 链：申请子集与参数能取得正确来源及请求类型；捕获后更新／逻辑删除／回收，再首次打开仍读原内容；发布或复制与 deleting 交错不产生悬空引用；提交结果不明及删除重试不误删已发布或重新创建的内容。按实际变动选择必要场景，不建独立资格工程，不跑无关产品测试。实施结果按 Beads 记录；上述设计判据不能自行视为已全部验证。
 
 **调用者申请与来源覆盖。** 调用者知道并申请自己需要的 typed 数据 contract 子集，系统自动检测来源合同是否覆盖该申请，再沿既有 caller/domain 精确选择确定来源；Host 托管文档直接查询数据库，需要实时调用插件的来源才经普通 contribution/factory 读取，再构造申请类型。Host 托管数据与插件主动对外提供的自有存储都沿此链访问；不要求调用者逐个挑 codec，不要求插件迁库或为已有普通能力再手写一套 repository 层。底层格式身份和实际 codec 的精确支持检查保留在相应读取/写入路径，不能用格式 ID 相等或手填 acceptedContracts 集合代替上层结构覆盖检测。该要求由用户于2026-12-26再次明确，不再列为是否需要统一访问的选择题。
 
