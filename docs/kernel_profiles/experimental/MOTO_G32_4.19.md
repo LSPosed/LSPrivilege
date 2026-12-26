@@ -396,3 +396,24 @@ without flashing or patching any partition:
 
 This is a temporary root manager: reboot removes `/debug_ramdisk` tmpfs mounts,
 magiskd, su symlinks and `/data/adb` state is overwritten on the next setup run.
+
+
+## SELinux-state corruption caveat (important)
+
+- r1 is **not** a clean "disable SELinux" operation. It plants `&init_stack`
+  over the first 8 bytes of `selinux_state`; the observed field values
+  (`disabled=0`, `enforcing=0`, `checkreqprot=0xe2`, `initialized=0xbd`,
+  `policycap[0..3]=0x9e,0xff,0xff,0xff`) are just the little-endian bytes of
+  that stack pointer on MMI-T2SNS33.73-22-3-19. It reads as `enforce == 0`
+  because of where `init_stack` happens to live on this build.
+- The `enforce == 0` check validates only that one byte. It does not detect
+  that `initialized` is non-zero garbage, `checkreqprot` is bogus, or
+  `policycap[]` is trashed. Verification is partial by construction.
+- **Permissive here means a structurally corrupted `selinux_state` that happens
+  to evaluate as permissive.** Re-enabling Enforcing in place does not restore
+  a clean state; reboot is the only clean reset. Any weird post-root symptom
+  (networking, execmem/mmap behavior from `checkreqprot`) is attributable to
+  this corruption, not to a setup bug.
+- Detached `rootd`/Magisk daemons survive adb disconnects, but they do **not**
+  make the dirty kernel state persistent or clean: both the daemons and the
+  corrupted `selinux_state` are per-boot and are lost on reboot.
