@@ -341,7 +341,10 @@ namespace lsprivilege::session::backend {
                         s->cl_ret = lock_pi_to(&f[5], kCleanupTimeoutMs);
                         s->cl_done = seen;
                     }
-                    sched_yield();
+                    /* No syscall here: sched_yield() would reuse this
+                     * thread's kernel stack and overwrite the stamped waiter
+                     * before the trigger consumes it. */
+                    __asm__ volatile("yield" ::: "memory");
                 }
             }
         }
