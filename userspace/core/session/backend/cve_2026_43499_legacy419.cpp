@@ -1,5 +1,12 @@
 /*
+ * SPDX-License-Identifier: GPL-2.0-only
+ *
  * Linux 4.19.157-perf+ legacy backend for Motorola Moto G32 (devon).
+ *
+ * Derived from the 4.19 GhostLock adaptation by mouyase
+ * (ghostlock-cve-2026-43499-4.19-alioth, GPL-2.0-only), which derives from
+ * Repobor/ghostlock-cve-2026-43499-4.19-thyme (GPL-2.0) and
+ * ccp-p/ghostlock-cve-2026-43499-4.19-k40 (Apache-2.0). See NOTICE.
  *
  * Uses the same CVE-2026-43499 remove_waiter() UAF as the main backend, but
  * the 4.19 PI-futex race is structurally different: five worker threads,
