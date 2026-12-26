@@ -351,7 +351,7 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 
 #### Migration
 
-**标准发布入口的细化（既有批准范围，尚未实施）。** 当前标准目录只有普通 publication；生产 `PluginManager.migrateData` 接收已经拼好的 descriptor/authority/runtime factory，尚未由目标安装解析迁移声明。旧 manifest 的 migration 字段不能代替当前 Feature/bundle 路径的真实消费者。此处细化已定的 canonical codec、精确目标闭包和三段迁移决定，不把 validator 局部 Diagnose 证据当作此入口已接通。
+**标准发布入口的细化（既有批准范围，已接入标准 Resource 路径）。** 唯一 SDK 把包级 data facts 合入最终 bundle 目录，`PluginManager.migrateResources` 由精确目标安装解析迁移声明并复用原协调器；手工拼装 descriptor/authority/runtime factory 的旧 Manager 入口已退出。旧 manifest 的 migration 字段不能代替当前 Feature/bundle 路径的真实消费者。此处落实已定的 canonical codec、精确目标闭包和三段迁移决定；运行证据和未覆盖判据记在 gl-c84.6，不把局部成功等同所有迁移种类完成。
 
 作者沿唯一 SDK 的现有 `androidPlugin` 配置声明包级数据事实，不增加 Operation 用途位或专用来源注解。最小写法如下；这是既有 canonical codec、静态声明与三段迁移合同的实施细化：
 

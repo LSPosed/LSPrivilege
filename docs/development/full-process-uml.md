@@ -2667,6 +2667,7 @@ flowchart TB
 ```mermaid
 flowchart LR
   DECLARATIONS[源码Operation / EP / Contribution] --> DECL_FACTS[KSP同一符号事实与shape<br/>生成factory + 单一bundle JSON投影]
+  DATA_DECL[唯一SDK data包级声明<br/>canonical codec / resourceMigration] --> DECL_FACTS
   DECL_FACTS --> FEATURE_DECL[最终DEX JAR逐bundle读取<br/>lsprivilege.declarations OPTIONAL JSON<br/>真实Feature bundle ID归属]
   FEATURE_DECL --> SCAN_ZIP
   SCAN_ZIP --> REMOTE_INDEX[androidPluginRemoteRepository<br/>ZIP完成后以bnd ResourceBuilder / XMLResourceGenerator生成外层索引<br/>Feature / ZIP独立Resource；osgi.content为内容权威<br/>每Feature一条informational requirement；不装回ZIP]
@@ -2701,6 +2702,9 @@ flowchart LR
   FACTORY --> EXPORTER[Exporter普通MULTIPLE贡献 / 精确ref选择]
   EXPORTER --> EXPORT[原ExportCoordinator冻结Artifact或Resource快照<br/>AndroidPluginDocumentIo / ContentResolver输出<br/>记录实际长度、exporter身份及失败]
   CONTEXT --> RESOURCE_SOURCE[原FileResourceLibrary + Room / BundledSQLiteDriver<br/>条目-current、不可变revision、引用与迁移事实<br/>短写事务 / TRUNCATE-FULL持久删除决定]
+  FEATURE_DECL --> MIGRATE[PluginManager.migrateResources<br/>精确目标Feature和迁移id / 原factory图]
+  MIGRATE --> MIGRATE_CAS[原Freeze-Prepare-Commit<br/>管理revision与撤出重核 / 取消提交前检查]
+  MIGRATE_CAS --> RESOURCE_SOURCE
   RESOURCE_SOURCE --> RESOURCE_CONTENT[原HostObjectWriter外部状态模式<br/>Room先登记UUID / 原流式文件准备与读取<br/>Resource不再写旧文件ledger或deletion intent]
   RESOURCE_SOURCE --> EXPORT_VIEW[CURRENT_CONTENT / ORIGINAL_SOURCE<br/>同事务固定revision与DB retention<br/>snapshot和reader各自持有 / GC释放Host句柄]
   EXPORT_VIEW --> RESOURCE_CONTENT
@@ -2731,3 +2735,5 @@ Resource 原始来源当前证据：2026-12-26 原 Diagnose 独立贡献用例�
 普通 codec 注入证据：DiagnosePlanCodec 现为 SINGLE 点的普通 Contribution，DiagnoseOperation 构造参数由原 StandardBindingPlan 按实际 Class 与精确选择注入，再交给 ResourceType.codec。标量依赖解析已补入 ExtensionPoint，仍要求唯一合同与唯一结果，集合路径不变。2026-12-26 原 Android API 31 Diagnose 用例 1/0，覆盖注入 codec 后原 Provider/import/current-source export 业务链。本结果不是 codecPoint 静态支持筛选、同点多 codec 按数据 contract 自动选择或 canonical migration 的完成证据。
 
 Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 + BundledSQLiteDriver 2.7.1 的条目、不可变修订、内容状态、保留及迁移事实表，旧 resources.json 全量索引与 indexStates 已删除；新目录直接使用 catalog/resources.db，非空旧 JSON 显式拒绝，未增加导入迁移器。Resource 复用原 HostObjectWriter 的外部状态管理路径，不再写旧文件 ledger/deletion intent，未切换的 Artifact 等消费者保留原协议。Room 显式 TRUNCATE，由库对各连接设置 FULL；短写事务完成 revision/保留/删除决定后才进行物理回收，快照与打开 reader 分别保留，清理只重试未完成阶段。2026-12-26 最终 API31 AVD DiagnoseCallerRuntimeDeviceTest 2 tests / 0 failures / 0 errors / 0 skipped（XML 07:15:16），验证实际导入/复制/更新/删除/原始来源晚读取、snapshot.close 后 reader 继续读、写连接 FULL 与数据库发布失败不产生可见记录，以及同 caller bundle 的具体类双版本撤出后普通调用。未执行物理设备、断电恢复或强制 GC 资格；动态结构化正文 schema、字段投影及自动 typed 子集入口尚未实现，不能将本批索引/生命周期替换记为整个 Resource 目标完成。
+
+标准 Resource 迁移现沿唯一 SDK 的 data 配置合并最终声明，由 Android Host 的 `migrateResources(targetInstallation, migrationId)` 解析并执行。作者仍发布普通 Operation/contribution；canonical codec 引用与实际 T 属于 Host 内部解析事实，公开 `PluginMigrationDescriptor` 不再要求 codec ref。迁移的逻辑正文与 prepared object 同属原 Room 状态，Commit 同事务发布新 revision、正文和 marker；已替换手工拼装 descriptor/authority/runtime 的 Manager 入口与旧按全局坐标选择的 CAS 中转。迁移当前仅使用目标 Feature 明确携带的 bundle 集合，未声明的外部依赖/配置不从任意 domain 或最高版本补齐。旧专有 manifest 的 Settings/Storage 路径及共享 Artifact/fixed-input 存储未随本批迁移。
