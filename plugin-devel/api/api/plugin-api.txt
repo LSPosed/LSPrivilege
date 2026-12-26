@@ -2358,7 +2358,11 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceLibrary interface public abstrac
   METHOD public abstract java.lang.Object delete(org.lsposed.lsprivilege.plugin.api.ResourceRef<?>,long,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult>)
   METHOD public abstract java.lang.Object freeze(org.lsposed.lsprivilege.plugin.api.ResourceRef<?>,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.FrozenResourceSnapshot>)
   METHOD public abstract java.lang.Object query(org.lsposed.lsprivilege.plugin.api.ResourceType<T>,kotlin.coroutines.Continuation<? super java.util.List<org.lsposed.lsprivilege.plugin.api.ResourceRecord<T>>>)
+  METHOD public abstract java.lang.Object read(kotlin.reflect.KType,java.lang.Object,org.lsposed.lsprivilege.plugin.api.ResourceSourceRef,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.ResourceReadResult<? extends T>>)
+  METHOD public abstract java.lang.Object read(kotlin.reflect.KType,org.lsposed.lsprivilege.plugin.api.ResourceRef<?>,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.ResourceReadResult<? extends T>>)
   METHOD public abstract java.lang.Object read(org.lsposed.lsprivilege.plugin.api.ResourceType<T>,org.lsposed.lsprivilege.plugin.api.ResourceRef<T>,long,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.ResourceReadResult<? extends T>>)
+  METHOD public abstract java.lang.Object snapshot(kotlin.reflect.KType,java.lang.Object,org.lsposed.lsprivilege.plugin.api.ResourceSourceRef,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.ResourceReadResult<? extends org.lsposed.lsprivilege.plugin.api.ResourceSnapshot<? extends T>>>)
+  METHOD public abstract java.lang.Object snapshot(kotlin.reflect.KType,org.lsposed.lsprivilege.plugin.api.ResourceRef<?>,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.ResourceReadResult<? extends org.lsposed.lsprivilege.plugin.api.ResourceSnapshot<? extends T>>>)
   METHOD public abstract java.lang.Object update(org.lsposed.lsprivilege.plugin.api.ResourceType<T>,org.lsposed.lsprivilege.plugin.api.ResourceUpdateRequest<T>,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.ResourceMutationResult<? extends T>>)
   KOTLIN_FUNCTION commit(VALUE:type:org.lsposed.lsprivilege.plugin.api.ResourceType<T>:optional=false:vararg=false,VALUE:value:T:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceRevision<T>:suspend=true:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
   KOTLIN_FUNCTION copyAndUpdate(VALUE:type:org.lsposed.lsprivilege.plugin.api.ResourceType<T>:optional=false:vararg=false,VALUE:source:org.lsposed.lsprivilege.plugin.api.ResourceRef<T>:optional=false:vararg=false,VALUE:value:T:optional=false:vararg=false,VALUE:display:org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceMutationResult<T>:suspend=true:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
@@ -2366,7 +2370,11 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceLibrary interface public abstrac
   KOTLIN_FUNCTION delete(VALUE:ref:org.lsposed.lsprivilege.plugin.api.ResourceRef<*>:optional=false:vararg=false,VALUE:expectedRevision:kotlin.Long:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult:suspend=true:typeParameters=[]
   KOTLIN_FUNCTION freeze(VALUE:ref:org.lsposed.lsprivilege.plugin.api.ResourceRef<*>:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.FrozenResourceSnapshot:suspend=true:typeParameters=[]
   KOTLIN_FUNCTION query(VALUE:type:org.lsposed.lsprivilege.plugin.api.ResourceType<T>:optional=false:vararg=false):kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ResourceRecord<T>>:suspend=true:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
+  KOTLIN_FUNCTION read(VALUE:requested:kotlin.reflect.KType:optional=false:vararg=false,VALUE:key:kotlin.Any?:optional=true:vararg=false,VALUE:source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult<T>:suspend=true:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
+  KOTLIN_FUNCTION read(VALUE:requested:kotlin.reflect.KType:optional=false:vararg=false,VALUE:ref:org.lsposed.lsprivilege.plugin.api.ResourceRef<*>:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult<T>:suspend=true:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
   KOTLIN_FUNCTION read(VALUE:type:org.lsposed.lsprivilege.plugin.api.ResourceType<T>:optional=false:vararg=false,VALUE:ref:org.lsposed.lsprivilege.plugin.api.ResourceRef<T>:optional=false:vararg=false,VALUE:expectedRevision:kotlin.Long:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult<T>:suspend=true:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
+  KOTLIN_FUNCTION snapshot(VALUE:requested:kotlin.reflect.KType:optional=false:vararg=false,VALUE:key:kotlin.Any?:optional=true:vararg=false,VALUE:source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult<org.lsposed.lsprivilege.plugin.api.ResourceSnapshot<T>>:suspend=true:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
+  KOTLIN_FUNCTION snapshot(VALUE:requested:kotlin.reflect.KType:optional=false:vararg=false,VALUE:ref:org.lsposed.lsprivilege.plugin.api.ResourceRef<*>:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult<org.lsposed.lsprivilege.plugin.api.ResourceSnapshot<T>>:suspend=true:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
   KOTLIN_FUNCTION update(VALUE:type:org.lsposed.lsprivilege.plugin.api.ResourceType<T>:optional=false:vararg=false,VALUE:request:org.lsposed.lsprivilege.plugin.api.ResourceUpdateRequest<T>:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceMutationResult<T>:suspend=true:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceLibrary$DefaultImpls class public static final
@@ -2608,8 +2616,25 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceProviderScope interface public a
   KOTLIN_FUNCTION publish(VALUE:value:T:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult interface public abstract
-  PERMITS org.lsposed.lsprivilege.plugin.api.ResourceReadResult$DecodeFailed,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Missing,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$UnsupportedContract,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Value
+  PERMITS org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Ambiguous,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$DecodeFailed,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$InvalidKey,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Missing,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$NotCovered,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$ProjectionFailed,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$ReadFailed,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$UnsupportedContract,org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Value
   KOTLIN_TYPE_PARAMETER 0:T:OUT:reified=false:bounds=kotlin.Any
+
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Ambiguous class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  CTOR public Ambiguous(java.util.List<? extends org.lsposed.lsprivilege.plugin.api.ResourceSourceRef>)
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.ResourceSourceRef> component1()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Ambiguous copy(java.util.List<? extends org.lsposed.lsprivilege.plugin.api.ResourceSourceRef>)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.ResourceSourceRef> getCandidates()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR(VALUE:candidates:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ResourceSourceRef>:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY candidates:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ResourceSourceRef>
+  KOTLIN_FUNCTION component1():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ResourceSourceRef>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:candidates:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ResourceSourceRef>:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult.Ambiguous:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$DecodeFailed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
@@ -2632,6 +2657,23 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$DecodeFailed class pu
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$InvalidKey class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  CTOR public InvalidKey(java.util.List<java.lang.String>)
+  METHOD public final java.util.List<java.lang.String> component1()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$InvalidKey copy(java.util.List<java.lang.String>)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.util.List<java.lang.String> getReasons()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR(VALUE:reasons:kotlin.collections.List<kotlin.String>:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY reasons:kotlin.collections.List<kotlin.String>
+  KOTLIN_FUNCTION component1():kotlin.collections.List<kotlin.String>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:reasons:kotlin.collections.List<kotlin.String>:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult.InvalidKey:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Missing class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
   CTOR public Missing(java.lang.String)
@@ -2645,6 +2687,65 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Missing class public 
   KOTLIN_PROPERTY resourceId:kotlin.String
   KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION copy(VALUE:resourceId:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult.Missing:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$NotCovered class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  CTOR public NotCovered(java.util.List<java.lang.String>)
+  METHOD public final java.util.List<java.lang.String> component1()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$NotCovered copy(java.util.List<java.lang.String>)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.util.List<java.lang.String> getReasons()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR(VALUE:reasons:kotlin.collections.List<kotlin.String>:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY reasons:kotlin.collections.List<kotlin.String>
+  KOTLIN_FUNCTION component1():kotlin.collections.List<kotlin.String>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:reasons:kotlin.collections.List<kotlin.String>:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult.NotCovered:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$ProjectionFailed class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  CTOR public ProjectionFailed(org.lsposed.lsprivilege.plugin.api.ResourceSourceRef,java.lang.String)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceSourceRef component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$ProjectionFailed copy(org.lsposed.lsprivilege.plugin.api.ResourceSourceRef,java.lang.String)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.lang.String getDetail()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceSourceRef getSource()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR(VALUE:source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?:optional=false:vararg=false,VALUE:detail:kotlin.String:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY detail:kotlin.String
+  KOTLIN_PROPERTY source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?
+  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?:optional=true:vararg=false,VALUE:detail:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult.ProjectionFailed:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$ReadFailed class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  CTOR public ReadFailed(org.lsposed.lsprivilege.plugin.api.ResourceSourceRef,java.lang.String)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceSourceRef component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$ReadFailed copy(org.lsposed.lsprivilege.plugin.api.ResourceSourceRef,java.lang.String)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.lang.String getDetail()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceSourceRef getSource()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR(VALUE:source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?:optional=false:vararg=false,VALUE:detail:kotlin.String:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY detail:kotlin.String
+  KOTLIN_PROPERTY source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?
+  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?:optional=true:vararg=false,VALUE:detail:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult.ReadFailed:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
@@ -2672,25 +2773,31 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$UnsupportedContract c
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Value class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult<T>
-  CTOR public Value(org.lsposed.lsprivilege.plugin.api.ResourceRecord<T>,T)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRecord<T> component1()
-  METHOD public final T component2()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Value<T> copy(org.lsposed.lsprivilege.plugin.api.ResourceRecord<T>,T)
+  CTOR public Value(T,org.lsposed.lsprivilege.plugin.api.ResourceSourceRef)
+  METHOD public final T component1()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceSourceRef component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Value<T> copy(T,org.lsposed.lsprivilege.plugin.api.ResourceSourceRef)
   METHOD public boolean equals(java.lang.Object)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRecord<T> getRecord()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceSourceRef getSource()
   METHOD public final T getValue()
   METHOD public int hashCode()
   METHOD public java.lang.String toString()
   KOTLIN_TYPE_PARAMETER 0:T:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_CTOR(VALUE:record:org.lsposed.lsprivilege.plugin.api.ResourceRecord<T>:optional=false:vararg=false,VALUE:value:T:optional=false:vararg=false):typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
-  KOTLIN_PROPERTY record:org.lsposed.lsprivilege.plugin.api.ResourceRecord<T>
+  KOTLIN_CTOR(VALUE:value:T:optional=false:vararg=false,VALUE:source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef:optional=false:vararg=false):typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
+  KOTLIN_PROPERTY source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef
   KOTLIN_PROPERTY value:T
-  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.ResourceRecord<T>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component2():T:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:record:org.lsposed.lsprivilege.plugin.api.ResourceRecord<T>:optional=true:vararg=false,VALUE:value:T:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult.Value<T>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component1():T:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():org.lsposed.lsprivilege.plugin.api.ResourceSourceRef:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:value:T:optional=true:vararg=false,VALUE:source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceReadResult.Value<T>:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceReader interface public abstract
+  METHOD public abstract java.lang.Object read(K,kotlin.coroutines.Continuation<? super T>)
+  KOTLIN_TYPE_PARAMETER 0:K:INVARIANT:reified=false:bounds=kotlin.Any?
+  KOTLIN_TYPE_PARAMETER 1:T:INVARIANT:reified=false:bounds=kotlin.Any
+  KOTLIN_FUNCTION read(VALUE:key:K:optional=false:vararg=false):T?:suspend=true:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceRecord class public final
   CTOR public ResourceRecord(org.lsposed.lsprivilege.plugin.api.ResourceRef<T>,org.lsposed.lsprivilege.plugin.api.ResourceOwner,org.lsposed.lsprivilege.plugin.api.ResourceOrigin,long,java.lang.String,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata)
@@ -2789,22 +2896,40 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceRevision class public final
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceSnapshot interface public abstract
+  METHOD public abstract org.lsposed.lsprivilege.plugin.api.ResourceSourceRef getSource()
+  METHOD public abstract T read()
+  KOTLIN_TYPE_PARAMETER 0:T:OUT:reified=false:bounds=kotlin.Any
+  KOTLIN_PROPERTY source:org.lsposed.lsprivilege.plugin.api.ResourceSourceRef
+  KOTLIN_FUNCTION read():T:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceSourceRef interface public abstract
+  METHOD public abstract java.lang.String getIdentity()
+  METHOD public org.lsposed.lsprivilege.plugin.api.ResourceRecord<?> getRecord()
+  KOTLIN_PROPERTY identity:kotlin.String
+  KOTLIN_PROPERTY record:org.lsposed.lsprivilege.plugin.api.ResourceRecord<*>?
+
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceSourceRef$DefaultImpls class public static final
+  METHOD public static org.lsposed.lsprivilege.plugin.api.ResourceRecord<?> getRecord(org.lsposed.lsprivilege.plugin.api.ResourceSourceRef)
+
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceType class public final
-  CTOR public ResourceType(java.lang.String,java.lang.String,java.util.Set,org.lsposed.lsprivilege.plugin.api.ResourceCodec,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,int,kotlin.jvm.internal.DefaultConstructorMarker)
-  CTOR public ResourceType(java.lang.String,java.lang.String,java.util.Set,org.lsposed.lsprivilege.plugin.api.ResourceCodec,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,kotlin.jvm.internal.DefaultConstructorMarker)
-  CTOR public ResourceType(java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>)
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.ResourceType$Companion Companion
+  CTOR public ResourceType(java.lang.String,kotlin.reflect.KType,java.lang.String,java.util.Set,org.lsposed.lsprivilege.plugin.api.ResourceCodec,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  CTOR public ResourceType(java.lang.String,kotlin.reflect.KType,java.lang.String,java.util.Set,org.lsposed.lsprivilege.plugin.api.ResourceCodec,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,org.lsposed.lsprivilege.plugin.api.ExtensionPointName,kotlin.jvm.internal.DefaultConstructorMarker)
   METHOD public final java.lang.String component1()
-  METHOD public final java.lang.String component2-cXcbryc()
-  METHOD public final java.util.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId> component3()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceCodec<T> component4()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>> component5()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>> component6()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>> component7()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceType<T> copy-84WfQLA(java.lang.String,java.lang.String,java.util.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>,org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>,org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>,org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>>,org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>>)
+  METHOD public final kotlin.reflect.KType component2()
+  METHOD public final java.lang.String component3-cXcbryc()
+  METHOD public final java.util.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId> component4()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceCodec<T> component5()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>> component6()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>> component7()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>> component8()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceType<T> copy-LYAtOH8(java.lang.String,kotlin.reflect.KType,java.lang.String,java.util.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>,org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>,org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>,org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>>,org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>>)
   METHOD public boolean equals(java.lang.Object)
   METHOD public final java.util.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId> getAcceptedContracts()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceCodec<T> getCodec()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>> getCodecPoint()
+  METHOD public final kotlin.reflect.KType getDataType()
   METHOD public final java.lang.String getDefaultContract-cXcbryc()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>> getHooksPoint()
   METHOD public final java.lang.String getId()
@@ -2812,26 +2937,32 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceType class public final
   METHOD public int hashCode()
   METHOD public java.lang.String toString()
   KOTLIN_TYPE_PARAMETER 0:T:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_CTOR(VALUE:id:kotlin.String:optional=false:vararg=false,VALUE:codec:org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>?:optional=false:vararg=false):typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
-  KOTLIN_CTOR(VALUE:id:kotlin.String:optional=false:vararg=false,VALUE:defaultContract:org.lsposed.lsprivilege.plugin.api.ResourceContractId:optional=true:vararg=false,VALUE:acceptedContracts:kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>:optional=true:vararg=false,VALUE:codec:org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>?:optional=true:vararg=false,VALUE:codecPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>?:optional=true:vararg=false,VALUE:matcherPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>>?:optional=true:vararg=false,VALUE:hooksPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>>?:optional=true:vararg=false):typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
+  KOTLIN_CTOR(VALUE:id:kotlin.String:optional=false:vararg=false,VALUE:dataType:kotlin.reflect.KType:optional=false:vararg=false,VALUE:defaultContract:org.lsposed.lsprivilege.plugin.api.ResourceContractId:optional=true:vararg=false,VALUE:acceptedContracts:kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>:optional=true:vararg=false,VALUE:codec:org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>?:optional=true:vararg=false,VALUE:codecPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>?:optional=true:vararg=false,VALUE:matcherPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>>?:optional=true:vararg=false,VALUE:hooksPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>>?:optional=true:vararg=false):typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
   KOTLIN_PROPERTY acceptedContracts:kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>
   KOTLIN_PROPERTY codec:org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>?
   KOTLIN_PROPERTY codecPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>?
+  KOTLIN_PROPERTY dataType:kotlin.reflect.KType
   KOTLIN_PROPERTY defaultContract:org.lsposed.lsprivilege.plugin.api.ResourceContractId
   KOTLIN_PROPERTY hooksPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>>?
   KOTLIN_PROPERTY id:kotlin.String
   KOTLIN_PROPERTY matcherPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>>?
   KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component2():org.lsposed.lsprivilege.plugin.api.ResourceContractId:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component3():kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component4():org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>?:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component5():org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>?:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component6():org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>>?:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component7():org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>>?:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:id:kotlin.String:optional=true:vararg=false,VALUE:defaultContract:org.lsposed.lsprivilege.plugin.api.ResourceContractId:optional=true:vararg=false,VALUE:acceptedContracts:kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>:optional=true:vararg=false,VALUE:codec:org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>?:optional=true:vararg=false,VALUE:codecPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>?:optional=true:vararg=false,VALUE:matcherPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>>?:optional=true:vararg=false,VALUE:hooksPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>>?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceType<T>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():kotlin.reflect.KType:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component3():org.lsposed.lsprivilege.plugin.api.ResourceContractId:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component4():kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component5():org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component6():org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component7():org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>>?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component8():org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>>?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:id:kotlin.String:optional=true:vararg=false,VALUE:dataType:kotlin.reflect.KType:optional=true:vararg=false,VALUE:defaultContract:org.lsposed.lsprivilege.plugin.api.ResourceContractId:optional=true:vararg=false,VALUE:acceptedContracts:kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>:optional=true:vararg=false,VALUE:codec:org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>?:optional=true:vararg=false,VALUE:codecPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>?:optional=true:vararg=false,VALUE:matcherPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>>?:optional=true:vararg=false,VALUE:hooksPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>>?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceType<T>:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceType$Companion class public static final
+  CTOR public Companion(kotlin.jvm.internal.DefaultConstructorMarker)
+  KOTLIN_FUNCTION of(VALUE:id:kotlin.String:optional=false:vararg=false,VALUE:codec:org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>?:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceType<T>:suspend=false:typeParameters=[0:T:INVARIANT:reified=true:bounds=kotlin.Any]
+  KOTLIN_FUNCTION of(VALUE:id:kotlin.String:optional=false:vararg=false,VALUE:defaultContract:org.lsposed.lsprivilege.plugin.api.ResourceContractId:optional=true:vararg=false,VALUE:acceptedContracts:kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>:optional=true:vararg=false,VALUE:codec:org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>?:optional=true:vararg=false,VALUE:codecPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>?:optional=true:vararg=false,VALUE:matcherPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceMatcher<T>>?:optional=true:vararg=false,VALUE:hooksPoint:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks<T>>?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceType<T>:suspend=false:typeParameters=[0:T:INVARIANT:reified=true:bounds=kotlin.Any]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceUpdateRequest class public final
   CTOR public ResourceUpdateRequest(org.lsposed.lsprivilege.plugin.api.ResourceRef<T>,long,T,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata)

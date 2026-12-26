@@ -13,6 +13,8 @@ internal data class PreparedProviderMetadata(
     val dependencies: List<ConstructorDependency>,
     val extensionPointId: String? = null,
     val contractId: String? = null,
+    val resourceReader: DeclarationResourceReader? = null,
+    val resourceReaderTypes: org.lsposed.lsprivilege.plugin.api.internal.ResourceReaderTypes? = null,
 )
 
 internal data class StandardBindingDiagnostic(val code: String, val subject: String, val detail: String) {
@@ -92,7 +94,23 @@ internal class StandardBindingPlan private constructor(
     ): org.lsposed.lsprivilege.plugin.api.PluginContext {
         require(providers.any { it === routes }) { "Context routes are not owned by this captured plan" }
         val operations = ScopedOperations(routes.operations.mapValues { (_, key) -> { graph.get(key) } }, routes.operationDiagnostics)
-        val extensions = object : org.lsposed.lsprivilege.plugin.api.ExtensionArea {
+        val extensions = object : ResourceReaderExtensionArea {
+            override fun resourceReaders(): List<ResourceReaderCandidate> {
+                val point = "lsprivilege.resource-reader"
+                routes.extensionDiagnostics[point]?.let { error(it.toString()) }
+                return routes.extensions[point].orEmpty().map { key ->
+                    val selected = providers.single { it.exactKey == key }
+                    require(org.lsposed.lsprivilege.plugin.api.ResourceReader::class.java.isAssignableFrom(selected.metadata.serviceType)) {
+                        "ResourceReader Class identity differs: $key"
+                    }
+                    ResourceReaderCandidate(key, requireNotNull(selected.metadata.resourceReaderTypes),
+                        requireNotNull(selected.metadata.resourceReader)) {
+                        @Suppress("UNCHECKED_CAST")
+                        (graph.get(key) as org.lsposed.lsprivilege.plugin.api.ResourceReader<Any?, Any>)
+                    }
+                }
+            }
+
             override fun <T : Any> extensions(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<T> {
                 routes.extensionDiagnostics[point.name]?.let { error(it.toString()) }
                 val keys = routes.extensions[point.name] ?: error("No frozen extension point: ${point.name}")

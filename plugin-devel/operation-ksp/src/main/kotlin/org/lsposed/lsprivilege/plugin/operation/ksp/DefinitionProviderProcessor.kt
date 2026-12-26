@@ -87,7 +87,9 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
             try {
                 val source = symbol as? KSDeclaration ?: error("Unsupported business declaration: ${symbol.location}")
                 val factory = source as? KSFunctionDeclaration
-                val declaration = (source as? KSClassDeclaration) ?: factory?.returnType?.resolve()?.declaration as? KSClassDeclaration
+                val declaration = (source as? KSClassDeclaration) ?: factory?.returnType?.resolve()?.let {
+                    ResourceReaderFactsBuilder(resolver).productType(it).declaration as? KSClassDeclaration
+                }
                     ?: error("Contribution factory needs a declared business return type: ${source.qualifiedName}")
                 val className = factory?.factoryIdentity(resolver) ?: declaration.binaryName()
                 if (className in emitted) return@forEach
@@ -150,12 +152,16 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
                         else -> value.toString().substringAfterLast('.')
                     }
                 }
-                val origins = (listOfNotNull(source.containingFile, declaration.containingFile, contract.containingFile)).distinct()
+                val reader = if (contract.qualifiedName?.asString() == API + "ResourceReader")
+                    ResourceReaderFactsBuilder(resolver).reader(factory?.returnType?.resolve() ?: declaration.asStarProjectedType()) else null
+                val origins = (listOfNotNull(source.containingFile, declaration.containingFile, contract.containingFile) +
+                    reader?.origins.orEmpty()).distinct()
                 val dependencies = Dependencies(aggregating = false, *origins.toTypedArray())
-                val provider = DefinitionProviderRenderer(environment.codeGenerator).generate(declaration, contract, constructor, dependencies, className, factory)
+                val provider = DefinitionProviderRenderer(environment.codeGenerator).generate(declaration, contract, constructor,
+                    dependencies, className, factory, reader)
                 val component = DefinitionProviderPublication(className, contract.binaryName(), contractId,
                     contribution?.string("id").orEmpty().ifEmpty { className }, extension != null, cardinality, shape.value, shape.gaps, provider,
-                    declaration.binaryName(), factory != null)
+                    declaration.binaryName(), factory != null, reader?.projection())
                 projection.publication(component, source, contract, shape.functions)
                 emitted += className
             } catch (failure: IllegalArgumentException) {

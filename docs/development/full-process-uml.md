@@ -105,13 +105,19 @@ flowchart TB
     BINDING["PluginActivationStore per Host domain\ndomain installations + exact Attack / Operation / ordered Extension refs\nglobal enable remains in PluginSelectionStore"]
     RUNTIMESET["PluginRuntimeSet\ncaptured exact graph + Android module loader\ngenerated factories / Attack / UI / Provider contributions"]
     ATTACKHOST["AttackRuntimeHost\nlist/open exact Attack\nresolve profile refs by point + attackId"]
-    RESOURCE["ResourceLibrary\nProvider opened on demand → value → commit → ResourceRef"]
+    RESOURCE["ResourceLibrary<br/>typed contract + key → coverage / exact source<br/>ordinary Operations remain independent"]
+    RESOURCEDB["Room revision + logical document<br/>SQLite JSON field projection / original content references"]
+    RESOURCEREADER["captured MULTIPLE ResourceReader contributions<br/>pure K/T facts → select → original factory → read(key)"]
+    RESOURCESNAPSHOT["materialized requested fields<br/>snapshot.read constructs independent caller values"]
     CONTAINER["AttackRuntimeHandle&lt;R&gt;<br/>generic Container API<br/>physical lambda executor not connected<br/>explicit RunInfrastructureFailure"]
     RUNPAGE["RunPage Material / Miuix\nPluginRunController: Loading / NoAttackSelected / Ready / Unavailable\nonly Ready enables shared Run action"]
     OVERLAY["AttackUiProfile.Runtime\nHost result / failure in Run dialog overlay"]
     APKPLUGIN --> BOOTSTRAP --> RUNTIMESET --> ATTACKHOST
     BOOTSTRAP --> BINDING --> ATTACKHOST
     ATTACKHOST --> RESOURCE --> CONTAINER
+    RUNTIMESET --> RESOURCEREADER --> RESOURCE
+    RESOURCE --> RESOURCEDB
+    RESOURCE --> RESOURCESNAPSHOT
     RUNTIMESET --> CONTAINER
     RUNPAGE --> ATTACKHOST
     RUNPAGE --> OVERLAY
@@ -182,6 +188,7 @@ flowchart TB
 - `OperationBindingPlan` 在 Host activation 时按 `(domain, caller, contract)` 选取精确 Operation contribution，并为 Extension Point 按 caller/domain筛选贡献与执行 cardinality 检查。重复 point ID 的定义按 JVM `Class` identity 处理；同一 Class 的多个 owner 全部保留，shape 不一致或 caller 可见的 Class identity 歧义会明确失败。
 - Host 将 activation domain 成员、caller-specific Operation/Extension 选择及精确依赖闭包冻结到 `PhysicalRunCarrier`；`RunExecuteRequest` 携带本次 operation caller。worker 还原相同安装版本、模块闭包和绑定后调用生成 dispatcher。清理失败通过现有 runtime 日志/终态路径处理；`RunCleanupFact` 不属于公开结果合同。
 - `PluginContext.operations.resolve<T>()` 是公开的普通对象入口；新生成器输出直接 factory，旧 Host dispatcher 尚待接替；旧 `OperationClient`、`OperationExecutor`、`OperationCatalog` 及公开 Service/State 持久化合同已从 SDK API 移除，`PersistentStateStore` 与 `ServiceContainerImpl` 源文件已删除。Extension 实例仍由 Host runtime 按 activation domain 管理生命周期。
+- 统一结构化读取沿原 `ResourceLibrary.read<T>(key, source)` / `snapshot<T>`；Host 发布在原 Room revision 事务中保存完整声明 schema 与正文，查询由 SQLite 投影字段。原 `StandardBindingPlan` 提供完整的冻结 `ResourceReader<K,T>` contribution 元数据，唯一来源确定后才调用原 factory；`Operation` 本身不增加读取用途位。精确 source 固定来源图，snapshot 固定已申请内容；普通对象的可达性不由管理关闭强制失效。实现与 Android 证据见 Beads `gl-c84.6`，不把这段链路等同于整个数据/迁移模块完成。
 - `PluginActivationStore` 现有 JVM 集成测试将 exact records 写入后关闭 Store/PluginManager/runtime，再以新实例恢复 Attack/UI/Provider bindings；同一 caller 可在两个 domain 绑定不同 Provider 版本，卸载已选 Provider 后保留 invalid record 并明确失败，不回退。
 - 通用 JVM Host 的独立外部插件 fixture 覆盖 `installExternal` → PluginSet/classloader → AttackRuntimeHost → generated Operation reference → `ATTACK_ROOT` frozen snapshot；fake launcher 只验证 Host snapshot/结果处理边界，不声称物理 worker 执行。
 - `AttackRuntimeHost` 允许多个来自不同安装/模块的 UI profile；首次 activation

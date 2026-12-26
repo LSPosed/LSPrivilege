@@ -116,7 +116,7 @@ private object HostFixtureStringCodec : ResourceCodec<String> {
 class HostFixturePrimaryProviderDefinition(private val plugin: PluginContext) : ProviderDefinition<String> {
     init { constructionCount.incrementAndGet() }
     override val id = "primary-provider"
-    override val resourceType = ResourceType("fixture.primary", HostFixtureStringCodec)
+    override val resourceType = ResourceType.of("fixture.primary", HostFixtureStringCodec)
 
     override fun open(context: PluginContext): ResourceProvider<String> {
         openCount.incrementAndGet()
@@ -152,7 +152,7 @@ class HostFixturePrimaryProviderDefinition(private val plugin: PluginContext) : 
 class HostFixtureUnusedProviderDefinition(private val plugin: PluginContext) : ProviderDefinition<String> {
     init { constructionCount.incrementAndGet() }
     override val id = "unused-provider"
-    override val resourceType = ResourceType("fixture.unused", HostFixtureStringCodec)
+    override val resourceType = ResourceType.of("fixture.unused", HostFixtureStringCodec)
     override fun open(context: PluginContext): ResourceProvider<String> {
         openCount.incrementAndGet()
         return object : ResourceProvider<String> {
@@ -172,7 +172,7 @@ class HostFixtureUnusedProviderDefinition(private val plugin: PluginContext) : P
 class HostFixtureVersionedProviderDefinition(private val plugin: PluginContext) : ProviderDefinition<String> {
     init { constructionCount.incrementAndGet() }
     override val id = "versioned-provider"
-    override val resourceType = ResourceType("fixture.versioned", object : ResourceCodec<String> {
+    override val resourceType = ResourceType.of("fixture.versioned", object : ResourceCodec<String> {
         override fun encode(value: String): ByteArray = value.encodeToByteArray()
         override fun decode(bytes: ByteArray): String = bytes.decodeToString()
     })

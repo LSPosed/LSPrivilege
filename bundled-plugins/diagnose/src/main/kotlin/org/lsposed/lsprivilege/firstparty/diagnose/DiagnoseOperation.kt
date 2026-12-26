@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import java.nio.file.Files
+import org.lsposed.lsprivilege.plugin.api.*
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
@@ -13,6 +15,45 @@ class DiagnoseOperation(
     private val context: PluginContext,
     private val codec: DiagnosePlanCodecContract,
 ) {
+    private var frozenHeading: ResourceSnapshot<DiagnosePlanHeading>? = null
+    private var privateSource: ResourceSourceRef? = null
+
+    suspend fun prepareResourceReads(ref: ResourceRef<*>): List<String> {
+        val library = context.resourceLibrary
+        val host = library.read<DiagnosePlanHeading>(ref)
+        check(host is ResourceReadResult.Value) { "Host subset: $host" }
+        check(host.source.record?.ref == ref)
+        val groupType = ResourceType.of("diagnose.plan-group", DiagnosePlanGroup.Codec)
+        val group = library.create(groupType, ResourceCreateRequest(DiagnosePlanGroup(listOf(DiagnosePlanDocument.defaultPlan()))))
+        check(group is ResourceMutationResult.Committed) { "$group" }
+        val grouped = library.read<DiagnosePlanGroupHeading>(group.record.ref)
+        check(grouped is ResourceReadResult.Value) { "Iterable projection: $grouped" }
+        check(grouped.value.rows.single().displayName == "Default checks")
+        check(library.delete(group.record.ref, group.record.ref.revision) == ResourceDeleteResult.Deleted)
+
+        Files.deleteIfExists(context.storage.resolveData("reader-created.txt"))
+        Files.deleteIfExists(context.storage.resolveData("numeric-reader-created.txt"))
+        val ambiguous = library.read<DiagnosePlanHeading>(key = null)
+        check(ambiguous is ResourceReadResult.Ambiguous && ambiguous.candidates.size == 2) { "$ambiguous" }
+        check(Files.notExists(context.storage.resolveData("reader-created.txt")))
+        check(Files.notExists(context.storage.resolveData("numeric-reader-created.txt")))
+        Files.write(context.storage.resolveData("daily-plan-name.txt"), "original private heading".encodeToByteArray())
+        val captured = library.snapshot<DiagnosePlanHeading>(key = "daily")
+        check(captured is ResourceReadResult.Value) { "Private snapshot: $captured" }
+        check(captured.source.record == null)
+        frozenHeading = captured.value
+        privateSource = captured.source
+        captured.value.read().displayName = "caller mutation"
+        Files.delete(context.storage.resolveData("daily-plan-name.txt"))
+        return listOf(host.value.displayName, captured.value.read().displayName)
+    }
+
+    suspend fun frozenResourceReads(): String {
+        val missing = context.resourceLibrary.read<DiagnosePlanHeading>(key = "daily", source = requireNotNull(privateSource))
+        check(missing is ResourceReadResult.Missing) { "Captured source must not reselect: $missing" }
+        return requireNotNull(frozenHeading).read().displayName
+    }
+
     fun planResourceType() = planType.copy(codec = codec)
     fun resourceLibrary() = context.resourceLibrary
 

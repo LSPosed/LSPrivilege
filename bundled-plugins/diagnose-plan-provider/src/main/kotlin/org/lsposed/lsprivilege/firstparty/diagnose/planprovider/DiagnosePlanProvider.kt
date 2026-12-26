@@ -11,7 +11,7 @@ import org.lsposed.lsprivilege.plugin.api.ResourceProvider
 import org.lsposed.lsprivilege.plugin.api.ResourceProviderScope
 import org.lsposed.lsprivilege.plugin.api.ResourceType
 
-private val planType = ResourceType("org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanCodec)
+private val planType = ResourceType.of("org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanCodec)
 
 class DiagnosePlanProviderDefinition(
     @Suppress("unused") private val pluginContext: PluginContext,

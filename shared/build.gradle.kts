@@ -88,6 +88,8 @@ kotlin {
             dependencies {
                 implementation("androidx.room3:room3-runtime:3.0.3")
                 implementation("androidx.sqlite:sqlite-bundled:2.7.1")
+                implementation(project.dependencies.platform("com.fasterxml.jackson:jackson-bom:2.21.9"))
+                implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
                 implementation("org.osgi:osgi.core:8.0.0")
                 implementation("org.apache.felix:org.apache.felix.utils:1.11.10")
                 implementation("org.apache.maven:maven-artifact:3.9.11")

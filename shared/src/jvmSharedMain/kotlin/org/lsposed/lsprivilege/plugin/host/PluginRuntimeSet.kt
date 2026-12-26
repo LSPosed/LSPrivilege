@@ -266,9 +266,38 @@ class PluginRuntimeSet private constructor(
                             provider.serviceType.name == (declaration.contract?.type ?: declaration.type)) {
                             "Generated definition types differ from the captured declaration: ${publication.publicationId}"
                         }
+                        val readerTypes = provider.resourceReaderTypes()
+                        require((readerTypes == null) == (declaration.resourceReader == null)) {
+                            "ResourceReader facts differ from generated entry: ${publication.publicationId}"
+                        }
+                        if (readerTypes != null) {
+                            fun matches(expected: org.lsposed.lsprivilege.plugin.api.internal.ResourceDataType,
+                                actual: kotlin.reflect.KType): Boolean =
+                                resourceDataClassifier(expected.classifier) == (actual.classifier as? kotlin.reflect.KClass<*>)?.qualifiedName &&
+                                    expected.nullable == actual.isMarkedNullable &&
+                                    expected.arguments.size == actual.arguments.size &&
+                                    expected.arguments.zip(actual.arguments).all { (fact, argument) ->
+                                        fact.variance == (argument.variance?.name ?: "STAR") &&
+                                            (fact.type?.let { type -> argument.type?.let { matches(type, it) } } ?: (argument.type == null))
+                                    }
+                            fun verifyIdentity(actual: kotlin.reflect.KType) {
+                                val type = requireNotNull(actual.classifier as? kotlin.reflect.KClass<*>).java
+                                if (!type.isPrimitive) require(Class.forName(type.name, false, modules.loader(location)) === type) {
+                                    "ResourceReader type is outside its captured class space: ${type.name}"
+                                }
+                                actual.arguments.forEach { it.type?.let(::verifyIdentity) }
+                            }
+                            verifyIdentity(readerTypes.keyType)
+                            verifyIdentity(readerTypes.valueType)
+                            val facts = requireNotNull(declaration.resourceReader)
+                            require(matches(facts.key.root, readerTypes.keyType) && matches(facts.value.root, readerTypes.valueType)) {
+                                "ResourceReader actual types differ from catalog: ${publication.publicationId}"
+                            }
+                        }
                         PreparedProviderMetadata(location, publication.publicationId, provider,
                             provider.serviceType, provider.declaredProductType, provider.dependencies.toList(),
-                            declaration.contract?.takeIf { it.kind == "extension-point" }?.id, declaration.contract?.id)
+                            declaration.contract?.takeIf { it.kind == "extension-point" }?.id, declaration.contract?.id,
+                            declaration.resourceReader, readerTypes)
                     }
                 }
             val plan = StandardBindingPlan.create(input, publications) { location, name ->

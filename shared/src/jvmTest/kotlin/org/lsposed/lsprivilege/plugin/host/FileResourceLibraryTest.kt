@@ -19,7 +19,7 @@ class FileResourceLibraryTest {
             override fun encode(value: Document) = value.value.encodeToByteArray()
             override fun decode(bytes: ByteArray) = Document(bytes.decodeToString())
         }
-        val type = ResourceType("test.document", codec)
+        val type = ResourceType.of("test.document", codec)
         val root = Files.createTempDirectory("resource-library-")
         try {
             val saved = FileResourceLibrary(root).commit(type, Document("stable"))
@@ -38,7 +38,7 @@ class FileResourceLibraryTest {
     @Test
     fun readAndFreezeRejectPathTraversalIds() {
         runBlocking {
-            val type = ResourceType("test.document", object : ResourceCodec<String> {
+            val type = ResourceType.of("test.document", object : ResourceCodec<String> {
                 override fun encode(value: String) = value.encodeToByteArray()
                 override fun decode(bytes: ByteArray) = bytes.decodeToString()
             })
@@ -57,7 +57,7 @@ class FileResourceLibraryTest {
     @Test
     fun readAndFreezeRejectSymlinkedResourceFiles() {
         runBlocking {
-            val type = ResourceType("test.document", object : ResourceCodec<String> {
+            val type = ResourceType.of("test.document", object : ResourceCodec<String> {
                 override fun encode(value: String) = value.encodeToByteArray()
                 override fun decode(bytes: ByteArray) = bytes.decodeToString()
             })

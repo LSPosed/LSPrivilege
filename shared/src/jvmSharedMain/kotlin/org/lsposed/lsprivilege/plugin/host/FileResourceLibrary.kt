@@ -6,6 +6,10 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.UUID
+import kotlin.reflect.KType
+import kotlinx.serialization.json.Json
+import org.lsposed.lsprivilege.plugin.api.internal.ResourceDataSchema
+import androidx.room3.RoomRawQuery
 import androidx.room3.Embedded
 import androidx.room3.Entity
 import androidx.room3.withWriteTransaction
@@ -26,6 +30,11 @@ internal interface ResourceBindingResolver {
 }
 
 internal interface HostManagedResourceLibrary : ResourceLibrary {
+    suspend fun <T : Any> capture(
+        requested: KType, key: Any?, source: ResourceSourceRef?,
+        readers: List<ResourceReaderCandidate>, exact: ResourceRef<*>? = null,
+    ): ResourceReadResult<ResourceSnapshot<T>>
+
     suspend fun <T : Any> createFromHost(
         type: ResourceType<T>,
         value: T,
@@ -198,7 +207,7 @@ internal class FileResourceLibrary(
             ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
         return publish(
             type, contract, UUID.randomUUID().toString(), 1, bytes, origin,
-            mediaType, display, resolved.hooks,
+            mediaType, display, resolved.hooks, normalized,
         )
     }
 
@@ -237,14 +246,14 @@ internal class FileResourceLibrary(
                 ResourceOrigin.Derived(previousApi.ref, null),
                 request.mediaType ?: previous.mediaType,
                 request.display ?: previous.display.toApi(),
-                resolved.hooks,
+                resolved.hooks, value,
                 inheritedFrom = previous,
             )
         }
         return publish(
             type, request.ref.contract, previous.id, previous.revision + 1, bytes, previous.origin.toApi(),
             request.mediaType ?: previous.mediaType,
-            request.display ?: previous.display.toApi(), resolved.hooks,
+            request.display ?: previous.display.toApi(), resolved.hooks, value,
             expectedPrevious = previous, inheritedFrom = previous,
         )
     }
@@ -297,10 +306,141 @@ internal class FileResourceLibrary(
                 ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
         return publish(
             type, request.targetContract, UUID.randomUUID().toString(), 1, content, request.origin,
-            request.origin.mediaType, request.display, resolved.hooks,
+            request.origin.mediaType, request.display, resolved.hooks, normalized,
             sourceBytes = originalBytes,
             sourceContract = request.sourceContract,
         )
+    }
+
+    private class DocumentSource(
+        val library: FileResourceLibrary,
+        override val record: ResourceRecord<*>,
+    ) : ResourceSourceRef {
+        override val identity = "host:${library.base}:${record.ref.typeId}"
+    }
+
+    override suspend fun <T : Any> read(requested: KType, key: Any?, source: ResourceSourceRef?): ResourceReadResult<T> =
+        materializeResourceRead(capture(requested, key, source, emptyList()))
+
+    override suspend fun <T : Any> read(requested: KType, ref: ResourceRef<*>): ResourceReadResult<T> =
+        materializeResourceRead(capture(requested, Unit, null, emptyList(), ref))
+
+    override suspend fun <T : Any> snapshot(requested: KType, key: Any?, source: ResourceSourceRef?): ResourceReadResult<ResourceSnapshot<T>> =
+        capture(requested, key, source, emptyList())
+
+    override suspend fun <T : Any> snapshot(requested: KType, ref: ResourceRef<*>): ResourceReadResult<ResourceSnapshot<T>> =
+        capture(requested, Unit, null, emptyList(), ref)
+
+    override suspend fun <T : Any> capture(
+        requested: KType, key: Any?, source: ResourceSourceRef?,
+        readers: List<ResourceReaderCandidate>, exact: ResourceRef<*>?,
+    ): ResourceReadResult<ResourceSnapshot<T>> {
+        if (source is DocumentSource && source.library !== this)
+            return source.library.capture(requested, key, source, emptyList(), exact)
+        if (source != null && source !is DocumentSource && source !is ResourceReaderCandidate)
+            return ResourceReadResult.ReadFailed(source, "Unknown Resource source reference")
+        val mapping = ResourceDataMapping()
+        val requestedSchema = try {
+            require(!requested.isMarkedNullable) { "Resource output must be non-null" }
+            mapping.prepare(requested)
+            mapping.schema(requested)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (failure: Exception) { return ResourceReadResult.ProjectionFailed(source, failure.message.orEmpty()) }
+        val normalized = try { mapping.normalizeKey(key) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (failure: Exception) { return ResourceReadResult.InvalidKey(listOf(failure.message.orEmpty())) }
+        val projection = try { mapping.sqlProjection(requestedSchema, requested, "d.bodyJson") }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (error: Exception) { return ResourceReadResult.ProjectionFailed(source, error.message.orEmpty()) }
+        val available = if (exact != null || source is DocumentSource) emptyList()
+            else if (source is ResourceReaderCandidate) listOf(source) else readers
+        val coverageProblems = mutableListOf<String>()
+        val keyProblems = mutableListOf<String>()
+        val selectedReaders = available.filter { candidate ->
+            val coverage = mapping.coverage(candidate.facts.value, requestedSchema)
+            coverageProblems += coverage
+            if (coverage.isNotEmpty()) false else {
+                val problems = mapping.keyProblems(normalized, candidate.types.keyType)
+                keyProblems += problems
+                problems.isEmpty()
+            }
+        }
+        var chosen: ResourceSourceRef? = null
+        var logical: String? = null
+        val failure: ResourceReadResult<Nothing>? = try {
+            database.withWriteTransaction {
+                val documents = when {
+                    source is ResourceReaderCandidate -> emptyList()
+                    exact != null -> listOfNotNull(dao.exactDocument(exact.id, exact.revision, exact.typeId))
+                        .filter { it.record.contractId == exact.contract.value }
+                    else -> dao.documentCandidates(null).filter {
+                        source !is DocumentSource || it.record.typeId == source.record.ref.typeId
+                    }
+                }
+                var coveredHost = false
+                val hosts = documents.filter { document ->
+                    val coverage = mapping.coverage(Json.decodeFromString<ResourceDataSchema>(document.schemaJson), requestedSchema)
+                    coverageProblems += coverage
+                    if (coverage.isNotEmpty()) false else {
+                        coveredHost = true
+                        when {
+                            exact != null || normalized === Unit -> true
+                            normalized is String -> document.record.id == normalized
+                            else -> { keyProblems += "Host documents require Unit or a String record id"; false }
+                        }
+                    }
+                }
+                val candidates = hosts.map { DocumentSource(this@FileResourceLibrary, it.record.toApi<Any>()) } + selectedReaders
+                when {
+                    candidates.size > 1 -> ResourceReadResult.Ambiguous(candidates)
+                    candidates.isEmpty() -> when {
+                        coveredHost && normalized is String -> ResourceReadResult.Missing(normalized)
+                        keyProblems.isNotEmpty() -> ResourceReadResult.InvalidKey(keyProblems.distinct())
+                        coverageProblems.isNotEmpty() -> ResourceReadResult.NotCovered(coverageProblems.distinct())
+                        else -> ResourceReadResult.Missing(exact?.id ?: key?.toString().orEmpty())
+                    }
+                    else -> {
+                        chosen = candidates.single()
+                        if (chosen is DocumentSource) {
+                            val record = hosts.single().record
+                            logical = dao.projectDocument(RoomRawQuery(
+                                "SELECT $projection FROM resource_documents d WHERE d.id = ? AND d.revision = ? AND d.typeId = ?",
+                            ) { statement ->
+                                statement.bindText(1, record.id)
+                                statement.bindLong(2, record.revision)
+                                statement.bindText(3, record.typeId)
+                            }) ?: error("Selected resource revision disappeared inside its transaction")
+                        }
+                        null
+                    }
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (error: Exception) { return ResourceReadResult.ReadFailed(source, error.message.orEmpty()) }
+        if (failure != null) return failure
+        val selected = requireNotNull(chosen)
+        if (selected is ResourceReaderCandidate) {
+            val boundKey = try { mapping.constructKey(normalized, selected.types.keyType) }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { return ResourceReadResult.InvalidKey(listOf(error.message.orEmpty())) }
+            val value = try { selected.create().read(boundKey) }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { return ResourceReadResult.ReadFailed(selected, error.message.orEmpty()) }
+                ?: return ResourceReadResult.Missing(key?.toString().orEmpty())
+            logical = try { mapping.capture(value, selected.types.valueType, requested) }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) { return ResourceReadResult.ProjectionFailed(selected, error.message.orEmpty()) }
+        }
+        val frozen = requireNotNull(logical)
+        try { mapping.validate(frozen, requested) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (error: Exception) { return ResourceReadResult.ProjectionFailed(selected, error.message.orEmpty()) }
+        val snapshot = object : ResourceSnapshot<T> {
+            override val source = selected
+            @Suppress("UNCHECKED_CAST")
+            override fun read(): T = requireNotNull(mapping.construct(frozen, requested)) as T
+        }
+        return ResourceReadResult.Value(snapshot, selected)
     }
 
     override suspend fun <T : Any> read(
@@ -330,7 +470,7 @@ internal class FileResourceLibrary(
         val value = runCatching { resolved.codec.decode(ref.contract, bytes) }.getOrElse {
             return ResourceReadResult.DecodeFailed(ref.id, "RESOURCE_DECODE_FAILED")
         }
-        return ResourceReadResult.Value(stored.toApi(), value)
+        return ResourceReadResult.Value(value, DocumentSource(this, stored.toApi<Any>()))
     }
 
     override suspend fun delete(ref: ResourceRef<*>, expectedRevision: Long): ResourceDeleteResult {
@@ -343,6 +483,7 @@ internal class FileResourceLibrary(
             }
             if (current.origin.kind == "package") return@withWriteTransaction ResourceDeleteResult.ReadOnly(ref.id)
             dao.deleteEntry(ref.id, ref.typeId)
+            dao.deleteDocuments(ref.id, ref.typeId)
             markCollectible()
             ResourceDeleteResult.Deleted
         }
@@ -375,7 +516,7 @@ internal class FileResourceLibrary(
             ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
         return publish(
             type, source.contract, UUID.randomUUID().toString(), 1, bytes, ResourceOrigin.Derived(source, null),
-            current.mediaType, display ?: current.display.toApi(), resolved.hooks,
+            current.mediaType, display ?: current.display.toApi(), resolved.hooks, normalized,
             inheritedFrom = current,
         )
     }
@@ -582,14 +723,22 @@ internal class FileResourceLibrary(
         mediaType: String,
         display: ResourceDisplayMetadata,
         hooks: ResourceCrudHooks<T>?,
+        value: T,
         expectedPrevious: StoredResourceRecord? = null,
         inheritedFrom: StoredResourceRecord? = null,
         sourceBytes: ByteArray? = null,
         sourceContract: ResourceContractId? = null,
     ): ResourceMutationResult<T> {
-        // A codec may reuse its output buffer after returning; publication owns its own bytes.
+        // Copy codec-owned buffers before model getters can execute.
         val contentBytes = bytes.copyOf()
         val originalBytes = sourceBytes?.copyOf()
+        val mapping = ResourceDataMapping()
+        val document = try {
+            val schema = mapping.schema(type.dataType)
+            require(schema.gaps.isEmpty()) { schema.gaps.joinToString() }
+            ResourceDocumentRow(id, revision, type.id, Json.encodeToString(schema), mapping.encode(value, type.dataType))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { return ResourceMutationResult.ValidationFailed("RESOURCE_DOCUMENT_ENCODING_FAILED") }
         val prepared = prepareContent(OBJECT_OWNER, ByteArrayInputStream(contentBytes), MAX_RESOURCE_BYTES)
         var preparedSource: PreparedHostObject? = null
         val originalSource = try {
@@ -622,6 +771,7 @@ internal class FileResourceLibrary(
                     dao.exactRecord(inheritedFrom.id, inheritedFrom.revision, inheritedFrom.typeId) != inheritedFrom
                 ) return@withWriteTransaction 0L
                 publishRecord(stored)
+                dao.document(document)
                 null
             }
         } catch (error: Throwable) {
@@ -890,3 +1040,12 @@ internal data class StoredResourceOrigin(
         )
     }
 }
+
+@Suppress("UNCHECKED_CAST")
+internal fun <T : Any> materializeResourceRead(result: ResourceReadResult<ResourceSnapshot<T>>): ResourceReadResult<T> =
+    when (result) {
+        is ResourceReadResult.Value -> try { ResourceReadResult.Value(result.value.read(), result.source) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (error: Exception) { ResourceReadResult.ProjectionFailed(result.source, error.message.orEmpty()) }
+        else -> result as ResourceReadResult<T>
+    }

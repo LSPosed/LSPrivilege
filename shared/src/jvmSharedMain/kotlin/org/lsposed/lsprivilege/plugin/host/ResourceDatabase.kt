@@ -7,8 +7,13 @@ import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
+import androidx.room3.RawQuery
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
+import androidx.room3.RoomRawQuery
+import androidx.room3.Embedded
+import androidx.room3.migration.Migration
+import androidx.sqlite.SQLiteConnection
 import androidx.room3.Upsert
 import androidx.room3.withWriteTransaction
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -24,6 +29,21 @@ import org.lsposed.lsprivilege.plugin.api.ReadablePayload
 
 @Entity(tableName = "resource_entries", primaryKeys = ["id", "typeId"])
 internal data class ResourceEntryRow(val id: String, val typeId: String, val currentRevision: Long, val deleted: Boolean = false)
+
+/** The logical document is committed in the same transaction as its physical-content revision. */
+@Entity(tableName = "resource_documents", primaryKeys = ["id", "revision", "typeId"])
+internal data class ResourceDocumentRow(
+    val id: String,
+    val revision: Long,
+    val typeId: String,
+    val schemaJson: String,
+    val bodyJson: String,
+)
+
+internal data class ResourceDocumentMetadata(
+    @Embedded val record: StoredResourceRecord,
+    val schemaJson: String,
+)
 
 @Entity(tableName = "resource_objects")
 internal data class ResourceObjectRow(
@@ -69,6 +89,21 @@ private const val VISIBLE_REVISIONS = "SELECT r.* FROM resource_revisions r JOIN
 
 @Dao
 internal interface ResourceDao {
+    @Insert
+    suspend fun document(value: ResourceDocumentRow)
+
+    @Query("SELECT r.*, d.schemaJson FROM resource_revisions r JOIN resource_entries e ON e.id = r.id AND e.typeId = r.typeId JOIN resource_documents d ON d.id = r.id AND d.revision = r.revision AND d.typeId = r.typeId WHERE e.deleted = 0 AND r.revision = e.currentRevision AND (:id IS NULL OR r.id = :id) ORDER BY r.typeId, r.id")
+    suspend fun documentCandidates(id: String?): List<ResourceDocumentMetadata>
+
+    @Query("SELECT r.*, d.schemaJson FROM resource_revisions r JOIN resource_entries e ON e.id = r.id AND e.typeId = r.typeId JOIN resource_documents d ON d.id = r.id AND d.revision = r.revision AND d.typeId = r.typeId WHERE e.deleted = 0 AND r.id = :id AND r.revision = :revision AND r.typeId = :typeId")
+    suspend fun exactDocument(id: String, revision: Long, typeId: String): ResourceDocumentMetadata?
+
+    @RawQuery
+    suspend fun projectDocument(query: RoomRawQuery): String?
+
+    @Query("DELETE FROM resource_documents WHERE id = :id AND typeId = :typeId")
+    suspend fun deleteDocuments(id: String, typeId: String)
+
     @Query("$VISIBLE_REVISIONS AND r.revision = e.currentRevision AND r.typeId = :typeId ORDER BY r.id")
     suspend fun currentRecords(typeId: String): List<StoredResourceRecord>
 
@@ -155,10 +190,10 @@ internal interface ResourceDao {
 }
 
 @Database(
-    entities = [StoredResourceRecord::class, ResourceEntryRow::class, ResourceObjectRow::class,
+    entities = [StoredResourceRecord::class, ResourceEntryRow::class, ResourceDocumentRow::class, ResourceObjectRow::class,
         ResourceRetentionRow::class, ResourceAuthorityRow::class, ResourceSchemaRow::class,
         ResourceMigrationCommitRow::class, ResourceMigrationOutputRow::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 internal abstract class ResourceDatabase : RoomDatabase() {
@@ -168,6 +203,11 @@ internal abstract class ResourceDatabase : RoomDatabase() {
         fun open(path: Path): ResourceDatabase = Room.databaseBuilder<ResourceDatabase>(
             name = path.toString(),
         ).setDriver(BundledSQLiteDriver())
+            .addMigrations(object : Migration(1, 2) {
+                override suspend fun migrate(connection: SQLiteConnection) {
+                    connection.prepare("CREATE TABLE IF NOT EXISTS resource_documents (id TEXT NOT NULL, revision INTEGER NOT NULL, typeId TEXT NOT NULL, schemaJson TEXT NOT NULL, bodyJson TEXT NOT NULL, PRIMARY KEY(id, revision, typeId))").use { it.step() }
+                }
+            })
             // Room configures every rollback-journal connection with FULL synchronous durability.
             .setJournalMode(JournalMode.TRUNCATE)
             .setQueryCoroutineContext(Dispatchers.IO).build()

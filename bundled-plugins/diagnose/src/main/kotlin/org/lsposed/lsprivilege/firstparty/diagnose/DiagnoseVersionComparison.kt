@@ -1,10 +1,23 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.plugin.api.*
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.compareVersions", domains = [ExecutionDomain.APP_UID])
-class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val second: DiagnoseCallerB) {
+class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val second: DiagnoseCallerB, private val context: PluginContext) {
+    suspend fun resourceVersions(): List<String> {
+        val library = context.resourceLibrary
+        val result = library.read<DiagnosePlanHeading>(key = "version")
+        check(result is ResourceReadResult.Ambiguous && result.candidates.size == 2) { "$result" }
+        return result.candidates.map { source ->
+            val read = library.read<DiagnosePlanHeading>(key = "version", source = source)
+            check(read is ResourceReadResult.Value) { "$read" }
+            check(read.source === source)
+            read.value.displayName
+        }.sorted()
+    }
+
     suspend fun resourceCount(): Int = first.resourceCount()
     suspend fun compare(): List<String> = listOf(first.read(), second.read())
     fun identities(): List<String> = listOf(first.identity(), second.identity())

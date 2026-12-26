@@ -21,7 +21,7 @@ import org.lsposed.lsprivilege.plugin.ui.AttackUiScope
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.launch
 
-internal val planType = ResourceType("org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanCodec)
+internal val planType = ResourceType.of("org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanCodec)
 
 @Contribution
 class DiagnoseAttackDefinition(@Suppress("unused") private val pluginContext: PluginContext) :
@@ -63,6 +63,7 @@ class DiagnoseSession(
             is ResourceReadResult.Missing -> throw AttackInputException("The selected Diagnose plan is unavailable")
             is ResourceReadResult.UnsupportedContract -> throw AttackInputException("The selected Diagnose plan has an unsupported format")
             is ResourceReadResult.DecodeFailed -> throw AttackInputException("The selected Diagnose plan could not be decoded")
+            else -> throw AttackInputException("The selected Diagnose plan could not be read: $result")
         }
 
     private suspend fun buildRequest(): DiagnoseRequest {

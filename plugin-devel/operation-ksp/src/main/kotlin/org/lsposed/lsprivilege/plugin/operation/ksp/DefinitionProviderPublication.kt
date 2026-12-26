@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.plugin.operation.ksp
 
+import kotlinx.serialization.json.JsonObject
+
 internal data class DefinitionProviderPublication(
     val implementation: String,
     val service: String,
@@ -12,4 +14,5 @@ internal data class DefinitionProviderPublication(
     val definitionProvider: String,
     val declaredProductType: String,
     val factory: Boolean,
+    val resourceReader: JsonObject? = null,
 )

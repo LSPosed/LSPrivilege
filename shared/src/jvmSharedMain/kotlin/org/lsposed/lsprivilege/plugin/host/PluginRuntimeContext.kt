@@ -196,6 +196,30 @@ private class ScopedResourceLibrary(
     private val scope: PluginContextScope,
     private val reportAfterCommitFailure: (String, Throwable) -> Unit,
 ) : HostManagedResourceLibrary, HostResourceExportSnapshots {
+    override suspend fun <T : Any> capture(
+        requested: kotlin.reflect.KType, key: Any?, source: org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?,
+        readers: List<ResourceReaderCandidate>, exact: ResourceRef<*>?,
+    ): ResourceReadResult<org.lsposed.lsprivilege.plugin.api.ResourceSnapshot<T>> {
+        scope.requireOpen()
+        val host = delegate as? HostManagedResourceLibrary
+            ?: return ResourceReadResult.ReadFailed(source, "Resource library has no Host capture support")
+        val candidates = if (source != null || exact != null) emptyList() else
+            (extensions as? ResourceReaderExtensionArea)?.resourceReaders().orEmpty()
+        return host.capture(requested, key, source, candidates, exact)
+    }
+
+    override suspend fun <T : Any> read(requested: kotlin.reflect.KType, key: Any?, source: org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?): ResourceReadResult<T> =
+        materializeResourceRead(capture(requested, key, source, emptyList()))
+
+    override suspend fun <T : Any> read(requested: kotlin.reflect.KType, ref: ResourceRef<*>): ResourceReadResult<T> =
+        materializeResourceRead(capture(requested, Unit, null, emptyList(), ref))
+
+    override suspend fun <T : Any> snapshot(requested: kotlin.reflect.KType, key: Any?, source: org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?): ResourceReadResult<org.lsposed.lsprivilege.plugin.api.ResourceSnapshot<T>> =
+        capture(requested, key, source, emptyList())
+
+    override suspend fun <T : Any> snapshot(requested: kotlin.reflect.KType, ref: ResourceRef<*>): ResourceReadResult<org.lsposed.lsprivilege.plugin.api.ResourceSnapshot<T>> =
+        capture(requested, Unit, null, emptyList(), ref)
+
     override suspend fun <T : Any> query(type: ResourceType<T>): List<ResourceRecord<T>> {
         scope.requireOpen()
         return delegate.query(type).also { scope.requireOpen() }

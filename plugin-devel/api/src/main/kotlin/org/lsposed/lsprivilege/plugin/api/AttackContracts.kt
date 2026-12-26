@@ -1,6 +1,8 @@
 package org.lsposed.lsprivilege.plugin.api
 
 import kotlinx.serialization.Serializable
+import kotlin.reflect.KType
+import kotlin.reflect.typeOf
 
 /** A failure to deliver a business outcome across the Host execution boundary. */
 class RunInfrastructureFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -34,6 +36,7 @@ value class ResourceContractId(val value: String) {
 
 data class ResourceType<T : Any>(
     val id: String,
+    val dataType: KType,
     val defaultContract: ResourceContractId = ResourceContractId(id),
     val acceptedContracts: Set<ResourceContractId> = setOf(defaultContract),
     val codec: ResourceCodec<T>? = null,
@@ -43,15 +46,27 @@ data class ResourceType<T : Any>(
 ) {
     init {
         require(id.isNotBlank()) { "resource type id must not be blank" }
+        require(!dataType.isMarkedNullable) { "resource data type must be non-null" }
         require(acceptedContracts.isNotEmpty() && defaultContract in acceptedContracts) {
             "resource type must accept its default contract"
         }
     }
 
-    constructor(
-        id: String,
-        codec: ResourceCodec<T>?,
-    ) : this(id = id, defaultContract = ResourceContractId(id), codec = codec)
+    companion object {
+        inline fun <reified T : Any> of(
+            id: String,
+            defaultContract: ResourceContractId = ResourceContractId(id),
+            acceptedContracts: Set<ResourceContractId> = setOf(defaultContract),
+            codec: ResourceCodec<T>? = null,
+            codecPoint: ExtensionPointName<ResourceCodec<T>>? = null,
+            matcherPoint: ExtensionPointName<ResourceMatcher<T>>? = null,
+            hooksPoint: ExtensionPointName<ResourceCrudHooks<T>>? = null,
+        ): ResourceType<T> = ResourceType(id, typeOf<T>(), defaultContract, acceptedContracts,
+            codec, codecPoint, matcherPoint, hooksPoint)
+
+        inline fun <reified T : Any> of(id: String, codec: ResourceCodec<T>?): ResourceType<T> =
+            ResourceType(id, typeOf<T>(), codec = codec)
+    }
 }
 
 interface ResourceCodec<T : Any> {
@@ -181,10 +196,15 @@ sealed interface ResourceMutationResult<out T : Any> {
 }
 
 sealed interface ResourceReadResult<out T : Any> {
-    data class Value<T : Any>(val record: ResourceRecord<T>, val value: T) : ResourceReadResult<T>
+    data class Value<T : Any>(val value: T, val source: ResourceSourceRef) : ResourceReadResult<T>
     data class Missing(val resourceId: String) : ResourceReadResult<Nothing>
     data class UnsupportedContract(val resourceId: String, val contract: ResourceContractId) : ResourceReadResult<Nothing>
     data class DecodeFailed(val resourceId: String, val code: String) : ResourceReadResult<Nothing>
+    data class NotCovered(val reasons: List<String>) : ResourceReadResult<Nothing>
+    data class InvalidKey(val reasons: List<String>) : ResourceReadResult<Nothing>
+    data class Ambiguous(val candidates: List<ResourceSourceRef>) : ResourceReadResult<Nothing>
+    data class ReadFailed(val source: ResourceSourceRef?, val detail: String) : ResourceReadResult<Nothing>
+    data class ProjectionFailed(val source: ResourceSourceRef?, val detail: String) : ResourceReadResult<Nothing>
 }
 
 sealed interface ResourceDeleteResult {
@@ -195,6 +215,10 @@ sealed interface ResourceDeleteResult {
 }
 
 interface ResourceLibrary {
+    suspend fun <T : Any> read(requested: KType, key: Any? = Unit, source: ResourceSourceRef? = null): ResourceReadResult<T>
+    suspend fun <T : Any> read(requested: KType, ref: ResourceRef<*>): ResourceReadResult<T>
+    suspend fun <T : Any> snapshot(requested: KType, key: Any? = Unit, source: ResourceSourceRef? = null): ResourceReadResult<ResourceSnapshot<T>>
+    suspend fun <T : Any> snapshot(requested: KType, ref: ResourceRef<*>): ResourceReadResult<ResourceSnapshot<T>>
     suspend fun <T : Any> query(type: ResourceType<T>): List<ResourceRecord<T>>
     suspend fun <T : Any> create(
         type: ResourceType<T>,

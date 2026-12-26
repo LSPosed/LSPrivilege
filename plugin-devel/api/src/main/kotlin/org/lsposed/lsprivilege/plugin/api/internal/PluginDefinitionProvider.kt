@@ -39,5 +39,6 @@ interface PluginDefinitionProvider {
     val declaredProductType: Class<*>
     val serviceType: Class<*>
     val dependencies: List<ConstructorDependency>
+    fun resourceReaderTypes(): ResourceReaderTypes? = null
     fun definition(input: DefinitionInput): CallerDefinition
 }

@@ -107,6 +107,13 @@ class DiagnoseCallerRuntimeDeviceTest {
             val resourceType = type.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
             val library = type.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
             val providerRecord = library.query(resourceType).single()
+            val typed = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+                try { type.getMethod("prepareResourceReads", ResourceRef::class.java, Continuation::class.java)
+                    .invoke(operation, providerRecord.ref, continuation) }
+                catch (failure: InvocationTargetException) { throw failure.targetException }
+            } as List<*>
+            assertTrue(typed.first().toString().startsWith("Default checks "))
+            assertEquals("original private heading", typed.last())
             val codec = requireNotNull(resourceType.codec)
             val canonical = library.freeze(providerRecord.ref).bytes
             val sourceContract = ResourceContractId("${resourceType.id}.legacy")
@@ -199,6 +206,11 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertArrayEquals(expectedExport, AndroidContentUriPluginArchiveSourceDeviceTestProvider.awaitWrite())
             manager.setFeatureGloballyEnabled(installation, false)
             captured.runtime.close()
+            val frozenHeading = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+                try { type.getMethod("frozenResourceReads", Continuation::class.java).invoke(operation, continuation) }
+                catch (failure: InvocationTargetException) { throw failure.targetException }
+            }
+            assertEquals("original private heading", frozenHeading)
             val result = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
                 try {
                     type.getMethod("checks", Continuation::class.java).invoke(operation, continuation)
@@ -325,6 +337,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             assertEquals(JsonPrimitive("one"), frozen.plan.providers.single { it.publication == versionOne }.configuration["version"])
             assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
+            assertEquals(listOf("1.0.0", "2.0.0"), invoke(caller, "resourceVersions"))
             assertEquals(0, invoke(caller, "resourceCount"))
             val catalog = store.resolve("plugin-resources")
                 .resolve(versionOne.installation.featureId.groupId)

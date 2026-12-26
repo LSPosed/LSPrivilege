@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import org.osgi.service.feature.FeatureExtension
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
+import org.lsposed.lsprivilege.plugin.api.internal.ResourceDataSchema
 
 internal const val DECLARATION_RESOURCE = "META-INF/lsprivilege/declarations.json"
 internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
@@ -13,9 +14,11 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
 @Serializable internal data class DeclarationPublication(val sourceKind: String, val source: String, val declaredProductType: String,
     val definitionProvider: String, val publicationId: String)
 @Serializable internal data class DeclarationCallable(val name: String, val signature: String, val displayNameKey: String, val domains: List<String>)
+@Serializable internal data class DeclarationResourceReader(val key: ResourceDataSchema, val value: ResourceDataSchema)
 @Serializable internal data class StaticPluginDeclaration(val kind: String, val id: String, val type: String,
     val displayNameKey: String?, val domains: List<String>, val cardinality: String?, val contract: DeclarationContract?,
-    val shape: DeclarationShape, val publication: DeclarationPublication?, val callables: List<DeclarationCallable>)
+    val shape: DeclarationShape, val publication: DeclarationPublication?, val callables: List<DeclarationCallable>,
+    val resourceReader: DeclarationResourceReader? = null)
 @Serializable private data class BundleDeclarationProjection(val schemaVersion: Long, val declarations: List<StaticPluginDeclaration>)
 
 internal sealed interface DeclarationCatalogState {
@@ -116,6 +119,20 @@ internal object PluginDeclarationCatalog {
         declaration.publication?.let {
             require(it.sourceKind in setOf("class", "object", "factory", "function") &&
                 listOf(it.source, it.declaredProductType, it.definitionProvider, it.publicationId).all(String::isNotBlank)) { "Invalid publication location" }
+        }
+        if (declaration.kind == "contribution" && declaration.contract?.id == "lsprivilege.resource-reader" &&
+            declaration.contract.type == "org.lsposed.lsprivilege.plugin.api.ResourceReader") {
+            require(declaration.resourceReader != null) { "Resource reader publication has no concrete key/value schema facts" }
+        }
+        declaration.resourceReader?.let {
+            val contract = declaration.contract
+            require(declaration.kind == "contribution" && contract != null && contract.id == "lsprivilege.resource-reader" &&
+                contract.type == "org.lsposed.lsprivilege.plugin.api.ResourceReader") {
+                "Resource reader schema is not associated with its service publication"
+            }
+            require(it.key.root.classifier.isNotBlank() && it.value.root.classifier.isNotBlank() && !it.value.root.nullable) {
+                "Resource reader key/value type facts are invalid"
+            }
         }
         declaration.callables.forEach {
             require(it.name.isNotBlank() && it.signature.isNotBlank() && it.displayNameKey.isNotBlank() &&
