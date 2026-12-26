@@ -353,6 +353,19 @@ mod tests {
     }
 
     #[test]
+    fn multicast_waiter_off_419_matches_the_moto_g32_probe() {
+        // Moto G32 4.19.157-perf+: frames are __arm64_sys_setsockopt 0x50,
+        // sock_common_setsockopt 0x10, udp_setsockopt 0x10, ip_setsockopt 0x30,
+        // do_ip_setsockopt 0x190 (copy window 0x20); futex path is
+        // __arm64_sys_futex 0x70 + do_futex 0x220 with waiter at sp+0xf8.
+        let setsockopt_depth = (0x50u64 + 0x10 + 0x10 + 0x30 + 0x190) - 0x20;
+        let waiter_depth = (0x70u64 + 0x220) - 0xf8;
+        assert_eq!(setsockopt_depth, 0x210);
+        assert_eq!(waiter_depth, 0x198);
+        assert_eq!(setsockopt_depth - waiter_depth, 0x78);
+    }
+
+    #[test]
     fn multicast_waiter_off_matches_the_validated_images() {
         // Depths from the validated images; the arithmetic must reproduce the
         // hardware-observed one-shot waiter_off.
@@ -372,6 +385,7 @@ mod tests {
 
 const SETSOCKOPT_CHAIN_419: &[&str] = &[
     "__arm64_sys_setsockopt",
+    "sock_common_setsockopt",
     "udp_setsockopt",
     "ip_setsockopt",
     "do_ip_setsockopt",

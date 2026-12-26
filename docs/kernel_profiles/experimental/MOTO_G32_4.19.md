@@ -134,22 +134,27 @@ Confirmed by `task_blocks_on_rt_mutex` (`stp x20,x19,[x21,#0x30]`,
 
 ### Stack geometry (static derivation from this image)
 
-* setsockopt chain: `__arm64_sys_setsockopt` (0x50) → `udp_setsockopt` (0x10) →
+* setsockopt chain: `__arm64_sys_setsockopt` (0x50) →
+  `sock_common_setsockopt` (0x10) → `udp_setsockopt` (0x10) →
   `ip_setsockopt` (0x30) → `do_ip_setsockopt` (0x190). MCAST_BLOCK_SOURCE
   copies 0x108 bytes to `sp+0x20` (`0xf7c758: mov w2,#0x108; add x0,sp,#0x20;
   bl __arch_copy_from_user`); families checked at `sp+0x28` and `sp+0xa8`
   (`buf+8`, `buf+0x88`) must equal `AF_INET`.
-  setsockopt depth = `0x50+0x10+0x30+0x190-0x20 = 0x200`.
+  setsockopt depth = `0x50+0x10+0x10+0x30+0x190-0x20 = 0x210`.
 * futex chain: `__arm64_sys_futex` (0x70) → `do_futex` (stp 0x60 + sub 0x1c0 =
   0x220); `futex_wait_requeue_pi` is inlined into `do_futex`; waiter local is
   `x29-0xc8` (`0x10bc78/0x10bdc8: sub x0,x29,#0xc8; bl rt_mutex_init_waiter`),
   so waiter is at `sp+0xf8` relative to `do_futex`'s frame.
   waiter depth = `0x70+0x220-0xf8 = 0x198`.
-* `waiter_off = 0x200 - 0x198 = 0x68 = 104`. Buffer size 264, task_offset 48,
+* `waiter_off = 0x210 - 0x198 = 0x78 = 120`. Buffer size 264, task_offset 48,
   lock_offset 56.
 
-This is a static derivation; the alioth/thyme ports confirmed the same formula
-with on-device perf stack probes. A Moto G32 hardware probe has **not** been run.
+The read-only hardware stack probe on the G32 measured `do_futex` sp depth
+`0x420` (x29 depth `0x260`, waiter `0x260+0xc8=0x328`), `futex_lock_pi` `0x5b0`
+and `do_ip_setsockopt` `0x3c0` (copy buffer at `0x3c0-0x20=0x3a0`), giving
+`0x3a0-0x328 = 0x78`, identical to alioth/thyme. `waiter_off` was corrected from
+the earlier `0x68` static result after the probe showed the missing
+`sock_common_setsockopt` frame.
 
 ## LSPrivilege changes for 4.19
 
@@ -197,7 +202,7 @@ with on-device perf stack probes. A Moto G32 hardware probe has **not** been run
   `multicast_waiter (low)`.
 * `lsprivilege-extract firmware/kernel.Image --phys 0x80080000 --iomem ... --format conf`:
   emitted `kernel_major = 4`, `kernel_phys_load = 2148007936`,
-  `kernel_phys_offset = 2147483648`, `waiter_off = 104`,
+  `kernel_phys_offset = 2147483648`, `waiter_off = 120`,
   `selinux_enforcing = 34545665`; credential fields left null as documented.
 * `make -C userspace native-host-tests` on the VM: all host tests passed,
   including the new 4.19 `address_space_test` and `profile_test` assertions.
@@ -226,8 +231,12 @@ reject every module without a signature from a key built into the kernel
 
 1. Running the 4.19 multicast route on the G32 (stack geometry, waiter stamp,
    disarming the dangling waiter; single attempt per boot, expect possible panic).
-2. Hardware perf stack probe to corroborate `waiter_off = 0x68` and KASLR/
-   `current` leak availability in the `shell` domain (`perf_event_open`).
+2. ~~Hardware perf stack probe to corroborate `waiter_off` and KASLR/`current`
+   leak availability~~ — **done**: probe measured `waiter_off = 0x78`, KASLR
+   `text=0xffffff93c3880000` (1035/1035 in-image), and
+   `current=0xfffffffdb6b59d80` (53/65 hits, 34 x25==x20). The `perf_find_task`
+   / `in_direct_map` range still needs widening for task pointers like
+   `0xfffffffdb6b59d80` (outside `0xffffffc0..0xffffffc1`).
 3. KernelSnitch on 4.19: the frozen KernelSnitch identity range
    (`0xffffff8000000000..0xffffff8c00000000`) is for the newer layout; 4.19
    `PAGE_OFFSET` is `0xffffffc000000000`. The heap-spray/leak stage needs a
@@ -280,15 +289,23 @@ This confirms the shell domain can use `perf_event_open` for the KASLR/current l
 path, but `kptr_restrict`/`/proc/kallsyms` do not provide symbol addresses and
 unsigned module loading remains blocked by `MODULE_SIG_FORCE`.
 
-### Read-only probe
+### Read-only probe result (executed on the G32)
 
 `probe/g32_probe` (static aarch64, sha256 `fd66da6de15f8e0318c8f74adba2da4d275f15657e319d4a943441d56fa37983`)
-uses perf only, performs no kernel writes, and reports KASLR slide, `current`,
-and hardware stack depths for `do_futex` / `do_ip_setsockopt` (expected
-`waiter_off = 0x68`). Run:
+uses perf only and performs no kernel writes. Observed output:
 
-```sh
-adb push g32_probe /data/local/tmp/g32_probe
-adb shell chmod 755 /data/local/tmp/g32_probe
-adb shell /data/local/tmp/g32_probe all
+```text
+[+] kaslr slide=0x13bb800000 text=0xffffff93c3880000 votes=16473 samples=1035 in_image=1035/1035
+[+] current=0xfffffffdb6b59d80 (__schedule x25, hits=53/65, x25==x20=34)
+[*] stack samples=2866
+    do_futex           0x420 x43 0x260 x9 0x200 x4
+    futex_lock_pi      0x5b0 x209
+    do_ip_setsockopt   0x3c0 x116 0x230 x5
+[+] hardware waiter_off = 0x78
 ```
+
+So the KASLR leak, `current` leak, and stack geometry are all hardware-validated
+on this device. Note `current` is at `0xfffffffdb6b59d80`, far above the
+`0xffffffc000000000..0xffffffc100000000` range assumed by LSPrivilege's
+`in_direct_map()` / `perf_find_task()`; a 4.19 backend must accept task
+pointers anywhere in the 39-bit linear map (`0xffffffc000000000..0xffffffffffffffff`).
