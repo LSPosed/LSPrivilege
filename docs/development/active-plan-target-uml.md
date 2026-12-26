@@ -230,6 +230,13 @@ flowchart TD
   LAMBDA --> WORKER[显式UID-PID与冻结交付 / 实际物理终结]
   WORKER --> TOKEN
   AGG --> DATA[Resource-Artifact事务 / 数据与native owner]
+  CALL --> REQUEST[调用者申请typed数据contract子集]
+  REQUEST --> COVERAGE[来源合同覆盖检测 / 既有精确选择与歧义规则]
+  COVERAGE --> SOURCE[Host托管或插件自有存储的访问入口]
+  DI --> SOURCE
+  SOURCE --> PROJECT[读取并投影为申请类型 / 需冻结时以实际revision-快照-副本固定内容身份]
+  DATA --> SOURCE
+  PROJECT --> RESULT[调用者取得申请类型的结果]
 ~~~
 
 固定图负责精确路由，生成factory执行既定构造，有限索引负责精确查找与调用区间循环诊断，普通对象由调用者引用持有；元数据、Class/闭包不得进入应用级永久强缓存。Framework/Connect、DS中转及SCR/CM不进入目标必需链，平台/API、内容身份、完整贡献和冻结责任由新owner承接。图来源与共享签名/DTO闭包不能省略；旧first-match loader不能替代。canonical具体API/实现投影未证实，不能以接口demo或拆caller bundle绕过同bundle两caller选v1/v2；三种加载方案共同承担该未知。管理更新/禁用/逻辑撤出与准备结束只影响新准备，持有对象仍可晚加载class/resource/native；GC、loader可回收与物理材料终结分别判定。

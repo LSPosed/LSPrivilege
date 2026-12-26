@@ -160,6 +160,10 @@ Context仍不含Container。Container只由Host在接受一次Attack run后交�
 
 #### ResourceLibrary
 
+**调用者申请与来源覆盖。** 调用者知道并申请自己需要的 typed 数据 contract 子集，系统自动检测来源合同是否覆盖该申请，再沿既有 caller/domain 精确选择、普通 contribution/factory 取得来源，读取并投影为申请类型。Host 托管数据与插件主动对外提供的自有存储都沿此链访问；不要求调用者逐个挑 codec，不要求插件迁库或为已有普通能力再手写一套 repository 层。底层格式身份和实际 codec 的精确支持检查保留在相应读取/写入路径，不能用格式 ID 相等或手填 acceptedContracts 集合代替上层结构覆盖检测。该要求由用户于2026-12-26再次明确，不再列为是否需要统一访问的选择题。
+
+申请 shape、来源 shape 与精确访问入口是这一机制须提供的事实；其生成、稳定字段身份、覆盖规则、跨 Class 构造和结果投影尚待技术细化。普通 Operation 的方法签名 shape 不自动等同 Resource 数据字段 shape，同名字段也不证明类型或已声明语义兼容。覆盖满足时按申请类型返回；不匹配、歧义或读取/投影失败不得返回伪造的成功子集。字段投影与筛选/排序/分页语义分开，不因字段存在就推断任意查询能力，也不预设通用 SQL/ORM/查询 DSL。内容冻结仍按实际 revision/快照/副本承接，固定来源代码不等于固定其私有数据库内容。当前 ResourceLibrary 的按 type/contract 目录筛选和完整 bytes 读回只是已实现部分，不作为该目标完成证据。
+
 公开 `ResourceLibrary` 从当前仅 `commit/read/freeze` 扩充为 type-scoped query/create/update(expected revision)/delete(expected revision)/freeze，并返回 typed success/conflict/missing/unsupported-contract/decode/validation结果。metadata含ResourceRef、type、exact contract identity、owner group、origin（package/import/provider/derived）、revision、object digest/length/media type、display metadata和provenance。用户资源按plugin group保存，不位于安装目录；package资源由manifest中声明的contract投影为只读revision并进入同一query视图。
 
 codec、converter、matcher、CRUD hooks继续是普通exact contribution。codec声明支持的exact contract集合，Host只按`(caller, domain, contractId)`在支持者中选择实现；`ResourceType`只声明typed view接受的contract，不参与决定持久bytes语义。converter声明一个source contract和一个target contract，只在当前导入或显式转换命令点名时执行；Host不按media type、ResourceType、plugin version、加载顺序或converter可达图猜测转换。当前external import命令只接受一个source→target步骤；未来具名caller可以另行设计显式有序计划，而不是让Host自动寻路。Host负责transaction/index/path/revision；codec负责所声明contract的bytes↔T与validation，matcher只判断业务适配，hooks只做有界pre-commit normalization/observe。hook失败不能提交index。编辑package resource先复制出user-owned revision，再应用hook；安装bytes永不修改。
