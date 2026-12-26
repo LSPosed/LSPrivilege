@@ -38,7 +38,7 @@ flowchart TB
     COREPKG[":shared jvmSharedMain\nmanifest 2 static package admission\nPluginCoordinate(groupId, pluginId) · module/package metadata"]
     SDKAPI["plugin/module/extension identity + scoped runtime\nOperation / Attack / Provider contracts and generated proxy ABI\nPluginContext · ResourceLibrary · committed API dump"]
     OPKSP[":plugin-devel:operation-ksp<br/>business declarations + contract shape<br/>generated constructor/object/factory entry<br/>ordinary class/function Operations; no DS or dispatcher generation"]
-    PKGPRODUCER["plugin-devel/sdk-gradle-plugin<br/>sole android-plugin ID<br/>root buildSrc settings bootstrap"]
+    PKGPRODUCER["plugin-devel/sdk-gradle-plugin<br/>sole android-plugin ID<br/>root settings includeBuild<br/>SDK source/build/output under plugin-devel"]
     DIAGNOSEPKG[":bundled-plugins:diagnose<br/>direct concrete Operation + extension point/contributions<br/>Attack / AttackUiProfile"]
     PLANPROVIDERPKG["independent plan Provider package<br/>pluginId=diagnose-plan-provider"]
     KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter<br/>ARM64 DSO · one exported exact-size primitive"]
@@ -2702,3 +2702,6 @@ Android 31 AVD 的 DiagnoseCallerRuntimeDeviceTest 已通过一个实际安装�
 原 PluginRuntimeSet 已原位改为固定图与直接 factory；旧 open、OperationRuntimeAdmission、OperationRegistry 和 ExtensionRuntime 构造中转已退出默认调用。Context 的文件、语言资源、设置、存储、日志和 Data 服务沿原 Host 接入；管理关闭不使调用者仍持有的普通对象失效。Data 不反向强持有整个 RuntimeSet。2026-12-26 的同一 Diagnose API 31 AVD 用例已验证管理关闭后的配置、晚类加载、资源、设置及 ArtifactStore 写入/读回，并在真实 ResourceLibrary 索引发布失败时核对未返回假成功、未污染查询，清除故障后沿同一对象完成资源读写（1 test / 0 failures）。这不是物理真机或 native 执行证据。
 
 原 PluginRunRuntime 保留物理 workspace、停止与终态清理职责，执行由显式 backend 注入；旧 Operation 专用重建/dispatch 已删除。通用 lambda backend、完整标准 worker 材料迁移尚未完成，缺少 backend 时明确失败，不将普通本地 Operation 的成功算作 Container 成功。
+
+
+独立贡献聚合当前证据：2026-12-26，原 DiagnoseCallerRuntimeDeviceTest 的独立 contribution 用例使用正常 diagnose-plan-provider 发行物（包含核心与独立贡献两个 bundle），经原 Bootstrap 创建普通 DiagnoseOperation；禁用 Feature 并关闭管理 Runtime 后首次调用 checks()，完整返回 app-uid/runtime 两项且均通过。API 31 AVD 1 test / 0 failures；不计为通用 Container 或 native 证据。用户明确删除 buildSrc 后，SDK 改由根 settings 的 pluginManagement.includeBuild 加载，公开仍只有 android-plugin ID；IDEA 已重新导入 SDK main/test 模块且旧 buildSrc 模块消失，GUI 树分组层级未据模块列表断言。

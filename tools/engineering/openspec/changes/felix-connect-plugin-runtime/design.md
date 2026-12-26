@@ -61,7 +61,7 @@
 | 需要context的作者 | 原PluginContext构造 | 生成构造定义，caller侧factory按精确key注入本provider的Context |
 | 物理执行caller | container.execute { 普通或suspend代码 }，返回原R | Container独立，不要求OperationCalls/DTO/Serializable |
 
-唯一公开构建入口为`org.lsposed.lsprivilege.android-plugin`，真实SDK源码/配置归`plugin-devel`，根`buildSrc`仅薄bootstrap以保持IDEA单树；旧producer ID/实现待真实bundled切换后同批删除，不把旧.glplugin包装为标准ZIP。KernelSnitch直接标记具体Operation类，不增加interface+Contribution拆分。真实业务测试以Diagnose及独立Provider为入口，不恢复example。
+唯一公开构建入口为`org.lsposed.lsprivilege.android-plugin`，真实SDK源码/配置归`plugin-devel`，根settings通过`pluginManagement.includeBuild("plugin-devel/sdk-gradle-plugin")`加载同目录的SDK构建，随主工程导入、不另行手工链接；用户已明确删除根`buildSrc`，不恢复薄bootstrap；旧producer ID/实现待真实bundled切换后同批删除，不把旧.glplugin包装为标准ZIP。KernelSnitch直接标记具体Operation类，不增加interface+Contribution拆分。真实业务测试以Diagnose及独立Provider为入口，不恢复example。
 
 ### 2. 唯一选择权威、打包与合同Class身份
 
@@ -373,7 +373,7 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 
 | 层/现有映射 | 删除或调整 | 职责承接与完成条件 |
 | --- | --- | --- |
-| plugin-devel/api中的业务注解、resolve/extensions、PluginContext | 保留最简作者用法；SDK唯一android-plugin入口归plugin-devel，根buildSrc薄bootstrap | KernelSnitch直接具体Operation；Diagnose和独立贡献用真实产品链 |
+| plugin-devel/api中的业务注解、resolve/extensions、PluginContext | 保留最简作者用法；SDK唯一android-plugin入口归plugin-devel，根settings直接includeBuild加载SDK、不恢复buildSrc | KernelSnitch直接具体Operation；Diagnose和独立贡献用真实产品链 |
 | operation-ksp的StandardDsRenderer、默认SCR描述、componentResource、extender | 删除默认服务中转；保留同源声明/contract shape、definitionProvider及必要构造工具 | 不增加手填注册表；metadata不执行业务factory；完整publication与产品类型核验 |
 | AndroidFelixRuntime、Connect/ModuleConnector、ResolverHook及OSGi wiring capture | 退出本目标运行路径及产品依赖 | 固定图生成/类型闭包核验与Android class/resource/native执行分别接手；平台API/工件身份检查保留 |
 | AndroidProviderPreparation及AndroidClassSpaceGraph/AndroidBundleClassSpace | 保留材料owner及精确图发布价值，替换BundleWiring输入、Import/Require-Bundle/uses执行语义 | 单一冻结图与真实节点身份；不保留live/frozen双后端；缺失不first-match回退 |
