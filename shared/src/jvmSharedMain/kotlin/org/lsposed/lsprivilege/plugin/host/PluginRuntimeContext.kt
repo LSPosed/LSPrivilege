@@ -106,9 +106,7 @@ internal class ScopedPluginContext(
             val scope = PluginContextScope(closeWithOwner = false)
             val loggerScope = HostLoggerScope(environment.runIdentity, closeWithOwner = false)
             val coordinate = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.feature.groupId, plugin.feature.artifactId)
-            val family = listOf(module.artifact.groupId, module.artifact.artifactId,
-                module.artifact.type, module.artifact.classifier).joinToString("|")
-            val moduleScope = dataSha256(family.encodeToByteArray())
+            val moduleScope = standardModuleScope(module)
             try {
                 return ScopedPluginContext(
                     plugin, module, operations, extensions,

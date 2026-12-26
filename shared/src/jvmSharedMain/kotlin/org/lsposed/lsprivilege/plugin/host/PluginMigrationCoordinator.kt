@@ -152,7 +152,7 @@ internal class LeasedHostObjectPayload(
 internal class SelectionBoundMigrationAuthority(
     private val delegate: PluginMigrationAuthority,
     private val available: () -> Boolean,
-) : PluginMigrationAuthority by delegate {
+) : PluginMigrationAuthority by delegate, StagedPluginMigrationAuthority {
     override fun freeze(descriptor: PluginMigrationDescriptor): FrozenMigrationAuthority {
         check(available()) { "Migration target graph is no longer available" }
         return delegate.freeze(descriptor)
@@ -162,6 +162,18 @@ internal class SelectionBoundMigrationAuthority(
         outputs: List<MigrationPreparedObject>): MigrationAuthorityCommitResult {
         if (!available()) return MigrationAuthorityCommitResult.Stale("Migration target graph changed")
         return delegate.commit(descriptor, expected, outputs)
+    }
+
+    override suspend fun prepareAuthorityCommit(descriptor: PluginMigrationDescriptor,
+        expected: FrozenMigrationAuthority, outputs: List<MigrationPreparedObject>): PreparedMigrationAuthorityCommit =
+        (delegate as? StagedPluginMigrationAuthority)?.prepareAuthorityCommit(descriptor, expected, outputs)
+            ?: DirectPreparedMigrationAuthorityCommit
+
+    override fun commitPrepared(descriptor: PluginMigrationDescriptor, expected: FrozenMigrationAuthority,
+        outputs: List<MigrationPreparedObject>, prepared: PreparedMigrationAuthorityCommit): MigrationAuthorityCommitResult {
+        if (!available()) return MigrationAuthorityCommitResult.Stale("Migration target graph changed")
+        return (delegate as? StagedPluginMigrationAuthority)?.commitPrepared(descriptor, expected, outputs, prepared)
+            ?: delegate.commit(descriptor, expected, outputs)
     }
 }
 

@@ -127,14 +127,9 @@ internal class PluginSettingsOwner(
 
     /** Process infrastructure only: cached stores retain paths and scopes, never a caller graph. */
     fun standard(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): DataStore<Preferences> {
-        val featureFamily = listOf(module.plugin.feature.groupId, module.plugin.feature.artifactId,
-            module.plugin.feature.type, module.plugin.feature.classifier).joinToString("|")
-        val artifactFamily = listOf(module.artifact.groupId, module.artifact.artifactId,
-            module.artifact.type, module.artifact.classifier).joinToString("|")
-        val relative = Paths.get("standard", dataSha256(featureFamily.encodeToByteArray()),
-            dataSha256(artifactFamily.encodeToByteArray()))
-        createNoFollowDirectories(root, relative)
-        val path = root.resolve(relative).resolve("preferences.preferences_pb").toAbsolutePath().normalize()
+        val directory = standardDirectory(root, standardScope(module))
+        createNoFollowDirectories(root, root.relativize(directory))
+        val path = directory.resolve("preferences.preferences_pb").toAbsolutePath().normalize()
         return standardStores.computeIfAbsent(path) {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             try { StoreEntry(storeFactory(path, scope), scope) }
@@ -144,6 +139,18 @@ internal class PluginSettingsOwner(
 
     companion object {
         private val standardStores = ConcurrentHashMap<Path, StoreEntry>()
+
+        internal fun standardScope(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): String {
+            val feature = module.plugin.feature
+            val featureFamily = listOf(feature.groupId, feature.artifactId, feature.type, feature.classifier).joinToString("|")
+            return dataSha256(featureFamily.encodeToByteArray()) + "." + standardModuleScope(module)
+        }
+
+        internal fun standardDirectory(root: Path, scopeId: String): Path {
+            val parts = scopeId.split('.')
+            require(parts.size == 2 && parts.all { it.matches(Regex("[0-9a-f]{64}")) }) { "Invalid standard settings scope" }
+            return root.resolve(Paths.get("standard", parts[0], parts[1]))
+        }
     }
 
     @Synchronized

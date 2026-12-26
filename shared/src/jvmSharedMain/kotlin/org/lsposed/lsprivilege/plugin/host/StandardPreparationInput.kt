@@ -18,6 +18,11 @@ internal fun standardIdCopy(id: ID): ID = standardId(id.toString())
 internal fun org.lsposed.lsprivilege.plugin.api.PluginIdentity.toFeatureInstallation(): InstalledFeatureIdentity =
     InstalledFeatureIdentity(archiveSha256, standardIdCopy(feature))
 
+/** Version-independent bundle family used by both ordinary Context storage and explicit migration. */
+internal fun standardModuleScope(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): String =
+    dataSha256(listOf(module.artifact.groupId, module.artifact.artifactId,
+        module.artifact.type, module.artifact.classifier).joinToString("|").encodeToByteArray())
+
 internal fun featureIdentityCopy(identity: InstalledFeatureIdentity) = InstalledFeatureIdentity(identity.archiveSha256, standardIdCopy(identity.featureId))
 
 internal data class StandardPublicationRef(
