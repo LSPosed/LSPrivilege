@@ -6,8 +6,10 @@ Import them manually via the app's **Import offsets.conf** action only for
 experiments on owned hardware.
 
 - [Moto G32 (devon) Linux 4.19.157-perf+](MOTO_G32_4.19.md) — experimental;
-  extractor/profile groundwork; native route not yet device-verified;
-  `CONFIG_MODULE_SIG_FORCE=y` blocks unsigned root-manager modules.
+  extractor/profile and native 4.19 backend verified on-device via Shizuku
+  (`r1-verified`, `r2-verified`, temporary Magisk userspace handoff);
+  `CONFIG_MODULE_SIG_FORCE=y` blocks unsigned root-manager modules. One
+  exploit run per boot; see the report for the timing caveats.
 
 
 > **Moto G32 4.19 caveat:** the exploit's r1 stage plants `&init_stack` over

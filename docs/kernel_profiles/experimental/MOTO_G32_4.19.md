@@ -341,10 +341,12 @@ completed cleanly.
 The payload hash used on-device was
 `eccd54f0cd7985f612ec18f5bbcd86cb69fb89aded4cc25ebdcacafc5b879c44`.
 
-Remaining caveat: the LSPrivilege app profile/native path still needs its own
-device run; the standalone payload proved the offsets, geometry, KASLR/current
-leaks and write primitive on this exact firmware. Root-manager module loading
-remains blocked by `CONFIG_MODULE_SIG_FORCE=y`.
+Root-manager module loading remains blocked by `CONFIG_MODULE_SIG_FORCE=y`;
+the LSPrivilege 4.19 backend therefore uses the userspace Magisk handoff
+described below. The standalone payload also exhibits an inherent per-run
+crash risk (~30-50% on alioth/thyme, worse under load and on repeat runs in the
+same boot); the app backend reduces the trigger window as described in the next
+section.
 
 
 ## Live symbol cross-check and PHYS_OFFSET correction (2026-12-26)
@@ -367,12 +369,58 @@ offset matched exactly:
 arm64 with `CONFIG_RANDOMIZE_BASE=y` randomizes `memstart_addr` at boot
 (`arch/arm64/mm/init.c`, `memstart_offset_seed = seed >> 48`). Therefore a fixed
 `kernel_phys_offset` is invalid for LSPrivilege's image→direct-map alias
-calculation. The profile now leaves `kernel_phys_offset = null` (the app rejects
-it before execution). The standalone payload succeeded because it writes to
-runtime image virtual addresses (`g_text + offset`), not direct-map aliases.
-A future LSPrivilege 4.19 backend should either use runtime image VAs directly or
-recover `memstart_addr` at runtime.
+calculation. The profile leaves `kernel_phys_offset = null`; the 4.19 backend
+does not require it and writes to runtime image virtual addresses
+(`text + offset`), not direct-map aliases.
 
+
+## LSPrivilege app verification (2026-12-26)
+
+The `cve_2026_43499` backend now dispatches `kernel_major == 4` to
+`userspace/core/session/backend/cve_2026_43499_legacy419.cpp`. Verified via the
+Shizuku path (`Seccomp=0`) on the exact firmware, with the profile above:
+
+```text
+legacy419: cpus W=7 H_B=5
+legacy419: text=ffffffaec7680000 current=ffffffcd471c5880 init_task=1dbba80 init_cred=1dcb0d0 selinux=20f2000 task_cred=7c8
+legacy419: requeue1=-35 t2_done_at_requeue=0
+legacy419: t2 done
+legacy419: w returned
+legacy419: w stamped ret=-99 pc=ffffffaec9420000 right=ffffffaec9772000 task=ffffffaec943ba80 lock=ffffff801ae78100
+legacy419: hb started=1
+legacy419: cleanup req=1 done=1 ret=-110
+legacy419: r1 attempt=1 staged=1 selinux_off=1
+[+] legacy419: r1-verified (SELinux permissive)
+... second stage ...
+[+] legacy419: r2-verified (euid=0)
+[+] legacy419: Magisk userspace handoff started pid=18010
+```
+
+Post-run checks:
+
+```text
+getenforce -> Permissive
+/debug_ramdisk/magisk su -c id -> uid=0(root) gid=0(root) groups=0(root) context=u:r:shell:s0
+```
+
+Two non-obvious fixes were required for the app path to work reliably:
+
+1. **T2 timeout ordering.** T2's timed PI wait must unwind while W is still
+   blocked in `FUTEX_WAIT_REQUEUE_PI`; if W returns first, T2's timeout chain
+   walk follows W's stale `pi_blocked_on` and reboots the device.
+2. **Trigger immediately from W.** The stamped `rt_mutex_waiter` sits at depth
+   `0x328` in W's 16 KiB kernel stack. On return to user, arm64
+   `do_notify_resume()` uses a `0x1b0` stack frame and calls
+   `schedule()`/`__schedule()` (another `0x90`) when `TIF_NEED_RESCHED` is set,
+   which overwrites the stamped waiter. Waiting even ~30 ms between stamping and
+   triggering (the standalone payload does this) makes the exploit
+   load-dependent and crash-prone. W now sets `hb_go` itself immediately after
+   `setsockopt` returns, H_B is pinned to a separate CPU, and W is pinned to its
+   own CPU at `nice -20` (H_B at `nice -10`) so W is not rescheduled in the
+   stamp→trigger window.
+
+Because the exploit leaves dangling `pi_blocked_on` state per stage, run it
+once per boot and let post-boot load settle before running.
 
 ## MagiskSU / temporary root manager proof (2026-12-26)
 
@@ -393,6 +441,9 @@ without flashing or patching any partition:
 * Note: policy rows must be inserted after `magiskd` is up; inserting before the
   daemon starts fails with "Cannot connect to daemon". The adapted
   `setup_magisk_devon.sh` was fixed accordingly.
+* The 4.19 LSPrivilege backend starts `/data/local/tmp/setup_magisk_devon.sh`
+  as root after r2 when it is present. The script and staging notes live in
+  `tools/magisk/`.
 
 This is a temporary root manager: reboot removes `/debug_ramdisk` tmpfs mounts,
 magiskd, su symlinks and `/data/adb` state is overwritten on the next setup run.
