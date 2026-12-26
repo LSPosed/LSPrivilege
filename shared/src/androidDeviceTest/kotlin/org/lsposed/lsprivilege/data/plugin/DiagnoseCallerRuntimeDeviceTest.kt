@@ -47,6 +47,108 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
     data class PlanHeading(val displayName: String)
     @Test
+    fun killedMigrationProcessRecoversThroughOriginalHost() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val application = instrumentation.targetContext
+        val testContext = instrumentation.context
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-process-").toFile()
+        val intent = android.content.Intent(testContext, DiagnoseMigrationProcessService::class.java)
+            .putExtra("root", root.absolutePath)
+        val connected = kotlinx.coroutines.CompletableDeferred<android.os.IBinder>()
+        val died = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val connection = object : android.content.ServiceConnection {
+            override fun onServiceConnected(name: android.content.ComponentName, binder: android.os.IBinder) {
+                connected.complete(binder)
+            }
+            override fun onServiceDisconnected(name: android.content.ComponentName) = Unit
+        }
+        var bound = false
+        var serviceStarted = false
+        var childPid: Int? = null
+        var endpoint: android.os.IBinder? = null
+        try {
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream(
+                "diagnose-distributions/diagnose-plan-provider-1.0.0-android.zip",
+            )).use { input -> root.resolve("diagnose.zip").outputStream().use(input::copyTo) }
+            testContext.startService(intent)
+            serviceStarted = true
+            // Bind without AUTO_CREATE so unbinding before death cannot restart the migration.
+            bound = testContext.bindService(intent, connection, 0)
+            check(bound)
+            val binder = withTimeout(10_000) { connected.await() }
+            endpoint = binder
+            val request = android.os.Parcel.obtain()
+            val reply = android.os.Parcel.obtain()
+            try {
+                check(binder.transact(android.os.IBinder.FIRST_CALL_TRANSACTION, request, reply, 0))
+                val pid = reply.readInt()
+                val uid = reply.readInt()
+                check(pid > 0 && pid != android.os.Process.myPid())
+                check(uid == android.os.Process.myUid())
+                childPid = pid
+            } finally {
+                request.recycle()
+                reply.recycle()
+            }
+            binder.linkToDeath({ died.complete(Unit) }, 0)
+            val readyFile = root.resolve("process-ready.json")
+            val ready = withTimeout(30_000) {
+                while (!readyFile.exists()) {
+                    check(!root.resolve("process-error").exists()) { root.resolve("process-error").readText() }
+                    kotlinx.coroutines.delay(20)
+                }
+                org.json.JSONObject(readyFile.readText())
+            }
+            withTimeout(10_000) {
+                while (!File(ready.getString("gate")).exists()) {
+                    check(!root.resolve("process-error").exists()) { root.resolve("process-error").readText() }
+                    kotlinx.coroutines.delay(20)
+                }
+            }
+            val ledgers = root.resolve("no-backup/plugin-runtime/plugin-state/plugin-migrations")
+            val pending = ledgers.walkTopDown().filter { it.isFile }.single {
+                it.extension == "json" && org.json.JSONObject(it.readText()).getString("state") == "PREPARING"
+            }
+            testContext.unbindService(connection)
+            bound = false
+            android.os.Process.killProcess(requireNotNull(childPid))
+            withTimeout(10_000) { died.await() }
+
+            // Only now open this store in the controlling process: recovery must use persisted facts.
+            val context = object : ContextWrapper(application) {
+                override fun getNoBackupFilesDir() = root.resolve("no-backup")
+                override fun getCodeCacheDir() = root.resolve("code-cache")
+            }
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("No Container expected") })
+            val recovered = bootstrap.prepareCaller("diagnose-process-recovery")
+            try {
+                val terminal = org.json.JSONObject(pending.readText())
+                assertEquals("FAILED", terminal.getString("state"))
+                assertEquals("MIGRATION_PROCESS_DIED", terminal.getString("failureCode"))
+                recovered.runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
+                val type = recovered.plan.caller.metadata.serviceType
+                val operation = recovered.create(type)
+                val library = type.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
+                val ref = ResourceRef<Any>(ready.getString("id"), ready.getLong("revision"),
+                    ready.getString("type"), ResourceContractId(ready.getString("contract")))
+                val heading = library.read<PlanHeading>(ref) as ResourceReadResult.Value
+                assertEquals("before process death", heading.value.displayName)
+            } finally {
+                recovered.runtime.close()
+            }
+        } finally {
+            if (bound) testContext.unbindService(connection)
+            if (endpoint?.isBinderAlive == true && childPid != null) {
+                android.os.Process.killProcess(childPid)
+                withTimeout(10_000) { died.await() }
+            }
+            testContext.stopService(intent)
+            // Preserve diagnostics if startup failed before the child could be identified and reaped.
+            if (!serviceStarted || died.isCompleted) root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun independentContributionsAggregateThroughOrdinaryOperation() = runBlocking {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-contributions-").toFile()

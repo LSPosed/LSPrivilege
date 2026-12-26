@@ -5,6 +5,10 @@
         <activity
             android:name="org.lsposed.lsprivilege.testing.SharedComposeTestActivity"
             android:exported="true" />
+        <service
+            android:name="org.lsposed.lsprivilege.data.plugin.DiagnoseMigrationProcessService"
+            android:process=":diagnoseMigrationRecovery"
+            android:exported="false" />
         <provider
             android:name="org.lsposed.lsprivilege.data.plugin.AndroidContentUriPluginArchiveSourceDeviceTestProvider"
             android:authorities="${applicationId}.plugin-archive-test"
