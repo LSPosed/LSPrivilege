@@ -439,8 +439,12 @@ namespace lsprivilege::session::backend {
             }
             ms(30);
             pr_info("legacy419: pre-trigger\n");
+            fflush(stdout);
+            fsync(STDOUT_FILENO);
             s.hb_go = 1; __sync_synchronize();
             pr_info("legacy419: post-go\n");
+            fflush(stdout);
+            fsync(STDOUT_FILENO);
             for (int i = 0; i < 3000 && !s.hb_started; i++) ms(1);
             pr_info("legacy419: hb started=%d\n", s.hb_started);
             ms(300);
