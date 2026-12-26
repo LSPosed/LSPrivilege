@@ -352,6 +352,12 @@ namespace lsprivilege::session::backend {
                 const int sr = setsockopt(s->sock, IPPROTO_IP, 43, buf, sizeof(buf));
                 s->stamp_ret = (sr < 0) ? -errno : sr;
             }
+            /* Trigger H_B immediately: any reschedule on this thread's
+             * kernel stack (do_notify_resume -> schedule) would overwrite the
+             * stamped waiter at depth 0x328. */
+            __sync_synchronize();
+            s->hb_go = 1;
+            __sync_synchronize();
             s->w_stamped = 1;
             __sync_synchronize();
             {
@@ -455,29 +461,8 @@ namespace lsprivilege::session::backend {
                     (unsigned long long) s.dbg_pc, (unsigned long long) s.dbg_right,
                     (unsigned long long) s.dbg_task, (unsigned long long) s.dbg_lock,
                     (unsigned) s.dbg_prio, s.t2_ret, s.w_ret);
-            {
-                volatile int *vf = f;
-                log_sync("legacy419: PAUSED tid_w=%d tid_hb=%d stack=%016llx f=%08x,%08x,%08x,%08x,%08x,%08x t1_ret=%d t1_done=%d\n",
-                        s.tid_w, s.tid_hb, (unsigned long long) s.stack_base,
-                        vf[0], vf[1], vf[2], vf[3], vf[4], vf[5], s.t1_ret, s.t1_done);
-                for (int i = 0; i < 30000; i++) {
-                    if (access("/data/local/tmp/port_go", F_OK) == 0) break;
-                    ms(1);
-                }
-            }
-            {
-                errno = 0;
-                const int pr = setpriority(PRIO_PROCESS, (id_t) s.tid_hb, -10);
-                log_sync("legacy419: setpriority(H_B,-10)=%d errno=%d\n", pr, errno);
-            }
-            ms(30);
-            log_sync("legacy419: pre-trigger\n");
-            fflush(stdout);
-            fsync(STDOUT_FILENO);
-            s.hb_go = 1; __sync_synchronize();
-            log_sync("legacy419: post-go\n");
-            fflush(stdout);
-            fsync(STDOUT_FILENO);
+            log_sync("legacy419: W triggered H_B (hb_go=%d hb_started=%d)\n",
+                    s.hb_go, s.hb_started);
             for (int i = 0; i < 3000 && !s.hb_started; i++) ms(1);
             log_sync("legacy419: hb started=%d\n", s.hb_started);
             ms(300);
