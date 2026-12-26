@@ -176,8 +176,8 @@ internal class PluginActivationStore(private val root: Path) {
             if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return@withLock StandardDomainDiagnostic.Missing
             require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) { "standard domain is not a regular file" }
             val value = json.parseToJsonElement(path.readUtf8Text()).jsonObject
-            require(value.keys == setOf("schemaVersion", "revision", "hostDomainId", "executionDomain", "visibleFeatures", "caller", "callerConfiguration", "selections")) { "unexpected standard domain fields" }
-            require(!value.getValue("schemaVersion").jsonPrimitive.isString && value.getValue("schemaVersion").jsonPrimitive.int == 2) { "unsupported standard domain version" }
+            require(value.keys == setOf("schemaVersion", "revision", "hostDomainId", "executionDomain", "visibleFeatures", "caller", "configurations", "selections")) { "unexpected standard domain fields" }
+            require(!value.getValue("schemaVersion").jsonPrimitive.isString && value.getValue("schemaVersion").jsonPrimitive.int == 3) { "unsupported standard domain version" }
             require(!value.getValue("revision").jsonPrimitive.isString) { "standard domain revision must be a number" }
             val revision = value.getValue("revision").jsonPrimitive.long
             require(revision > 0 && value.requiredStandardString("hostDomainId") == hostDomainId) { "standard domain revision or filename differs" }
@@ -193,7 +193,13 @@ internal class PluginActivationStore(private val root: Path) {
             }
             StandardDomainDiagnostic.Valid(StoredStandardDomain(StandardDomainRecord(hostDomainId,
                 ExecutionDomain.valueOf(value.requiredStandardString("executionDomain")), visible.toSet(), caller,
-                value.getValue("callerConfiguration").jsonObject, selections), revision))
+                value.getValue("configurations").jsonArray.map { element ->
+                    val item = element.jsonObject
+                    require(item.keys == setOf("publication", "value")) { "unexpected configuration fields" }
+                    decodeStandardPublication(item.getValue("publication").jsonObject) to item.getValue("value").jsonObject
+                }.also { entries -> require(entries.map { it.first }.distinct().size == entries.size) {
+                    "duplicate publication configuration"
+                } }.toMap(), selections), revision))
         } catch (error: Exception) {
             StandardDomainDiagnostic.Corrupt(error.message ?: error::class.java.simpleName)
         }
@@ -211,11 +217,13 @@ internal class PluginActivationStore(private val root: Path) {
         val stored = StoredStandardDomain(record.snapshot(), previous + 1)
         val encodedCaller = stored.record.caller?.let(::encodeStandardPublication) ?: JsonNull
         val value = JsonObject(mapOf(
-            "schemaVersion" to JsonPrimitive(2), "revision" to JsonPrimitive(stored.revision),
+            "schemaVersion" to JsonPrimitive(3), "revision" to JsonPrimitive(stored.revision),
             "hostDomainId" to JsonPrimitive(stored.record.hostDomainId), "executionDomain" to JsonPrimitive(stored.record.executionDomain.name),
             "visibleFeatures" to JsonArray(stored.record.visibleFeatures.sortedWith(compareBy<InstalledFeatureIdentity> { it.archiveSha256 }
                 .thenBy { it.featureId.toString() }).map(::encodeStandardIdentity)),
-            "caller" to encodedCaller, "callerConfiguration" to stored.record.callerConfiguration,
+            "caller" to encodedCaller, "configurations" to JsonArray(stored.record.configurations.map { (publication, value) ->
+                JsonObject(mapOf("publication" to encodeStandardPublication(publication), "value" to value))
+            }),
             "selections" to JsonArray(stored.record.selections.map { selection -> JsonObject(mapOf(
                 "caller" to encodeStandardPublication(selection.caller),
                 "contractKind" to JsonPrimitive(selection.contractKind), "contractId" to JsonPrimitive(selection.contractId),

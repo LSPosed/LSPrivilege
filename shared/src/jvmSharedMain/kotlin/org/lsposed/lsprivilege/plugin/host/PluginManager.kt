@@ -151,6 +151,7 @@ class PluginManager(
                 "caller is outside the domain visible Features")
             standardCallerDeclaration(caller, installed)
         }
+        record.configurations.keys.forEach { publication -> standardCallerDeclaration(publication, installed) }
         activations.writeStandard(record, expectedRevision)
     }
 

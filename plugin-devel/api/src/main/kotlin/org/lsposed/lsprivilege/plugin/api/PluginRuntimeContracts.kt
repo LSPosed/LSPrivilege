@@ -61,6 +61,9 @@ interface ExtensionArea {
 }
 
 interface PluginContext {
+    /** Frozen configuration for this exact publication; independent of mutable user settings. */
+    val configuration: kotlinx.serialization.json.JsonObject
+        get() = kotlinx.serialization.json.JsonObject(emptyMap())
     val plugin: PluginIdentity
     val module: ModuleIdentity
     val operations: Operations

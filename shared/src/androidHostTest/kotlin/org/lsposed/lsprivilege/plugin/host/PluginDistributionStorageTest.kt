@@ -56,7 +56,7 @@ class PluginDistributionStorageTest {
         val nestedValues = mutableListOf<JsonElement>(JsonPrimitive("original"))
         val nestedInput = linkedMapOf<String, JsonElement>("values" to JsonArray(nestedValues))
         val domain = StandardDomainRecord("scan", org.lsposed.lsprivilege.plugin.api.ExecutionDomain.APP_UID,
-            visibleInput, caller, JsonObject(mapOf("nested" to JsonObject(nestedInput))))
+            visibleInput, caller, mapOf(caller to JsonObject(mapOf("nested" to JsonObject(nestedInput)))))
         assertEquals(1L, manager.putStandardDomain(domain, 0).revision)
         visibleInput.clear()
         nestedValues[0] = JsonPrimitive("mutated")
@@ -64,9 +64,9 @@ class PluginDistributionStorageTest {
         val captureA = manager.captureStandardPreparation("scan", 1)
         assertEquals(setOf(firstKey, combinedOwner, combinedOther), captureA.requestedFeatures)
         assertEquals(setOf(firstKey, combinedOther), captureA.eligibleFeatures)
-        assertEquals("original", captureA.domain.record.callerConfiguration.getValue("nested").jsonObject
+        assertEquals("original", captureA.domain.record.configuration(caller).getValue("nested").jsonObject
             .getValue("values").jsonArray.single().jsonPrimitive.content)
-        assertFalse(captureA.domain.record.callerConfiguration.getValue("nested").jsonObject.containsKey("extra"))
+        assertFalse(captureA.domain.record.configuration(caller).getValue("nested").jsonObject.containsKey("extra"))
         assertEquals(callerDeclaration.type, captureA.callerDeclaration.type)
         assertTrue(captureA.features.single { it.installation == combinedOther }.bundles.single().declarationState is DeclarationCatalogState.MissingProjection)
         val capturedFeature = captureA.features.single { it.installation == firstKey }
@@ -80,13 +80,13 @@ class PluginDistributionStorageTest {
         }
         manager.setFeatureGloballyEnabled(combinedOther, false)
         val changedDomain = StandardDomainRecord("scan", domain.executionDomain, setOf(firstKey, combinedOther), caller,
-            JsonObject(mapOf("mode" to JsonPrimitive("second"))))
+            mapOf(caller to JsonObject(mapOf("mode" to JsonPrimitive("second")))))
         assertEquals(2L, manager.putStandardDomain(changedDomain, 1).revision)
         val captureB = manager.captureStandardPreparation("scan", 2)
         assertEquals(setOf(firstKey), captureB.eligibleFeatures)
         assertEquals(StandardFeatureExclusionReason.NOT_GLOBALLY_ENABLED, captureB.excluded.single().reason)
         assertEquals(2L, captureB.domain.revision)
-        assertEquals("second", captureB.domain.record.callerConfiguration.getValue("mode").jsonPrimitive.content)
+        assertEquals("second", captureB.domain.record.configuration(caller).getValue("mode").jsonPrimitive.content)
         assertEquals(1L, captureA.domain.revision)
         assertEquals(setOf(firstKey, combinedOther), captureA.eligibleFeatures)
         assertArrayEquals(originalFeatureBytes, capturedFeature.featureJson)

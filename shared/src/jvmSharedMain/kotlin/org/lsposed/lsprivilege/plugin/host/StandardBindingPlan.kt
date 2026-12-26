@@ -21,12 +21,16 @@ internal data class StandardBindingDiagnostic(val code: String, val subject: Str
 internal class StandardProviderRoutes(
     val publication: StandardPublicationRef,
     val exactKey: String,
+    configuration: kotlinx.serialization.json.JsonObject,
     val metadata: PreparedProviderMetadata,
     dependencyKeys: Map<String, String>, collectionKeys: Map<String, List<String>>,
     operations: Map<Class<*>, String>, extensions: Map<String, List<String>>,
     operationDiagnostics: Map<String, StandardBindingDiagnostic>, extensionDiagnostics: Map<String, StandardBindingDiagnostic>,
     constructionDiagnostics: List<StandardBindingDiagnostic>, diagnostics: List<StandardBindingDiagnostic>,
 ) {
+    private val configurationText = configuration.toString()
+    val configuration: kotlinx.serialization.json.JsonObject
+        get() = kotlinx.serialization.json.Json.parseToJsonElement(configurationText) as kotlinx.serialization.json.JsonObject
     val dependencyKeys = immutableMap(dependencyKeys)
     val collectionKeys = immutableMap(collectionKeys.mapValues { immutableList(it.value) })
     val operations = immutableMap(operations)
@@ -229,7 +233,7 @@ internal class StandardBindingPlan private constructor(
                         else collections[dependency.parameter] = selection.keys
                     }
                 }
-                StandardProviderRoutes(requireNotNull(requester.fact.ref).snapshot(), requester.key, requester.metadata,
+                StandardProviderRoutes(requireNotNull(requester.fact.ref).snapshot(), requester.key, input.domain.record.configuration(requireNotNull(requester.fact.ref)), requester.metadata,
                     dependencies, collections, operations, extensions, operationErrors, extensionErrors, constructionErrors, notes)
             }
             val root = requireNotNull(input.domain.record.caller)

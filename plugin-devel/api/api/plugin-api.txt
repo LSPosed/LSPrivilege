@@ -1278,6 +1278,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$MissingNamespace 
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginContext interface public abstract
+  METHOD public kotlinx.serialization.json.JsonObject getConfiguration()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.ExtensionArea getExtensions()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginFiles getFiles()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginLocalization getLocalization()
@@ -1288,6 +1289,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginContext interface public abstract
   METHOD public abstract androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> getSettings()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginStorage getStorage()
   METHOD public abstract org.apache.logging.log4j.Logger logger(java.lang.String)
+  KOTLIN_PROPERTY configuration:kotlinx.serialization.json.JsonObject
   KOTLIN_PROPERTY extensions:org.lsposed.lsprivilege.plugin.api.ExtensionArea
   KOTLIN_PROPERTY files:org.lsposed.lsprivilege.plugin.api.PluginFiles
   KOTLIN_PROPERTY localization:org.lsposed.lsprivilege.plugin.api.PluginLocalization

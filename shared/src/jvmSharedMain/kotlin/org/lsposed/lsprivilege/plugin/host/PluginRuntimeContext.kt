@@ -213,7 +213,11 @@ internal class ScopedPluginContext(
     private val scope: PluginContextScope,
     private val loggerScope: HostLoggerScope,
     private val onClose: (ScopedPluginContext) -> Unit,
+    configuration: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
 ) : PluginContext, AutoCloseable {
+    private val configurationText = configuration.toString()
+    override val configuration: kotlinx.serialization.json.JsonObject
+        get() = kotlinx.serialization.json.Json.parseToJsonElement(configurationText) as kotlinx.serialization.json.JsonObject
     private var closed = false
     override val extensions: ExtensionArea = object : ExtensionArea {
         override fun <T : Any> extensions(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<T> {

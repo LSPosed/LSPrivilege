@@ -49,7 +49,7 @@ internal class StandardDomainRecord(
     val executionDomain: ExecutionDomain,
     visibleFeatures: Set<InstalledFeatureIdentity>,
     caller: StandardPublicationRef? = null,
-    callerConfiguration: JsonObject = JsonObject(emptyMap()),
+    configurations: Map<StandardPublicationRef, JsonObject> = emptyMap(),
     selections: List<StandardCallerSelection> = emptyList(),
 ) {
     init { require(hostDomainId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid Host domain ID" } }
@@ -63,9 +63,17 @@ internal class StandardDomainRecord(
             "Caller selection is outside visible Features"
         }
     }
-    private val configurationText = callerConfiguration.toString()
-    val callerConfiguration: JsonObject get() = Json.parseToJsonElement(configurationText).jsonObject
-    fun snapshot() = StandardDomainRecord(hostDomainId, executionDomain, visibleFeatures, caller, callerConfiguration, selections)
+    private val configurationTexts = configurations.mapKeys { it.key.snapshot() }.mapValues { it.value.toString() }
+    init {
+        require(configurationTexts.keys.all { it.installation in this.visibleFeatures }) {
+            "Configuration publication is outside visible Features"
+        }
+    }
+    val configurations: Map<StandardPublicationRef, JsonObject>
+        get() = Collections.unmodifiableMap(configurationTexts.mapValues { Json.parseToJsonElement(it.value).jsonObject })
+    fun configuration(publication: StandardPublicationRef): JsonObject =
+        configurationTexts[publication]?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
+    fun snapshot() = StandardDomainRecord(hostDomainId, executionDomain, visibleFeatures, caller, configurations, selections)
 }
 
 internal data class StoredStandardDomain(val record: StandardDomainRecord, val revision: Long)

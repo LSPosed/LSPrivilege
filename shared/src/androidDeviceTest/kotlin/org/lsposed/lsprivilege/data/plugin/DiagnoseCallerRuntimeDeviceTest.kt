@@ -9,6 +9,8 @@ import java.lang.reflect.InvocationTargetException
 import java.nio.file.Files
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -58,6 +60,8 @@ class DiagnoseCallerRuntimeDeviceTest {
             val visible = setOf(identity(first), identity(second))
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
             manager.putStandardDomain(StandardDomainRecord("diagnose-versions", ExecutionDomain.APP_UID, visible, entry,
+                configurations = mapOf(versionOne to JsonObject(mapOf("version" to JsonPrimitive("one"))),
+                    versionTwo to JsonObject(mapOf("version" to JsonPrimitive("two")))),
                 selections = listOf(
                     StandardCallerSelection(entry, "operation", "diagnose.caller.a", callerA),
                     StandardCallerSelection(entry, "operation", "diagnose.caller.b", callerB),
@@ -68,6 +72,9 @@ class DiagnoseCallerRuntimeDeviceTest {
             val frozen = bootstrap.prepareCaller("diagnose-versions") { _, _, _ ->
                 error("These constructor-injected Diagnose Operations must not manufacture a Context")
             }
+            assertEquals(JsonObject(emptyMap()), frozen.plan.caller.configuration)
+            assertEquals(JsonPrimitive("one"), frozen.plan.providers.single { it.publication == versionOne }.configuration["version"])
+            assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
             val type = frozen.plan.caller.metadata.serviceType
             val caller = frozen.create(type)
             val another = frozen.create(type)
@@ -92,6 +99,8 @@ class DiagnoseCallerRuntimeDeviceTest {
                     throw failure.targetException
                 }
             }
+            assertEquals(JsonPrimitive("one"), frozen.plan.providers.single { it.publication == versionOne }.configuration["version"])
+            assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
             assertEquals(listOf("one:1", "two:1"), compare(caller))
             assertEquals(listOf("one:1", "two:1"), compare(another))
             assertEquals(listOf("one:2", "two:2"), compare(caller))
