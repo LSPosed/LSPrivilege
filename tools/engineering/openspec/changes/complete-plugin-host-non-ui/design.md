@@ -164,9 +164,9 @@ Context仍不含Container。Container只由Host在接受一次Attack run后交�
 
 申请 shape、来源 shape 与精确访问入口是这一机制须提供的事实；以下草案细化其生成、字段身份、覆盖、跨 Class 构造和读取链，尚待用户批准后实施。普通 Operation 的方法签名 shape 不自动等同 Resource 数据字段 shape，同名字段也不证明类型或已声明语义兼容。覆盖满足时按申请类型返回；不匹配、歧义或读取/投影失败不得返回伪造的成功子集。字段投影与筛选/排序/分页语义分开，不因字段存在就推断任意查询能力，也不预设通用 SQL/ORM/查询 DSL。内容冻结仍按实际 revision/快照/副本承接，固定来源代码不等于固定其私有数据库内容。当前 ResourceLibrary 的按 type/contract 目录筛选和完整 bytes 读回只是已实现部分，不作为该目标完成证据。
 
-**申请类型与投影的技术细化（草案，尚非实施批准）。** 采用“生成来源目录与精确读取关联，申请端携带运行时完整类型”的基线，不要求每个申请子集加注解、注册转换或重新发布来源插件。申请入口以 `read<Requested>(sourceRef)` 表达使用意图（示意签名，错误返回仍沿 typed result；不是当前已存在 API）；inline/reified 外观传入 `typeOf<Requested>()`，非 reified 调用路径传同等完整类型令牌。只传 `KClass` 或 JVM 类名不足以保留嵌套泛型与可空性。请求类型由调用者自己的实际类空间解析，不扫描调用者方法体寻找请求、不要求作者实现 Serializable。
+**申请类型与投影的技术细化（按用户纠正修订，尚非实施批准）。** 采用“生成来源目录与精确读取关联，申请端携带运行时完整类型”的基线，不要求每个申请子集加注解、注册转换或重新发布来源插件。默认申请入口为 `read<Requested>()`，需要定位记录时传入相应 arguments；先声明申请与参数，再由框架检测来源覆盖并选择来源。`read<Requested>(sourceRef)` 仅供已有精确引用或指定来源/修订的场景使用，不是默认前置条件。以下均为接口草图，具体参数容器仍可随成熟方案接入简化，不能把示例名当作已存在 API；inline/reified 外观传入 `typeOf<Requested>()`，非 reified 调用路径传同等完整类型令牌。只传 `KClass` 或 JVM 类名不足以保留嵌套泛型与可空性。请求类型由调用者自己的实际类空间解析，不扫描调用者方法体寻找请求、不要求作者实现 Serializable。
 
-来源目录仅收录插件主动公开的读取入口，不把任意返回 DTO 的方法自动认定为数据来源。每个来源关联一次普通 publication、精确 callable、返回数据类型及定位参数；factory、注入与 caller/domain 选择复用现有链，不新建实例容器。来源作者写一次读取业务及返回类型，生成工具承接关联与类型描述，不为每一种子集写 adapter。来源声明与引用按下文草案收敛，尚未实施；现有 ResourceRef 的 Host revision 不能冒充插件私有数据库 revision；现有 ResourceReadResult.Value 绑定 ResourceRecord 的 length/digest/mediaType，私有来源也不能靠虚构这些物理元数据接入。引用与返回值支持来源实际提供的身份事实，并与 Host 物理记录分清。对于已经选定的来源引用，覆盖检测只检查该来源，不因另一个来源恰好兼容而偷偷换源；来源尚未选定的发现过程按覆盖筛选候选，再沿已有精确选择/歧义规则处理，不能全局拼接几个来源的字段凑成结果。
+来源目录仅收录插件主动公开的读取入口，不把任意返回 DTO 的方法自动认定为数据来源。每个来源关联一次普通 publication、精确 callable、返回数据类型及定位参数；factory、注入与 caller/domain 选择复用现有链，不新建实例容器。来源作者写一次读取业务及返回类型，生成工具承接关联与类型描述，不为每一种子集写 adapter。来源声明与引用按下文草案收敛，尚未实施；现有 ResourceRef 的 Host revision 不能冒充插件私有数据库 revision；现有 ResourceReadResult.Value 绑定 ResourceRecord 的 length/digest/mediaType，私有来源也不能靠虚构这些物理元数据接入。引用与返回值支持来源实际提供的身份事实，并与 Host 物理记录分清。默认路径从当前 caller/domain 的可见来源目录按结果 contract 覆盖与参数可绑定性筛选候选，再由既有精确选择/歧义规则确定来源；调用者不先 resolve 某个来源 Operation，不手工建立引用。仅在显式传入来源引用时，覆盖检测只检查该来源，不因另一个来源恰好兼容而偷偷换源。两种路径均不暗中拼接多个来源的字段凑成结果。
 
 **来源作者与调用者入口草案。** 在已有普通 Operation/contribution 的读取方法上增加一次 `@ResourceSource` 用途标记（默认标识由已有 publication 与方法身份推导，可显式命名），不增加 source 专用业务接口。生成器向既有 declarations 目录加入方法、参数类型和返回数据 shape 的关联，并复用原 factory 与精确图；不是第二个插件注册表。方法仍能作为普通方法直接调用，标记不改变普通调用语义。普通 Kotlin 参数及返回值不因此承担跨进程序列化合同。
 
@@ -174,48 +174,61 @@ Context仍不含Container。Container只由Host在接受一次Attack run后交�
 
 ```kotlin
 @Operation
-class PrivatePlans(private val context: PluginContext, private val store: PrivatePlanStore) {
+class PrivatePlans(private val store: PrivatePlanStore) {
     @ResourceSource
-    suspend fun read(key: PlanKey): DiagnosePlanDocument? = store.find(key)
+    suspend fun read(id: String): DiagnosePlanDocument? = store.find(id)
 
-    fun reference(key: PlanKey): ResourceSourceRef =
-        context.resourceLibrary.reference(this::read, key)
 }
 
 // 调用者自己的普通类型，不加 Serializable 或子集注册注解。
 data class PlanHeading(val displayName: String)
 
-// ref 来自已有 Provider/选择/创建/搜索业务，也可以是 Host ResourceRef。
-val result = context.resourceLibrary.read<PlanHeading>(ref)
+// 直接申请子集与定位参数，不依赖来源类、来源实例或来源 ref。
+val result = context.resourceLibrary.read<PlanHeading>(
+    arguments = mapOf("id" to "daily"),
+)
+// 对声明可无参读取的来源，直接 read<PlanHeading>()。
 ```
 
-`reference(this::read, key)` 是框架提供的一次绑定：保存传入的 bound callable，通过公开 callable 信息与生成声明校验来源用途、实际方法签名、参数类型及其在捕获图中的精确归属，保存实际参数及其所需材料，不执行读取。不得读取 Kotlin 内部 boundReceiver 字段或为此建立全局实例追踪。同一 Class/Method 可能属于多个 factory publication，必须由本次捕获上下文/既有绑定唯一确定 publication；仍有歧义则在 reference 建立时明确报 Ambiguous，不猜第一个，也不重新构造 receiver。它引用已经通过普通 factory 得到的业务对象，不因包装成引用再创建第二个实例。参数可以是插件自己的 PlanKey，无需转换为 Host 统一字符串或 PluginValue；不把引用当跨进程消息。单参数示例不把普通 Operation 限成固定参数格式；读取入口的生成适配负责按其真实参数表保存与调用，同一次发布支持固定对象的无参入口以及有定位参数的入口。已绑定引用不因管理选择变化重新构造/重选来源。
+**可选的精确引用路径。** 需要明确固定某个来源/修订时，才使用已有 Host ResourceRef 或来源引用；普通来源作者无须提供 reference 方法。`reference(this::read, key)` 保留为可选的引用绑定草图：保存传入的 bound callable，通过公开 callable 信息与生成声明校验来源用途、实际方法签名、参数类型及其在捕获图中的精确归属，保存实际参数及其所需材料，不执行读取。不得读取 Kotlin 内部 boundReceiver 字段或为此建立全局实例追踪。同一 Class/Method 可能属于多个 factory publication，必须由本次捕获上下文/既有绑定唯一确定 publication；仍有歧义则在 reference 建立时明确报 Ambiguous，不猜第一个，也不重新构造 receiver。它引用已经通过普通 factory 得到的业务对象，不因包装成引用再创建第二个实例。参数可以是插件自己的 PlanKey，无需转换为 Host 统一字符串或 PluginValue；不把引用当跨进程消息。单参数示例不把普通 Operation 限成固定参数格式；读取入口的生成适配负责按其真实参数表保存与调用，同一次发布支持固定对象的无参入口以及有定位参数的入口。已绑定引用不因管理选择变化重新构造/重选来源。
 
-调用者不知道私有 key 时，插件自己的选择、搜索或创建操作负责产生它并返回上述不透明引用；调用者只申请结果子集。调用者已经知道类型化 key 时，也可以按来源公开的普通方法取得引用。自动发现仅从静态来源目录筛出能覆盖申请的读取能力，并沿既有 caller/domain 规则确定候选；它不会自动知道私有库有哪些记录，也不会执行未具备参数的业务方法。记录枚举沿已有 Host query 或插件主动提供的普通选择/搜索业务，不为此引入通用查询 DSL。来源尚未绑定且缺少定位参数时明确报告需要定位信息，不冒充读取失败或空记录。
+**默认自动解析链。** 请求类型描述输出字段，arguments 描述定位/读取参数，两者独立匹配。生成目录公开来源的输出 contract、参数名/类型/必填或默认事实及读取入口。先筛选能覆盖申请且能绑定全部所给参数的来源，再应用当前 caller/domain 的精确选择；选中后才走普通 factory 创建来源并调用。提供了 id 的请求不能落到忽略 id 的无参方法，缺少必填参数时报告需要的参数，参数不适用或类型不兼容不能被吞掉。无参数请求可匹配无参入口或参数有声明默认值的入口，不意味着调用所有私有库或随意读取第一条记录。参数准备和方法关联由框架/生成工具负责，不要求调用者为每种来源写转换器。候选有多个且既有选择不能唯一确定时报告歧义；不能要求所有正常请求都先取得 ref 来回避自动解析，也不能擅自全库并集或跨来源 join。
+
+静态目录发现的是可调用的数据能力；来源自己决定用数据库查询、文件解析或其他业务方式满足参数。自动匹配不要求预先知道每条私有记录的 key，更不要求调用者先运行插件的 picker。选择/搜索业务返回精确 ref 仍是可用的便捷路径。当前读单项与集合查询的基数必须由操作合同表达，不能把无参数 read 自动解释成全表枚举；筛选/分页/排序的公共表达及成熟执行器接入继续按真实需求评估，不由本次字段覆盖隐式推出。
 
 **引用与结果。** 保留 Host 的 ResourceRef 作为持久条目/指定 revision 的引用；新增 ResourceSourceRef 作为进程内普通对象，持有 exact publication/callable、bound receiver、参数及相应材料所有权。前者不因此获得私有来源字段，后者不伪造 Host revision/digest，也不假装可被现有 ResourceRef 的序列化器保存。Container 的参数/返回值映射仍由原有工具链承接，不要求作者为此另写 Request/Report 或 Serializable。运行时来源引用不冒充可持久化引用；需要保存私有来源位置时，须沿来源本来公开的稳定定位能力保存实际 key，不能序列化 receiver/loader 伪造持久性。跨进程是否读取原来源与冻结数据的交接由既有 Container/Run 的执行合同决定，本批不另立一套 RPC 协议或声称该后端已完成。ResourceSourceRef 的参数遵循普通对象语义，不宣称深层可变 key 被自动冻结；明确请求内容冻结时应完成实际读取和物化，而不是只保存可变参数。
 
-两个引用均进入原 ResourceLibrary 的 typed read 外观，不新建 data facade/数据容器。内部沿来源类别分派：Host ref 经原 index/revision/object lease 和该格式的精确 codec；source ref 经其已固定的普通读取方法。Host 来源的完整数据 shape 从所选 codec 的具体声明类型与已生成目录取得，不要求申请者提供 codec，不用 request 类型反向猜原始格式。codec 的类型实参或来源 shape 不可解析时报告不支持/缺少类型事实，不能通过执行业务 decode 来猜静态覆盖。ResourceReadResult 的成功分支改为 `Value(value, source)`，其中 source 是实际使用的 Host 引用/物理记录事实或插件来源引用；只有 Host 分支携带 ResourceRecord，私有分支无强制 length/digest/mediaType。调用者取得 `.value` 的路径相同，检查具体元数据时再区分来源。错误保留来源身份，分别表达 Missing、NotCovered（字段路径及实际/申请类型）、Ambiguous、ReadFailed、ProjectionFailed，不把取消转成普通失败。来源方法根返回值为 null 表示记录不存在；覆盖以去掉这一根缺失标记后的声明数据类型判断，字段内部的 nullable 仍走结构覆盖规则。reference 建立失败使用具名绑定错误（含 Ambiguous）抛出，不返回可读取引用；读取阶段的业务失败走 ResourceReadResult，二者不得混写为成功。
+默认自动解析及两个可选引用均进入原 ResourceLibrary 的 typed read 外观，不新建 data facade/数据容器。自动路径产生内部固定的来源调用计划，调用者不负责制作这个计划；后续执行与显式引用共用原读取链。内部沿来源类别分派：Host ref 经原 index/revision/object lease 和该格式的精确 codec；source ref 经其已固定的普通读取方法。Host 来源的完整数据 shape 从所选 codec 的具体声明类型与已生成目录取得，不要求申请者提供 codec，不用 request 类型反向猜原始格式。codec 的类型实参或来源 shape 不可解析时报告不支持/缺少类型事实，不能通过执行业务 decode 来猜静态覆盖。ResourceReadResult 的成功分支改为 `Value(value, source)`，其中 source 是实际使用的 Host 引用/物理记录事实或插件来源引用；只有 Host 分支携带 ResourceRecord，私有分支无强制 length/digest/mediaType。调用者取得 `.value` 的路径相同，检查具体元数据时再区分来源。错误保留来源身份，分别表达 Missing、NotCovered（字段路径及实际/申请类型）、Ambiguous、ReadFailed、ProjectionFailed，不把取消转成普通失败。来源方法根返回值为 null 表示记录不存在；覆盖以去掉这一根缺失标记后的声明数据类型判断，字段内部的 nullable 仍走结构覆盖规则。reference 建立失败使用具名绑定错误（含 Ambiguous）抛出，不返回可读取引用；读取阶段的业务失败走 ResourceReadResult，二者不得混写为成功。
 
 字段覆盖按结构而不是 DTO 类名比较。默认字段身份是数据结构中的属性路径，不强制每个字段额外标记命名空间或单位；来源选择限定其业务范围，自动结构检测不宣称能够猜出未声明的业务含义。若 contract 已声明单位、编码等语义，比较时必须保留并核对，不能仅因底层类型相同而忽略。JVM 的 typeOf 不保留 type-use annotations；这些语义须从可保留的属性声明或生成 schema 承接，不能把类型令牌未携带解释成没有语义约束。来源须拥有申请的每个字段；可空来源不能满足非空申请，非空来源可以满足可空申请；嵌套对象与集合递归代入实际泛型，不以类型擦除后的 List 相同判定覆盖。缺字段与字段值为 null 分开，构造器默认值不用于伪造来源覆盖；数值收窄、字符串转数值等转换不暗中成为结构匹配。递归类型分析须记录正在比较的类型对，避免无限展开；不能把未解析泛型或未知 shape 当作兼容。
 
 类型元数据分析阶段不构造业务对象或执行 getter。完成覆盖与精确选择后才读取来源，并只遍历申请字段进行投影；来源自己的读取实现可以解析完整文件或执行自己的数据库访问，框架不据此施加全局存储策略限制。不要为投影先反射序列化整个返回对象而执行申请之外的 getter。目标对象用申请侧实际 Class 及完整泛型构造；同名不同 loader 的对象不能强转，契约 ID/shape 也不能代替 Class 身份。失败区分不覆盖、来源歧义、来源读取失败与目标构造失败；不返回填充默认值的伪成功，不重选 live 来源掩盖失败。取消沿原调用传播，来源拥有其读取句柄并负责终结；框架拥有本次建立的 snapshot/lease 和投影临时状态，失败或取消即释放。成功结果若已完全物化且脱离来源，返回前释放这些临时 owner；若支持晚读或延迟依赖，则结果须保持其所需 snapshot/material 可达并承接释放责任，不能提前关闭，也不能由全局缓存永久保留。当前无法承接的形态在交付结果前具名失败并释放，不改变普通 Operation 的返回能力。
 
-技术取舍：全生成 reader/projector 能避免运行时反射，但 KSP 官方明确不检查表达式/语句，无法仅凭现有处理器发现方法体里的 `read<Requested>()`；完整生成还须另行解决目标类型发现，不能把它描述成现有 KSP 已自然具备的能力，也不能据此断言只有编译器接线或逐子集注册两种办法。当前优先运行时完整类型入口，来源目录仍走已有生成通路。本轮推荐直接复用已有 kotlin-reflect 的类型描述、属性访问和构造器调用，暂不为 Resource 增加 Jackson 运行时依赖：覆盖计划本来就必须在读取前确定字段与目标构造参数，投影只需把选中的值递归构造成请求类型。Kotlin 的 primaryConstructor/callBy 已提供构造调用，无须另外把对象变成 JSON 再映射。自研部分仍包括泛型替换、结构覆盖、属性到构造参数的计划及失败/所有权处理，不能把反射库当作现成完整投影器。计划优先选择公开且可满足申请的 primary constructor；没有这样的 primary constructor 时，只接受能由已验证字段唯一确定的公开构造器，不按反射枚举顺序猜。任何申请字段即使有构造默认值也不能缺失。目标构造不可确定、字段无法赋予或实际对象图不能按计划构造时明确 ProjectionFailed，不能绕过构造器写私有状态。该机制支持普通构造型 Kotlin 数据请求的目标不是“任意对象克隆”；接口、特殊构造、递归对象及值类按实际计划能力诊断，不对普通 Operation 作全局禁令。
+技术取舍：全生成 reader/projector 能避免运行时反射，但 KSP 官方明确不检查表达式/语句，无法仅凭现有处理器发现方法体里的 `read<Requested>()`；完整生成还须另行解决目标类型发现，不能把它描述成现有 KSP 已自然具备的能力，也不能据此断言只有编译器接线或逐子集注册两种办法。当前优先运行时完整类型入口，来源目录仍走已有生成通路。
 
-Jackson Kotlin 仍是比较过的替代方案：它提供成熟 Kotlin 对象构造，但不能删除本项目的覆盖规则、精确类型归属或选择字段读取，反而需要核对类型转换、默认值、null、泛型及 mapper cache。SDK 构建端已有 Jackson 不代表 Host 运行时零成本。若 Diagnose 实际需求暴露标准反射构造不能满足的具体形态，再围绕该形态比较成熟适配器，不提前堆叠通用映射框架。Android/R8 元数据保留及实际构造能力仍须在真实插件产物上验证，不以官方 JVM API 文档代替 Android 结果。
+**成熟方案调查与选型状态。** 用户进一步指出数据库、JDBC 与 npm 生态已有同类能力，上一版“先以项目反射投影器实现”的默认选型退回候选；不能仅证明标准反射能调用构造器，就判定整体自研最省维护。已核验的成熟机制如下，后续按同一调用体验与 Android 优先约束比较可复用执行器/适配层，而不是要求作者接受另一个复杂入口：
+
+| 机制 | 已有能力 | 接入本项目还需核对的边界 |
+| --- | --- | --- |
+| Spring Data projections | 独立接口/DTO 投影、调用时指定结果 Class 的动态投影；部分存储模块可减少读取字段 | 原模型基于已知 repository/aggregate；普通 Kotlin 请求、多版本 Class、Android 依赖与可拆出的投影能力不能直接假定已适配 |
+| GraphQL 执行模型 | 申请字段与参数、schema 校验、resolver 执行；读取逻辑可访问不同存储 | 逻辑 schema/根字段与插件来源目录如何生成和关联；caller/domain 多版本选择不由通用 GraphQL schema 自动提供；不要求作者手写另一份 SDL |
+| Apache Calcite adapters | 将 JDBC、文件及其他数据源暴露为 schema/table，并承接关系查询、投影和优化 | 普通来源方法如何适配、是否引入本任务不需要的关系模型/SQL规划；Android 实际兼容与运行成本尚未验证 |
+| JDBC / TypeORM | JDBC 提供连接、参数化执行及结果集；TypeORM 的 select/where 提供字段选择与条件查询 | 它们从已知连接/表/实体出发；能复用具体存储侧能力，但不据此声称已解决插件目录的自动来源选择或 Kotlin 类空间映射 |
+| 现有 kotlin-reflect | 完整类型描述、属性访问和构造调用，无新增 Host 依赖 | 仍需自研覆盖、泛型替换与构造计划；保留为最小基线，不能拿通用反射当现成投影执行器 |
+
+以上是能力核对，不是某框架已获选或 Android 运行通过。成熟框架对 Kotlin class 构造、缺字段/default/null、嵌套类型的实际限制不能转化为普通 Operation 的全局类型禁令。schema、读取选择及投影可以分别复用，不要求为一个环节采用某库就同时搬入它整套容器。当前批准对象不再是上一版 ref 优先接口或纯反射实现；完成针对性接入比较后再确定具体实现方案。
 
 投影计划及映射器缓存不得成为全局 loader 根；按实际来源/目标类型和精确捕获图关联，由持有它的请求/对象所有者保持可达，不能以关闭管理会话使普通对象强制失效。冻结来源读取代码仍不冻结内容：Host 数据沿 revision/object lease；插件来源若承诺冻结内容，则须返回其真实快照或把本次所需数据物化成拥有明确生命周期的副本。只支持 live 读取的来源不能伪造 frozen 成功，也不因此禁止普通 live 访问。
 
 实施承接与必要验证：在现有 Resource 读取入口原位增加类型令牌、覆盖与投影，保留 Host 存储事务、原始来源 bytes、CRUD 和导出责任；acceptedContracts/codec 的格式校验保留在底层，不继续充当 typed 子集入口。旧 ContractAwareExtensionArea 桥的真实消费者须迁入既有精确选择后删除，不在旁边新建第二套绑定图。仅在 Diagnose 实际 Host 调用链加入完整来源到独立子集的读取，以及缺字段/nullable 不兼容、不同类空间目标、多版本捕获后来源变更、显式内容快照等能区分正确与伪实现的断言；复用已有测试，不建独立资格工程。现有 bytes/export/Operation 通过不能代证此项完成。
 
-**冻结与真实调用链推演。** 调用者通过 `snapshot<Requested>(ref)` 获取 typed 内容快照，与现有原始 bytes freeze/export 区分；快照的 `read()` 返回同一申请类型的新值，不要求作者提供序列化器。typed 内容冻结沿同一读取/投影计划把本次申请字段固定为已有不可变 PluginValue 表示，并保存确切来源与申请类型事实；不再新造一套值树。只存申请字段，因此之后要求未捕获字段时明确不覆盖，不回读 live 来源。每次由冻结值构造请求对象，不能让调用者修改一次返回对象就改写后续冻结结果。Host 可证明其原 revision 身份；私有来源的复制只证明本次读取值被固定，不伪造数据库事务 revision 或声称不同查询发生在同一事务。需要数据库一致快照的来源由其读取业务实际提供一致结果/快照；若其读返回对象还依赖 cursor、lazy getter 等晚资源，须在资源有效期间完成读取物化并由所属 owner 终结，普通方法返回后已失效的 cursor 不能被框架修复。无法得到所承诺冻结内容时明确失败，不以固定代码代替内容。普通实时 read 不强制经过 PluginValue，也不强制冻结。
+**冻结与真实调用链推演。** 调用者通过 `snapshot<Requested>(arguments = ...)` 获取自动匹配来源后的 typed 内容快照；显式 ref 仅为可选定位形式，两者共用同一选源与读取规则。该快照与现有原始 bytes freeze/export 区分；快照的 `read()` 返回同一申请类型的新值，不要求作者提供序列化器。typed 内容冻结沿同一读取/投影计划把本次申请字段固定为已有不可变 PluginValue 表示，并保存确切来源与申请类型事实；不再新造一套值树。只存申请字段，因此之后要求未捕获字段时明确不覆盖，不回读 live 来源。每次由冻结值构造请求对象，不能让调用者修改一次返回对象就改写后续冻结结果。Host 可证明其原 revision 身份；私有来源的复制只证明本次读取值被固定，不伪造数据库事务 revision 或声称不同查询发生在同一事务。需要数据库一致快照的来源由其读取业务实际提供一致结果/快照；若其读返回对象还依赖 cursor、lazy getter 等晚资源，须在资源有效期间完成读取物化并由所属 owner 终结，普通方法返回后已失效的 cursor 不能被框架修复。无法得到所承诺冻结内容时明确失败，不以固定代码代替内容。普通实时 read 不强制经过 PluginValue，也不强制冻结。
 
-具体输入采用 DiagnosePlanDocument(1, "Default checks", ["app-uid", "runtime"], "")，调用者申请自己的 PlanHeading(displayName: String)。Host 分支读取实际已选择 ResourceRef 的 revision，经捕获的 codec 得到完整数据；私有分支使用 Provider/选择业务交付的 ResourceSourceRef，调用已绑定 read(PlanKey) 返回完整数据。二者先分别证明 displayName: String 覆盖，读取后只投影该属性，在调用者真实类空间构造 PlanHeading("Default checks")；不读取 notes/checkIds 的 getter 作为投影步骤，不要求来源认识 PlanHeading。来源同名不同 Class 不能 cast，必须沿上述字段/构造计划。若请求多加 missingField，则在调用读取业务之前返回 NotCovered；如果来源的 displayName 是 String?，不能以这次恰好非空绕过覆盖判断。
+具体输入采用 DiagnosePlanDocument(1, "Default checks", ["app-uid", "runtime"], "")，调用者申请自己的 PlanHeading(displayName: String)。默认请求 read<PlanHeading>(arguments = {id: "daily"}) 先从可见来源中筛出输出覆盖且接受 id:String 的入口，沿当前 caller/domain 规则唯一选择，再捕获精确方法/材料并通过既有 factory 调用 read("daily")；调用者不取得 PrivatePlans，也不预建 ref。Host 分支同样由目录中的可读来源接收定位参数，最终在原 index/revision 与 codec 路径读取，不把 Host 的存储实现暴露给调用者；已有精确 ResourceRef 的场景可以直接进入该分支。二者先分别证明 displayName: String 覆盖，读取后只投影该属性，在调用者真实类空间构造 PlanHeading("Default checks")；不读取 notes/checkIds 的 getter 作为投影步骤，不要求来源认识 PlanHeading。来源同名不同 Class 不能 cast，必须沿上述字段/构造计划。若请求多加 missingField，则在调用读取业务之前返回 NotCovered；如果来源的 displayName 是 String?，不能以这次恰好非空绕过覆盖判断。
 
-捕获来源 A-v1 后升级/禁用/逻辑撤出不改变已持引用的 receiver/callable；其晚加载材料沿原普通对象持有规则保留。若私有库随后变更，普通 live read 可以看到新内容；已完成 typed 内容冻结则继续返回原捕获字段，不再调用来源。验证在现有 Diagnose 真实路径对比这两者，不能用一次成功读回代证。原 DiagnoseSession 读取完整计划仍能申请 DiagnosePlanDocument；追加独立 PlanHeading 用法证明子集，原 Host Provider 保存/选择/导出链不由测试私造入口替代。
+请求解析或显式引用捕获来源 A-v1 后，升级/禁用/逻辑撤出不改变该次已固定计划的 receiver/callable；其晚加载材料沿原普通对象持有规则保留。若私有库随后变更，普通 live read 可以看到新内容；已完成 typed 内容冻结则继续返回原捕获字段，不再调用来源。验证在现有 Diagnose 真实路径对比这两者，不能用一次成功读回代证。原 DiagnoseSession 读取完整计划仍能申请 DiagnosePlanDocument；追加独立 PlanHeading 用法证明子集，原 Host Provider 保存/选择/导出链不由测试私造入口替代。
 
-事实依据：[KSP 官方能力边界](https://kotlinlang.org/docs/ksp-overview.html)、[Kotlin 反射](https://kotlinlang.org/docs/reflection.html)、[Kotlin 构造调用](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.reflect/-k-callable/call-by.html)、[Jackson Kotlin 构造与配置](https://github.com/FasterXML/jackson-module-kotlin)。以上为完整访问方向的可审查草案，未改变生产 API、引入运行时依赖或获得实施通过；普通数据请求的实际类型覆盖、来源引用生成和 Android 运行仍待实施证据。
+事实依据：[Spring Data projections](https://docs.spring.io/spring-data/commons/reference/repositories/projections.html)、[GraphQL execution](https://graphql.org/learn/execution/)、[Calcite adapters](https://calcite.apache.org/docs/adapter.html)、[JDBC 执行流程](https://docs.oracle.com/javase/tutorial/jdbc/basics/processingsqlstatements.html)、[TypeORM find options](https://typeorm.io/docs/working-with-entity-manager/find-options/)、[KSP 官方能力边界](https://kotlinlang.org/docs/ksp-overview.html)、[Kotlin 反射](https://kotlinlang.org/docs/reflection.html)、[Kotlin 构造调用](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.reflect/-k-callable/call-by.html)、[Jackson Kotlin 构造与配置](https://github.com/FasterXML/jackson-module-kotlin)。本轮按用户纠正将默认链改为 contract/参数驱动，撤回 b5aba7f9 的 ref 优先实施批准请求；成熟执行器选型仍在比较。以上未改变生产 API、引入运行时依赖或获得实施通过；普通数据请求的实际类型覆盖、来源引用生成和 Android 运行仍待实施证据。
 
 公开 `ResourceLibrary` 从当前仅 `commit/read/freeze` 扩充为 type-scoped query/create/update(expected revision)/delete(expected revision)/freeze，并返回 typed success/conflict/missing/unsupported-contract/decode/validation结果。metadata含ResourceRef、type、exact contract identity、owner group、origin（package/import/provider/derived）、revision、object digest/length/media type、display metadata和provenance。用户资源按plugin group保存，不位于安装目录；package资源由manifest中声明的contract投影为只读revision并进入同一query视图。
 

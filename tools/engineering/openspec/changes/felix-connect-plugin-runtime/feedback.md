@@ -2,11 +2,11 @@
 
 ## 当前方向：调用者申请数据 contract 子集，自动匹配资源来源
 
-状态：2026-12-26 用户明确纠正“都是自动检测contract子集了，那么调用者应该知道自己申请的是什么”。撤回上一轮“统一查询是否覆盖插件自有存储，还是调用各插件不同方法”的二选一问题；不能以当前实现缺失反推这一需求待定。当前收口设计与实现差距，不把示例 API 或投影机制视为已批准实现，不继续按静态 codec 自动筛选组织上层资源访问。
+状态：用户最新明确默认调用应只声明 contract 子集及必要定位参数，由框架自动匹配来源，不先取得具体来源 ref。撤回 b5aba7f9 的 ref 优先接口批准请求；ref 只保留为可选精确来源/修订定位。数据库/JDBC/GraphQL/ORM 等成熟能力须先评估，纯反射投影不再作为预设选型。2026-12-26 用户此前明确纠正“都是自动检测contract子集了，那么调用者应该知道自己申请的是什么”。撤回上一轮“统一查询是否覆盖插件自有存储，还是调用各插件不同方法”的二选一问题；不能以当前实现缺失反推这一需求待定。当前收口设计与实现差距，不把示例 API 或投影机制视为已批准实现，不继续按静态 codec 自动筛选组织上层资源访问。
 
 ### 已定要求
 
-- 调用者申请明确、可类型化的数据 contract 子集；系统自动检测来源合同能否覆盖申请，沿既有 caller/domain 精确选择和 factory 取得来源，读取并投影为调用者申请的类型。调用者不用先猜数据布局或逐个挑 codec。
+- 调用者申请明确、可类型化的数据 contract 子集；系统自动检测来源合同能否覆盖申请，沿既有 caller/domain 精确选择和 factory 取得来源，读取并投影为调用者申请的类型。调用者不用先猜数据布局、逐个挑 codec、resolve 具体来源 Operation 或制作来源 ref；需要定位记录时再提供参数。
 - Host 托管资源和主动对外提供数据的插件自有存储都参与这条访问链。插件内部使用数据库、文件或其他方式由插件决定；不要求迁入 Host 数据库，不自动读取未暴露的私有数据，也不强制每个插件再手写 repository/adapter/interface。
 - codec 只服务来源需要的编解码。原始内容和处理结果的不可变保存、metadata/revision/来源关系仍由相应存储 owner 承接；不能以整个 BLOB 的读回代替结构化子集访问。
 - 字段覆盖与查询条件分别判断：拥有某字段不自动证明能满足任何筛选、排序或分页语义。用户已定的是子集申请和自动匹配；通用查询语言、查询下推、全量读取后投影的取舍不是本次自行新增的规则。
@@ -16,7 +16,7 @@
 
 ResourceLibrary.query(type) 当前只按 type.id 与 acceptedContracts 筛记录；read/freeze 面向完整内容。ResourceContractId 标识和普通 Operation 的 callable shape 目前都不能证明 Resource 字段子集投影已实现。PluginStorage 只提供路径，插件自有存储尚未接入上述统一访问。普通贡献、精确绑定、factory 和已验证原始字节保存可复用，但不能将这些局部成功记成子集访问完成。
 
-技术细化已写入 complete-plugin-host-non-ui/design.md 的 ResourceLibrary 原段，仍是待批准草案：完整申请类型令牌、普通读取方法的一次 ResourceSource 标记、不透明进程内来源引用、统一 typed read、按实际来源区分结果身份，以及 typed 内容 snapshot。目标构造推荐复用已有 Kotlin 反射，不为此另添 JSON mapper；自动来源发现不冒充私有记录枚举，固定代码不冒充固定内容。实际 schema/覆盖/投影及 Android 行为均未实现，不能以文档审查代证。
+技术细化仍在 complete-plugin-host-non-ui/design.md 的 ResourceLibrary 原段。主链已修正为“申请输出 contract 与参数 → 静态覆盖/参数适配 → caller/domain 精确选择 → 原 factory/读取链 → 投影”，并补充 Spring Data、GraphQL、Calcite、JDBC/TypeORM 的成熟机制核对；具体执行器选型仍待接入比较，不把 JVM 文档当 Android 证据。旧 ref 优先草案已被用户纠正取代，旧独立审查不等于新链实施批准。实际 schema/覆盖/投影及 Android 行为均未实现，步骤7未完成。
 
 无当前实现上下文的 gpt-6.1-sol medium 已按该纠正给出同一最小链路建议。先前 ScanRecords 领域方法只是访问实现示意，不能替代自动 contract 子集机制。本轮不新增数据库、查询 DSL 或组件容器；具体 API 用法只在上述正式设计原段维护为待批准草案，不视为实施授权，步骤7保留未完成状态。
 
