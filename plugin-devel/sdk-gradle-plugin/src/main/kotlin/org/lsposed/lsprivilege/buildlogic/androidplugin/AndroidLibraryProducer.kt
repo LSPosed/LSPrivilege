@@ -47,6 +47,12 @@ internal fun configureAndroidLibraryProducer(
     }
     components.onVariants(components.selector().all()) { variant ->
         if (variant.name == extension.variant.get()) {
+            configurations.named("androidPluginJvmApiElements") {
+                variant.buildType?.let { buildType ->
+                    attributes.attribute(com.android.build.api.attributes.BuildTypeAttr.ATTRIBUTE,
+                        objects.named(com.android.build.api.attributes.BuildTypeAttr::class.java, buildType))
+                }
+            }
             extension.minSdk.convention(variant.minSdk.apiLevel)
             variant.sources.resources?.addGeneratedSourceDirectory(content, AndroidContentTask::outputDirectory)
             dependencies.from(variant.compileClasspath)

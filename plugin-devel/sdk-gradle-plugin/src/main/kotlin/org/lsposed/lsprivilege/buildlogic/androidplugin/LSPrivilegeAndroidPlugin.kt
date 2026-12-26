@@ -145,6 +145,8 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
         configurations.create("androidPluginBundleElements") {
             isCanBeResolved = false
             isCanBeConsumed = true
+            attributes.attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE,
+                objects.named(org.gradle.api.attributes.Usage::class.java, "lsprivilege-android-bundle"))
             outgoing.capability(coordinates.map { (group, artifact, version) -> "$group:$artifact:$version" })
             outgoing.artifact(android.flatMap { it.androidBundle }) {
                 classifier = publishedAndroid.classifier
@@ -230,6 +232,8 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
             isCanBeResolved = false
             isCanBeConsumed = true
             attributes {
+                attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE,
+                    objects.named(org.gradle.api.attributes.Usage::class.java, "lsprivilege-repository"))
                 attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements::class.java, "lsprivilege-repository"))
             }
             outgoing.capability(coordinates.map { (group, artifact, version) -> "$group:$artifact:$version" })
@@ -238,6 +242,8 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
         configurations.create("androidPluginFeatureElements") {
             isCanBeResolved = false
             isCanBeConsumed = true
+            attributes.attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE,
+                objects.named(org.gradle.api.attributes.Usage::class.java, "lsprivilege-feature"))
             outgoing.artifact(feature.flatMap { it.featureFile })
         }
         configurations.create("androidPluginDistributionElements") {
@@ -245,7 +251,7 @@ class LSPrivilegeAndroidPlugin : Plugin<Project> {
             isCanBeConsumed = true
             attributes {
                 attribute(org.gradle.api.attributes.Category.CATEGORY_ATTRIBUTE, objects.named(org.gradle.api.attributes.Category::class.java, org.gradle.api.attributes.Category.LIBRARY))
-                attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE, objects.named(org.gradle.api.attributes.Usage::class.java, org.gradle.api.attributes.Usage.JAVA_RUNTIME))
+                attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE, objects.named(org.gradle.api.attributes.Usage::class.java, "lsprivilege-distribution"))
                 attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements::class.java, "zip"))
                 attribute(org.gradle.api.attributes.java.TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
                     objects.named(org.gradle.api.attributes.java.TargetJvmEnvironment::class.java, org.gradle.api.attributes.java.TargetJvmEnvironment.ANDROID))
