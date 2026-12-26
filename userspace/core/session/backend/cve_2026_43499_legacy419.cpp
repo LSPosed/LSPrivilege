@@ -65,7 +65,7 @@ namespace lsprivilege::session::backend {
         constexpr uint64_t kScheduleOff = 0x11a61f0ULL;
         constexpr uint64_t kScheduleLen = 0xdc8ULL;
         constexpr uint64_t kInitStackOff = 0x1da0000ULL;
-        constexpr int kT2TimeoutMs = 1500;
+        constexpr int kT2TimeoutMs = 3000;
         constexpr int kCleanupTimeoutMs = 200;
 
         struct Prec {
@@ -393,7 +393,7 @@ namespace lsprivilege::session::backend {
             ms(250);
             s.w_queued = 1; ms(250);
             int r1 = cmp_requeue_pi(&f[1], &f[0]);
-            pr_info("legacy419: requeue1=%d\n", r1);
+            pr_info("legacy419: requeue1=%d t2_done_at_requeue=%d\n", r1, s.t2_done);
             if (r1 != -EDEADLK) { cleanup_stage(s); return false; }
             /* Wait for T2 timeout while W is still blocked in the wait. */
             for (int i = 0; i < kT2TimeoutMs + 3000 && !s.t2_done; i++) ms(1);
