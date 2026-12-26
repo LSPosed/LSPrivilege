@@ -419,6 +419,11 @@ Two non-obvious fixes were required for the app path to work reliably:
    own CPU at `nice -20` (H_B at `nice -10`) so W is not rescheduled in the
    stamp→trigger window.
 
+3. **Retry the `current` leak under load.** The initial 1 µs `nanosleep`
+   sampling loop can miss `__schedule` when the timer expires before
+   `schedule_hrtimeout_range_clock()` reaches `schedule()`. The backend retries
+   up to three times with 50 µs sleeps and logs sample counts on failure.
+
 Because the exploit leaves dangling `pi_blocked_on` state per stage, run it
 once per boot and let post-boot load settle before running.
 
