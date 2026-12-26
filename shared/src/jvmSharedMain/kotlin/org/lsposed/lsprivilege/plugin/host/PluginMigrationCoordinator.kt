@@ -14,6 +14,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.lsposed.lsprivilege.plugin.api.*
 
 internal data class MigrationInputRevision(
@@ -146,133 +148,25 @@ internal class LeasedHostObjectPayload(
     }
 }
 
-/** Adds the Manager selection CAS to a scope authority without moving scope ownership into the Manager. */
+/** Rechecks the captured management graph inside the coordinator's transaction lock. */
 internal class SelectionBoundMigrationAuthority(
     private val delegate: PluginMigrationAuthority,
-    private val selectedIdentity: (PluginCoordinate) -> PluginIdentity?,
-) : PluginMigrationAuthority, StagedPluginMigrationAuthority {
-    override fun committed(idempotencyKey: String): MigrationCommitFact? = delegate.committed(idempotencyKey)
-
+    private val available: () -> Boolean,
+) : PluginMigrationAuthority by delegate {
     override fun freeze(descriptor: PluginMigrationDescriptor): FrozenMigrationAuthority {
-        val selected = requireNotNull(selectedIdentity(descriptor.owner)) {
-            "migration owner has no selected exact installation"
-        }
-        require(selected == descriptor.implementation.module.plugin) {
-            "migration implementation is not the selected exact installation"
-        }
-        val targetCodecIdentity = descriptor.targetCodec?.module?.plugin
-        if (targetCodecIdentity != null) {
-            require(selectedIdentity(PluginCoordinate(targetCodecIdentity.feature.groupId, targetCodecIdentity.feature.artifactId)) == targetCodecIdentity) {
-                "migration target codec is not the selected exact installation"
-            }
-        }
-        val scope = delegate.freeze(descriptor)
-        return SelectionFrozenMigrationAuthority(selected.migrationSelectionIdentity(), targetCodecIdentity?.migrationSelectionIdentity(), scope)
+        check(available()) { "Migration target graph is no longer available" }
+        return delegate.freeze(descriptor)
     }
 
-    override fun prepareOutput(
-        id: String,
-        mediaType: String,
-        payload: ReadablePayload,
-        maximumLength: Long,
-    ): Pair<MigrationPreparedObject, PreparedHostObject> =
-        delegate.prepareOutput(id, mediaType, payload, maximumLength)
-
-    override fun prepareOutput(
-        id: String,
-        mediaType: String,
-        payload: ReadablePayload,
-        maximumLength: Long,
-        contract: ResourceContractId?,
-    ): Pair<MigrationPreparedObject, PreparedHostObject> =
-        delegate.prepareOutput(id, mediaType, payload, maximumLength, contract)
-
-    override fun recoverOutputs(referenced: Set<HostObjectRef>): HostObjectRecovery =
-        delegate.recoverOutputs(referenced)
-
-    override fun commit(
-        descriptor: PluginMigrationDescriptor,
-        expected: FrozenMigrationAuthority,
-        outputs: List<MigrationPreparedObject>,
-    ): MigrationAuthorityCommitResult {
-        val bound = expected as? SelectionFrozenMigrationAuthority
-            ?: return MigrationAuthorityCommitResult.Stale("selection freeze owner is missing")
-        val current = selectedIdentity(descriptor.owner)
-        if (current?.migrationSelectionIdentity() != bound.selectionIdentity) {
-            return MigrationAuthorityCommitResult.Stale("selected exact installation changed")
-        }
-        if (descriptor.targetCodec?.module?.plugin?.let { selectedIdentity(PluginCoordinate(it.feature.groupId, it.feature.artifactId)) }?.migrationSelectionIdentity() !=
-            bound.targetCodecSelectionIdentity
-        ) {
-            return MigrationAuthorityCommitResult.Stale("target codec exact installation changed")
-        }
-        return delegate.commit(descriptor, bound.scope, outputs).let { result ->
-            when (result) {
-                is MigrationAuthorityCommitResult.Committed -> MigrationAuthorityCommitResult.Committed(
-                    result.fact.copy(selectionIdentity = bound.selectionIdentity),
-                )
-                is MigrationAuthorityCommitResult.Stale -> result
-            }
-        }
-    }
-
-    override suspend fun prepareAuthorityCommit(
-        descriptor: PluginMigrationDescriptor,
-        expected: FrozenMigrationAuthority,
-        outputs: List<MigrationPreparedObject>,
-    ): PreparedMigrationAuthorityCommit {
-        val bound = expected as? SelectionFrozenMigrationAuthority
-            ?: error("selection freeze owner is missing")
-        val staged = delegate as? StagedPluginMigrationAuthority
-        return staged?.prepareAuthorityCommit(descriptor, bound.scope, outputs)
-            ?: DirectPreparedMigrationAuthorityCommit
-    }
-
-    override fun commitPrepared(
-        descriptor: PluginMigrationDescriptor,
-        expected: FrozenMigrationAuthority,
-        outputs: List<MigrationPreparedObject>,
-        prepared: PreparedMigrationAuthorityCommit,
-    ): MigrationAuthorityCommitResult {
-        val bound = expected as? SelectionFrozenMigrationAuthority
-            ?: return MigrationAuthorityCommitResult.Stale("selection freeze owner is missing")
-        val current = selectedIdentity(descriptor.owner)
-        if (current?.migrationSelectionIdentity() != bound.selectionIdentity) {
-            return MigrationAuthorityCommitResult.Stale("selected exact installation changed")
-        }
-        if (descriptor.targetCodec?.module?.plugin?.let { selectedIdentity(PluginCoordinate(it.feature.groupId, it.feature.artifactId)) }?.migrationSelectionIdentity() !=
-            bound.targetCodecSelectionIdentity
-        ) {
-            return MigrationAuthorityCommitResult.Stale("target codec exact installation changed")
-        }
-        val result = (delegate as? StagedPluginMigrationAuthority)?.commitPrepared(
-            descriptor,
-            bound.scope,
-            outputs,
-            prepared,
-        ) ?: delegate.commit(descriptor, bound.scope, outputs)
-        return when (result) {
-            is MigrationAuthorityCommitResult.Committed -> MigrationAuthorityCommitResult.Committed(
-                result.fact.copy(selectionIdentity = bound.selectionIdentity),
-            )
-            is MigrationAuthorityCommitResult.Stale -> result
-        }
+    override fun commit(descriptor: PluginMigrationDescriptor, expected: FrozenMigrationAuthority,
+        outputs: List<MigrationPreparedObject>): MigrationAuthorityCommitResult {
+        if (!available()) return MigrationAuthorityCommitResult.Stale("Migration target graph changed")
+        return delegate.commit(descriptor, expected, outputs)
     }
 }
 
 private data object DirectPreparedMigrationAuthorityCommit : PreparedMigrationAuthorityCommit {
     override fun close() = Unit
-}
-
-private class SelectionFrozenMigrationAuthority(
-    override val selectionIdentity: String,
-    val targetCodecSelectionIdentity: String?,
-    val scope: FrozenMigrationAuthority,
-) : FrozenMigrationAuthority {
-    override val generation: Long get() = scope.generation
-    override val inputs: List<PluginMigrationInput> get() = scope.inputs
-    override val revisions: List<MigrationInputRevision> get() = scope.revisions
-    override fun close() = scope.close()
 }
 
 internal interface RetainedMigrationImplementation : AutoCloseable {
@@ -311,6 +205,7 @@ internal class PluginMigrationCoordinator(
     private val runtimes: PluginMigrationRuntimeFactory? = null,
     transactionRoot: Path = root,
     private val prepareTimeoutMillis: Long = 60_000,
+    private val targetCodec: ExactExtensionRef? = null,
 ) {
     private val base = root.toAbsolutePath().normalize()
     private val transactionRoot = transactionRoot.toAbsolutePath().normalize()
@@ -324,6 +219,8 @@ internal class PluginMigrationCoordinator(
     }
 
     suspend fun migrate(descriptor: PluginMigrationDescriptor): PluginMigrationResult {
+        val commandContext = currentCoroutineContext()
+        commandContext.ensureActive()
         val mutableAuthority = authority as? PluginMigrationAuthority
             ?: error("migration coordinator was opened for recovery only")
         val runtimeFactory = requireNotNull(runtimes) { "migration runtime factory is unavailable" }
@@ -358,7 +255,7 @@ internal class PluginMigrationCoordinator(
                             StoredMigrationLedger.preparing(
                                 transactionId,
                                 descriptor,
-                                requireNotNull(frozen),
+                                requireNotNull(frozen), targetCodec,
                             ),
                         )
                     } catch (error: Throwable) {
@@ -476,8 +373,11 @@ internal class PluginMigrationCoordinator(
                     )
                 }
 
+                var commitStarted = false
                 val commit = try {
                     PluginStoreTransactionLock.withLock(transactionRoot) {
+                        commandContext.ensureActive()
+                        commitStarted = true
                         (mutableAuthority as? StagedPluginMigrationAuthority)?.commitPrepared(
                             descriptor,
                             exactFrozen,
@@ -486,6 +386,12 @@ internal class PluginMigrationCoordinator(
                         ) ?: mutableAuthority.commit(descriptor, exactFrozen, outputFacts)
                     }
                 } catch (error: Throwable) {
+                    if (!commitStarted) {
+                        val cleanup = closeAuthorityPrepared(exactAuthorityPrepared) + closePrepared(prepared) +
+                            closeOwners(opened, exactRetained, exactFrozen)
+                        failed(transactionId, descriptor, "MIGRATION_CANCELLED_BEFORE_COMMIT", cleanup)
+                        throw error
+                    }
                     // The authority may have published before its durability/readback step failed.
                     // Keep PREPARED and its bytes for recovery rather than aborting visible outputs.
                     prepared.forEach { it.second.deferToRecovery() }
@@ -785,6 +691,7 @@ private data class StoredMigrationLedger(
             transactionId: String,
             descriptor: PluginMigrationDescriptor,
             frozen: FrozenMigrationAuthority,
+            targetCodec: ExactExtensionRef?,
         ) = StoredMigrationLedger(
             transactionId = transactionId,
             idempotencyKey = descriptor.idempotencyKey,
@@ -801,13 +708,10 @@ private data class StoredMigrationLedger(
             implementationRef = descriptor.implementation.ledgerIdentity(),
             sourceContract = descriptor.sourceContract?.value,
             targetContract = descriptor.targetContract?.value,
-            targetCodecRef = descriptor.targetCodec?.ledgerIdentity(),
+            targetCodecRef = targetCodec?.ledgerIdentity(),
         )
     }
 }
-
-private fun PluginIdentity.migrationSelectionIdentity(): String =
-    kotlinx.serialization.json.JsonArray(listOf(feature.toString(), archiveSha256).map { kotlinx.serialization.json.JsonPrimitive(it) }).toString()
 
 private fun ExactExtensionRef.ledgerIdentity(): String = kotlinx.serialization.json.JsonArray(listOf(
     module.plugin.feature.toString(), module.plugin.archiveSha256, module.artifact.toString(),

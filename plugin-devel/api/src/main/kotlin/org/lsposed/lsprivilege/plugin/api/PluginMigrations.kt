@@ -16,7 +16,6 @@ data class PluginMigrationDescriptor(
     val implementation: ExactExtensionRef,
     val sourceContract: ResourceContractId? = null,
     val targetContract: ResourceContractId? = null,
-    val targetCodec: ExactExtensionRef? = null,
 ) {
     init {
         ApiValidation.stableCode(scopeId, "migration scope id")
@@ -25,11 +24,11 @@ data class PluginMigrationDescriptor(
         require(implementation.module.plugin.feature.groupId == owner.groupId &&
             implementation.module.plugin.feature.artifactId == owner.pluginId) { "migration implementation must belong to its owner" }
         if (scopeKind == PluginMigrationScopeKind.RESOURCE) {
-            require(sourceContract != null && targetContract != null && targetCodec != null) {
-                "resource migration must declare source contract, target contract and target codec"
+            require(sourceContract != null && targetContract != null) {
+                "resource migration must declare source contract and target contract"
             }
         } else {
-            require(sourceContract == null && targetContract == null && targetCodec == null) {
+            require(sourceContract == null && targetContract == null) {
                 "settings/storage migration cannot declare resource contract fields"
             }
         }

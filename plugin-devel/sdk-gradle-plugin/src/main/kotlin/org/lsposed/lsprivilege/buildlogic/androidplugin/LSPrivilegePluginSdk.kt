@@ -19,6 +19,8 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import javax.inject.Inject
 
 abstract class AndroidPluginExtension @Inject constructor() {
+    val data = AndroidDataDeclaration()
+    fun data(action: org.gradle.api.Action<AndroidDataDeclaration>) { action.execute(data) }
     val content = AndroidContentDeclaration()
     fun content(action: org.gradle.api.Action<AndroidContentDeclaration>) { action.execute(content) }
     abstract val sdkDirectory: DirectoryProperty
@@ -133,6 +135,7 @@ class LSPrivilegePluginSdk : Plugin<Project> {
             group = "build"
             description = "Convert this standard bnd bundle to an Android DEX bundle."
             jvmBundle.set(bundleFile)
+            dataJson.set(providers.provider { extension.data.json() })
             d8Jar.set(extension.sdkDirectory.file(extension.buildToolsVersion.map { "build-tools/$it/lib/d8.jar" }))
             if (!androidLibrary) androidJar.set(extension.sdkDirectory.file(extension.compileSdk.map { "platforms/android-$it/android.jar" }))
             libraries.from(platformLibraries)

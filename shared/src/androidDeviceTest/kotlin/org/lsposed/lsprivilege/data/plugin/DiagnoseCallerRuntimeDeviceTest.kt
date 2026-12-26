@@ -36,12 +36,16 @@ import org.lsposed.lsprivilege.plugin.api.ResourceMutationResult
 import org.lsposed.lsprivilege.plugin.api.ResourceType
 import org.lsposed.lsprivilege.plugin.api.ResourceUpdateRequest
 import org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult
+import org.lsposed.lsprivilege.plugin.api.read
+import org.lsposed.lsprivilege.plugin.api.snapshot
+import org.lsposed.lsprivilege.plugin.api.ResourceReadResult
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.host.*
 import org.lsposed.lsprivilege.plugin.host.distribution.*
 
 @RunWith(AndroidJUnit4::class)
 class DiagnoseCallerRuntimeDeviceTest {
+    data class PlanHeading(val displayName: String)
     @Test
     fun independentContributionsAggregateThroughOrdinaryOperation() = runBlocking {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
@@ -159,44 +163,6 @@ class DiagnoseCallerRuntimeDeviceTest {
             export(direct.record.ref, directBytes, ResourceExportView.ORIGINAL_SOURCE)
             val originalBytes = "legacy: \n${canonical.decodeToString()}\n".encodeToByteArray()
             val converted = import(originalBytes, true) as ResourceMutationResult.Committed<Any>
-            val migration = captured.plan.providers.single { it.publication.declarationId == "diagnose.migration" }.exactReference
-            val targetCodec = captured.plan.providers.single { it.exactReference.extensionPointId == "diagnose.planCodec" }.exactReference
-            val descriptor = org.lsposed.lsprivilege.plugin.api.PluginMigrationDescriptor(
-                org.lsposed.lsprivilege.plugin.api.PluginCoordinate(installation.featureId.groupId, installation.featureId.artifactId),
-                org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.RESOURCE,
-                resourceType.id, 0, 1, "diagnose.validation", migration,
-                resourceType.defaultContract, sourceContract, targetCodec,
-            )
-            val migrationContext = object : org.lsposed.lsprivilege.plugin.api.PluginMigrationContext {
-                override val descriptor = descriptor
-                override val inputs = emptyList<org.lsposed.lsprivilege.plugin.api.PluginMigrationInput>()
-            }
-            captured.runtime.migrationRuntimeFactory().retain(descriptor).use { retained ->
-                retained.open(migrationContext).use { runtime ->
-                    val payload = object : ReadablePayload {
-                        override fun open(): ArtifactReader = object : ArtifactReader {
-                            private val input = originalBytes.inputStream()
-                            override val size = originalBytes.size.toLong()
-                            override fun read(buffer: ByteArray, offset: Int, length: Int) = input.read(buffer, offset, length)
-                            override fun close() = input.close()
-                        }
-                    }
-                    val validated = runtime.validate(org.lsposed.lsprivilege.plugin.api.PluginMigrationOutput(
-                        "diagnose-output", "application/json", payload, sourceContract,
-                    ))
-                    validated.payload.open().use { reader ->
-                        val actual = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(1024)
-                        while (true) {
-                            val count = reader.read(buffer, 0, buffer.size)
-                            if (count < 0) break
-                            actual.write(buffer, 0, count)
-                        }
-                        assertArrayEquals("Codec validation must not rewrite migration output bytes", originalBytes, actual.toByteArray())
-                    }
-                }
-            }
-
             export(converted.record.ref, canonical)
             export(converted.record.ref, originalBytes, ResourceExportView.ORIGINAL_SOURCE)
             val count = library.query(resourceType).size
@@ -242,7 +208,30 @@ class DiagnoseCallerRuntimeDeviceTest {
             val expectedExport = "Diagnose report\n".encodeToByteArray() + report
             assertEquals(expectedExport.size.toLong(), fact.bytesWritten)
             assertArrayEquals(expectedExport, AndroidContentUriPluginArchiveSourceDeviceTestProvider.awaitWrite())
+            val oldHeading = (library.snapshot<PlanHeading>(direct.record.ref) as ResourceReadResult.Value).value
+            val migration = bootstrap.migrateResources(installation, "diagnose.plan-to-legacy")
+            assertEquals(migration.toString(), PluginMigrationTerminalStatus.COMMITTED, migration.status)
+            val migratedRef = direct.record.ref.copy(revision = direct.record.ref.revision + 1, contract = sourceContract)
+            val heading = library.read<PlanHeading>(migratedRef) as ResourceReadResult.Value
+            assertEquals(oldHeading.read(), heading.value)
+            export(migratedRef, "legacy:".encodeToByteArray() + directBytes)
+            assertEquals(PluginMigrationTerminalStatus.ALREADY_COMMITTED,
+                bootstrap.migrateResources(installation, "diagnose.plan-to-legacy").status)
+            assertEquals(PluginMigrationTerminalStatus.FAILED,
+                bootstrap.migrateResources(installation, "diagnose.plan-rejected").status)
+            assertEquals(heading.value, (library.read<PlanHeading>(migratedRef) as ResourceReadResult.Value).value)
+            assertEquals(heading.value, oldHeading.read())
+            val migrationRoute = captured.plan.providers.single { it.publication.declarationId == "diagnose.migration" }
+            val migrationObject = captured.runtime.create(migrationRoute.publication, migrationRoute.metadata.serviceType)
+            val gate = java.nio.file.Paths.get(migrationRoute.metadata.serviceType.getMethod("gatePath").invoke(migrationObject) as String)
+            val racing = async(kotlinx.coroutines.Dispatchers.Default) { bootstrap.migrateResources(installation, "diagnose.plan-stale") }
+            withTimeout(10_000) { while (!Files.exists(gate)) kotlinx.coroutines.delay(10) }
             manager.setFeatureGloballyEnabled(installation, false)
+            Files.write(gate.resolveSibling("migration-release"), byteArrayOf(1))
+            assertEquals(PluginMigrationTerminalStatus.STALE, racing.await().status)
+            assertEquals(heading.value, (library.read<PlanHeading>(migratedRef) as ResourceReadResult.Value).value)
+            assertEquals(heading.value, oldHeading.read())
+
             captured.runtime.close()
             val frozenHeading = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
                 try { type.getMethod("frozenResourceReads", Continuation::class.java).invoke(operation, continuation) }

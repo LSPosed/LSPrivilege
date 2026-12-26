@@ -52,6 +52,8 @@ internal data class ResourceObjectRow(
     val digest: String,
     val owner: String,
     val state: String,
+    val schemaJson: String? = null,
+    val bodyJson: String? = null,
 ) {
     fun ref() = HostObjectRef(key, length, digest)
     fun preparedRef(): HostObjectRef? = if (length < 0) null else ref()
@@ -137,11 +139,11 @@ internal interface ResourceDao {
     @Query("SELECT * FROM resource_objects")
     suspend fun objects(): List<ResourceObjectRow>
 
-    @Query("UPDATE resource_objects SET state = :state WHERE `key` = :key")
+    @Query("UPDATE resource_objects SET state = :state, schemaJson = CASE WHEN :state = 'READY' THEN NULL ELSE schemaJson END, bodyJson = CASE WHEN :state = 'READY' THEN NULL ELSE bodyJson END WHERE `key` = :key")
     suspend fun objectState(key: String, state: String)
 
-    @Query("UPDATE resource_objects SET length = :length, digest = :digest WHERE `key` = :key AND state = 'PREPARING'")
-    suspend fun completeObject(key: String, length: Long, digest: String): Int
+    @Query("UPDATE resource_objects SET length = :length, digest = :digest, schemaJson = :schemaJson, bodyJson = :bodyJson WHERE `key` = :key AND state = 'PREPARING'")
+    suspend fun completeObject(key: String, length: Long, digest: String, schemaJson: String?, bodyJson: String?): Int
 
     @Query("DELETE FROM resource_objects WHERE `key` = :key AND state = 'DELETING'")
     suspend fun removeDeletedObject(key: String)
@@ -193,7 +195,7 @@ internal interface ResourceDao {
     entities = [StoredResourceRecord::class, ResourceEntryRow::class, ResourceDocumentRow::class, ResourceObjectRow::class,
         ResourceRetentionRow::class, ResourceAuthorityRow::class, ResourceSchemaRow::class,
         ResourceMigrationCommitRow::class, ResourceMigrationOutputRow::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 internal abstract class ResourceDatabase : RoomDatabase() {
@@ -206,6 +208,12 @@ internal abstract class ResourceDatabase : RoomDatabase() {
             .addMigrations(object : Migration(1, 2) {
                 override suspend fun migrate(connection: SQLiteConnection) {
                     connection.prepare("CREATE TABLE IF NOT EXISTS resource_documents (id TEXT NOT NULL, revision INTEGER NOT NULL, typeId TEXT NOT NULL, schemaJson TEXT NOT NULL, bodyJson TEXT NOT NULL, PRIMARY KEY(id, revision, typeId))").use { it.step() }
+                }
+            })
+            .addMigrations(object : Migration(2, 3) {
+                override suspend fun migrate(connection: SQLiteConnection) {
+                    connection.prepare("ALTER TABLE resource_objects ADD COLUMN schemaJson TEXT").use { it.step() }
+                    connection.prepare("ALTER TABLE resource_objects ADD COLUMN bodyJson TEXT").use { it.step() }
                 }
             })
             // Room configures every rollback-journal connection with FULL synchronous durability.

@@ -14,7 +14,7 @@ import com.google.devtools.ksp.symbol.Variance
 internal class DefinitionProviderRenderer(private val generator: CodeGenerator) {
     fun generate(type: KSClassDeclaration, service: KSClassDeclaration, constructor: KSFunctionDeclaration?,
         dependencies: Dependencies, identity: String, factory: KSFunctionDeclaration? = null,
-        resourceReader: ResourceReaderFacts? = null): String {
+        resourceReader: ResourceReaderFacts? = null, resourceCodec: ResourceCodecFacts? = null): String {
         val declarationSource = factory ?: type
         val packageName = declarationSource.packageName.asString()
         val stableSuffix = java.security.MessageDigest.getInstance("SHA-256")
@@ -33,6 +33,7 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
                 override val serviceType: Class<*> get() = ${service.qualifiedName!!.asString()}::class.java
                 override val dependencies: List<ConstructorDependency> get() = listOf(${construction.metadata.joinToString(", ")})
                 ${resourceReader?.let { "override fun resourceReaderTypes(): ResourceReaderTypes = ResourceReaderTypes(kotlin.reflect.typeOf<${renderType(it.keyType)}>(), kotlin.reflect.typeOf<${renderType(it.valueType)}>())" }.orEmpty()}
+                ${resourceCodec?.let { "override fun resourceCodecType(): kotlin.reflect.KType = kotlin.reflect.typeOf<${renderType(it.valueType)}>()" }.orEmpty()}
                 override fun definition(input: DefinitionInput): CallerDefinition = CallerDefinition(input.exactKey) { lookup ->
                     ${construction.expression}
                 }

@@ -187,7 +187,7 @@ internal class PluginSelectionStore(private val root: Path) {
                 "Feature management state is not a regular file"
             }
             val document = json.parseToJsonElement(featureStatePath.readUtf8Text()).jsonObject
-            require(document.keys == setOf("schemaVersion", "enabled", "withdrawn")) { "unexpected Feature management state fields" }
+            require(document.keys == setOf("schemaVersion", "enabled", "withdrawn") || document.keys == setOf("schemaVersion", "enabled", "withdrawn", "revision")) { "unexpected Feature management state fields" }
             val version = document.getValue("schemaVersion").jsonPrimitive
             require(!version.isString && version.int == 1) { "unsupported Feature management state version" }
             val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
@@ -206,7 +206,7 @@ internal class PluginSelectionStore(private val root: Path) {
                 require(identities.distinct().size == identities.size) { "duplicate Feature installation in $field" }
                 return identities.toSet()
             }
-            FeatureManagementDiagnostic.Valid(FeatureManagementState(identities("enabled"), identities("withdrawn")))
+            FeatureManagementDiagnostic.Valid(FeatureManagementState(identities("enabled"), identities("withdrawn"), document["revision"]?.jsonPrimitive?.long ?: 0))
         } catch (error: Exception) {
             FeatureManagementDiagnostic.Corrupt(error.message ?: error::class.java.simpleName)
         }
@@ -231,6 +231,7 @@ internal class PluginSelectionStore(private val root: Path) {
         )
         atomicWrite(featureStatePath, JsonObject(mapOf(
             "schemaVersion" to JsonPrimitive(1),
+            "revision" to JsonPrimitive(Math.addExact(previous.revision, 1)),
             "enabled" to entries(next.enabled),
             "withdrawn" to entries(next.withdrawn),
         )).toString().encodeToByteArray())

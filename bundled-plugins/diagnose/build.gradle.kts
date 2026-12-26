@@ -27,6 +27,19 @@ dependencies {
 
 androidPlugin {
     minSdk.set(31)
+    data {
+        canonicalCodec("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
+            "org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanCodec")
+        resourceMigration("diagnose.plan-to-legacy", "org.lsposed.lsprivilege.firstparty.diagnose.plan", 0, 1,
+            "diagnose.migration", "org.lsposed.lsprivilege.firstparty.diagnose.plan",
+            "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
+        resourceMigration("diagnose.plan-stale", "org.lsposed.lsprivilege.firstparty.diagnose.plan", 1, 3,
+            "diagnose.migration", "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
+            "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
+        resourceMigration("diagnose.plan-rejected", "org.lsposed.lsprivilege.firstparty.diagnose.plan", 1, 2,
+            "diagnose.migration", "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
+            "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
+    }
     content {
         file("diagnose.fixture", "diagnose-fixture.txt", "text/plain")
         localization("diagnose", "en", "diagnose-en.json", default = true)
@@ -54,6 +67,7 @@ val versionTwoJvm = tasks.register<Jar>("diagnoseVersionTwoJar") {
 val primaryAndroid = tasks.named<AndroidDexBundleTask>("androidPluginBundle")
 val versionTwoAndroid = tasks.register<AndroidDexBundleTask>("diagnoseVersionTwoBundle") {
     jvmBundle.set(versionTwoJvm.flatMap { it.archiveFile })
+    dataJson.set(primaryAndroid.flatMap { it.dataJson })
     d8Jar.set(primaryAndroid.flatMap { it.d8Jar })
     androidJar.set(primaryAndroid.flatMap { it.androidJar })
     javaExecutable.set(primaryAndroid.flatMap { it.javaExecutable })

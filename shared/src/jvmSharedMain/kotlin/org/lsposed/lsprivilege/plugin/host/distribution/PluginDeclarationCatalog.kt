@@ -18,12 +18,21 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
 @Serializable internal data class StaticPluginDeclaration(val kind: String, val id: String, val type: String,
     val displayNameKey: String?, val domains: List<String>, val cardinality: String?, val contract: DeclarationContract?,
     val shape: DeclarationShape, val publication: DeclarationPublication?, val callables: List<DeclarationCallable>,
-    val resourceReader: DeclarationResourceReader? = null)
-@Serializable private data class BundleDeclarationProjection(val schemaVersion: Long, val declarations: List<StaticPluginDeclaration>)
+    val resourceReader: DeclarationResourceReader? = null,
+    val resourceCodec: ResourceDataSchema? = null,
+    val dataMigration: Boolean = false)
+@Serializable internal data class CanonicalCodecDeclaration(val contract: String, val contribution: String)
+@Serializable internal data class ResourceMigrationDeclaration(val id: String, val scope: String, val from: Long, val to: Long,
+    val implementation: String, val sourceContract: String, val targetContract: String)
+@Serializable internal data class PackageDataDeclarations(val schemaVersion: Long = 1,
+    val canonicalCodecs: List<CanonicalCodecDeclaration> = emptyList(),
+    val resourceMigrations: List<ResourceMigrationDeclaration> = emptyList())
+@Serializable private data class BundleDeclarationProjection(val schemaVersion: Long, val declarations: List<StaticPluginDeclaration>,
+    val data: PackageDataDeclarations = PackageDataDeclarations())
 
 internal sealed interface DeclarationCatalogState {
     /** Schema-readable facts, not a Ready instance or an assurance of complete ABI shape. */
-    data class Available(val declarations: List<StaticPluginDeclaration>) : DeclarationCatalogState
+    data class Available(val declarations: List<StaticPluginDeclaration>, val data: PackageDataDeclarations = PackageDataDeclarations()) : DeclarationCatalogState
     data class MissingProjection(val reason: String, val actual: JsonElement? = null) : DeclarationCatalogState
     data class UnsupportedVersion(val version: Long, val raw: JsonElement) : DeclarationCatalogState
     data class MalformedProjection(val reason: String, val reported: JsonElement? = null, val actual: JsonElement? = null) : DeclarationCatalogState
@@ -90,12 +99,32 @@ internal object PluginDeclarationCatalog {
                         val keys = projection.declarations.map { listOf(it.kind, it.id, it.type,
                             if (it.kind == "contribution") it.publication?.publicationId.orEmpty() else "") }
                         require(keys.distinct().size == keys.size) { "Repeated business declaration identity" }
-                        DeclarationCatalogState.Available(projection.declarations)
+                        validateData(projection.data, projection.declarations)
+                        DeclarationCatalogState.Available(projection.declarations, projection.data)
                     }
                 }
             }
         } catch (error: Exception) {
             DeclarationCatalogState.MalformedProjection(error.message.orEmpty(), reported, actual)
+        }
+    }
+
+    private fun validateData(data: PackageDataDeclarations, declarations: List<StaticPluginDeclaration>) {
+        require(data.schemaVersion == 1L) { "Unsupported package data schema: ${data.schemaVersion}" }
+        require(data.canonicalCodecs.map { it.contract }.distinct().size == data.canonicalCodecs.size) { "Duplicate canonical contract" }
+        require(data.resourceMigrations.map { it.id }.distinct().size == data.resourceMigrations.size) { "Duplicate migration id" }
+        fun publication(id: String) = declarations.singleOrNull { it.id == id && it.publication != null }
+            ?: error("Missing or ambiguous data publication: $id")
+        data.canonicalCodecs.forEach {
+            require(it.contract.isNotBlank()) { "Blank canonical contract" }
+            val codec = publication(it.contribution)
+            require(codec.kind == "contribution" && codec.resourceCodec != null) { "Canonical codec lacks typed contribution facts" }
+        }
+        data.resourceMigrations.forEach {
+            require(listOf(it.id, it.scope, it.sourceContract, it.targetContract).all(String::isNotBlank) && it.from >= 0 && it.to > it.from) {
+                "Invalid resource migration: ${it.id}"
+            }
+            require(publication(it.implementation).dataMigration) { "Migration publication lacks implementation facts: ${it.id}" }
         }
     }
 

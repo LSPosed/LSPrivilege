@@ -167,6 +167,23 @@ internal class AndroidPluginHostBootstrap(
         })
     }
 
+    internal suspend fun migrateResources(target: org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity,
+        migrationId: String): org.lsposed.lsprivilege.plugin.host.PluginMigrationResult {
+        val manager = PluginManager(runtimeRoot(), compatibility())
+        var data: PluginDataRuntime? = null
+        try {
+            return manager.migrateResources(target, migrationId) { input ->
+                val runtime = prepareCaptured(manager, input, PluginRuntimeEnvironment(localeSource.locale, { name -> LogManager.getLogger(name) },
+                    contextRoot = runtimeRoot().resolve("plugin-context"), preferencesStoreFactory = ::androidPluginPreferencesStore)).runtime
+                try { runtime.openDataRuntime(documentIo).also { data = it }; runtime }
+                catch (error: Throwable) { runCatching(runtime::close).onFailure(error::addSuppressed); throw error }
+            }
+        } finally {
+            // Keep Context data services alive through Prepare/Commit without invalidating retained ordinary objects.
+            java.lang.ref.Reference.reachabilityFence(data)
+        }
+    }
+
     private fun prepareCaptured(
         manager: PluginManager,
         input: org.lsposed.lsprivilege.plugin.host.StandardPreparationInput,

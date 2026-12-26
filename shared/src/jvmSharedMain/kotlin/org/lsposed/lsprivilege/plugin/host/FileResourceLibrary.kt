@@ -669,7 +669,7 @@ internal class FileResourceLibrary(
                     }
                     override fun read(bytes: ByteArray, offset: Int, length: Int) = reader.read(bytes, offset, length)
                 }
-                prepareContent(MIGRATION_OUTPUT_OWNER, input, minOf(maximumLength, MAX_RESOURCE_BYTES))
+                prepareContent(MIGRATION_OUTPUT_OWNER, input, minOf(maximumLength, MAX_RESOURCE_BYTES), payload as? MigrationByteArrayPayload)
             }
             MigrationPreparedObject(id, mediaType, prepared.ref, target) to prepared
         }
@@ -697,6 +697,14 @@ internal class FileResourceLibrary(
                 val byId = outputs.associateBy { it.id }
                 current.forEach { previous ->
                     val output = requireNotNull(byId[previous.id])
+                    val content = requireNotNull(dao.objectRow(output.ref.key))
+                    require(content.ref() == output.ref) { "Migration prepared object identity changed" }
+                    val hadDocument = dao.exactDocument(previous.id, previous.revision, previous.typeId) != null
+                    require(!hadDocument || content.schemaJson != null && content.bodyJson != null) {
+                        "Typed migration output has no prepared logical document"
+                    }
+                    if (content.schemaJson != null && content.bodyJson != null) dao.document(ResourceDocumentRow(
+                        previous.id, previous.revision + 1, previous.typeId, content.schemaJson, content.bodyJson))
                     publishRecord(previous.copy(revision = previous.revision + 1, objectKey = output.ref.key,
                         length = output.ref.length, digest = output.ref.sha256, mediaType = output.mediaType,
                         contractId = requireNotNull(output.contract).value))
@@ -797,7 +805,7 @@ internal class FileResourceLibrary(
         try { prepared.commit() } catch (_: Throwable) { prepared.deferToRecovery() }
     }
 
-    private suspend fun prepareContent(objectOwner: String, input: java.io.InputStream, maximumLength: Long): PreparedHostObject {
+    private suspend fun prepareContent(objectOwner: String, input: java.io.InputStream, maximumLength: Long, document: MigrationByteArrayPayload? = null): PreparedHostObject {
         val key = UUID.randomUUID().toString()
         var writer: HostObjectWriter? = null
         var prepared: PreparedHostObject? = null
@@ -809,7 +817,7 @@ internal class FileResourceLibrary(
             val output = requireNotNull(writer)
             val completed = output.use { it.writeFrom(input); it.finish() }.also { prepared = it }
             database.withWriteTransaction {
-                check(dao.completeObject(key, completed.ref.length, completed.ref.sha256) == 1) {
+                check(dao.completeObject(key, completed.ref.length, completed.ref.sha256, document?.schemaJson, document?.bodyJson) == 1) {
                     "resource preparation identity is no longer available"
                 }
             }

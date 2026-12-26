@@ -7,7 +7,37 @@ import org.lsposed.lsprivilege.plugin.api.PluginMigrationContext
 import org.lsposed.lsprivilege.plugin.api.PluginMigrationOutput
 
 @Operation(id = "diagnose.migration", domains = [ExecutionDomain.APP_UID])
-class DiagnoseMigration : PluginDataMigration {
-    override suspend fun prepare(context: PluginMigrationContext): List<PluginMigrationOutput> =
-        context.inputs.map { PluginMigrationOutput(it.id, it.mediaType, it.payload, context.descriptor.targetContract) }
+class DiagnoseMigration(private val pluginContext: org.lsposed.lsprivilege.plugin.api.PluginContext) : PluginDataMigration {
+    fun gatePath(): String = pluginContext.storage.resolveData("migration-gate").toString()
+
+    override suspend fun prepare(context: PluginMigrationContext): List<PluginMigrationOutput> {
+        check(context.descriptor.toVersion != 2L) { "Diagnose intentional migration preparation failure" }
+        if (context.descriptor.toVersion == 3L) {
+            val gate = java.nio.file.Paths.get(gatePath())
+            java.nio.file.Files.write(gate, byteArrayOf(1))
+            while (!java.nio.file.Files.exists(gate.resolveSibling("migration-release"))) kotlinx.coroutines.delay(10)
+        }
+        return context.inputs.map { source ->
+            val bytes = source.payload.open().use { reader ->
+                val output = java.io.ByteArrayOutputStream()
+                if (context.descriptor.sourceContract != context.descriptor.targetContract) output.write("legacy:".encodeToByteArray())
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val count = reader.read(buffer, 0, buffer.size)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            val payload = object : org.lsposed.lsprivilege.plugin.api.ReadablePayload {
+                override fun open(): org.lsposed.lsprivilege.plugin.api.ArtifactReader = object : org.lsposed.lsprivilege.plugin.api.ArtifactReader {
+                    private val input = bytes.inputStream()
+                    override val size = bytes.size.toLong()
+                    override fun read(buffer: ByteArray, offset: Int, length: Int) = input.read(buffer, offset, length)
+                    override fun close() = input.close()
+                }
+            }
+            PluginMigrationOutput(source.id, source.mediaType, payload, context.descriptor.targetContract)
+        }
+    }
 }

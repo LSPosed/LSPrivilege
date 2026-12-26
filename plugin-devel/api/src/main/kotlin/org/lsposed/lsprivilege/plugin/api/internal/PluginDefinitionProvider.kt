@@ -40,5 +40,6 @@ interface PluginDefinitionProvider {
     val serviceType: Class<*>
     val dependencies: List<ConstructorDependency>
     fun resourceReaderTypes(): ResourceReaderTypes? = null
+    fun resourceCodecType(): kotlin.reflect.KType? = null
     fun definition(input: DefinitionInput): CallerDefinition
 }

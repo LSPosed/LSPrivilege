@@ -65,6 +65,8 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
             put("definitionProvider", component.definitionProvider); put("publicationId", component.implementation)
         } } ?: JsonNull)
         component?.resourceReader?.let { put("resourceReader", it) }
+        component?.resourceCodec?.let { put("resourceCodec", it) }
+        if (component?.dataMigration == true) put("dataMigration", true)
         put("callables", JsonArray(functions.map { function ->
             val annotation = function.annotation("Operation")
             buildJsonObject {

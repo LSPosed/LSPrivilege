@@ -28,6 +28,19 @@ internal class ResourceReaderFactsBuilder(private val resolver: Resolver) {
     fun productType(type: KSType): KSType = expand(type)
 
     fun reader(product: KSType): ResourceReaderFacts {
+        val types = arguments(product, READER, 2)
+        val key = types[0]
+        val value = types[1]
+        require(value.nullability != Nullability.NULLABLE) { "ResourceReader value type must be non-null: $value" }
+        return ResourceReaderFacts(key, value, schema(key), schema(value), origins.toList())
+    }
+
+    fun codec(product: KSType): ResourceCodecFacts {
+        val type = arguments(product, "org.lsposed.lsprivilege.plugin.api.ResourceCodec", 1).single()
+        return ResourceCodecFacts(type, schema(type), origins.toList())
+    }
+
+    private fun arguments(product: KSType, target: String, arity: Int): List<KSType> {
         val found = linkedMapOf<String, KSType>()
         fun dependsOnCapture(type: KSType, captured: Set<KSTypeParameter>): Boolean {
             val expanded = expand(type)
@@ -41,8 +54,8 @@ internal class ResourceReaderFactsBuilder(private val resolver: Resolver) {
             declaration.containingFile?.let(origins::add)
             val name = requireNotNull(declaration.qualifiedName).asString()
             require(name !in path) { "ResourceReader inheritance cycle: $name" }
-            if (name == READER) {
-                require(concrete.arguments.size == 2) { "ResourceReader requires concrete K and T: $concrete" }
+            if (name == target) {
+                require(concrete.arguments.size == arity) { "ResourceReader requires concrete K and T: $concrete" }
                 require(capturedArguments.isEmpty()) {
                     "ResourceReader K/T depends on a captured factory/ancestor type parameter: $concrete"
                 }
@@ -78,11 +91,7 @@ internal class ResourceReaderFactsBuilder(private val resolver: Resolver) {
                 factoryFlow.arguments[index]?.origins?.keys?.any { it.frame == -1 } == true }
         }.toSet())
         require(found.size == 1) { "ResourceReader has conflicting or missing concrete K/T paths: ${found.keys}" }
-        val reader = found.values.single()
-        val key = expand(requireNotNull(reader.arguments[0].type).resolve())
-        val value = expand(requireNotNull(reader.arguments[1].type).resolve())
-        require(value.nullability != Nullability.NULLABLE) { "ResourceReader value type must be non-null: $value" }
-        return ResourceReaderFacts(key, value, schema(key), schema(value), origins.toList())
+        return found.values.single().arguments.map { expand(requireNotNull(it.type).resolve()) }
     }
 
     private fun requireBound(type: KSType) {

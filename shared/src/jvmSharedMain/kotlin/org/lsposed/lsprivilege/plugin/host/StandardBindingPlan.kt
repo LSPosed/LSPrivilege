@@ -15,6 +15,7 @@ internal data class PreparedProviderMetadata(
     val contractId: String? = null,
     val resourceReader: DeclarationResourceReader? = null,
     val resourceReaderTypes: org.lsposed.lsprivilege.plugin.api.internal.ResourceReaderTypes? = null,
+    val resourceCodecType: kotlin.reflect.KType? = null,
 )
 
 internal data class StandardBindingDiagnostic(val code: String, val subject: String, val detail: String) {

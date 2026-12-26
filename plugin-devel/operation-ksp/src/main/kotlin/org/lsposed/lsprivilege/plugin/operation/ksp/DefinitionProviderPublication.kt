@@ -15,4 +15,6 @@ internal data class DefinitionProviderPublication(
     val declaredProductType: String,
     val factory: Boolean,
     val resourceReader: JsonObject? = null,
+    val resourceCodec: JsonObject? = null,
+    val dataMigration: Boolean = false,
 )

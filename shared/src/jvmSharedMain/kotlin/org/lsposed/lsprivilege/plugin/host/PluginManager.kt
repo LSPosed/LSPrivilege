@@ -203,6 +203,11 @@ class PluginManager(
             is FeatureManagementDiagnostic.Valid -> diagnostic.state
             is FeatureManagementDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_FEATURE_STATE, diagnostic.reason)
         }
+        standardPreparation(stored, management)
+    }
+
+    private fun standardPreparation(stored: StoredStandardDomain, management: FeatureManagementState,
+        requireEnabled: Boolean = true): StandardPreparationInput {
         val caller = stored.record.caller ?: throw StandardPreparationException(StandardPreparationFailureCode.CALLER_NOT_SELECTED,
             "standard domain has no selected plugin caller")
         val installed = standardFeatureInstallations(distributions.inventory())
@@ -210,7 +215,7 @@ class PluginManager(
             val reason = when {
                 identity !in installed -> StandardFeatureExclusionReason.MISSING_INSTALLATION
                 identity in management.withdrawn -> StandardFeatureExclusionReason.WITHDRAWN
-                identity !in management.enabled -> StandardFeatureExclusionReason.NOT_GLOBALLY_ENABLED
+                requireEnabled && identity !in management.enabled -> StandardFeatureExclusionReason.NOT_GLOBALLY_ENABLED
                 else -> null
             }
             reason?.let { StandardFeatureExclusion(identity, it) }
@@ -231,7 +236,7 @@ class PluginManager(
                         distribution.bundleFile(bundle.bundle), bundle.state)
                 }, distribution.origin)
         }
-        StandardPreparationInput(stored, management, features, eligible, excluded, declaration)
+        return StandardPreparationInput(stored, management, features, eligible, excluded, declaration)
     }
 
     private fun standardFeatureInstallations(inventory: List<InstalledPluginDistribution>): Map<InstalledFeatureIdentity, InstalledPluginDistribution> =
@@ -661,21 +666,79 @@ class PluginManager(
         }
     }
 
-    /** Executes admitted migration facts; standard declaration discovery is a separate input. */
-    internal suspend fun migrateData(
-        descriptor: org.lsposed.lsprivilege.plugin.api.PluginMigrationDescriptor,
-        authority: PluginMigrationAuthority,
-        implementations: PluginMigrationRuntimeFactory,
+    /** Resolves a package declaration against one exact Feature, then reuses the ordinary factory graph. */
+    internal suspend fun migrateResources(
+        target: InstalledFeatureIdentity,
+        migrationId: String,
+        prepare: (StandardPreparationInput) -> PluginRuntimeSet,
     ): PluginMigrationResult {
-        val migrationRoot = migrationRoot(descriptor)
-        val coordinator = PluginMigrationCoordinator(
-            migrationRoot,
-            authority,
-            implementations,
-            transactionRoot = root,
-        )
-        coordinator.recover()
-        return coordinator.migrate(descriptor)
+        val capture = mutateState {
+            val distribution = requireInstalledFeature(target)
+            val management = when (val diagnostic = selections.readFeatureManagementDiagnostic()) {
+                FeatureManagementDiagnostic.Missing -> FeatureManagementState()
+                is FeatureManagementDiagnostic.Valid -> diagnostic.state
+                is FeatureManagementDiagnostic.Corrupt -> error(diagnostic.reason)
+            }
+            require(target !in management.withdrawn) { "Migration target is withdrawn" }
+            val bundles = distribution.declarationCatalog.single { it.featureId == target.featureId.toString() }.bundles
+            val facts = bundles.map { it to (it.state as? DeclarationCatalogState.Available
+                ?: error("Migration target has an unreadable declaration catalog: ${it.bundleId}")) }
+            val (migrationBundle, migration) = facts.flatMap { (bundle, state) ->
+                state.data.resourceMigrations.filter { it.id == migrationId }.map { bundle to it }
+            }.singleOrNull() ?: error("Missing or ambiguous migration: $migrationId")
+            val (codecBundle, codec) = facts.flatMap { (bundle, state) ->
+                state.data.canonicalCodecs.filter { it.contract == migration.targetContract }.map { bundle to it }
+            }.singleOrNull() ?: error("Missing or ambiguous canonical target codec: ${migration.targetContract}")
+            fun publication(bundle: org.lsposed.lsprivilege.plugin.host.distribution.BundleDeclarationCatalog, id: String): StandardPublicationRef {
+                val declaration = (bundle.state as DeclarationCatalogState.Available).declarations.single {
+                    it.id == id && it.publication != null
+                }
+                return StandardPublicationRef(target, standardId(bundle.bundleId), bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            }
+            val implementation = publication(migrationBundle, migration.implementation)
+            val canonical = publication(codecBundle, codec.contribution)
+            val identity = org.lsposed.lsprivilege.plugin.host.distribution.sha256(listOf(target.archiveSha256, target.featureId, migrationBundle.bundle.sha256,
+                migration.id, migration.scope, migration.from, migration.to).joinToString("|").toByteArray())
+            // A Feature explicitly supplies its bundles. Missing external class/dependency facts fail in the original preparation path.
+            val input = standardPreparation(StoredStandardDomain(StandardDomainRecord("migration-$identity",
+                org.lsposed.lsprivilege.plugin.api.ExecutionDomain.APP_UID, setOf(target), implementation), 0), management, requireEnabled = false)
+            Triple(input, migration, canonical)
+        }
+        val (input, declaration, canonical) = capture
+        val runtime = prepare(input)
+        try {
+            require(runtime.input === input) { "Migration runtime differs from its captured input" }
+            val implementation = runtime.plan.caller.exactReference
+            val codec = runtime.plan.providers.single { it.publication == canonical }.exactReference
+            val descriptor = org.lsposed.lsprivilege.plugin.api.PluginMigrationDescriptor(
+                org.lsposed.lsprivilege.plugin.api.PluginCoordinate(target.featureId.groupId, target.featureId.artifactId),
+                org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.RESOURCE, declaration.scope,
+                declaration.from, declaration.to, input.domain.record.hostDomainId, implementation,
+                org.lsposed.lsprivilege.plugin.api.ResourceContractId(declaration.sourceContract),
+                org.lsposed.lsprivilege.plugin.api.ResourceContractId(declaration.targetContract),
+            )
+            val library = FileResourceLibrary(root.resolve("plugin-resources").resolve(descriptor.owner.groupId)
+                .resolve(descriptor.owner.pluginId), descriptor.owner)
+            val authority = SelectionBoundMigrationAuthority(library.migrationAuthority(descriptor)) {
+                // Called under the coordinator's Manager lock, immediately before Freeze/Commit.
+                val current = selections.readFeatureManagementDiagnostic()
+                val management = when (current) {
+                    FeatureManagementDiagnostic.Missing -> FeatureManagementState()
+                    is FeatureManagementDiagnostic.Valid -> current.state
+                    is FeatureManagementDiagnostic.Corrupt -> return@SelectionBoundMigrationAuthority false
+                }
+                val installed = standardFeatureInstallations(distributions.inventory())
+                input.features.all { feature -> feature.installation in installed && feature.installation !in management.withdrawn } &&
+                    management == input.management
+            }
+            val coordinator = PluginMigrationCoordinator(migrationRoot(descriptor), authority,
+                runtime.migrationRuntimeFactory(codec), transactionRoot = root, targetCodec = codec)
+            coordinator.recover()
+            return coordinator.migrate(descriptor)
+        } finally {
+            runtime.close()
+        }
     }
 
     internal fun recoverDataMigrations() = PluginStoreTransactionLock.withLock(root) {
@@ -685,7 +748,7 @@ class PluginManager(
                 when (scope.scopeKind) {
                     org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.RESOURCE ->
                         FileResourceLibrary(
-                            root.resolve("plugin-state/plugin-resources")
+                            root.resolve("plugin-resources")
                                 .resolve(scope.owner.groupId)
                                 .resolve(scope.owner.pluginId),
                             scope.owner,
@@ -758,7 +821,7 @@ class PluginManager(
             }
         }
 
-        val resourcesRoot = root.resolve("plugin-state/plugin-resources")
+        val resourcesRoot = root.resolve("plugin-resources")
         if (Files.exists(resourcesRoot)) {
             Files.list(resourcesRoot).use { groups ->
                 groups.filter { Files.isDirectory(it) && !Files.isSymbolicLink(it) }.sorted().forEach { group ->

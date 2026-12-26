@@ -102,7 +102,9 @@ private fun declarationCopy(declaration: StaticPluginDeclaration): StaticPluginD
 )
 
 private fun catalogStateCopy(state: DeclarationCatalogState): DeclarationCatalogState = when (state) {
-    is DeclarationCatalogState.Available -> DeclarationCatalogState.Available(Collections.unmodifiableList(state.declarations.map(::declarationCopy)))
+    is DeclarationCatalogState.Available -> DeclarationCatalogState.Available(Collections.unmodifiableList(state.declarations.map(::declarationCopy)),
+        state.data.copy(canonicalCodecs = Collections.unmodifiableList(state.data.canonicalCodecs.toList()),
+            resourceMigrations = Collections.unmodifiableList(state.data.resourceMigrations.toList())))
     is DeclarationCatalogState.MissingProjection -> state.copy(actual = state.actual?.let { Json.parseToJsonElement(it.toString()) })
     is DeclarationCatalogState.UnsupportedVersion -> state.copy(raw = Json.parseToJsonElement(state.raw.toString()))
     is DeclarationCatalogState.MalformedProjection -> state.copy(reported = state.reported?.let { Json.parseToJsonElement(it.toString()) },
@@ -142,6 +144,7 @@ internal class StandardPreparationInput(
     val management = FeatureManagementState(
         Collections.unmodifiableSet(management.enabled.mapTo(linkedSetOf(), ::featureIdentityCopy)),
         Collections.unmodifiableSet(management.withdrawn.mapTo(linkedSetOf(), ::featureIdentityCopy)),
+        management.revision,
     )
     val requestedFeatures: Set<InstalledFeatureIdentity> get() = domain.record.visibleFeatures
     val features: List<StandardPreparationFeature> = Collections.unmodifiableList(features.toList())

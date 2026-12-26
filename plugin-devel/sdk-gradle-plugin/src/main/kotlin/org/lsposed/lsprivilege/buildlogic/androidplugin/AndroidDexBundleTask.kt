@@ -25,6 +25,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val javaExecutable: RegularFileProperty
     @get:Classpath abstract val libraries: ConfigurableFileCollection
     @get:Classpath abstract val classpath: ConfigurableFileCollection
+    @get:Input abstract val dataJson: Property<String>
     @get:Input abstract val minSdk: Property<Int>
     @get:OutputFile abstract val androidBundle: RegularFileProperty
 
@@ -41,6 +42,11 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val apiPath = "META-INF/lsprivilege/api.jar"
         val declarations = entries["META-INF/lsprivilege/declarations.json"]?.let(mapper::readTree)
+        val data = mapper.readTree(dataJson.get())
+        if (declarations != null) AndroidDataDeclaration.merge(declarations as com.fasterxml.jackson.databind.node.ObjectNode, data)
+        else require(data.path("canonicalCodecs").isEmpty && data.path("resourceMigrations").isEmpty) {
+            "Data declarations require a generated publication catalog"
+        }
         var apiClasses: Map<String, ByteArray> = emptyMap()
         if (originalRoots.size == 1 && originalRoots.single().prefix == "" && declarations != null) {
             val root = originalRoots.single()
@@ -58,6 +64,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             }
             entries["META-INF/lsprivilege/declarations.json"] = mapper.writeValueAsBytes(declarations)
         }
+        if (declarations != null) entries["META-INF/lsprivilege/declarations.json"] = mapper.writeValueAsBytes(declarations)
         val apiRoot = apiClasses.takeIf { it.isNotEmpty() }?.let { AndroidCodeRoot(apiPath, null, LinkedHashMap(it.toSortedMap())) }
         val roots = androidCodeRoots(entries) + listOfNotNull(apiRoot)
         val graph = mapper.createObjectNode().put("schemaVersion", 1)

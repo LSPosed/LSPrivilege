@@ -125,13 +125,16 @@ class PluginRuntimeSet private constructor(
     }
 
     /** The migration coordinator supplies an already admitted descriptor; discovery is not preparation. */
-    internal fun migrationRuntimeFactory(): PluginMigrationRuntimeFactory = PluginMigrationRuntimeFactory { descriptor ->
+    internal fun migrationRuntimeFactory(targetCodec: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef? = null): PluginMigrationRuntimeFactory = PluginMigrationRuntimeFactory { descriptor ->
         synchronized(this) { requireOpen("retain a migration implementation") }
         val implementation = plan.providers.single { it.exactReference == descriptor.implementation }
         require(org.lsposed.lsprivilege.plugin.api.PluginDataMigration::class.java.isAssignableFrom(implementation.metadata.serviceType)) {
             "Migration publication has a different API Class"
         }
-        val codec = descriptor.targetCodec?.let { reference ->
+        require(descriptor.scopeKind != org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.RESOURCE || targetCodec != null) {
+            "Resource migration requires a resolved canonical codec"
+        }
+        val codec = targetCodec?.let { reference ->
             plan.providers.single { it.exactReference == reference }.also {
                 require(org.lsposed.lsprivilege.plugin.api.ResourceCodec::class.java.isAssignableFrom(it.metadata.serviceType)) {
                     "Migration codec publication has a different API Class"
@@ -174,9 +177,19 @@ class PluginRuntimeSet private constructor(
                         scope.requireOpen()
                         val codec = validator ?: return output
                         val bytes = output.payload.readMigrationBytes(MAX_RESOURCE_MIGRATION_VALIDATION_BYTES)
-                        codec.decode(requireNotNull(descriptor.targetContract), bytes.copyOf())
+                        val value = codec.decode(requireNotNull(descriptor.targetContract), bytes.copyOf())
+                        val type = requireNotNull(this@PluginRuntimeSet.plan.providers.single {
+                            it.exactReference == targetCodec
+                        }.metadata.resourceCodecType) { "Migration codec has no exact value type" }
+                        val mapping = ResourceDataMapping()
+                        // Bytes-only authorities do not acquire a new typed-document requirement.
+                        // The authority rejects a missing document if the frozen input was typed.
+                        val document = try {
+                            val schema = mapping.schema(type)
+                            kotlinx.serialization.json.Json.encodeToString(schema) to mapping.encode(value, type)
+                        } catch (failure: ResourceMappingException) { null }
                         scope.requireOpen()
-                        return output.copy(payload = MigrationByteArrayPayload(bytes))
+                        return output.copy(payload = MigrationByteArrayPayload(bytes, document?.first, document?.second))
                     }
                     override fun close() {
                         synchronized(this) { if (closed) return; closed = true }
@@ -270,7 +283,11 @@ class PluginRuntimeSet private constructor(
                         require((readerTypes == null) == (declaration.resourceReader == null)) {
                             "ResourceReader facts differ from generated entry: ${publication.publicationId}"
                         }
-                        if (readerTypes != null) {
+                        val codecType = provider.resourceCodecType()
+                        require((codecType == null) == (declaration.resourceCodec == null)) {
+                            "ResourceCodec facts differ from generated entry: ${publication.publicationId}"
+                        }
+                        if (readerTypes != null || codecType != null) {
                             fun matches(expected: org.lsposed.lsprivilege.plugin.api.internal.ResourceDataType,
                                 actual: kotlin.reflect.KType): Boolean =
                                 resourceDataClassifier(expected.classifier) == (actual.classifier as? kotlin.reflect.KClass<*>)?.qualifiedName &&
@@ -287,17 +304,28 @@ class PluginRuntimeSet private constructor(
                                 }
                                 actual.arguments.forEach { it.type?.let(::verifyIdentity) }
                             }
-                            verifyIdentity(readerTypes.keyType)
-                            verifyIdentity(readerTypes.valueType)
-                            val facts = requireNotNull(declaration.resourceReader)
-                            require(matches(facts.key.root, readerTypes.keyType) && matches(facts.value.root, readerTypes.valueType)) {
-                                "ResourceReader actual types differ from catalog: ${publication.publicationId}"
+                            if (readerTypes != null) {
+                                verifyIdentity(readerTypes.keyType)
+                                verifyIdentity(readerTypes.valueType)
+                                val facts = requireNotNull(declaration.resourceReader)
+                                require(matches(facts.key.root, readerTypes.keyType) && matches(facts.value.root, readerTypes.valueType)) {
+                                    "ResourceReader actual types differ from catalog: ${publication.publicationId}"
+                                }
+                            }
+                            if (codecType != null) {
+                                verifyIdentity(codecType)
+                                require(matches(requireNotNull(declaration.resourceCodec).root, codecType)) {
+                                    "ResourceCodec actual type differs from catalog: ${publication.publicationId}"
+                                }
+                                require(org.lsposed.lsprivilege.plugin.api.ResourceCodec::class.java.isAssignableFrom(provider.serviceType)) {
+                                    "ResourceCodec publication has a different API Class"
+                                }
                             }
                         }
                         PreparedProviderMetadata(location, publication.publicationId, provider,
                             provider.serviceType, provider.declaredProductType, provider.dependencies.toList(),
                             declaration.contract?.takeIf { it.kind == "extension-point" }?.id, declaration.contract?.id,
-                            declaration.resourceReader, readerTypes)
+                            declaration.resourceReader, readerTypes, codecType)
                     }
                 }
             val plan = StandardBindingPlan.create(input, publications) { location, name ->
@@ -383,8 +411,10 @@ private fun org.lsposed.lsprivilege.plugin.api.ReadablePayload.readMigrationByte
         output.toByteArray()
     }
 
-private class MigrationByteArrayPayload(
+internal class MigrationByteArrayPayload(
     private val bytes: ByteArray,
+    val schemaJson: String?,
+    val bodyJson: String?,
 ) : org.lsposed.lsprivilege.plugin.api.ReadablePayload {
     override fun open(): org.lsposed.lsprivilege.plugin.api.ArtifactReader = object :
         org.lsposed.lsprivilege.plugin.api.ArtifactReader {

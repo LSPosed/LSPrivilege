@@ -188,6 +188,7 @@ internal data class InstalledFeatureIdentity(val archiveSha256: String, val feat
 internal data class FeatureManagementState(
     val enabled: Set<InstalledFeatureIdentity> = emptySet(),
     val withdrawn: Set<InstalledFeatureIdentity> = emptySet(),
+    val revision: Long = 0,
 ) {
     init {
         require(enabled.intersect(withdrawn).isEmpty()) { "a withdrawn Feature cannot be enabled" }
