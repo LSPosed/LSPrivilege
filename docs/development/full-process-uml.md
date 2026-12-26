@@ -2692,7 +2692,10 @@ flowchart LR
   CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>固定Class与key / 完整集合]
   QUERIES --> FACTORY
   FACTORY --> EXPORTER[Exporter普通MULTIPLE贡献 / 精确ref选择]
-  EXPORTER --> EXPORT[原ExportCoordinator冻结Artifact快照<br/>AndroidPluginDocumentIo / ContentResolver输出<br/>记录实际长度、exporter身份及失败]
+  EXPORTER --> EXPORT[原ExportCoordinator冻结Artifact或Resource快照<br/>AndroidPluginDocumentIo / ContentResolver输出<br/>记录实际长度、exporter身份及失败]
+  CONTEXT --> RESOURCE_SOURCE[原FileResourceLibrary<br/>content与original-source原样对象 / 同一metadata发布<br/>update、copy、migration继承 / 删除核共享引用]
+  RESOURCE_SOURCE --> EXPORT_VIEW[CURRENT_CONTENT / ORIGINAL_SOURCE<br/>锁内固定metadata与选定对象lease]
+  EXPORT_VIEW --> EXPORT
   CONTEXT --> PROVIDER[原AttackRuntimeHost.prepareProvider<br/>独立Provider生成 / ResourceLibrary保存 / 精确ref选择]
   PROVIDER --> PLAN[DiagnoseSession.refreshPlan / buildRequest<br/>通过同一ref及revision读回真实文档]
   LOADER --> RETENTION[AndroidMaterialRetention<br/>loader持有token / phantom动作只持路径<br/>普通对象不因禁用、更新或会话结束被关闭]
@@ -2713,3 +2716,5 @@ Android 31 AVD 的 DiagnoseCallerRuntimeDeviceTest 已通过一个实际安装�
 2026-12-26，独立贡献同一用例进一步经过原 AttackRuntimeHost.prepareProvider、ResourceLibrary 保存、session 选择与读回；核对独立 Provider 产生的名称和 checkIds 后继续禁用/关闭与普通 Operation 聚合（API 31 AVD，1 test / 0 failures）。KSP 同时投影贡献所引用的外部扩展点声明，Host 不再因 ui-api 点缺少 cardinality 声明而失败。公开构建入口已统一为 `org.lsposed.lsprivilege.plugin-sdk`；本次没有执行通用 Container backend 或物理真机。
 
 Exporter 当前接线：公共 `Exporter` 已声明 `lsprivilege.exporter` MULTIPLE 点，DiagnoseTextExporter 使用普通 `@Contribution`，不新增专用注册或分发器。2026-12-26 原独立贡献用例从真实 ArtifactStore ingest，经精确 exporter 引用和原 ExportCoordinator，写入 Android ContentResolver 的既有测试 ContentProvider pipe；接收端核标题、正文、实际长度及 exporter 身份（API 31 AVD，1 test / 0 failures）。这是 Artifact 导出证据，不代证 Resource 原始来源视图、迁移、Container 或物理真机。
+
+Resource 原始来源当前证据：2026-12-26 原 Diagnose 独立贡献用例通过真实 Android 文档入口导入带额外空白的直接内容与显式转换内容；分别导出 current/original，核对原文未被会原地修改数组的 codec/converter 污染。copy/update 后删除原记录仍可导出原件；最后一个记录删除后，已冻结 source 的 lease 仍可晚开 reader。无原件的 Provider 资源要求 ORIGINAL_SOURCE 会失败，非法 source 不增加 revision。最终 API 31 AVD 1 test / 0 failures，SDK API dump检查通过；未另跑完整迁移、新进程恢复或规范化钩子测试矩阵，不代证这些场景。静态 codec contribution 准入仍未接到 StandardBindingPlan，本次使用真实 inline codec 与显式 converter facts。

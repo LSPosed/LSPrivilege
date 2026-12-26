@@ -164,9 +164,9 @@ Context仍不含Container。Container只由Host在接受一次Attack run后交�
 
 codec、converter、matcher、CRUD hooks继续是普通exact contribution。codec声明支持的exact contract集合，Host只按`(caller, domain, contractId)`在支持者中选择实现；`ResourceType`只声明typed view接受的contract，不参与决定持久bytes语义。converter声明一个source contract和一个target contract，只在当前导入或显式转换命令点名时执行；Host不按media type、ResourceType、plugin version、加载顺序或converter可达图猜测转换。当前external import命令只接受一个source→target步骤；未来具名caller可以另行设计显式有序计划，而不是让Host自动寻路。Host负责transaction/index/path/revision；codec负责所声明contract的bytes↔T与validation，matcher只判断业务适配，hooks只做有界pre-commit normalization/observe。hook失败不能提交index。编辑package resource先复制出user-owned revision，再应用hook；安装bytes永不修改。
 
-external resource importer与package importer复用`FixedInput`物理固定原语，但进入各自业务coordinator。importer冻结stream并读取调用方/manifest声明的source contract，先用声明支持该source contract的exact codec验证。目标type直接接受source contract时，提交的Resource revision直接引用该不可变原始对象；否则当前命令必须显式选择一个source→target converter，输出由支持target contract的exact codec解析/验证，并把derived target object与不可变source provenance object作为同一Resource transaction发布。成功后metadata同时记录source/target contract、两个digest与原始名称；不得只保存转换结果。同contract时只保存一份对象。source admission、conversion或target validation失败均不发布revision，固定输入按同一recovery ledger回收或登记，AttackSession已有选择保持不变。
+external resource importer与package importer复用`FixedInput`物理固定原语，但进入各自业务coordinator。importer冻结stream并读取调用方/manifest声明的source contract，先用声明支持该source contract的exact codec验证。目标type直接接受source contract且未经过插件选定处理时，提交的Resource revision直接引用该不可变原始对象，不由Host自动decode→encode改写；不同contract的当前命令必须显式选择一个source→target converter，输出由支持target contract的exact codec解析/验证，并把derived target object与不可变source provenance object作为同一Resource transaction发布。成功后metadata同时记录source/target contract、两个digest与原始名称；不得只保存处理结果。Host将payload按实际bytes保存在不可变对象文件中，序列化索引仅保存引用和描述事实，不序列化业务对象替代原始内容。插件如何解析、规范化或转换由插件决定，既有hook的Accept(value)仍生效；Host不根据contract相同或是否存在hook限制对象数量，只有实际固定bytes相同时才可复用物理对象。source admission、conversion或target validation失败均不发布revision，固定输入按同一recovery ledger回收或登记，AttackSession已有选择保持不变。
 
-每个committed Resource revision的metadata是其content object与可选original-source object的durable owner。直接导入时两者是同一object ref；转换导入时content指向target object，original-source指向source object并记录source contract/digest。update从前一revision继承original-source provenance；copy-on-edit或跨记录复制共享同一immutable source ref并新增自己的content ref，不复制或丢弃source。delete只先删除metadata可见性；object GC/recovery从所有committed revisions、共享copies、package projections、prepared/commit ledgers及active frozen/export snapshots计算传递闭包，最后一个metadata owner和lease都消失后才可回收source或target。显式删除全部引用后的回收不违反保留承诺；只要任一derived revision/copy仍存在，原始bytes必须仍可打开。
+每个committed Resource revision的metadata是其content object与可选original-source object的durable owner。未改写内容的直接导入可共用同一object ref；插件处理后的content指向实际输出object，original-source指向原始source object并记录source contract/digest，即使两者contract相同也不强制共用。update从前一revision继承original-source provenance；copy-on-edit或跨记录复制共享同一immutable source ref并新增自己的content ref，不复制或丢弃source。delete只先删除metadata可见性；object GC/recovery从所有committed revisions、共享copies、package projections、prepared/commit ledgers及active frozen/export snapshots计算传递闭包，最后一个metadata owner和lease都消失后才可回收source或target。显式删除全部引用后的回收不违反保留承诺；只要任一derived revision/copy仍存在，原始bytes必须仍可打开。
 
 #### ArtifactStore 与 Exporter
 
@@ -198,7 +198,7 @@ Extractor不新增Host registry。它实现公开Operation、ResourceCodec/Match
 
 #### Custom
 
-公开`PluginInstallationRef`和`PluginProxy`只允许枚举该exact installation发布的Operation descriptor并按`OperationRef + OperationValue`调用。Host仍检查installation在Custom caller domain启用、contract shape和transportability；dynamic调用复用同一个generated encoder/dispatcher/OperationOutcome，不反射implementation、不公开ClassLoader或Host internal context。Custom engine（Lua/JS/WebUI）以后只需适配此port；具体引擎不在本批。
+公开`PluginInstallationRef`和`PluginProxy`只允许枚举该exact installation发布的Operation descriptor，并在当前process/runtime把动态调用者的中立结构值投影为本地合同参数后调用dispatcher；当前名为`OperationValue`的树不得因此被解释为Operation transport。Host仍检查installation在Custom caller domain启用和contract shape；它不检查或推断普通Operation的transportability，不自动启动另一个physical run，也不反射implementation或公开ClassLoader/Host internal context。若目标能力必须跨进程，该contract owner需发布一个显式local forwarding implementation；Custom只看见同一Operation合同。中立结构值及Resource contract子集/超集投影由同一批后续差异细化，Resource API不得依赖Operation命名。Custom engine（Lua/JS/WebUI）以后只需适配此port；具体引擎不在本批。
 
 #### Tool capability
 
@@ -214,7 +214,7 @@ toolchain由`ToolCapabilityDescriptor`表达：tool ID/version、supported host/
 - schema/manifest tooling所需artifact；
 - 每个跨插件Operation合同的独立contract artifact。
 
-它们使用非`unspecified` group/version和一个可配置repository，POM/Gradle metadata声明Java 17/Kotlin兼容性。API dump继续是ABI门；processor/package plugin也有版本一致性测试。`tools/tests`新增真正external fixture：独立settings/build，不引用`:plugin-devel:*` project path或本地未发布JAR，只指向本轮临时Maven repository；生成Provider package和caller package，Host fixture安装后执行跨插件Operation。
+它们使用非`unspecified` group/version和一个可配置repository，POM/Gradle metadata声明Java 17/Kotlin兼容性。API dump继续是ABI门；processor/package plugin也有版本一致性测试。`tools/tests`新增真正external fixture：独立settings/build，不引用`:plugin-devel:*` project path或本地未发布JAR，只指向本轮临时Maven repository；生成Provider package和caller package，Host fixture安装后在同一runtime执行跨插件本地Operation，并另以Container root证明worker内冻结闭包的本地调用。fixture不得把Host透明跨进程Operation当成SDK能力。
 
 “同一contract artifact”同时包含编译期和运行期约束：合同由一个manifest exact module拥有并随该owner payload安装；Provider/caller的其他module以compile-only/external方式消费发布artifact，并在manifest依赖owner module。package verifier拒绝非owner payload重复嵌入这些contract classes。ModuleClassLoader沿已解析exact dependency只加载owner的类，因此caller、proxy和contribution看到同一`Class`；仅仅把相同JAR各复制一份不能通过external fixture。
 
@@ -226,13 +226,15 @@ management/package/registry/activation/resource/artifact/Operation core保持`jv
 
 <a id="host-worker-services"></a>
 
-### 6. Decision、日志和终结都接入现有 RunHost owner
+### 6. Decision、日志和终结都接入现有 RunHost owner，但不成为 Operation transport
+
+KRPC是显式控制流工具。Container bootstrap/terminal、decision、stop与logging各自拥有具名wire和预算；`Operations.resolve`不读取这些wire，也不因某个方法参数可编码而选择它们。Operation声明者可在自己贡献的local forwarding implementation中显式复用适合的KRPC工具，但必须自行声明远端、生命周期和失败语义，Host不提供通用透明转发。
 
 #### Optional decision lane
 
 唯一声明实体是**exact Operation contribution descriptor**，不是Attack、Operation contract或PluginContext。需要decision的实现以`@Contribution(runCapabilities = [DECISION])`（最终annotation拼写由本change API差异拥有）显式声明，并使用factory参数`RunDecisionClient`；该contribution内所有Operation均视为decision-capable，普通Operation应放在未声明能力的另一个contribution。KSP把capability写进generated contribution/manifest descriptor，Host admission核它与factory签名一致。
 
-每次`Container.execute`形成一份physical run；Host从本次selected exact contribution判断是否建立decision lane。未声明的contribution不创建service/thread/queue，factory签名不变。声明者在APP_UID/Shizuku worker route中于factory construction时获得client；local `Operations.resolve`或transport不支持的domain在构造factory/启动worker前返回具名`RunCapabilityUnavailable`。普通`PluginContext`和Operation contract签名不增加decision字段，也不提供nullable假对象或永久等待。同一AttackSession顺序调用decision contribution与普通contribution时，只有前一份physical run有lane。
+每次`Container.execute`形成一份physical run；Host只从该run已冻结且实际装载的exact contribution闭包判断是否建立decision lane，并只向其中声明该capability的factory注入client。未声明的contribution不创建service/thread/queue，factory签名不变。声明者在APP_UID/Shizuku worker route中于factory construction时获得client；所选execution domain不支持该显式capability时在构造factory/启动worker前返回具名`RunCapabilityUnavailable`。普通`PluginContext`和Operation contract签名不增加decision字段，也不提供nullable假对象或永久等待。本地`Operations.resolve`本身从不创建decision lane；lane只属于已启动Container run中的显式声明者。
 
 Generated contribution SPI扩为接收Host-owned contribution environment；作者可声明的参数仍是有限白名单（`PluginContext`与本段的`RunDecisionClient`），不是Service locator。Host admission核factory签名、manifest capability与生成descriptor三者一致，防止implementation偷偷索取lane。
 
@@ -283,8 +285,8 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 3. **Repository/update/trust**：repository config/catalog/Ed25519 verification/download/update policy与active-object保护；退出条件是verified catalog原子替换、失败保留LKG catalog、本地导入不受签名限制。
 4. **Context services**：公开API和`PluginRuntimeEnvironment/ContextFactory`补locale/bundle、files/storage/DataStore/logger/lifecycle，删除固定en-US占位；Diagnose逐项真实消费。
 5. **Resource/Artifact/Exporter**：object store、完整ResourceLibrary、import/hooks/copy-on-edit、ArtifactStore、ExportCoordinator与migration；退出条件是事务崩溃恢复和source/output failure不改变现有refs/outcome。
-6. **Runtime kinds/toolchain/contracts**：data-only、Extractor普通binding、Custom PluginProxy、tool binding、published SDK/contract external fixture和platform payload validation；Desktop actual保持NOT_RUN。
-7. **Worker services/tooling与双域**：optional decision、bounded log writer、单一terminal集成、D8/package publish，并完成APP_UID/Shizuku真实identity、PFD/workspace、stop/death/close parity；退出条件是真实Android独立进程覆盖两个域在pending decision/log drain时death/stop、`gl-bvj`原Shizuku PID-absence条件关闭，以及external SDK clean build。
+6. **Runtime kinds/toolchain/contracts**：删除普通Operation透明transport面与`NESTED_OPERATION`自动physical run，保留当前runtime内local proxy/dispatcher；完成data-only、Extractor普通binding、Custom local PluginProxy、tool binding、published SDK/contract external fixture和platform payload validation；Desktop actual保持NOT_RUN。
+7. **Worker services/tooling与双域**：把Container root bootstrap metadata从普通Operation transport中分离，完成容器内Operation闭包实例化/local dispatch、optional decision、bounded log writer、单一terminal集成、D8/package publish，以及APP_UID/Shizuku真实identity、PFD/workspace、stop/death/close parity；退出条件是真实Android独立进程覆盖两个域在pending decision/log drain时death/stop、`gl-bvj`原Shizuku PID-absence条件关闭，以及external SDK clean build。
 8. **Completion audit**：逐条映射六份spec、既有deferred Beads和真实代码/测试/设备证据；只有所有Android Host非UI要求有直接证据、无UI依赖和无残留占位/假adapter时，才解除UI暂停。
 
 主要owner文件方向如下；实施可在不改变owner的前提下按职责拆文件，不能把全部代码堆回`PluginManager.kt`：
@@ -315,7 +317,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 | repository/update |签名向量、catalog atomic LKG、digest mismatch、downgrade/update policy、active lease | Android网络下载取消/重启恢复；可用本地受控HTTP fixture | 不证明线上服务端SLA |
 | context | locale fallback locator、path/symlink、DataStore migration、closed scope/logger identity | Diagnose App process与独立worker读取真实files/storage/settings/log | 不证明插件必须使用Fluent |
 | resource/artifact/export | contract-aware CRUD/import、original source object保留、显式一步converter、target parser、migration CAS、transaction interruption、revision conflict、copy-on-edit、stream budget、sink partial failure | Android URI/MediaStore或SAF adapter；大文件不整块载入 | 不证明具体Extractor/profile正确 |
-| runtime kinds/contracts | data-only无ClassLoader、Custom exact proxy、tool conflict、external Maven fixture | 外部fixture package在Android Host App UID执行Operation | 不证明Shizuku/Desktop支持 |
+| runtime kinds/contracts | data-only无ClassLoader、Custom exact local proxy、tool conflict、external Maven fixture、本地调用不创建physical run | 外部fixture root由Android Host App UID Container bootstrap后在worker内调用本地provider Operation | 不证明透明跨进程Operation、Shizuku/Desktop支持 |
 | worker/tooling | decision状态交错、bounded queue、terminal single-publication、D8/package negative cases |真实APP_UID与Shizuku独立worker在pending decision/log drain时stop/death，归档PID/UID/PFD/workspace/终态/cleanup；Shizuku须关闭`gl-bvj`原PID-absence门 | 不证明攻击成功或external effect NONE |
 
 每批运行定点测试后，适用全量入口至少包括：
