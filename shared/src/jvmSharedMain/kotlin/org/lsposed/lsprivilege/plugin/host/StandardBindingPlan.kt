@@ -237,7 +237,7 @@ internal class StandardBindingPlan private constructor(
                 requester.metadata.dependencies.forEach { dependency ->
                     val identities = contracts.keys.filter { identity ->
                         if (dependency.point != null) identity.kind == "extension-point" && identity.id == dependency.point
-                        else identity.kind == "operation" && contracts.getValue(identity).any { fact ->
+                        else identity.kind in setOf("operation", "extension-point") && contracts.getValue(identity).any { fact ->
                             contractType(fact) == dependency.contract.name && resolveClass(requester.fact.location, contractType(fact)) === dependency.contract
                         }
                     }
@@ -247,7 +247,11 @@ internal class StandardBindingPlan private constructor(
                         val selection = select(identities.single(), dependency.contract)
                         notes += selection.notes
                         if (selection.failure != null) constructionErrors += selection.failure
-                        else if (dependency.point == null) dependencies[dependency.parameter] = selection.keys.single()
+                        else if (dependency.point == null) {
+                            if (selection.keys.size == 1) dependencies[dependency.parameter] = selection.keys.single()
+                            else constructionErrors += StandardBindingDiagnostic("UnresolvedDependency", "${requester.key}/${dependency.parameter}",
+                                "A scalar dependency requires exactly one selected publication; found ${selection.keys.size}")
+                        }
                         else collections[dependency.parameter] = selection.keys
                     }
                 }

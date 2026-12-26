@@ -9,8 +9,11 @@ import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
 
 @Operation(id = "diagnose.run.v1", domains = [ExecutionDomain.APP_UID])
-class DiagnoseOperation(private val context: PluginContext) {
-    fun planResourceType() = planType
+class DiagnoseOperation(
+    private val context: PluginContext,
+    private val codec: DiagnosePlanCodecContract,
+) {
+    fun planResourceType() = planType.copy(codec = codec)
     fun resourceLibrary() = context.resourceLibrary
 
     suspend fun checks(): List<DiagnoseCheckResult> = context.extensions.extensions(

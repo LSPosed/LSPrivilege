@@ -48,3 +48,6 @@ interface DiagnosePlanProviderContract : ProviderDefinition<DiagnosePlanDocument
 
 @ExtensionPoint(id = "diagnose.planConverter", cardinality = ExtensionCardinality.SINGLE)
 interface DiagnosePlanConverter : org.lsposed.lsprivilege.plugin.api.ResourceContractConverter
+
+@ExtensionPoint(id = "diagnose.planCodec", cardinality = ExtensionCardinality.SINGLE)
+interface DiagnosePlanCodecContract : org.lsposed.lsprivilege.plugin.api.ResourceCodec<DiagnosePlanDocument>

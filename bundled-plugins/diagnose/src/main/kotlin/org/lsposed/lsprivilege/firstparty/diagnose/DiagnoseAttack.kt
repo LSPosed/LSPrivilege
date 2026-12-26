@@ -133,7 +133,8 @@ private val DiagnoseSession.providerPointId: String
     get() = "diagnose.planProviders"
 
 /** Generated/default JSON document codec used by the first resource-library route. */
-object DiagnosePlanCodec : org.lsposed.lsprivilege.plugin.api.ResourceCodec<DiagnosePlanDocument> {
+@Contribution
+object DiagnosePlanCodec : DiagnosePlanCodecContract {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = false }
     val currentContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan")
     val legacyContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
