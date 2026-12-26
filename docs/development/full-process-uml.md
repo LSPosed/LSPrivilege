@@ -2691,6 +2691,8 @@ flowchart LR
   FACTORY --> CONTEXT[原ScopedPluginContext / Settings / Storage / Files / Locale / Data<br/>普通对象持有服务；管理close不强制失效]
   CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>固定Class与key / 完整集合]
   QUERIES --> FACTORY
+  FACTORY --> EXPORTER[Exporter普通MULTIPLE贡献 / 精确ref选择]
+  EXPORTER --> EXPORT[原ExportCoordinator冻结Artifact快照<br/>AndroidPluginDocumentIo / ContentResolver输出<br/>记录实际长度、exporter身份及失败]
   CONTEXT --> PROVIDER[原AttackRuntimeHost.prepareProvider<br/>独立Provider生成 / ResourceLibrary保存 / 精确ref选择]
   PROVIDER --> PLAN[DiagnoseSession.refreshPlan / buildRequest<br/>通过同一ref及revision读回真实文档]
   LOADER --> RETENTION[AndroidMaterialRetention<br/>loader持有token / phantom动作只持路径<br/>普通对象不因禁用、更新或会话结束被关闭]
@@ -2709,3 +2711,5 @@ Android 31 AVD 的 DiagnoseCallerRuntimeDeviceTest 已通过一个实际安装�
 独立贡献聚合当前证据：2026-12-26，原 DiagnoseCallerRuntimeDeviceTest 的独立 contribution 用例使用正常 diagnose-plan-provider 发行物（包含核心与独立贡献两个 bundle），经原 Bootstrap 创建普通 DiagnoseOperation；禁用 Feature 并关闭管理 Runtime 后首次调用 checks()，完整返回 app-uid/runtime 两项且均通过。API 31 AVD 1 test / 0 failures；不计为通用 Container 或 native 证据。用户明确删除 buildSrc 后，SDK 改由根 settings 的 pluginManagement.includeBuild 加载，公开仍只有 android-plugin ID；IDEA 已重新导入 SDK main/test 模块且旧 buildSrc 模块消失，GUI 树分组层级未据模块列表断言。
 
 2026-12-26，独立贡献同一用例进一步经过原 AttackRuntimeHost.prepareProvider、ResourceLibrary 保存、session 选择与读回；核对独立 Provider 产生的名称和 checkIds 后继续禁用/关闭与普通 Operation 聚合（API 31 AVD，1 test / 0 failures）。KSP 同时投影贡献所引用的外部扩展点声明，Host 不再因 ui-api 点缺少 cardinality 声明而失败。公开构建入口已统一为 `org.lsposed.lsprivilege.plugin-sdk`；本次没有执行通用 Container backend 或物理真机。
+
+Exporter 当前接线：公共 `Exporter` 已声明 `lsprivilege.exporter` MULTIPLE 点，DiagnoseTextExporter 使用普通 `@Contribution`，不新增专用注册或分发器。2026-12-26 原独立贡献用例从真实 ArtifactStore ingest，经精确 exporter 引用和原 ExportCoordinator，写入 Android ContentResolver 的既有测试 ContentProvider pipe；接收端核标题、正文、实际长度及 exporter 身份（API 31 AVD，1 test / 0 failures）。这是 Artifact 导出证据，不代证 Resource 原始来源视图、迁移、Container 或物理真机。
