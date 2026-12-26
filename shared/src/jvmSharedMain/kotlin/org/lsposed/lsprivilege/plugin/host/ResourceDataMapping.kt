@@ -256,6 +256,12 @@ internal class ResourceDataMapping {
             prepare(keyType)
             val tree = keyTree(normalized)
             validateJson(tree, keyType, true, "$")
+            val delegate = delegateProperty(keyType)
+            if (delegate != null && tree is JsonObject && delegate.name !in tree) {
+                val constructor = requireNotNull(actualClass(keyType).primaryConstructor)
+                require(constructor.parameters.single().isOptional)
+                return@guarded constructor.callBy(emptyMap())
+            }
             mapper.readValue<Any?>(mapperInput(tree, keyType).toString(), javaType(keyType))
         }
     }
@@ -475,6 +481,7 @@ internal class ResourceDataMapping {
 
     private fun delegateProperty(type: KType): Property? {
         val cls = actualClass(type)
+        if (scalar(cls) || container(cls) || cls.java.isEnum || cls.isValue || cls == Unit::class) return null
         val bean = mapper.deserializationConfig.introspect(javaType(type))
         val creators = bean.potentialCreators
         if (creators.hasPropertiesBased()) return null
