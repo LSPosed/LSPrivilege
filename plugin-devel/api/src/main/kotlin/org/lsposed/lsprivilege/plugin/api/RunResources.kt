@@ -162,6 +162,8 @@ sealed interface ArtifactPinResult {
     data class Conflict(val reason: String) : ArtifactPinResult
 }
 
+enum class ResourceExportView { CURRENT_CONTENT, ORIGINAL_SOURCE }
+
 sealed interface FrozenExportSource : AutoCloseable {
     val mediaType: String
     val suggestedName: String
@@ -169,6 +171,10 @@ sealed interface FrozenExportSource : AutoCloseable {
 
     interface Resource : FrozenExportSource {
         val ref: ResourceRef<*>
+        val view: ResourceExportView
+        val contract: ResourceContractId
+        val digest: String
+        val length: Long
     }
 
     interface Artifact : FrozenExportSource {

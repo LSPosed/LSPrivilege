@@ -286,37 +286,32 @@ private class ScopedResourceLibrary(
     override suspend fun <T : Any> importEncodedFromHost(
         type: ResourceType<T>,
         request: HostResourceEncodedImportRequest,
+        importBindings: ResourceBindingResolver?,
     ): ResourceMutationResult<T> {
         scope.requireOpen()
-        if (request.targetContract !in type.acceptedContracts) {
-            return ResourceMutationResult.UnsupportedContract(request.targetContract)
-        }
-        val resolved = resolve(type, request.targetContract)
-        val converted = if (request.sourceContract == request.targetContract) {
-            request.bytes
-        } else {
-            val converter = request.converter
-                ?: return ResourceMutationResult.UnsupportedContract(request.sourceContract)
-            if (converter.sourceContract != request.sourceContract || converter.targetContract != request.targetContract) {
-                return ResourceMutationResult.UnsupportedContract(request.sourceContract)
+        val hostDelegate = delegate as? HostManagedResourceLibrary
+            ?: return ResourceMutationResult.ValidationFailed("RESOURCE_LIBRARY_NOT_HOST_OWNED")
+        val resolver = object : ResourceBindingResolver {
+            override fun <V : Any> resolve(
+                type: ResourceType<V>,
+                contract: ResourceContractId,
+            ): ResolvedResourceBindings<V> {
+                scope.requireOpen()
+                val resolved = this@ScopedResourceLibrary.resolve(type, contract)
+                val hooks = resolved.hooks?.let { delegateHooks ->
+                    object : ResourceCrudHooks<V> {
+                        override fun beforeCommit(request: ResourceCommitRequest<V>) = delegateHooks.beforeCommit(request)
+                        override fun afterCommit(record: ResourceRecord<V>) {
+                            runCatching { delegateHooks.afterCommit(record) }.onFailure {
+                                reportAfterCommitFailure(type.id, it)
+                            }
+                        }
+                    }
+                }
+                return ResolvedResourceBindings(contract, requireNotNull(resolved.type.codec), resolved.matcher, hooks)
             }
-            runCatching { converter.convert(request.bytes) }.getOrElse {
-                return ResourceMutationResult.DecodeFailed("RESOURCE_CONVERSION_FAILED")
-            }
         }
-        val decoded = runCatching {
-            requireNotNull(resolved.type.codec).decode(request.targetContract, converted)
-        }.getOrElse {
-            return ResourceMutationResult.DecodeFailed("RESOURCE_DECODE_FAILED")
-        }
-        return createFromHost(
-            type,
-            decoded,
-            request.targetContract,
-            request.origin,
-            request.origin.mediaType,
-            request.display,
-        )
+        return hostDelegate.importEncodedFromHost(type, request, resolver).also { scope.requireOpen() }
     }
 
     override suspend fun <T : Any> read(
@@ -377,11 +372,19 @@ private class ScopedResourceLibrary(
     override suspend fun freezeForExport(
         ref: ResourceRef<*>,
         suggestedName: String,
+        view: org.lsposed.lsprivilege.plugin.api.ResourceExportView,
     ): FrozenExportSource.Resource {
         scope.requireOpen()
         val owner = delegate as? HostResourceExportSnapshots
             ?: error("resource library does not expose Host-owned export snapshots")
-        return owner.freezeForExport(ref, suggestedName).also { scope.requireOpen() }
+        val snapshot = owner.freezeForExport(ref, suggestedName, view)
+        try {
+            scope.requireOpen()
+        } catch (error: Throwable) {
+            runCatching(snapshot::close).onFailure(error::addSuppressed)
+            throw error
+        }
+        return snapshot
     }
 
     private fun <T : Any> resolve(

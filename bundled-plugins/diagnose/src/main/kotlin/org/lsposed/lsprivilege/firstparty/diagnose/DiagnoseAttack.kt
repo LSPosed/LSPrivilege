@@ -21,7 +21,7 @@ import org.lsposed.lsprivilege.plugin.ui.AttackUiScope
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.launch
 
-private val planType = ResourceType("org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanCodec)
+internal val planType = ResourceType("org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanCodec)
 
 @Contribution
 class DiagnoseAttackDefinition(@Suppress("unused") private val pluginContext: PluginContext) :
@@ -135,6 +135,28 @@ private val DiagnoseSession.providerPointId: String
 /** Generated/default JSON document codec used by the first resource-library route. */
 object DiagnosePlanCodec : org.lsposed.lsprivilege.plugin.api.ResourceCodec<DiagnosePlanDocument> {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = false }
+    val currentContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan")
+    val legacyContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
+    override val supportedContracts = setOf(currentContract, legacyContract)
     override fun encode(value: DiagnosePlanDocument): ByteArray = json.encodeToString(DiagnosePlanDocument.serializer(), value).encodeToByteArray()
     override fun decode(bytes: ByteArray): DiagnosePlanDocument = json.decodeFromString(DiagnosePlanDocument.serializer(), bytes.decodeToString())
+    override fun decode(contract: org.lsposed.lsprivilege.plugin.api.ResourceContractId, bytes: ByteArray): DiagnosePlanDocument {
+        require(contract in supportedContracts)
+        if (contract == currentContract) return decode(bytes)
+        val text = bytes.decodeToString()
+        require(text.startsWith("legacy:"))
+        return decode(text.removePrefix("legacy:").encodeToByteArray()).also { bytes.fill(0) }
+    }
+}
+
+@Contribution
+class DiagnoseLegacyPlanConverter : DiagnosePlanConverter {
+    override val sourceContract = DiagnosePlanCodec.legacyContract
+    override val targetContract = DiagnosePlanCodec.currentContract
+    override fun convert(bytes: ByteArray): ByteArray {
+        val text = bytes.decodeToString()
+        require(text.startsWith("legacy:"))
+        bytes.fill(0)
+        return DiagnosePlanCodec.encode(DiagnosePlanCodec.decode(text.removePrefix("legacy:").encodeToByteArray()))
+    }
 }

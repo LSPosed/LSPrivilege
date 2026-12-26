@@ -612,8 +612,16 @@ TYPE org.lsposed.lsprivilege.plugin.api.FrozenExportSource$Artifact interface pu
 
 TYPE org.lsposed.lsprivilege.plugin.api.FrozenExportSource$Resource interface public abstract static
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.FrozenExportSource
+  METHOD public abstract java.lang.String getContract-cXcbryc()
+  METHOD public abstract java.lang.String getDigest()
+  METHOD public abstract long getLength()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.ResourceRef<?> getRef()
+  METHOD public abstract org.lsposed.lsprivilege.plugin.api.ResourceExportView getView()
+  KOTLIN_PROPERTY contract:org.lsposed.lsprivilege.plugin.api.ResourceContractId
+  KOTLIN_PROPERTY digest:kotlin.String
+  KOTLIN_PROPERTY length:kotlin.Long
   KOTLIN_PROPERTY ref:org.lsposed.lsprivilege.plugin.api.ResourceRef<*>
+  KOTLIN_PROPERTY view:org.lsposed.lsprivilege.plugin.api.ResourceExportView
 
 TYPE org.lsposed.lsprivilege.plugin.api.FrozenExportSource$RunResult interface public abstract static
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.FrozenExportSource
@@ -2295,6 +2303,14 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata class public fin
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.ResourceExportView enum public final
+  ENUM_CONSTANTS CURRENT_CONTENT,ORIGINAL_SOURCE
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.ResourceExportView CURRENT_CONTENT
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.ResourceExportView ORIGINAL_SOURCE
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.ResourceExportView> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.api.ResourceExportView valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.api.ResourceExportView[] values()
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceHookResult interface public abstract
   PERMITS org.lsposed.lsprivilege.plugin.api.ResourceHookResult$Accept,org.lsposed.lsprivilege.plugin.api.ResourceHookResult$Reject

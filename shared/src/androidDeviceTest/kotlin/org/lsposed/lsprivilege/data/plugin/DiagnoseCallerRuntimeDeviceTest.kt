@@ -27,6 +27,14 @@ import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult
 import org.lsposed.lsprivilege.plugin.api.ArtifactReader
 import org.lsposed.lsprivilege.plugin.api.ReadablePayload
+import org.lsposed.lsprivilege.plugin.api.ResourceContractId
+import org.lsposed.lsprivilege.plugin.api.ResourceExportView
+import org.lsposed.lsprivilege.plugin.api.ResourceLibrary
+import org.lsposed.lsprivilege.plugin.api.ResourceMutationResult
+import org.lsposed.lsprivilege.plugin.api.ResourceType
+import org.lsposed.lsprivilege.plugin.api.ResourceUpdateRequest
+import org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult
+import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.host.*
 import org.lsposed.lsprivilege.plugin.host.distribution.*
 
@@ -93,12 +101,92 @@ class DiagnoseCallerRuntimeDeviceTest {
                 }
             }) as ArtifactIngestResult.Committed
             val exporter = captured.plan.providers.single { it.exactReference.extensionPointId == "lsprivilege.exporter" }.exactReference
+            @Suppress("UNCHECKED_CAST")
+            val resourceType = type.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
+            val library = type.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
+            val providerRecord = library.query(resourceType).single()
+            val codec = requireNotNull(resourceType.codec)
+            val canonical = library.freeze(providerRecord.ref).bytes
+            val sourceContract = ResourceContractId("${resourceType.id}.legacy")
+            val converter = captured.plan.providers.single {
+                it.exactReference.extensionPointId == "diagnose.planConverter"
+            }.exactReference
+            val testContext = InstrumentationRegistry.getInstrumentation().context
+            val uri = "content://${testContext.packageName}.plugin-archive-test/report"
+            suspend fun import(bytes: ByteArray, legacy: Boolean): ResourceMutationResult<Any> {
+                AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(bytes)
+                val pending = async {
+                    data.importResource(
+                        PluginDataImportRequest(resourceType.id, null,
+                            if (legacy) sourceContract else resourceType.defaultContract,
+                            resourceType.defaultContract, if (legacy) converter else null),
+                        library, resourceType, "plan.json", "application/json",
+                        if (legacy) AdmittedResourceContractFacts.Converter(sourceContract, resourceType.defaultContract) else null,
+                    )
+                }
+                val request = withTimeout(10_000) { documentIo.requests.request.filterNotNull().first() }
+                assertEquals(AndroidPluginDocumentMode.OPEN, request.mode)
+                documentIo.requests.complete(request.id, uri)
+                return (pending.await() as PlatformResourceImportResult.Completed<Any>).mutation
+            }
+            suspend fun export(ref: ResourceRef<*>, expected: ByteArray, view: ResourceExportView? = null) {
+                AndroidContentUriPluginArchiveSourceDeviceTestProvider.prepareWrite()
+                val pending = async {
+                    if (view == null) data.exports.exportResource(library, ref, exporter, "plan.json")
+                    else data.exports.exportResource(library, ref, exporter, "plan.json", view)
+                }
+                val request = withTimeout(10_000) { documentIo.requests.request.filterNotNull().first() }
+                documentIo.requests.complete(request.id, uri)
+                val fact = pending.await()
+                assertEquals(fact.toString(), ExportStatus.COMPLETED, fact.status)
+                assertArrayEquals("Diagnose report\n".encodeToByteArray() + expected,
+                    AndroidContentUriPluginArchiveSourceDeviceTestProvider.awaitWrite())
+            }
+            val unavailable = data.exports.exportResource(library, providerRecord.ref, view = ResourceExportView.ORIGINAL_SOURCE)
+            assertEquals(ExportStatus.FAILED, unavailable.status)
+            val directBytes = " \n${canonical.decodeToString()}\n".encodeToByteArray()
+            val direct = import(directBytes, false) as ResourceMutationResult.Committed<Any>
+            export(direct.record.ref, directBytes)
+            export(direct.record.ref, directBytes, ResourceExportView.ORIGINAL_SOURCE)
+            val originalBytes = "legacy: \n${canonical.decodeToString()}\n".encodeToByteArray()
+            val converted = import(originalBytes, true) as ResourceMutationResult.Committed<Any>
+            export(converted.record.ref, canonical)
+            export(converted.record.ref, originalBytes, ResourceExportView.ORIGINAL_SOURCE)
+            val count = library.query(resourceType).size
+            assertTrue(import("invalid legacy plan".encodeToByteArray(), true) is ResourceMutationResult.DecodeFailed)
+            assertEquals(count, library.query(resourceType).size)
+            val editedBytes = canonical.decodeToString().replace("\"notes\":\"\"", "\"notes\":\"edited\"").encodeToByteArray()
+            val copy = library.copyAndUpdate(resourceType, converted.record.ref, codec.decode(editedBytes), null)
+                as ResourceMutationResult.Committed<Any>
+            val updatedBytes = editedBytes.decodeToString().replace("\"edited\"", "\"updated\"").encodeToByteArray()
+            val updated = library.update(resourceType, ResourceUpdateRequest(copy.record.ref, copy.record.ref.revision,
+                codec.decode(updatedBytes))) as ResourceMutationResult.Committed<Any>
+            assertEquals(ResourceDeleteResult.Deleted, library.delete(converted.record.ref, converted.record.ref.revision))
+            export(updated.record.ref, updatedBytes)
+            export(updated.record.ref, originalBytes, ResourceExportView.ORIGINAL_SOURCE)
+            val frozen = (library as HostResourceExportSnapshots).freezeForExport(updated.record.ref, "original.json",
+                ResourceExportView.ORIGINAL_SOURCE)
+            assertEquals(sourceContract, frozen.contract)
+            assertEquals(ResourceExportView.ORIGINAL_SOURCE, frozen.view)
+            assertEquals(originalBytes.size.toLong(), frozen.length)
+            assertEquals(ResourceDeleteResult.Deleted, library.delete(updated.record.ref, updated.record.ref.revision))
+            frozen.use { snapshot ->
+                snapshot.payload.open().use { input ->
+                    val actual = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(1024)
+                    while (true) {
+                        val countRead = input.read(buffer, 0, buffer.size)
+                        if (countRead < 0) break
+                        actual.write(buffer, 0, countRead)
+                    }
+                    assertArrayEquals(originalBytes, actual.toByteArray())
+                }
+            }
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.prepareWrite()
             val export = async { data.exports.exportArtifact(artifact.ref, exporter, "diagnose.txt") }
             val request = withTimeout(10_000) { documentIo.requests.request.filterNotNull().first() }
             assertEquals(AndroidPluginDocumentMode.CREATE, request.mode)
             assertEquals("diagnose.txt", request.suggestedName)
-            val testContext = InstrumentationRegistry.getInstrumentation().context
             documentIo.requests.complete(request.id, "content://${testContext.packageName}.plugin-archive-test/report")
             val fact = export.await()
             assertEquals(fact.toString(), ExportStatus.COMPLETED, fact.status)

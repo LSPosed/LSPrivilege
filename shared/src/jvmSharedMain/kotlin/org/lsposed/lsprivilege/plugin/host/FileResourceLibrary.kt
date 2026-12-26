@@ -36,6 +36,7 @@ internal interface HostManagedResourceLibrary : ResourceLibrary {
     suspend fun <T : Any> importEncodedFromHost(
         type: ResourceType<T>,
         request: HostResourceEncodedImportRequest,
+        importBindings: ResourceBindingResolver? = null,
     ): ResourceMutationResult<T>
 }
 
@@ -90,7 +91,7 @@ internal class FileResourceLibrary(
             if (existing == null) {
                 ResourceIndexState(owner, readIndex()).also { created ->
                     val references = created.index.records.filterNot { it.deleted }
-                        .mapTo(linkedSetOf(), StoredResourceRecord::objectRef)
+                        .flatMapTo(linkedSetOf(), StoredResourceRecord::objectRefs)
                     val migrationReferences = created.index.migrationCommits.values.flatMapTo(linkedSetOf()) { commit ->
                         commit.outputs.map { HostObjectRef(it.key, it.length, it.digest) }
                     }
@@ -246,47 +247,68 @@ internal class FileResourceLibrary(
                 request.mediaType ?: previous.mediaType,
                 request.display ?: previous.display.toApi(),
                 resolved.hooks,
+                inheritedFrom = previous,
             )
         }
         return publish(
             type, request.ref.contract, previous.id, previous.revision + 1, bytes, previous.origin.toApi(),
             request.mediaType ?: previous.mediaType,
-            request.display ?: previous.display.toApi(), resolved.hooks, previous,
+            request.display ?: previous.display.toApi(), resolved.hooks,
+            expectedPrevious = previous, inheritedFrom = previous,
         )
     }
 
     override suspend fun <T : Any> importEncodedFromHost(
         type: ResourceType<T>,
         request: HostResourceEncodedImportRequest,
+        importBindings: ResourceBindingResolver?,
     ): ResourceMutationResult<T> {
         if (request.targetContract !in type.acceptedContracts) {
             return ResourceMutationResult.UnsupportedContract(request.targetContract)
         }
+        val originalBytes = request.bytes.copyOf()
+        val resolver = importBindings ?: bindings
+        val sourceBindings = runCatching {
+            resolver.resolve(
+                type.copy(acceptedContracts = type.acceptedContracts + request.sourceContract,
+                    matcherPoint = null, hooksPoint = null),
+                request.sourceContract,
+            )
+        }.getOrElse { return ResourceMutationResult.UnsupportedContract(request.sourceContract) }
+        runCatching { sourceBindings.codec.decode(request.sourceContract, originalBytes.copyOf()) }.getOrElse {
+            return ResourceMutationResult.DecodeFailed("RESOURCE_SOURCE_DECODE_FAILED")
+        }
         val converted = if (request.sourceContract == request.targetContract) {
-            request.bytes
+            originalBytes.copyOf()
         } else {
             val converter = request.converter
                 ?: return ResourceMutationResult.UnsupportedContract(request.sourceContract)
             if (converter.sourceContract != request.sourceContract || converter.targetContract != request.targetContract) {
                 return ResourceMutationResult.UnsupportedContract(request.sourceContract)
             }
-            runCatching { converter.convert(request.bytes) }.getOrElse {
+            runCatching { converter.convert(originalBytes.copyOf()).copyOf() }.getOrElse {
                 return ResourceMutationResult.DecodeFailed("RESOURCE_CONVERSION_FAILED")
             }
         }
-        val resolved = runCatching { bindings.resolve(type, request.targetContract) }.getOrElse {
+        val resolved = runCatching { resolver.resolve(type, request.targetContract) }.getOrElse {
             return ResourceMutationResult.UnsupportedContract(request.targetContract)
         }
-        val decoded = runCatching { resolved.codec.decode(request.targetContract, converted) }.getOrElse {
+        val decoded = runCatching { resolved.codec.decode(request.targetContract, converted.copyOf()) }.getOrElse {
             return ResourceMutationResult.DecodeFailed("RESOURCE_DECODE_FAILED")
         }
-        return createFromHost(
-            type,
-            decoded,
-            request.targetContract,
-            request.origin,
-            request.origin.mediaType,
-            request.display,
+        val normalized = normalize(resolved, ResourceCommitRequest(type, decoded, null, request.origin))
+            ?: return ResourceMutationResult.ValidationFailed("RESOURCE_HOOK_REJECTED")
+        if (resolved.matcher?.matches(normalized) == false) {
+            return ResourceMutationResult.ValidationFailed("RESOURCE_MATCH_REJECTED")
+        }
+        val content = if (resolved.hooks == null) converted else
+            encode(resolved.codec, request.targetContract, normalized)
+                ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
+        return publish(
+            type, request.targetContract, UUID.randomUUID().toString(), 1, content, request.origin,
+            request.origin.mediaType, request.display, resolved.hooks,
+            sourceBytes = originalBytes,
+            sourceContract = request.sourceContract,
         )
     }
 
@@ -326,39 +348,32 @@ internal class FileResourceLibrary(
             return ResourceDeleteResult.Conflict(current.revision)
         }
         if (current.origin.kind == "package") return ResourceDeleteResult.ReadOnly(ref.id)
-        val affected = synchronized(sharedState) {
-            val latest = currentRecord(ref.id, ref.typeId) ?: return@synchronized null
-            if (latest.revision != expectedRevision) return ResourceDeleteResult.Conflict(latest.revision)
-            index.records.filter { it.id == ref.id && !it.deleted }
-        } ?: return ResourceDeleteResult.Missing(ref.id)
-        val deletions = ArrayList<PreparedHostObjectDeletion>()
-        try {
-            affected.map(StoredResourceRecord::objectRef).forEach { objectRef ->
-                deletions += objects.prepareDeletion(objectRef)
+        return synchronized(sharedState) {
+            val latest = currentRecord(ref.id, ref.typeId) ?: return@synchronized ResourceDeleteResult.Missing(ref.id)
+            if (latest.revision != expectedRevision) return@synchronized ResourceDeleteResult.Conflict(latest.revision)
+            val affected = index.records.filter { it.id == ref.id && !it.deleted }
+                .flatMapTo(linkedSetOf(), StoredResourceRecord::objectRefs)
+            val retained = index.records.filter { it.id != ref.id && !it.deleted }
+                .flatMapTo(linkedSetOf(), StoredResourceRecord::objectRefs)
+            index.migrationCommits.values.forEach { commit ->
+                commit.outputs.forEach { retained += HostObjectRef(it.key, it.length, it.digest) }
             }
-            synchronized(sharedState) {
-                val latest = currentRecord(ref.id, ref.typeId)
-                    ?: return@synchronized ResourceDeleteResult.Missing(ref.id)
-                if (latest.revision != expectedRevision) {
-                    return@synchronized ResourceDeleteResult.Conflict(latest.revision)
-                }
+            val deletions = ArrayList<PreparedHostObjectDeletion>()
+            try {
+                (affected - retained).forEach { deletions += objects.prepareDeletion(it) }
                 writeIndex(index.copy(records = index.records.map { if (it.id == ref.id) it.copy(deleted = true) else it }))
-                null
-            }?.let { conflict ->
-                deletions.asReversed().forEach(PreparedHostObjectDeletion::close)
-                return conflict
+            } catch (error: Throwable) {
+                val published = currentRecord(ref.id, ref.typeId) == null
+                deletions.asReversed().forEach { deletion ->
+                    runCatching {
+                        if (published) deletion.commit() else deletion.close()
+                    }.onFailure(error::addSuppressed)
+                }
+                throw error
             }
-        } catch (error: Throwable) {
-            val published = synchronized(sharedState) { currentRecord(ref.id, ref.typeId) == null }
-            deletions.asReversed().forEach { deletion ->
-                runCatching {
-                    if (published) deletion.commit() else deletion.close()
-                }.onFailure(error::addSuppressed)
-            }
-            throw error
+            deletions.forEach { deletion -> runCatching { deletion.commit() } }
+            ResourceDeleteResult.Deleted
         }
-        deletions.forEach { deletion -> runCatching { deletion.commit() } }
-        return ResourceDeleteResult.Deleted
     }
 
     override suspend fun <T : Any> copyAndUpdate(
@@ -387,6 +402,7 @@ internal class FileResourceLibrary(
         return publish(
             type, source.contract, UUID.randomUUID().toString(), 1, bytes, ResourceOrigin.Derived(source, null),
             current.mediaType, display ?: current.display.toApi(), resolved.hooks,
+            inheritedFrom = current,
         )
     }
 
@@ -400,17 +416,31 @@ internal class FileResourceLibrary(
     override suspend fun freezeForExport(
         ref: ResourceRef<*>,
         suggestedName: String,
-    ): FrozenExportSource.Resource {
-        val stored = synchronized(sharedState) { exactRecord(ref.id, ref.revision, ref.typeId) }
+        view: ResourceExportView,
+    ): FrozenExportSource.Resource = synchronized(sharedState) {
+        val stored = exactRecord(ref.id, ref.revision, ref.typeId)
             ?.takeIf { ResourceContractId(it.contractId) == ref.contract }
             ?: throw IllegalArgumentException("resource reference is missing")
-        val lease = objects.lease(stored.objectRef())
-        return LeasedResourceExportSource(
+        val source = when (view) {
+            ResourceExportView.CURRENT_CONTENT -> StoredResourceSource(
+                stored.objectKey, stored.length, stored.digest, stored.contractId, stored.mediaType,
+            )
+            ResourceExportView.ORIGINAL_SOURCE -> requireNotNull(stored.originalSource) {
+                "resource has no original source"
+            }
+        }
+        val lease = objects.lease(source.objectRef())
+        LeasedResourceExportSource(
             ref,
-            stored.mediaType,
+            view,
+            ResourceContractId(source.contractId),
+            source.digest,
+            source.length,
+            source.mediaType,
             suggestedName,
             LeasedHostObjectPayload(lease),
             lease,
+            stored,
         )
     }
 
@@ -436,7 +466,7 @@ internal class FileResourceLibrary(
 
     private fun recoverMigrationOutputs(referenced: Set<HostObjectRef>): HostObjectRecovery {
         val (active, committed) = synchronized(sharedState) {
-            index.records.filterNot { it.deleted }.mapTo(linkedSetOf(), StoredResourceRecord::objectRef) to
+            index.records.filterNot { it.deleted }.flatMapTo(linkedSetOf(), StoredResourceRecord::objectRefs) to
                 index.migrationCommits.values.flatMapTo(linkedSetOf()) { commit ->
                     commit.outputs.map { HostObjectRef(it.key, it.length, it.digest) }
                 }
@@ -593,33 +623,67 @@ internal class FileResourceLibrary(
         display: ResourceDisplayMetadata,
         hooks: ResourceCrudHooks<T>?,
         expectedPrevious: StoredResourceRecord? = null,
+        inheritedFrom: StoredResourceRecord? = null,
+        sourceBytes: ByteArray? = null,
+        sourceContract: ResourceContractId? = null,
     ): ResourceMutationResult<T> {
-        val prepared = objects.ingest(OBJECT_OWNER, ByteArrayInputStream(bytes), MAX_RESOURCE_BYTES)
+        // A codec may reuse its output buffer after returning; publication owns its own bytes.
+        val contentBytes = bytes.copyOf()
+        val originalBytes = sourceBytes?.copyOf()
+        val prepared = objects.ingest(OBJECT_OWNER, ByteArrayInputStream(contentBytes), MAX_RESOURCE_BYTES)
+        var preparedSource: PreparedHostObject? = null
+        val originalSource = try {
+            if (originalBytes == null) inheritedFrom?.originalSource else {
+                val ref = if (originalBytes.contentEquals(contentBytes)) prepared.ref else
+                    objects.ingest(OBJECT_OWNER, ByteArrayInputStream(originalBytes), MAX_RESOURCE_BYTES)
+                        .also { preparedSource = it }.ref
+                StoredResourceSource(
+                    ref.key, ref.length, ref.sha256, requireNotNull(sourceContract).value,
+                    mediaType, (origin as? ResourceOrigin.ExternalImport)?.originalName,
+                )
+            }
+        } catch (error: Throwable) {
+            runCatching(prepared::close).onFailure(error::addSuppressed)
+            runCatching { preparedSource?.close() }.onFailure(error::addSuppressed)
+            throw error
+        }
         val stored = StoredResourceRecord(
             id, revision, type.id, contract.value, owner.groupId, owner.pluginId, StoredResourceOrigin.from(origin),
             prepared.ref.key, prepared.ref.length, prepared.ref.sha256, mediaType,
             StoredResourceDisplay.from(display),
+            originalSource = originalSource,
         )
+        var published = false
         try {
             val conflict = synchronized(sharedState) {
                 val current = currentRecord(id, type.id)
                 if (expectedPrevious == null) check(current == null) { "new resource identity collided" }
                 else if (current != expectedPrevious) return@synchronized current?.revision ?: 0
-                writeIndex(index.copy(records = index.records + stored))
+                if (inheritedFrom != null &&
+                    exactRecord(inheritedFrom.id, inheritedFrom.revision, inheritedFrom.typeId) != inheritedFrom
+                ) return@synchronized 0L
+                try {
+                    writeIndex(index.copy(records = index.records + stored))
+                } finally {
+                    published = exactRecord(id, revision, type.id) == stored
+                }
+                prepared.commit()
+                preparedSource?.commit()
                 null
             }
             if (conflict != null) {
                 prepared.close()
+                preparedSource?.close()
                 return ResourceMutationResult.Conflict(conflict)
             }
-            prepared.commit()
         } catch (error: Throwable) {
-            val published = synchronized(sharedState) { exactRecord(id, revision, type.id) == stored }
             if (!published) {
                 runCatching(prepared::close).onFailure(error::addSuppressed)
+                runCatching { preparedSource?.close() }.onFailure(error::addSuppressed)
                 throw error
             }
             prepared.deferToRecovery()
+            preparedSource?.deferToRecovery()
         }
         val record = stored.toApi<T>()
         runCatching { hooks?.afterCommit(record) }
@@ -669,6 +733,10 @@ internal class FileResourceLibrary(
             require(it.revision > 0 && it.length >= 0)
             ResourceContractId(it.contractId)
             it.objectRef()
+            it.originalSource?.let { source ->
+                ResourceContractId(source.contractId)
+                source.objectRef()
+            }
         }
         value.migrationCommits.forEach { (key, commit) ->
             require(key.isNotBlank() && commit.generation in 1..value.generation)
@@ -711,10 +779,15 @@ private fun <T : Any> ResourceCodec<T>.supports(
 
 private class LeasedResourceExportSource(
     override val ref: ResourceRef<*>,
+    override val view: ResourceExportView,
+    override val contract: ResourceContractId,
+    override val digest: String,
+    override val length: Long,
     override val mediaType: String,
     override val suggestedName: String,
     override val payload: ReadablePayload,
     private val lease: HostObjectLease,
+    private val metadata: StoredResourceRecord,
 ) : FrozenExportSource.Resource {
     override fun close() = lease.close()
 }
@@ -810,13 +883,27 @@ private data class StoredResourceRecord(
     val mediaType: String,
     val display: StoredResourceDisplay,
     val deleted: Boolean = false,
+    val originalSource: StoredResourceSource? = null,
 ) {
     fun objectRef() = HostObjectRef(objectKey, length, digest)
+    fun objectRefs(): Set<HostObjectRef> = setOfNotNull(objectRef(), originalSource?.objectRef())
     fun <T : Any> toApi() = ResourceRecord<T>(
         ResourceRef(id, revision, typeId, ResourceContractId(contractId)),
         ResourceOwner(PluginCoordinate(ownerGroupId, ownerPluginId)),
         origin.toApi(), length, digest, mediaType, display.toApi(),
     )
+}
+
+@Serializable
+private data class StoredResourceSource(
+    val objectKey: String,
+    val length: Long,
+    val digest: String,
+    val contractId: String,
+    val mediaType: String,
+    val originalName: String? = null,
+) {
+    fun objectRef() = HostObjectRef(objectKey, length, digest)
 }
 
 @Serializable

@@ -146,7 +146,11 @@ data class ExportFact(
 )
 
 internal interface HostResourceExportSnapshots {
-    suspend fun freezeForExport(ref: ResourceRef<*>, suggestedName: String): FrozenExportSource.Resource
+    suspend fun freezeForExport(
+        ref: ResourceRef<*>,
+        suggestedName: String,
+        view: ResourceExportView = ResourceExportView.CURRENT_CONTENT,
+    ): FrozenExportSource.Resource
 }
 
 class ExportCoordinator internal constructor(
@@ -188,6 +192,7 @@ class ExportCoordinator internal constructor(
         ref: ResourceRef<*>,
         exporter: ExactExtensionRef? = null,
         suggestedName: String = ref.id,
+        view: ResourceExportView = ResourceExportView.CURRENT_CONTENT,
     ): ExportFact = operations.use {
         val exporterIdentity = exporter
         val instance = try { exporter?.let(resolveExporter) } catch (error: CancellationException) {
@@ -203,7 +208,7 @@ class ExportCoordinator internal constructor(
             ExportStatus.FAILED, 0, false, "EXPORT_SOURCE_NOT_HOST_OWNED",
         )
         val source = try {
-            snapshots.freezeForExport(ref, suggestedName)
+            snapshots.freezeForExport(ref, suggestedName, view)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -356,7 +361,8 @@ class ExportCoordinator internal constructor(
 
     private fun sourceIdentity(source: FrozenExportSource): String = when (source) {
         is FrozenExportSource.Artifact -> "artifact:${source.ref.id}:${source.ref.digest}"
-        is FrozenExportSource.Resource -> "resource:${source.ref.id}:${source.ref.revision}"
+        is FrozenExportSource.Resource ->
+            "resource:${source.ref.id}:${source.ref.revision}:${source.view}:${source.contract}:${source.digest}"
         is FrozenExportSource.RunResult -> "run:${source.runId}:${source.descriptor}"
     }
 }
