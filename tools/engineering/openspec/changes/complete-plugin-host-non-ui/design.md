@@ -351,6 +351,38 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 
 #### Migration
 
+**标准发布入口的细化（既有批准范围，尚未实施）。** 当前标准目录只有普通 publication；生产 `PluginManager.migrateData` 接收已经拼好的 descriptor/authority/runtime factory，尚未由目标安装解析迁移声明。旧 manifest 的 migration 字段不能代替当前 Feature/bundle 路径的真实消费者。此处细化已定的 canonical codec、精确目标闭包和三段迁移决定，不把 validator 局部 Diagnose 证据当作此入口已接通。
+
+作者沿唯一 SDK 的现有 `androidPlugin` 配置声明包级数据事实，不增加 Operation 用途位或专用来源注解。最小写法如下；这是既有 canonical codec、静态声明与三段迁移合同的实施细化：
+
+```kotlin
+// Kotlin：仍是普通贡献，稳定 id 用于包级事实引用。
+@Contribution(id = "plan.codec")
+object PlanCodec : PlanCodecContract { /* 原 codec 实现 */ }
+
+// build.gradle.kts：沿现有唯一 SDK 配置入口。
+androidPlugin {
+    data {
+        canonicalCodec(contract = "plan.v1", contribution = "plan.codec")
+        resourceMigration(
+            id = "plan.v0-v1", scope = "plan", from = 0, to = 1,
+            implementation = "plan.migration",
+            sourceContract = "plan.v0", targetContract = "plan.v1",
+        )
+    }
+}
+```
+
+`plan.migration` 引用同包已发布、可赋值给 `PluginDataMigration` 的普通实现；它可继续作为普通 Operation 或已有扩展点的 contribution 发布，不新增第二个 migration 实例容器。配置中的名称只定位本 bundle 内生成 publication id；打包器核对唯一性、kind、完整实际服务类型事实、重复 contract owner 与 from/to 合法性后，写入同一声明目录的包级 data facts。canonical 的 contract owner 就是发布该声明的精确 bundle；不同版本分别拥有自己的事实，在目标闭包中选择，不能全局去重同 contract 或取最高版本。生成数据类型事实复用现有泛型/schema分析，补入原 definition provider，不能在发现阶段构造 codec 或执行 `supportedContracts` getter。静态 canonical 声明明确该 codec 支持该 contract；Prepare 构造后还须核对真实 supportedContracts，差异即失败。
+
+取舍：不从codec getter或迁移函数体推断静态声明，因为这会执行业务代码或要求额外表达式求值器；不新增专用annotation，因为现有SDK配置已承接包级files/localization事实。data DSL只补此类包级事实，不成为另一个运行时注册表。打包阶段读取KSP原声明，校验DSL引用后生成最终bundle内同一份declarations.json；Feature/catalog投影只能读取该最终bundle，不能继续取合并前KSP副本。Host持久记录由精确bundle digest绑定最终事实，解析缺失/重复/未知版本必须失败，不能静默忽略后降成手工descriptor。
+
+Host 命令目标为 `migrateResources(targetInstallation, migrationId)`：调用方只点名精确目标安装和迁移声明，不传 codec、authority、runtime factory 或手工幂等 key。Manager 从该安装的精确依赖闭包解析唯一迁移声明、目标 contract owner 与 canonical codec，产生内部 resolved descriptor，并串起原 Resource authority 和原 RuntimeSet；现有公开 `PluginMigrationDescriptor.targetCodec` 移出作者合同，exact codec ref只属于Host解析结果。现有其它 descriptor字段作为执行 context的只读事实保留。migration-only RuntimeSet 的普通构造依赖也必须来自本次冻结的精确依赖/配置图；缺失或歧义具名失败，不借用任意 domain、全局 provider 或最高版本补齐。命令不隐式启用/切换 domain，也不在Prepare前改变已提交scope authority。Freeze记录Manager真实目标安装/依赖闭包的可用性与目录revision，以及Room现有scope authority、schema version和输入revision；Commit重新读取这些事实并CAS，不能用一个总是返回捕获值的selectedIdentity回调冒充live核验。并发命令针对相同旧scope authority时只允许一个提交，其余STALE；命令取消或目标卸载请求阻止尚未提交的迁移，已交付普通对象的可用性不受影响。成功的新目标身份写入同一个Room authority事务，不依赖跨文件写回才使新数据可见；失败保留旧authority和domain选择。幂等身份由owner/scope、from/to、声明id、目标安装及声明工件digest形成，scope authority校验实际fromVersion；失败重试不重新生成语义不同的迁移身份。
+
+typed Resource的迁移同时更新结构化正文。Prepare使用冻结codec的实际完整T解码副本并验证，原输出bytes保持不变；用同一映射组件建立目标schema/逻辑正文。目标类型信息来自原生成provider的纯事实，不按已返回对象的运行类或旧revision schema猜测。已有typed输入缺少目标类型事实时具名失败，不能成功迁成不可查询内容；原bytes-only资源继续按其已声明的bytes能力处理。准备正文在原Room中与prepared object精确身份关联，Commit在原revision事务中一并发布正文、schema、content/original-source引用及schema version/commit marker。失败或重启沿原prepared object回收同属准备态的正文，不另建旁路文件账本。旧revision以及已经物化的snapshot不被修改。
+
+本批实施顺序是同一目录的打包/生成事实 → Manager命令与精确解析 → 原authority/runtime/Room迁移接线 → Diagnose实际命令。可删的是要求调用方拼接descriptor/codec/authority的入口及相应旧专有manifest迁移发现路径；原三段协调器、selection与输入revision CAS、持有材料、失败/取消、幂等marker和恢复职责继续复用。共享Artifact/固定输入存储不随本批迁仓。必要验证只扩展真实Diagnose链：成功后正文子集和导出bytes同属新revision；重复命令不重复执行；准备失败或选择/输入revision改变不覆盖旧authority；既有snapshot保持旧值。进程死亡恢复仍按原独立判据，不能由正常关闭或两例通过代证。
+
 Resource/settings/storage migration descriptor明确owner scope、from/to version、idempotency key和实现exact ref；Resource scope还必须声明source contract与target contract，但不额外公开一个target codec ref。migration implementation读取source-contract inputs并直接输出descriptor声明的target-contract bytes；Resource migration不隐式调用import converter。每个contract owner artifact/module在静态generated descriptor中唯一声明canonical codec。显式update/selection命令先确定target plugin version及其exact dependency closure；Freeze从该closure定位target contract owner和唯一canonical codec，验证其静态support fact并冻结exact refs。caller/domain自定义codec可以继续解析同contract，但不参与group-wide authority migration selection；因此scope跨多个Attack domain时无需逐domain挑validator，也不会因各domain绑定不同supporting codec而猜测或分裂migration。canonical缺失、重复、不在target closure或不支持target contract均在Freeze前/中fail conflict。`PluginMigrationCoordinator`采用三段式生命周期，Manager只在显式选择/更新命令要求时启动：
 
 1. **Freeze（Manager锁内）**：读取显式命令选定的target plugin version/dependency closure、当前scope authority/input revisions和generation，依据已admit的contract owner generated descriptor/manifest static facts解析并验证唯一canonical target codec，取得migration implementation、contract owner与codec的exact installation lease及全部input object leases，把selection/closure、exact refs、support fact与expected availability写`MigrationLedger(PREPARING, expected...)`；锁内不构造或调用插件对象，然后释放`PluginStoreTransactionLock`。

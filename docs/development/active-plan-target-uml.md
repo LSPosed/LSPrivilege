@@ -242,6 +242,9 @@ flowchart TD
   LIVE --> PROJECT
   ROOM --> PROJECT[选中字段与Jackson构造 / 需冻结时固定实际revision或值快照]
   DATA --> SOURCE
+  DATAFACTS[唯一SDK包级data声明 / 最终bundle目录] --> MIGRATION[Manager精确目标命令 / 原Freeze-Prepare-Commit]
+  MIGRATION --> DI
+  MIGRATION --> ROOM
   PROJECT --> RESULT[调用者取得申请类型的结果]
 ~~~
 
