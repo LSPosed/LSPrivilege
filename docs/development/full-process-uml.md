@@ -55,7 +55,7 @@ flowchart TB
     SDKAPI -. generated code target ABI .-> OPKSP
     OPKSP --> PKGPRODUCER
     DIRECTFACTORY --> ANDROIDBUNDLE["Android standard build entry<br/>bnd Bundle → D8 Android JAR<br/>FeatureService + bnd Index → offline ZIP<br/>three real bundled distributions; no SCR/CM platform"]
-    OPKSP --> DIRECTFACTORY["PluginDefinitionProvider / DefinitionLookup<br/>CallerDefinitionGraph exact factory execution<br/>no Koin Scope/qualifier; no business instance cache<br/>Host standard caller chain not connected"]
+    OPKSP --> DIRECTFACTORY["PluginDefinitionProvider / DefinitionLookup<br/>CallerDefinitionGraph exact factory execution<br/>no Koin Scope/qualifier; no business instance cache<br/>Host prepareCaller connected; App activation pending"]
 
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE
@@ -2654,14 +2654,13 @@ flowchart TB
 旧 converter 与 ValueModel 已按用户于 2026-12-02 的明确要求删除。后续恢复 profile 能力时，应由活跃 plugin/profile 设计确定新的唯一 owner 与实际 consumer，而不是恢复无 owner 的 generic pipeline。
 
 
-## Android Connect 后端当前接线
+## Android 固定图与直接 factory 当前接线
 
-标准发行物安装源码现复用既有PluginManager与事务边界；Android scan资格输入由正常ZIP安装后的内容物化。原XML保留相对URL，不缓存staging绝对base。该新增安装路径的host/device门禁尚未运行；既有直接bundle聚合证据不自动覆盖此路径。离线Repository referral递归承接仍是具名未实现项，首批不以静默忽略referral冒充完整标准仓库支持。
+标准发行物继续复用既有 PluginManager、Repository/Feature 解析和事务边界。唯一 SDK 生成 Android DEX 与固定来源清单；原 AndroidPluginHostBootstrap.prepareCaller 已串起捕获、材料复制、原 PluginModuleRuntime 加载及 PluginRuntimeSet 的生成 factory 构造。主应用 open() 的 Attack/UI 激活仍未接入，不将此入口当作 App Ready。
 
 ```mermaid
 flowchart LR
-  PLATFORM_BUILD[plugin-devel/android-runtime<br/>固定SCR与ConfigAdmin平台派生] --> PLATFORM_OUT[Android DEX bundles / Repository / ZIP]
-  DECLARATIONS[源码Operation / EP / Contribution] --> DECL_FACTS[KSP同一符号事实与shape<br/>标准DS XML + 单一bundle JSON投影]
+  DECLARATIONS[源码Operation / EP / Contribution] --> DECL_FACTS[KSP同一符号事实与shape<br/>生成factory + 单一bundle JSON投影]
   DECL_FACTS --> FEATURE_DECL[最终DEX JAR逐bundle读取<br/>lsprivilege.declarations OPTIONAL JSON<br/>真实Feature bundle ID归属]
   FEATURE_DECL --> SCAN_ZIP
   SCAN_ZIP --> REMOTE_INDEX[androidPluginRemoteRepository<br/>ZIP完成后以bnd ResourceBuilder / XMLResourceGenerator生成外层索引<br/>Feature / ZIP独立Resource；osgi.content为内容权威<br/>每Feature一条informational requirement；不装回ZIP]
@@ -2669,7 +2668,7 @@ flowchart LR
   SIGN_RELEASE --> REPO_REFRESH[既有RepositoryCoordinator / transport<br/>API31显式BC provider对象，不全局注册<br/>pinned key验freshness → 原XML摘要 → Felix标准parser<br/>完成时重核config revision / 时效 / 防回退<br/>单一原子cache保存两份原bytes与signature]
   REPO_REFRESH --> REPO_TICKET[精确Feature ID + Feature JSON SHA + ZIP SHA候选<br/>保留locations；ticket固定显式成员<br/>取消 / 并发 / 审计 / 来源；Maven ComparableVersion]
   REPO_TICKET --> REPO_PREP[纯内容prepare / osgi.content核下载<br/>实际原Feature JSON身份校验在任何E/W提交前<br/>仅恢复候选F1；replace仅from/to；不恢复同ZIP F2]
-  SCAN_ZIP[正常scan发行ZIP<br/>androidPluginDistributionElements] --> INSTALL_DIST[既有PluginManager.installDistribution<br/>复用archive source / stager / store lock]
+  SCAN_ZIP[真实Diagnose / KernelSnitch发行ZIP<br/>androidPluginDistributionElements] --> INSTALL_DIST[既有PluginManager.installDistribution<br/>复用archive source / stager / store lock]
   INSTALL_DIST --> VERIFY_DIST[FeatureService / Felix StaxParser标准模型<br/>局部Woodstox预检XML<br/>引用 / digest-size / bundle manifest核验]
   VERIFY_DIST --> DIST_STORE[distributions/archiveSha256<br/>原ZIP + content + origin原子发布<br/>幂等保留首次来源 / 不改业务选择]
   REPO_PREP --> DIST_STORE
@@ -2677,44 +2676,27 @@ flowchart LR
   DIST_STORE --> DIST_CATALOG[distributionInventory / managementSnapshot / refreshManagement<br/>standardDistributions.declarationCatalog<br/>shared唯一业务schema解码<br/>Feature副本与实际bundle投影核对<br/>Available / Missing / Unsupported / Malformed<br/>不启动业务Class或SCR；不做选择冻结]
   DIST_STORE --> FEATURE_ENABLE[PluginManager启停 / replace / requestFeatureUninstall<br/>精确Feature ID + archiveSha256<br/>同一PluginSelectionStore / 原锁与atomicWrite<br/>FeatureManagementState enabled / withdrawn<br/>selections/feature-state.json；Missing / Valid / Corrupt<br/>替换先纯内容准备再一次状态提交<br/>卸载PendingReclamation；显式重装恢复精确身份但不启用<br/>不删bytes、不迁移caller绑定、不触碰已交付对象]
   FEATURE_ENABLE --> DIST_CATALOG
-  DIST_CATALOG --> STD_DOMAIN[既有PluginActivationStore<br/>plugin-activations/standard/ 精确Feature可见集合<br/>可选caller publication / 原生revision / 自有配置<br/>未全局启用也可配置；不复制声明type]
+  DIST_CATALOG --> STD_DOMAIN[既有PluginActivationStore<br/>plugin-activations/standard/ 精确Feature可见集合<br/>caller publication / 原生revision / 自有配置<br/>schema 2精确caller-contract-implementation选择<br/>未全局启用也可配置；不复制声明type]
   STD_DOMAIN --> PREP_FACTS[PluginManager.captureStandardPreparation<br/>原事务同读domain / E-W / 已验证安装与目录<br/>请求集合 / 有效交集 / 排除原因<br/>独立配置与目录副本 / 原Feature bytes受控副本<br/>只捕获管理事实：无pin、无provider路由、无Ready实例]
   FEATURE_ENABLE --> PREP_FACTS
-  DIST_STORE --> INPUT
-  INPUT[Android scan资格显式固定工件输入<br/>实际使用保留尚未接线] --> MATERIALIZER[AndroidBundleMaterializer<br/>完整有序class/resource根与选定ABI native]
-  MATERIALIZER --> RUNTIME[AndroidFelixRuntime create / start / resolve<br/>Felix解析后connector捕获公开resolved wires]
-  RUNTIME --> FROZEN_ACCESS[AndroidClassSpaceGraph<br/>先唯一自有loader节点、后填边、统一发布<br/>Import原子 / Require-Bundle顺序与reexport / export类过滤<br/>运行期不持Bundle或wiring、不回调registry<br/>Host精确exports；材料删除权仍由owner持有]
-  FROZEN_ACCESS --> HELD_ACCESS[held loader执行冻结类/资源关系<br/>原scan对照与stop变体资格<br/>不等于完整晚加载、GC或材料owner交付完成]
-  RUNTIME --> FELIX[Felix 7.0.5公开Connect启动]
-  PREP_FACTS --> PREP_OWNER[AndroidProviderPreparation 无副作用handle先交caller<br/>acquireInputs：Manager事务复制eligible精确归档与Feature bytes<br/>正常平台ZIP / index / derivation核验<br/>各child独立只读source；不回读live E-W]
-  PREP_OWNER --> MATERIALIZER
-  PREP_OWNER --> PREP_METADATA[startMetadata：副本再验 → materializer → Felix / SCR<br/>等齐captured known publication全集<br/>精确component / resolved Class / wires元数据<br/>未知目录保留诊断；不调用definition/create、不建SDK Context]
-  PREP_METADATA --> BINDING_PLAN[StandardBindingPlan 不可变业务路由<br/>自身publication caller / 精确keys / 构造边与动态查询诊断<br/>合同与shape先于Class和wires；无override不选first<br/>MULTIPLE全集；未知目录不伪成完整<br/>无Context、无实例；Koin仍负责创建]
-  BINDING_PLAN -. 原scan资格实际消费plan替代手填边 .-> GRAPH
-  PREP_METADATA --> PREP_CLOSE[metadata阶段close可重试<br/>前置cleanup全成功且framework STOPPED才清child/source<br/>父根最后；失败留handle与所需文件<br/>不代表普通对象生命周期或native/worker终结]
-  RUNTIME --> COMPONENTS[AndroidComponentServices<br/>启动选定CA与SCR / 精确provider tracker]
-  COMPONENTS --> SERVICES[类型化ConfigurationAdmin / ServiceComponentRuntime]
-  SERVICES --> CONTEXT_BINDING[OsgiContextBinding<br/>独占CM factory configuration / 不注册caller Context]
-  SERVICES --> DEFINITIONS[SCR创建无状态PluginDefinitionProvider]
-  DEFINITIONS --> GRAPH[OsgiCallerDefinitionGraph<br/>核对已选key / Class / point / provider Context]
-  subgraph CALLER_GRAPH[调用者私有创建图]
-    GRAPH --> KOIN[CallerDefinitionGraph<br/>Koin factory / Any与精确StringQualifier]
-    CONTEXT[OsgiPluginContext<br/>各provider组合自身能力接口] --> EXTENSIONS[OsgiExtensionArea<br/>完整已选key集合]
-    CONTEXT --> OPERATIONS[OsgiOperations<br/>精确Class与key]
-    FUNCTION_ENTRY[生成具名Operations扩展<br/>typed函数合同 / 直接adapter] --> OPERATIONS
-    OPERATIONS --> KOIN
-    EXTENSIONS --> KOIN
-    KOIN --> CREATE[生成创建闭包<br/>构造 / object / factory；可选factory参数经callBy]
-    CREATE --> OBJECTS[普通Operation与Contribution<br/>由调用者持有]
-    KOIN --> CONTEXT
-  end
-  FELIX --> CONNECT[AndroidModuleConnector / ArchiveContent]
-  CONNECT --> DEX[AndroidWireDexClassLoader]
-  DEX --> WIRES[公开resolved package / Require-Bundle wires]
-  DEX --> RES[resolved wires资源委派<br/>DexClassLoader.findResource / findResources本地读取]
-  CONNECT --> ZIP[不可变标准Bundle内容]
+  PREP_FACTS --> COPY[copyStandardPreparation<br/>原事务内复制已捕获归档与Feature bytes<br/>核digest-size / 只读source；不回读live选择]
+  COPY --> MATERIAL[AndroidBundleMaterializer<br/>有序代码根、资源与选定ABI native文件]
+  SDK[唯一Android SDK producer] --> PROJECTION[OperationClassProjection / D8<br/>原FQN API与版本私有Implementation<br/>最终DEX清单 / 精确源JAR摘要 / API内容摘要]
+  PROJECTION --> SCAN_ZIP
+  MATERIAL --> MODULES[原PluginModuleRuntime.openCaptured<br/>完整固定依赖图先核验再开loader<br/>共享API节点 / 独立实现节点]
+  MODULES --> LOADER[原AndroidModuleClassLoaderFactory<br/>固定Class来源 / 缺失不回退<br/>固定资源与native file URL]
+  LOADER --> METADATA[原PluginRuntimeSet.prepareCaller<br/>认领生成定义入口 / 产品与合同Class核验<br/>metadata不创建业务对象或Context]
+  METADATA --> BINDING[StandardBindingPlan<br/>自身caller的精确选择 / 构造依赖<br/>完整MULTIPLE / 歧义和缺失诊断]
+  BINDING --> FACTORY[CallerDefinitionGraph<br/>生成factory递归构造 / 无实例缓存<br/>循环与失败沿同一调用栈传播]
+  FACTORY --> CALLER[调用者持有普通Operation / Contribution<br/>实例方法直接调用；无method-key dispatcher]
+  CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>固定Class与key / 完整集合]
+  QUERIES --> FACTORY
+  LOADER --> RETENTION[AndroidMaterialRetention<br/>loader持有token / phantom动作只持路径<br/>普通对象不因禁用、更新或会话结束被关闭]
+  RETENTION --> FILES[准备目录中的完整原材料与派生文件<br/>旧对象可晚加载类、资源及native路径]
 ```
 
-这些是现有源码中的新后端入口，尚未替换AndroidPluginHostBootstrap及旧安装运行路径。执行owner需先持有runtime，再start/resolve；stop返回框架事件，不代表业务/native已终结，也不删除冻结文件。content与每个wiring的loader身份被保留，资源查询前后核对revision，避免跳到更新后的内容。物化owner保留外层、嵌套和目录class/resource根及选定ABI native派生目录，源保留句柄仅由执行owner释放；不在Connect loader资源回调中重入Bundle.getResource(s)。动态Import-Package首次类/loader资源解析触发、MR有效视图、fragment附加根、标准native选择和Host真实consumer接线仍待实施；当前验证范围以gl-luo.2的实际证据为准，不将局部Android运行验证当作整个OSGi能力通过。
+Android 31 AVD 的 DiagnoseCallerRuntimeDeviceTest 已通过一个实际安装与调用场景：同一 bundle 内 A/B caller 的构造依赖分别选择同名具体 Operation 的 1.0.0/2.0.0 实现，两者使用同一 canonical Class。普通对象创建后，管理端禁用/逻辑撤出，并删除原安装归档及bundle；首次晚加载 helper、资源和 suspend 挂起恢复仍返回 one/two。第二个根对象的独立计数验证没有框架业务实例缓存，旧对象的连续计数验证对象自身状态保留。没有强制GC或宣称确定的回收时间。
 
-SCR仅创建无状态definition-provider；KSP生成构造定义，Host提供已选精确依赖边及各provider自己的Context，调用者私有Koin factory递归创建普通业务对象，无默认实例缓存。Context与业务对象不注册回服务表；OsgiOperations和ExtensionArea分别按精确Class/key与完整具名集合创建对象。正常scan五个工件已在API37模拟器完成新创建链的聚合调用：独立ScanCaller持有resolve所得ScanOperations并直接调用scan，Host仅通过共享suspend函数入口调用caller，不反射业务方法；独立JVM资格覆盖A→Bv2→C、两个贡献、原类typed caller、object延迟初始化及共享身份、factory重载/默认参数和注册表活跃时的产物/对象图GC观察。scan-todo通过带默认参数的Contribution factory创建，API31/37模拟器均已实际执行callBy并完成聚合；反射元数据的旧Android ClassLoader保留成本不属于业务图GC证明。普通函数Operation已通过类型化合同、具名Operations扩展和caller-owned直接适配发布，调用输入不进入构造metadata；支持本批静态来源、普通/suspend、重载/vararg与constructor/factory实例receiver，未恢复route或method-key分发。API31正常scan已执行describeFindings函数入口；非reified泛型多上界、具名context参数、顶层与成员扩展双receiver的typed调用已通过JVM真实SDK/KSP/bnd/D8/Felix/Koin资格，新增形态尚未运行Android验证；含默认参数的函数声明可通过完整显式实参的具名入口直接调用；函数入口的默认参数省略、inline/reified及匿名context参数仍未完成，新增形态的精确shape投影仍以UNAVAILABLE和具名gaps记录。具体类resolve返回原对象，其方法的默认参数和inline保持Kotlin原生语义，不受函数发布入口限制。普通方法关闭拦截、内部gate SPI及CM context/gate target已删除。该局部尚未接入生产bootstrap，模块退役、真实物理任务、native和Container的owner不因此改变，旧调用路径仍未删除；具体类多版本身份及完整冻结保留仍待后续验证。
+当前 canonical 投影仅取得本次普通实例形态的证据：Object父类、私有字段、构造注入、编译器辅助静态引用与 suspend helper；共享粒度仍是整份 api.jar 内容摘要。不同API字节但合同shape相同的升级、直接构造、公开static/inline、自类型私有布局互访、精确Kotlin反射等不能据此标为支持。KernelSnitch发行物已用同一producer构建，native提取路径接到原loader的file资源映射；实际native执行未由此测试覆盖。
+
+旧 PluginRuntimeSet.open / PluginRunRuntime / OperationRegistryImpl 及既有Context/Data消费者仍在源码中，标准公共身份、完整Context能力和主应用激活尚需迁移后删除相应旧入口。新调用已经使用原ModuleRuntime和Bootstrap职责，并非另一个OSGi/DI运行框架；这份当前图不把后继迁移写成已经完成。

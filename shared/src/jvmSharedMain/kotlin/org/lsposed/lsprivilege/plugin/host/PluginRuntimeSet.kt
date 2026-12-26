@@ -141,6 +141,50 @@ class PluginRuntimeSet private constructor(
     }
 
     companion object {
+        internal fun prepareCaller(
+            input: StandardPreparationInput,
+            modules: PluginModuleRuntime,
+            context: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
+                org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
+        ): PreparedCaller {
+            val publications = input.features.filter { it.installation in input.eligibleFeatures }
+                .flatMap { it.bundles }.distinctBy { it.id.toString() to it.sha256 }.flatMap { bundle ->
+                    val state = bundle.declarationState
+                    if (state !is org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available) return@flatMap emptyList()
+                    val location = "bundle:${bundle.id}:${bundle.sha256}"
+                    state.declarations.mapNotNull { declaration ->
+                        val publication = declaration.publication ?: return@mapNotNull null
+                        val type = modules.requireOwnedClass(location, publication.definitionProvider)
+                        require(org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider::class.java.isAssignableFrom(type)) {
+                            "Generated definition entry has a different SDK Class: ${publication.definitionProvider}"
+                        }
+                        val provider = type.getConstructor().newInstance() as org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider
+                        require(provider.publicationId == publication.publicationId) { "Publication ID differs from its generated entry" }
+                        require(provider.declaredProductType.name == publication.declaredProductType &&
+                            provider.serviceType.name == (declaration.contract?.type ?: declaration.type)) {
+                            "Generated definition types differ from the captured declaration: ${publication.publicationId}"
+                        }
+                        PreparedProviderMetadata(location, publication.publicationId, provider,
+                            provider.serviceType, provider.declaredProductType, provider.dependencies.toList(),
+                            declaration.contract?.takeIf { it.kind == "extension-point" }?.id)
+                    }
+                }
+            val plan = StandardBindingPlan.create(input, publications) { location, name ->
+                try { modules.loader(location).loadClass(name) } catch (_: ClassNotFoundException) { null }
+            }
+            return PreparedCaller(plan, plan.definitions(context))
+        }
+
+        internal class PreparedCaller(
+            val plan: StandardBindingPlan,
+            private val definitions: org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph,
+        ) {
+            fun <T : Any> create(type: Class<T>): T {
+                require(type.isAssignableFrom(plan.caller.metadata.serviceType)) { "Caller Class differs from its frozen entry" }
+                return type.cast(definitions.get(plan.callerKey))
+            }
+        }
+
         fun open(
             pluginSet: PluginSet,
             stateRoot: Path,

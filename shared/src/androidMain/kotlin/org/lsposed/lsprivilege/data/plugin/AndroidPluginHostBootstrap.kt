@@ -199,6 +199,46 @@ internal class AndroidPluginHostBootstrap(
         }
     }
 
+    /** Capture and loading use the same installed Host store as management and bundled import. */
+    internal fun prepareCaller(
+        hostDomainId: String,
+        contextFactory: (org.lsposed.lsprivilege.plugin.host.StandardProviderRoutes,
+            org.lsposed.lsprivilege.plugin.api.Operations, org.lsposed.lsprivilege.plugin.api.ExtensionArea) ->
+            org.lsposed.lsprivilege.plugin.api.PluginContext,
+    ): PluginRuntimeSet.Companion.PreparedCaller {
+        val manager = PluginManager(runtimeRoot(), compatibility())
+        val input = manager.captureStandardPreparation(hostDomainId)
+        val parent = runtimeRoot().resolve("prepared")
+        Files.createDirectories(parent)
+        val directory = Files.createTempDirectory(parent, "caller-")
+        val retention = org.lsposed.lsprivilege.plugin.host.AndroidMaterialRetention(directory.toFile())
+        var modules: org.lsposed.lsprivilege.plugin.host.PluginModuleRuntime? = null
+        try {
+            val copies = arrayListOf<org.lsposed.lsprivilege.plugin.host.StandardBundleCopy>()
+            manager.copyStandardPreparation(input, directory, copies::add)
+            val factory = AndroidModuleClassLoaderFactory(context.codeCacheDir.toPath().resolve("plugin-dex"))
+            val platform = requireNotNull(org.lsposed.lsprivilege.plugin.api.PluginContext::class.java.classLoader)
+            val abi = Build.SUPPORTED_ABIS.first()
+            modules = org.lsposed.lsprivilege.plugin.host.PluginModuleRuntime.openCaptured(copies) { copy, dependencies ->
+                val native = java.util.jar.JarFile(copy.source.toFile()).use { archive ->
+                    archive.entries().asSequence().filter { !it.isDirectory && it.name.startsWith("jni/$abi/") && it.name.endsWith(".so") }
+                        .map { entry -> org.lsposed.lsprivilege.plugin.host.AndroidNativeLibrary(abi, copy.source.toFile(),
+                            entry.name.removePrefix("jni/$abi/"), entry.name) }.toList()
+                }
+                val material = org.lsposed.lsprivilege.plugin.host.AndroidBundleMaterializer.materialize(
+                    copy.location, copy.source.toFile(), copy.childRoot.resolve("materialized").toFile(), abi, native,
+                    retainedInputs = AutoCloseable { /* The enclosing captured directory owns every copied input. */ },
+                )
+                factory.open(material.revision, dependencies, platform, retention)
+            }
+            return PluginRuntimeSet.prepareCaller(input, modules, contextFactory)
+        } catch (failure: Throwable) {
+            modules?.let { runCatching(it::close).onFailure(failure::addSuppressed) }
+            runCatching(retention::close).onFailure(failure::addSuppressed)
+            throw failure
+        }
+    }
+
     private fun compatibility(): HostCompatibility = androidPluginHostCompatibility()
 
     private fun persistActivation(

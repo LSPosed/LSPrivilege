@@ -78,11 +78,9 @@ internal class PluginRuntimeContextFactory(
         val plugin = loaded.plugin.toApiIdentity()
         val scope = PluginContextScope()
         val operations = ScopedOperations(
-            activation.caller,
-            activation.domain,
-            activation.contracts,
-            activation.route,
-            scope::requireOpen,
+            activation.contracts.associate { contract ->
+                contract.contractClass to { contract.createProxy(activation.route) }
+            },
         )
         val loggerScope = HostLoggerScope(runIdentity)
         return try {

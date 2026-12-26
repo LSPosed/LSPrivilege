@@ -217,7 +217,7 @@ class PluginManager(
         val catalog = distribution.declarationCatalog.single { it.featureId == caller.installation.featureId.toString() }
         val bundle = catalog.bundles.singleOrNull { it.bundleId == caller.bundleId.toString() && it.bundle.sha256 == caller.bundleSha256 }
         val declarations = (bundle?.state as? DeclarationCatalogState.Available)?.declarations.orEmpty()
-        return declarations.singleOrNull { it.kind == caller.kind && it.id == caller.declarationId && it.publication?.componentName == caller.componentName }
+        return declarations.singleOrNull { it.kind == caller.kind && it.id == caller.declarationId && it.publication?.publicationId == caller.publicationId }
             ?: throw StandardPreparationException(StandardPreparationFailureCode.CALLER_DECLARATION_UNAVAILABLE,
                 "caller publication is absent, ambiguous, or its declaration is not interpretable")
     }

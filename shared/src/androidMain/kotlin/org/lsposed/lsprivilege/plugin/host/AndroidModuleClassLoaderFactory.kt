@@ -16,21 +16,33 @@ class AndroidModuleClassLoaderFactory(
         dependencies: List<ModuleRuntimeClassLoader>,
         platformLoader: ClassLoader,
     ): ModuleRuntimeClassLoader {
-        Files.createDirectories(optimizedDirectory)
-        source.codeRoots.forEach { require(Files.isRegularFile(it)) { "code root is not a file: $it" } }
-        val names = linkedSetOf<String>()
-        source.codeRoots.forEach { root -> names += dexClassNames(root) }
-        val dexPath = source.codeRoots.joinToString(File.pathSeparator)
-        val nativePath = androidNativeLibrarySearchPath(source)
-        return AndroidDependencyClassLoader(
-            dexPath,
-            optimizedDirectory.toString(),
-            nativePath,
-            dependencies,
-            platformLoader,
-            names,
-        )
+        return open(source.codeRoots, source.nativeLibrarySearchPath, dependencies, platformLoader, source.id.toString())
     }
+
+    internal fun open(
+        revision: AndroidBundleRevision,
+        dependencies: List<ModuleRuntimeClassLoader>,
+        platformLoader: ClassLoader,
+        retention: AndroidMaterialRetention,
+    ): ModuleRuntimeClassLoader = open(revision.classPathFiles.map { it.toPath() },
+        revision.nativeLibraryDirectories.map { it.toPath() }, dependencies, platformLoader, revision.location, retention)
+
+    private fun open(
+        roots: List<Path>, nativeDirectories: List<Path>, dependencies: List<ModuleRuntimeClassLoader>,
+        platformLoader: ClassLoader, location: String, retention: AndroidMaterialRetention? = null,
+    ): ModuleRuntimeClassLoader {
+        Files.createDirectories(optimizedDirectory)
+        roots.forEach { require(Files.isRegularFile(it)) { "Code root is not a file: $it" } }
+        val names = linkedSetOf<String>()
+        roots.forEach { root ->
+            dexClassNames(root).forEach { name ->
+                require(names.add(name)) { "Duplicate class $name in module $location" }
+            }
+        }
+        return AndroidDependencyClassLoader(roots.joinToString(File.pathSeparator), optimizedDirectory.toString(),
+            nativeDirectories.joinToString(File.pathSeparator), dependencies, platformLoader, names, retention, nativeDirectories)
+    }
+
 }
 
 internal fun androidNativeLibrarySearchPath(source: ModuleCodeSource): String =
@@ -56,13 +68,38 @@ private class AndroidDependencyClassLoader(
     private val dependencies: List<ModuleRuntimeClassLoader>,
     private val platformLoader: ClassLoader,
     classNames: Set<String>,
+    @field:androidx.annotation.Keep
+    @Suppress("unused") private val retention: AndroidMaterialRetention?,
+    nativeDirectories: List<Path>,
 ) : DexClassLoader(dexPath, optimizedDirectory, nativeLibraryPath, ClassLoader.getSystemClassLoader().parent),
     ModuleRuntimeClassLoader {
+    private val nativeResources = buildMap<String, URL> {
+        nativeDirectories.forEach { directory ->
+            Files.list(directory).use { files -> files.filter(Files::isRegularFile).forEach { file ->
+                val name = file.fileName.toString()
+                require(put(name, file.toUri().toURL()) == null) { "Ambiguous fixed native resource: $name" }
+            } }
+        }
+    }
     override val classLoader: ClassLoader get() = this
     override val ownedClassNames: Set<String> = Collections.unmodifiableSet(classNames.toSet())
-    override val visibleClassNames: Set<String> = Collections.unmodifiableSet(
-        dependencies.flatMapTo(linkedSetOf()) { it.visibleClassNames }.apply { addAll(ownedClassNames) },
-    )
+    private val classSources: Map<String, ClassLoader> = buildMap {
+        dependencies.forEach { dependency ->
+            dependency.visibleClassNames.forEach { name ->
+                val owner = requireNotNull(dependency.classSource(name)) {
+                    "Dependency exposes $name without a fixed source"
+                }
+                val previous = put(name, owner)
+                require(previous == null || previous === owner) { "Ambiguous class source: $name" }
+            }
+        }
+        ownedClassNames.forEach { name ->
+            require(name !in this) { "Module duplicates dependency-owned class: $name" }
+            put(name, this@AndroidDependencyClassLoader)
+        }
+    }
+    override val visibleClassNames: Set<String> = Collections.unmodifiableSet(classSources.keys)
+    override fun classSource(name: String): ClassLoader? = classSources[name]
 
     @Synchronized
     override fun loadClass(name: String, resolve: Boolean): Class<*> {
@@ -70,20 +107,27 @@ private class AndroidDependencyClassLoader(
         val loaded = if (isPlatformClass(name) || name.startsWith(JNA_PREFIX)) {
             platformLoader.loadClass(name)
         } else {
-            dependencies.firstNotNullOfOrNull { dependency ->
-                try {
-                    dependency.classLoader.loadClass(name)
-                } catch (_: ClassNotFoundException) {
-                    null
-                }
-            } ?: findClass(name)
+            val owner = classSources[name] ?: throw ClassNotFoundException("No fixed class source: $name")
+            if (owner === this) findClass(name) else owner.loadClass(name)
         }
         if (resolve && loaded.classLoader === this) resolveClass(loaded)
         return loaded
     }
 
-    override fun findResource(name: String): URL? =
-        dependencies.firstNotNullOfOrNull { it.classLoader.getResource(name) } ?: super.findResource(name)
+    override fun getResource(name: String): URL? = findResource(name)
+
+    override fun findResource(name: String): URL? {
+        nativeResources[name]?.let { return it }
+        super.findResource(name)?.let { return it }
+        val sources = dependencies.mapNotNull { it.classLoader.getResource(name) }.distinctBy(URL::toExternalForm)
+        require(sources.size <= 1) { "Ambiguous fixed resource source: $name" }
+        return sources.singleOrNull()
+    }
+
+    override fun getResources(name: String): java.util.Enumeration<URL> {
+        val sources = listOfNotNull(nativeResources[name]) + super.findResources(name).toList() + dependencies.flatMap { it.classLoader.getResources(name).toList() }
+        return Collections.enumeration(sources.distinctBy(URL::toExternalForm))
+    }
 
     override fun close() = Unit
 

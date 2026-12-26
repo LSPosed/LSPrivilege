@@ -23,13 +23,25 @@ internal data class StandardPublicationRef(
     val bundleSha256: String,
     val kind: String,
     val declarationId: String,
-    val componentName: String,
+    val publicationId: String,
 ) {
     init {
         require(bundleSha256.matches(Regex("[0-9a-f]{64}"))) { "Publication needs an exact bundle SHA-256" }
-        require(kind.isNotBlank() && declarationId.isNotBlank() && componentName.isNotBlank()) { "Publication reference is incomplete" }
+        require(kind.isNotBlank() && declarationId.isNotBlank() && publicationId.isNotBlank()) { "Publication reference is incomplete" }
     }
     fun snapshot() = copy(installation = featureIdentityCopy(installation), bundleId = standardIdCopy(bundleId))
+}
+
+internal data class StandardCallerSelection(
+    val caller: StandardPublicationRef,
+    val contractKind: String,
+    val contractId: String,
+    val implementation: StandardPublicationRef,
+) {
+    init {
+        require(contractKind in setOf("operation", "extension-point") && contractId.isNotBlank())
+    }
+    fun snapshot() = copy(caller = caller.snapshot(), implementation = implementation.snapshot())
 }
 
 internal class StandardDomainRecord(
@@ -38,13 +50,22 @@ internal class StandardDomainRecord(
     visibleFeatures: Set<InstalledFeatureIdentity>,
     caller: StandardPublicationRef? = null,
     callerConfiguration: JsonObject = JsonObject(emptyMap()),
+    selections: List<StandardCallerSelection> = emptyList(),
 ) {
     init { require(hostDomainId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid Host domain ID" } }
     val visibleFeatures: Set<InstalledFeatureIdentity> = Collections.unmodifiableSet(visibleFeatures.mapTo(linkedSetOf(), ::featureIdentityCopy))
     val caller: StandardPublicationRef? = caller?.snapshot()
+    val selections = Collections.unmodifiableList(selections.map(StandardCallerSelection::snapshot)).also { entries ->
+        require(entries.map { Triple(it.caller, it.contractKind, it.contractId) }.distinct().size == entries.size) {
+            "Repeated caller contract selection"
+        }
+        require(entries.all { it.caller.installation in this.visibleFeatures && it.implementation.installation in this.visibleFeatures }) {
+            "Caller selection is outside visible Features"
+        }
+    }
     private val configurationText = callerConfiguration.toString()
     val callerConfiguration: JsonObject get() = Json.parseToJsonElement(configurationText).jsonObject
-    fun snapshot() = StandardDomainRecord(hostDomainId, executionDomain, visibleFeatures, caller, callerConfiguration)
+    fun snapshot() = StandardDomainRecord(hostDomainId, executionDomain, visibleFeatures, caller, callerConfiguration, selections)
 }
 
 internal data class StoredStandardDomain(val record: StandardDomainRecord, val revision: Long)

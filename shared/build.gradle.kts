@@ -9,14 +9,16 @@ plugins {
 }
 
 val diagnosePluginDistribution = configurations.create("diagnosePluginDistribution") { isCanBeConsumed = false; isTransitive = false }
+val diagnoseVersionTwoDistribution = configurations.create("diagnoseVersionTwoDistribution") { isCanBeConsumed = false; isTransitive = false }
 val diagnosePluginRemoteRepository = configurations.create("diagnosePluginRemoteRepository") { isCanBeConsumed = false; isTransitive = false }
 dependencies {
+    add(diagnoseVersionTwoDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "diagnoseVersionTwoDistributionElements")))
     add(diagnosePluginDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginDistributionElements")))
     add(diagnosePluginRemoteRepository.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginRemoteRepositoryElements")))
 }
 val diagnoseDistributionTestResources = layout.buildDirectory.dir("generated/diagnose-distribution-test/resources")
 val stageDiagnoseDistributionTestResources = tasks.register<Sync>("stageDiagnoseDistributionTestResources") {
-    from(diagnosePluginDistribution)
+    from(diagnosePluginDistribution, diagnoseVersionTwoDistribution)
     into(diagnoseDistributionTestResources.map { it.dir("diagnose-distributions") })
 }
 val diagnoseRepositoryTestResources = layout.buildDirectory.dir("generated/diagnose-repository-test/resources")
@@ -81,7 +83,7 @@ kotlin {
         val jvmSharedMain = getByName("jvmSharedMain") {
             resources.srcDir(generatePluginSchema)
             dependencies {
-                compileOnly("org.osgi:osgi.core:8.0.0")
+                implementation("org.osgi:osgi.core:8.0.0")
                 implementation("org.apache.felix:org.apache.felix.utils:1.11.10")
                 implementation("org.apache.maven:maven-artifact:3.9.11")
                 implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
@@ -149,7 +151,6 @@ kotlin {
         }
         getByName("jvmMain") {
             dependencies {
-                runtimeOnly("org.osgi:osgi.core:8.0.0")
                 api("net.java.dev.jna:jna:5.19.1")
             }
         }

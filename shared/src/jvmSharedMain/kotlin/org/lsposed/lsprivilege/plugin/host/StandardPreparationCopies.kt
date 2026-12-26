@@ -10,9 +10,9 @@ import org.lsposed.lsprivilege.plugin.host.distribution.distributionFeatureConte
 import org.osgi.service.feature.ID
 
 /** A physical input and its dedicated child scope; the caller owns the enclosing preparation root. */
-internal data class StandardBundleCopy(val id: ID, val sha256: String, val size: Long, val childRoot: Path) {
+internal data class StandardBundleCopy(val id: ID, val sha256: String, val size: Long, val childRoot: Path,
+    val location: String = "bundle:$id:$sha256") {
     val source: Path get() = childRoot.resolve("source/bundle.jar")
-    val location: String get() = "bundle:$id:$sha256"
 }
 
 internal fun verifyPreparationFile(file: Path, size: Long, sha256: String) {

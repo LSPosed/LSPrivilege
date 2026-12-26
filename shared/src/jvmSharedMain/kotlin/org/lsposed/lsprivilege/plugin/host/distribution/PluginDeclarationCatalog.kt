@@ -11,7 +11,7 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
 @Serializable internal data class DeclarationContract(val kind: String, val id: String, val type: String)
 @Serializable internal data class DeclarationShape(val format: String, val status: String, val value: String?, val gaps: List<String>)
 @Serializable internal data class DeclarationPublication(val sourceKind: String, val source: String, val declaredProductType: String,
-    val definitionProvider: String, val componentName: String, val componentResource: String)
+    val definitionProvider: String, val publicationId: String)
 @Serializable internal data class DeclarationCallable(val name: String, val signature: String, val displayNameKey: String, val domains: List<String>)
 @Serializable internal data class StaticPluginDeclaration(val kind: String, val id: String, val type: String,
     val displayNameKey: String?, val domains: List<String>, val cardinality: String?, val contract: DeclarationContract?,
@@ -85,7 +85,7 @@ internal object PluginDeclarationCatalog {
                         val projection = json.decodeFromJsonElement(BundleDeclarationProjection.serializer(), actual)
                         projection.declarations.forEach(::validate)
                         val keys = projection.declarations.map { listOf(it.kind, it.id, it.type,
-                            if (it.kind == "contribution") it.publication?.componentName.orEmpty() else "") }
+                            if (it.kind == "contribution") it.publication?.publicationId.orEmpty() else "") }
                         require(keys.distinct().size == keys.size) { "Repeated business declaration identity" }
                         DeclarationCatalogState.Available(projection.declarations)
                     }
@@ -115,7 +115,7 @@ internal object PluginDeclarationCatalog {
         }
         declaration.publication?.let {
             require(it.sourceKind in setOf("class", "object", "factory", "function") &&
-                listOf(it.source, it.declaredProductType, it.definitionProvider, it.componentName, it.componentResource).all(String::isNotBlank)) { "Invalid publication location" }
+                listOf(it.source, it.declaredProductType, it.definitionProvider, it.publicationId).all(String::isNotBlank)) { "Invalid publication location" }
         }
         declaration.callables.forEach {
             require(it.name.isNotBlank() && it.signature.isNotBlank() && it.displayNameKey.isNotBlank() &&

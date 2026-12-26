@@ -35,7 +35,46 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         check(!work.exists() || work.deleteRecursively()) { "Cannot clear previous D8 roots: $work" }
         check(work.mkdirs()) { "Cannot create D8 roots: $work" }
         val entries = readAndroidArchive(jvmBundle.get().asFile.readBytes())
-        val roots = androidCodeRoots(entries)
+        val originalRoots = androidCodeRoots(entries)
+        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+        fun digest(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val apiPath = "META-INF/lsprivilege/api.jar"
+        val declarations = entries["META-INF/lsprivilege/declarations.json"]?.let(mapper::readTree)
+        var apiClasses: Map<String, ByteArray> = emptyMap()
+        if (originalRoots.size == 1 && originalRoots.single().prefix == "" && declarations != null) {
+            val root = originalRoots.single()
+            val projection = OperationClassProjection.project(root.classes, declarations.path("declarations"))
+            root.classes.keys.forEach(entries::remove)
+            entries.putAll(projection.implementation)
+            apiClasses = projection.api
+            declarations.path("declarations").forEach { declaration ->
+                val publication = declaration.path("publication")
+                val original = publication.path("declaredProductType").asText().replace('.', '/')
+                if ("${original}__Implementation.class" in projection.implementation) {
+                    (publication as com.fasterxml.jackson.databind.node.ObjectNode)
+                        .put("declaredProductType", original.replace('/', '.') + "__Implementation")
+                }
+            }
+            entries["META-INF/lsprivilege/declarations.json"] = mapper.writeValueAsBytes(declarations)
+        }
+        val apiRoot = apiClasses.takeIf { it.isNotEmpty() }?.let { AndroidCodeRoot(apiPath, null, LinkedHashMap(it.toSortedMap())) }
+        val roots = androidCodeRoots(entries) + listOfNotNull(apiRoot)
+        val graph = mapper.createObjectNode().put("schemaVersion", 1)
+            .put("sourceSha256", digest(jvmBundle.get().asFile.readBytes()))
+        val ownClasses = roots.flatMap { it.classes.keys }.map { it.removeSuffix(".class").replace('/', '.') }
+        require(ownClasses.distinct().size == ownClasses.size) { "Duplicate classes across Android code roots" }
+        val finalClasses = linkedSetOf<String>()
+        val finalApiClasses = linkedSetOf<String>()
+        val dependencies = graph.putArray("dependencies")
+        classpath.files.sortedBy { it.absolutePath }.forEach { file ->
+            if (!file.isFile || file.extension != "jar") return@forEach
+            java.util.zip.ZipFile(file).use { zip ->
+                if (zip.getEntry("META-INF/lsprivilege/declarations.json") != null) {
+                    dependencies.add(digest(file.readBytes()))
+                }
+            }
+        }
         val programJars = roots.mapIndexed { index, root ->
             work.resolve("program-$index.jar").apply { writeBytes(writeAndroidArchive(root.classes)) }
         }
@@ -62,6 +101,14 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             check(result.exitValue == 0) { "D8 failed for ${jvmBundle.get().asFile.name} root '${root.path}':\n$diagnostics" }
             val dex = dexDirectory.listFiles().orEmpty().filter { it.isFile && it.name.matches(Regex("classes([2-9]|[1-9][0-9]+)?\\.dex")) }
             check(dex.any { it.name == "classes.dex" }) { "D8 produced no classes.dex for root '${root.path}'" }
+            dex.forEach { file ->
+                val parsed = org.jf.dexlib2.dexbacked.DexBackedDexFile(null, file.readBytes())
+                parsed.classes.forEach { definition ->
+                    val name = definition.type.removePrefix("L").removeSuffix(";").replace('/', '.')
+                    val names = if (root === apiRoot) finalApiClasses else finalClasses
+                    check(names.add(name)) { "Duplicate final DEX class: $name" }
+                }
+            }
             val converted = LinkedHashMap(root.entries).apply {
                 root.classes.keys.forEach(::remove)
                 dex.sortedBy { it.name }.forEach { file ->
@@ -75,6 +122,12 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
                 dex.forEach { entries[root.prefix + it.name] = it.readBytes() }
             }
         }
+        graph.putArray("classes").also { target -> finalClasses.sorted().forEach(target::add) }
+        if (apiRoot == null) graph.putNull("api") else {
+            graph.putObject("api").put("path", apiPath).put("sha256", digest(entries.getValue(apiPath)))
+                .putArray("classes").also { target -> finalApiClasses.sorted().forEach(target::add) }
+        }
+        entries["META-INF/lsprivilege/code-space.json"] = mapper.writeValueAsBytes(graph)
         val temporary = temporaryDir.resolve("android-bundle.jar")
         try {
             temporary.writeBytes(writeAndroidArchive(entries))

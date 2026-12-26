@@ -46,6 +46,47 @@ internal class StandardBindingPlan private constructor(
     val catalogDiagnostics = immutableList(catalogDiagnostics)
     val caller: StandardProviderRoutes get() = providers.single { it.exactKey == callerKey }
 
+    /** Creates definitions, not products. Context and business construction happen only on demand. */
+    fun definitions(
+        context: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
+            org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
+    ): org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph {
+        lateinit var graph: org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph
+        val definitions = providers.map { routes ->
+            val operations = ScopedOperations(routes.operations.mapValues { (_, key) -> { graph.get(key) } }, routes.operationDiagnostics)
+            val extensions = object : org.lsposed.lsprivilege.plugin.api.ExtensionArea {
+                override fun <T : Any> extensions(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<T> {
+                    routes.extensionDiagnostics[point.name]?.let { error(it.toString()) }
+                    val keys = routes.extensions[point.name] ?: error("No frozen extension point: ${point.name}")
+                    // Validate the whole set before constructing its first member.
+                    keys.forEach { key ->
+                        val selected = providers.single { it.exactKey == key }
+                        require(point.type.isAssignableFrom(selected.metadata.serviceType)) {
+                            "Extension Class identity differs for ${point.name}: $key"
+                        }
+                    }
+                    return keys.map { point.type.cast(graph.get(it)) }
+                }
+            }
+            val input = org.lsposed.lsprivilege.plugin.api.internal.DefinitionInput(
+                routes.exactKey, { context(routes, operations, extensions) },
+                routes.dependencyKeys, routes.collectionKeys,
+            )
+            val definition = routes.metadata.provider.definition(input)
+            require(definition.exactKey == routes.exactKey) { "Definition changed its captured publication key" }
+            org.lsposed.lsprivilege.plugin.api.internal.CallerDefinition(routes.exactKey) { lookup ->
+                check(routes.constructionDiagnostics.isEmpty()) { routes.constructionDiagnostics.joinToString("; ") }
+                definition.create(lookup).also { product ->
+                    require(routes.metadata.declaredProductType.isInstance(product) && routes.metadata.serviceType.isInstance(product)) {
+                        "Factory product differs from its declared Class: ${routes.exactKey}"
+                    }
+                }
+            }
+        }
+        graph = org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph(definitions)
+        return graph
+    }
+
     companion object {
         fun create(input: StandardPreparationInput, metadata: List<PreparedProviderMetadata>,
             resolveClass: (location: String, name: String) -> Class<*>?): StandardBindingPlan {
@@ -81,7 +122,15 @@ internal class StandardBindingPlan private constructor(
                 Candidate(fact, copied, key(fact.ref!!))
             }.sortedBy { it.key }
             check(candidates.map { it.key }.distinct().size == candidates.size) { "DuplicatePublicationIdentity" }
+            input.domain.record.selections.forEach { selection ->
+                require(candidates.any { it.fact.ref == selection.caller }) { "Selected caller is absent from captured publications: ${selection.caller}" }
+            }
             val contracts = facts.groupBy(::contract)
+            input.domain.record.selections.forEach { selection ->
+                require(Contract(selection.contractKind, selection.contractId) in contracts) {
+                    "SelectedContractUnavailable: ${selection.contractKind}/${selection.contractId} for ${selection.caller}"
+                }
+            }
             fun applicable(candidate: Candidate): Boolean = candidate.fact.declaration.let { declaration ->
                 if (declaration.contract?.kind == "extension-point") true
                 else input.domain.record.executionDomain.name in declaration.domains ||
@@ -102,12 +151,19 @@ internal class StandardBindingPlan private constructor(
                     val incompleteShape = declarations.any { it.declaration.shape.status != "AVAILABLE" }
                     val shapeNote = if (incompleteShape) listOf(StandardBindingDiagnostic("ContractMetadataUnavailable", subject,
                         "Compatibility projection incomplete: $shapeGaps")) else emptyList()
-                    val selected = candidates.filter { contract(it.fact) == identity && applicable(it) }
+                    val eligible = candidates.filter { contract(it.fact) == identity && applicable(it) }
+                    val explicit = input.domain.record.selections.singleOrNull {
+                        it.caller == requester.fact.ref && it.contractKind == identity.kind && it.contractId == identity.id
+                    }
                     val points = declarations.map { it.declaration }.filter { it.kind == "extension-point" }
                     val cardinalities = points.mapNotNull { it.cardinality }.distinct()
                     if (identity.kind == "extension-point" && cardinalities.size != 1)
                         return failure("ContractMetadataUnavailable", "Point cardinality has no unique declaration")
                     val multiple = identity.kind == "extension-point" && cardinalities.single() == "MULTIPLE"
+                    if (multiple && explicit != null) return failure("InvalidMultipleSelection", "MULTIPLE preserves the complete contribution set")
+                    val selected = if (explicit == null) eligible else eligible.filter { it.fact.ref == explicit.implementation }
+                    if (explicit != null && selected.size != 1) return failure("SelectedPublicationUnavailable",
+                        "The exact captured selection is missing or inapplicable: ${explicit.implementation}")
                     if (!multiple && selected.size != 1) return failure(
                         if (identity.kind == "operation") if (selected.isEmpty()) "MissingOperation" else "AmbiguousOperation"
                         else if (selected.isEmpty()) "MissingExtensionSelection" else "AmbiguousExtensionSelection",
