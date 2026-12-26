@@ -203,14 +203,14 @@ KernelSnitch archive仍由generic bundled index、installer、activation、Opera
 
 ## 标准插件运行时目标（重设计待裁定）
 
-本视图表示最新用户要求下的候选目标，不代表实施批准或产品已实现。核心主线为点声明→贡献→发现/使用→owner聚合→caller；原“统一holder、每domain永久framework”等前提由[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)在其取代范围内重审。批准沿革归Beads gl-l4k，gl-luo按Android-first路线实施；最新作者细化保留业务标记、显式发布与薄KSP，不采用裸Component统一业务概念。
+本视图表示最新用户要求下的候选目标，不代表实施批准或产品已实现。核心主线为点声明→贡献→发现/使用→owner聚合→caller；原“统一holder、每domain永久framework”等前提由[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)在其取代范围内重审。批准沿革归Beads gl-l4k，gl-luo按Android-first路线实施；最新方向保留业务标记与同源目录，默认直接接caller私有Koin；高级DS按需。本轮design-only，新链未实现未验证，既有WIP保留，不把旧DS资格当新链PASS。唯一android-plugin真实实现归plugin-devel，根buildSrc为薄入口。
 
 ~~~mermaid
 flowchart TD
   POINT[ExtensionPoint接口与具名点] --> AUTHOR[独立Contribution实现]
   OP[Operation直接标记业务实现] --> DECL
   AUTHOR --> DECL[Operation / EP / Contribution业务声明]
-  DECL --> ADAPT[薄KSP：明确service列表 / 构造与DS投影]
+  DECL --> ADAPT[薄KSP：同源声明目录 / 构造定义]
   ADAPT --> BND[bnd打包标准Bundle]
   BND --> DIST[Feature + Repository + 平台工件]
   DIST --> CATALOG[只读声明目录 / 无需构造插件]
@@ -221,8 +221,10 @@ flowchart TD
   SESSION --> FELIX[参与进程中的Felix framework]
   FELIX --> JVM[原生JVM loader]
   FELIX --> ANDROID[公开Android Connect后端]
-  FELIX --> DS[SCR + Configuration Admin / 仅适用基础服务与工厂]
-  DS --> CONTRIB[工厂与声明 / 原resolve与extensions门面]
+  FELIX --> CONTRIB[精确Bundle revision加载definitionProvider / 元数据核验]
+  SESSION --> ADV[作者显式DS / 固定平台依赖与requirements]
+  ADV --> DS[按需SCR + ConfigAdmin / live服务owner与具名失败]
+  FELIX --> DS
   CONTRIB --> DI[caller私有Koin factory / 不缓存业务实例]
   DI --> AGG[调用者持有贡献实例 / 点owner业务聚合]
   AGG --> CALL[最终caller原API调用 / 普通对象引用]
@@ -235,7 +237,7 @@ flowchart TD
   AGG --> DATA[Resource与Artifact事务 / 数据与native owner]
 ~~~
 
-保留显眼业务标记与简单调用API；普通业务实例由调用者引用持有，框架只负责创建/注入及必要身份代理，不长期强缓存业务实例。DS只管理适用的基础服务与工厂；Koin factory承接动态创建/注入，具体平台及引用回收仍须资格，不把DS使用计数冒称GC。删除普通方法关闭准入桥，KSP仅保留必要声明与构造薄适配。删除typed本地通用dispatcher、普通class统一holder、独立实例容器、手写JVM模块图及专有通用发行模型；特殊factory发布适配仍需项目维护。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。
+保留显眼业务标记与简单调用API；普通业务实例由调用者引用持有，框架只负责创建/注入及必要身份代理，不长期强缓存业务实例。默认无需DS服务中转、SCR/CM staging或tracker；显式高级DS保留实际服务owner。Koin factory直接承接动态创建/注入，具体平台及引用回收仍须资格，不把DS使用计数冒称GC。删除普通方法关闭准入桥，KSP仅保留必要声明与构造薄适配。删除typed本地通用dispatcher、普通class统一holder、独立实例容器、手写JVM模块图及专有通用发行模型；特殊factory发布适配仍需项目维护。Android、执行冻结、物理运行与数据业务责任保留；目标及验收唯一以设计正文为准。
 
 Container新合同不要求Operation root、OperationCalls、Request/Report或Serializable；Attack/session随之去掉仅为传输存在的root/Q。上文旧root Operation图只代表被本节重审的历史目标；新候选在此范围优先，不能合并成双重必需合同。Kryo为首选资格候选，不代表Android release已通过。
 

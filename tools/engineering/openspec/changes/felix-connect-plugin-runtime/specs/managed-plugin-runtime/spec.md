@@ -12,7 +12,7 @@ Existing Operation, Contribution, PluginContext, resolve, extensions and Contain
 #### Scenario: Existing singleton or factory capability
 
 - **WHEN** an existing contribution uses an object or author factory
-- **THEN** a limited adapter may publish a stateless construction factory through standard service registration and return the target to its caller without registering or caching that business target as a DS-owned instance
+- **THEN** a limited adapter SHALL expose a stateless generated definition through the verified declaration catalog, loaded from its exact Bundle revision and return the target to its caller without registering or caching that business target as a DS-owned instance
 - **AND** the framework is not claimed to natively construct arbitrary factory results
 
 ### Requirement: Business roles and explicit service publication remain distinct
@@ -61,7 +61,7 @@ Further simplification MAY add fixed-dependency constructor injection, single-so
 
 ### Requirement: Named extension points aggregate contributions
 
-Plugins SHALL be able to declare named typed extension points and contribute code or declarative data to points owned by other plugins. An owner SHALL be able to consume all applicable contributions and expose an ordinary aggregate service. Standard services MAY publish factories and declarations. Created and injected business objects SHALL belong to their callers, not SCR instance maps. Point semantics SHALL remain explicit without a second instance container.
+Plugins SHALL be able to declare named typed extension points and contribute code or declarative data to points owned by other plugins. An owner SHALL be able to consume all applicable contributions and expose an ordinary aggregate service. Default definitions SHALL NOT require OSGi service registration. Created and injected business objects SHALL belong to their callers, not SCR instance maps. Point semantics SHALL remain explicit without a second instance container.
 
 #### Scenario: Two contributions to a plugin-owned point
 
@@ -72,7 +72,7 @@ Plugins SHALL be able to declare named typed extension points and contribute cod
 #### Scenario: Discovery without construction
 
 - **WHEN** a management view lists declared code and data contributions
-- **THEN** it reads standard DS descriptions and business Feature extensions without constructing plugin objects
+- **THEN** it reads generated declaration catalogs and business Feature extensions; explicitly requested advanced DS descriptions remain separate, without constructing plugin objects
 - **AND** an unavailable declared contribution remains distinguishable from an available service reference and an instantiated object
 
 #### Scenario: Lazy use and incomplete activation
@@ -89,7 +89,7 @@ Plugins SHALL be able to declare named typed extension points and contribute cod
 
 ### Requirement: SDK declarations have one metadata authority
 
-SDK source declarations SHALL be translated into standard component descriptions and necessary business projections. Authors MUST NOT maintain duplicate component registrations. Native DS annotations MAY remain an advanced input path; one component MUST NOT be registered twice by the two paths. A generic component generator or registry MUST NOT expand beyond the stated declaration adapter responsibilities.
+Default SDK declarations SHALL have one generated catalog and definition authority, without automatic DS descriptions or duplicate registration. Explicit DS annotations/XML SHALL remain a separate advanced input. No second generic generator or registry SHALL duplicate this authority.
 
 #### Scenario: Host queries contributions with the existing API
 
@@ -105,7 +105,7 @@ SDK source declarations SHALL be translated into standard component descriptions
 
 ### Requirement: Standard artifacts have single authorities
 
-Bundle manifests and DS XML SHALL own module/component facts; Feature SHALL describe independently managed plugin contents and configurations; Repository resources SHALL own generic artifact capabilities and content metadata. Business extensions MUST NOT duplicate those authorities or embed the entire old plugin manifest.
+Bundle manifests SHALL own module facts; generated declarations SHALL own default definition facts; explicit advanced DS XML SHALL own its component facts; Feature SHALL describe independently managed plugin contents and configurations; Repository resources SHALL own generic artifact capabilities and content metadata. Business extensions MUST NOT duplicate those authorities or embed the entire old plugin manifest.
 
 #### Scenario: Offline and online installation
 
@@ -156,7 +156,7 @@ Shared API types SHALL have explicit artifact and Class identity. Operation auth
 
 ### Requirement: Selection is distinct from frozen execution
 
-Discovery MAY use compatible ranges and declared default ranking policies. Explicit user selection and already frozen execution MUST NOT be replaced by ranking, installation order or management changes. Creation and injection SHALL use exact selected identities without a duplicate generic service container. DS configuration targets apply only to DS-owned factory/infrastructure services.
+Discovery MAY use compatible ranges and declared default ranking policies. Explicit user selection and already frozen execution MUST NOT be replaced by ranking, installation order or management changes. Creation and injection SHALL use exact selected identities without a duplicate generic service container. DS configuration targets apply only to explicitly requested advanced DS services. Default business metadata SHALL be loaded directly from captured exact Bundle revisions.
 
 #### Scenario: Standard domain management input is captured
 
@@ -171,7 +171,7 @@ Discovery MAY use compatible ranges and declared default ranking policies. Expli
 
 - **WHEN** a caller-owned preparation handle acquires captured eligible content and then starts metadata preparation
 - **THEN** it owns verified private archive and bundle copies before framework loading and does not reselect from later live management state
-- **AND** platform runtime inputs come from the normal bundled platform distribution and its standard content index
+- **AND** default metadata preparation does not stage or start SCR/ConfigAdmin; explicit advanced DS inputs use the verified platform distribution and its standard content index
 - **AND** removing the original temporary installation source after acquisition does not prevent loading metadata and resources from the owned copies
 - **AND** the complete known publication set and actual resolved Class identities and wires are verified without constructing SDK Context or calling business creation
 
@@ -288,7 +288,7 @@ The deletion map SHALL be executed only after corresponding real consumers and d
 #### Scenario: Earlier holder qualification passes
 
 - **WHEN** an earlier KSP-holder fixture or API35 Connect experiment passed
-- **THEN** it does not close the current SDK-to-DS translation, Feature/Repository, platform or real product gates of this revised architecture
+- **THEN** it does not close the current direct-definition discovery and caller-private Koin integration, Feature/Repository, platform or real product gates of this revised architecture
 
 ### Requirement: Local Kotlin signatures are independent of transport mapping
 
@@ -387,7 +387,7 @@ Host SHALL preserve contract identity/shape compatibility independently of packa
 #### Scenario: SINGLE ambiguity is not hidden by service filtering
 
 - **WHEN** two effective compatible contributions exist without an explicit SINGLE selection
-- **THEN** Host reports ambiguity before configuring DS, regardless of ranking or which service is currently assignable
+- **THEN** Host reports ambiguity before constructing the selected private Koin definitions, regardless of ranking or which service is currently assignable
 - **AND** an explicit missing, disabled or incompatible selection fails without fallback
 
 #### Scenario: Two callers in one bundle select different concrete Operation versions
@@ -402,3 +402,46 @@ Host SHALL preserve contract identity/shape compatibility independently of packa
 - **WHEN** management updates, disables or uninstalls an implementation after execution freezes
 - **THEN** the old execution retains its exact bindings, class space, configuration and potentially late-loaded resources until its owner releases them
 - **AND** only new executions adopt new selection state
+
+### Requirement: Default definitions are loaded directly without DS mediation
+
+Default Operation and Contribution publications SHALL reuse the single generated declaration catalog and definitionProvider facts. Host SHALL load every expected generated metadata entry from its exact captured Bundle/revision and verify declared ownership, constructor, SDK interface Class identity, contract/product/dependency Classes and actual resolved wires. It SHALL NOT introduce a registry, Activator registration, global Class.forName lookup or business factory execution to discover types.
+
+#### Scenario: Complete metadata precedes caller-private construction
+
+- **WHEN** real bundled Diagnose and independent contributions are prepared from one captured installation/configuration/binding set
+- **THEN** every expected publication is matched exactly; missing, duplicate, invalid or unloadable entries receive named diagnostics without dropping contributions
+- **AND** metadata reads do not call business factories, definition(input), graph.get or create SDK Contexts
+- **AND** private Koin factories use exact publication keys and the provider's own frozen Context/configuration; MULTIPLE retains the full selected set and SINGLE ambiguity or invalid explicit bindings never fall back
+- **AND** actual Class identity/assignability and contract shape are checked separately from business candidate selection; equal names or shapes do not unify different Classes
+- **AND** updates affect only later captures; delivered ordinary objects and their late resource/native loads retain the transferred materials without per-method close gates or application-wide strong instance caches
+
+#### Scenario: Default plugin has no advanced component demand
+
+- **WHEN** Diagnose uses only default Operation/Contribution definitions
+- **THEN** its normal SDK output has no automatically generated DS XML/extender requirement or componentResource field and preparation needs no provider ServiceTracker, ServiceReference borrowing, component.id association or default SCR/CM staging
+- **AND** declarations, type/factory adapters, platform requirements, explicit author requirements and exact publication/content identity remain intact
+- **AND** previous DS qualifications do not establish this new chain as implemented or passing
+
+### Requirement: Advanced DS remains an explicit independent channel
+
+The single SDK plugin SHALL preserve explicitly authored standard Component/DS XML/Service-Component and corresponding extender/configuration requirements. Captured explicit requirements and fixed platform dependencies SHALL determine advanced service startup. Default business declarations SHALL NOT silently opt into DS or cause helper interfaces to publish as business contracts.
+
+#### Scenario: An advanced consumer needs a live Reference or configuration service
+
+- **WHEN** an author explicitly requests advanced DS and its required platform artifact, service, Reference, activation or configuration is unavailable or fails
+- **THEN** the affected consumer receives a named preparation/availability failure rather than being ignored or silently downgraded to a default definition
+- **AND** actual SCR/CM components and their service uses remain with a live infrastructure owner until their real consumers finish; ordinary metadata close cannot stop a service still required by delivered objects
+- **AND** advanced lifecycle, configuration and failure behavior have separate actual qualification, preserving Android platform-variant provenance and requirements
+
+### Requirement: SDK consolidation uses real bundled consumers
+
+Only android-plugin SHALL be a public SDK Gradle entry. Its actual implementation/configuration SHALL live under plugin-devel; root buildSrc SHALL remain a thin bootstrap compatible with the single IDEA tree. Existing duplicate producer IDs and obsolete dedicated packers SHALL retire when their real consumers switch, without wrapping legacy glplugin bytes in a standard distribution.
+
+#### Scenario: Bundled migration remains a product path
+
+- **WHEN** the new default chain is qualified
+- **THEN** actual Diagnose/independent Provider and KernelSnitch standard outputs enter the application builtin install and invocation path, preserving files/i18n/native and existing Context checks
+- **AND** KernelSnitch uses a directly annotated concrete Operation without a required interface plus Contribution split
+- **AND** test business scenarios use Diagnose rather than independent examples or a renamed copy of the old scan suite
+- **AND** this change does not advance arbitrary lambda Container or worker implementation stages or report an unavailable real business path as completed migration

@@ -1,6 +1,6 @@
 # 通用lambda Container与插件贡献：完整调用链设计示例
 
-本例是目标完整用法，不代表整条链已实现。普通业务声明到Android产物已有局部构建资格，通用Container与完整Host调用链仍待验证。它取代先前手写ScanRun、ScanRequest/ScanReport及OperationRef查表的示例；没有v1 Flow/BackendSpec，也不依赖协程Flow。Container是通用执行环境，不是Operation专用执行器。
+本例是设计文档中的完整目标用法，不是独立可执行example工程，也不代表新默认直连链已实现或验证。真实测试业务统一放bundled-plugins/diagnose，不将本例整套改名搬入；独立Provider保持真实插件。普通业务声明到Android产物已有局部构建资格，通用Container与完整Host调用链仍待验证。它取代先前手写ScanRun、ScanRequest/ScanReport及OperationRef查表的示例；没有v1 Flow/BackendSpec，也不依赖协程Flow。Container是通用执行环境，不是Operation专用执行器。
 
 ## 0. 作者只需要知道的模型
 
@@ -9,7 +9,7 @@
 - 原返回类型直接返回。普通数据类不写Serializable、不手写传输DTO、方法引用或入口类。
 - 工具生成代码入口、捕获/返回映射；对象图交成熟库。捕获值是副本，SDK运行句柄按冻结身份在目标环境重绑定，不是共享Host堆。
 
-Operation、ExtensionPoint、Contribution明确区分业务能力、扩展合同和具体贡献；普通内部接口不自动发布。已有SDK包含这些业务标记及PluginContext/resolve/具名extensions入口；通用lambda Container与下面精简的Attack合同尚待接线，不能把完整片段当当前可运行产品。默认作者不重复写Component/Activate/Reference，薄适配把明确发布列表和构造事实交给DS。
+Operation、ExtensionPoint、Contribution明确区分业务能力、扩展合同和具体贡献；普通内部接口不自动发布。已有SDK包含这些业务标记及PluginContext/resolve/具名extensions入口；通用lambda Container与下面精简的Attack合同尚待接线，不能把完整片段当当前可运行产品。默认作者不重复写Component/Activate/Reference，薄适配把明确发布列表与构造事实写入同源声明目录，Host从精确Bundle/revision加载生成定义并交caller私有Koin；默认不经DS服务中转。
 
 ## 1. 插件与文件
 
@@ -21,7 +21,7 @@ Operation、ExtensionPoint、Contribution明确区分业务能力、扩展合同
 | scan-owner | ScanOperations.kt、ScanAttack.kt，example.scan.owner | scan-api、SDK |
 | Host或另一个插件 | 调用片段 | scan-api、scan-owner的公开Operation类型、SDK |
 
-各实现导入example.scan.api.*与org.lsposed.lsprivilege.plugin.api.*；省略package/import，不把API和实现放同包。两个检查插件各自构建和独立安装。标准Feature/Repository描述与平台工件由成熟构建集成生成，业务声明只薄投影为明确DS描述；作者维护正常项目身份和依赖，不另写组件类名注册清单。通用lambda需要工具编译其来源模块；标准Android构建入口已有实现；Container执行适配尚待资格，不把KSP声明翻译当lambda body转换，也不编造已发布插件版本。
+各实现导入example.scan.api.*与org.lsposed.lsprivilege.plugin.api.*；省略package/import，不把API和实现放同包。两个检查插件各自构建和独立安装。标准Feature/Repository描述与平台工件由成熟构建集成生成，业务声明只薄投影为明确目录及definitionProvider入口；显式高级DS输入单独保留；作者维护正常项目身份和依赖，不另写组件类名注册清单。通用lambda需要工具编译其来源模块；标准Android构建入口已有实现；Container执行适配尚待资格，不把KSP声明翻译当lambda body转换，也不编造已发布插件版本。
 
 ## 2. 共享合同：一个扩展点、普通数据类
 

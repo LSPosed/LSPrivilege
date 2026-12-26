@@ -1,6 +1,31 @@
 # 设计意见
 
-## 最新方向：保留业务概念，底层使用 DS Component
+## 最新方向：保留 Felix，默认业务发布直接接 Koin，DS 按需保留
+
+状态：用户明确要求主线程按此方向核对、按最新协作要求审查后更新设计；**先不要改生产代码**。本节取代下文“默认业务发布必须经 DS Component”的实现建议，保留 Operation、扩展点/contribution、显式发布及简单调用体验。历史意见与资格证据只作沿革，不恢复已经被当前设计取代的对象寿命或逐方法关闭准入约束。
+
+- **Felix 保留**：继续承担 Bundle 包依赖解析与 wiring；Android Connect、实际 DEX/资源/native 加载、精确类型身份和冻结类空间仍按现行要求验证。不把 Koin 当作模块解析器。
+- **默认发布去掉 DS 中转**：Operation/contribution 的生成定义入口直接接 caller 私有 Koin。复用已有生成声明目录与 factory/definition，不新增作者手写注册表、全局扫描或另一套通用组件容器，也不改为手写 Activator 注册同一中转服务。
+- **标准 DS 作为按需高级能力保留**：作者显式标准组件、动态 Reference、生命周期和配置服务由实际 SCR/ConfigAdmin 承接。默认插件不强制启动它们；高级能力必须有明确依赖、可用性及失败诊断，不静默删除作者要求或伪称已支持。去掉默认 DS 中转不等于删除 Felix 服务 API。
+- **开发体验不变**：Operation 直接标记实现；扩展点与 contribution 清晰区分；保留默认 point/id 推导、resolve 后普通方法调用、完整贡献聚合及 PluginContext 注入。不增加 Component/Koin 注解、手工 module 或第二个 Gradle 插件入口。KSP/已批准构造工具仅保留业务声明、类型信息与必要 Kotlin 适配，不以删光工具为目标。
+
+### 当前只读证据与可删层候选
+
+旁支核对主工作树及 caller-factory-injection 实现分支：StandardDsRenderer 生成零参 PluginDefinitionProvider 组件及属性，未生成业务 Reference/激活回调；业务实例已由 CallerDefinitionGraph 的私有 Koin factory 创建。AndroidProviderPreparation 的 DS 消费集中于启动平台服务、跟踪/等待 provider、组件 DTO 与 component.id 归属核验。OsgiContextBinding 在检查范围内只有测试调用；ConfigAdmin 更新/删除及原生 DS 构造存在资格测试，但未发现默认 bundled 业务对这些动态能力的独立依赖。主线程须核对最新代码，不能把此范围内的未发现推成所有插件都无消费者。
+
+可删候选：默认业务 DS XML、自动 DS extender requirement、provider ServiceTracker 与轮询等待、ServiceReference 借还和组件归属中转、默认 SCR/ConfigAdmin 启动及对应平台工件 staging。StandardDsProcessor 不能整类机械删除，声明检查/contract/factory 生成应保留；AndroidBundleRequirements 保留平台能力及作者显式要求。AndroidComponentServices、平台变体生产及原生 DS 测试是否转入按需通道，按真实高级消费者判断，不一并抹掉。声明目录复用 definitionProvider 等事实，去掉 componentResource 等默认 DS 专属字段；稳定 publication 身份与精确内容身份不能因改名丢失。完整集合、类型与工件核验用直接定义入口承接，不能借删中转降低验收。
+
+### 主线程必须核对的语义与审查范围
+
+1. 多版本入口通过精确工件/revision 所属 Bundle 加载，不使用全局 Class.forName 或按类名合并；保留实际 Class 同一性、可赋值性、contract shape 和 Felix wires 核验。
+2. caller/domain 的完整候选、SINGLE 冲突、显式失效不回退继续由 Host 处理；Koin 使用私有容器与精确 publication key，不依赖全局接口覆盖或遍历首项。
+3. 目录、定义、配置、绑定、代码及资源来自同一次 capture；更新/禁用只影响新准备。缺失或错误入口具名失败，不漏掉贡献，也不在构造时回读 live 状态重选。
+4. 元数据阶段不执行业务 factory 来探测类型；直接生成入口不进入全局缓存，避免 provider/Class/构造闭包成为插件 loader 的永久根。普通对象仍由调用者持有，材料 transfer、晚加载资源/native 和最终回收责任不因移除 DS 消失；不恢复按会话关闭使普通对象失效的旧规则。
+5. 用真实 diagnose 与独立贡献产物验证：默认无 SCR/ConfigAdmin 的完整聚合和普通调用、多版本类型身份、冻结前后管理变更、发布完整性、准备关闭/原安装回收后的晚加载，以及显式高级 DS 的独立通道。既有 DS 通过证据不当作新链已通过；本意见未实施或运行新链。
+
+请主线程据上述消费者清单与语义核对结果，按**最新协作要求**完成作者自检和适用独立审查，再同步 design/specs/路线图。当前会话记录中的最新协作纠正为不再采用 Daybreak，设计及设计审查使用 gpt-6.1-sol medium；以主线程最新明确指令为准，旁支不启动或接触子智能体。本次仅授权意见转交及设计核对/更新，**不授权继续修改生产代码**。
+
+## 先前方向：保留业务概念，底层使用 DS Component（默认底层建议已被取代）
 
 状态：用户明确要求据此重新评估设计。本节取代下文直接以标准 DS 注解替换业务声明的推荐；下文资格证据保留，不因方向调整失效。本意见不直接修改正式设计或授权删除生产接口。
 
