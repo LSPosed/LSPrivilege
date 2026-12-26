@@ -650,6 +650,7 @@ internal class PluginLocalizationImpl(
     bundles: List<I18nBundleModel>,
     private val compatibility: HostCompatibility,
     private val scope: PluginContextScope,
+    @field:androidx.annotation.Keep private val retainedContent: Any? = null,
 ) : PluginLocalization {
     private val files = files.toList()
     private val bundles = bundles.toList()
@@ -675,7 +676,7 @@ internal class PluginLocalizationImpl(
             PluginBundleOpenResult.Found(
                 actualLocale = match.second,
                 fallback = match.third,
-                source = openPackageSource(contentRoot, match.first.path, scope),
+                source = openPackageSource(contentRoot, match.first.path, scope, retainedContent),
             )
         } catch (error: Throwable) {
             PluginBundleOpenResult.LoadFailure(
@@ -693,6 +694,7 @@ internal class PluginFilesImpl(
     resources: List<org.lsposed.lsprivilege.plugin.core.ResourceModel>,
     private val compatibility: HostCompatibility,
     private val scope: PluginContextScope,
+    @field:androidx.annotation.Keep private val retainedContent: Any? = null,
 ) : PluginFiles {
     private val files = files.toList()
     private val resources = resources.toList()
@@ -740,7 +742,7 @@ internal class PluginFilesImpl(
                     size,
                     file.sha256 ?: sha256File(path),
                 ),
-                openPackageSource(contentRoot, relative, scope),
+                openPackageSource(contentRoot, relative, scope, retainedContent),
             )
         } catch (error: Throwable) {
             PluginFileOpenResult.LoadFailure(resourceId, error.message ?: error::class.java.name)
@@ -883,6 +885,7 @@ private class ScopedInputSource(
     override val size: Long,
     private val input: InputStream,
     private val scope: PluginContextScope,
+    @field:androidx.annotation.Keep private val retainedContent: Any?,
 ) : PluginReadableSource {
     private val closed = AtomicBoolean(false)
 
@@ -905,12 +908,13 @@ private fun openPackageSource(
     contentRoot: Path,
     relative: String,
     scope: PluginContextScope,
+    retainedContent: Any?,
 ): PluginReadableSource {
     scope.requireOpen()
     val path = contentRoot.resolve(relative).normalize()
     requireNoFollowFile(contentRoot, path)
     val input = Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)
-    return scope.own(ScopedInputSource(Files.size(path), input, scope))
+    return scope.own(ScopedInputSource(Files.size(path), input, scope, retainedContent))
 }
 
 private fun sha256File(path: Path): String {

@@ -92,6 +92,26 @@ class DiagnoseCallerRuntimeDeviceTest {
                 Files.delete(distribution.directory.resolve("archive.zip"))
                 distribution.bundles.forEach { Files.delete(distribution.bundleFile(it)) }
             }
+            PluginContextScope().use { scope ->
+                fun read(source: org.lsposed.lsprivilege.plugin.api.PluginReadableSource): String = source.use {
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(1024)
+                    while (true) {
+                        val count = it.read(buffer, 0, buffer.size)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    output.toString("UTF-8").trim()
+                }
+                val files = frozen.files(entry, androidPluginHostCompatibility(), scope)
+                val file = files.open("diagnose.fixture", null) as org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult.Found
+                assertEquals("diagnose-context-services", read(file.source))
+                val localization = frozen.localization(entry, kotlinx.coroutines.flow.MutableStateFlow("fr"), androidPluginHostCompatibility(), scope)
+                val bundle = localization.openBundle("diagnose", "fr") as org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult.Found
+                assertEquals("en", bundle.actualLocale)
+                assertEquals(org.lsposed.lsprivilege.plugin.api.PluginLocaleFallback.DEFAULT, bundle.fallback)
+                assertEquals("{\"contextServices\":\"ready\"}", read(bundle.source))
+            }
             suspend fun compare(instance: Any): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
                 try {
                     type.getMethod("compare", Continuation::class.java).invoke(instance, continuation)

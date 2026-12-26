@@ -16,6 +16,7 @@ import org.lsposed.lsprivilege.plugin.host.PluginDataExportRequest
 import org.lsposed.lsprivilege.plugin.host.PluginDataImportRequest
 import org.lsposed.lsprivilege.plugin.host.PluginDataIo
 import org.lsposed.lsprivilege.plugin.host.PluginDataRuntime
+import org.lsposed.lsprivilege.plugin.host.materializeContent
 import org.lsposed.lsprivilege.plugin.host.PluginManager
 import org.lsposed.lsprivilege.plugin.host.PluginRunCoordinator
 import org.lsposed.lsprivilege.plugin.host.PluginRunLauncher
@@ -231,7 +232,8 @@ internal class AndroidPluginHostBootstrap(
                 )
                 factory.open(material.revision, dependencies, platform, retention)
             }
-            return PluginRuntimeSet.prepareCaller(input, modules, contextFactory)
+            val content = copies.associate { it.location to it.materializeContent(retention) }
+            return PluginRuntimeSet.prepareCaller(input, modules, contextFactory, content)
         } catch (failure: Throwable) {
             modules?.let { runCatching(it::close).onFailure(failure::addSuppressed) }
             runCatching(retention::close).onFailure(failure::addSuppressed)

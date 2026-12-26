@@ -1,5 +1,6 @@
 package org.lsposed.lsprivilege.plugin.host
 
+import kotlinx.serialization.json.*
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -74,5 +75,79 @@ internal fun copyStandardPreparationInputs(
         }
         verifyPreparationFile(child.source, child.size, child.sha256)
         check(child.source.toFile().setReadOnly()) { "Cannot make preparation bundle read-only" }
+    }
+}
+
+/** Content facts and files owned by the same captured bundle, never by a dependency's loader. */
+internal data class StandardBundleContent(
+    val root: Path,
+    val files: List<org.lsposed.lsprivilege.plugin.core.FileModel>,
+    val resources: List<org.lsposed.lsprivilege.plugin.core.ResourceModel>,
+    val localization: List<org.lsposed.lsprivilege.plugin.core.I18nBundleModel>,
+    val retention: Any,
+)
+
+internal fun StandardBundleCopy.materializeContent(retention: Any): StandardBundleContent {
+    val root = childRoot.resolve("content")
+    Files.createDirectory(root)
+    return ZipFile(source.toFile()).use { archive ->
+        val entries = archive.entries().asSequence().toList()
+        require(entries.map { it.name }.distinct().size == entries.size) { "Duplicate captured content entries: $location" }
+        val byName = entries.associateBy { it.name }
+        val projection = byName["META-INF/lsprivilege/content.json"]
+            ?: return@use StandardBundleContent(root, emptyList(), emptyList(), emptyList(), retention)
+        val json = archive.getInputStream(projection).bufferedReader().use { kotlinx.serialization.json.Json.parseToJsonElement(it.readText()) }.jsonObject
+        require(json.keys == setOf("schemaVersion", "files", "localization") && !json.getValue("schemaVersion").jsonPrimitive.isString && json.getValue("schemaVersion").jsonPrimitive.int == 1) {
+            "Unsupported content projection: $location"
+        }
+        fun JsonObject.text(key: String): String = getValue(key).jsonPrimitive.let {
+            require(it.isString) { "Content field $key must be a string" }
+            it.content
+        }
+        fun path(value: String): String {
+            require(value.isNotBlank() && !value.contains('\\') && !value.startsWith('/') &&
+                value.split('/').all { it.isNotEmpty() && it != "." && it != ".." }) { "Invalid content path: $value" }
+            return value
+        }
+        val selected = linkedSetOf<String>()
+        val fileFacts = linkedMapOf<String, org.lsposed.lsprivilege.plugin.core.FileModel>()
+        fun declare(name: String, directory: Boolean) {
+            val kind = if (directory) org.lsposed.lsprivilege.plugin.core.FileKindModel.DIRECTORY else org.lsposed.lsprivilege.plugin.core.FileKindModel.FILE
+            require(fileFacts[name]?.kind?.let { it == kind } != false) { "Conflicting content kind: $name" }
+            val matches = if (directory) entries.filter { !it.isDirectory && it.name.startsWith("$name/") }
+                else listOf(requireNotNull(byName[name]) { "Missing declared content: $name" }.also { require(!it.isDirectory) })
+            require(matches.isNotEmpty() || byName["$name/"]?.isDirectory == true) { "Missing declared directory: $name" }
+            matches.forEach { selected += path(it.name) }
+            fileFacts[name] = org.lsposed.lsprivilege.plugin.core.FileModel(name, "resource", kind, null, null)
+            if (directory) Files.createDirectories(root.resolve(name))
+        }
+        val resources = json.getValue("files").jsonArray.map { element ->
+            val item = element.jsonObject
+            require(item.keys.containsAll(setOf("id", "kind", "path")) && item.keys.all { it in setOf("id", "kind", "path", "mediaType") })
+            val name = path(item.text("path"))
+            val kind = item.text("kind")
+            require(kind in setOf("file", "directory"))
+            declare(name, kind == "directory")
+            org.lsposed.lsprivilege.plugin.core.ResourceModel(item.text("id").also { require(it.isNotBlank()) }, name,
+                item["mediaType"]?.let { item.text("mediaType") })
+        }
+        require(resources.map { it.id }.distinct().size == resources.size) { "Duplicate content resource ID" }
+        val localization = json.getValue("localization").jsonArray.map { element ->
+            val item = element.jsonObject
+            require(item.keys == setOf("namespace", "locale", "path", "default"))
+            val name = path(item.text("path"))
+            declare(name, false)
+            org.lsposed.lsprivilege.plugin.core.I18nBundleModel(item.text("namespace").also { require(it.isNotBlank()) },
+                canonicalPluginLocale(java.util.Locale.Builder().setLanguageTag(item.text("locale")).build().toLanguageTag()), name, item.getValue("default").jsonPrimitive.let { require(!it.isString); it.boolean })
+        }
+        require(localization.map { it.namespace to it.locale }.distinct().size == localization.size) { "Duplicate locale declaration" }
+        require(localization.filter { it.isDefault }.groupBy { it.namespace }.values.all { it.size == 1 }) { "Multiple default locales" }
+        selected.forEach { name ->
+            val target = root.resolve(name)
+            Files.createDirectories(target.parent)
+            archive.getInputStream(byName.getValue(name)).use { input -> Files.newOutputStream(target, StandardOpenOption.CREATE_NEW).use(input::copyTo) }
+            check(target.toFile().setReadOnly()) { "Cannot freeze declared content: $name" }
+        }
+        StandardBundleContent(root, fileFacts.values.toList(), resources, localization, retention)
     }
 }

@@ -146,6 +146,7 @@ class PluginRuntimeSet private constructor(
             modules: PluginModuleRuntime,
             context: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
                 org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
+            content: Map<String, StandardBundleContent> = emptyMap(),
         ): PreparedCaller {
             val publications = input.features.filter { it.installation in input.eligibleFeatures }
                 .flatMap { it.bundles }.distinctBy { it.id.toString() to it.sha256 }.flatMap { bundle ->
@@ -172,13 +173,28 @@ class PluginRuntimeSet private constructor(
             val plan = StandardBindingPlan.create(input, publications) { location, name ->
                 try { modules.loader(location).loadClass(name) } catch (_: ClassNotFoundException) { null }
             }
-            return PreparedCaller(plan, plan.definitions(context))
+            return PreparedCaller(plan, plan.definitions(context), content)
         }
 
         internal class PreparedCaller(
             val plan: StandardBindingPlan,
             private val definitions: org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph,
+            content: Map<String, StandardBundleContent>,
         ) {
+            val content = content.toMap()
+            private fun contentFor(publication: StandardPublicationRef): StandardBundleContent {
+                val provider = plan.providers.single { it.publication == publication }
+                return content.getValue(provider.metadata.location)
+            }
+            fun files(publication: StandardPublicationRef, compatibility: HostCompatibility, scope: PluginContextScope): org.lsposed.lsprivilege.plugin.api.PluginFiles {
+                val source = contentFor(publication)
+                return PluginFilesImpl(source.root, source.files, source.resources, compatibility, scope, source.retention)
+            }
+            fun localization(publication: StandardPublicationRef, locale: kotlinx.coroutines.flow.StateFlow<String>,
+                compatibility: HostCompatibility, scope: PluginContextScope): org.lsposed.lsprivilege.plugin.api.PluginLocalization {
+                val source = contentFor(publication)
+                return PluginLocalizationImpl(locale, source.root, source.files, source.localization, compatibility, scope, source.retention)
+            }
             fun <T : Any> create(type: Class<T>): T {
                 require(type.isAssignableFrom(plan.caller.metadata.serviceType)) { "Caller Class differs from its frozen entry" }
                 return type.cast(definitions.get(plan.callerKey))
