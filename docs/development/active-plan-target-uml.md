@@ -234,7 +234,7 @@ flowchart TD
   REQUEST --> COVERAGE[来源合同覆盖检测 / 既有精确选择与歧义规则]
   COVERAGE --> SOURCE[Host托管或插件自有存储的访问入口]
   SOURCE --> ROOM[Host正文与视图 / Room和BundledSQLiteDriver]
-  DI --> LIVE[Operation显式读取用途 / 复用普通factory]
+  DI --> LIVE[Resource读取扩展点贡献 / 复用普通factory]
   SOURCE --> LIVE
   ROOM --> CONTENT[原位收缩的流式文件层 / 准备-打开-删除]
   ROOM --> RETAIN[短事务固定revision与保留 / 发布和回收状态]
