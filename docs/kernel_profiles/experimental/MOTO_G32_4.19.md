@@ -450,7 +450,8 @@ without flashing or patching any partition:
   (`31.1:MAGISK:R (31100)`).
 * `magiskd` runs from `/debug_ramdisk/magisk` in `u:r:shell:s0` with socket
   `/debug_ramdisk/.magisk/device/socket`; boot assets are in `/data/adb/magisk`.
-* Policies seeded for uid 2000 (shell), 1000 (system) and the Magisk app uid.
+* Policies seeded for uid 2000 (shell), 1000 (system) and LSPrivilege itself;
+  the Magisk manager app is intentionally not pre-granted (see warning below).
 * `adb shell /debug_ramdisk/magisk su -c id` returns
   `uid=0(root) gid=0(root) groups=0(root) context=u:r:shell:s0`;
   `getenforce` returns `Permissive`.
@@ -471,6 +472,14 @@ without flashing or patching any partition:
 
 This is a temporary root manager: reboot removes `/debug_ramdisk` tmpfs mounts,
 magiskd, su symlinks and `/data/adb` state is overwritten on the next setup run.
+
+**Do not use Magisk app Install / Direct Install / Select and Patch a File
+actions with this temporary root.** They can write the boot/recovery image and
+break Android Verified Boot / OS verification, leaving the device needing a
+stock firmware restore through official recovery/fastboot channels. The setup
+script therefore does not pre-grant the Magisk app uid; grant other app uids
+manually with `magisk --sqlite` when needed. The backend also logs a warning
+before starting the userspace handoff.
 
 
 ## SELinux-state corruption caveat (important)
