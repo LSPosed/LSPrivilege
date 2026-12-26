@@ -1,7 +1,10 @@
 # Experimental Linux 4.19 support — Motorola Moto G32 (devon, XT2235-2)
 
-Status: **experimental / not device-verified**. The profile is not registered in
-`index.conf` and must not be treated as a supported device. This document records
+Status: **experimental**. The profile is not registered in `index.conf` and is
+not part of the supported-device list. Device verification of the **standalone
+adapted payload** succeeded on 2026-12-26 (see "Device verification result"
+below); the LSPrivilege app's native 4.19 route itself has not been run on the
+device. This document records
 the source, binary and extractor evidence behind the candidate profile
 [`4.19.157-perf+.conf`](4.19.157-perf+.conf) and the changes made to LSPrivilege.
 
@@ -309,3 +312,36 @@ on this device. Note `current` is at `0xfffffffdb6b59d80`, far above the
 `0xffffffc000000000..0xffffffc100000000` range assumed by LSPrivilege's
 `in_direct_map()` / `perf_find_task()`; a 4.19 backend must accept task
 pointers anywhere in the 39-bit linear map (`0xffffffc000000000..0xffffffffffffffff`).
+
+
+## Device verification result (2026-12-26)
+
+The standalone payload `g32_gl12` (adapted from the alioth/thyme 4.19 chain;
+GPL-2.0-only, kept outside the LSPrivilege tree) was run on the Moto G32 after
+the read-only probe. It succeeded on the first attempt after the stage ordering
+fix:
+
+* `gl12.log`: `r1-start ... stage-post-trigger`, `cal-ret=-110`, `r1-done`,
+  `r1-verified`; then `r2-start ... cal-ret=-110`, `r2-done`, `r2-verified`,
+  `fork-pid=16636`, `wait4-done`, `main-exit`.
+* `gl12.out`: `[after-r2(geteuid must be 0)] uid=0 euid=0 gid=-978493368 egid=0`
+  (gid is the known `init_cred` collateral write; reboot restores it).
+* Root command channel (`rootd` mode) returned:
+  `uid=0(root) gid=0(root) groups=0(root) context=u:r:kernel:s0`,
+  `Permissive`, `CapEff: 0000003fffffffff`, root-owned
+  `/data/local/tmp/rootproof`, and readable `/proc/iomem`.
+
+Key fix that made the G32 succeed: reorder `run_stage()` so T2's PI timeout
+unwinds while W is still blocked in the futex wait, before the second
+`CMP_REQUEUE_PI` wakes W. With W returning first, T2's timeout chain walk
+followed W's stale `pi_blocked_on` and rebooted the device (log stopped between
+`stage-w-returned` and `stage-t2-done`). With the reorder, both r1 and r2
+completed cleanly.
+
+The payload hash used on-device was
+`eccd54f0cd7985f612ec18f5bbcd86cb69fb89aded4cc25ebdcacafc5b879c44`.
+
+Remaining caveat: the LSPrivilege app profile/native path still needs its own
+device run; the standalone payload proved the offsets, geometry, KASLR/current
+leaks and write primitive on this exact firmware. Root-manager module loading
+remains blocked by `CONFIG_MODULE_SIG_FORCE=y`.
