@@ -206,11 +206,13 @@ if [ -n "$GRANT" ]; then
     $MAG --sqlite "INSERT OR REPLACE INTO policies (uid, policy, until, logging, notification) VALUES ($GRANT, 2, 0, 1, 1);"
     echo "[+] granted uid $GRANT"
 fi
-APPID=$(stat -c %u /data/user_de/0/com.topjohnwu.magisk 2>/dev/null || stat -c %u /data/data/com.topjohnwu.magisk 2>/dev/null || true)
-if [ -n "$APPID" ]; then
-    $MAG --sqlite "INSERT OR REPLACE INTO policies (uid, policy, until, logging, notification) VALUES ($APPID, 2, 0, 1, 1);"
-    echo "[+] granted the Magisk app itself (uid $APPID)"
-fi
+for PKG in com.topjohnwu.magisk org.lsposed.lsprivilege; do
+    APPID=$(stat -c %u /data/user_de/0/$PKG 2>/dev/null || stat -c %u /data/data/$PKG 2>/dev/null || true)
+    if [ -n "$APPID" ]; then
+        $MAG --sqlite "INSERT OR REPLACE INTO policies (uid, policy, until, logging, notification) VALUES ($APPID, 2, 0, 1, 1);"
+        echo "[+] granted $PKG (uid $APPID)"
+    fi
+done
 echo "--- socket & db ---"
 ls -l $INTL/device/socket 2>/dev/null || true
 $MAG --sqlite "SELECT uid, policy FROM policies;" || true

@@ -428,6 +428,15 @@ Two non-obvious fixes were required for the app path to work reliably:
    backend does not consume them), and unset optional fields are no longer
    marked red in the advanced editor. A fresh app install can import
    `4.19.157-perf+.conf` without editing any field.
+5. **Post-run root status and single-run lock.** The setup script pre-grants
+   the LSPrivilege app uid so the app can verify `/debug_ramdisk/magisk su -c
+   'id -u'` without a prompt (with `su`/`kp` fallbacks for permanent roots).
+   After a successful run the status card shows `Root active` with the verified
+   detail, or `Reboot required` when no root was detected, and the Run button
+   stays disabled until a reboot (the lock is keyed to `boot_id`). This matches
+   the native KernelSU/APatch preflight for 5.x/6.x and prevents re-running the
+   4.19 chain in the same boot, which would follow dangling `pi_blocked_on`
+   state and reboot the device.
 
 Because the exploit leaves dangling `pi_blocked_on` state per stage, run it
 once per boot and let post-boot load settle before running.

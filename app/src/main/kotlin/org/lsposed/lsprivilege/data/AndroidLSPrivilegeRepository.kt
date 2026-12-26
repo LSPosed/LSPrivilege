@@ -37,6 +37,7 @@ import org.lsposed.lsprivilege.domain.repository.ProfileConfigController
 import org.lsposed.lsprivilege.shizuku.ShizukuExploitRunner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -205,6 +206,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             )
         }
         val dirtyRecord = activeDirtyBootRecord()
+        val rootRecord = activeRootLockRecord()
         val exactMatch = isKernelSupported()
         val hasGenericMatch = queue.any { it.descriptor.tier != StrategyTier.EXACT_VERIFIED }
         val supportState = when {
@@ -242,6 +244,10 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             activeCapabilities = activeCapabilities,
             dirtyBootReason = dirtyRecord?.reason?.takeIf { it.isNotBlank() }
                 ?: dirtyRecord?.let { "dirty exit (${it.strategyId.ifBlank { release }})" },
+            rootActive = rootRecord?.rooted == true,
+            rootDetail = rootRecord?.detail?.takeIf { it.isNotBlank() },
+            rootLocked = rootRecord != null,
+            rootLockReason = rootRecord?.reason?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -335,6 +341,63 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
 
     private fun clearDirtyBoot() {
         runCatching { dirtyBootFile().delete() }
+    }
+
+    private fun rootLockFile(): File = File(filesDir, RootLockStateCodec.FileName)
+
+    private fun activeRootLockRecord(): RootLockRecord? {
+        val file = rootLockFile()
+        if (!file.isFile) return null
+        val bootId = DirtyBootStateCodec.readCurrentBootId() ?: return null
+        val text = runCatching { file.readText(StandardCharsets.UTF_8) }.getOrNull()
+        val active = RootLockStateCodec.activeForBoot(text, bootId)
+        if (active == null) {
+            runCatching { file.delete() }
+        }
+        return active
+    }
+
+    private suspend fun recordRootProbeResult(log: (String) -> Unit) {
+        val release = System.getProperty("os.version", "").orEmpty()
+        val legacy4 = release.startsWith("4.")
+        val handoffStaged = File("/data/local/tmp/.magisk-w/magisk").isFile
+        var probe = withContext(Dispatchers.IO) { RootProbe.probe() }
+        /* The Magisk handoff script is forked by the native process and needs a
+         * few seconds to start magiskd and seed the policy rows; poll instead of
+         * reporting a false negative right after the native process exits. */
+        if (!probe.rooted && legacy4 && handoffStaged) {
+            for (attempt in 0 until 20) {
+                delay(500)
+                probe = withContext(Dispatchers.IO) { RootProbe.probe() }
+                if (probe.rooted) break
+            }
+        }
+        if (probe.rooted) {
+            log("<k> root: verified uid=0 (${probe.detail ?: "root"})")
+        } else {
+            log("<s> warning: root: not detected")
+        }
+        if (!probe.rooted && !legacy4) return
+        val bootId = DirtyBootStateCodec.readCurrentBootId() ?: return
+        val record = RootLockRecord(
+            bootId = bootId,
+            release = release,
+            rooted = probe.rooted,
+            detail = probe.detail.orEmpty(),
+            reason = if (legacy4) {
+                "exploit ran successfully this boot; reboot before running again"
+            } else {
+                "root already active this boot; reboot before running again"
+            },
+            recordedAt = System.currentTimeMillis(),
+        )
+        runCatching {
+            FileOutputStream(rootLockFile()).use { out ->
+                out.write(RootLockStateCodec.encode(record).toByteArray(StandardCharsets.UTF_8))
+                out.flush()
+                out.fd.sync()
+            }
+        }
     }
 
     override fun selectCpuPair(index: Int) {
@@ -572,12 +635,16 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
 
     override suspend fun runExploit(pair: CpuPair, onLog: (String) -> Unit): Int =
         withDebugAttackLog("direct", onLog) { archivedLog, debugDir, writeSidecar ->
-            runOrchestratedExploit(pair, useShizuku = false, archivedLog, debugDir, writeSidecar)
+            val code = runOrchestratedExploit(pair, useShizuku = false, archivedLog, debugDir, writeSidecar)
+            if (code == 0) recordRootProbeResult(archivedLog)
+            code
         }
 
     override suspend fun runExploitWithShizuku(pair: CpuPair, onLog: (String) -> Unit): Int =
         withDebugAttackLog("shizuku", onLog) { archivedLog, debugDir, writeSidecar ->
-            runOrchestratedExploit(pair, useShizuku = true, archivedLog, debugDir, writeSidecar)
+            val code = runOrchestratedExploit(pair, useShizuku = true, archivedLog, debugDir, writeSidecar)
+            if (code == 0) recordRootProbeResult(archivedLog)
+            code
         }
 
     private suspend fun runOrchestratedExploit(

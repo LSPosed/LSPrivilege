@@ -99,6 +99,13 @@ data class KernelSnapshot(
     val activeCapabilities: BackendCapabilities = BackendCapabilities.None,
     /** Non-null when a dirty exit was recorded during the current boot_id. */
     val dirtyBootReason: String? = null,
+    /** Root was verified active by the post-run probe during this boot. */
+    val rootActive: Boolean = false,
+    /** Human-readable root probe detail (e.g. "Magisk userspace 31.1 (temporary)"). */
+    val rootDetail: String? = null,
+    /** A successful run locked this boot; reboot before running again. */
+    val rootLocked: Boolean = false,
+    val rootLockReason: String? = null,
 )
 
 enum class ShizukuStatus { NOT_REQUIRED, NOT_RUNNING, PERMISSION_REQUIRED, READY }

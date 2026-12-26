@@ -57,8 +57,10 @@ the app log ends with `temporary root only`.
 
 - The script starts `magiskd` in `u:r:shell:s0` via `runcon` so `su` children
   can reach binder services (the manager app needs this).
-- Policy rows for shell (2000) and system (1000) are inserted after the daemon
-  socket exists.
+- Policy rows for shell (2000), system (1000), the Magisk app (if installed)
+  and LSPrivilege itself are inserted after the daemon socket exists. The
+  LSPrivilege uid lets the app verify `su -c 'id -u'` for its post-run root
+  status card without prompting.
 - The Magisk app is optional for `su`; if installed, its uid is auto-allowed.
   Other app uids must be added manually with `magisk --sqlite`.
 - SELinux state is corrupted, not cleanly disabled; reboot is the only clean
