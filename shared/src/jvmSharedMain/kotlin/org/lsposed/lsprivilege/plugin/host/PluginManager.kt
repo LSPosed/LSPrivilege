@@ -844,20 +844,6 @@ class PluginManager(
         }
     }
 
-    private fun migrationScopeKey(descriptor: PluginMigrationDescriptor): List<String> = listOf(
-        descriptor.owner.groupId,
-        descriptor.owner.pluginId,
-        descriptor.scopeKind.name,
-        descriptor.scopeId,
-    )
-
-    private fun migrationScopeKey(scope: MigrationRecoveryScope): List<String> = listOf(
-        scope.owner.groupId,
-        scope.owner.pluginId,
-        scope.scopeKind.name,
-        scope.scopeId,
-    )
-
     private fun migrationRoot(descriptor: PluginMigrationDescriptor): Path =
         migrationRoot(descriptor.owner, descriptor.scopeKind, descriptor.scopeId)
 
