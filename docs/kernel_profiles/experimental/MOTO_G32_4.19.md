@@ -451,9 +451,14 @@ without flashing or patching any partition:
 * Note: policy rows must be inserted after `magiskd` is up; inserting before the
   daemon starts fails with "Cannot connect to daemon". The adapted
   `setup_magisk_devon.sh` was fixed accordingly.
-* The 4.19 LSPrivilege backend starts `/data/local/tmp/setup_magisk_devon.sh`
-  as root after r2 when it is present. The script and staging notes live in
-  `tools/magisk/`.
+* The Shizuku UserService bundles `setup_magisk_devon.sh` and stages it to
+  `/data/local/tmp/setup_magisk_devon.sh`. For the Magisk binary/assets it
+  extracts the installed Magisk app APK or the newest `Magisk*.apk` found in
+  `/sdcard/Download`, `/storage/emulated/0/Download` or `/data/local/tmp` into
+  `/data/local/tmp/.magisk-w/`. The 4.19 backend starts the script after r2
+  only when both the script and `.magisk-w/magisk` exist; otherwise it logs a
+  clear `temporary root only` warning. The script and manual staging notes live
+  in `tools/magisk/`.
 
 This is a temporary root manager: reboot removes `/debug_ramdisk` tmpfs mounts,
 magiskd, su symlinks and `/data/adb` state is overwritten on the next setup run.

@@ -578,7 +578,8 @@ namespace lsprivilege::session::backend {
          * .ko late-load, so the temporary root manager is started by the
          * device's Magisk setup helper if it has been staged. */
         const char *magisk_setup = "/data/local/tmp/setup_magisk_devon.sh";
-        if (access(magisk_setup, R_OK) == 0) {
+        const char *magisk_bin = "/data/local/tmp/.magisk-w/magisk";
+        if (access(magisk_setup, R_OK) == 0 && access(magisk_bin, X_OK) == 0) {
             const pid_t pid = fork();
             if (pid == 0) {
                 setsid();
@@ -599,8 +600,10 @@ namespace lsprivilege::session::backend {
             } else {
                 pr_warning("legacy419: Magisk handoff fork failed errno=%d\n", errno);
             }
-        } else {
+        } else if (access(magisk_setup, R_OK) != 0) {
             pr_warning("legacy419: %s not staged; temporary root only\n", magisk_setup);
+        } else {
+            pr_warning("legacy419: Magisk binary missing at %s; temporary root only\n", magisk_bin);
         }
         return StageResult::Done;
     }
