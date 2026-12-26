@@ -74,7 +74,7 @@ internal object DiagnoseContextServices {
             if (count == 0) continue
             output.write(buffer, 0, count)
         }
-        return output.toString(StandardCharsets.UTF_8)
+        return output.toString("UTF-8")
     }
 
     private const val APP_MARKER = "app-context-ready"

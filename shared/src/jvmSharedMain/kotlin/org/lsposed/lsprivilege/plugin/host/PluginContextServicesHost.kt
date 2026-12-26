@@ -6,6 +6,7 @@ import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.nio.file.StandardOpenOption
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -142,7 +143,7 @@ internal class PluginSettingsOwner(
             "module does not declare a settings schema",
         )
         val coordinate = module.plugin.identity.coordinate
-        val relative = Path.of(coordinate.groupId, coordinate.pluginId, module.module.id)
+        val relative = Paths.get(coordinate.groupId, coordinate.pluginId, module.module.id)
         createNoFollowDirectories(root, relative)
         val directory = root.resolve(relative)
         val dataPath = SettingsAuthorityCoordinator(
@@ -526,7 +527,7 @@ private class SettingsAuthorityCoordinator(
         val ledger = directory.resolve(SETTINGS_PREPARE_LEDGER)
         if (!Files.exists(ledger, LinkOption.NOFOLLOW_LINKS)) return
         val ledgerValue = runCatching {
-            kotlinx.serialization.json.Json.parseToJsonElement(Files.readString(ledger)).jsonObject
+            kotlinx.serialization.json.Json.parseToJsonElement(Files.readAllBytes(ledger).toString(Charsets.UTF_8)).jsonObject
         }.getOrNull()
         val preparedName = ledgerValue?.get("preparedDataFile")?.jsonPrimitive?.content
         val publishedName = ledgerValue?.get("publishedDataFile")?.jsonPrimitive?.content
@@ -714,7 +715,7 @@ internal class PluginFilesImpl(
                 }
                 FileKindModel.DIRECTORY -> {
                     if (child == null) return PluginFileOpenResult.ChildRequired(resourceId)
-                    val childPath = Path.of(child)
+                    val childPath = Paths.get(child)
                     require(child.isNotBlank() && !childPath.isAbsolute && childPath.normalize() == childPath) {
                         "plugin package child must be a normalized relative path"
                     }
@@ -757,15 +758,15 @@ internal class PluginStorageImpl(
     root: Path,
     private val scope: PluginContextScope,
 ) : PluginStorage, AutoCloseable {
-    private val relativeData = Path.of("data", coordinate.groupId, coordinate.pluginId, moduleId)
-    private val relativeCache = Path.of(
+    private val relativeData = Paths.get("data", coordinate.groupId, coordinate.pluginId, moduleId)
+    private val relativeCache = Paths.get(
         "cache",
         coordinate.groupId,
         coordinate.pluginId,
         contentIdentity,
         moduleId,
     )
-    private val relativeTemporary = Path.of(
+    private val relativeTemporary = Paths.get(
         "temporary",
         coordinate.groupId,
         coordinate.pluginId,
@@ -774,7 +775,7 @@ internal class PluginStorageImpl(
         UUID.randomUUID().toString(),
     )
     private val authorityRoot = root.toAbsolutePath().normalize().let { requested ->
-        createNoFollowDirectories(requireNotNull(requested.parent), Path.of(requested.fileName.toString()))
+        createNoFollowDirectories(requireNotNull(requested.parent), Paths.get(requested.fileName.toString()))
         requested.toRealPath()
     }
 
@@ -822,7 +823,7 @@ internal class PluginStorageImpl(
 
     private fun resolve(rootRelative: Path, relative: String): Path {
         scope.requireOpen()
-        val child = Path.of(relative)
+        val child = Paths.get(relative)
         require(relative.isNotBlank() && !child.isAbsolute && child.normalize() == child) {
             "plugin storage path must be a normalized relative path"
         }

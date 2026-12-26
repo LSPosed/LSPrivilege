@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
@@ -96,8 +97,8 @@ internal class PluginDataCatalog(
     private val artifacts = LinkedHashMap<String, StoredArtifact>()
 
     init {
-        createNoFollowDirectories(root, Path.of("catalog", "commits"))
-        createNoFollowDirectories(root, Path.of("quarantine"))
+        createNoFollowDirectories(root, Paths.get("catalog", "commits"))
+        createNoFollowDirectories(root, Paths.get("quarantine"))
         replay()
     }
 
@@ -151,7 +152,7 @@ internal class PluginDataCatalog(
     )
 
     private fun replay() {
-        val listed = Files.list(commits).use { it.toList() }
+        val listed = Files.list(commits).use { it.iterator().asSequence().toList() }
         val malformed = listed.filter { path ->
             !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ||
                 runCatching { sequenceFromName(path.fileName.toString()) }.isFailure
