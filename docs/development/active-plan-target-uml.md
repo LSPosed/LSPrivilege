@@ -245,6 +245,10 @@ flowchart TD
   DATAFACTS[唯一SDK包级data声明 / 最终bundle目录] --> MIGRATION[Manager精确目标命令 / 原Freeze-Prepare-Commit]
   MIGRATION --> DI
   MIGRATION --> ROOM
+  MIGRATION --> DOMAINSTATE[真实隔离域 / Feature与bundle作用域]
+  DOMAINSTATE --> GENERATION[Settings与Storage authority / 新代原子发布]
+  GENERATION --> NEWCONTEXT[新Context捕获当前数据代]
+  OLDCONTEXT[已有Context与普通句柄] --> OLDGENERATION[继续读写旧代 / 不合并入新代]
   PROJECT --> RESULT[调用者取得申请类型的结果]
 ~~~
 
