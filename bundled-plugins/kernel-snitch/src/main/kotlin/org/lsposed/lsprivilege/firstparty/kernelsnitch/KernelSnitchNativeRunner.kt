@@ -2,9 +2,9 @@ package org.lsposed.lsprivilege.firstparty.kernelsnitch
 
 import com.sun.jna.Library
 import com.sun.jna.Native
-import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.ADDRESS_SCOPE
-import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.deadlineAfter
-import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.elapsedSince
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.ADDRESS_SCOPE
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.deadlineAfter
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.elapsedSince
 import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.*
 import java.io.File
 

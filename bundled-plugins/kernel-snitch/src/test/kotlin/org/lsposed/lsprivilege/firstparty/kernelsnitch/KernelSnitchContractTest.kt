@@ -10,10 +10,10 @@ import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.MmStructEvidence
 import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.MmStructFindReport
 import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.MmStructSlabSizeProbeReport
 
-import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.exactOutcomeFor
-import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.runProbe
-import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.ADDRESS_SCOPE
-import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.Companion.deadlineAfter
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.exactOutcomeFor
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.runProbe
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.ADDRESS_SCOPE
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchToolOperation.deadlineAfter
 import org.lsposed.lsprivilege.firstparty.kernelsnitch.KernelSnitchNativeRunner.kernelSnitchStatusName
 
 import kotlin.test.Test
@@ -39,7 +39,9 @@ class KernelSnitchContractTest {
 
     @Test
     fun publicContractHasExactlyTwoOrdinaryBlockingMethods() {
-        val methods = KernelSnitchToolOperation::class.java.declaredMethods.sortedBy { it.name }
+        val methods = KernelSnitchToolOperation::class.java.declaredMethods
+            .filter { java.lang.reflect.Modifier.isPublic(it.modifiers) && !it.isSynthetic && '$' !in it.name }
+            .sortedBy { it.name }
         assertEquals(listOf("findMmStruct", "probeMmStructSlabSize"), methods.map { it.name })
         assertFalse(methods.any { method ->
             method.parameterTypes.any { it.name == "kotlin.coroutines.Continuation" }
