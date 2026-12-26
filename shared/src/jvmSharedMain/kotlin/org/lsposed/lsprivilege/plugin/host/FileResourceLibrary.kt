@@ -6,10 +6,12 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import androidx.room3.Embedded
+import androidx.room3.Entity
+import androidx.room3.withWriteTransaction
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.lsposed.lsprivilege.plugin.api.*
 
 internal data class ResolvedResourceBindings<T : Any>(
@@ -66,7 +68,7 @@ private object DefaultResourceBindingResolver : ResourceBindingResolver {
         )
 }
 
-/** Durable group-scoped ResourceLibrary. Host owns index, revisions and object publication. */
+/** Group-scoped revisions and retention live in Room; immutable content stays in the shared file layer. */
 internal class FileResourceLibrary(
     root: Path,
     private val owner: PluginCoordinate,
@@ -74,42 +76,40 @@ internal class FileResourceLibrary(
 ) : HostManagedResourceLibrary, HostResourceExportSnapshots {
     private val base = root.toAbsolutePath().normalize()
     private val catalogDirectory = base.resolve("catalog")
-    private val indexPath = catalogDirectory.resolve("resources.json")
     private val objects = HostObjectStore(base.resolve("object-store"))
-    private val json = Json { encodeDefaults = true; explicitNulls = true; ignoreUnknownKeys = false }
-    private val sharedState: ResourceIndexState
-    private var index: StoredResourceIndex
-        get() = sharedState.index
-        set(value) {
-            sharedState.index = value
-        }
+    private val database: ResourceDatabase
+    private val dao: ResourceDao
+    private val databaseHandle: ResourceDatabaseHandle
 
     init {
         createNoFollowDirectories(requireNotNull(base.parent), Paths.get(base.fileName.toString()))
         createNoFollowDirectories(base, Paths.get("catalog"))
-        sharedState = indexStates.compute(base) { _, existing ->
-            if (existing == null) {
-                ResourceIndexState(owner, readIndex()).also { created ->
-                    val references = created.index.records.filterNot { it.deleted }
-                        .flatMapTo(linkedSetOf(), StoredResourceRecord::objectRefs)
-                    val migrationReferences = created.index.migrationCommits.values.flatMapTo(linkedSetOf()) { commit ->
-                        commit.outputs.map { HostObjectRef(it.key, it.length, it.digest) }
+        val legacy = catalogDirectory.resolve("resources.json")
+        require(Files.notExists(legacy, LinkOption.NOFOLLOW_LINKS) ||
+            (Files.isRegularFile(legacy, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(legacy) && Files.size(legacy) == 0L)
+        ) { "legacy resource JSON catalog is present; its data requires explicit user handling before opening Room storage" }
+        database = ResourceDatabase.open(catalogDirectory.resolve("resources.db"))
+        dao = database.resources()
+        databaseHandle = ResourceDatabaseHandle(database)
+        try {
+            runBlocking {
+                database.withWriteTransaction {
+                    dao.initialize(ResourceAuthorityRow(ownerGroup = owner.groupId, ownerPlugin = owner.pluginId))
+                    val authority = dao.authority()
+                    require(authority.ownerGroup == owner.groupId && authority.ownerPlugin == owner.pluginId) {
+                        "resource library root is already owned by another plugin"
                     }
-                    val recovery = objects.recover(
-                        mapOf(
-                            OBJECT_OWNER to references,
-                            MIGRATION_OUTPUT_OWNER to migrationReferences,
-                        ),
-                    )
-                    check(recovery.failures.isEmpty()) {
-                        "resource object recovery failed: ${recovery.failures.joinToString()}"
-                    }
+                    // HostObjectStore's authority lock excludes another process using this physical store.
+                    dao.releasePreviousProcess(ResourceDatabaseLifetime.process)
                 }
-            } else {
-                require(existing.owner == owner) { "resource library root is already owned by another plugin" }
-                existing
+                recoverContents()
             }
-        }!!
+        } catch (error: Throwable) {
+            runCatching(database::close).onFailure(error::addSuppressed)
+            throw error
+        }
+        val handle = databaseHandle
+        ResourceDatabaseLifetime.attach(this) { handle.release() }
     }
 
     internal fun projectPackageResource(
@@ -130,49 +130,40 @@ internal class FileResourceLibrary(
                 contract.value,
             ).joinToString(":").encodeToByteArray(),
         ).take(32)}"
-        synchronized(sharedState) {
-            exactRecord(id, 1, typeId)?.let { existing ->
+        return runBlocking {
+            dao.exactRecord(id, 1, typeId)?.let { existing ->
                 val bytes = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readBytes() }
                 require(existing.digest == dataSha256(bytes) && existing.origin.toApi() == ResourceOrigin.Package(resource)) {
                     "package resource changed without exact package identity change"
                 }
-                return existing.toApi()
+                return@runBlocking existing.toApi()
             }
-        }
-        val prepared = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { input ->
-            objects.ingest(OBJECT_OWNER, input, MAX_RESOURCE_BYTES)
-        }
-        val stored = StoredResourceRecord(
-            id, 1, typeId, contract.value, owner.groupId, owner.pluginId,
-            StoredResourceOrigin.from(ResourceOrigin.Package(resource)),
-            prepared.ref.key, prepared.ref.length, prepared.ref.sha256, mediaType,
-            StoredResourceDisplay(resource.resourceId, null),
-        )
-        try {
-            synchronized(sharedState) {
-                exactRecord(id, 1, typeId)?.let { concurrent ->
-                    prepared.close()
-                    return concurrent.toApi()
+            val prepared = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { input ->
+                prepareContent(OBJECT_OWNER, input, MAX_RESOURCE_BYTES)
+            }
+            val stored = StoredResourceRecord(
+                id, 1, typeId, contract.value, owner.groupId, owner.pluginId,
+                StoredResourceOrigin.from(ResourceOrigin.Package(resource)),
+                prepared.ref.key, prepared.ref.length, prepared.ref.sha256, mediaType,
+                StoredResourceDisplay(resource.resourceId, null),
+            )
+            val published = try {
+                database.withWriteTransaction<StoredResourceRecord> {
+                    dao.exactRecord(id, 1, typeId)?.let { return@withWriteTransaction it }
+                    publishRecord(stored)
+                    stored
                 }
-                writeIndex(index.copy(records = index.records + stored))
-            }
-            prepared.commit()
-        } catch (error: Throwable) {
-            val published = synchronized(sharedState) { exactRecord(id, 1, typeId) == stored }
-            if (!published) {
-                runCatching(prepared::close).onFailure(error::addSuppressed)
+            } catch (error: Throwable) {
+                prepared.deferToRecovery()
                 throw error
             }
-            prepared.deferToRecovery()
+            if (published == stored) finishPrepared(prepared) else prepared.close()
+            published.toApi()
         }
-        return stored.toApi()
     }
 
     override suspend fun <T : Any> query(type: ResourceType<T>): List<ResourceRecord<T>> =
-        synchronized(sharedState) {
-            currentRecords(type.id).filter { ResourceContractId(it.contractId) in type.acceptedContracts }
-                .map { it.toApi<T>() }
-        }
+        dao.query(type.id, type.acceptedContracts.map { it.value }).map { it.toApi<T>() }
 
     override suspend fun <T : Any> create(
         type: ResourceType<T>,
@@ -219,7 +210,7 @@ internal class FileResourceLibrary(
         if (request.ref.contract !in type.acceptedContracts) {
             return ResourceMutationResult.UnsupportedContract(request.ref.contract)
         }
-        val previous = synchronized(sharedState) { currentRecord(request.ref.id, type.id) }
+        val previous = dao.currentRecord(request.ref.id, type.id)
             ?: return ResourceMutationResult.Missing(request.ref.id)
         if (ResourceContractId(previous.contractId) != request.ref.contract) {
             return ResourceMutationResult.Missing(request.ref.id)
@@ -321,12 +312,16 @@ internal class FileResourceLibrary(
         if (ref.contract !in type.acceptedContracts) {
             return ResourceReadResult.UnsupportedContract(ref.id, ref.contract)
         }
-        val stored = synchronized(sharedState) { exactRecord(ref.id, ref.revision, type.id) }
+        val stored = dao.exactRecord(ref.id, ref.revision, type.id)
             ?: return ResourceReadResult.Missing(ref.id)
         if (ResourceContractId(stored.contractId) != ref.contract) {
             return ResourceReadResult.Missing(ref.id)
         }
-        val bytes = runCatching { readBytes(stored) }.getOrElse {
+        val bytes = try {
+            freeze(ref).bytes
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             return ResourceReadResult.DecodeFailed(ref.id, "RESOURCE_OBJECT_UNAVAILABLE")
         }
         val resolved = runCatching { bindings.resolve(type, ref.contract) }.getOrElse {
@@ -339,41 +334,20 @@ internal class FileResourceLibrary(
     }
 
     override suspend fun delete(ref: ResourceRef<*>, expectedRevision: Long): ResourceDeleteResult {
-        val current = synchronized(sharedState) { currentRecord(ref.id, ref.typeId) }
-            ?: return ResourceDeleteResult.Missing(ref.id)
-        if (ResourceContractId(current.contractId) != ref.contract) {
-            return ResourceDeleteResult.Missing(ref.id)
-        }
-        if (current.revision != expectedRevision || ref.revision != expectedRevision) {
-            return ResourceDeleteResult.Conflict(current.revision)
-        }
-        if (current.origin.kind == "package") return ResourceDeleteResult.ReadOnly(ref.id)
-        return synchronized(sharedState) {
-            val latest = currentRecord(ref.id, ref.typeId) ?: return@synchronized ResourceDeleteResult.Missing(ref.id)
-            if (latest.revision != expectedRevision) return@synchronized ResourceDeleteResult.Conflict(latest.revision)
-            val affected = index.records.filter { it.id == ref.id && !it.deleted }
-                .flatMapTo(linkedSetOf(), StoredResourceRecord::objectRefs)
-            val retained = index.records.filter { it.id != ref.id && !it.deleted }
-                .flatMapTo(linkedSetOf(), StoredResourceRecord::objectRefs)
-            index.migrationCommits.values.forEach { commit ->
-                commit.outputs.forEach { retained += HostObjectRef(it.key, it.length, it.digest) }
+        val result = database.withWriteTransaction {
+            val current = dao.currentRecord(ref.id, ref.typeId)
+                ?: return@withWriteTransaction ResourceDeleteResult.Missing(ref.id)
+            if (ResourceContractId(current.contractId) != ref.contract) return@withWriteTransaction ResourceDeleteResult.Missing(ref.id)
+            if (current.revision != expectedRevision || ref.revision != expectedRevision) {
+                return@withWriteTransaction ResourceDeleteResult.Conflict(current.revision)
             }
-            val deletions = ArrayList<PreparedHostObjectDeletion>()
-            try {
-                (affected - retained).forEach { deletions += objects.prepareDeletion(it) }
-                writeIndex(index.copy(records = index.records.map { if (it.id == ref.id) it.copy(deleted = true) else it }))
-            } catch (error: Throwable) {
-                val published = currentRecord(ref.id, ref.typeId) == null
-                deletions.asReversed().forEach { deletion ->
-                    runCatching {
-                        if (published) deletion.commit() else deletion.close()
-                    }.onFailure(error::addSuppressed)
-                }
-                throw error
-            }
-            deletions.forEach { deletion -> runCatching { deletion.commit() } }
+            if (current.origin.kind == "package") return@withWriteTransaction ResourceDeleteResult.ReadOnly(ref.id)
+            dao.deleteEntry(ref.id, ref.typeId)
+            markCollectible()
             ResourceDeleteResult.Deleted
         }
+        if (result == ResourceDeleteResult.Deleted) collectDeleting()
+        return result
     }
 
     override suspend fun <T : Any> copyAndUpdate(
@@ -382,7 +356,7 @@ internal class FileResourceLibrary(
         value: T,
         display: ResourceDisplayMetadata?,
     ): ResourceMutationResult<T> {
-        val current = synchronized(sharedState) { exactRecord(source.id, source.revision, type.id) }
+        val current = dao.exactRecord(source.id, source.revision, type.id)
             ?: return ResourceMutationResult.Missing(source.id)
         if (ResourceContractId(current.contractId) != source.contract) {
             return ResourceMutationResult.Missing(source.id)
@@ -407,41 +381,48 @@ internal class FileResourceLibrary(
     }
 
     override suspend fun freeze(ref: ResourceRef<*>): FrozenResourceSnapshot {
-        val stored = synchronized(sharedState) { exactRecord(ref.id, ref.revision, ref.typeId) }
-            ?.takeIf { ResourceContractId(it.contractId) == ref.contract }
-            ?: throw IllegalArgumentException("resource reference is missing")
-        return FrozenResourceSnapshot(ref, readBytes(stored), stored.digest, stored.mediaType)
+        return freezeForExport(ref, ref.id, ResourceExportView.CURRENT_CONTENT).use { source ->
+            val bytes = source.payload.open().use { reader ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val count = reader.read(buffer, 0, buffer.size)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            FrozenResourceSnapshot(ref, bytes, source.digest, source.mediaType)
+        }
     }
 
     override suspend fun freezeForExport(
         ref: ResourceRef<*>,
         suggestedName: String,
         view: ResourceExportView,
-    ): FrozenExportSource.Resource = synchronized(sharedState) {
-        val stored = exactRecord(ref.id, ref.revision, ref.typeId)
-            ?.takeIf { ResourceContractId(it.contractId) == ref.contract }
-            ?: throw IllegalArgumentException("resource reference is missing")
-        val source = when (view) {
-            ResourceExportView.CURRENT_CONTENT -> StoredResourceSource(
-                stored.objectKey, stored.length, stored.digest, stored.contractId, stored.mediaType,
-            )
-            ResourceExportView.ORIGINAL_SOURCE -> requireNotNull(stored.originalSource) {
-                "resource has no original source"
+    ): FrozenExportSource.Resource {
+        var retained: ResourceContentRetention? = null
+        try {
+            return database.withWriteTransaction {
+                val stored = dao.exactRecord(ref.id, ref.revision, ref.typeId)
+                    ?.takeIf { ResourceContractId(it.contractId) == ref.contract }
+                    ?: throw IllegalArgumentException("resource reference is missing")
+                val source = when (view) {
+                    ResourceExportView.CURRENT_CONTENT -> StoredResourceSource(
+                        stored.objectKey, stored.length, stored.digest, stored.contractId, stored.mediaType,
+                    )
+                    ResourceExportView.ORIGINAL_SOURCE -> requireNotNull(stored.originalSource) { "resource has no original source" }
+                }
+                val hold = retain(source.objectRef()).also { retained = it }
+                LeasedResourceExportSource(ref, view, ResourceContractId(source.contractId), source.digest,
+                    source.length, source.mediaType, suggestedName, hold.payload, hold, stored)
             }
+        } catch (error: Throwable) {
+            withContext(NonCancellable) {
+                retained?.let { runCatching { release(it) }.onFailure(error::addSuppressed) }
+            }
+            throw error
         }
-        val lease = objects.lease(source.objectRef())
-        LeasedResourceExportSource(
-            ref,
-            view,
-            ResourceContractId(source.contractId),
-            source.digest,
-            source.length,
-            source.mediaType,
-            suggestedName,
-            LeasedHostObjectPayload(lease),
-            lease,
-            stored,
-        )
     }
 
     internal fun migrationAuthority(descriptor: PluginMigrationDescriptor): PluginMigrationAuthority {
@@ -460,23 +441,20 @@ internal class FileResourceLibrary(
                 recoverMigrationOutputs(referenced)
         }
 
-    private fun migrationCommitted(idempotencyKey: String): MigrationCommitFact? = synchronized(sharedState) {
-        index.migrationCommits[idempotencyKey]?.toFact(idempotencyKey)
+    private fun migrationCommitted(idempotencyKey: String): MigrationCommitFact? = runBlocking {
+        migrationFact(idempotencyKey)
     }
 
-    private fun recoverMigrationOutputs(referenced: Set<HostObjectRef>): HostObjectRecovery {
-        val (active, committed) = synchronized(sharedState) {
-            index.records.filterNot { it.deleted }.flatMapTo(linkedSetOf(), StoredResourceRecord::objectRefs) to
-                index.migrationCommits.values.flatMapTo(linkedSetOf()) { commit ->
-                    commit.outputs.map { HostObjectRef(it.key, it.length, it.digest) }
-                }
-        }
-        return objects.recover(
-            mapOf(
-                OBJECT_OWNER to active,
-                MIGRATION_OUTPUT_OWNER to (committed + referenced),
-            ),
-        )
+    private suspend fun migrationFact(key: String): MigrationCommitFact? {
+        val commit = dao.migration(key) ?: return null
+        return MigrationCommitFact(key, commit.selectionIdentity, commit.generation, dao.migrationOutputs(key).map {
+            MigrationPreparedObject(it.id, it.mediaType, HostObjectRef(it.objectKey, it.length, it.digest),
+                it.contractId?.let(::ResourceContractId))
+        })
+    }
+
+    private fun recoverMigrationOutputs(referenced: Set<HostObjectRef>): HostObjectRecovery = runBlocking {
+        recoverContents(referenced)
     }
 
     private inner class ResourceMigrationAuthority(
@@ -484,43 +462,35 @@ internal class FileResourceLibrary(
     ) : PluginMigrationAuthority {
         override fun committed(idempotencyKey: String): MigrationCommitFact? = migrationCommitted(idempotencyKey)
 
-        override fun freeze(descriptor: PluginMigrationDescriptor): FrozenMigrationAuthority {
-            require(descriptor == this.descriptor)
-            val records = synchronized(sharedState) {
-                require(index.schemaVersions.getOrDefault(descriptor.scopeId, 0L) == descriptor.fromVersion) {
-                    "resource migration source schema does not match the active authority"
-                }
-                currentRecords(descriptor.scopeId).also { current ->
-                    val sourceContract = requireNotNull(descriptor.sourceContract)
-                    require(current.all { ResourceContractId(it.contractId) == sourceContract }) {
+        override fun freeze(descriptor: PluginMigrationDescriptor): FrozenMigrationAuthority = runBlocking {
+            require(descriptor == this@ResourceMigrationAuthority.descriptor)
+            val holds = ArrayList<ResourceContentRetention>()
+            try {
+                database.withWriteTransaction {
+                    require((dao.schemaVersion(descriptor.scopeId) ?: 0L) == descriptor.fromVersion) {
+                        "resource migration source schema does not match the active authority"
+                    }
+                    val records = dao.currentRecords(descriptor.scopeId)
+                    require(records.all { ResourceContractId(it.contractId) == descriptor.sourceContract }) {
                         "resource migration input contract differs from descriptor"
                     }
-                }
-            }
-            val leases = ArrayList<HostObjectLease>()
-            try {
-                val inputs = records.map { record ->
-                    val lease = objects.lease(record.objectRef()).also(leases::add)
-                    PluginMigrationInput(
-                        record.id,
-                        record.revision,
-                        record.mediaType,
-                        LeasedHostObjectPayload(lease),
-                        ResourceContractId(record.contractId),
+                    val inputs = records.map { record ->
+                        val held = record.objectRefs().associateWith { retain(it).also(holds::add) }
+                        PluginMigrationInput(record.id, record.revision, record.mediaType,
+                            requireNotNull(held[record.objectRef()]).payload, ResourceContractId(record.contractId))
+                    }
+                    FrozenResourceMigrationAuthority(
+                        listOf(descriptor.implementation.module.plugin.feature.toString(),
+                            descriptor.implementation.module.plugin.archiveSha256, descriptor.implementation.module.artifact.toString(),
+                            descriptor.implementation.module.contentSha256).joinToString("|"),
+                        dao.authority().generation, inputs, records.map { MigrationInputRevision(it.id, it.revision) },
+                        records, holds,
                     )
                 }
-                return FrozenResourceMigrationAuthority(
-                    listOf(descriptor.implementation.module.plugin.feature.toString(),
-                        descriptor.implementation.module.plugin.archiveSha256, descriptor.implementation.module.artifact.toString(),
-                        descriptor.implementation.module.contentSha256).joinToString("|"),
-                    synchronized(sharedState) { index.generation },
-                    inputs,
-                    records.map { MigrationInputRevision(it.id, it.revision) },
-                    records,
-                    leases,
-                )
             } catch (error: Throwable) {
-                leases.asReversed().forEach { runCatching { it.close() }.onFailure(error::addSuppressed) }
+                withContext(NonCancellable) {
+                    holds.asReversed().forEach { runCatching { release(it) }.onFailure(error::addSuppressed) }
+                }
                 throw error
             }
         }
@@ -544,18 +514,24 @@ internal class FileResourceLibrary(
             payload: ReadablePayload,
             maximumLength: Long,
             contract: ResourceContractId?,
-        ): Pair<MigrationPreparedObject, PreparedHostObject> = objects.prepareMigrationOutput(
-            MIGRATION_OUTPUT_OWNER,
-            id,
-            mediaType,
-            payload,
-            requireNotNull(contract).also {
+        ): Pair<MigrationPreparedObject, PreparedHostObject> = runBlocking {
+            val target = requireNotNull(contract).also {
                 require(it == descriptor.targetContract) {
                     "resource migration output contract differs from descriptor"
                 }
-            },
-            minOf(maximumLength, MAX_RESOURCE_BYTES),
-        )
+            }
+            val prepared = payload.open().use { reader ->
+                val input = object : java.io.InputStream() {
+                    override fun read(): Int {
+                        val one = ByteArray(1)
+                        return if (reader.read(one, 0, 1) < 0) -1 else one[0].toInt() and 255
+                    }
+                    override fun read(bytes: ByteArray, offset: Int, length: Int) = reader.read(bytes, offset, length)
+                }
+                prepareContent(MIGRATION_OUTPUT_OWNER, input, minOf(maximumLength, MAX_RESOURCE_BYTES))
+            }
+            MigrationPreparedObject(id, mediaType, prepared.ref, target) to prepared
+        }
 
         override fun recoverOutputs(referenced: Set<HostObjectRef>): HostObjectRecovery =
             recoverMigrationOutputs(referenced)
@@ -564,55 +540,39 @@ internal class FileResourceLibrary(
             descriptor: PluginMigrationDescriptor,
             expected: FrozenMigrationAuthority,
             outputs: List<MigrationPreparedObject>,
-        ): MigrationAuthorityCommitResult = synchronized(sharedState) {
-            require(descriptor == this.descriptor)
+        ): MigrationAuthorityCommitResult = runBlocking<MigrationAuthorityCommitResult> {
+            require(descriptor == this@ResourceMigrationAuthority.descriptor)
             val frozen = expected as? FrozenResourceMigrationAuthority
-                ?: return@synchronized MigrationAuthorityCommitResult.Stale("resource freeze owner is missing")
-            val current = currentRecords(descriptor.scopeId)
-            if (index.generation != frozen.generation ||
-                index.schemaVersions.getOrDefault(descriptor.scopeId, 0L) != descriptor.fromVersion ||
-                current != frozen.records ||
-                current.map { MigrationInputRevision(it.id, it.revision) } != frozen.revisions
-            ) {
-                return@synchronized MigrationAuthorityCommitResult.Stale("resource authority changed")
+                ?: return@runBlocking MigrationAuthorityCommitResult.Stale("resource freeze owner is missing")
+            database.withWriteTransaction<MigrationAuthorityCommitResult> {
+                migrationFact(descriptor.idempotencyKey)?.let { return@withWriteTransaction MigrationAuthorityCommitResult.Committed(it) }
+                val current = dao.currentRecords(descriptor.scopeId)
+                if (dao.authority().generation != frozen.generation ||
+                    (dao.schemaVersion(descriptor.scopeId) ?: 0L) != descriptor.fromVersion || current != frozen.records
+                ) return@withWriteTransaction MigrationAuthorityCommitResult.Stale("resource authority changed")
+                if (outputs.map { it.id }.toSet() != current.map { it.id }.toSet() || outputs.size != current.size ||
+                    outputs.any { it.contract != descriptor.targetContract }
+                ) return@withWriteTransaction MigrationAuthorityCommitResult.Stale("resource migration outputs changed")
+                val byId = outputs.associateBy { it.id }
+                current.forEach { previous ->
+                    val output = requireNotNull(byId[previous.id])
+                    publishRecord(previous.copy(revision = previous.revision + 1, objectKey = output.ref.key,
+                        length = output.ref.length, digest = output.ref.sha256, mediaType = output.mediaType,
+                        contractId = requireNotNull(output.contract).value))
+                }
+                val generation = frozen.generation + 1
+                dao.generation(generation)
+                dao.schema(ResourceSchemaRow(descriptor.scopeId, descriptor.toVersion))
+                dao.migration(ResourceMigrationCommitRow(descriptor.idempotencyKey, frozen.selectionIdentity, generation))
+                dao.migrationOutputs(outputs.map { ResourceMigrationOutputRow(descriptor.idempotencyKey, it.id,
+                    it.mediaType, it.ref.key, it.ref.length, it.ref.sha256, it.contract?.value) })
+                MigrationAuthorityCommitResult.Committed(MigrationCommitFact(descriptor.idempotencyKey,
+                    frozen.selectionIdentity, generation, outputs))
             }
-            if (outputs.map(MigrationPreparedObject::id).toSet() != current.map(StoredResourceRecord::id).toSet()) {
-                return@synchronized MigrationAuthorityCommitResult.Stale("resource migration output set changed")
-            }
-            if (outputs.any { it.contract != descriptor.targetContract }) {
-                return@synchronized MigrationAuthorityCommitResult.Stale("resource migration output contract changed")
-            }
-            val byId = outputs.associateBy(MigrationPreparedObject::id)
-            val migrated = current.map { previous ->
-                val output = requireNotNull(byId[previous.id])
-                previous.copy(
-                    revision = previous.revision + 1,
-                    objectKey = output.ref.key,
-                    length = output.ref.length,
-                    digest = output.ref.sha256,
-                    mediaType = output.mediaType,
-                    contractId = requireNotNull(output.contract).value,
-                )
-            }
-            val nextGeneration = index.generation + 1
-            val fact = MigrationCommitFact(
-                descriptor.idempotencyKey,
-                frozen.selectionIdentity,
-                nextGeneration,
-                outputs,
-            )
-            writeIndex(index.copy(
-                records = index.records + migrated,
-                schemaVersions = index.schemaVersions + (descriptor.scopeId to descriptor.toVersion),
-                generation = nextGeneration,
-                migrationCommits = index.migrationCommits +
-                    (descriptor.idempotencyKey to StoredResourceMigrationCommit.from(fact)),
-            ))
-            MigrationAuthorityCommitResult.Committed(fact)
         }
     }
 
-    private fun <T : Any> publish(
+    private suspend fun <T : Any> publish(
         type: ResourceType<T>,
         contract: ResourceContractId,
         id: String,
@@ -630,12 +590,12 @@ internal class FileResourceLibrary(
         // A codec may reuse its output buffer after returning; publication owns its own bytes.
         val contentBytes = bytes.copyOf()
         val originalBytes = sourceBytes?.copyOf()
-        val prepared = objects.ingest(OBJECT_OWNER, ByteArrayInputStream(contentBytes), MAX_RESOURCE_BYTES)
+        val prepared = prepareContent(OBJECT_OWNER, ByteArrayInputStream(contentBytes), MAX_RESOURCE_BYTES)
         var preparedSource: PreparedHostObject? = null
         val originalSource = try {
             if (originalBytes == null) inheritedFrom?.originalSource else {
                 val ref = if (originalBytes.contentEquals(contentBytes)) prepared.ref else
-                    objects.ingest(OBJECT_OWNER, ByteArrayInputStream(originalBytes), MAX_RESOURCE_BYTES)
+                    prepareContent(OBJECT_OWNER, ByteArrayInputStream(originalBytes), MAX_RESOURCE_BYTES)
                         .also { preparedSource = it }.ref
                 StoredResourceSource(
                     ref.key, ref.length, ref.sha256, requireNotNull(sourceContract).value,
@@ -653,95 +613,97 @@ internal class FileResourceLibrary(
             StoredResourceDisplay.from(display),
             originalSource = originalSource,
         )
-        var published = false
-        try {
-            val conflict = synchronized(sharedState) {
-                val current = currentRecord(id, type.id)
+        val conflict = try {
+            database.withWriteTransaction<Long?> {
+                val current = dao.currentRecord(id, type.id)
                 if (expectedPrevious == null) check(current == null) { "new resource identity collided" }
-                else if (current != expectedPrevious) return@synchronized current?.revision ?: 0
+                else if (current != expectedPrevious) return@withWriteTransaction current?.revision ?: 0L
                 if (inheritedFrom != null &&
-                    exactRecord(inheritedFrom.id, inheritedFrom.revision, inheritedFrom.typeId) != inheritedFrom
-                ) return@synchronized 0L
-                try {
-                    writeIndex(index.copy(records = index.records + stored))
-                } finally {
-                    published = exactRecord(id, revision, type.id) == stored
-                }
-                prepared.commit()
-                preparedSource?.commit()
+                    dao.exactRecord(inheritedFrom.id, inheritedFrom.revision, inheritedFrom.typeId) != inheritedFrom
+                ) return@withWriteTransaction 0L
+                publishRecord(stored)
                 null
             }
-            if (conflict != null) {
-                prepared.close()
-                preparedSource?.close()
-                return ResourceMutationResult.Conflict(conflict)
-            }
         } catch (error: Throwable) {
-            if (!published) {
-                runCatching(prepared::close).onFailure(error::addSuppressed)
-                runCatching { preparedSource?.close() }.onFailure(error::addSuppressed)
-                throw error
-            }
+            // A failed/cancelled return is not proof that SQLite did not commit.
             prepared.deferToRecovery()
             preparedSource?.deferToRecovery()
+            throw error
         }
+        if (conflict != null) {
+            prepared.close()
+            preparedSource?.close()
+            recoverContents()
+            return ResourceMutationResult.Conflict(conflict)
+        }
+        finishPrepared(prepared)
+        preparedSource?.let(::finishPrepared)
         val record = stored.toApi<T>()
         runCatching { hooks?.afterCommit(record) }
         return ResourceMutationResult.Committed(record)
     }
 
-    private fun readBytes(record: StoredResourceRecord): ByteArray =
-        objects.open(record.objectRef()).use { it.readBytes() }
-
-    private fun currentRecords(typeId: String): List<StoredResourceRecord> = index.records
-        .filter { it.typeId == typeId && !it.deleted }
-        .groupBy(StoredResourceRecord::id)
-        .values.mapNotNull { it.maxByOrNull(StoredResourceRecord::revision) }
-        .sortedBy(StoredResourceRecord::id)
-
-    private fun currentRecord(id: String, typeId: String): StoredResourceRecord? = index.records
-        .asSequence().filter { it.id == id && it.typeId == typeId && !it.deleted }
-        .maxByOrNull(StoredResourceRecord::revision)
-
-    private fun exactRecord(id: String, revision: Long, typeId: String): StoredResourceRecord? = index.records
-        .singleOrNull { it.id == id && it.revision == revision && it.typeId == typeId && !it.deleted }
-
-    private fun readIndex(): StoredResourceIndex {
-        if (Files.notExists(indexPath, LinkOption.NOFOLLOW_LINKS)) return StoredResourceIndex()
-        require(Files.isRegularFile(indexPath, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(indexPath)) {
-            "resource index is not a regular file"
-        }
-        return json.decodeFromString(StoredResourceIndex.serializer(), Files.readAllBytes(indexPath).toString(Charsets.UTF_8)).also(::validateIndex)
+    private fun finishPrepared(prepared: PreparedHostObject) {
+        try { prepared.commit() } catch (_: Throwable) { prepared.deferToRecovery() }
     }
 
-    private fun writeIndex(value: StoredResourceIndex) {
-        validateIndex(value)
-        atomicWrite(indexPath, json.encodeToString(value).encodeToByteArray()) { index = value }
+    private suspend fun prepareContent(objectOwner: String, input: java.io.InputStream, maximumLength: Long): PreparedHostObject {
+        val key = UUID.randomUUID().toString()
+        var writer: HostObjectWriter? = null
+        var prepared: PreparedHostObject? = null
+        try {
+            database.withWriteTransaction {
+                dao.insertObject(ResourceObjectRow(key, -1, "", objectOwner, "PREPARING"))
+                writer = objects.beginContent(key, objectOwner, maximumLength)
+            }
+            val output = requireNotNull(writer)
+            val completed = output.use { it.writeFrom(input); it.finish() }.also { prepared = it }
+            database.withWriteTransaction {
+                check(dao.completeObject(key, completed.ref.length, completed.ref.sha256) == 1) {
+                    "resource preparation identity is no longer available"
+                }
+            }
+            return completed
+        } catch (error: Throwable) {
+            if (prepared != null) prepared?.deferToRecovery()
+            else runCatching { writer?.close() }.onFailure(error::addSuppressed)
+            throw error
+        }
     }
 
-    private fun validateIndex(value: StoredResourceIndex) {
-        require(value.generation >= 0 && value.schemaVersions.values.all { it >= 0 }) {
-            "resource index migration generation or schema version is invalid"
-        }
-        require(value.records.groupBy { Triple(it.id, it.revision, it.typeId) }.values.none { it.size > 1 }) {
-            "resource index contains duplicate revisions"
-        }
-        value.records.forEach {
-            require(it.ownerGroupId == owner.groupId && it.ownerPluginId == owner.pluginId) {
-                "resource index crosses owner scope"
+    private suspend fun requireAvailable(ref: HostObjectRef) {
+        val row = requireNotNull(dao.objectRow(ref.key)) { "resource content identity is missing" }
+        require(row.ref() == ref && row.state != "DELETING") { "resource content identity is unavailable or deleting" }
+    }
+
+    /** Called only inside the writer transaction; all reference-producing paths share this check. */
+    private suspend fun publishRecord(record: StoredResourceRecord) {
+        record.objectRefs().forEach { requireAvailable(it) }
+        dao.insertRevision(record)
+        dao.entry(ResourceEntryRow(record.id, record.typeId, record.revision))
+        record.objectRefs().forEach { dao.objectState(it.key, "READY") }
+    }
+
+    private suspend fun retain(ref: HostObjectRef): ResourceContentRetention {
+        val (token, lease) = retainResourceContent(database, objects, ref)
+        return ResourceContentRetention(databaseHandle, objects, token, lease)
+    }
+
+    private suspend fun release(retained: ResourceContentRetention) { retained.close() }
+
+    private suspend fun markCollectible() {
+        dao.objects().forEach { row ->
+            if (row.state != "DELETING" && dao.referenceCount(row.key) == 0L && !objects.isPreparationActive(row.key)) {
+                dao.objectState(row.key, "DELETING")
             }
-            require(it.revision > 0 && it.length >= 0)
-            ResourceContractId(it.contractId)
-            it.objectRef()
-            it.originalSource?.let { source ->
-                ResourceContractId(source.contractId)
-                source.objectRef()
-            }
         }
-        value.migrationCommits.forEach { (key, commit) ->
-            require(key.isNotBlank() && commit.generation in 1..value.generation)
-            commit.outputs.forEach { HostObjectRef(it.key, it.length, it.digest) }
-        }
+    }
+
+    private suspend fun collectDeleting() = collectResourceContents(database, objects)
+
+    private suspend fun recoverContents(externalMigrationReferences: Set<HostObjectRef> = emptySet()): HostObjectRecovery {
+        collectResourceContents(database, objects, externalMigrationReferences)
+        return HostObjectRecovery(emptyList(), emptyList(), emptyList())
     }
 
     private fun <T : Any> normalize(
@@ -765,7 +727,6 @@ internal class FileResourceLibrary(
     }.getOrNull()
 
     private companion object {
-        val indexStates = ConcurrentHashMap<Path, ResourceIndexState>()
         const val OBJECT_OWNER = "resources"
         const val MIGRATION_OUTPUT_OWNER = "resource-migration-outputs"
         const val MAX_RESOURCE_BYTES = 64L * 1024L * 1024L
@@ -786,24 +747,11 @@ private class LeasedResourceExportSource(
     override val mediaType: String,
     override val suggestedName: String,
     override val payload: ReadablePayload,
-    private val lease: HostObjectLease,
+    private val lease: AutoCloseable,
     private val metadata: StoredResourceRecord,
 ) : FrozenExportSource.Resource {
     override fun close() = lease.close()
 }
-
-@Serializable
-private data class StoredResourceIndex(
-    val records: List<StoredResourceRecord> = emptyList(),
-    val schemaVersions: Map<String, Long> = emptyMap(),
-    val generation: Long = 0,
-    val migrationCommits: Map<String, StoredResourceMigrationCommit> = emptyMap(),
-)
-
-private data class ResourceIndexState(
-    val owner: PluginCoordinate,
-    var index: StoredResourceIndex,
-)
 
 private class FrozenResourceMigrationAuthority(
     override val selectionIdentity: String,
@@ -811,7 +759,7 @@ private class FrozenResourceMigrationAuthority(
     override val inputs: List<PluginMigrationInput>,
     override val revisions: List<MigrationInputRevision>,
     val records: List<StoredResourceRecord>,
-    private val leases: List<HostObjectLease>,
+    private val leases: List<AutoCloseable>,
 ) : FrozenMigrationAuthority {
     override fun close() {
         val failures = ArrayList<Throwable>()
@@ -820,70 +768,21 @@ private class FrozenResourceMigrationAuthority(
     }
 }
 
-@Serializable
-private data class StoredResourceMigrationCommit(
-    val selectionIdentity: String,
-    val generation: Long,
-    val outputs: List<StoredResourceMigrationOutput>,
-) {
-    fun toFact(idempotencyKey: String): MigrationCommitFact = MigrationCommitFact(
-        idempotencyKey,
-        selectionIdentity,
-        generation,
-        outputs.map {
-            MigrationPreparedObject(
-                it.id,
-                it.mediaType,
-                HostObjectRef(it.key, it.length, it.digest),
-                it.contractId?.let(::ResourceContractId),
-            )
-        },
-    )
-
-    companion object {
-        fun from(value: MigrationCommitFact) = StoredResourceMigrationCommit(
-            value.selectionIdentity,
-            value.generation,
-            value.outputs.map {
-                StoredResourceMigrationOutput(
-                    it.id,
-                    it.mediaType,
-                    it.ref.key,
-                    it.ref.length,
-                    it.ref.sha256,
-                    it.contract?.value,
-                )
-            },
-        )
-    }
-}
-
-@Serializable
-private data class StoredResourceMigrationOutput(
-    val id: String,
-    val mediaType: String,
-    val key: String,
-    val length: Long,
-    val digest: String,
-    val contractId: String? = null,
-)
-
-@Serializable
-private data class StoredResourceRecord(
+@Entity(tableName = "resource_revisions", primaryKeys = ["id", "revision", "typeId"])
+internal data class StoredResourceRecord(
     val id: String,
     val revision: Long,
     val typeId: String,
     val contractId: String = typeId,
     val ownerGroupId: String,
     val ownerPluginId: String,
-    val origin: StoredResourceOrigin,
+    @Embedded(prefix = "origin_") val origin: StoredResourceOrigin,
     val objectKey: String,
     val length: Long,
     val digest: String,
     val mediaType: String,
-    val display: StoredResourceDisplay,
-    val deleted: Boolean = false,
-    val originalSource: StoredResourceSource? = null,
+    @Embedded(prefix = "display_") val display: StoredResourceDisplay,
+    @Embedded(prefix = "source_") val originalSource: StoredResourceSource? = null,
 ) {
     fun objectRef() = HostObjectRef(objectKey, length, digest)
     fun objectRefs(): Set<HostObjectRef> = setOfNotNull(objectRef(), originalSource?.objectRef())
@@ -894,8 +793,7 @@ private data class StoredResourceRecord(
     )
 }
 
-@Serializable
-private data class StoredResourceSource(
+internal data class StoredResourceSource(
     val objectKey: String,
     val length: Long,
     val digest: String,
@@ -906,16 +804,14 @@ private data class StoredResourceSource(
     fun objectRef() = HostObjectRef(objectKey, length, digest)
 }
 
-@Serializable
-private data class StoredResourceDisplay(val displayName: String?, val description: String?) {
+internal data class StoredResourceDisplay(val displayName: String?, val description: String?) {
     fun toApi() = ResourceDisplayMetadata(displayName, description)
     companion object {
         fun from(value: ResourceDisplayMetadata) = StoredResourceDisplay(value.displayName, value.description)
     }
 }
 
-@Serializable
-private data class StoredResourceOrigin(
+internal data class StoredResourceOrigin(
     val kind: String,
     val feature: String? = null,
     val archiveSha256: String? = null,

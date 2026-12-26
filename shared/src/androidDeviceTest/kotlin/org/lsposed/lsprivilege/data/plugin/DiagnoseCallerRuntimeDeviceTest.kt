@@ -1,6 +1,8 @@
 package org.lsposed.lsprivilege.data.plugin
 
 import android.content.Context
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.room3.useWriterConnection
 import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -172,6 +174,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(ResourceDeleteResult.Deleted, library.delete(updated.record.ref, updated.record.ref.revision))
             frozen.use { snapshot ->
                 snapshot.payload.open().use { input ->
+                    snapshot.close()
                     val actual = java.io.ByteArrayOutputStream()
                     val buffer = ByteArray(1024)
                     while (true) {
@@ -323,19 +326,34 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(JsonPrimitive("one"), frozen.plan.providers.single { it.publication == versionOne }.configuration["version"])
             assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
             assertEquals(0, invoke(caller, "resourceCount"))
-            val index = store.resolve("plugin-resources")
+            val catalog = store.resolve("plugin-resources")
                 .resolve(versionOne.installation.featureId.groupId)
                 .resolve(versionOne.installation.featureId.artifactId)
-                .resolve("catalog/resources.json")
-            // A real filesystem publication failure must not become a successful in-memory commit.
-            Files.createDirectory(index)
+                .resolve("catalog/resources.db")
+            val database = ResourceDatabase.open(catalog)
             try {
-                val failure = runCatching { invoke(caller, "compare") }.exceptionOrNull()
-                assertTrue("Resource publication must report its write failure", failure is java.io.IOException)
-                assertEquals(0, invoke(caller, "resourceCount"))
+                database.useWriterConnection { connection ->
+                    connection.usePrepared("PRAGMA synchronous") { statement ->
+                        assertTrue(statement.step())
+                        assertEquals("Deletion state must be durable before file removal", 2L, statement.getLong(0))
+                    }
+                }
             } finally {
-                Files.delete(index)
+                database.close()
             }
+            // Abort the actual publication transaction after content preparation.
+            BundledSQLiteDriver().open(catalog.toString()).use { connection ->
+                connection.prepare("CREATE TRIGGER diagnose_fail_publish BEFORE INSERT ON resource_revisions BEGIN SELECT RAISE(ABORT, 'diagnose publication failure'); END").use { it.step() }
+                try {
+                    val failure = runCatching { invoke(caller, "compare") }.exceptionOrNull()
+                    assertTrue("Resource publication must report its database failure: $failure",
+                        failure is androidx.sqlite.SQLiteException)
+                    assertEquals(0, invoke(caller, "resourceCount"))
+                } finally {
+                    connection.prepare("DROP TRIGGER diagnose_fail_publish").use { it.step() }
+                }
+            }
+            assertTrue("The old JSON index must not be written", Files.notExists(catalog.resolveSibling("resources.json")))
             assertEquals(listOf("one:1", "two:1"), invoke(caller, "compare"))
             assertEquals(listOf("one:1", "two:1"), invoke(another, "compare"))
             assertEquals(listOf("one:2", "two:2"), invoke(caller, "compare"))

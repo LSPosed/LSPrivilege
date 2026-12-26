@@ -80,10 +80,62 @@ internal class HostObjectStore(root: Path) {
         writer.finish()
     }
 
+    /** The caller has durably reserved this identity and owns preparation/recovery state. */
+    internal fun beginContent(key: String, owner: String, maximumLength: Long): HostObjectWriter {
+        require(CANONICAL_UUID.matches(key) && maximumLength >= 0)
+        PluginStoreTransactionLock.withLock(base) {
+            require(Files.notExists(objectPath(key), LinkOption.NOFOLLOW_LINKS)) { "content identity already exists" }
+            check(activeTransactions.add(key)) { "content preparation is already active" }
+        }
+        return try {
+            HostObjectWriter(this, key, owner, key, staging.resolve("$key.part"), maximumLength, null, true)
+        } catch (error: Throwable) {
+            activeTransactions.remove(key)
+            throw error
+        }
+    }
+
     fun open(ref: HostObjectRef): HostObjectInput = PluginStoreTransactionLock.withLock(base) {
         synchronized(leases) {
             check(ref.key !in leases.pendingDeletion) { "Host object deletion is pending" }
             openRetained(ref)
+        }
+    }
+
+    internal fun isPreparationActive(ref: HostObjectRef): Boolean = PluginStoreTransactionLock.withLock(base) {
+        isPreparationActive(ref.key)
+    }
+
+    internal fun isPreparationActive(key: String): Boolean = PluginStoreTransactionLock.withLock(base) {
+        if (key in activeTransactions) return@withLock true
+        Files.list(ledgers).use { paths ->
+            paths.filter { it.fileName.toString().endsWith(".ledger") }.anyMatch { path ->
+                val ledger = readLedger(path)
+                ledger.key == key && ledger.transactionId in activeTransactions
+            }
+        }
+    }
+
+    /** Room owns the deletion decision for this path; UUID object identities are never reused. */
+    internal fun removeRoomContent(ref: HostObjectRef): Boolean = PluginStoreTransactionLock.withLock(base) {
+        synchronized(leases) {
+            if (leases.counts.getOrDefault(ref.key, 0) > 0 || isPreparationActive(ref)) return@withLock false
+            val path = objectPath(ref.key)
+            if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                requireObject(path, ref)
+                deleteAndForce(path, objects)
+            }
+            true
+        }
+    }
+
+    internal fun removeRoomPreparation(key: String): Boolean = PluginStoreTransactionLock.withLock(base) {
+        require(CANONICAL_UUID.matches(key))
+        synchronized(leases) {
+            if (leases.counts.getOrDefault(key, 0) > 0 || isPreparationActive(key)) return@withLock false
+            deleteAndForce(staging.resolve("$key.part"), staging)
+            deleteAndForce(objectPath(key), objects)
+            true
         }
     }
 
@@ -309,10 +361,15 @@ internal class HostObjectStore(root: Path) {
         stagingPath: Path,
         length: Long,
         sha256: String,
+        externallyManaged: Boolean = false,
     ): PreparedHostObject = PluginStoreTransactionLock.withLock(base) {
-        val current = readLedger(ledgerPath(transactionId))
-        require(current == HostObjectLedger.preparing(transactionId, owner, key)) {
-            "Host object prepare ledger changed"
+        if (!externallyManaged) {
+            val current = readLedger(ledgerPath(transactionId))
+            require(current == HostObjectLedger.preparing(transactionId, owner, key)) {
+                "Host object prepare ledger changed"
+            }
+        } else {
+            require(transactionId == key && transactionId in activeTransactions) { "content preparation is not active" }
         }
         val ref = HostObjectRef(key, length, sha256)
         requireStaging(stagingPath)
@@ -325,11 +382,16 @@ internal class HostObjectStore(root: Path) {
         requireObject(destination, ref)
         forceDirectory(objects)
         forceDirectory(staging)
-        writeLedger(HostObjectLedger.ready(transactionId, owner, ref))
-        PreparedHostObject(this, transactionId, owner, ref)
+        if (!externallyManaged) writeLedger(HostObjectLedger.ready(transactionId, owner, ref))
+        PreparedHostObject(this, transactionId, owner, ref, externallyManaged)
     }
 
     internal fun commit(prepared: PreparedHostObject) = PluginStoreTransactionLock.withLock(base) {
+        if (prepared.externallyManaged) {
+            requireObject(objectPath(prepared.ref.key), prepared.ref)
+            check(activeTransactions.remove(prepared.transactionId)) { "content preparation was not active" }
+            return@withLock
+        }
         val ledger = readLedger(ledgerPath(prepared.transactionId))
         require(ledger.state == HostObjectLedgerState.OBJECT_READY && ledger.owner == prepared.owner &&
             ledger.toRef() == prepared.ref) { "Host object commit does not match its prepare ledger" }
@@ -344,11 +406,18 @@ internal class HostObjectStore(root: Path) {
         activeTransactions.remove(transactionId)
     }
 
-    internal fun abort(transactionId: String, key: String, stagingPath: Path? = null) {
+    internal fun abort(transactionId: String, key: String, stagingPath: Path? = null, externallyManaged: Boolean = false) {
         try {
             PluginStoreTransactionLock.withLock(base) {
                 val normalizedStaging = stagingPath?.toAbsolutePath()?.normalize()
                 normalizedStaging?.let { if (it.parent == staging) deleteAndForce(it, staging) }
+                if (externallyManaged) {
+                    synchronized(leases) {
+                        check(leases.counts.getOrDefault(key, 0) == 0) { "prepared content has active readers" }
+                        deleteAndForce(objectPath(key), objects)
+                    }
+                    return@withLock
+                }
                 val ledgerPath = ledgerPath(transactionId)
                 if (Files.exists(ledgerPath, LinkOption.NOFOLLOW_LINKS)) {
                     val ledger = readLedger(ledgerPath)
@@ -515,6 +584,7 @@ internal class HostObjectWriter internal constructor(
     private val stagingPath: Path,
     private val maximumLength: Long,
     private val expectedSha256: String?,
+    private val externallyManaged: Boolean = false,
 ) : OutputStream() {
     private val channel = FileChannel.open(stagingPath, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
     private val digest = MessageDigest.getInstance("SHA-256")
@@ -550,12 +620,12 @@ internal class HostObjectWriter internal constructor(
             channel.close()
             val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
             require(expectedSha256 == null || expectedSha256 == sha256) { "Host object digest mismatch" }
-            return store.finish(transactionId, owner, key, stagingPath, length, sha256).also { finished = true }
+            return store.finish(transactionId, owner, key, stagingPath, length, sha256, externallyManaged).also { finished = true }
         } catch (error: Throwable) {
             closed = true
             try {
                 channel.close()
-                store.abort(transactionId, key, stagingPath)
+                store.abort(transactionId, key, stagingPath, externallyManaged)
             } catch (cleanupError: Throwable) {
                 error.addSuppressed(cleanupError)
             }
@@ -572,7 +642,7 @@ internal class HostObjectWriter internal constructor(
             } catch (_: Throwable) {
                 // Abort below remains authoritative; close failure cannot retain the ledger silently.
             }
-            store.abort(transactionId, key, stagingPath)
+            store.abort(transactionId, key, stagingPath, externallyManaged)
         }
     }
 }
@@ -582,6 +652,7 @@ internal class PreparedHostObject internal constructor(
     internal val transactionId: String,
     internal val owner: String,
     val ref: HostObjectRef,
+    internal val externallyManaged: Boolean = false,
 ) : AutoCloseable {
     private var terminal = false
 
@@ -603,7 +674,7 @@ internal class PreparedHostObject internal constructor(
     @Synchronized
     override fun close() {
         if (terminal) return
-        store.abort(transactionId, ref.key)
+        store.abort(transactionId, ref.key, externallyManaged = externallyManaged)
         terminal = true
     }
 }

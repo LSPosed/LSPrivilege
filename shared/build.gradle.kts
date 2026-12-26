@@ -6,6 +6,7 @@ plugins {
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlinx.rpc.plugin")
     id("kotlin-parcelize")
+    id("com.google.devtools.ksp")
 }
 
 val diagnosePluginDistribution = configurations.create("diagnosePluginDistribution") { isCanBeConsumed = false; isTransitive = false }
@@ -85,6 +86,8 @@ kotlin {
         val jvmSharedMain = getByName("jvmSharedMain") {
             resources.srcDir(generatePluginSchema)
             dependencies {
+                implementation("androidx.room3:room3-runtime:3.0.3")
+                implementation("androidx.sqlite:sqlite-bundled:2.7.1")
                 implementation("org.osgi:osgi.core:8.0.0")
                 implementation("org.apache.felix:org.apache.felix.utils:1.11.10")
                 implementation("org.apache.maven:maven-artifact:3.9.11")
@@ -199,6 +202,11 @@ kotlin {
             }
         }
     }
+}
+
+dependencies {
+    add("kspAndroid", "androidx.room3:room3-compiler:3.0.3")
+    add("kspJvm", "androidx.room3:room3-compiler:3.0.3")
 }
 
 tasks.named<Test>("jvmTest") {

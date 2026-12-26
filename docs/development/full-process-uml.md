@@ -2693,8 +2693,10 @@ flowchart LR
   QUERIES --> FACTORY
   FACTORY --> EXPORTER[Exporter普通MULTIPLE贡献 / 精确ref选择]
   EXPORTER --> EXPORT[原ExportCoordinator冻结Artifact或Resource快照<br/>AndroidPluginDocumentIo / ContentResolver输出<br/>记录实际长度、exporter身份及失败]
-  CONTEXT --> RESOURCE_SOURCE[原FileResourceLibrary<br/>content与original-source原样对象 / 同一metadata发布<br/>update、copy、migration继承 / 删除核共享引用]
-  RESOURCE_SOURCE --> EXPORT_VIEW[CURRENT_CONTENT / ORIGINAL_SOURCE<br/>锁内固定metadata与选定对象lease]
+  CONTEXT --> RESOURCE_SOURCE[原FileResourceLibrary + Room / BundledSQLiteDriver<br/>条目-current、不可变revision、引用与迁移事实<br/>短写事务 / TRUNCATE-FULL持久删除决定]
+  RESOURCE_SOURCE --> RESOURCE_CONTENT[原HostObjectWriter外部状态模式<br/>Room先登记UUID / 原流式文件准备与读取<br/>Resource不再写旧文件ledger或deletion intent]
+  RESOURCE_SOURCE --> EXPORT_VIEW[CURRENT_CONTENT / ORIGINAL_SOURCE<br/>同事务固定revision与DB retention<br/>snapshot和reader各自持有 / GC释放Host句柄]
+  EXPORT_VIEW --> RESOURCE_CONTENT
   EXPORT_VIEW --> EXPORT
   CONTEXT --> PROVIDER[原AttackRuntimeHost.prepareProvider<br/>独立Provider生成 / ResourceLibrary保存 / 精确ref选择]
   PROVIDER --> PLAN[DiagnoseSession.refreshPlan / buildRequest<br/>通过同一ref及revision读回真实文档]
@@ -2720,3 +2722,5 @@ Exporter 当前接线：公共 `Exporter` 已声明 `lsprivilege.exporter` MULTI
 Resource 原始来源当前证据：2026-12-26 原 Diagnose 独立贡献用例通过真实 Android 文档入口导入带额外空白的直接内容与显式转换内容；分别导出 current/original，核对原文未被会原地修改数组的 codec/converter 污染。copy/update 后删除原记录仍可导出原件；最后一个记录删除后，已冻结 source 的 lease 仍可晚开 reader。无原件的 Provider 资源要求 ORIGINAL_SOURCE 会失败，非法 source 不增加 revision。最终 API 31 AVD 1 test / 0 failures，SDK API dump检查通过；未另跑完整迁移、新进程恢复或规范化钩子测试矩阵，不代证这些场景。静态 codec contribution 准入仍未接到 StandardBindingPlan，本次使用真实 inline codec 与显式 converter facts。
 
 普通 codec 注入证据：DiagnosePlanCodec 现为 SINGLE 点的普通 Contribution，DiagnoseOperation 构造参数由原 StandardBindingPlan 按实际 Class 与精确选择注入，再交给 ResourceType.codec。标量依赖解析已补入 ExtensionPoint，仍要求唯一合同与唯一结果，集合路径不变。2026-12-26 原 Android API 31 Diagnose 用例 1/0，覆盖注入 codec 后原 Provider/import/current-source export 业务链。本结果不是 codecPoint 静态支持筛选、同点多 codec 按数据 contract 自动选择或 canonical migration 的完成证据。
+
+Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 + BundledSQLiteDriver 2.7.1 的条目、不可变修订、内容状态、保留及迁移事实表，旧 resources.json 全量索引与 indexStates 已删除；新目录直接使用 catalog/resources.db，非空旧 JSON 显式拒绝，未增加导入迁移器。Resource 复用原 HostObjectWriter 的外部状态管理路径，不再写旧文件 ledger/deletion intent，未切换的 Artifact 等消费者保留原协议。Room 显式 TRUNCATE，由库对各连接设置 FULL；短写事务完成 revision/保留/删除决定后才进行物理回收，快照与打开 reader 分别保留，清理只重试未完成阶段。2026-12-26 最终 API31 AVD DiagnoseCallerRuntimeDeviceTest 2 tests / 0 failures / 0 errors / 0 skipped（XML 07:15:16），验证实际导入/复制/更新/删除/原始来源晚读取、snapshot.close 后 reader 继续读、写连接 FULL 与数据库发布失败不产生可见记录，以及同 caller bundle 的具体类双版本撤出后普通调用。未执行物理设备、断电恢复或强制 GC 资格；动态结构化正文 schema、字段投影及自动 typed 子集入口尚未实现，不能将本批索引/生命周期替换记为整个 Resource 目标完成。
