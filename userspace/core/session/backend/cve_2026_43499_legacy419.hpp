@@ -10,6 +10,8 @@ namespace lsprivilege::session::backend {
      * The 4.19 kernel has no BTF and a different PI-futex race shape from the
      * 5.x/6.x backend, so this is a separate execution path selected by the
      * exact release + kernel_major == 4 profile. */
+    [[nodiscard]] bool legacy419_profile_supported(const profile::kernel_offsets &decoded) noexcept;
+
     [[nodiscard]] StageResult run_legacy_419(
         ExploitSession &session,
         const profile::kernel_offsets &decoded,

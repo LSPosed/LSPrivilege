@@ -150,7 +150,7 @@ NATIVE_HOST_TESTS := \
   patch_transaction_test elf64_aarch64_test crash_dump_bridge_test \
   module_image_patcher_test init_payload_builder_test hook_planner_test \
   umh_gate_test dirtywrap_procedure_test path_test range_bytes_test \
-  fs_io_test poll_test selinux_test proc_test marker_gate_test session_layout_test
+  fs_io_test poll_test selinux_test proc_test marker_gate_test session_layout_test legacy419_test
 
 native-host-tests: $(addprefix $(HOST_BUILD_DIR)/,$(NATIVE_HOST_TESTS))
 	@status=0; for test in $^; do $$test || status=1; done; exit $$status
@@ -218,6 +218,10 @@ $(HOST_BUILD_DIR)/native_resource_test: core/tests/native_resource_test.cpp core
 $(HOST_BUILD_DIR)/run_state_test: core/tests/run_state_test.cpp core/support/run_state.cpp core/support/run_state.hpp
 	@mkdir -p $(HOST_BUILD_DIR)
 	$(HOST_CXX) $(HOST_CXXFLAGS) -Icore core/tests/run_state_test.cpp core/support/run_state.cpp -o $@
+
+$(HOST_BUILD_DIR)/legacy419_test: core/tests/legacy419_test.cpp core/session/backend/cve_2026_43499_legacy419.cpp core/session/backend/cve_2026_43499_legacy419.hpp
+	@mkdir -p $(HOST_BUILD_DIR)
+	$(HOST_CXX) $(HOST_CXXFLAGS) -Icore -DTARGET_CONFIG_H=\"$(TARGET_CONFIG)\" core/tests/legacy419_test.cpp core/session/backend/cve_2026_43499_legacy419.cpp core/platform/selinux.cpp core/support/native_resource.cpp -pthread -o $@
 
 $(HOST_BUILD_DIR)/address_space_test: core/tests/address_space_test.cpp core/memory/address_space.cpp core/memory/address_space.h core/profile/model.h
 	@mkdir -p $(HOST_BUILD_DIR)
