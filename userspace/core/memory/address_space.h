@@ -19,6 +19,9 @@ namespace lsprivilege::memory {
  * This is the authoritative input for image-to-direct-map translation. */
     struct ResolvedAddresses {
         SocFamily soc;
+        /* Linux 4.19 uses the 39-bit PAGE_OFFSET 0xffffffc000000000. Kept in
+         * the padding after `soc` so ExploitSession layout is unchanged. */
+        uint8_t legacy_419 = 0;
         target::KernelAddress<target::PhysicalAddressDomain> kernel_phys_load;
         /* DRAM base (linear-map PHYS_OFFSET). Defaults to the compiled
          * P0_PHYS_OFFSET; a profile may override it via kernel_phys_offset. */

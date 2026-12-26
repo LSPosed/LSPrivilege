@@ -451,6 +451,22 @@ namespace lsprivilege::session::backend {
             config::runtime_config_snapshot().debug_dir = debug_dir;
         if (!session.profile.loaded())
             attack::install_profile(decoded);
+        if (decoded.meta.kernel_major == 4) {
+            const profile::kernel_offsets *v = session.profile.values();
+            const bool complete = v && v->route == profile::kRouteMulticastWaiter &&
+                                  v->misc.kernel_phys_load.value_or(0) != 0 &&
+                                  v->misc.kernel_phys_offset.value_or(0) != 0 &&
+                                  v->task.prio && v->task.normal_prio && v->task.sched_task_group &&
+                                  v->task.pi_lock && v->task.pi_waiters && v->task.pi_top_task &&
+                                  v->task.pi_blocked_on && v->task.cred && v->task.real_cred &&
+                                  v->task.comm && v->task.seccomp &&
+                                  v->credential.copy_size >= 0xa0 && v->credential.ref_count > 0;
+            if (!complete) {
+                pr_error("4.19 profile rejected before any kernel write: incomplete geometry\n");
+                return StageResult::Failed;
+            }
+            pr_warning("4.19 legacy profile is experimental and not device-verified\n");
+        }
         /* Robustness guard: running the attack where KernelSU already owns root
          * drives the re-enforce path that panics the kernel at the first PI
          * route, and the objective is already met. Bail out cleanly instead; a

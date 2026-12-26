@@ -73,6 +73,10 @@ namespace lsprivilege::attack {
     void resolve_profile_addresses(void) {
         if (session::g_exploit_session.addresses.init(&session::g_exploit_session.profile) != 0)
             throw FatalError{};
+        const profile::kernel_offsets *resolved = session::g_exploit_session.profile.values();
+        if (resolved && resolved->meta.kernel_major == 4) {
+            kernel::g_direct_map_end = target::address::kLegacyDirectMapEnd;
+        }
         pr_info("soc: %s; kernel_phys_load=0x%llx\n",
                 session::g_exploit_session.addresses.soc_name(&session::g_exploit_session.profile),
                 (unsigned long long) session::g_exploit_session.addresses.phys_load());

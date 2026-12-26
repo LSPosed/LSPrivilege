@@ -1,0 +1,253 @@
+# Experimental Linux 4.19 support — Motorola Moto G32 (devon, XT2235-2)
+
+Status: **experimental / not device-verified**. The profile is not registered in
+`index.conf` and must not be treated as a supported device. This document records
+the source, binary and extractor evidence behind the candidate profile
+[`4.19.157-perf+.conf`](4.19.157-perf+.conf) and the changes made to LSPrivilege.
+
+## Target firmware
+
+| Item | Value |
+|---|---|
+| Firmware package | `XT2235-2_DEVON_TELEU_RS_13_T2SNS33.73-22-3-19_subsidy-DEFAULT_regulatory-DEFAULT_cid50_CFC.xml.zip` |
+| Mirror | `mirrors-obs-1.lolinet.com/firmware/lenomola/2022/devon/official/TELEU/` |
+| Build fingerprint | `motorola/devon_gen/devon:13/T2SNS33.73-22-3-19/565799-307aa:user/release-keys` |
+| Vendor fingerprint | `motorola/devon_g/devon:11/T2SNS33.73-22-3-19/565799:user/release-keys` |
+| `uname -r` | `4.19.157-perf+` |
+| Kernel banner | `Linux version 4.19.157-perf+ (nobody@android-build) (clang version 10.0.7 for Android NDK, GNU ld (binutils-2.27-bd24d23f) 2.27.0.20170315) #1 SMP PREEMPT Wed Aug 6 07:26:44 CDT 2025 aarch64` |
+| `boot.img` sha256 | `a7e36bf19bc71b649a7e2546fd0d6d3de50a816f64f19ae4095f444946d5754c` |
+| gzip kernel sha256 | `7e2edf7140e7cfb6af72fd47027ba15ffdcba0ef57d76fcabab1dd25d0bf8e2f` |
+| decompressed `Image` sha256 | `ea5816a7a3daf70578ae4ab655b4fc46cc6a38221bbba8d80a5d868875b71561` |
+| decompressed `Image` size | `0x20fa000` (33,184,256 bytes) |
+| embedded config sha256 | `4223e1c90d677b2cfbe3c6ba517de8d4d35a6f334eb41ccb8137da5ca65695fd` |
+
+The banner in the decompressed `Image` matches the running device banner byte for
+byte. The embedded `/proc/config.gz` image was extracted from the `Image` at
+file offset `0x11cb7f8` (gzip, 152,140 bytes uncompressed text).
+
+## Motorola kernel source audit
+
+Source: `https://github.com/MotorolaMobilityLLC/kernel-msm`, branch
+`MMI-T2SNS33.73-22-3-19` (commit `a0f3708c2ad9c996670f6ffbd91015753d8491a9`,
+2025-07-09), `Makefile` VERSION=4 PATCHLEVEL=19 SUBLEVEL=157.
+
+`kernel/locking/rtmutex.c` still has the vulnerable `remove_waiter()`:
+
+```c
+raw_spin_lock(&current->pi_lock);
+rt_mutex_dequeue(lock, waiter);
+current->pi_blocked_on = NULL;
+raw_spin_unlock(&current->pi_lock);
+```
+
+The fix (operate on `waiter->task` instead of `current`) is absent. 4.19 is EOL
+and never received the backport.
+
+### Embedded kernel configuration (from the firmware image)
+
+`CONFIG_IKHEADERS=y`, `CONFIG_FUTEX_PI=y`, `CONFIG_KALLSYMS=y`,
+`CONFIG_KALLSYMS_ALL=y`, `CONFIG_KALLSYMS_BASE_RELATIVE=y`,
+`CONFIG_PERF_EVENTS=y`, `CONFIG_MODULES=y`, `CONFIG_MODULE_SIG=y`,
+`CONFIG_MODULE_SIG_ALL=y`, `CONFIG_MODULE_SIG_FORCE=y`,
+`CONFIG_RANDOMIZE_BASE=y` (CONFIG_RANDOMIZE_MEMORY absent),
+`CONFIG_ARM64_VA_BITS=39`, `CONFIG_VMAP_STACK=y`, `CONFIG_SLUB=y`,
+`CONFIG_PREEMPT=y`, `CONFIG_SMP=y`, `CONFIG_STRICT_KERNEL_RWX=y`,
+`CONFIG_STATIC_USERMODEHELPER=y`, `CONFIG_KPROBES` **not set**,
+`CONFIG_TLS` **not set**, `CONFIG_DEBUG_LIST=y`, `CONFIG_HARDENED_USERCOPY=y`,
+`CONFIG_REFCOUNT_FULL=y`, `CONFIG_PANIC_ON_REFCOUNT_ERROR=y`,
+`CONFIG_ARM64_MODULE_PLTS=y`, `CONFIG_RANDOMIZE_MODULE_REGION_FULL=y`,
+`CONFIG_SECURITY_SELINUX_DEVELOP=y`, `CONFIG_KEYS=y`, `CONFIG_SECURITY=y`,
+no `CONFIG_RANDSTRUCT`, no `CONFIG_DEBUG_CREDENTIALS`, no `CONFIG_PANIC_ON_OOPS`.
+
+## Binary confirmation (compiled `Image`)
+
+* Kallsyms was recovered from the raw `Image` with the 4.19 layout
+  (256-byte aligned labels, 8-byte `kallsyms_num_syms` and `kallsyms_markers`,
+  u8 name lengths, 32-bit offsets relative to `_text`): 107,825 symbol names,
+  `names@0x16d0300`, 442 marker blocks, `num_syms=112916`, `_text` image offset 0.
+* `remove_waiter` is at image offset `0xc9d58` (size 0x1d0 to the next symbol).
+  Disassembly at `0xc9d88`: `mrs x20, sp_el0` (current); `0xc9dbc`:
+  `str xzr, [x20, #0x8b0]` (clears `current->pi_blocked_on`, not
+  `waiter->task->pi_blocked_on`). `rt_mutex_dequeue(lock, waiter)` follows.
+  **Source-level and binary-level vulnerable confirmation for this exact image.**
+* Extractor run: `lsprivilege-extract kernel.Image --analysis` reports
+  `primitive remove_waiter@0xc9d58 unpatched`; the extractor's own
+  `remove_waiter_uses_current()` gate passes.
+
+### Symbol offsets (relative to `_text`, image offsets)
+
+| Field | Value | Evidence |
+|---|---|---|
+| `init_task` | `0x1dbba80` | kallsyms |
+| `init_cred` | `0x1dcb0d0` | kallsyms |
+| `root_task_group` | `0x1faccc0` | kallsyms |
+| `selinux_state` | `0x20f2000` | kallsyms |
+| `selinux_state.enforcing` | `0x20f2001` | 4.19 `struct selinux_state` has `bool disabled; bool enforcing;`; `selinux_state+1` |
+| `security_hook_heads` | `0x1a1ef78` | kallsyms |
+| `empty_zero_page` | `0x1fa6000` | kallsyms |
+| `nfulnl_logger` | `0x1db1e48` | kallsyms |
+| `loggers` | `0x1db1d70` | kallsyms; `loggers[0][NF_LOG_TYPE_ULOG]` = `+0x10` = `0x1db1d80` |
+| `sysctl_bootid` | `0x1ff89ac` | kallsyms |
+| `root_user` | `0x1dca2d0` | kallsyms |
+| `init_user_ns` | `0x1dca0e0` | kallsyms |
+| `init_groups` | `0x1dcb0c8` | kallsyms |
+
+`selinux_blob_sizes` is absent in 4.19. `tcp_zerocopy_receive` is absent (TCP
+zerocopy route is not available); `ip_mc_source`/multicast path and
+`core_sys_select`/`futex_wait` are present.
+
+### `task_struct` offsets (disassembly evidence)
+
+| Field | Offset | Evidence |
+|---|---|---|
+| `prio` | `0xac` | `task_blocks_on_rt_mutex` `ldr w8,[x20,#0xac]; str w8,[x21,#0x40]`; `task_prio` `ldr w8,[x0,#0xac]` |
+| `static_prio` | `0xb0` | `set_user_nice`, `__sched_setscheduler` |
+| `normal_prio` | `0xb4` | `rt_mutex_setprio` `ldr w27,[x0,#0xb4]`; `__sched_setscheduler` |
+| `sched_task_group` | `0x3c0` | `sched_move_task` `str x23,[x20,#0x3c0]` (source line 7605) |
+| `real_cred` | `0x7c0` | `commit_creds` `ldr x19,[x20,#0x7c0]` |
+| `cred` | `0x7c8` | `commit_creds` `ldr x8,[x20,#0x7c8]`; `__arm64_sys_getuid/geteuid` |
+| `comm` | `0x7d0` | `__set_task_comm` `add x0,x20,#0x7d0; mov w2,#0x10` |
+| `seccomp` | `0x868` | `__secure_computing` `ldr w9,[x8,#0x868]` |
+| `pi_lock` | `0x88c` | `task_blocks_on_rt_mutex` `add x24,x2,#0x88c`; `remove_waiter`, `rt_mutex_adjust_prio_chain` |
+| `pi_waiters` | `0x898` | `rb_root_cached` accesses at `0x898`/`0x8a0` in `task_blocks_on_rt_mutex`, `remove_waiter`, `rt_mutex_adjust_prio_chain` |
+| `pi_top_task` | `0x8a8` | `rt_mutex_setprio` `ldr/str [x20,#0x8a8]`; `__sched_setscheduler` |
+| `pi_blocked_on` | `0x8b0` | `remove_waiter` `str xzr,[x20,#0x8b0]`; `rt_mutex_adjust_prio_chain` |
+
+### `struct cred` layout (4.19 source + `init_cred` image; no RANDSTRUCT)
+
+`usage@0`, `uid..fsgid@0x4..0x20`, `securebits@0x24`, five `kernel_cap_t` at
+`0x28..0x50`, `jit_keyring@0x50`, keyring pointers `0x58..0x70`,
+`security@0x78`, `user@0x80`, `user_ns@0x88`, `group_info@0x90`, `rcu@0x98`,
+size `0xa8`. `init_cred` dump: usage=4, caps at `0x30/0x38/0x40` =
+`0x3fffffffff`. Profile refs: `user`→`root_user`, `user_ns`→`init_user_ns`,
+`group_info`→`init_groups` (3 refs; `security` is dynamically allocated and is
+not restored by the template). `commit_creds` confirms `non_rcu@0x98` and
+`user_ns@0x88`.
+
+### 4.19 `rt_mutex_waiter` (source + disassembly)
+
+`tree_entry@0x00` (rb_node), `pi_tree_entry@0x18` (rb_node), `task@0x30`,
+`lock@0x38`, `prio@0x40` (int), `deadline@0x48`; no `wake_state`/`ww_ctx`.
+Confirmed by `task_blocks_on_rt_mutex` (`stp x20,x19,[x21,#0x30]`,
+`str w8,[x21,#0x40]`, `str x11,[x21,#0x48]`) and `remove_waiter`
+(`ldr w10,[x0,#0x40]`, `ldr x13,[x9,#0x30]`).
+
+### Stack geometry (static derivation from this image)
+
+* setsockopt chain: `__arm64_sys_setsockopt` (0x50) → `udp_setsockopt` (0x10) →
+  `ip_setsockopt` (0x30) → `do_ip_setsockopt` (0x190). MCAST_BLOCK_SOURCE
+  copies 0x108 bytes to `sp+0x20` (`0xf7c758: mov w2,#0x108; add x0,sp,#0x20;
+  bl __arch_copy_from_user`); families checked at `sp+0x28` and `sp+0xa8`
+  (`buf+8`, `buf+0x88`) must equal `AF_INET`.
+  setsockopt depth = `0x50+0x10+0x30+0x190-0x20 = 0x200`.
+* futex chain: `__arm64_sys_futex` (0x70) → `do_futex` (stp 0x60 + sub 0x1c0 =
+  0x220); `futex_wait_requeue_pi` is inlined into `do_futex`; waiter local is
+  `x29-0xc8` (`0x10bc78/0x10bdc8: sub x0,x29,#0xc8; bl rt_mutex_init_waiter`),
+  so waiter is at `sp+0xf8` relative to `do_futex`'s frame.
+  waiter depth = `0x70+0x220-0xf8 = 0x198`.
+* `waiter_off = 0x200 - 0x198 = 0x68 = 104`. Buffer size 264, task_offset 48,
+  lock_offset 56.
+
+This is a static derivation; the alioth/thyme ports confirmed the same formula
+with on-device perf stack probes. A Moto G32 hardware probe has **not** been run.
+
+## LSPrivilege changes for 4.19
+
+* **Rust extractor** (`tools/extract_rs`):
+  * `kallsyms_finder.rs`: new `recover_legacy_419()` for the 4.19 kallsyms layout
+    (256-byte labels, u64 `num_syms`/`markers`, u8 names, 32-bit `_text`-relative
+    offsets), selected by the 4.19 banner before the modern scanner; unit tests
+    build a synthetic 4.19 image.
+  * `derive.rs`: `multicast_waiter_off_419()` and `multicast_geometry_419()`
+    derive the 4.19 stack geometry from disassembly (chain frames, inlined
+    `do_futex` waiter local, `do_ip_setsockopt` copy window).
+  * `analysis.rs`: suggests `multicast_waiter` for 4.19 as a low-confidence
+    experimental candidate.
+  * `main.rs`: `--format conf` accepts major 4, emits `selinux_state+1` as
+    `selinux_enforcing`, leaves the credential template null (the extractor does
+    not yet derive cred fields from 4.19 disassembly) and emits the derived
+    multicast geometry.
+* **Kotlin** (`app/profile-core`, `app`): `kernel_major = 4` is accepted by the
+  merger; `AndroidProfileConfigController` restricts 4.19 profiles to
+  `multicast_waiter`, requires `kernel_phys_load`/`kernel_phys_offset`,
+  `cred.ref_count = 3` and `compact_waiter = 1`. Kernel majors 5/6 checks are
+  unchanged; 4.19 has its own explicit branch.
+* **Native C++**:
+  * `memory/address_space.*`: `kernel_major == 4` selects the 39-bit 4.19
+    `PAGE_OFFSET` (`0xffffffc000000000`) for image→direct-map aliases without
+    changing `ExploitSession` layout (flag stored in existing padding).
+  * `attack/ops.*`: 4.19 direct-map bounds (`0xffffffc000000000`..
+    `0xffffffc100000000`).
+  * `memory/skb_payload_builder.cpp`: explicit 4.19 `rt_mutex_waiter` fake-page
+    layout (`pi_tree_entry@0x18`, `task@0x30`, `lock@0x38`, `prio@0x40`,
+    `deadline@0x48`, no wake_state/ww_ctx) and profile-driven fake-task offsets.
+  * `route/multicast_waiter_route.cpp`: 4.19 stamps both `AF_INET` families
+    required by `do_ip_setsockopt`.
+  * `session/backend/cve_2026_43499_backend.cpp`: refuses an incomplete 4.19
+    profile before any kernel write; warns that the path is experimental.
+* **Profile**: `app/src/main/assets/kernel_profiles/experimental/4.19.157-perf+.conf`
+  (not registered in `index.conf`).
+
+## Testing performed
+
+* `cargo test --manifest-path tools/extract_rs/Cargo.toml` on the VM: **47 passed**,
+  including the new 4.19 kallsyms, route-suggestion and geometry tests.
+* `lsprivilege-extract firmware/kernel.Image --analysis`: recovered 4.19
+  kallsyms, confirmed `remove_waiter@0xc9d58` unpatched, suggested
+  `multicast_waiter (low)`.
+* `lsprivilege-extract firmware/kernel.Image --phys 0x80080000 --iomem ... --format conf`:
+  emitted `kernel_major = 4`, `kernel_phys_load = 2148007936`,
+  `kernel_phys_offset = 2147483648`, `waiter_off = 104`,
+  `selinux_enforcing = 34545665`; credential fields left null as documented.
+* `make -C userspace native-host-tests` on the VM: all host tests passed,
+  including the new 4.19 `address_space_test` and `profile_test` assertions.
+* `make -C userspace host-attack-dataflow-test`: `backend_dataflow_test: ok`.
+* Kotlin tests (`Legacy419ProfileCoreTest.kt`) were added but **not run** here
+  (no JDK/Gradle on the build host). They must be run before opening a PR.
+
+## Module-signature restriction (important)
+
+The firmware kernel has `CONFIG_MODULE_SIG=y`, `CONFIG_MODULE_SIG_ALL=y` and
+`CONFIG_MODULE_SIG_FORCE=y`. With `MODULE_SIG_FORCE`, `init_module`/`finit_module`
+reject every module without a signature from a key built into the kernel
+(`CONFIG_MODULE_SIG_KEY`). Therefore:
+
+* UID 0 alone does **not** allow loading SukiSU/KernelSU/APatch-style unsigned
+  `.ko` modules; `ksud late-load` / `apd` will fail with `ENOKEY`/`EKEYREJECTED`.
+* The existing root-manager handoff script also derives an Android GKI KMI from
+  `uname -r` (`androidNN-X.Y`); `4.19.157-perf+` has no such tag, so the script
+  exits early even before loading.
+* Temporary UID 0 + SELinux permissive via the exploit remains a separate
+  milestone. A usable root-manager handoff would need either a vendor-signed
+  module or an in-kernel patch path (not provided here). No unsigned-module
+  loading is claimed.
+
+## What remains experimental / needs physical-device verification
+
+1. Running the 4.19 multicast route on the G32 (stack geometry, waiter stamp,
+   disarming the dangling waiter; single attempt per boot, expect possible panic).
+2. Hardware perf stack probe to corroborate `waiter_off = 0x68` and KASLR/
+   `current` leak availability in the `shell` domain (`perf_event_open`).
+3. KernelSnitch on 4.19: the frozen KernelSnitch identity range
+   (`0xffffff8000000000..0xffffff8c00000000`) is for the newer layout; 4.19
+   `PAGE_OFFSET` is `0xffffffc000000000`. The heap-spray/leak stage needs a
+   dedicated 4.19 range or a backend that uses the perf leak path (as the
+   alioth/thyme ports do). Until then the candidate profile is expected to fail
+   at the heap-spray stage and is **not** runnable on-device.
+4. `cred` template values were derived from source + `init_cred`; the extractor
+   does not yet derive them automatically. `mm_struct_sz = 960` is inferred from
+   `sizeof(mm_struct)=0x3a0` (`mm_alloc` memset 0x3a0) and SLAB_HWCACHE_ALIGN
+   64-byte rounding; not measured on device.
+5. Root-manager integration is blocked by `MODULE_SIG_FORCE` as above.
+
+## Attribution and licensing
+
+* LSPrivilege changes in this tree are GPL-3.0-or-later; `tools/extract_rs` and
+  the rest follow the repository licence.
+* Consulted projects (no code copied): `ccp-p/ghostlock-cve-2026-43499-4.19-k40`
+  (Apache-2.0), `Repobor/ghostlock-cve-2026-43499-4.19-thyme` (GPL-2.0),
+  `mouyase/ghostlock-cve-2026-43499-4.19-alioth` (GPL-2.0), `NebuSec/CyberMeowfia`
+  (Apache-2.0), `SukiSU-Nova/SukiSU-Nova` (GPL-3.0). Their documented 4.19
+  pitfalls (EOL/no backport, old waiter layout, per-image stack geometry,
+  `MODULE_SIG` differences) informed this audit. No offsets from those devices
+  were reused for the Moto G32 profile.

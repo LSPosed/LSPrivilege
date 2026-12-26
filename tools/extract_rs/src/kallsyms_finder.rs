@@ -497,6 +497,14 @@ impl Candidate {
 /// several candidates survive, the one whose `__start_BTF`/`__stop_BTF`
 /// delimit that blob wins.
 pub fn recover(image: &[u8], btf: Option<(usize, usize)>) -> Result<Kallsyms> {
+    // Linux 4.19 images have a very different kallsyms layout; detect the
+    // banner first so the modern scanner does not waste time on digit runs in
+    // unrelated 4.19 rodata.
+    if find_subslice(image, b"Linux version 4.19.", 0).is_some() {
+        if let Ok(kallsyms) = recover_legacy_419(image) {
+            return Ok(kallsyms);
+        }
+    }
     let image_size = arm64_image_size(image).unwrap_or(image.len());
     let token_tables = find_token_tables(image);
     let mut candidates = Vec::new();
@@ -529,6 +537,11 @@ pub fn recover(image: &[u8], btf: Option<(usize, usize)>) -> Result<Kallsyms> {
     }
 
     if candidates.is_empty() {
+        // Linux 4.19 uses 256-byte aligned labels, 8-byte markers/count and
+        // u8 name lengths; try that layout before giving up.
+        if let Ok(kallsyms) = recover_legacy_419(image) {
+            return Ok(kallsyms);
+        }
         // No name block at all points at a stripped/moved kallsyms table;
         // name blocks without a matching address table point at an unusual
         // offsets/relative_base or image-size layout.
@@ -588,4 +601,340 @@ pub fn recover(image: &[u8], btf: Option<(usize, usize)>) -> Result<Kallsyms> {
         types.entry(name).or_default().insert(kind as char);
     }
     Ok(Kallsyms { symbols, types })
+}
+
+/* ------------------------------------------------------------------------- */
+/* Linux 4.19 arm64 layout                                                    */
+/* ------------------------------------------------------------------------- */
+/*
+ * 4.19 differs from the modern layout recovered above:
+ *  - generated labels are 256-byte aligned (`.align 8` on arm64 = 2^8 bytes),
+ *  - `kallsyms_num_syms` and every `kallsyms_markers` entry are 8-byte values,
+ *  - the compressed names use u8 length prefixes only,
+ *  - `kallsyms_offsets` are u32 offsets relative to `_text`, and the stored
+ *    `kallsyms_relative_base` slot is a relocation target that reads as zero in
+ *    a raw Image, so recovered addresses are emitted relative to `_text`.
+ * The image is an uncompressed arm64 Image; addresses in the returned table are
+ * image offsets (with `_text` == 0).
+ */
+fn align_up_256(value: usize) -> usize {
+    (value + 255) & !255
+}
+
+fn read_u64_le(data: &[u8], offset: usize) -> Option<u64> {
+    let bytes: [u8; 8] = data.get(offset..offset + 8)?.try_into().ok()?;
+    Some(u64::from_le_bytes(bytes))
+}
+
+fn parse_token_table_419(image: &[u8], start: usize) -> Option<(Vec<Vec<u8>>, usize)> {
+    let mut tokens = Vec::with_capacity(TOKEN_COUNT);
+    let mut offsets = Vec::with_capacity(TOKEN_COUNT);
+    let mut position = start;
+    for _ in 0..TOKEN_COUNT {
+        let end = image
+            .get(position..position.checked_add(MAX_TOKEN_LEN + 1)?.min(image.len()))?
+            .iter()
+            .position(|byte| *byte == 0)?;
+        if end == 0 {
+            return None;
+        }
+        let token = &image[position..position + end];
+        if token.iter().any(|byte| !(0x20..=0x7e).contains(byte)) {
+            return None;
+        }
+        offsets.push(u16::try_from(position - start).ok()?);
+        tokens.push(token.to_vec());
+        position += end + 1;
+    }
+    let index_offset = align_up_256(position);
+    if index_offset.checked_add(TOKEN_INDEX_SIZE)? > image.len() {
+        return None;
+    }
+    for (index, &expected) in offsets.iter().enumerate() {
+        if read_u16(image, index_offset + index * 2)? != expected {
+            return None;
+        }
+    }
+    Some((tokens, index_offset))
+}
+
+fn find_token_tables_419(image: &[u8]) -> Vec<(Vec<Vec<u8>>, usize)> {
+    let mut needle = Vec::with_capacity(20);
+    for value in b'0'..=b'9' {
+        needle.extend_from_slice(&[value, 0]);
+    }
+    let mut tables = Vec::new();
+    let mut search_from = 0;
+    while let Some(digit_offset) = find_subslice(image, &needle, search_from) {
+        let earliest = digit_offset.saturating_sub(0x4000);
+        let mut start = align_up_256(earliest);
+        while start <= digit_offset {
+            if let Some(table) = parse_token_table_419(image, start) {
+                tables.push(table);
+            }
+            start += 256;
+        }
+        search_from = digit_offset + 1;
+    }
+    tables
+}
+
+fn read_markers_419(image: &[u8], start: usize, limit: usize) -> Vec<u64> {
+    let mut markers = Vec::new();
+    let mut position = start;
+    while position.saturating_add(8) <= limit {
+        let Some(value) = read_u64_le(image, position) else {
+            break;
+        };
+        if markers.last().is_some_and(|last| value <= *last) {
+            break;
+        }
+        if markers.is_empty() && value != 0 {
+            break;
+        }
+        markers.push(value);
+        position += 8;
+        if markers.len() > MAX_MARKERS {
+            return Vec::new();
+        }
+    }
+    markers
+}
+
+fn decode_names_419(
+    image: &[u8],
+    spans: &[(usize, usize)],
+    tokens: &[Vec<u8>],
+) -> Option<Vec<(u8, String)>> {
+    let mut decoded = Vec::with_capacity(spans.len());
+    for &(position, length) in spans {
+        let encoded = image.get(position..position.checked_add(length)?)?;
+        let mut expanded = Vec::new();
+        for &index in encoded {
+            expanded.extend_from_slice(tokens.get(index as usize)?);
+        }
+        let (&kind, name) = expanded.split_first()?;
+        if name.is_empty()
+            || !SYMBOL_TYPES.contains(&kind)
+            || name.iter().any(|byte| !(0x21..=0x7e).contains(byte))
+        {
+            return None;
+        }
+        decoded.push((kind, String::from_utf8(name.to_vec()).ok()?));
+    }
+    let names: BTreeSet<&str> = decoded.iter().map(|(_, name)| name.as_str()).collect();
+    if !names.contains("_text") || !names.contains("load_module") {
+        return None;
+    }
+    Some(decoded)
+}
+
+fn recover_legacy_419(image: &[u8]) -> Result<Kallsyms> {
+    for (tokens, table_offset) in find_token_tables_419(image) {
+        let markers_low = table_offset.saturating_sub(0x400000);
+        let mut markers_start = None;
+        let mut marker_candidate = table_offset.saturating_sub(256);
+        loop {
+            if read_u64_le(image, marker_candidate) == Some(0) {
+                markers_start = Some(marker_candidate);
+                break;
+            }
+            if marker_candidate < markers_low + 256 {
+                break;
+            }
+            marker_candidate -= 256;
+        }
+        let Some(markers_start) = markers_start else {
+            continue;
+        };
+        let markers = read_markers_419(image, markers_start, table_offset);
+        if markers.is_empty() {
+            continue;
+        }
+        let min_count = (markers.len() - 1) * 256 + 1;
+        let max_count = markers.len() * 256;
+        let search_low = markers_start.saturating_sub(0x400000);
+        let mut count_offset = markers_start.saturating_sub(256);
+        while count_offset >= search_low && count_offset % 256 == 0 {
+            let count = read_u64_le(image, count_offset).unwrap_or(0) as usize;
+            if (min_count..=max_count).contains(&count) {
+                let names_start = align_up_256(count_offset + 8);
+                if names_start < markers_start {
+                    let mut spans = Vec::with_capacity(count);
+                    let mut position = names_start;
+                    let mut valid = true;
+                    for index in 0..count {
+                        if index % 256 == 0
+                            && position.saturating_sub(names_start) != markers[index / 256] as usize
+                        {
+                            valid = false;
+                            break;
+                        }
+                        let Some(&length) = image.get(position) else {
+                            valid = false;
+                            break;
+                        };
+                        position += 1;
+                        let length = length as usize;
+                        if length == 0 || position.checked_add(length).is_none_or(|end| end > markers_start) {
+                            valid = false;
+                            break;
+                        }
+                        spans.push((position, length));
+                        position += length;
+                    }
+                    if valid
+                        && image.get(position..markers_start).is_some_and(|tail| tail.iter().all(|b| *b == 0))
+                    {
+                        if let Some(decoded) = decode_names_419(image, &spans, &tokens) {
+                            let relative_base_offset = count_offset.saturating_sub(256);
+                            let Some(relative_base) = read_u64_le(image, relative_base_offset) else {
+                                continue;
+                            };
+                            // The stored relative_base slot is zero in a raw 4.19
+                            // Image (relocation target); offsets are relative to
+                            // _text, which is the first table entry (0).
+                            let _ = relative_base;
+                            // Labels are 256-byte aligned; the u32 table is
+                            // followed by zero padding up to relative_base.
+                            let offsets_start = relative_base_offset.saturating_sub(count * 4) & !255;
+                            if offsets_start.checked_add(count * 4).is_none_or(|end| end > relative_base_offset) {
+                                continue;
+                            }
+                            if image[offsets_start + count * 4..relative_base_offset]
+                                .iter()
+                                .any(|byte| *byte != 0)
+                            {
+                                continue;
+                            }
+                            let offsets: Vec<u64> = (0..count)
+                                .map(|index| u64::from(read_u32(image, offsets_start + index * 4).unwrap_or(0)))
+                                .collect();
+                            if offsets.windows(2).any(|pair| pair[0] > pair[1]) {
+                                continue;
+                            }
+                            let Some(&text_offset) = decoded.iter().zip(&offsets)
+                                .find_map(|((_, name), offset)| (name == "_text").then_some(offset)) else {
+                                continue;
+                            };
+                            if text_offset != 0 {
+                                continue;
+                            }
+                            let mut symbols: BTreeMap<String, BTreeSet<u64>> = BTreeMap::new();
+                            let mut types: BTreeMap<String, BTreeSet<char>> = BTreeMap::new();
+                            for ((kind, name), offset) in decoded.into_iter().zip(offsets) {
+                                symbols.entry(name.clone()).or_default().insert(offset);
+                                types.entry(name).or_default().insert(kind as char);
+                            }
+                            eprintln!(
+                                "info: kallsyms layout 4.19-legacy recovered ({} symbols, names@0x{:x})",
+                                symbols.len(), names_start
+                            );
+                            return Ok(Kallsyms { symbols, types });
+                        }
+                    }
+                }
+            }
+            if count_offset < search_low + 256 {
+                break;
+            }
+            count_offset -= 256;
+        }
+    }
+    Err(ExtractError::new("no 4.19 legacy kallsyms table found in the kernel image"))
+}
+
+
+#[cfg(test)]
+mod tests_419 {
+    use super::*;
+
+    fn put_u16(data: &mut [u8], offset: usize, value: u16) {
+        data[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn put_u32(data: &mut [u8], offset: usize, value: u32) {
+        data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn put_u64(data: &mut [u8], offset: usize, value: u64) {
+        data[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn synthetic_419_image() -> Vec<u8> {
+        let mut image = vec![0u8; 0x20000];
+        // Tokens 0..95 are the printable ASCII characters 0x20..=0x7e.
+        let tokens: Vec<Vec<u8>> = (0..256)
+            .map(|index| {
+                if index < 95 {
+                    vec![(0x20 + index) as u8]
+                } else {
+                    b"x".to_vec()
+                }
+            })
+            .collect();
+        // offsets label at 0x1000, relative_base at next 256 boundary,
+        // num_syms at next, names at next.
+        let offsets_start = 0x1000usize;
+        let relative_base = align_up_256(offsets_start + 3 * 4);
+        let num_syms = align_up_256(relative_base + 8);
+        let names_start = align_up_256(num_syms + 8);
+        put_u32(&mut image, offsets_start, 0);
+        put_u32(&mut image, offsets_start + 4, 0);
+        put_u32(&mut image, offsets_start + 8, 0x100);
+        put_u64(&mut image, relative_base, 0);
+        put_u64(&mut image, num_syms, 3);
+        let symbols: [(&[u8], u8); 3] = [
+            (b"_head", b't'),
+            (b"_text", b'T'),
+            (b"load_module", b'T'),
+        ];
+        let mut position = names_start;
+        for (name, kind) in symbols {
+            let mut encoded = vec![kind];
+            encoded.extend_from_slice(name);
+            image[position] = encoded.len() as u8;
+            position += 1;
+            for byte in encoded {
+                image[position] = byte - 0x20;
+                position += 1;
+            }
+        }
+        // markers label right before token table (one 256-symbol block).
+        let markers_start = align_up_256(position + 1);
+        put_u64(&mut image, markers_start, 0);
+        let token_table = align_up_256(markers_start + 8);
+        let mut token_position = token_table;
+        let mut token_offsets = Vec::new();
+        for token in &tokens {
+            token_offsets.push((token_position - token_table) as u16);
+            image[token_position..token_position + token.len()].copy_from_slice(token);
+            token_position += token.len();
+            image[token_position] = 0;
+            token_position += 1;
+        }
+        let token_index = align_up_256(token_position);
+        for (index, offset) in token_offsets.iter().enumerate() {
+            put_u16(&mut image, token_index + index * 2, *offset);
+        }
+        image
+    }
+
+    #[test]
+    fn recovers_the_419_legacy_layout() {
+        let image = synthetic_419_image();
+        let kallsyms = recover_legacy_419(&image).expect("synthetic 4.19 table");
+        assert_eq!(kallsyms.symbols.get("_text"), Some(&BTreeSet::from([0])));
+        assert_eq!(kallsyms.symbols.get("load_module"), Some(&BTreeSet::from([0x100])));
+        assert_eq!(kallsyms.types.get("load_module"), Some(&BTreeSet::from(['T'])));
+    }
+
+    #[test]
+    fn recover_accepts_a_419_banner_image() {
+        let mut image = synthetic_419_image();
+        let banner = b"Linux version 4.19.157-perf+ test\0";
+        image[0x1f000..0x1f000 + banner.len()].copy_from_slice(banner);
+        let kallsyms = recover(&image, None).expect("banner routes to 4.19 recovery");
+        assert!(kallsyms.symbols.contains_key("_text"));
+    }
 }

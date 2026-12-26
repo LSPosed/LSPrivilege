@@ -200,7 +200,17 @@ internal class AndroidProfileConfigController(
 
         requireNonZero(*RouteCommonRequired.toTypedArray())
         val major = value("kernel_major")
-        if (major != 5L && major != 6L) invalid += "kernel_major"
+        if (major != 4L && major != 5L && major != 6L) invalid += "kernel_major"
+        if (major == 4L) {
+            /* Linux 4.19 is an experimental legacy family: only the old-style
+             * multicast waiter route is modelled, and the image->direct-map
+             * alias needs both physical addresses from the same target image. */
+            if (route != "multicast_waiter") invalid += "route"
+            requireNonZero("kernel_phys_load", "kernel_phys_offset")
+            if (value("cred.ref_count") != 3L) invalid += "cred.ref_count"
+            val compact = value("route.multicast_waiter.compact_waiter")
+            if (compact != 1L) invalid += "route.multicast_waiter.compact_waiter"
+        }
 
         val copySize = value("cred.copy_size")
         if (copySize == null || copySize == 0L) invalid += "cred.copy_size"

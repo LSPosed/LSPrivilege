@@ -69,6 +69,29 @@ int main() {
         assert(addresses.phys_offset == P0_PHYS_OFFSET);
     }
 
+    /* Linux 4.19 (Moto G32): 39-bit PAGE_OFFSET 0xffffffc000000000,
+     * DRAM base 0x80000000, Image loaded at 0x80080000. */
+    {
+        auto transport = make_transport(0x1dcb0d0, 0x80080000ULL, 0x80000000ULL);
+        transport.meta.kernel_major = 4;
+        lsprivilege::profile::TargetProfile profile(transport);
+        ResolvedAddresses addresses;
+        assert(addresses.init_for_soc(&profile, SocFamily::Qcom) == 0);
+        assert(addresses.legacy_419 == 1);
+        const uintptr_t alias = addresses.data_alias(KIMAGE_TEXT_BASE + 0x1dcb0d0ULL);
+        assert(alias == ((static_cast<uintptr_t>(0x80000ULL + 0x1dcb0d0ULL)) | 0xffffffc000000000ULL));
+        assert(alias != 0);
+    }
+
+    /* kernel_major 5/6 keep the compiled PAGE_OFFSET. */
+    {
+        const auto transport = make_transport(0x1000, 0xa8000000ULL, std::nullopt);
+        lsprivilege::profile::TargetProfile profile(transport);
+        ResolvedAddresses addresses;
+        assert(addresses.init_for_soc(&profile, SocFamily::Qcom) == 0);
+        assert(addresses.legacy_419 == 0);
+    }
+
     std::puts("address_space_test: ok");
     return 0;
 }

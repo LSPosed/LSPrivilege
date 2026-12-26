@@ -366,6 +366,97 @@ mod tests {
     }
 }
 
+/* ------------------------------------------------------------------------- */
+/* Linux 4.19 legacy waiter geometry                                          */
+/* ------------------------------------------------------------------------- */
+
+const SETSOCKOPT_CHAIN_419: &[&str] = &[
+    "__arm64_sys_setsockopt",
+    "udp_setsockopt",
+    "ip_setsockopt",
+    "do_ip_setsockopt",
+];
+const FUTEX_CHAIN_419: &[&str] = &["__arm64_sys_futex", "do_futex"];
+
+/// Static one-shot multicast `waiter_off` for a Linux 4.19 arm64 image.
+/// In 4.19 `futex_wait_requeue_pi()` is inlined into `do_futex()`; its waiter
+/// sits at `x29 - 0xc8` and is initialized by a direct `rt_mutex_init_waiter`
+/// call. `do_ip_setsockopt()` copies the 0x108-byte MCAST_BLOCK_SOURCE buffer
+/// to `sp + 0x20`. Both depths are measured from the syscall entry stack top,
+/// so the relative buffer offset is derived from the image alone.
+pub fn multicast_waiter_off_419(
+    kernel: &[u8],
+    symbols: &RelSymbols,
+    sorted: &[u64],
+    buffer_size: u64,
+) -> Result<McastWaiterGeometry> {
+    let setsockopt_frames = sum_chain_frames(kernel, symbols, sorted, SETSOCKOPT_CHAIN_419)?;
+    let futex_frames = sum_chain_frames(kernel, symbols, sorted, FUTEX_CHAIN_419)?;
+    let do_ip = disassemble_symbol(kernel, symbols, sorted, "do_ip_setsockopt", OBJDUMP_CAP)?;
+    let greqs = greqs_offset_from_dis(&do_ip, buffer_size)
+        .ok_or_else(|| ExtractError::new("4.19 do_ip_setsockopt multicast copy window not found"))?;
+    let do_futex = disassemble_symbol(kernel, symbols, sorted, "do_futex", OBJDUMP_CAP)?;
+    let init_waiter = unique_offset(symbols, "rt_mutex_init_waiter")?;
+    let init_call = format!("bl 0x{init_waiter:x}");
+    let sub_fp = Regex::new(r"(?i)\bsub\s+x\d+,\s*x29,\s*#0x([0-9a-f]+)").unwrap();
+    let mut fp_offset = None;
+    for index in 0..do_futex.len() {
+        let Some(captures) = sub_fp.captures(&do_futex[index]) else {
+            continue;
+        };
+        let high = (index + 8).min(do_futex.len());
+        if do_futex[index + 1..high].iter().any(|line| line.contains(&init_call)) {
+            fp_offset = u64::from_str_radix(&captures[1], 16).ok();
+            break;
+        }
+    }
+    let fp_offset = fp_offset
+        .ok_or_else(|| ExtractError::new("4.19 do_futex rt_mutex_waiter stack local not found"))?;
+    let push_re = Regex::new(r"(?i)\bstp\s+x29,\s*x30,\s*\[sp,\s*#-0x([0-9a-f]+)\]!").unwrap();
+    let push = do_futex
+        .iter()
+        .take(8)
+        .find_map(|line| push_re.captures(line))
+        .and_then(|captures| u64::from_str_radix(&captures[1], 16).ok())
+        .ok_or_else(|| ExtractError::new("4.19 do_futex prologue frame push not found"))?;
+    let frame = first_sp_frame(&do_futex, "do_futex")?;
+    // x29 - final_sp = frame - push; waiter is at x29 - fp_offset.
+    let waiter_local = frame
+        .checked_sub(push)
+        .and_then(|value| value.checked_sub(fp_offset))
+        .ok_or_else(|| ExtractError::new("4.19 do_futex waiter local underflow"))?;
+    let waiter_depth = futex_frames
+        .checked_sub(waiter_local)
+        .ok_or_else(|| ExtractError::new("4.19 waiter local exceeds futex frames"))?;
+    let setsockopt_depth = setsockopt_frames
+        .checked_sub(greqs)
+        .ok_or_else(|| ExtractError::new("4.19 copy window exceeds setsockopt frames"))?;
+    let waiter_off = setsockopt_depth
+        .checked_sub(waiter_depth)
+        .ok_or_else(|| ExtractError::new("no 4.19 multicast overlap in stack geometry"))?;
+    Ok(McastWaiterGeometry {
+        waiter_off,
+        setsockopt_depth,
+        waiter_depth,
+    })
+}
+
+/// 4.19 legacy waiter geometry: old `rt_mutex_waiter` has task/lock at
+/// 0x30/0x38 and no wake_state field; `compact_waiter = 1` keeps the profile
+/// validation matrix and selects the old-style waiter layout in native code
+/// together with `kernel_major = 4`.
+pub fn multicast_geometry_419(waiter_off: Option<u64>) -> Vec<(&'static str, i64)> {
+    let mut geometry = Vec::new();
+    if let Some(offset) = waiter_off {
+        geometry.push(("waiter_off", offset as i64));
+    }
+    geometry.push(("buffer_size", MULTICAST_5X_BUFFER_SIZE));
+    geometry.push(("task_offset", 0x30));
+    geometry.push(("lock_offset", 0x38));
+    geometry.push(("compact_waiter", 1));
+    geometry
+}
+
 pub struct PselectLayout {
     pub shift: u64,
     pub waiter_local: u64,

@@ -4,6 +4,7 @@
 #include "kernel/constants.hpp"
 #include "platform/selinux.hpp"
 #include "profile/model.h"
+#include "session/exploit_session.hpp"
 #include "support/log_flush.hpp"
 #include "support/logging.h"
 #include "support/native_resource.hpp"
@@ -35,9 +36,13 @@ namespace lsprivilege::attack {
         return lsprivilege::runtime_time::runtime_elapsed_ms(&exploit_t0());
     }
 
-        inline int32_t in_direct_map(uintptr_t target) {
-        return target > lsprivilege::kernel::DIRECT_MAP_BASE &&
-               target < lsprivilege::kernel::g_direct_map_end;
+    inline int32_t in_direct_map(uintptr_t target) {
+        const profile::kernel_offsets *values =
+                lsprivilege::session::g_exploit_session.profile.values();
+        const uintptr_t base = values && values->meta.kernel_major == 4
+                                   ? lsprivilege::target::address::kLegacyPageOffset
+                                   : lsprivilege::kernel::DIRECT_MAP_BASE;
+        return target > base && target < lsprivilege::kernel::g_direct_map_end;
     }
 
     inline int32_t check_selinux_off(void) {
