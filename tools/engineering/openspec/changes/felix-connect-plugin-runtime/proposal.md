@@ -4,7 +4,7 @@
 
 ## What Changes
 
-推荐Host从真实构建产物、同源业务声明与同次caller/domain选择生成并核验精确依赖及类型来源图，Android loader只执行固定路由，构造层本轮推荐直接生成factory，按精确publication key执行既有构造与注入事实，待差异批准。删除Framework/Connect/默认DS中转及SCR/ConfigAdmin平台作为目标必需层；保留完整集合、shape/SINGLE、Class可赋值性、平台/工件身份检查、管理事务、Context及材料owner。高级DS不是核心需求，不为它保留整个平台；不宣称新链支持任意DS输入。成熟D8、字节码、Feature/Repository描述工具按价值保留。
+推荐Host从真实构建产物、同源业务声明与同次caller/domain选择生成并核验精确依赖及类型来源图，Android loader只执行固定路由，构造层本轮推荐直接生成factory，按精确publication key执行既有构造与注入事实，该差异已获批准。删除Framework/Connect/默认DS中转及SCR/ConfigAdmin平台作为目标必需层；保留完整集合、shape/SINGLE、Class可赋值性、平台/工件身份检查、管理事务、Context及材料owner。高级DS不是核心需求，不为它保留整个平台；不宣称新链支持任意DS输入。成熟D8、字节码、Feature/Repository描述工具按价值保留。
 
 Operation直接标记具体实现，扩展点与Contribution清晰区分，普通resolve/extensions及sync/suspend调用保持，不强制接口、Component、Koin注解或手填注册表。唯一公开SDK入口android-plugin真实源码/配置归plugin-devel，根buildSrc只薄bootstrap；KernelSnitch直接Operation，业务验证统一真实bundled Diagnose及独立贡献。
 
@@ -24,6 +24,6 @@ Container通用execute { ... }、原返回R与自动捕获/映射保持后续需
 
 影响plugin-devel SDK/生成及构建、Android加载与准备、Host组合根/Context、类型身份及材料owner；管理/Repository/数据与物理执行未变职责复用。旧.glplugin及旧runtime入口在真实消费者切换时断开并按删除映射退役，不先清空WIP。
 
-用户已批准3c6167a4的固定图/Android加载器/Koin设计并曾恢复实施；后续最新纠正仅重开构造层比较并暂停生产。本轮只设计与独立审查，推荐直接生成factory尚未获实施批准，固定图加载架构不重开。新实现接替原职责，随批退役旧入口及重复层；历史批准和DS/Connect/IR/Koin资格保留原范围，新固定图及具体类多版本未实现未验证。Beads由Lead同步，路线图仍在design.md#roadmap，批准不等于实现或产品验证完成。
+用户已批准3c6167a4的固定图/Android加载器/Koin设计并曾恢复实施；后续构造层比较已完成独立审查，用户已批准a8e5191b直接生成factory并恢复实施，固定图加载架构不重开。新实现接替原职责，随批退役旧入口及重复层；历史批准和DS/Connect/IR/Koin资格保留原范围，新固定图及具体类多版本未实现未验证。Beads由Lead同步，路线图仍在design.md#roadmap，批准不等于实现或产品验证完成。
 
 构造层比较见design.md §4：现有Koin只消费exactKey factory和递归get，生成器已决定Context、普通参数、完整贡献列表与具体构造表达式。直接桥删除容器注册、Scope/qualifier ABI及仅绑定它们的依赖；新增精确factory索引、同次构造重入循环诊断、并发独立路径及失败清栈，保持每次请求构造和显式object/factory身份，不缓存半成品或擅自关闭已逸出依赖。未发现默认single/scope/lazy消费者不等于禁止插件自用DI；KSP、绑定、SINGLE、类型和材料不计作DI删除收益。替换同一内部入口并迁走消费者后退役旧桥，不并排新建第二链。

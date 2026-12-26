@@ -4,13 +4,13 @@
 
 > 批准沿革：用户已批准 `3c6167a4` 的精确依赖图＋Android加载器＋caller私有Koin设计并要求继续实施。先收口唯一SDK入口及真实bundled迁移，再在Diagnose实际调用链解决具体类Operation多版本；不另建资格工程、不做冗余测试。新实现必须接替原职责并迁走实际消费者，随批删除已无消费者的旧入口及重复层，不在旁边保留第二套运行链。既有无关WIP保全；历史资格只证明原范围，新链仍须实际验收。
 
-> 当前范围：后续用户纠正仅重开构造层选型，Koin不是必留；本轮只比较直接生成factory并修订设计/独立审查，生产实现暂停。`3c6167a4`已批准的精确图与Android加载架构不重开；最新默认factory建议尚未获实施批准，不在旧链旁并排新开第二套。
+> 当前授权：用户已批准 `a8e5191b` 的直接生成factory替换Koin并恢复实施。先收口唯一SDK与真实bundled，再在Diagnose实际调用链解决具体类多版本。优先撤除仅为Felix/DS/Koin增加的接入代码，原位调整原有职责；保留仍有效的作者合同、构建产物与材料/类型核验，不将废弃osgi链改装为另一套并行框架，不整体回滚混合的用户WIP。
 
 > 用户最新裁定：默认factory的有限IR替换已批准，由现有SDK Gradle插件自动带入，不要求作者增加第二个plugin ID或注解。立即删除`plugin-devel/examples`独立工程；后续测试用途统一加入真实`bundled-plugins/diagnose`，由实际bundled插件及正式安装/调用链承接。下文scan工件、类名及既有验证记录仅指此前局部资格历史，不再作为后续实现/验收入口；不将其整套迁入diagnose或另建替代example。作者说明中的代码片段不构成独立可执行示例工程。
 
 <a id="scope"></a>
 
-本次使用CDA EVOLUTION修订同一设计。feedback.md顶部最新方向取代Felix必留、默认/高级DS及包级求解前提；9ecac523等资格仅证明历史机制原范围可行。保留业务标记、contract兼容、精确选择、冻结与最简调用；优先Android，通用Container仍后续，Desktop最后。旧投入与已写文件不是选型理由。此前批准及资格来源保留在Beads，此前 `3c6167a4` 固定图差异已完成独立审查并获用户批准；当前构造层差异待用户批准，生产保持暂停。
+本次使用CDA EVOLUTION修订同一设计。feedback.md顶部最新方向取代Felix必留、默认/高级DS及包级求解前提；9ecac523等资格仅证明历史机制原范围可行。保留业务标记、contract兼容、精确选择、冻结与最简调用；优先Android，通用Container仍后续，Desktop最后。旧投入与已写文件不是选型理由。此前批准及资格来源保留在Beads，此前 `3c6167a4` 固定图差异已完成独立审查并获用户批准；构造层差异亦已获用户批准，按原位替换顺序实施。
 两份用户材料是重审输入，不是每条建议的自动批准。真实需求从[当前需求账本](../plugin-architecture/design.md#current-requirements-ledger)、[SDK业务场景](../plugin-sdk-exact-design/design.md)、[Host非UI消费者](../complete-plugin-host-non-ui/design.md)及实际 Diagnose/独立Provider恢复。旧文档中的实现限制在下表逐项重判，不沿用“既有合同一律不可改”的前提。
 
 | 仍需交付的结果 | 来源与证据性质 | 不据此保留的旧机制 |
@@ -165,7 +165,7 @@ KSP只读取符号并输出发布/构造事实，不自行创建、缓存或关�
 **默认直接链。** 真实bundled产物→同次capture/受控副本→生成核验精确图→完整目录与shape/选择→实际Class来源及可赋值性→精确definitionProvider→精确factory索引与各provider Context→材料删除权transfer→调用者持有对象→普通resolve/extensions。生成入口只承接构造事实，不是第二DI容器；factory查找不按全局类型覆盖替代完整具名集合。删除默认DS XML、extender、ServiceTracker/ServiceReference借还、component.id关联及SCR/CM staging。高级DS也不进入本目标必需通道；其历史资格与旧输入保留沿革，不宣称新固定图运行平台承接DS生命周期。
 
 
-**构造选型：推荐直接生成factory，待本差异批准。** 仅替换已批准固定图内的构造执行桥，不重开加载架构。主树及更近的`unify-sdk-entry`树均显示CallerDefinitionGraph只注册`factory<Any>(StringQualifier(exactKey))`，CallerDefinition.create为`Scope.() -> Any`；DefinitionProviderRenderer已生成普通constructor、object/显式factory调用，Context直接取input.pluginContext，普通依赖与贡献列表按Host提供的精确key查找。检查默认SDK/Host桥与真实bundled未发现Koin module、single/scoped、自动扫描内部DI、Lazy注入或循环解开消费者；这是检查范围结论，不代表可信插件不得自用Koin。普通内部helper可由构造器/factory正常创建，不因换桥强制发布或新增注解。
+**构造选型：直接生成factory，本差异已获批准。** 仅替换已批准固定图内的构造执行桥，不重开加载架构。主树及更近的`unify-sdk-entry`树均显示CallerDefinitionGraph只注册`factory<Any>(StringQualifier(exactKey))`，CallerDefinition.create为`Scope.() -> Any`；DefinitionProviderRenderer已生成普通constructor、object/显式factory调用，Context直接取input.pluginContext，普通依赖与贡献列表按Host提供的精确key查找。检查默认SDK/Host桥与真实bundled未发现Koin module、single/scoped、自动扫描内部DI、Lazy注入或循环解开消费者；这是检查范围结论，不代表可信插件不得自用Koin。普通内部helper可由构造器/factory正常创建，不因换桥强制发布或新增注解。
 
 | 同一构造需求 | 保留Koin私有factory | 直接生成factory（推荐） |
 | --- | --- | --- |
@@ -439,7 +439,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 本节取代上一版M0–M7验证主题排期，作为当前功能实施顺序唯一入口；§9的V编号只用于验收覆盖。最新用户明确Android优先，当前路线图全部Android功能、非UI审计和UI完成后，再实现Desktop actual。主机JVM单元测试/标准兼容检查只是开发手段，不再单设JVM产品纵切作为Android前置，也不要求Desktop worker、平台actual或UI通过才能交付Android。平台公共合同保持可实现性，不提前开发第二平台。
 
-用户此前已批准加载架构差异并恢复实施；随后构造层重评期间生产暂停，原批准和历史证据保持原范围。下表每一行明确要写什么模块、先后依赖和用户可观察结果。已有功能不是一律重写：模块负责人先核当前实现，直接复用未受影响业务，只替换旧运行时接线；不以已存在文件或旧测试等同新合同通过。
+用户此前已批准加载架构差异并恢复实施；构造层重评曾暂停生产，现已获批准恢复，原批准和历史证据保持原范围。下表每一行明确要写什么模块、先后依赖和用户可观察结果。已有功能不是一律重写：模块负责人先核当前实现，直接复用未受影响业务，只替换旧运行时接线；不以已存在文件或旧测试等同新合同通过。
 
 | 顺序 / 任务 | 实现功能和主要模块 | 前置 | 本步完成后可用的结果 |
 | --- | --- | --- | --- |
@@ -469,7 +469,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 ### 11. 授权与证据入口
 
-设计批准沿革归Beads gl-l4k，本次差异/实施暂停由Lead在gl-luo及子项维护。3c6167a4曾获明确实施批准，后续仅重开构造层并暂停生产；本轮直接factory推荐待独立审查与原批准门，不重开固定图架构。历史DS/Connect、Koin、IR资格不作为固定图/具体类新链PASS。未决是具体类多版本实际可赋值路线及固定图生成/类型闭包的真实产物证明；后续先用少量真实Diagnose/独立贡献和KernelSnitch定向验证，再按Android路线推进，不恢复scan fixture或无关全矩阵。
+设计批准沿革归Beads gl-l4k，本次差异/实施暂停由Lead在gl-luo及子项维护。3c6167a4曾获明确实施批准，后续构造层重评已完成独立审查并获用户批准，现恢复实施，不重开固定图架构。历史DS/Connect、Koin、IR资格不作为固定图/具体类新链PASS。未决是具体类多版本实际可赋值路线及固定图生成/类型闭包的真实产物证明；后续先用少量真实Diagnose/独立贡献和KernelSnitch定向验证，再按Android路线推进，不恢复scan fixture或无关全矩阵。
 
 一手依据：[IDEA扩展点](https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html)、[VSCode贡献声明](https://code.visualstudio.com/api/references/contribution-points)、[OSGi Whiteboard](https://docs.osgi.org/whitepaper/whiteboard-pattern/Listeners-Considered-Harmful-The-Whiteboard-Pattern-201904.pdf)、[DS](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.component.html)、[ConfigAdmin](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.cm.html)、[Feature](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.feature.html)、[Repository](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.repository.html)、[Connect](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.connect.html)、[ComponentPropertyType](https://docs.osgi.org/javadoc/osgi.cmpn/8.0.0/org/osgi/service/component/annotations/ComponentPropertyType.html)、[bnd组件](https://bnd.bndtools.org/chapters/200-components.html)、[bnd基线](https://bnd.bndtools.org/chapters/180-baselining.html)、[Eclipse Feature Runtime实现](https://github.com/eclipse-osgi-technology/feature-launcher)、[Aries Subsystems](https://aries.apache.org/documentation/modules/subsystems.html)。版本来源为Maven Central各工件的maven-metadata.xml，不把主分支SNAPSHOT写成稳定发行。
 

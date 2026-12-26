@@ -453,7 +453,7 @@ Only android-plugin SHALL be a public SDK Gradle entry. Its actual implementatio
 
 ### Requirement: Construction executes exact generated factories
 
-The default construction bridge SHALL execute generated concrete constructor, object or explicit factory expressions using frozen exact keys and each provider's own Context. A caller-private immutable factory index SHALL replace the Koin Scope/qualifier bridge as one implementation, subject to approval of this design difference. It SHALL NOT add author registration, type-based selection, automatic scopes or a second production chain.
+The default construction bridge SHALL execute generated concrete constructor, object or explicit factory expressions using frozen exact keys and each provider's own Context. A caller-private immutable factory index SHALL replace the Koin Scope/qualifier bridge as the single implementation of the approved construction bridge. It SHALL NOT add author registration, type-based selection, automatic scopes or a second production chain.
 
 #### Scenario: Nested or reentrant construction fails
 
