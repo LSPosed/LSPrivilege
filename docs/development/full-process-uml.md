@@ -55,7 +55,7 @@ flowchart TB
     SDKAPI -. generated code target ABI .-> OPKSP
     OPKSP --> PKGPRODUCER
     DIRECTFACTORY --> ANDROIDBUNDLE["Android standard build entry<br/>bnd Bundle → D8 Android JAR<br/>FeatureService + bnd Index → offline ZIP<br/>three real bundled distributions; no SCR/CM platform"]
-    OPKSP --> DIRECTFACTORY["PluginDefinitionProvider / DefinitionLookup<br/>CallerDefinitionGraph exact factory execution<br/>no Koin Scope/qualifier; no business instance cache<br/>Host prepareCaller connected; App activation pending"]
+    OPKSP --> DIRECTFACTORY["PluginDefinitionProvider / DefinitionLookup<br/>CallerDefinitionGraph exact factory execution<br/>no Koin Scope/qualifier; no business instance cache<br/>original Host prepareCaller + App activation connected"]
 
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE
@@ -82,8 +82,8 @@ flowchart TB
     RUNPARTS["FrozenRunParts\nphysical preparation + OperationRef/Q invocation"]
     RUNMAT["explicit PluginRunLauncher\nJVM: LocalPluginRunLauncher\nAndroid: AppUidPluginRunLauncher"]
     PREPARED["PreparedPluginRun\nphysical descriptor + keyed inputs\nOperation invocation stays separate"]
-    RUNRUNTIME["independent PluginRunRuntime\nversion-qualified module loaders/contexts/extensions\nactivation bindings restored from frozen run input"]
-    RUNREG["OperationRegistry\nRUN_SESSION + generated local dispatcher\ncaller/domain selects exact contribution"]
+    RUNRUNTIME["PluginRunRuntime lifecycle owner\nexplicit execution callback; old registry reconstruction removed"]
+    RUNREG["explicit execution backend\nmissing backend fails; generic lambda executor pending"]
     RUNTERM["PluginRunSession\noperation outcome / runtime terminal\ncleanup facts are not public"]
     RUNKRPC["RunHostKrpc shared connector\none transport/client/server; registers logging + execution"]
     RUNRPC["RunExecutionRpc JVM slice\none execute + Cancel + Started/Terminal"]
@@ -92,7 +92,6 @@ flowchart TB
     RUNKRPC --> RUNRPC
     RUNKRPC --> LOGRT : independent logging RPC
     RUNPARTS -. "OperationRef + Q; not materialized" .-> RUNRUNTIME
-    OPKSP -. "GeneratedOperationModule + local dispatch metadata" .-> RUNREG
     RUNSNAP -. "exact package versions + domain/caller bindings" .-> RUNPARTS
     RUNPARTS -. "PhysicalRunCarrier / RunExecuteRequest" .-> RUNRPC
     HOST --> ACTIVATE
@@ -102,9 +101,9 @@ flowchart TB
 
   subgraph APPHOST["Android app-process generic Host path"]
     APKPLUGIN["APK assets\nindex.json + numbered plugin archives"]
-    BOOTSTRAP["AndroidPluginHostBootstrap<br/>import standard bundled distributions<br/>returns Unavailable: caller activation not connected"]
+    BOOTSTRAP["AndroidPluginHostBootstrap<br/>import standard bundled distributions<br/>capture standard domain → original RuntimeSet / Data / AttackHost"]
     BINDING["PluginActivationStore per Host domain\ndomain installations + exact Attack / Operation / ordered Extension refs\nglobal enable remains in PluginSelectionStore"]
-    RUNTIMESET["PluginRuntimeSet\nmanifest admission + Android module loader\nAttack / AttackUiProfile / Provider contributions"]
+    RUNTIMESET["PluginRuntimeSet\ncaptured exact graph + Android module loader\ngenerated factories / Attack / UI / Provider contributions"]
     ATTACKHOST["AttackRuntimeHost\nlist/open exact Attack\nresolve profile refs by point + attackId"]
     RESOURCE["ResourceLibrary\nProvider opened on demand → value → commit → ResourceRef"]
     CONTAINER["AttackRuntimeHandle&lt;R&gt;<br/>generic Container API<br/>physical lambda executor not connected<br/>explicit RunInfrastructureFailure"]
@@ -2656,7 +2655,7 @@ flowchart TB
 
 ## Android 固定图与直接 factory 当前接线
 
-标准发行物继续复用既有 PluginManager、Repository/Feature 解析和事务边界。唯一 SDK 生成 Android DEX 与固定来源清单；原 AndroidPluginHostBootstrap.prepareCaller 已串起捕获、材料复制、原 PluginModuleRuntime 加载及 PluginRuntimeSet 的生成 factory 构造。主应用 open() 的 Attack/UI 激活仍未接入，不将此入口当作 App Ready。
+标准发行物继续复用既有 PluginManager、Repository/Feature 解析和事务边界。唯一 SDK 生成 Android DEX 与固定来源清单；原 AndroidPluginHostBootstrap.prepareCaller 已串起捕获、材料复制、原 PluginModuleRuntime 加载及 PluginRuntimeSet 的生成 factory 构造。主应用 open() 已接入原 RuntimeSet → Data → AttackRuntimeHost；缺少标准 domain 选择仍明确返回不可用，尚不代表首次安装 UI 的选择流程已完成。
 
 ```mermaid
 flowchart LR
@@ -2689,6 +2688,7 @@ flowchart LR
   METADATA --> BINDING[StandardBindingPlan<br/>自身caller的精确选择 / 构造依赖<br/>完整MULTIPLE / 歧义和缺失诊断]
   BINDING --> FACTORY[CallerDefinitionGraph<br/>生成factory递归构造 / 无实例缓存<br/>循环与失败沿同一调用栈传播]
   FACTORY --> CALLER[调用者持有普通Operation / Contribution<br/>实例方法直接调用；无method-key dispatcher]
+  FACTORY --> CONTEXT[原ScopedPluginContext / Settings / Storage / Files / Locale / Data<br/>普通对象持有服务；管理close不强制失效]
   CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>固定Class与key / 完整集合]
   QUERIES --> FACTORY
   LOADER --> RETENTION[AndroidMaterialRetention<br/>loader持有token / phantom动作只持路径<br/>普通对象不因禁用、更新或会话结束被关闭]
@@ -2699,4 +2699,6 @@ Android 31 AVD 的 DiagnoseCallerRuntimeDeviceTest 已通过一个实际安装�
 
 当前 canonical 投影仅取得本次普通实例形态的证据：Object父类、私有字段、构造注入、编译器辅助静态引用与 suspend helper；共享粒度仍是整份 api.jar 内容摘要。不同API字节但合同shape相同的升级、直接构造、公开static/inline、自类型私有布局互访、精确Kotlin反射等不能据此标为支持。KernelSnitch发行物已用同一producer构建，native提取路径接到原loader的file资源映射；实际native执行未由此测试覆盖。
 
-旧 PluginRuntimeSet.open / PluginRunRuntime / OperationRegistryImpl 及既有Context/Data消费者仍在源码中，标准公共身份、完整Context能力和主应用激活尚需迁移后删除相应旧入口。新调用已经使用原ModuleRuntime和Bootstrap职责，并非另一个OSGi/DI运行框架；这份当前图不把后继迁移写成已经完成。
+原 PluginRuntimeSet 已原位改为固定图与直接 factory；旧 open、OperationRuntimeAdmission、OperationRegistry 和 ExtensionRuntime 构造中转已退出默认调用。Context 的文件、语言资源、设置、存储、日志和 Data 服务沿原 Host 接入；管理关闭不使调用者仍持有的普通对象失效。Data 不反向强持有整个 RuntimeSet。2026-12-26 的同一 Diagnose API 31 AVD 用例已验证管理关闭后的配置、晚类加载、资源、设置及 ArtifactStore 写入/读回（1 test / 0 failures）。这不是物理真机或 native 执行证据。
+
+原 PluginRunRuntime 保留物理 workspace、停止与终态清理职责，执行由显式 backend 注入；旧 Operation 专用重建/dispatch 已删除。通用 lambda backend、完整标准 worker 材料迁移尚未完成，缺少 backend 时明确失败，不将普通本地 Operation 的成功算作 Container 成功。
