@@ -251,3 +251,44 @@ reject every module without a signature from a key built into the kernel
   pitfalls (EOL/no backport, old waiter layout, per-image stack geometry,
   `MODULE_SIG` differences) informed this audit. No offsets from those devices
   were reused for the Moto G32 profile.
+
+## Live device evidence (2026-12-26, adb shell uid 2000)
+
+Collected read-only from the target (`ZY22G98G5N`, `devon`):
+
+* Fingerprint `motorola/devon_gen/devon:13/T2SNS33.73-22-3-19/565799-307aa:user/release-keys`,
+  build `T2SNS33.73-22-3-19`, SDK 33, patch `2025-08-01`, `ro.boot.verifiedbootstate=green`,
+  `ro.boot.flash.locked=1`, `ro.boot.veritymode=enforcing`, SoC `SM6225` / `bengal` / `qcom`.
+* `uname -a` / `/proc/version` match the firmware banner byte for byte.
+* SELinux `Enforcing`; shell process: `Uid=2000`, `CapEff=0`, `NoNewPrivs=0`, `Seccomp=0`.
+* `perf_event_paranoid=-1`, `unprivileged_bpf_disabled=0`; `kptr_restrict` and
+  `dmesg_restrict` are not readable (SELinux), `dmesg` is denied.
+* `/proc/kallsyms`, `/proc/iomem`, `/sys/kernel/kheaders.tar.xz` are Permission denied;
+  `/proc/slabinfo` absent; `/proc/modules` readable with addresses zeroed.
+* Config matches the embedded image: `CONFIG_IKHEADERS=y`, `FUTEX_PI=y`,
+  `KALLSYMS_ALL=y`, `KALLSYMS_BASE_RELATIVE=y`, `PERF_EVENTS=y`, `MODULES=y`,
+  `MODULE_SIG=y`/`MODULE_SIG_FORCE=y`/`MODULE_SIG_ALL=y` (SHA512),
+  `RANDOMIZE_BASE=y`, `ARM64_VA_BITS=39`, `VMAP_STACK=y`, `SLUB=y` (no `SLUB_DEBUG`),
+  `REFCOUNT_FULL=y`, `PANIC_ON_REFCOUNT_ERROR=y`, `HARDENED_USERCOPY=y`,
+  `STATIC_USERMODEHELPER=y` with empty path, `KPROBES` not set, `TLS` not set,
+  `SECURITY_SELINUX_DEVELOP=y`, `KEYS=y`, `DEBUG_LIST=y`, no `PANIC_ON_OOPS`.
+* CPUs: all 8 online (`0-7`); 0-3 Cortex-A53 (`0x801`), 4-7 Cortex-A73 (`0xd09`).
+* `org.lsposed.lsprivilege` installed; no KernelSU/SukiSU/APatch/Magisk package;
+  `/data/local/tmp` empty.
+
+This confirms the shell domain can use `perf_event_open` for the KASLR/current leak
+path, but `kptr_restrict`/`/proc/kallsyms` do not provide symbol addresses and
+unsigned module loading remains blocked by `MODULE_SIG_FORCE`.
+
+### Read-only probe
+
+`probe/g32_probe` (static aarch64, sha256 `fd66da6de15f8e0318c8f74adba2da4d275f15657e319d4a943441d56fa37983`)
+uses perf only, performs no kernel writes, and reports KASLR slide, `current`,
+and hardware stack depths for `do_futex` / `do_ip_setsockopt` (expected
+`waiter_off = 0x68`). Run:
+
+```sh
+adb push g32_probe /data/local/tmp/g32_probe
+adb shell chmod 755 /data/local/tmp/g32_probe
+adb shell /data/local/tmp/g32_probe all
+```
