@@ -206,7 +206,9 @@ internal class AndroidProfileConfigController(
              * multicast waiter route is modelled, and the image->direct-map
              * alias needs both physical addresses from the same target image. */
             if (route != "multicast_waiter") invalid += "route"
-            requireNonZero("kernel_phys_load", "kernel_phys_offset")
+            /* The 4.19 legacy backend uses runtime image VAs (KASLR-randomized
+             * memstart_addr makes a fixed direct-map PHYS_OFFSET invalid), so
+             * kernel_phys_offset is intentionally not required here. */
             if (value("cred.ref_count") != 3L) invalid += "cred.ref_count"
             val compact = value("route.multicast_waiter.compact_waiter")
             if (compact != 1L) invalid += "route.multicast_waiter.compact_waiter"

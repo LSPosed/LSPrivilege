@@ -54,6 +54,7 @@ CXX_SRCS := \
   core/session/umh_forward_frontend.cpp \
   core/session/umh_gate_service.cpp \
   core/session/backend/cve_2026_43499_backend.cpp \
+  core/session/backend/cve_2026_43499_legacy419.cpp \
   core/session/backend/cve_2026_145930_backend.cpp \
   core/session/backend/cve_2026_145930/ktls_page_cache_writer.cpp \
   core/session/backend/cve_2026_145930/ktls_platform_linux.cpp \
@@ -170,6 +171,7 @@ HOST_ATTACK_DATAFLOW_SOURCES := \
   core/tests/host/handoff_stub.cpp \
   core/tests/host/glue_stub.cpp \
   core/session/backend/cve_2026_43499_backend.cpp \
+  core/session/backend/cve_2026_43499_legacy419.cpp \
   core/session/root_child_frontend.cpp \
   core/session/exploit_session.cpp \
   core/session/runtime_config.cpp \
