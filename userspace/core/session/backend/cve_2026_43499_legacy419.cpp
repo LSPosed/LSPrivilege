@@ -580,7 +580,7 @@ namespace lsprivilege::session::backend {
         const char *magisk_setup = "/data/local/tmp/setup_magisk_devon.sh";
         const char *magisk_bin = "/data/local/tmp/.magisk-w/magisk";
         if (access(magisk_setup, R_OK) == 0 && access(magisk_bin, X_OK) == 0) {
-            pr_warning("legacy419: do NOT use Magisk app Install/Direct Install; writing the boot image breaks OS verification\n");
+            pr_warning("legacy419: in Magisk app do NOT use Install/Direct Install/Patch boot or Magisk update; only normal app updates are safe (boot image writes break OS verification)\n");
             const pid_t pid = fork();
             if (pid == 0) {
                 setsid();

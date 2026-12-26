@@ -206,12 +206,12 @@ if [ -n "$GRANT" ]; then
     $MAG --sqlite "INSERT OR REPLACE INTO policies (uid, policy, until, logging, notification) VALUES ($GRANT, 2, 0, 1, 1);"
     echo "[+] granted uid $GRANT"
 fi
-# The Magisk manager app is intentionally NOT pre-granted: its Install /
-# Direct Install / Patch boot buttons can write the boot image and break
-# verified boot / OS verification on this temporary userspace setup. Only
-# LSPrivilege itself is pre-granted for the post-run root check; grant other
-# app uids manually with `magisk --sqlite` if needed.
-for PKG in org.lsposed.lsprivilege; do
+# Pre-grant the Magisk manager app (policy management) and LSPrivilege (post-run
+# root check). WARNING: inside the Magisk app, do NOT use Install / Direct
+# Install / Select and Patch a File or Magisk's own update/install buttons:
+# those write the boot image and break verified boot / OS verification on this
+# temporary userspace setup. Normal app updates are fine.
+for PKG in com.topjohnwu.magisk org.lsposed.lsprivilege; do
     APPID=$(stat -c %u /data/user_de/0/$PKG 2>/dev/null || stat -c %u /data/data/$PKG 2>/dev/null || true)
     if [ -n "$APPID" ]; then
         $MAG --sqlite "INSERT OR REPLACE INTO policies (uid, policy, until, logging, notification) VALUES ($APPID, 2, 0, 1, 1);"
