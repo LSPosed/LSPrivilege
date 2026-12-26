@@ -183,6 +183,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(ResourceExportView.ORIGINAL_SOURCE, frozen.view)
             assertEquals(originalBytes.size.toLong(), frozen.length)
             assertEquals(ResourceDeleteResult.Deleted, library.delete(updated.record.ref, updated.record.ref.revision))
+            bootstrap.prepareCaller("diagnose-contributions").runtime.close()
             frozen.use { snapshot ->
                 snapshot.payload.open().use { input ->
                     snapshot.close()
@@ -394,6 +395,26 @@ class DiagnoseCallerRuntimeDeviceTest {
                 }
             }
             assertTrue("The old JSON index must not be written", Files.notExists(catalog.resolveSibling("resources.json")))
+            val orphanKeys = BundledSQLiteDriver().open(catalog.toString()).use { connection ->
+                connection.prepare("SELECT `key` FROM resource_objects WHERE state = 'PREPARING'").use { statement ->
+                    buildList { while (statement.step()) add(statement.getText(0)) }
+                }
+            }
+            assertTrue("The failed real publication must leave content for recovery", orphanKeys.isNotEmpty())
+            val objects = requireNotNull(catalog.parent.parent).resolve("object-store/objects")
+            orphanKeys.forEach { key -> assertTrue(Files.isRegularFile(objects.resolve("$key.object"))) }
+            // Recovery precedes caller admission; no installed archive or valid domain is required for data cleanup.
+            val missingDomain = assertThrows(StandardPreparationException::class.java) {
+                bootstrap.prepareCaller("diagnose-recovery-domain-absent")
+            }
+            assertEquals(StandardPreparationFailureCode.DOMAIN_MISSING, missingDomain.code)
+            BundledSQLiteDriver().open(catalog.toString()).use { connection ->
+                connection.prepare("SELECT COUNT(*) FROM resource_objects WHERE state IN ('PREPARING', 'DELETING')").use { statement ->
+                    assertTrue(statement.step())
+                    assertEquals("Room recovery must remove orphan state", 0L, statement.getLong(0))
+                }
+            }
+            orphanKeys.forEach { key -> assertTrue("Orphan content must be physically reclaimed", Files.notExists(objects.resolve("$key.object"))) }
             assertEquals(listOf("one:1", "two:1"), invoke(caller, "compare"))
             assertEquals(listOf("one:1", "two:1"), invoke(another, "compare"))
             assertEquals(listOf("one:2", "two:2"), invoke(caller, "compare"))

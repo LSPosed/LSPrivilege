@@ -655,6 +655,8 @@ class PluginManager(
         hostDomainId: String,
         prepare: (StandardPreparationInput) -> PluginRuntimeSet,
     ): PluginRuntimeSet {
+        // Recover durable Host facts before any new plugin object can observe its data services.
+        recoverDataMigrations()
         val input = captureStandardPreparation(hostDomainId)
         val runtime = prepare(input)
         try {
@@ -827,7 +829,7 @@ class PluginManager(
                 groups.filter { Files.isDirectory(it) && !Files.isSymbolicLink(it) }.sorted().forEach { group ->
                     Files.list(group).use { plugins ->
                         plugins.filter { Files.isDirectory(it) && !Files.isSymbolicLink(it) }.sorted().forEach { plugin ->
-                            if (Files.exists(plugin.resolve("catalog/resources.json"))) {
+                            if (Files.exists(plugin.resolve("catalog/resources.db"))) {
                                 FileResourceLibrary(
                                     plugin,
                                     PluginCoordinate(group.fileName.toString(), plugin.fileName.toString()),
