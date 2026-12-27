@@ -6,6 +6,10 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.compareVersions", domains = [ExecutionDomain.APP_UID])
 class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val second: DiagnoseCallerB, private val context: PluginContext) {
+    fun optionalAmbiguity(): String? = runCatching {
+        context.operations.resolveOrNull<DiagnoseVersionOperation>()
+    }.exceptionOrNull()?.message
+
     suspend fun resourceVersions(): List<String> {
         val library = context.resourceLibrary
         val result = library.read<DiagnosePlanHeading>(key = "version")

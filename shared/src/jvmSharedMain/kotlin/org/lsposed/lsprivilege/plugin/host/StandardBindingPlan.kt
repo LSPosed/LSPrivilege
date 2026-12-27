@@ -28,7 +28,7 @@ internal class StandardProviderRoutes(
     configuration: kotlinx.serialization.json.JsonObject,
     val metadata: PreparedProviderMetadata,
     dependencyKeys: Map<String, String>, collectionKeys: Map<String, List<String>>,
-    operations: Map<Class<*>, String>, extensions: Map<String, List<String>>,
+    operations: Map<Class<*>, String>, missingOperations: List<Class<*>>, extensions: Map<String, List<String>>,
     operationDiagnostics: Map<String, StandardBindingDiagnostic>, extensionDiagnostics: Map<String, StandardBindingDiagnostic>,
     constructionDiagnostics: List<StandardBindingDiagnostic>, diagnostics: List<StandardBindingDiagnostic>,
 ) {
@@ -45,6 +45,7 @@ internal class StandardProviderRoutes(
     val dependencyKeys = immutableMap(dependencyKeys)
     val collectionKeys = immutableMap(collectionKeys.mapValues { immutableList(it.value) })
     val operations = immutableMap(operations)
+    val missingOperations = immutableList(missingOperations)
     val extensions = immutableMap(extensions.mapValues { immutableList(it.value) })
     val operationDiagnostics = immutableMap(operationDiagnostics)
     val extensionDiagnostics = immutableMap(extensionDiagnostics)
@@ -94,7 +95,7 @@ internal class StandardBindingPlan private constructor(
             org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
     ): org.lsposed.lsprivilege.plugin.api.PluginContext {
         require(providers.any { it === routes }) { "Context routes are not owned by this captured plan" }
-        val operations = ScopedOperations(routes.operations.mapValues { (_, key) -> { graph.get(key) } }, routes.operationDiagnostics)
+        val operations = ScopedOperations(routes.operations.mapValues { (_, key) -> { graph.get(key) } }, routes.operationDiagnostics, routes.missingOperations.toSet())
         val extensions = object : ResourceReaderExtensionArea {
             override fun resourceReaders(): List<ResourceReaderCandidate> {
                 val point = "lsprivilege.resource-reader"
@@ -182,7 +183,7 @@ internal class StandardBindingPlan private constructor(
                 fun select(identity: Contract, requiredType: Class<*>? = null): Selection {
                     val declarations = contracts.getValue(identity)
                     val subject = "${requester.key}/${identity.kind}/${identity.id}"
-                    fun failure(code: String, detail: String) = Selection(emptyList(), requiredType,
+                    fun failure(code: String, detail: String, type: Class<*>? = requiredType) = Selection(emptyList(), type,
                         StandardBindingDiagnostic(code, subject, detail), emptyList())
                     val shapes = declarations.map { it.declaration.shape }.filter { it.status == "AVAILABLE" }.mapNotNull { it.value }.distinct()
                     if (shapes.size > 1) return failure("ContractShapeConflict", "Different exact shapes in the effective contract space")
@@ -205,14 +206,14 @@ internal class StandardBindingPlan private constructor(
                     val selected = if (explicit == null) eligible else eligible.filter { it.fact.ref == explicit.implementation }
                     if (explicit != null && selected.size != 1) return failure("SelectedPublicationUnavailable",
                         "The exact captured selection is missing or inapplicable: ${explicit.implementation}")
-                    if (!multiple && selected.size != 1) return failure(
-                        if (identity.kind == "operation") if (selected.isEmpty()) "MissingOperation" else "AmbiguousOperation"
-                        else if (selected.isEmpty()) "MissingExtensionSelection" else "AmbiguousExtensionSelection",
-                        "Exact candidates: ${selected.map { it.key }}")
                     val types = declarations.map(::contractType).distinct()
                     val resolved = types.mapNotNull { resolveClass(requester.fact.location, it) }.distinct()
                     val type = requiredType ?: resolved.singleOrNull()
                     if (type == null || type !in resolved) return failure("ClassSpaceMismatch", "No unique requester-resolved contract Class: $types")
+                    if (!multiple && selected.size != 1) return failure(
+                        if (identity.kind == "operation") if (selected.isEmpty()) "MissingOperation" else "AmbiguousOperation"
+                        else if (selected.isEmpty()) "MissingExtensionSelection" else "AmbiguousExtensionSelection",
+                        "Exact candidates: ${selected.map { it.key }}", type)
                     if (selected.any { !type.isAssignableFrom(it.metadata.serviceType) })
                         return failure("ClassSpaceMismatch", "Selected member is not assignable; complete selection retained as failed")
                     // The same actual contract Class needs no cross-implementation structural substitute.
@@ -221,6 +222,7 @@ internal class StandardBindingPlan private constructor(
                     return Selection(selected.map { it.key }, type, null, shapeNote)
                 }
                 val operations = linkedMapOf<Class<*>, String>()
+                val missingOperations = linkedSetOf<Class<*>>()
                 val extensions = linkedMapOf<String, List<String>>()
                 val operationErrors = linkedMapOf<String, StandardBindingDiagnostic>()
                 val extensionErrors = linkedMapOf<String, StandardBindingDiagnostic>()
@@ -229,6 +231,7 @@ internal class StandardBindingPlan private constructor(
                     val selection = select(identity)
                     notes += selection.notes
                     val names = contracts.getValue(identity).map(::contractType).distinct()
+                    if (selection.failure?.code == "MissingOperation") missingOperations += requireNotNull(selection.type)
                     if (selection.failure != null) names.forEach { name ->
                         operationErrors[name] = selection.failure
                         operations.keys.filter { it.name == name }.toList().forEach(operations::remove)
@@ -275,7 +278,7 @@ internal class StandardBindingPlan private constructor(
                     }
                 }
                 StandardProviderRoutes(requireNotNull(requester.fact.ref).snapshot(), requester.key, input.domain.record.configuration(requireNotNull(requester.fact.ref)), requester.metadata,
-                    dependencies, collections, operations, extensions, operationErrors, extensionErrors, constructionErrors, notes)
+                    dependencies, collections, operations, missingOperations.toList(), extensions, operationErrors, extensionErrors, constructionErrors, notes)
             }
             val root = requireNotNull(input.domain.record.caller)
             val caller = routes.singleOrNull { it.publication == root }

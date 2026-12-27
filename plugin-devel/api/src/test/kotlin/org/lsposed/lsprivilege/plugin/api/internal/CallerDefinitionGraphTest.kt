@@ -124,6 +124,7 @@ class CallerDefinitionGraphTest {
             features.getIDfromMavenCoordinates("test.fixture:caller-graph:jar:1.0.0"), "b".repeat(64))
         override val operations = object : Operations {
             override fun <T : Any> resolve(contract: Class<T>): T = contract.cast(graph().get(contract.name))
+            override fun <T : Any> resolveOrNull(contract: Class<T>): T? = error("Optional lookup is not used by this graph fixture")
         }
         override val extensions = object : ExtensionArea {
             override fun <T : Any> extensions(point: ExtensionPointName<T>): List<T> =

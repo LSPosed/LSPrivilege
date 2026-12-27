@@ -179,6 +179,17 @@ class DiagnoseCallerRuntimeDeviceTest {
             val captured = bootstrap.prepareCaller("diagnose-contributions")
             val type = captured.plan.caller.metadata.serviceType
             val operation = captured.create(type)
+            assertEquals(listOf(true, true, true), type.getMethod("optionalBindings").invoke(operation))
+            val optionalTypeFailure = type.getMethod("optionalTypeFailure", Class::class.java)
+            assertTrue(optionalTypeFailure.invoke(operation, String::class.java).toString().contains("ClassSpaceMismatch"))
+            val separateCapture = bootstrap.prepareCaller("diagnose-contributions")
+            separateCapture.runtime.use { separateRuntime ->
+                val missingName = "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseMissingOperation"
+                val foreignContract = separateRuntime.modules.loader(separateCapture.plan.caller.metadata.location).loadClass(missingName)
+                val ownContract = captured.runtime.modules.loader(captured.plan.caller.metadata.location).loadClass(missingName)
+                assertNotSame(ownContract, foreignContract)
+                assertTrue(optionalTypeFailure.invoke(operation, foreignContract).toString().contains("ClassSpaceMismatch"))
+            }
             val documentIo = AndroidPluginDocumentIo(context.contentResolver)
             val data = captured.runtime.openDataRuntime(documentIo)
             val coordinator = captured.runtime.runCoordinator(data, root.toPath().resolve("runs"),
@@ -417,6 +428,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
             val type = frozen.plan.caller.metadata.serviceType
             val caller = frozen.create(type)
+            assertTrue(type.getMethod("optionalAmbiguity").invoke(caller).toString().contains("AmbiguousOperation"))
             val another = frozen.create(type)
             assertNotSame(caller, another)
             val expectedIdentities = listOf(versionOne, versionTwo).map {

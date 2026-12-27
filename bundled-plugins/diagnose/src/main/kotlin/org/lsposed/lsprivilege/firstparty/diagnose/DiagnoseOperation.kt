@@ -15,6 +15,18 @@ class DiagnoseOperation(
     private val context: PluginContext,
     private val codec: DiagnosePlanCodecContract,
 ) {
+    fun optionalTypeFailure(type: Class<*>): String? = runCatching {
+        context.operations.resolveOrNull(type)
+    }.exceptionOrNull()?.message
+
+    fun optionalBindings(): List<Boolean> {
+        val missing = context.operations.resolveOrNull<DiagnoseMissingOperation>()
+        val present = context.operations.resolveOrNull<DiagnoseVersionOperation>()
+        val failed = runCatching { context.operations.resolveOrNull<DiagnoseFailingOperation>() }.exceptionOrNull()
+        return listOf(missing == null, present != null,
+            failed?.message == "Diagnose optional constructor failure")
+    }
+
     private var frozenHeading: ResourceSnapshot<DiagnosePlanHeading>? = null
     private var privateSource: ResourceSourceRef? = null
 
