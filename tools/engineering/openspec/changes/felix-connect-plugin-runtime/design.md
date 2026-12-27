@@ -99,6 +99,10 @@
 
 前者经真实标准分发及原 Host 命令覆盖两域隔离、域外且禁用的精确迁移目标、捕获后的旧代写入留旧代、新对象读新代、幂等与失败保留，Resource 原规则未改。后者确认独立 PID／相同 UID，杀死实际 Prepare 等待中的测试进程并等待 Binder death，再首次经原 bootstrap 准备同一 store；持久账本恢复为 FAILED/MIGRATION_PROCESS_DIED，之前已提交的 legacy Resource 仍可读取。此证据将原模拟器观察补齐为实体设备观察，仍只覆盖该 PREPARING 死亡点，不冒充 PREPARED／提交窗口、断电或所有故障点穷举；不因此增加新独立资格工程或默认重跑其他用例。原 Data 任务保持 in_progress，后继步骤按实际所需已验证产出与原路线依赖推进，未关闭整体完成审计。
 
+**Resource 导入／默认导出取消实施（2026-12-27）。** 原 `ResourceImportCoordinator` 在创建 writer、同步读取前后及交给 Host library 前检查当前 Job；原 `ExportCoordinator.copy` 改为 suspend，在读取前后和 finish 前检查，继续使用原 prepared／sink／snapshot 关闭路径。未新增公共 API、运行时或 custom Exporter 限制。原 Diagnose 整链的 `CancellingDocumentIo` 仅委托真实 ContentResolver 读写并在正常返回时取消 Job，验证导入只读一次且 reader 关闭／无新 Resource，以及默认导出写一次后 writer 关闭／未 finish／源内容不变。
+
+代码提交 `fdae3f70`，作者自检及非作者 optional_operation_code_review 定点复核无确认阻断。A301SO/API35 R8 原 `independentContributionsAggregateThroughOrdinaryOperation` 一次通过（43s，XML 2026-12-27T08:16:44，1 test / 0 failures/errors/skips，用例9.631s），日志 `shared/build/diagnose-a301so-resource-copy-cancellation.log`；命令沿原 shared connectedAndroidDeviceTest，显式同一物理 serial、minifyPluginRuntimeTests 和上述单方法。因为新增本批取消行为才重跑该受影响用例，其他通过项未重复。仍不承诺阻塞 I/O 可抢占或 custom exporter 的内部取消策略；Container 的 gl-luo.5 仍受 Data 原依赖约束，本批未改 worker 或宣布 Data 整体完成。
+
 <a id="operation-binding-contract"></a>
 
 #### Operation：先绑定再使用、可选引用及类型分发
