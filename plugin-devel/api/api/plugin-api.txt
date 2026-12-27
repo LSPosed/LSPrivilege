@@ -436,19 +436,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.Contribution annotation public abstract
   KOTLIN_ANNOTATION_RETENTION CLASS
   KOTLIN_ANNOTATION_TARGETS METHOD,TYPE
 
-TYPE org.lsposed.lsprivilege.plugin.api.EncodedOperationRequest class public final
-  CTOR public EncodedOperationRequest(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,org.lsposed.lsprivilege.plugin.api.OperationValue,java.util.List<org.lsposed.lsprivilege.plugin.api.ArtifactRef>,java.util.List<org.lsposed.lsprivilege.plugin.api.EncodedResourceRef>)
-  CTOR public EncodedOperationRequest(org.lsposed.lsprivilege.plugin.api.OperationRef,org.lsposed.lsprivilege.plugin.api.OperationValue,java.util.List,java.util.List,int,kotlin.jvm.internal.DefaultConstructorMarker)
-  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.ArtifactRef> getArtifactRefs()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?> getOperation()
-  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.EncodedResourceRef> getResourceRefs()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue getValue()
-  KOTLIN_CTOR(VALUE:operation:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:value:org.lsposed.lsprivilege.plugin.api.OperationValue:optional=false:vararg=false,VALUE:artifactRefs:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ArtifactRef>:optional=false:vararg=false,VALUE:resourceRefs:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.EncodedResourceRef>:optional=true:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY artifactRefs:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ArtifactRef>
-  KOTLIN_PROPERTY operation:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>
-  KOTLIN_PROPERTY resourceRefs:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.EncodedResourceRef>
-  KOTLIN_PROPERTY value:org.lsposed.lsprivilege.plugin.api.OperationValue
-
 TYPE org.lsposed.lsprivilege.plugin.api.EncodedResourceRef class public final
   CTOR public EncodedResourceRef(org.lsposed.lsprivilege.plugin.api.ResourceRef<?>,org.lsposed.lsprivilege.plugin.api.PluginTypeId)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRef<?> component1()
@@ -669,47 +656,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.FrozenResourceSnapshot class public fina
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.GeneratedOperationContract interface public abstract
-  METHOD public abstract T createProxy(org.lsposed.lsprivilege.plugin.api.GeneratedOperationRoute)
-  METHOD public abstract java.lang.Class<T> getContractClass()
-  METHOD public abstract java.lang.String getContractId()
-  METHOD public abstract org.lsposed.lsprivilege.plugin.api.GeneratedOperationLocalDispatcher getLocalDispatcher()
-  METHOD public abstract java.lang.String getShape()
-  METHOD public org.lsposed.lsprivilege.plugin.api.OperationRequestEncoder getTransportAdapter()
-  KOTLIN_TYPE_PARAMETER 0:T:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_PROPERTY contractClass:java.lang.Class<T>
-  KOTLIN_PROPERTY contractId:kotlin.String
-  KOTLIN_PROPERTY localDispatcher:org.lsposed.lsprivilege.plugin.api.GeneratedOperationLocalDispatcher
-  KOTLIN_PROPERTY shape:kotlin.String
-  KOTLIN_PROPERTY transportAdapter:org.lsposed.lsprivilege.plugin.api.OperationRequestEncoder?
-  KOTLIN_FUNCTION createProxy(VALUE:route:org.lsposed.lsprivilege.plugin.api.GeneratedOperationRoute:optional=false:vararg=false):T:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.GeneratedOperationContract$DefaultImpls class public static final
-  METHOD public static org.lsposed.lsprivilege.plugin.api.OperationRequestEncoder getTransportAdapter(org.lsposed.lsprivilege.plugin.api.GeneratedOperationContract<T>)
-
-TYPE org.lsposed.lsprivilege.plugin.api.GeneratedOperationContribution interface public abstract
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.GeneratedOperationContract<T>
-  METHOD public abstract T create(org.lsposed.lsprivilege.plugin.api.PluginContext)
-  METHOD public abstract java.lang.String getContributionId()
-  KOTLIN_TYPE_PARAMETER 0:T:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_PROPERTY contributionId:kotlin.String
-  KOTLIN_FUNCTION create(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):T:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.GeneratedOperationContribution$DefaultImpls class public static final
-  METHOD public static org.lsposed.lsprivilege.plugin.api.OperationRequestEncoder getTransportAdapter(org.lsposed.lsprivilege.plugin.api.GeneratedOperationContribution<T>)
-
-TYPE org.lsposed.lsprivilege.plugin.api.GeneratedOperationLocalDispatcher interface public abstract
-  METHOD public abstract java.lang.Object invoke(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,java.lang.Object,java.util.List<?>,kotlin.coroutines.Continuation<java.lang.Object>)
-  METHOD public abstract java.lang.Object invokeBlocking(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,java.lang.Object,java.util.List<?>)
-  KOTLIN_FUNCTION invoke(VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:target:kotlin.Any:optional=false:vararg=false,VALUE:arguments:kotlin.collections.List<kotlin.Any?>:optional=false:vararg=false):kotlin.Any?:suspend=true:typeParameters=[]
-  KOTLIN_FUNCTION invokeBlocking(VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:target:kotlin.Any:optional=false:vararg=false,VALUE:arguments:kotlin.collections.List<kotlin.Any?>:optional=false:vararg=false):kotlin.Any?:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.GeneratedOperationModule interface public abstract
-  METHOD public abstract java.util.List<org.lsposed.lsprivilege.plugin.api.GeneratedOperationContract<?>> contracts()
-  METHOD public abstract java.util.List<org.lsposed.lsprivilege.plugin.api.GeneratedOperationContribution<?>> contributions()
-  KOTLIN_FUNCTION contracts():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.GeneratedOperationContract<*>>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION contributions():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.GeneratedOperationContribution<*>>:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.GeneratedOperationRoute interface public abstract
   METHOD public abstract java.lang.Object invoke(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,java.util.List<?>,kotlin.coroutines.Continuation<java.lang.Object>)
@@ -999,19 +945,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.OperationRef class public final
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationRequestEncoder interface public abstract
-  METHOD public abstract java.lang.Object decodeResult(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,org.lsposed.lsprivilege.plugin.api.OperationOutcome<? extends org.lsposed.lsprivilege.plugin.api.OperationValue>)
-  METHOD public abstract org.lsposed.lsprivilege.plugin.api.EncodedOperationRequest encode(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,java.lang.Object)
-  METHOD public abstract org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor getDescriptor()
-  METHOD public org.lsposed.lsprivilege.plugin.api.RootRequestBinder<?> requestBinder(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>)
-  KOTLIN_PROPERTY descriptor:org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor
-  KOTLIN_FUNCTION decodeResult(VALUE:operation:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:result:org.lsposed.lsprivilege.plugin.api.OperationCallResult /* = org.lsposed.lsprivilege.plugin.api.OperationOutcome<org.lsposed.lsprivilege.plugin.api.OperationValue> */:optional=false:vararg=false):kotlin.Any?:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION encode(VALUE:operation:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:request:kotlin.Any:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.EncodedOperationRequest:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION requestBinder(VALUE:operation:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.RootRequestBinder<*>?:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationRequestEncoder$DefaultImpls class public static final
-  METHOD public static org.lsposed.lsprivilege.plugin.api.RootRequestBinder<?> requestBinder(org.lsposed.lsprivilege.plugin.api.OperationRequestEncoder,org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>)
 
 TYPE org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor class public final
   CTOR public OperationSurfaceDescriptor(java.lang.String,java.lang.String,java.lang.String,java.util.List<org.lsposed.lsprivilege.plugin.api.OperationDescriptor>)
@@ -2979,13 +2912,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceUpdateRequest class public final
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.RootRequestBinder interface public abstract
-  METHOD public abstract org.lsposed.lsprivilege.plugin.api.EncodedOperationRequest encode(Q)
-  METHOD public abstract Q hydrate(Q,org.lsposed.lsprivilege.plugin.api.RunResources)
-  KOTLIN_TYPE_PARAMETER 0:Q:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_FUNCTION encode(VALUE:request:Q:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.EncodedOperationRequest:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hydrate(VALUE:request:Q:optional=false:vararg=false,VALUE:resources:org.lsposed.lsprivilege.plugin.api.RunResources:optional=false:vararg=false):Q:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.RunArtifact interface public abstract
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.ArtifactRef getRef()

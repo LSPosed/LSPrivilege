@@ -24,6 +24,8 @@ class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val 
 
     fun selfReturns(): List<String> = listOf(first.selfReturns(), second.selfReturns())
 
+    fun resourceContracts(): List<String> = listOf(first.resourceContract(), second.resourceContract())
+
     fun fieldValues(): List<String> = listOf(first.fieldValue(), second.fieldValue())
 
     fun singletons(): List<Any> = listOf(first.singletonIdentity(), second.singletonIdentity())

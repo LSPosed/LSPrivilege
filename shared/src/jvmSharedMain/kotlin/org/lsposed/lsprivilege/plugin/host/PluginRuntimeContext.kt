@@ -17,8 +17,6 @@ import org.lsposed.lsprivilege.plugin.api.PluginArchitecture
 import org.lsposed.lsprivilege.plugin.api.PluginPlatform
 import org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
-import org.lsposed.lsprivilege.plugin.api.GeneratedOperationContract
-import org.lsposed.lsprivilege.plugin.api.GeneratedOperationRoute
 import org.lsposed.lsprivilege.plugin.api.Operations
 import org.lsposed.lsprivilege.plugin.api.ResourceLibrary
 import org.lsposed.lsprivilege.plugin.api.ResourceRef

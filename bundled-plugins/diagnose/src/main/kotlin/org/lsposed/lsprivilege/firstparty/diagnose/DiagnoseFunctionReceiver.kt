@@ -51,6 +51,10 @@ class DiagnoseFunctionReceiver(private val context: PluginContext) {
         transform(value.copy(text = "${DiagnoseLateVersion.read()}:${value.text}"))
 
     @Operation(id = "diagnose.bound.functions")
+    fun resourceReference(value: org.lsposed.lsprivilege.plugin.api.ResourceRef<DiagnosePlanHeading>):
+        org.lsposed.lsprivilege.plugin.api.ResourceRef<DiagnosePlanHeading> = value
+
+    @Operation(id = "diagnose.bound.functions")
     fun fieldEnvelope(value: DiagnoseFieldEnvelope): DiagnoseFieldEnvelope {
         val input = value.values.single()
         value.values[0] = DiagnoseFieldValue("${DiagnoseLateVersion.read()}:${input.text}")

@@ -106,24 +106,3 @@ data class OperationCall(
 )
 
 typealias OperationCallResult = OperationOutcome<OperationValue>
-
-class EncodedOperationRequest(
-    val operation: OperationRef<*, *>,
-    val value: OperationValue,
-    artifactRefs: List<ArtifactRef>,
-    resourceRefs: List<EncodedResourceRef> = emptyList(),
-) {
-    val artifactRefs: List<ArtifactRef> = java.util.List.copyOf(artifactRefs)
-    val resourceRefs: List<EncodedResourceRef> = java.util.List.copyOf(resourceRefs)
-}
-
-interface OperationRequestEncoder {
-    val descriptor: OperationSurfaceDescriptor
-
-    fun encode(operation: OperationRef<*, *>, request: Any): EncodedOperationRequest
-
-    /** Decodes a container result back to the typed OperationOutcome declared by the contract. */
-    fun decodeResult(operation: OperationRef<*, *>, result: OperationCallResult): Any?
-
-    fun requestBinder(operation: OperationRef<*, *>): RootRequestBinder<*>? = null
-}
