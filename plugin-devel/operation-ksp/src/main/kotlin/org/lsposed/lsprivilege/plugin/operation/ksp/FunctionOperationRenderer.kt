@@ -20,7 +20,7 @@ import java.util.HexFormat
 internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
     @OptIn(KspExperimental::class)
     fun generate(functions: List<KSFunctionDeclaration>, factories: List<KSFunctionDeclaration>,
-        resolver: Resolver, contractId: String, projection: DeclarationProjectionWriter) {
+        resolver: Resolver, contractId: String, projection: DeclarationProjectionWriter, bindingNames: Map<String, String>) {
         val definitions = DefinitionProviderRenderer(generator)
         fun sourceSignature(function: KSFunctionDeclaration): String = buildString {
             append(function.simpleName.asString())
@@ -130,15 +130,15 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
             }.toList() }
             return if (clauses.isEmpty()) "" else clauses.joinToString(", ", " where ")
         }
-        fun signature(function: KSFunctionDeclaration, entrance: Boolean = false, overriding: Boolean = false): String = buildString {
+        fun signature(function: KSFunctionDeclaration, overriding: Boolean = false, invoking: Boolean = false): String = buildString {
             if (function.contextParameters.isNotEmpty()) append(function.contextParameters.joinToString(", ", "context(", ")\n") {
                 "`${it.name!!.asString()}`: ${definitions.renderType(it.type.resolve())}"
             })
-            append(if (overriding) "override " else if (entrance) "public " else "")
+            append(if (overriding) "override " else if (invoking) "public operator " else "")
             if (Modifier.SUSPEND in function.modifiers) append("suspend ")
             append("fun ").append(typeArguments(function).let { if (it.isEmpty()) "" else "$it " })
-            if (entrance) append("Operations.")
-            append("`${function.simpleName.asString()}`(${parameters(function)}): ${definitions.renderType(function.returnType!!.resolve())}")
+            val name = if (invoking) "invoke" else function.simpleName.asString()
+            append("`$name`(${parameters(function)}): ${definitions.renderType(function.returnType!!.resolve())}")
             append(bounds(function))
         }
         val declarations = ordered.joinToString("\n") { signature(it) }
@@ -159,8 +159,44 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
             } else call
             "${signature(function, overriding = true)} = $body"
         }.joinToString("\n")
-        val entrances = ordered.joinToString("\n") { function ->
-            "${signature(function, entrance = true)} = this.resolve($contractName::class.java).`${function.simpleName.asString()}`${typeArguments(function)}(${arguments(function, includeReceiver = true)})"
+        val callableTypes = mutableListOf<String>()
+        val entrances = ordered.groupBy { it.simpleName.asString() }.entries.joinToString("\n") { (name, overloads) ->
+            val entrance = bindingNames.getValue(name)
+            val single = overloads.singleOrNull()
+            val functionValue = single != null && single.typeParameters.isEmpty() && single.contextParameters.isEmpty() &&
+                single.parameters.none { it.isVararg || it.hasDefault }
+            val target = allocateName("__boundOperation")
+            val returnType: String
+            val bound: String
+            if (functionValue) {
+                val function = requireNotNull(single)
+                val inputs = buildList {
+                    function.extensionReceiver?.let { add(definitions.renderType(it.resolve())) }
+                    function.parameters.forEach { add(definitions.renderType(it.type.resolve())) }
+                }
+                returnType = (if (Modifier.SUSPEND in function.modifiers) "suspend " else "") +
+                    inputs.joinToString(", ", "(", ") -> ") + definitions.renderType(function.returnType!!.resolve())
+                bound = "`$target`::`$name`"
+            } else {
+                val callableName = "${stem}Bound_" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(name.toByteArray(Charsets.UTF_8)))
+                val invocations = overloads.joinToString("\n") { function ->
+                    "${signature(function, invoking = true)} = this.`$target`.`$name`${typeArguments(function)}(${arguments(function, includeReceiver = true)})"
+                }
+                callableTypes += "public class $callableName internal constructor(private val `$target`: $contractName) {\n$invocations\n}"
+                returnType = callableName
+                bound = "$callableName(`$target`)"
+            }
+            """
+                public fun Operations.`$entrance`(): $returnType {
+                    val `$target` = this.resolve($contractName::class.java)
+                    return $bound
+                }
+                public fun Operations.`${entrance}OrNull`(): ($returnType)? {
+                    val `$target` = this.resolveOrNull($contractName::class.java) ?: return null
+                    return $bound
+                }
+            """.trimIndent()
         }
         val receiverParameter = owner?.let { "private val `$dispatchField`: ${it.qualifiedName!!.asString()}" }.orEmpty()
         val creation = if (construction == null) "$adapterName()" else """
@@ -189,6 +225,7 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
                     $creation
                 }
             }
+            ${callableTypes.joinToString("\n")}
             $entrances
         """.trimIndent()
         val origins = (ordered.mapNotNull { it.containingFile } + listOfNotNull(owner?.containingFile, factory?.containingFile)).distinct()

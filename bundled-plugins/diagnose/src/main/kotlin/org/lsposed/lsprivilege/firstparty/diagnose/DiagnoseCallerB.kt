@@ -2,9 +2,28 @@ package org.lsposed.lsprivilege.firstparty.diagnose
 
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
+import org.lsposed.lsprivilege.plugin.api.PluginContext
 
 @Operation(id = "diagnose.caller.b", domains = [ExecutionDomain.APP_UID])
-class DiagnoseCallerB(private val operation: DiagnoseVersionOperation) {
+class DiagnoseCallerB(private val operation: DiagnoseVersionOperation, context: PluginContext) {
+    private val next = context.operations.bindNextValue()
+    private val other = context.operations.bindOtherValue()
+    private val suspended = context.operations.bindSuspendedValue()
+    private val echo = context.operations.bindEchoValue()
+    private val nullableEcho = context.operations.bindNullableEchoValue()
+    private val overloaded = context.operations.bindOverloadedValue()
+    private val transform = context.operations.bindTransformValue()
+    private val contextual = context.operations.bindContextualValue()
+    private val varargs = context.operations.bindVarargValue()
+
+    init {
+        check(context.operations.bindUnavailableValueOrNull() == null)
+    }
+
+    suspend fun boundFunctions(): List<String> = listOf(next(1), other(1), suspended(1),
+        echo(42).toString(), echo("generic"), nullableEcho<String>(null) ?: "null", overloaded(7), overloaded("overload"), with("context") { contextual("value") }, varargs(1, 2), varargs("a", "b"),
+        transform(DiagnoseFunctionValue("input")) { it.copy(text = it.text + ":callback") }.text)
+
     suspend fun read(): String = operation.snapshot()
     fun identity(): String = operation.identity()
     fun contractType(): Class<*> = DiagnoseVersionOperation::class.java

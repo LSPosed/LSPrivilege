@@ -22,6 +22,8 @@ class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val 
         }.sorted()
     }
 
+    suspend fun boundFunctions(): List<List<String>> = listOf(first.boundFunctions(), second.boundFunctions())
+
     suspend fun resourceCount(): Int = first.resourceCount()
     suspend fun compare(): List<String> = listOf(first.read(), second.read())
     fun identities(): List<String> = listOf(first.identity(), second.identity())

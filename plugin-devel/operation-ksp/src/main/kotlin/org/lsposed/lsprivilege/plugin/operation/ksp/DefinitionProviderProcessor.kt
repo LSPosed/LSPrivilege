@@ -62,18 +62,32 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
             return type.qualifiedName?.asString() in receiverNames && type.annotation(OPERATION) == null &&
                 type.getAllSuperTypes().none { it.declaration.annotation(POINT) != null || it.declaration.annotation(OPERATION) != null }
         }
-        operationFunctions.groupBy { function ->
+        val functionGroups = operationFunctions.groupBy { function ->
             function.annotation(OPERATION)!!.string("id").ifEmpty {
                 val owner = function.parentDeclaration as? KSClassDeclaration
                 if (owner?.isCompanionObject == true && function.annotation("kotlin.jvm.JvmStatic") != null)
                     owner.parentDeclaration!!.qualifiedName!!.asString() + "." + function.simpleName.asString()
                 else function.qualifiedName!!.asString()
             }
-        }.forEach { (id, functions) ->
+        }
+        val bindingNames = functionGroups.flatMap { (id, functions) ->
+            functions.map { Triple(id, it.packageName.asString(), it.simpleName.asString()) }.distinct()
+        }.associateWith { (_, _, name) -> "bind" + name.replaceFirstChar { it.uppercaseChar() } }
+        val bindingNameCounts = bindingNames.flatMap { (identity, name) ->
+            listOf(identity.second to name, identity.second to "${name}OrNull")
+        }.groupingBy { it }.eachCount()
+        functionGroups.forEach { (id, functions) ->
             if (functions.any { it in deferred } || factories.any { it in deferred }) return@forEach
             val identity = "function:$id"
             if (identity !in emitted) try {
-                FunctionOperationRenderer(environment.codeGenerator).generate(functions, factories, resolver, id, projection)
+                val names = bindingNames.filterKeys { it.first == id }.map { (identity, name) ->
+                    val collision = bindingNameCounts.getValue(identity.second to name) > 1 ||
+                        bindingNameCounts.getValue(identity.second to "${name}OrNull") > 1
+                    val suffix = if (collision) "_" + java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(identity.toString().toByteArray(Charsets.UTF_8))) else ""
+                    identity.third to name + suffix
+                }.toMap()
+                FunctionOperationRenderer(environment.codeGenerator).generate(functions, factories, resolver, id, projection, names)
                 emitted += identity
             } catch (failure: IllegalArgumentException) {
                 failed = true

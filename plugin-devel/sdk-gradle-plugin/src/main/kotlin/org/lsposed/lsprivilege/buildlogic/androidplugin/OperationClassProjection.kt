@@ -48,6 +48,10 @@ internal object OperationClassProjection {
             })
         }
         shared += operations
+        declarations.filter { it.path("kind").asText() == "operation" }.forEach {
+            val name = it.path("type").asText().replace('.', '/')
+            if (nodes[name]?.let { node -> node.access and Opcodes.ACC_INTERFACE != 0 } == true) shared += name
+        }
         declarations.filter { it.path("kind").asText() == "extension-point" }.forEach {
             it.path("type").asText().replace('.', '/').takeIf(nodes::containsKey)?.let(shared::add)
         }

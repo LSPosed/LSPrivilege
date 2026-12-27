@@ -414,6 +414,8 @@ class DiagnoseCallerRuntimeDeviceTest {
                     StandardCallerSelection(entry, "operation", "diagnose.caller.b", callerB),
                     StandardCallerSelection(callerA, "operation", "diagnose.version", versionOne),
                     StandardCallerSelection(callerB, "operation", "diagnose.version", versionTwo),
+                    StandardCallerSelection(callerA, "operation", "diagnose.bound.functions", publication(first, "diagnose.bound.functions")),
+                    StandardCallerSelection(callerB, "operation", "diagnose.bound.functions", publication(second, "diagnose.bound.functions")),
                 )), 0)
             val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Ordinary Operations must not start a Container") })
             val frozen = bootstrap.prepareCaller("diagnose-versions", PluginRuntimeEnvironment(
@@ -529,6 +531,13 @@ class DiagnoseCallerRuntimeDeviceTest {
                 }
             }
             orphanKeys.forEach { key -> assertTrue("Orphan content must be physically reclaimed", Files.notExists(objects.resolve("$key.object"))) }
+            fun boundResults(count: Int) = listOf("one", "two").map { version ->
+                listOf("$version:$count", "other:$version:$count", "$version:$count", "42", "generic", "null",
+                    "int:7", "string:overload", "context:value", "ints:3", "strings:a,b", "$version:input:callback")
+            }
+            assertEquals(boundResults(1), invoke(caller, "boundFunctions"))
+            assertEquals(boundResults(2), invoke(caller, "boundFunctions"))
+            assertEquals(boundResults(1), invoke(another, "boundFunctions"))
             assertEquals(listOf("one:1", "two:1"), invoke(caller, "compare"))
             assertEquals(listOf("one:1", "two:1"), invoke(another, "compare"))
             assertEquals(listOf("one:2", "two:2"), invoke(caller, "compare"))

@@ -12,7 +12,11 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
     private val records = sortedMapOf<String, JsonObject>()
     private val origins = linkedSetOf<KSFile>()
 
-    fun sources(files: Sequence<KSFile>) { origins += files.toList() }
+    fun sources(files: Sequence<KSFile>) {
+        // getAllFiles supplies the complete current round; KSFile tokens cannot survive a later round.
+        origins.clear()
+        origins += files.toList()
+    }
 
     fun contract(type: KSClassDeclaration, id: String, binaryName: String, shape: ContractShapeFacts) {
         val point = type.annotation("ExtensionPoint")

@@ -130,6 +130,8 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
                 (when (argument.variance) { Variance.COVARIANT -> "out "; Variance.CONTRAVARIANT -> "in "; else -> "" }) + renderType(nested)
             } ?: "*"
         }
-        return name + (if (type.arguments.isEmpty()) "" else "<$arguments>") + (if (type.nullability == Nullability.NULLABLE) "?" else "")
+        // An unconstrained T can hold null without being spelled T? in the declaration.
+        val nullable = if (type.declaration is KSTypeParameter) type.isMarkedNullable else type.nullability == Nullability.NULLABLE
+        return name + (if (type.arguments.isEmpty()) "" else "<$arguments>") + (if (nullable) "?" else "")
     }
 }
