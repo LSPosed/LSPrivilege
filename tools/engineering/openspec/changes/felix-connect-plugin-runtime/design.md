@@ -67,6 +67,10 @@
 
 原 `:androidApp:assembleRelease` 在修正后通过（41s，`build/androidApp/plugin-sdk-release-android-abi.log`）；api.jar 与 UI consumer 导出规则逐字核验一致。最终 `LSPrivilege-v2.0.12(1849)-arm64-v8a-release.apk` 的 mapping 核对 PluginContext、Operations、ResourceReader、PluginDefinitionProvider、AttackUiProfile、CollectionsKt、Composer 均保留原名；apkanalyzer 核对 Operations 的 resolve/resolveOrNull、泛型签名及 Kotlin Metadata 存在。非作者 optional_operation_code_review 对四文件定点审查无确认阻断。这关闭本批已确认的发行产物 ABI 删除/改名问题，不代表所有动态符号或 minified Diagnose 运行已通过；完整压缩版调用链、真机与 Container 仍按原门保留未验证边界。先前失败日志分别记录 Diagnose JavaCPP 编译依赖缺失和 R8 缺失平台类型，不以最终成功抹去排障记录。
 
+**发行 Host 实际启动补证（2026-12-27）。** API31 AVD 安装正式 release 后，首次因生成目录中 `strings.jvmSharedMain 5.cvr` 重复资源而崩溃。按指定清理脚本检查时，匹配目录触发 fail-closed；未删除测试结果目录或日志，仅定点删除四个已确认重复的生成 `.cvr` 文件并由原 Gradle 任务重建，启动恢复。随后真实 bundled 导入报 `Provider com.bea.xml.stream.MXParserFactory not found`：StAX 1.0-2 的 FactoryFinder 用固定 API 字符串拼接服务资源路径，而 R8 将该文件改名为 `META-INF/services/ml5`。原 app proguard 仅补 input/output/event factory 三个类名保留，provider 实现仍可混淆。`assembleRelease` 通过（34s，`build/androidApp/plugin-sdk-release-stax-services.log`）；最终 APK 的 `META-INF/services/javax.xml.stream.XMLInputFactory` 恢复，实际界面已进入 `DOMAIN_MISSING: default-app-uid`（`build/androidApp/plugin-sdk-release-stax-ui.xml`）。这是正式压缩包的启动及导入阶段证据，仍不是 Operation 调用通过；首次安装默认域与管理入口需按原路线接通，不通过测试预写默认选择掩盖。
+
+上述 StAX 三条规则已由非作者 optional_operation_code_review 定点复核，确认 factory API 名保留而 Woodstox provider 仍可混淆，无确认阻断。后续缺口须保持“管理页只读目录，无需启动插件”的原合同：未选择调用域时也应能查看、启用及选择插件，不能通过自动启用全部 bundled 或预写测试域来绕过管理接线。
+
 <a id="operation-binding-contract"></a>
 
 #### Operation：先绑定再使用、可选引用及类型分发
