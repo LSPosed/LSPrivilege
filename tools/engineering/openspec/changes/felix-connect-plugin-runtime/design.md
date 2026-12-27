@@ -71,6 +71,10 @@
 
 上述 StAX 三条规则已由非作者 optional_operation_code_review 定点复核，确认 factory API 名保留而 Woodstox provider 仍可混淆，无确认阻断。后续缺口须保持“管理页只读目录，无需启动插件”的原合同：未选择调用域时也应能查看、启用及选择插件，不能通过自动启用全部 bundled 或预写测试域来绕过管理接线。
 
+**管理目录与执行状态分离实施（2026-12-27）。** 原 AppContainer 的目录投影改接现有 `PluginManager.managementSnapshot()`，不再从 `PluginHostRuntime` 提取；删除运行时中的重复 inventory 字段与旧投影接线。原 Bootstrap 拆出已有 bundled 导入步骤，启动先发布静态管理状态再准备执行 RuntimeSet；目录刷新只导入和读取管理快照，不关闭或重建执行 RuntimeSet。启用记录 Missing 按原合同表示空启用集合，Corrupt 仍显示具名不可用，不伪装为全部禁用。没有默认启用或预写调用域。正式 release 构建通过（39s，`build/androidApp/plugin-management-without-domain.log`），API31 AVD 中无调用域时三项真实 bundled 卡片显示，下拉刷新后仍正常（`plugin-management-without-domain.xml`、`plugin-management-without-domain-refresh.xml`）。仅关闭静态目录与 runtime Ready 的错误耦合；管理按钮变更、域选择、Operation 及 Container 运行不因此标记通过。
+
+本批代码提交 `f3ab9a0a`，非作者 optional_operation_code_review 对三文件定点复核无确认阻断。验证使用当时完整工作树的正式 release；本批提交包含 Host 接线和目录状态模型，不夹带仍在工作树中的页面布局与其他 UI 改动，不宣称三文件提交已经交付完整插件管理界面。
+
 <a id="operation-binding-contract"></a>
 
 #### Operation：先绑定再使用、可选引用及类型分发

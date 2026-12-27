@@ -102,6 +102,7 @@ flowchart TB
   subgraph APPHOST["Android app-process generic Host path"]
     APKPLUGIN["APK assets\nindex.json + numbered plugin archives"]
     BOOTSTRAP["AndroidPluginHostBootstrap<br/>import standard bundled distributions<br/>capture standard domain → original RuntimeSet / Data / AttackHost"]
+    MANAGEMENT["PluginManager.managementSnapshot<br/>static installed directory + enable facts<br/>AppContainer independent management state → plugin page<br/>refresh does not prepare or close RuntimeSet"]
     BINDING["PluginActivationStore per Host domain\ndomain installations + exact Attack / Operation / ordered Extension refs\nglobal enable remains in PluginSelectionStore"]
     RUNTIMESET["PluginRuntimeSet\ncaptured exact graph + Android module loader\ngenerated factories / Attack / UI / Provider contributions"]
     ATTACKHOST["AttackRuntimeHost\nlist/open exact Attack\nresolve profile refs by point + attackId"]
@@ -113,6 +114,7 @@ flowchart TB
     RUNPAGE["RunPage Material / Miuix\nPluginRunController: Loading / NoAttackSelected / Ready / Unavailable\nonly Ready enables shared Run action"]
     OVERLAY["AttackUiProfile.Runtime\nHost result / failure in Run dialog overlay"]
     APKPLUGIN --> BOOTSTRAP --> RUNTIMESET --> ATTACKHOST
+    BOOTSTRAP --> MANAGEMENT
     BOOTSTRAP --> BINDING --> ATTACKHOST
     ATTACKHOST --> RESOURCE --> CONTAINER
     RUNTIMESET --> RESOURCEREADER --> RESOURCE
