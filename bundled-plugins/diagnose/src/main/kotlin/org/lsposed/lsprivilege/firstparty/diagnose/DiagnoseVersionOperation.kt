@@ -72,6 +72,16 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
     fun identity(): String = listOf(context.plugin.feature.toString(), context.plugin.archiveSha256,
         context.module.artifact.toString(), context.module.contentSha256).joinToString("|")
 
+    suspend fun packagedArtifactSnapshot(): org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot {
+        val record = context.artifacts.observe("diagnose.packaged").first().single {
+            (it.origin as? org.lsposed.lsprivilege.plugin.api.ArtifactOrigin.Package)?.resource?.module == context.module
+        }
+        check(record.owner == org.lsposed.lsprivilege.plugin.api.PluginCoordinate(
+            context.plugin.feature.groupId, context.plugin.feature.artifactId))
+        check(record.retention == org.lsposed.lsprivilege.plugin.api.ArtifactRetention.PACKAGE)
+        return context.artifacts.snapshot(record.ref)
+    }
+
     suspend fun cancelledArtifactImport(): Boolean = DiagnoseContextServices.cancelledArtifactImport(context)
 
     suspend fun resourceCount(): Int = DiagnoseContextServices.resourceCount(context)

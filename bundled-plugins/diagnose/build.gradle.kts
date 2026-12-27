@@ -47,6 +47,7 @@ dependencies {
 androidPlugin {
     minSdk.set(31)
     data {
+        artifact("diagnose.fixture", "diagnose.fixture", "diagnose.packaged", "Bundled Diagnose fixture", "text/plain")
         canonicalCodec("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
             "org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanCodec")
         resourceMigration("diagnose.plan-to-legacy", "org.lsposed.lsprivilege.firstparty.diagnose.plan", 0, 1,

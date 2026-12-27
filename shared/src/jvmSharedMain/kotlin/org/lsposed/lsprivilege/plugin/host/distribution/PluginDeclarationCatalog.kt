@@ -28,11 +28,14 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
     val implementation: String, val sourceContract: String, val targetContract: String)
 @Serializable internal data class SettingsMigrationDeclaration(val id: String, val from: Long, val to: Long, val implementation: String)
 @Serializable internal data class StorageMigrationDeclaration(val id: String, val from: Long, val to: Long, val implementation: String)
+@Serializable internal data class PackagedArtifactDeclaration(val id: String, val resource: String, val kind: String,
+    val displayName: String, val mediaType: String)
 @Serializable internal data class PackageDataDeclarations(val schemaVersion: Long = 1,
     val canonicalCodecs: List<CanonicalCodecDeclaration> = emptyList(),
     val resourceMigrations: List<ResourceMigrationDeclaration> = emptyList(),
     val settingsMigrations: List<SettingsMigrationDeclaration> = emptyList(),
-    val storageMigrations: List<StorageMigrationDeclaration> = emptyList())
+    val storageMigrations: List<StorageMigrationDeclaration> = emptyList(),
+    val artifacts: List<PackagedArtifactDeclaration> = emptyList())
 @Serializable private data class BundleDeclarationProjection(val schemaVersion: Long, val declarations: List<StaticPluginDeclaration>,
     val data: PackageDataDeclarations = PackageDataDeclarations())
 
@@ -121,6 +124,12 @@ internal object PluginDeclarationCatalog {
         require(data.resourceMigrations.map { it.id }.distinct().size == data.resourceMigrations.size) { "Duplicate migration id" }
         require(data.settingsMigrations.map { it.id }.distinct().size == data.settingsMigrations.size) { "Duplicate settings migration id" }
         require(data.storageMigrations.map { it.id }.distinct().size == data.storageMigrations.size) { "Duplicate storage migration id" }
+        require(data.artifacts.map { it.id }.distinct().size == data.artifacts.size) { "Duplicate packaged Artifact id" }
+        data.artifacts.forEach {
+            require(listOf(it.id, it.resource, it.kind, it.displayName, it.mediaType).all(String::isNotBlank)) {
+                "Invalid packaged Artifact: ${it.id}"
+            }
+        }
         fun publication(id: String) = declarations.singleOrNull { it.id == id && it.publication != null }
             ?: error("Missing or ambiguous data publication: $id")
         data.canonicalCodecs.forEach {

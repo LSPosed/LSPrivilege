@@ -61,7 +61,7 @@ class PluginDataRuntime private constructor(
     internal val owner: PluginRuntimeSet get() = requireNotNull(runtimeReference.get()) { "Captured contribution runtime is no longer retained" }
     private val catalog: PluginDataCatalog
     private val objectStore: HostObjectStore
-    private val packageArtifacts = LinkedHashMap<String, Pair<Path, java.lang.ref.WeakReference<Any>>>()
+    private val packageArtifacts = LinkedHashMap<String, Pair<Path, Any>>()
     private val dataFailures = ArrayList<PluginFailure>()
     private var state = DataRuntimeState.OPEN
     private var activeOperations = 0
@@ -98,6 +98,20 @@ class PluginDataRuntime private constructor(
         upgradeLegacyArtifactStorage()
         artifacts = ArtifactManagerImpl(null, "created", null)
         resourceImports = ResourceImportCoordinator(root.resolve("resource-imports"))
+        projectPackagedArtifacts(runtimeOwner.input.features.filter {
+            it.installation in runtimeOwner.input.eligibleFeatures
+        }.flatMap { feature ->
+            feature.bundles.flatMap bundleArtifacts@{ bundle ->
+                val state = bundle.declarationState as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available
+                    ?: return@bundleArtifacts emptyList()
+                val module = ModuleIdentity(PluginIdentity(feature.installation.featureId, feature.installation.archiveSha256),
+                    bundle.id, bundle.sha256)
+                state.data.artifacts.map { artifact ->
+                    PackagedArtifact(PluginResourceRef(module, artifact.resource), artifact.id, artifact.kind,
+                        artifact.displayName, artifact.mediaType)
+                }
+            }
+        })
 
     }
 
@@ -215,7 +229,7 @@ class PluginDataRuntime private constructor(
     }
 
     /** Only explicit admitted inputs publish package records; ordinary opening does not reconcile an absent catalog. */
-    internal fun projectPackageResources(contributions: List<PackagedArtifact>) = operation {
+    private fun projectPackagedArtifacts(contributions: List<PackagedArtifact>) = operation {
         val prepared = contributions.map { contribution ->
             val source = owner.contentFor(contribution.reference.module)
             val resource = source.resources.single { it.id == contribution.reference.resourceId }
@@ -223,7 +237,9 @@ class PluginDataRuntime private constructor(
             requireNoFollowFile(source.root, path)
             val id = packageResourceRecordId(contribution.reference.module, contribution.id)
             StoredArtifact(id, contribution.kind, dataSha256(path), contribution.displayName, contribution.mediaType,
-                "package", originResource = contribution.reference.stored(), payloadSize = Files.size(path), retention = "package") to (path to java.lang.ref.WeakReference(source.retention))
+                "package", originResource = contribution.reference.stored(), payloadSize = Files.size(path),
+                ownerGroupId = contribution.reference.module.plugin.feature.groupId,
+                ownerPluginId = contribution.reference.module.plugin.feature.artifactId, retention = "package") to (path to source.retention)
         }
         require(prepared.map { it.first.artifactId }.distinct().size == prepared.size) { "Duplicate packaged Artifact identity" }
         catalog.reconcilePackageRecords(prepared.map { it.first })
@@ -278,7 +294,7 @@ class PluginDataRuntime private constructor(
 
     private fun packageArtifactSource(record: StoredArtifact): Pair<Path, Any> = synchronized(this) {
         val source = requireNotNull(packageArtifacts[record.artifactId]) { "package artifact path is unavailable" }
-        source.first to requireNotNull(source.second.get()) { "package artifact material is no longer retained" }
+        source
     }
 
     private fun artifactRecords(kind: String): List<ArtifactRecord> = catalog.artifactSnapshot().values

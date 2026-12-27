@@ -108,6 +108,38 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
+    fun packagedArtifactSurvivesWithdrawalAndSnapshotClose() = runBlocking {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-package-artifact-").toFile()
+        try {
+            val captured = prepareReleasedCaller(application, root, openData = true)
+            val product = requireNotNull(captured.product.get())
+            val snapshot = kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+                product.javaClass.getMethod("packagedArtifactSnapshot", Continuation::class.java)
+                    .invoke(product, continuation)
+            } as org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot
+            captured.product.set(null)
+            snapshot.use {
+                snapshot.source.open().use { reader ->
+                    snapshot.close()
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(4096)
+                    while (true) {
+                        val count = reader.read(buffer, 0, buffer.size)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    assertEquals(snapshot.size, output.size().toLong())
+                    assertEquals(snapshot.ref.digest, dataSha256(output.toByteArray()))
+                    assertEquals("diagnose-context-services", output.toString("UTF-8").trim())
+                }
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun cancelledArtifactImportStopsWithoutPublishing() = runBlocking {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-import-cancel-").toFile()

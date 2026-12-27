@@ -110,7 +110,10 @@ private fun declarationCopy(declaration: StaticPluginDeclaration): StaticPluginD
 private fun catalogStateCopy(state: DeclarationCatalogState): DeclarationCatalogState = when (state) {
     is DeclarationCatalogState.Available -> DeclarationCatalogState.Available(Collections.unmodifiableList(state.declarations.map(::declarationCopy)),
         state.data.copy(canonicalCodecs = Collections.unmodifiableList(state.data.canonicalCodecs.toList()),
-            resourceMigrations = Collections.unmodifiableList(state.data.resourceMigrations.toList())))
+            resourceMigrations = Collections.unmodifiableList(state.data.resourceMigrations.toList()),
+            settingsMigrations = Collections.unmodifiableList(state.data.settingsMigrations.toList()),
+            storageMigrations = Collections.unmodifiableList(state.data.storageMigrations.toList()),
+            artifacts = Collections.unmodifiableList(state.data.artifacts.toList())))
     is DeclarationCatalogState.MissingProjection -> state.copy(actual = state.actual?.let { Json.parseToJsonElement(it.toString()) })
     is DeclarationCatalogState.UnsupportedVersion -> state.copy(raw = Json.parseToJsonElement(state.raw.toString()))
     is DeclarationCatalogState.MalformedProjection -> state.copy(reported = state.reported?.let { Json.parseToJsonElement(it.toString()) },
