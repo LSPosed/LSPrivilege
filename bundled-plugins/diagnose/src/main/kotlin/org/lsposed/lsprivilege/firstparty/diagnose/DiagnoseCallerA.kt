@@ -14,6 +14,17 @@ class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, context: 
     private val overloaded = context.operations.bindOverloadedValue()
     private val transform = context.operations.bindTransformValue()
     private val contextual = context.operations.bindContextualValue()
+    private val genericDefaults = context.operations.bindGenericDefault()
+    private val suspendDefaults = context.operations.bindSuspendDefault()
+    private val contextDefaults = context.operations.bindContextDefault()
+    private val extensionDefaults = context.operations.bindExtensionDefault()
+    private val varargDefaults = context.operations.bindVarargDefault()
+    private val wideDefaults = context.operations.bindWideDefault()
+    private val manyDefaults = context.operations.bindManyDefaults()
+    private val objectDefaults = context.operations.bindObjectDefault()
+    private val staticDefaults = context.operations.bindStaticDefault()
+    private val continuationDefaults = context.operations.bindContinuationDefault()
+    private val defaults = context.operations.bindDefaultValue()
     private val varargs = context.operations.bindVarargValue()
 
     init {
@@ -21,7 +32,10 @@ class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, context: 
     }
 
     suspend fun boundFunctions(): List<String> = listOf(next(1), other(1), suspended(1),
-        echo(42).toString(), echo("generic"), nullableEcho<String>(null) ?: "null", overloaded(7), overloaded("overload"), with("context") { contextual("value") }, varargs(1, 2), varargs("a", "b"),
+        echo(42).toString(), echo("generic"), nullableEcho<String>(null) ?: "null", overloaded(7), overloaded("overload"), with("context") { contextual("value") }, varargs(1, 2), varargs("a", "b"), defaults(), defaults(text = null), defaults(step = 7), genericDefaults("generic-default"), suspendDefaults(),
+        with("context-default") { contextDefaults() }, extensionDefaults("extension-default"),
+        varargDefaults(values = intArrayOf(2, 3)), wideDefaults(), manyDefaults("mask", p31 = 310), manyDefaults("mask", p0 = 7, p32 = 320), objectDefaults(), staticDefaults(),
+        continuationDefaults(callback = kotlin.coroutines.Continuation(kotlin.coroutines.EmptyCoroutineContext) { it.getOrThrow() }),
         transform(DiagnoseFunctionValue("input")) { it.copy(text = it.text + ":callback") }.text)
 
     suspend fun resourceCount(): Int = operation.resourceCount()

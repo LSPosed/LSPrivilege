@@ -18,6 +18,7 @@ class FactoryRegistrar : CompilerPluginRegistrar() {
     override val pluginId = "org.lsposed.lsprivilege.default-factory"
     override val supportsK2 = true
     override fun ExtensionStorage.registerExtensions(configuration: CompilerConfiguration) {
+        org.jetbrains.kotlin.backend.jvm.extensions.ClassGeneratorExtension.registerExtension(OperationDefaultGenerator())
         IrGenerationExtension.registerExtension(object : IrGenerationExtension {
             override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
                 moduleFragment.transformChildren(object : IrElementTransformerVoidWithContext() {

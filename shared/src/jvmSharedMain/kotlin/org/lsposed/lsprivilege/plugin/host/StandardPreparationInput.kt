@@ -102,7 +102,8 @@ internal data class StandardFeatureExclusion(val installation: InstalledFeatureI
 
 private fun declarationCopy(declaration: StaticPluginDeclaration): StaticPluginDeclaration = declaration.copy(
     domains = Collections.unmodifiableList(declaration.domains.toList()),
-    shape = declaration.shape.copy(gaps = Collections.unmodifiableList(declaration.shape.gaps.toList())),
+    shape = declaration.shape.copy(gaps = Collections.unmodifiableList(declaration.shape.gaps.toList()),
+        defaultArguments = Collections.unmodifiableList(declaration.shape.defaultArguments.toList())),
     callables = Collections.unmodifiableList(declaration.callables.map { it.copy(domains = Collections.unmodifiableList(it.domains.toList())) }),
 )
 

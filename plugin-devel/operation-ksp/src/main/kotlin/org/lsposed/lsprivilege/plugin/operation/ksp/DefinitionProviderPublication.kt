@@ -18,4 +18,5 @@ internal data class DefinitionProviderPublication(
     val resourceCodec: JsonObject? = null,
     val dataMigration: Boolean = false,
     val settingsMigration: Boolean = false,
+    val defaultArguments: List<String> = emptyList(),
 )

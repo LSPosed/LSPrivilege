@@ -108,10 +108,17 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
         val imports = ordered.mapIndexedNotNull { index, function ->
             if (function.parentDeclaration == null) "import ${function.qualifiedName!!.asString()} as ${sourceNames.getValue(index)}" else null
         }
-        fun parameters(function: KSFunctionDeclaration): String = buildList {
+        fun defaultName(function: KSFunctionDeclaration): String = "__default_" +
+            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(sourceSignature(function).toByteArray(Charsets.UTF_8)))
+        fun maskCount(function: KSFunctionDeclaration): Int =
+            (function.parameters.size + (if (function.extensionReceiver == null) 0 else 1) + 31) / 32
+        fun parameters(function: KSFunctionDeclaration, defaults: Boolean = false): String = buildList {
             function.extensionReceiver?.let { add("`${extensionNames.getValue(function)}`: ${definitions.renderType(it.resolve())}") }
-            function.parameters.forEach {
-                add("${if (it.isVararg) "vararg " else ""}`${it.name!!.asString()}`: ${definitions.renderType(it.type.resolve())}")
+            function.parameters.forEach { parameter ->
+                val default = if (defaults && parameter.hasDefault)
+                    " = error(\"Operation default bridge requires the SDK compiler plugin\")" else ""
+                add("${if (parameter.isVararg) "vararg " else ""}`${parameter.name!!.asString()}`: ${definitions.renderType(parameter.type.resolve())}$default")
             }
         }.joinToString(", ")
         fun arguments(function: KSFunctionDeclaration, includeReceiver: Boolean, named: Boolean = true): String = buildList {
@@ -138,10 +145,27 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
             if (Modifier.SUSPEND in function.modifiers) append("suspend ")
             append("fun ").append(typeArguments(function).let { if (it.isEmpty()) "" else "$it " })
             val name = if (invoking) "invoke" else function.simpleName.asString()
-            append("`$name`(${parameters(function)}): ${definitions.renderType(function.returnType!!.resolve())}")
+            append("`$name`(${parameters(function, defaults = invoking)}): ${definitions.renderType(function.returnType!!.resolve())}")
             append(bounds(function))
         }
-        val declarations = ordered.joinToString("\n") { signature(it) }
+        val defaults = ordered.filter { function -> function.parameters.any { it.hasDefault } }
+        val maskNames = defaults.associateWith { function ->
+            (0 until maskCount(function)).map { allocateName("__defaultMask$it") }
+        }
+        fun bridgeSignature(function: KSFunctionDeclaration, overriding: Boolean = false): String {
+            val masks = maskNames.getValue(function).joinToString(", ") { "`$it`: kotlin.Int" }
+            return signature(function, overriding).replace(
+                "`${function.simpleName.asString()}`(${parameters(function)})",
+                "`${defaultName(function)}`(${parameters(function)}, $masks)",
+            )
+        }
+        val declarations = (ordered.map { signature(it) } + defaults.map { bridgeSignature(it) }).joinToString("\n")
+        val defaultMethods = defaults.joinToString("\n") { function ->
+            """
+                @GeneratedOperationDefault("provider", "${function.simpleName.asString()}", ${function.parameters.size}, ${if (function.extensionReceiver == null) 0 else 1}, ${Modifier.SUSPEND in function.modifiers})
+                ${bridgeSignature(function, overriding = true)} = error("Operation default bridge requires the SDK compiler plugin")
+            """.trimIndent()
+        }
         val methods = ordered.mapIndexed { index, function ->
             val receiver = function.parentDeclaration as? KSClassDeclaration
             val extensionName = extensionNames[function]
@@ -181,7 +205,8 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
                 val callableName = "${stem}Bound_" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(name.toByteArray(Charsets.UTF_8)))
                 val invocations = overloads.joinToString("\n") { function ->
-                    "${signature(function, invoking = true)} = this.`$target`.`$name`${typeArguments(function)}(${arguments(function, includeReceiver = true)})"
+                    val annotation = if (function in defaults) "@GeneratedOperationDefault(\"caller\", \"${defaultName(function)}\", ${function.parameters.size}, ${if (function.extensionReceiver == null) 0 else 1}, ${Modifier.SUSPEND in function.modifiers})\n" else ""
+                    "$annotation${signature(function, invoking = true)} = this.`$target`.`$name`${typeArguments(function)}(${arguments(function, includeReceiver = true)})"
                 }
                 callableTypes += "public class $callableName internal constructor(private val `$target`: $contractName) {\n$invocations\n}"
                 returnType = callableName
@@ -215,6 +240,7 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
             }
             public class $adapterName($receiverParameter) : $contractName {
                 $methods
+                $defaultMethods
             }
             public class $providerName : PluginDefinitionProvider {
                 override val publicationId: String get() = "$packageName.$adapterName"
@@ -250,6 +276,11 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
             "$packageName.$adapterName", "$packageName.$contractName", contractId, contractId, false, null,
             if (shapeGaps.isEmpty()) CanonicalOperationSignatures.shape(entries) else null, shapeGaps.distinct().sorted(),
             "$packageName.$providerName", "$packageName.$adapterName", false,
+            defaultArguments = defaults.map { function ->
+                sourceSignature(function) + "|defaults:" + function.parameters.mapIndexedNotNull { index, parameter ->
+                    index.takeIf { parameter.hasDefault }
+                }.joinToString(",")
+            }.sorted(),
         )
         projection.publication(component, ordered.first(), null, ordered)
     }

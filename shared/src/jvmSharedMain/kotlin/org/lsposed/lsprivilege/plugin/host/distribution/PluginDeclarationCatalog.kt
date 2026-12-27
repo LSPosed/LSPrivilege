@@ -10,7 +10,8 @@ internal const val DECLARATION_RESOURCE = "META-INF/lsprivilege/declarations.jso
 internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
 
 @Serializable internal data class DeclarationContract(val kind: String, val id: String, val type: String)
-@Serializable internal data class DeclarationShape(val format: String, val status: String, val value: String?, val gaps: List<String>)
+@Serializable internal data class DeclarationShape(val format: String, val status: String, val value: String?, val gaps: List<String>,
+    val defaultArguments: List<String> = emptyList())
 @Serializable internal data class DeclarationPublication(val sourceKind: String, val source: String, val declaredProductType: String,
     val definitionProvider: String, val publicationId: String)
 @Serializable internal data class DeclarationCallable(val name: String, val signature: String, val displayNameKey: String, val domains: List<String>)

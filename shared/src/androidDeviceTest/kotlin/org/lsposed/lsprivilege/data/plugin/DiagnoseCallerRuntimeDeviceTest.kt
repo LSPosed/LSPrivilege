@@ -571,6 +571,30 @@ class DiagnoseCallerRuntimeDeviceTest {
                 preferencesStoreFactory = ::androidPluginPreferencesStore,
             ))
             frozen.runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
+            // Inject disagreement into copied real captured declarations; reuse the original fixed Class sources.
+            val input = frozen.runtime.input
+            val conflictingFeatures = input.features.map { feature ->
+                StandardPreparationFeature(feature.installation, feature.archiveLength, feature.archive, feature.featureJson,
+                    feature.bundles.map { bundle ->
+                        val catalog = bundle.declarationState as DeclarationCatalogState.Available
+                        val declarations = catalog.declarations.map { declaration ->
+                            if (feature.installation == identity(second) && declaration.id == "diagnose.bound.functions") {
+                                assertTrue(declaration.shape.defaultArguments.isNotEmpty())
+                                declaration.copy(shape = declaration.shape.copy(defaultArguments = emptyList()))
+                            } else declaration
+                        }
+                        StandardPreparationBundle(bundle.id, bundle.sha256, bundle.size, bundle.relativePath, bundle.source,
+                            catalog.copy(declarations = declarations))
+                    }, feature.origin)
+            }
+            val conflict = StandardBindingPlan.create(StandardPreparationInput(input.domain, input.management,
+                conflictingFeatures, input.eligibleFeatures, input.excluded, input.callerDeclaration),
+                frozen.plan.providers.map { it.metadata }) { location, name ->
+                frozen.runtime.modules.loader(location).loadClass(name)
+            }
+            val conflictA = conflict.providers.single { it.publication == callerA }
+            assertTrue(conflictA.operationDiagnostics.values.any { it.code == "ContractDefaultConflict" })
+            assertTrue(conflictA.operations.containsKey(frozen.plan.providers.single { it.publication == versionOne }.metadata.serviceType))
             assertEquals(JsonObject(emptyMap()), frozen.plan.caller.configuration)
             assertEquals(JsonPrimitive("one"), frozen.plan.providers.single { it.publication == versionOne }.configuration["version"])
             assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
@@ -679,7 +703,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             orphanKeys.forEach { key -> assertTrue("Orphan content must be physically reclaimed", Files.notExists(objects.resolve("$key.object"))) }
             fun boundResults(count: Int) = listOf("one", "two").map { version ->
                 listOf("$version:$count", "other:$version:$count", "$version:$count", "42", "generic", "null",
-                    "int:7", "string:overload", "context:value", "ints:3", "strings:a,b", "$version:input:callback")
+                    "int:7", "string:overload", "context:value", "ints:3", "strings:a,b", "${count * 2 - 1}:$version:${count * 2 - 1}", "${count * 2}:null", "7:$version:7", "generic-default", "$version:3", "context-default", "extension-default", "$version:5", "9:2.5", "mask:0:310:32", "mask:7:31:320", version, version, "continuation-default", "$version:input:callback")
             }
             assertEquals(boundResults(1), invoke(caller, "boundFunctions"))
             assertEquals(boundResults(2), invoke(caller, "boundFunctions"))

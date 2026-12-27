@@ -62,6 +62,7 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
         put("shape", buildJsonObject {
             put("format", "canonical-callable-v1"); put("status", if (shape == null) "UNAVAILABLE" else "AVAILABLE")
             put("value", shape?.let(::JsonPrimitive) ?: JsonNull); put("gaps", strings(gaps))
+            if (component?.defaultArguments?.isNotEmpty() == true) put("defaultArguments", strings(component.defaultArguments))
         })
         put("publication", component?.let { buildJsonObject {
             put("sourceKind", sourceKind)

@@ -187,6 +187,8 @@ internal class StandardBindingPlan private constructor(
                         StandardBindingDiagnostic(code, subject, detail), emptyList())
                     val shapes = declarations.map { it.declaration.shape }.filter { it.status == "AVAILABLE" }.mapNotNull { it.value }.distinct()
                     if (shapes.size > 1) return failure("ContractShapeConflict", "Different exact shapes in the effective contract space")
+                    val defaults = declarations.map { it.declaration.shape.defaultArguments.sorted() }.distinct()
+                    if (defaults.size > 1) return failure("ContractDefaultConflict", "Different optional parameter contracts in the effective contract space")
                     if (catalogDiagnostics.isNotEmpty()) return failure("ContractMetadataUnavailable",
                         "Cannot prove the candidate set is complete while eligible declaration catalogs are uninterpretable: $catalogDiagnostics")
                     val shapeGaps = declarations.flatMap { it.declaration.shape.gaps }.distinct()
