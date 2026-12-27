@@ -220,7 +220,8 @@ internal fun moduleNativeSearchPath(
     return (ownPaths[root].orEmpty() + dependencyPaths).distinct()
 }
 
-internal fun isPlatformClass(name: String): Boolean = PLATFORM_PREFIXES.any(name::startsWith)
+// PluginIdentity and ModuleIdentity expose the Host-owned Feature ID contract.
+internal fun isPlatformClass(name: String): Boolean = name == "org.osgi.service.feature.ID" || PLATFORM_PREFIXES.any(name::startsWith)
 
 private val PLATFORM_PREFIXES = listOf(
     "java.",
