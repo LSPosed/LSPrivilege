@@ -387,7 +387,7 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 
 <a id="packaged-typed-resource"></a>
 
-**包内结构化 Resource：接线细化草案，未实施。** 当前 `FileResourceLibrary.projectPackageResource` 只有旧单元测试调用，且只保存 bytes；不能据已通过的包 Artifact 用例宣称此项完成。本段细化已定的包 Resource 只读、copy-on-edit 和字段子集读取目标；作者自检及非作者 operation_binding_design_review 定点审查完成，阻断0。新增声明形式、捕获视图可见性及正文/文件分开回收规则待用户确认，不变更当前实现。
+**包内结构化 Resource：已批准接线设计，实施中。** 当前 `FileResourceLibrary.projectPackageResource` 只有旧单元测试调用，且只保存 bytes；不能据已通过的包 Artifact 用例宣称此项完成。本段细化已定的包 Resource 只读、copy-on-edit 和字段子集读取目标；作者自检及非作者 operation_binding_design_review 定点审查完成，阻断0。用户已明确“批准并实施”审查版 `bfdfc516`，授权新增声明形式、捕获视图可见性及正文/文件分开回收规则；实施证据另记，不以批准代替通过。
 
 拟沿唯一 SDK 的 `data` 块增加 `resource(id, resource, contract, displayName = id, mediaType = "application/octet-stream")`，引用原 `content.file` 和所属精确 Feature 内已声明的唯一 `canonicalCodec(contract, contribution)`。不增加 ResourceSource 注解、注册器或作者工厂；codec 的实际 T 与 schema 来自现有生成 publication。作者只为已存在文件增加一行 `resource("default-plan", "plan-file", "diagnose.plan.v1")`；调用者仍用原 `resourceLibrary.read<Heading>(key)`，需要修改时用原 copy/update API，不要求先找来源实例。常规用户资源的 codec binding 仍按原 caller/domain 规则；这里的 canonical codec 仅确定不可变包内容初次转为结构化正文的解释，不能被普通域选择静默改写。
 
@@ -397,7 +397,7 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 
 每个实际持有包视图的 library 使用现有 Room retention 保留精确内容，snapshot/reader 继续独立保留，不增加第二套计数器。原引用计数查询须区分：package 的历史 entry/revision 本身不是永久物理文件根；user/derived 持久引用照旧。发布或复用具体内容、核验非 DELETING、取得 view retention 在同一短事务原子衔接，业务 decode/validate 仍在事务外。管理禁用/撤出不改变已交付视图，新捕获图没有该包便不再列出。
 
-**再次捕获与回收边界。** 保留该不可变 revision 已经确定的 schema、逻辑正文及原 bytes 摘要；实际保留结束只允许回收文件内容，不宣称逻辑正文也被删除。再次捕获同一精确包时，若物理文件已回收，从现有材料 owner 保留的包文件重建 bytes，核对原摘要，在原事务重新关联内容并取得 retention；复用已持久化正文，不重新调用 codec 改写同一 revision。恢复不能拿已进入 DELETING 的 objectKey 直接复活。这样不要求 codec 是纯函数，也不新增通用缓存。逻辑正文随 Resource authority 持久保存是本次需确认的成本；若未来需要连正文一并回收，重解码只能形成新的内容 revision 或明确失败，属于后续另行取舍，不冒充本批已经覆盖。
+**再次捕获与回收边界。** 保留该不可变 revision 已经确定的 schema、逻辑正文及原 bytes 摘要；实际保留结束只允许回收文件内容，不宣称逻辑正文也被删除。再次捕获同一精确包时，若物理文件已回收，从现有材料 owner 保留的包文件重建 bytes，核对原摘要，在原事务重新关联内容并取得 retention；复用已持久化正文，不重新调用 codec 改写同一 revision。恢复不能拿已进入 DELETING 的 objectKey 直接复活。这样不要求 codec 是纯函数，也不新增通用缓存。逻辑正文随 Resource authority 持久保存是本次已确认的成本；若未来需要连正文一并回收，重解码只能形成新的内容 revision 或明确失败，属于后续另行取舍，不冒充本批已经覆盖。
 
 包记录不可原地编辑或删除；copy-on-edit 成为原 user/derived Resource，拥有自己的持久内容与 provenance，不随原包退出而消失。Resource 业务 migration 不原地改写只读包记录；由新包声明新内容，用户副本仍参与原 migration。原始包 bytes 在首次投影后保留，不能用 codec 重新编码结果冒充它。纯 data-only kind 仍属于后续路线步骤9。
 
