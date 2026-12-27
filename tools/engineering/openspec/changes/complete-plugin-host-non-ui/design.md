@@ -382,7 +382,26 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 
 将当前含UI语义的`ArtifactManager.import()/export(): Boolean`拆开。公开`ArtifactStore`只负责observe/ingest/open/snapshot/delete/pin，使用stream而非ByteArray，`ArtifactRecord`增加size、digest、owner、retention和availability reason。平台picker产生的source由`ArtifactImportCoordinator`固定后交store；它不在PluginContext中假设Android picker。
 
-**标准包内 Artifact 接线。** 唯一 SDK 的既有 `data` 块提供 `artifact(id, resource, kind, displayName, mediaType)`，引用同 bundle 已经通过 `content.file` 声明的文件，不让所有普通文件自动成为 Artifact，也不重复注册业务实例。最终打包核对文件声明与实际 entry，Host 目录核对字段和唯一 id；数据事实随原 StandardPreparationInput 固定，DataRuntime 打开时仅投影已捕获的 eligible Feature/bundle 声明。Artifact 身份包含精确 Feature 安装、bundle 内容与声明 id，仍进入原 PluginDataCatalog/ArtifactStore；打开某个图不删除另一图的目录记录。实际 store/snapshot/reader 持有其可能晚读的材料，管理撤出或 close 不使已交付普通对象失效，不依赖弱引用保持包内 bytes 可用。本段只接通代码 bundle 内显式 Artifact；纯 data-only kind 的分发准入仍属于路线图步骤9，包内文件经 codec 投影成结构化 Resource 尚需接通，不由本项代证。
+**标准包内 Artifact 接线。** 唯一 SDK 的既有 `data` 块提供 `artifact(id, resource, kind, displayName, mediaType)`，引用同 bundle 已经通过 `content.file` 声明的文件，不让所有普通文件自动成为 Artifact，也不重复注册业务实例。最终打包核对文件声明与实际 entry，Host 目录核对字段和唯一 id；数据事实随原 StandardPreparationInput 固定，DataRuntime 打开时仅投影已捕获的 eligible Feature/bundle 声明。Artifact 身份包含精确 Feature 安装、bundle 内容与声明 id，仍进入原 ArtifactStore（现由 DataDatabase 持久化）；打开某个图不删除另一图的目录记录。实际 store/snapshot/reader 持有其可能晚读的材料，管理撤出或 close 不使已交付普通对象失效，不依赖弱引用保持包内 bytes 可用。本段只接通代码 bundle 内显式 Artifact；纯 data-only kind 的分发准入仍属于路线图步骤9，包内文件经 codec 投影成结构化 Resource 尚需接通，不由本项代证。
+
+
+<a id="packaged-typed-resource"></a>
+
+**包内结构化 Resource：接线细化草案，未实施。** 当前 `FileResourceLibrary.projectPackageResource` 只有旧单元测试调用，且只保存 bytes；不能据已通过的包 Artifact 用例宣称此项完成。本段细化已定的包 Resource 只读、copy-on-edit 和字段子集读取目标；作者自检及非作者 operation_binding_design_review 定点审查完成，阻断0。新增声明形式、捕获视图可见性及正文/文件分开回收规则待用户确认，不变更当前实现。
+
+拟沿唯一 SDK 的 `data` 块增加 `resource(id, resource, contract, displayName = id, mediaType = "application/octet-stream")`，引用原 `content.file` 和所属精确 Feature 内已声明的唯一 `canonicalCodec(contract, contribution)`。不增加 ResourceSource 注解、注册器或作者工厂；codec 的实际 T 与 schema 来自现有生成 publication。作者只为已存在文件增加一行 `resource("default-plan", "plan-file", "diagnose.plan.v1")`；调用者仍用原 `resourceLibrary.read<Heading>(key)`，需要修改时用原 copy/update API，不要求先找来源实例。常规用户资源的 codec binding 仍按原 caller/domain 规则；这里的 canonical codec 仅确定不可变包内容初次转为结构化正文的解释，不能被普通域选择静默改写。
+
+捕获目录核实同 bundle 文件、唯一资源声明及所属 Feature 内 canonical codec 的实际 publication；静态捕获不执行业务 factory。普通 Context 首次取得 ResourceLibrary 时，才在冻结图中解析所需 codec，读取捕获材料、decode/validate，并在原 Room 库发布 bytes、结构化正文与精确包来源。失败不发布声称可子集读取的记录，不自动换 codec。metadata/factory/codec 均不占用数据库事务；准备结果再按原短事务发布。ID 包含精确 Feature 安装、bundle 内容、声明 id/contract；schema 和正文不可跨版本按名称复用。不新增独立 package store，原 `projectPackageResource` 被此完整路径替换。
+
+**可见性与保留。** 同 owner 的多个冻结图共用物理库，因此不能把所有曾投影的包版本都当作当前调用者候选，也不能靠打开 v2 删除 v1 记录。包视图由真实 Context 的精确 module/Feature 身份及其冻结声明形成，只纳入该精确 Feature 的实际包资源，不把同 owner 的其他版本或全部 eligible Feature 混入。包记录默认不进入共享用户目录，仅由该视图的精确记录集合参与 query、字段匹配、旧 bytes read、显式 ref、copy/update 和导出；新视图拿旧 ref 也不能绕过可见范围。旧 source/snapshot 持有原视图，仍沿原范围使用。普通 user/derived 记录保持原规则。
+
+每个实际持有包视图的 library 使用现有 Room retention 保留精确内容，snapshot/reader 继续独立保留，不增加第二套计数器。原引用计数查询须区分：package 的历史 entry/revision 本身不是永久物理文件根；user/derived 持久引用照旧。发布或复用具体内容、核验非 DELETING、取得 view retention 在同一短事务原子衔接，业务 decode/validate 仍在事务外。管理禁用/撤出不改变已交付视图，新捕获图没有该包便不再列出。
+
+**再次捕获与回收边界。** 保留该不可变 revision 已经确定的 schema、逻辑正文及原 bytes 摘要；实际保留结束只允许回收文件内容，不宣称逻辑正文也被删除。再次捕获同一精确包时，若物理文件已回收，从现有材料 owner 保留的包文件重建 bytes，核对原摘要，在原事务重新关联内容并取得 retention；复用已持久化正文，不重新调用 codec 改写同一 revision。恢复不能拿已进入 DELETING 的 objectKey 直接复活。这样不要求 codec 是纯函数，也不新增通用缓存。逻辑正文随 Resource authority 持久保存是本次需确认的成本；若未来需要连正文一并回收，重解码只能形成新的内容 revision 或明确失败，属于后续另行取舍，不冒充本批已经覆盖。
+
+包记录不可原地编辑或删除；copy-on-edit 成为原 user/derived Resource，拥有自己的持久内容与 provenance，不随原包退出而消失。Resource 业务 migration 不原地改写只读包记录；由新包声明新内容，用户副本仍参与原 migration。原始包 bytes 在首次投影后保留，不能用 codec 重新编码结果冒充它。纯 data-only kind 仍属于后续路线步骤9。
+
+必要验证只扩展真实 Diagnose：同包 v1/v2 提供不同正文；新旧捕获图各只匹配自身包记录，已有用户副本仍可见；撤出并删除原安装后旧对象可首次读取、copy-on-edit 和快照晚读，包原文不被更改；无保留文件内容按原回收路径处理，保留正文后重新捕获能重建精确内容；新视图不能靠显式旧 ref 绕过范围，迁移只更新用户副本。codec 首次拒绝时无可见成功记录。复用最近已通过的 Room 升级与通用迁移恢复证据，不新建资格工程，也不把“schema 存入了数据库”算作上述完整链通过。
 
 `Exporter`是普通exact contribution或Host built-in sink adapter：输入只能是冻结的ResourceRef/ArtifactRef/run result descriptor，输出到调用方明确选择的平台sink。Resource导出命令显式选择`CURRENT_CONTENT`（默认）或`ORIGINAL_SOURCE`；converted revision的前者输出target contract bytes，后者输出保留的source contract原始bytes，direct/non-imported resource只有存在对应source时才接受后者。`FrozenExportSource.Resource`记录所选view、contract与digest，`ExportCoordinator`在整个写出期间同时持有revision metadata和所选object lease，避免delete/GC竞态。它记录source identity、exporter identity、destination fact和partial/failure；Exporter不拥有或删除源。输出失败返回infrastructure result，不改写OperationOutcome。Android MediaStore/SAF写入是adapter；视觉选择留给UI。
 
