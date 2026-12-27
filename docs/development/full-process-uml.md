@@ -2692,7 +2692,7 @@ flowchart LR
   PREP_FACTS --> COPY[copyStandardPreparation<br/>原事务内复制已捕获归档与Feature bytes<br/>核digest-size / 只读source；不回读live选择]
   COPY --> MATERIAL[AndroidBundleMaterializer<br/>有序代码根、资源与选定ABI native文件]
   SDK[唯一plugin-sdk入口 / 当前Android后端] --> DEFAULT_COMPILE[KSP默认参数事实 / 原compiler plugin<br/>ClassGeneratorExtension在class输出前转发默认mask]
-  DEFAULT_COMPILE --> PROJECTION[OperationClassProjection / D8<br/>原FQN API与版本私有Implementation<br/>最终DEX清单 / 精确源JAR摘要 / API内容摘要]
+  DEFAULT_COMPILE --> PROJECTION[OperationClassProjection / D8<br/>原FQN API与版本私有Implementation<br/>具体类默认入口经实例虚桥转发本版本stub<br/>最终DEX清单 / 精确源JAR摘要 / API内容摘要]
   PROJECTION --> SCAN_ZIP
   MATERIAL --> MODULES[原PluginModuleRuntime.openCaptured<br/>完整固定依赖图先核验再开loader<br/>共享API节点 / 独立实现节点]
   MODULES --> LOADER[原AndroidModuleClassLoaderFactory<br/>固定Class来源 / 缺失不回退<br/>固定资源与native file URL]
@@ -2760,3 +2760,7 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 API31 AVD 的真实 Diagnose settingsAndStorageMigrationsKeepDomainAndCapturedGenerations 通过（1 test / 0 failures/errors/skips，03:26:46）：覆盖双域、未启用且域外目标、捕获后旧写入、幂等、失败不切代、新 Host 读取新代及旧对象保持旧代。原 Resource 进程恢复用例因域路径变化调整等待点定位，定点复验通过（1/0，03:27:34）。这些证据不代表 Settings/Storage 提交窗口进程死亡、断电或物理真机通过；捕获异常准备对象清理由代码审查核对，未故障注入。
 
 2026-12-27 函数默认参数（`c004f170`；类型来源修复 `163bad40`）：原 FunctionOperationRenderer 与唯一 SDK compiler plugin 已接通 typed callable 的 Kotlin 默认 mask 转发。生成 invoke$default → 已绑定 contract 内部桥 → 所选 provider 原生 $default；ClassGeneratorExtension 在 class 输出前完成转换，普通完整实参 invoke 路径保持直调。原 shape 携带并冻结 defaultArguments，原绑定器识别可省略集合冲突；suspend 来自声明事实。API31 AVD 原两条 Diagnose 用例通过（03:55:54，2/0），覆盖默认参数主要形态及撤出后晚调用；兼容负例为真实捕获目录副本的事实故障注入。继承/外部声明/value-class mangling/inline-reified、具体类直接默认调用及物理真机未据此关闭。已公开的 Feature ID 同批加入 Host 精确类型来源。
+
+2026-12-27 具体类默认调用（`2c820ce8`）：原 OperationClassProjection 保留 canonical 静态默认入口，经接收实例虚桥进入所选版本私有原生 stub。调用者仍直接调用注入对象，无新包装 API。默认参数目录统一从实际 functions 生成，删除 publication 重复事实，并补齐 suspend/返回类型/JVM 名兼容信息。Diagnose 同 bundle 双 caller 在撤出和关闭后验证版本默认值、独立实例计数、显式 null、泛型及宽参数 suspend；整 object、继承/self-type 和物理真机仍未据此验证。
+
+本批证据：API31 AVD 2026-12-27T04:16:45，原 Diagnose 双版本用例 1/0，`class-default-diagnose-review-verified.log`；独立代码复审已关闭默认签名兼容缺口。

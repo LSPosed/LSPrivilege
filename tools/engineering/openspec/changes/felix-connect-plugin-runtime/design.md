@@ -136,6 +136,14 @@ val text = echo("generic") // 同一 callable 保留方法级泛型
 
 **本批证据边界。** 真实 Diagnose 原独立贡献和双版本用例通过（API31 AVD，XML 2026-12-27T03:55:54，2 tests / 0 failures/errors/skips；`shared/build/operation-default-binding-final.log`）。实际调用包含任意已测子集省略、显式 null、私有计数及前参默认依赖、generic/context/extension/suspend/vararg、Long/Double、33 参数跨 mask 与 extension 位移、object/@JvmStatic，以及非 suspend 的显式 Continuation；调用仍发生在禁用、撤出、删除原归档与管理 close 之后。对真实捕获目录副本清空一个版本的默认事实，再经原加载器和 StandardBindingPlan 验证具名冲突与其他绑定保留；这是目录事实故障注入，不声称已安装运行完整不兼容源码版本。编译期间真实增量路径未使用 daemon fallback；先前复制默认表达式触发私有访问的失败方案已删除，未记为通过。继承默认值、第三方预编译声明、value-class/JVM 名称 mangling、inline/reified、普通具体类直接调用的默认桥、完整外部类型闭包与物理真机仍未由本批证据关闭。已有构造与 DI 边界不变。非作者 optional_operation_code_review 已关闭 Continuation 误分类 finding，限定范围剩余确认阻断 0；Feature ID 路由单独提交 `163bad40`。
 
+**具体类默认调用实施（2026-12-27，`2c820ce8`）。** 原 `OperationClassProjection` 原位保留 canonical 类的 Kotlin 静态 `$default` 入口，将其转发到接收实例的 synthetic 虚桥，再进入该版本私有 Implementation 的原生 `$default`。外部调用不再把这类入口改写到 caller 自己版本的静态实现。mask、Continuation、宽参数与 marker 按原 descriptor 转发；默认表达式仍由该实例版本的 Kotlin 编译结果执行。调用者继续直接 `operation.defaultSnapshot()`，无需 bind 包装或新注解。既有构造能力不变，不扩展自动 DI。
+
+声明目录的默认参数事实直接由同一 functions 集合产生，覆盖具体类、合同声明和函数组；删除 publication 中重复携带的 defaultArguments。默认事实在原 source signature 上另记 suspend、返回类型和显式/默认 JVM 名，避免 generic/context/extension 的完整 shape 为 UNAVAILABLE 时放过这些差异。生成 callable 的身份格式保持原样。
+
+本批在真实 Diagnose 的同 bundle A/B 中分别注入 v1/v2 具体类，撤出、禁用、删除原归档并关闭管理 runtime 后直接调用默认参数方法，覆盖实例私有计数、前参引用、显式 null、完整实参、泛型与 Long/Double suspend 默认参数；另一个根实例计数独立。沿用原捕获目录副本故障注入，修改 genericDefault 的 suspend/返回事实，要求原 StandardBindingPlan 报 ContractDefaultConflict，独立 Operation 仍可绑定。这是目录兼容负例，不是独立不兼容编译产物安装证明。整体 object 多版本、继承/self-type、value-class mangling、inline/reified 和物理真机不由本批证据关闭。
+
+本批证据：非作者 optional_operation_code_review 定点复审无剩余确认问题；`class-default-diagnose-review-verified.log` BUILD SUCCESSFUL 5s，API31 AVD XML 2026-12-27T04:16:45，1 test / 0 failures/errors/skips。审查修正后的两次失败均为测试代码问题（断言导入、renderType 的反引号字面量），读取实际生成目录后修复，再跑同一用例通过。未运行无关门禁。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
