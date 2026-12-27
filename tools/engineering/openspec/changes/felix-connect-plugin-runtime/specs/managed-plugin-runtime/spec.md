@@ -293,6 +293,49 @@ The deletion map SHALL be executed only after corresponding real consumers and d
 - **WHEN** an earlier KSP-holder fixture or API35 Connect experiment passed
 - **THEN** it does not close the current direct-definition discovery and caller-private factory execution, Feature/Repository, platform or real product gates of this revised architecture
 
+### Requirement: Bind Operations once with explicit optional absence
+
+Class, object and function Operations SHALL bind to the frozen caller selection before use. Calls on delivered values MUST NOT reselect live implementations. Optional binding SHALL return absence only for a missing candidate, not for ambiguity, invalid explicit selections, type failures or construction failures. Contract API types MUST remain linkable even when implementations are absent.
+
+#### Scenario: Nullable constructor dependency
+
+- **WHEN** a declared Operation constructor dependency is nullable or has a Kotlin default
+- **THEN** an available candidate is injected; absence uses the default if present, otherwise null for nullable types
+- **AND** missing required dependencies fail their dependent binding without preventing unrelated usable bindings
+
+#### Scenario: Bound function receiver and declaration identity
+
+- **WHEN** a caller binds a published member function and invokes that bound value repeatedly
+- **THEN** calls reuse its receiver from existing construction/injection or declared factory paths without per-call resolve
+- **AND** generated identity distinguishes declarations with equal function types without a new OperationReference annotation or manual registry
+- **AND** separately binding methods does not imply a shared instance; shared state requires the same receiver source
+
+#### Scenario: Optional binding does not hide a broken implementation
+
+- **WHEN** an optional candidate exists but is ambiguous, incompatible or fails construction
+- **THEN** binding reports the failure instead of returning null or selecting a fallback
+- **AND** no missing implementation forces execution of its optional factory during discovery
+
+### Requirement: Distribute local public types with exact version identity
+
+Operation API distribution SHALL include the transitive public signature type dependencies. Local arguments/results SHALL pass as ordinary objects. Shared contracts and DTOs SHALL have compatible actual Class identities. Shape equality MUST NOT replace assignability. Container mapping MUST remain independent of local type delivery.
+
+#### Scenario: Compatible versions and private return subtype
+
+- **WHEN** callers in one bundle bind different implementation versions against a common compatible API
+- **THEN** DTOs and callbacks cross the local call using exact shared type routes and selected implementations
+- **AND** a private returned subtype is allowed when assignable to the declared shared public type
+
+#### Scenario: Incompatible public DTO versions
+
+- **WHEN** two versions require incompatible public DTO or method types
+- **THEN** binding reports the incompatible common type space rather than casting equal names or silently serializing between them
+
+#### Scenario: Frozen bound value survives management changes
+
+- **WHEN** a caller retains a bound object or callable while its plugin is updated or withdrawn
+- **THEN** it retains the original receiver, implementation and late-load material ownership without live reselection or forced ordinary-object invalidation
+
 ### Requirement: Local Kotlin signatures are independent of transport mapping
 
 Local Operations SHALL preserve Kotlin method semantics to the extent supported by the project compiler and qualified invocation bridge. Parameter counts, result wrappers and serializability MUST NOT be restricted by Container or script transport. Container SHALL own explicit argument/result mapping and resource delivery at physical boundaries.

@@ -223,7 +223,11 @@ flowchart TD
   TYPE --> META
   META --> DI[caller侧exactKey生成factory / provider自身Context]
   DI --> AGG[调用者持有贡献实例 / 点owner聚合]
-  AGG --> CALL[resolve-extensions普通调用 / 原Kotlin语义]
+  DI --> OPBIND[class-object-function先绑定 / 可选只处理缺失]
+  OPBIND --> CALL[持有实例或typed callable / 使用时不重选]
+  AGG --> CALL
+  TYPE --> APIIO[公开签名类型依赖 / 共同Class身份与版本边界]
+  APIIO --> OPBIND
   ANDROID --> TOKEN[材料token / transfer互斥 / 引用队列与实际资源owner]
   CALL --> TOKEN
   CALL --> LAMBDA[后续通用Container.execute lambda / 原R映射]

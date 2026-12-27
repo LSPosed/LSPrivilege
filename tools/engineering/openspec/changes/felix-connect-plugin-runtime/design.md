@@ -63,6 +63,50 @@
 
 唯一公开构建入口为`org.lsposed.lsprivilege.plugin-sdk`，真实SDK源码/配置归`plugin-devel`，根settings通过`pluginManagement.includeBuild("plugin-devel/sdk-gradle-plugin")`加载同目录的SDK构建，随主工程导入、不另行手工链接；用户已明确删除根`buildSrc`，不恢复薄bootstrap；真实bundled已使用此入口，旧producer ID/实现已删除且不留别名，不把旧.glplugin包装为标准ZIP。KernelSnitch直接标记具体Operation类，不增加interface+Contribution拆分。真实业务测试以Diagnose及独立Provider为入口，不恢复example。
 
+<a id="operation-binding-contract"></a>
+
+#### Operation：先绑定再使用、可选引用及类型分发
+
+本节按本轮用户要求修订公开合同，取代此前函数入口每次 resolve 的目标描述；只授权设计更新，暂停中的生产实施不因本文恢复。Operation 仍是通用本地能力，统一资源读取仍走 contribution。沿用 `resolve<T>()` 命名，无需新增一套 bind 容器；语义是取得 caller/domain 已冻结选择对应的实例，然后正常使用。
+
+**统一绑定语义。** class 返回具体类型实例；整体发布的 object 返回选定类型空间的 object；单函数返回已绑定接收者和实现的类型化 callable。可选形式 `resolveOrNull<T>()` 返回实例或 null，函数提供等价的生成绑定入口。绑定成功后普通调用不重新 resolve、不回读 live selection，不逐方法检查插件是否已禁用。重复显式 resolve 可以重新构造普通 class，不承诺框架全局或 caller 级单例缓存；一个已持有的实例/callable 多次调用复用它的接收者。object 遵守实际 defining loader 中的 Kotlin 单例语义，不承诺每个 caller 一个副本。
+
+**可选不等于吞错。** 显式可选绑定仅在当前冻结选择中无可用候选时返回 null；显式选择指向无效目标、SINGLE 歧义、合同/实际 Class 不兼容、构造异常和循环依赖仍报告具名错误，不降为 null。必需依赖缺失使依赖它的构造/绑定失败，而不阻止不依赖它的功能；准备阶段可记录引用图诊断，不为未使用的可选边执行 factory。损坏的工件/声明/类型来源图仍可阻止对应图准备，不能承诺任意坏插件都无影响。可选引用不能解决调用者字节码缺少合同类型导致的链接失败：合同 API 工件仍须可分发、可链接，缺的是实现候选。
+
+构造参数中已识别为 Operation 依赖的非空类型为必需；nullable 类型为可选。`Foo? = null` 在有候选时注入，缺失时使用声明默认值；无默认值的 nullable 缺失注入 null。非空 Operation 参数带默认值时，缺失可使用该默认值，有候选仍注入；默认表达式遵守 Kotlin 语义，不复制求值。以上规则仅用于明确的 Operation 依赖，不把普通标量/配置参数或任意函数类型都解释为服务。可选函数依赖也必须携带生成入口的声明身份；只有 `(A) -> B` 的构造参数不足以判定哪个函数，不能用参数名或发现顺序猜测。
+
+**成员函数的 receiver。** 顶层函数无需 receiver；object/companion 方法绑定其既有单例；普通类方法复用现有生成构造、构造参数注入和已声明 factory 的实例来源，不另建成员函数实例容器，不要求给整个类补标 Contribution。绑定得到接收者后只转发目标方法。若要多个成员共享同一有状态实例，应先取得该实例再取其成员 callable，或使用同一已声明实例来源；独立绑定两个成员不隐含单例化。任意运行时外部对象动态注册为公共 Operation 不属于本次新增能力。既有 final/构造器限制是实现状态，不能倒推为业务需求。
+
+**作者和调用者形态。** 作者仍只使用现有 `@Operation`，可标 class、object、顶层函数或成员函数，不增加 `OperationReference` 注解。以下 class 用法是目标合同，`resolveOrNull` 尚未实现：
+
+```kotlin
+val scan = operations.resolve<ScanOperations>()
+val result = scan.find(text, strict = true)
+val optionalScan = operations.resolveOrNull<ScanOperations>()
+val optionalResult = optionalScan?.find(text, strict = true)
+```
+
+函数应同样是“取得一次 → 调用多次”。生成工具从原声明的 owner、名称、Operation ID、重载签名生成可区分的绑定入口，调用者不写 string key、手工包装类或注册表。概念用法为 `val find = <生成的 find 绑定入口>(operations); find(text, true)`；这不是现有可编译 API。具体生成名和重载消歧拼写留给 SDK 细化，不在本次虚构 `operations.resolve<(A) -> B>()` 或假设 `object::method` 不会提前初始化原实现。普通非泛型函数优先交付 Kotlin 函数对象；需要保留泛型方法、默认参数或具名参数时允许工具生成具名 typed callable，不能谎称普通 lambda 类型能保留全部 Kotlin 声明信息。作者不用维护该类型，适配仅在绑定时发生，不退回每调用重选的通用分发器。
+
+**输入输出及多版本。** 调用者获得 Operation 合同 API 及其公开签名所需的传递类型依赖；参数、返回值、公开父类型、泛型边界/嵌套类型、callback 等公开可见类型必须有精确来源。普通本地调用直接传对象，不强制 Serializable、JSON、Request/Report 或字段投影；Container 独立负责物理边界的映射。平台/共享库类型由固定图指向共同来源；插件公开 DTO 也必须在交互双方可赋值，不能各自载入同名 DTO 再强转。签名中包含可见类型不代表复制实现的全部私有依赖。
+
+同一 caller bundle 中 A/B 选同名 Operation v1/v2，只有同一可赋值合同空间兼容时才可沿共同静态类型使用。合同 ID/shape 相同只是必要描述，不替代实际 Class 身份和二进制兼容性；返回的实现私有子类若满足共同公开父类型可以使用，不要求所有实际返回对象类都提升为 API。若 v1/v2 公开 DTO/签名不兼容，保留不同合同/类型空间并诊断不能直接混用，不在本地暗做序列化转换。具体类投影及 API 依赖闭包由现有 SDK/加载图职责承接，不另设旁路加载器。
+
+绑定固定实现、接收者及其类型/代码材料；更新、禁用、逻辑撤出不改变已交付引用。晚加载类、资源、native 仍由原材料 owner 保留，直至实际引用/资源使用结束；这不是业务可变状态自动快照。Settings/Storage 继续按隔离域和数据代规则，Resource 继续原 revision/冻结规则。
+
+| 能力 | 本轮只读核实的当前状态 | 待实施与证据边界 |
+| --- | --- | --- |
+| class/object resolve 后直接使用 | `OperationIdentity` / `ScopedOperations` 已有必需绑定；业务对象不逐调用 resolve | 保持，不增加长期实例缓存 |
+| 可选引用/默认参数 | 无 resolveOrNull；`DefinitionProviderRenderer` nullable 仍按必需查询，普通默认参数跳过注入 | 增加缺失语义和生成元数据；不能标已实现 |
+| 单函数先绑定 | `FunctionOperationRenderer` 生成 contract/adapter，入口每调用 resolve | 改为一次绑定的 callable；泛型/默认参数等逐项保留或明确诊断 |
+| 成员 receiver 构造 | 当前生成器已有普通类/object/factory 路径及构造限制 | 复用原路径，核实实例复用而非引入第二套管理 |
+| 本地 I/O | 原生对象传递已有 | 完整公开签名依赖闭包未证；`OperationClassProjection` 当前从部分具体类/EP 起点收集，不能替代全形态证明 |
+| 多版本/冻结 | 既有 Diagnose 有具体类双版本与撤出链证据 | 证据不覆盖新可选/函数绑定或任意 DTO；新目标不得沿用旧 PASS |
+
+**设计审查记录（2026-12-27）。** 作者按 lsprivilege-author-self-check 自检；非作者 `operation_binding_design_review`（gpt-6.1-sol / medium）按 lsprivilege-design-critic 审查 HEAD `fcf800ff` 上本节、对应规范及目标图差异，阻断 0，无待复审 finding。OpenSpec strict 与本轮 diff whitespace 检查通过；不代表实现或设备通过，用户本轮仅授权设计更新。
+
+**后续实施顺序与最小验证。** 先原位补元数据及 Host 可选绑定，再替换函数生成入口和 receiver 绑定，随后补公开签名类型闭包/多版本路由；逐批删除失去消费者的旧入口，不并行新建运行系统。只在真实 Diagnose 链增加能区分新行为的必要场景：缺失可选而其他功能可用、有候选注入/无候选默认、歧义和构造失败不吞错；同一个函数绑定多次调用保持 receiver 状态；同签名不同声明不混淆；A/B 双版本携带 DTO/callback 的实际可赋值交互及不兼容拒绝；捕获后撤出仍沿原实例和晚加载材料。优先复用既有场景，不新建资格工程，本轮不运行产品测试。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
@@ -438,6 +482,8 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 ### 10. H6后继路线图：安卓功能按模块交付，Desktop最后实现
 
 本节取代上一版M0–M7验证主题排期，作为当前功能实施顺序唯一入口；§9的V编号只用于验收覆盖。最新用户明确Android优先，当前路线图全部Android功能、非UI审计和UI完成后，再实现Desktop actual。主机JVM单元测试/标准兼容检查只是开发手段，不再单设JVM产品纵切作为Android前置，也不要求Desktop worker、平台actual或UI通过才能交付Android。平台公共合同保持可实现性，不提前开发第二平台。
+
+本轮 Operation 修订仅授权设计更新：步骤1/3按[绑定合同](#operation-binding-contract)细化可选元数据、函数绑定生成和 Host 语义，步骤2承接公开签名类型闭包；不恢复暂停中的生产实施。以下历史实施批准不扩大本轮范围。
 
 用户此前已批准加载架构差异并恢复实施；构造层重评曾暂停生产，现已获批准恢复，原批准和历史证据保持原范围。下表每一行明确要写什么模块、先后依赖和用户可观察结果。已有功能不是一律重写：模块负责人先核当前实现，直接复用未受影响业务，只替换旧运行时接线；不以已存在文件或旧测试等同新合同通过。
 
