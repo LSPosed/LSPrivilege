@@ -218,6 +218,10 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 本批不承诺跨版本直接读取对方私有字段或调用对方私有算法：两个 implementation 仅共享公开合同，私有布局/算法没有由 shape 建立兼容协议。这是仍待澄清的 Self 语义边界，不新增禁止 Self 的规则，也不把普通公开交互通过外推为完整 Kotlin、公开 nested 类型闭包、任意继承、物理真机或最终 GC/unload 已完成。
 
+**公开 nested DTO 的共同身份（2026-12-27，`c42880b4`）。** 原 shared 闭包已经能从公开签名找到 Operation 内部 DTO，但随后按 `Operation$*` 前缀生成 renamed，且私有输出分支优先于 shared，仍会把公开 DTO 搬到私有实现。原 OperationClassProjection 现让已属于 shared 的非 Operation 类型退出私有改名集合；真实 Operation 本身继续投影。canonical 的 InnerClasses 元数据保留共同公开类型，使普通 Java declaredClasses 能发现对应 nested DTO。没有把 private helper 一并共享，也没有第二份类型注册表。
+
+真实 Diagnose 增加 static nested `PublicValue<T>`，沿原 A/B 双版本、撤出/删归档/close 后路径实际返回并双向传参，检查两份 DTO 的实际 Class 相同且等于调用者静态引用；普通/default 参数返回对方 identity，declaredClasses 含该类型。原 private nested Peer 场景继续执行。最终两版 API 摘要同为6b3b5eedfefa412dd5aba0fb213815dfb835bc25b240e8352d22b6da47711e26，API 含 DiagnoseVersionOperation$PublicValue，私有集合保留 DiagnoseVersionOperation__Implementation$Peer，无私有 PublicValue。operation-public-nested-value.log SUCCESS48s，API31 ARM64 AVD XML2026-12-27T06:20:23，1 test / 0 failures / 0 errors / 0 skipped。非作者 optional_operation_code_review 对当前四文件差异定点复核，无确认阻断；审查未运行构建。未据此证明捕获 outer 的 inner 类、带版本私有行为的任意 DTO、公开 nested Operation 或物理真机；未重跑无关用例。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
