@@ -2796,3 +2796,5 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 Self 值类型与物理 owner 已在原 OperationClassProjection 分开：公开参数/返回/virtual 交互走共同 canonical，私有布局访问及构造/static 实现保持版本 owner；旧协变 self return 补桥删除，无新增分发器。真实 Diagnose 双版本撤出后双向传 Self（包含默认值、私有 helper/nested 参数、字段及数组），API31 ARM64 AVD06:12:41为1/0。跨版本私有布局协议与完整 Kotlin 支持仍未证明。
 
 2026-12-27 公开 nested DTO 已沿原 shared API 闭包保留共同身份，OperationClassProjection 不再按外层Operation前缀把它私有改名；canonical保留对应InnerClasses元数据。真实Diagnose PublicValue<T>双版本互传、default参数及declaredClasses通过，private Peer仍留私有实现（API31 ARM64 AVD06:20:23，1/0）。不外推捕获outer的inner类或任意DTO行为。
+
+2026-12-27 无消费者的 OperationDescriptor/OperationSurfaceDescriptor/OperationCall 及 OperationRuntime.kt 退出；仍被物理运行链使用的 OperationCallResult alias 原样归入 OperationOutcomes.kt。生产类调用仍走 ScopedOperations/factory；旧 GeneratedOperationRoute 测试迁移及物理边界消费者未由本批关闭。API实际dump与baseline一致、shared Android主源码编译通过，无设备重测。

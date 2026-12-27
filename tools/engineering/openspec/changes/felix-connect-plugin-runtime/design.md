@@ -222,6 +222,10 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 真实 Diagnose 增加 static nested `PublicValue<T>`，沿原 A/B 双版本、撤出/删归档/close 后路径实际返回并双向传参，检查两份 DTO 的实际 Class 相同且等于调用者静态引用；普通/default 参数返回对方 identity，declaredClasses 含该类型。原 private nested Peer 场景继续执行。最终两版 API 摘要同为6b3b5eedfefa412dd5aba0fb213815dfb835bc25b240e8352d22b6da47711e26，API 含 DiagnoseVersionOperation$PublicValue，私有集合保留 DiagnoseVersionOperation__Implementation$Peer，无私有 PublicValue。operation-public-nested-value.log SUCCESS48s，API31 ARM64 AVD XML2026-12-27T06:20:23，1 test / 0 failures / 0 errors / 0 skipped。非作者 optional_operation_code_review 对当前四文件差异定点复核，无确认阻断；审查未运行构建。未据此证明捕获 outer 的 inner 类、带版本私有行为的任意 DTO、公开 nested Operation 或物理真机；未重跑无关用例。
 
+**无消费者的旧 Operation 描述层退出（2026-12-27，`5e28dd8a`）。** 核对真实 KernelSnitch 后确认其已采用 object 中两个标注方法、辅助逻辑归 object、DTO 在 dto 子包，无需再迁移一遍。全仓源码/生成器/真实 bundled 核对发现 OperationDescriptor、OperationSurfaceDescriptor、OperationCall 只剩 SDK 定义和未使用 import；本批删除三个类型及对应 API baseline，OperationRuntime.kt 不再保留空壳。仍被物理运行链使用的 OperationCallResult 原样移至 OperationOutcomes.kt，OperationRef/Value/Outcome/Fact 及旧 metadata 的实际消费者不在本批删除范围。GeneratedOperationRoute 仍被未迁移的旧 JVM 测试引用，未用删除 mock 冒充完成测试迁移。
+
+必要验证仅为 `:plugin-devel:api:generatePluginApiDump :shared:compileAndroidMain`，retired-operation-descriptors.log SUCCESS11s；移除三类后实际 dump 额外暴露既有 baseline 漏记已批准 Operations.resolveOrNull 的两行，已按当前真实 dump 定点补齐，无生产 API 新增。最终 baseline 与实际 dump 字节相同，diff 检查通过；没有运行设备用例或无关测试。非作者 optional_operation_code_review 定点复核删除边界、alias 及 baseline 补记，无具名阻断。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
