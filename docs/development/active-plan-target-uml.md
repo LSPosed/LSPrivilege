@@ -241,6 +241,8 @@ flowchart TD
   DI --> LIVE[ResourceReader贡献 / 实际K-T类型与原factory]
   SOURCE --> LIVE
   ROOM --> CONTENT[原位收缩的流式文件层 / 准备-打开-删除]
+  ROOM -. 待批准范围扩展 .-> STORES[五类内容消费者共用schema与状态协议 / authority物理边界不合并]
+  STORES -.-> CONTENT
   ROOM --> RETAIN[短事务固定revision与保留 / 发布和回收状态]
   RETAIN --> CONTENT
   LIVE --> PROJECT
