@@ -743,6 +743,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(firstCounts.map { it + 1 }, secondCounts)
             assertEquals(listOf("diagnose.document.v7", "diagnose.document.v7"), type.getMethod("resourceContracts").invoke(caller))
             assertEquals(expectedIdentities, type.getMethod("selfReturns").invoke(caller))
+            assertEquals(expectedIdentities.reversed(), type.getMethod("peerIdentities").invoke(caller))
             assertEquals(listOf("one:field", "two:field"), type.getMethod("fieldValues").invoke(caller))
             fun boundResults(count: Int) = listOf("one", "two").map { version ->
                 listOf("$version:$count", "other:$version:$count", "$version:$count", "42", "generic", "null",

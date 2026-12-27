@@ -31,6 +31,20 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
 
     fun self(): DiagnoseVersionOperation = this
 
+    private var peer: DiagnoseVersionOperation? = null
+
+    private class Peer(val value: DiagnoseVersionOperation)
+
+    private fun retainPeer(other: DiagnoseVersionOperation): DiagnoseVersionOperation = extractPeer(Peer(other))
+
+    private fun extractPeer(peer: Peer): DiagnoseVersionOperation =
+        if (peer.value === this) this else peer.value
+
+    fun peerIdentity(other: DiagnoseVersionOperation = this): String {
+        peer = other
+        return arrayOf(retainPeer(requireNotNull(peer))).single().identity()
+    }
+
     fun selfDefault(value: Long = 9L, fraction: Double = 2.5): DiagnoseVersionOperation {
         check(value == 9L && fraction == 2.5)
         return this

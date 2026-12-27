@@ -3,6 +3,7 @@ package org.lsposed.lsprivilege.buildlogic.androidplugin
 import com.fasterxml.jackson.databind.JsonNode
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.Handle
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.Type
 import org.objectweb.asm.commons.ClassRemapper
@@ -11,6 +12,8 @@ import org.objectweb.asm.signature.SignatureReader
 import org.objectweb.asm.signature.SignatureVisitor
 import org.objectweb.asm.tree.ClassNode
 import org.objectweb.asm.tree.FieldInsnNode
+import org.objectweb.asm.tree.InvokeDynamicInsnNode
+import org.objectweb.asm.tree.InsnList
 import org.objectweb.asm.tree.InsnNode
 import org.objectweb.asm.tree.LdcInsnNode
 import org.objectweb.asm.tree.MethodInsnNode
@@ -26,7 +29,7 @@ internal object OperationClassProjection {
     fun project(classes: Map<String, ByteArray>, declarations: JsonNode): Result {
         val nodes = classes.values.associate { bytes ->
             val node = ClassNode()
-            ClassReader(bytes).accept(node, 0)
+            ClassReader(bytes).accept(node, ClassReader.EXPAND_FRAMES)
             node.name to node
         }
         val operations = declarations.filter {
@@ -104,17 +107,44 @@ internal object OperationClassProjection {
             val owner = operations.single { name == it || name.startsWith("$it$") }
             return object : Remapper(Opcodes.ASM9) {
                 override fun map(internalName: String): String =
-                    if (internalName == owner || internalName.startsWith("$owner$")) renamed[internalName] ?: internalName else internalName
+                    if (internalName.startsWith("$owner$")) renamed[internalName] ?: internalName else internalName
             }
         }
         fun bytes(node: ClassNode): ByteArray = ClassWriter(0).also(node::accept).toByteArray()
+        fun defaultImplementationDescriptor(owner: String, descriptor: String): String {
+            val mapped = remapper(owner).mapMethodDesc(descriptor)
+            val arguments = Type.getArgumentTypes(mapped)
+            arguments[0] = Type.getObjectType(renamed.getValue(owner))
+            return Type.getMethodDescriptor(Type.getReturnType(mapped), *arguments)
+        }
+        val implementationHandles = object : Remapper(Opcodes.ASM9) {
+            override fun mapValue(value: Any): Any {
+                if (value !is Handle || value.owner !in operations) return super.mapValue(value)
+                val field = value.tag in setOf(Opcodes.H_GETFIELD, Opcodes.H_PUTFIELD, Opcodes.H_GETSTATIC, Opcodes.H_PUTSTATIC)
+                val physical = field || value.tag == Opcodes.H_NEWINVOKESPECIAL ||
+                    (value.tag == Opcodes.H_INVOKESTATIC && !isContractDefault(value.owner, value.name, value.desc)) ||
+                    nodes.getValue(value.owner).methods.any {
+                        it.name == value.name && remapper(value.owner).mapMethodDesc(it.desc) == value.desc && it.access and Opcodes.ACC_PRIVATE != 0
+                    }
+                if (!physical) return value
+                val descriptor = if (field && value.name == "INSTANCE" && value.desc == "L${value.owner};")
+                    "L${renamed.getValue(value.owner)};" else value.desc
+                return Handle(value.tag, renamed.getValue(value.owner), value.name, descriptor, value.isInterface)
+            }
+        }
         fun implementationBytes(node: ClassNode): ByteArray {
             node.methods.forEach { method ->
                 method.instructions.forEach { instruction ->
                     when (instruction) {
+                        is InvokeDynamicInsnNode -> {
+                            instruction.bsm = implementationHandles.mapValue(instruction.bsm) as Handle
+                            instruction.bsmArgs = instruction.bsmArgs.map(implementationHandles::mapValue).toTypedArray()
+                        }
+                        is LdcInsnNode -> instruction.cst = implementationHandles.mapValue(instruction.cst)
                         is FieldInsnNode -> if (instruction.owner in operations &&
                             instruction.opcode in setOf(Opcodes.GETSTATIC, Opcodes.PUTSTATIC)) {
-                            instruction.desc = remapper(instruction.owner).mapDesc(instruction.desc)
+                            instruction.desc = if (instruction.name == "INSTANCE" && instruction.desc == "L${instruction.owner};")
+                                "L${renamed.getValue(instruction.owner)};" else remapper(instruction.owner).mapDesc(instruction.desc)
                             instruction.owner = renamed.getValue(instruction.owner)
                         }
                         is MethodInsnNode -> if (instruction.owner in operations && instruction.opcode == Opcodes.INVOKESTATIC &&
@@ -160,7 +190,54 @@ internal object OperationClassProjection {
                     }
                     val body = ClassNode()
                     original.accept(ClassRemapper(body, remapper(name)))
+                    body.name = renamed.getValue(name)
                     body.superName = name
+                    body.fields.filter { it.name == "INSTANCE" && it.desc == "L$name;" }.forEach { it.desc = "L${body.name};" }
+                    body.methods.forEach { method ->
+                        val defaultReceiver = isContractDefault(name, method.name, method.desc)
+                        if (defaultReceiver) method.desc = defaultImplementationDescriptor(name, method.desc)
+                        method.instructions.forEach { instruction ->
+                            when (instruction) {
+                                is FieldInsnNode -> if (instruction.owner == name &&
+                                    instruction.opcode in setOf(Opcodes.GETFIELD, Opcodes.PUTFIELD)) instruction.owner = body.name
+                                is TypeInsnNode -> if (instruction.opcode == Opcodes.NEW && instruction.desc == name)
+                                    instruction.desc = body.name
+                                is MethodInsnNode -> if (instruction.owner == name &&
+                                    (instruction.name == "<init>" || original.methods.any {
+                                        it.name == instruction.name && remapper(name).mapMethodDesc(it.desc) == instruction.desc && it.access and Opcodes.ACC_PRIVATE != 0
+                                    })) instruction.owner = body.name
+                            }
+                        }
+                    }
+                    // Private layout belongs to this implementation, while ordinary Self values
+                    // retain their common type. Cast only at an actual private-layout access.
+                    body.methods.forEach { method ->
+                        val temporaryBase = method.maxLocals
+                        method.instructions.toArray().forEach { instruction ->
+                            val arguments = when {
+                                instruction is FieldInsnNode && instruction.owner == body.name &&
+                                    instruction.opcode == Opcodes.GETFIELD -> emptyArray<Type>()
+                                instruction is FieldInsnNode && instruction.owner == body.name &&
+                                    instruction.opcode == Opcodes.PUTFIELD -> arrayOf(Type.getType(instruction.desc))
+                                instruction is MethodInsnNode && instruction.owner == body.name &&
+                                    instruction.opcode != Opcodes.INVOKESTATIC && instruction.name != "<init>" ->
+                                    Type.getArgumentTypes(instruction.desc)
+                                else -> return@forEach
+                            }
+                            var next = temporaryBase
+                            val slots = arguments.map { type -> next.also { next += type.size } }
+                            val prefix = InsnList()
+                            arguments.indices.reversed().forEach { index ->
+                                prefix.add(VarInsnNode(arguments[index].getOpcode(Opcodes.ISTORE), slots[index]))
+                            }
+                            prefix.add(TypeInsnNode(Opcodes.CHECKCAST, body.name))
+                            arguments.indices.forEach { index ->
+                                prefix.add(VarInsnNode(arguments[index].getOpcode(Opcodes.ILOAD), slots[index]))
+                            }
+                            method.instructions.insertBefore(instruction, prefix)
+                            method.maxLocals = maxOf(method.maxLocals, next)
+                        }
+                    }
                     body.methods.filter { it.name == "<init>" }.forEach { method ->
                         method.instructions.filterIsInstance<MethodInsnNode>().filter {
                             it.opcode == Opcodes.INVOKESPECIAL && it.owner == "java/lang/Object" && it.name == "<init>"
@@ -169,31 +246,6 @@ internal object OperationClassProjection {
                             while (receiver != null && receiver.opcode < 0) receiver = receiver.previous
                             receiver is VarInsnNode && receiver.opcode == Opcodes.ALOAD && receiver.`var` == 0
                         }.forEach { it.owner = name }
-                    }
-                    // Renaming a self return changes the JVM descriptor. Keep the contract entry,
-                    // just as Kotlin emits a covariant-return bridge for an ordinary override.
-                    original.methods.filter { method ->
-                        method.access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_PROTECTED) != 0 &&
-                            method.access and Opcodes.ACC_STATIC == 0 &&
-                            Type.getReturnType(method.desc) == Type.getObjectType(name) &&
-                            Type.getArgumentTypes(method.desc).contentEquals(
-                                Type.getArgumentTypes(remapper(name).mapMethodDesc(method.desc)))
-                    }.forEach { method ->
-                        val bridge = MethodNode(method.access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_PROTECTED) or
-                            Opcodes.ACC_BRIDGE or Opcodes.ACC_SYNTHETIC, method.name, method.desc, method.signature,
-                            method.exceptions.toTypedArray())
-                        bridge.instructions.add(VarInsnNode(Opcodes.ALOAD, 0))
-                        var slot = 1
-                        Type.getArgumentTypes(method.desc).forEach { argument ->
-                            bridge.instructions.add(VarInsnNode(argument.getOpcode(Opcodes.ILOAD), slot))
-                            slot += argument.size
-                        }
-                        bridge.instructions.add(MethodInsnNode(Opcodes.INVOKEVIRTUAL, body.name, method.name,
-                            remapper(name).mapMethodDesc(method.desc), false))
-                        bridge.instructions.add(InsnNode(Opcodes.ARETURN))
-                        bridge.maxLocals = slot
-                        bridge.maxStack = slot
-                        body.methods.add(bridge)
                     }
                     defaultMethods.getValue(name).forEach { stub ->
                         val arguments = Type.getArgumentTypes(stub.desc).drop(1).toTypedArray()
@@ -224,7 +276,7 @@ internal object OperationClassProjection {
                         canonical.methods.add(entrance)
                         val implementationBridge = MethodNode(Opcodes.ACC_PUBLIC or Opcodes.ACC_SYNTHETIC,
                             bridgeName, bridgeDescriptor, null, stub.exceptions.toTypedArray())
-                        forwarding(implementationBridge, body.name, stub.name, remapper(name).mapMethodDesc(stub.desc), Opcodes.INVOKESTATIC)
+                        forwarding(implementationBridge, body.name, stub.name, defaultImplementationDescriptor(name, stub.desc), Opcodes.INVOKESTATIC)
                         body.methods.add(implementationBridge)
                     }
                     api["$name.class"] = bytes(canonical)

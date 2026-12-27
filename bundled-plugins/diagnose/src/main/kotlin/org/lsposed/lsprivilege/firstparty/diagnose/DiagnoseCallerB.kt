@@ -75,6 +75,7 @@ class DiagnoseCallerB(private val operation: DiagnoseVersionOperation, private v
 
     suspend fun read(): String = operation.snapshot()
     fun identity(): String = operation.identity()
+    fun operationInstance(): DiagnoseVersionOperation = operation
     fun contractType(): Class<*> = DiagnoseVersionOperation::class.java
     fun implementationType(): Class<*> = operation.javaClass
 }

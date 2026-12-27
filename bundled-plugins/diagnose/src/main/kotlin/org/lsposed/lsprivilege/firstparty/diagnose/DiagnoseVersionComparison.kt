@@ -28,6 +28,14 @@ class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val 
 
     fun selfReturns(): List<String> = listOf(first.selfReturns(), second.selfReturns())
 
+    fun peerIdentities(): List<String> {
+        val a = first.operationInstance()
+        val b = second.operationInstance()
+        check(a.peerIdentity() == first.identity())
+        check(b.peerIdentity() == second.identity())
+        return listOf(a.peerIdentity(b), b.peerIdentity(a))
+    }
+
     fun resourceContracts(): List<String> = listOf(first.resourceContract(), second.resourceContract())
 
     fun fieldValues(): List<String> = listOf(first.fieldValue(), second.fieldValue())
