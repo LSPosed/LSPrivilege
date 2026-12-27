@@ -816,12 +816,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.OperationDescriptor class public final
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
-TYPE org.lsposed.lsprivilege.plugin.api.OperationDispatcher interface public abstract
-  METHOD public abstract org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor getDescriptor()
-  METHOD public abstract java.lang.Object invoke(org.lsposed.lsprivilege.plugin.api.OperationCall,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.OperationOutcome<? extends org.lsposed.lsprivilege.plugin.api.OperationValue>>)
-  KOTLIN_PROPERTY descriptor:org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor
-  KOTLIN_FUNCTION invoke(VALUE:call:org.lsposed.lsprivilege.plugin.api.OperationCall:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationCallResult /* = org.lsposed.lsprivilege.plugin.api.OperationOutcome<org.lsposed.lsprivilege.plugin.api.OperationValue> */:suspend=true:typeParameters=[]
-
 TYPE org.lsposed.lsprivilege.plugin.api.OperationFact class public final
   CTOR public OperationFact(org.lsposed.lsprivilege.plugin.api.OperationInvocationId,org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,org.lsposed.lsprivilege.plugin.api.OperationTerminal,org.lsposed.lsprivilege.plugin.api.ExternalEffectState,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.OperationInvocationId component1()
@@ -1005,14 +999,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.OperationRef class public final
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationRegistry interface public abstract
-  METHOD public abstract java.util.List<org.lsposed.lsprivilege.plugin.api.OperationFact> facts()
-  METHOD public abstract java.lang.Object invoke(org.lsposed.lsprivilege.plugin.api.OperationCall,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.api.OperationOutcome<? extends org.lsposed.lsprivilege.plugin.api.OperationValue>>)
-  METHOD public abstract java.util.List<org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor> surfaces()
-  KOTLIN_FUNCTION facts():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.OperationFact>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION invoke(VALUE:call:org.lsposed.lsprivilege.plugin.api.OperationCall:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationCallResult /* = org.lsposed.lsprivilege.plugin.api.OperationOutcome<org.lsposed.lsprivilege.plugin.api.OperationValue> */:suspend=true:typeParameters=[]
-  KOTLIN_FUNCTION surfaces():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor>:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.OperationRequestEncoder interface public abstract
   METHOD public abstract java.lang.Object decodeResult(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,org.lsposed.lsprivilege.plugin.api.OperationOutcome<? extends org.lsposed.lsprivilege.plugin.api.OperationValue>)

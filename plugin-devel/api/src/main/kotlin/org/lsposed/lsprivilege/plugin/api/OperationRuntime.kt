@@ -127,17 +127,3 @@ interface OperationRequestEncoder {
 
     fun requestBinder(operation: OperationRef<*, *>): RootRequestBinder<*>? = null
 }
-
-interface OperationDispatcher {
-    val descriptor: OperationSurfaceDescriptor
-
-    suspend fun invoke(call: OperationCall): OperationCallResult
-}
-
-interface OperationRegistry {
-    fun surfaces(): List<OperationSurfaceDescriptor>
-
-    suspend fun invoke(call: OperationCall): OperationCallResult
-
-    fun facts(): List<OperationFact>
-}
