@@ -17,3 +17,6 @@
 -dontwarn androidx.window.extensions.core.util.function.Consumer
 -dontwarn androidx.window.extensions.core.util.function.Function
 -dontwarn androidx.window.extensions.core.util.function.Predicate
+
+# This test-owned projection model is constructed only through Resource reflection.
+-keep class org.lsposed.lsprivilege.data.plugin.DiagnoseCallerRuntimeDeviceTest$PlanHeading { *; }
