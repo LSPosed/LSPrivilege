@@ -22,6 +22,9 @@ class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val 
         }.sorted()
     }
 
+    fun singletons(): List<Any> = listOf(first.singletonIdentity(), second.singletonIdentity())
+    suspend fun singletonSnapshots(): List<String> = listOf(first.singletonSnapshot(), second.singletonSnapshot())
+
     suspend fun classDefaults(): List<List<String>> = listOf(first.classDefaults(), second.classDefaults())
 
     suspend fun boundFunctions(): List<List<String>> = listOf(first.boundFunctions(), second.boundFunctions())

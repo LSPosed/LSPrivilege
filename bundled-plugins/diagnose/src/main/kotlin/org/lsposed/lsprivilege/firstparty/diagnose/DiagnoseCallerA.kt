@@ -5,7 +5,7 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 
 @Operation(id = "diagnose.caller.a", domains = [ExecutionDomain.APP_UID])
-class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, context: PluginContext) {
+class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, private val singleton: DiagnoseVersionSingleton, context: PluginContext) {
     private val next = context.operations.bindNextValue()
     private val other = context.operations.bindOtherValue()
     private val suspended = context.operations.bindSuspendedValue()
@@ -37,6 +37,9 @@ class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, context: 
         varargDefaults(values = intArrayOf(2, 3)), wideDefaults(), manyDefaults("mask", p31 = 310), manyDefaults("mask", p0 = 7, p32 = 320), objectDefaults(), staticDefaults(),
         continuationDefaults(callback = kotlin.coroutines.Continuation(kotlin.coroutines.EmptyCoroutineContext) { it.getOrThrow() }),
         transform(DiagnoseFunctionValue("input")) { it.copy(text = it.text + ":callback") }.text)
+
+    fun singletonIdentity(): Any = singleton
+    suspend fun singletonSnapshot(): String = singleton.snapshot()
 
     suspend fun resourceCount(): Int = operation.resourceCount()
     suspend fun classDefaults(): List<String> = listOf(operation.defaultSnapshot(),

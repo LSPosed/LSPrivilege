@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -560,6 +561,8 @@ class DiagnoseCallerRuntimeDeviceTest {
                     StandardCallerSelection(entry, "operation", "diagnose.caller.b", callerB),
                     StandardCallerSelection(callerA, "operation", "diagnose.version", versionOne),
                     StandardCallerSelection(callerB, "operation", "diagnose.version", versionTwo),
+                    StandardCallerSelection(callerA, "operation", "diagnose.version.singleton", publication(first, "diagnose.version.singleton")),
+                    StandardCallerSelection(callerB, "operation", "diagnose.version.singleton", publication(second, "diagnose.version.singleton")),
                     StandardCallerSelection(callerA, "operation", "diagnose.bound.functions", publication(first, "diagnose.bound.functions")),
                     StandardCallerSelection(callerB, "operation", "diagnose.bound.functions", publication(second, "diagnose.bound.functions")),
                 )), 0)
@@ -610,6 +613,11 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertTrue(type.getMethod("optionalAmbiguity").invoke(caller).toString().contains("AmbiguousOperation"))
             val another = frozen.create(type)
             assertNotSame(caller, another)
+            val singletons = type.getMethod("singletons").invoke(caller) as List<*>
+            val otherSingletons = type.getMethod("singletons").invoke(another) as List<*>
+            assertNotSame(singletons[0], singletons[1])
+            assertSame(singletons[0], otherSingletons[0])
+            assertSame(singletons[1], otherSingletons[1])
             val expectedIdentities = listOf(versionOne, versionTwo).map {
                 listOf(it.installation.featureId.toString(), it.installation.archiveSha256,
                     it.bundleId.toString(), it.bundleSha256).joinToString("|")
@@ -659,6 +667,8 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(JsonPrimitive("one"), frozen.plan.providers.single { it.publication == versionOne }.configuration["version"])
             assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
             assertEquals(listOf("1.0.0", "2.0.0"), invoke(caller, "resourceVersions"))
+            assertEquals(listOf("one:1", "two:1"), invoke(caller, "singletonSnapshots"))
+            assertEquals(listOf("one:2", "two:2"), invoke(another, "singletonSnapshots"))
             assertEquals(0, invoke(caller, "resourceCount"))
             val catalog = store.resolve("plugin-resources")
                 .resolve(versionOne.installation.featureId.groupId)

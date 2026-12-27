@@ -29,7 +29,7 @@ internal object OperationClassProjection {
             node.name to node
         }
         val operations = declarations.filter {
-            it.path("kind").asText() == "operation" && it.path("publication").path("sourceKind").asText() == "class"
+            it.path("kind").asText() == "operation" && it.path("publication").path("sourceKind").asText() in setOf("class", "object")
         }.map { it.path("type").asText().replace('.', '/') }.filter { name ->
             nodes.getValue(name).let { it.access and Opcodes.ACC_INTERFACE == 0 && it.superName == "java/lang/Object" }
         }.toSet()
