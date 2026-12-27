@@ -297,10 +297,11 @@ The deletion map SHALL be executed only after corresponding real consumers and d
 
 Class, object and function Operations SHALL bind to the frozen caller selection before use. Calls on delivered values MUST NOT reselect live implementations. Optional binding SHALL return absence only for a missing candidate, not for ambiguity, invalid explicit selections, type failures or construction failures. Contract API types MUST remain linkable even when implementations are absent.
 
-#### Scenario: Nullable constructor dependency
+#### Scenario: Explicit optional lookup without expanding automatic injection
 
-- **WHEN** a declared Operation constructor dependency is nullable or has a Kotlin default
-- **THEN** an available candidate is injected; absence uses the default if present, otherwise null for nullable types
+- **WHEN** an author needs an optional Operation
+- **THEN** explicit resolveOrNull or the equivalent generated function binding returns the selected value or absence
+- **AND** existing constructor, dependency/collection injection and declared factory capabilities remain available without adding nullable/default-driven automatic optional injection
 - **AND** missing required dependencies fail their dependent binding without preventing unrelated usable bindings
 
 #### Scenario: Bound function receiver and declaration identity
