@@ -45,7 +45,6 @@ internal data class PluginHostRuntime(
     val attacks: AttackRuntimeHost,
     val activation: PluginActivationRecord?,
     val documentRequests: AndroidPluginDocumentRequests,
-    val inventory: List<org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution>,
 ) : AutoCloseable {
     override fun close() {
         // Data services remain usable by ordinary objects from this captured graph.
@@ -96,6 +95,14 @@ internal class AndroidPluginHostBootstrap(
     }
 
     fun open(): PluginHostBootstrapState {
+        importBundled()
+        return openPreparedHost()
+    }
+
+    internal fun managementSnapshot(): org.lsposed.lsprivilege.plugin.host.PluginManagementSnapshot =
+        PluginManager(runtimeRoot(), compatibility()).managementSnapshot()
+
+    internal fun importBundled() {
         val root = runtimeRoot()
         val compatibility = compatibility()
         val manager = PluginManager(root, compatibility)
@@ -121,13 +128,12 @@ internal class AndroidPluginHostBootstrap(
                     throw failure
                 }
             }
-            return openPreparedHost()
         } finally {
             archives.forEach(Files::deleteIfExists)
         }
     }
 
-    private fun openPreparedHost(): PluginHostBootstrapState {
+    internal fun openPreparedHost(): PluginHostBootstrapState {
         val prepared = try {
             prepareCaller("default-app-uid")
         } catch (error: org.lsposed.lsprivilege.plugin.host.StandardPreparationException) {
@@ -143,7 +149,7 @@ internal class AndroidPluginHostBootstrap(
             val openedAttacks = runtime.openAttackHost(openedData, coordinator, domain.hostDomainId, domain.executionDomain).also { attacks = it }
             val selected = prepared.plan.caller.takeIf { it.metadata.extensionPointId == "lsprivilege.attack" }
             val activation = selected?.let { openedAttacks.defaultActivationRecord(it.exactReference, domain.hostDomainId, domain.executionDomain) }
-            val opened = PluginHostRuntime(runtime, openedData, coordinator, openedAttacks, activation, documentIo.requests, PluginManager(runtimeRoot(), compatibility()).distributionInventory())
+            val opened = PluginHostRuntime(runtime, openedData, coordinator, openedAttacks, activation, documentIo.requests)
             return if (activation == null) PluginHostBootstrapState.NoAttackSelected(opened) else PluginHostBootstrapState.Ready(opened)
         } catch (error: Throwable) {
             listOfNotNull(attacks, data, runtime).forEach { owner -> runCatching(owner::close).onFailure(error::addSuppressed) }

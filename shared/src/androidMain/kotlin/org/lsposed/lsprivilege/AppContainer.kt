@@ -65,6 +65,9 @@ import org.lsposed.lsprivilege.shared.generated.resources.run_attack_none_availa
 import org.lsposed.lsprivilege.shared.generated.resources.run_attack_select
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.lsposed.lsprivilege.plugin.host.PluginManagementSnapshot
+import org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic
+import org.lsposed.lsprivilege.plugin.host.FeatureManagementState
 
 /**
  * Application-scoped composition root for Clean Architecture adapters and use cases.
@@ -84,6 +87,33 @@ class AppContainer(
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pluginHostBootstrap = AndroidPluginHostBootstrap(applicationContext, pluginRunLauncher)
     private val logProducts = AndroidLogProducts.forApplication(applicationContext)
+    private val managementState = MutableStateFlow<PluginManagementUiState>(PluginManagementUiState.Loading)
+
+    @Composable
+    fun pluginManagementState(): PluginManagementUiState {
+        val state by managementState.collectAsStateWithLifecycle()
+        return state
+    }
+
+    fun refreshPlugins() {
+        val previous = managementState.value
+        if (previous == PluginManagementUiState.Loading ||
+            !managementState.compareAndSet(previous, PluginManagementUiState.Loading)) return
+        applicationScope.launch {
+            loadPluginManagement()
+        }
+    }
+
+    private fun loadPluginManagement(): PluginManagementUiState {
+        val state = try {
+            pluginHostBootstrap.importBundled()
+            pluginHostBootstrap.managementSnapshot().toManagementUiState()
+        } catch (failure: Throwable) {
+            PluginManagementUiState.Unavailable(failure.message ?: failure.javaClass.simpleName)
+        }
+        managementState.value = state
+        return state
+    }
     init {
         check(Application.getProcessName() == applicationContext.packageName) {
             "AppContainer is restricted to the main application process"
@@ -229,8 +259,13 @@ class AppContainer(
     }
     init {
         applicationScope.launch {
+            val management = loadPluginManagement()
+            if (management is PluginManagementUiState.Unavailable) {
+                pluginHostState.value = PluginHostBootstrapState.Unavailable(management.reason)
+                return@launch
+            }
             pluginHostState.value = try {
-                pluginHostBootstrap.open()
+                pluginHostBootstrap.openPreparedHost()
             } catch (failure: Throwable) {
                 PluginHostBootstrapState.Unavailable(failure.message ?: failure.javaClass.simpleName)
             }
@@ -344,3 +379,31 @@ private fun uiProfileLabel(ref: ExactExtensionRef): String =
 
 private fun uiProfileTestTag(ref: ExactExtensionRef): String =
     "plugin.attack-ui-profile." + ("${uiProfileLabel(ref)}.${ref.module.plugin.archiveSha256}.${ref.module.contentSha256}").replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+private fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiState {
+    val management = when (val diagnostic = standardFeatureManagement) {
+        is FeatureManagementDiagnostic.Valid -> diagnostic.state
+        FeatureManagementDiagnostic.Missing -> FeatureManagementState()
+        is FeatureManagementDiagnostic.Corrupt -> return PluginManagementUiState.Unavailable(diagnostic.reason)
+    }
+    return PluginManagementUiState.Ready(
+        plugins = standardDistributions.flatMap { installed ->
+            installed.features.map { feature ->
+                val identity = org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(installed.archiveSha256, feature.id)
+                val declarations = installed.declarationCatalog.single { it.featureId == feature.id.toString() }.bundles
+                    .flatMap { (it.state as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)?.declarations.orEmpty() }
+                ManagedPluginUi(
+                    key = "${feature.id}:${installed.archiveSha256}",
+                    name = feature.name.orElse(feature.id.artifactId),
+                    versionName = feature.id.version,
+                    vendor = feature.vendor.orElse(feature.id.groupId),
+                    coordinate = "${feature.id.groupId}:${feature.id.artifactId}",
+                    target = "Android",
+                    enabled = identity in management.enabled && identity !in management.withdrawn,
+                    bundled = installed.source?.kind == org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind.BUNDLED,
+                    actionAvailable = declarations.any { it.contract?.id == "lsprivilege.attack" || it.contract?.id == "lsprivilege.attackUiProfile" },
+                )
+            }
+        }.sortedBy { it.name.lowercase() },
+    )
+}
