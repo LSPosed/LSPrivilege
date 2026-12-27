@@ -74,6 +74,15 @@ kotlin {
         withDeviceTest {
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         }
+        optimization {
+            minify = providers.gradleProperty("minifyPluginRuntimeTests")
+                .map(String::toBooleanStrict).getOrElse(false)
+            testKeepRules.file(com.android.build.gradle.ProguardFiles.getDefaultProguardFile(
+                "proguard-android-optimize.txt", layout.buildDirectory,
+            ))
+            testKeepRules.file(rootProject.file("androidApp/proguard-rules.pro"))
+            testKeepRules.file("src/androidDeviceTest/proguard-rules.pro")
+        }
         androidResources {
             enable = true
         }
