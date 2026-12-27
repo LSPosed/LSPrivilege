@@ -188,6 +188,14 @@ Host 原 AndroidBundleMaterializer、ABI 选择、版本私有 loader 与 captur
 
 当前 AndroidModuleClassLoaderFactory 仅把本 bundle 的 nativeDirectories 传给 DexClassLoader；依赖类/资源已可达，不代表动态链接器拥有依赖库路径。Host 修复尚未实施；不能靠给 provider 再打包一份 state、插件手工预加载或直接拼接所有多版本目录来关闭此项。下一实现须沿原固定图形成 native 精确来源/DT_NEEDED 闭包，保留同名歧义诊断与冻结材料寿命；实际用例保持成功判据，不改成“预期失败”。本批 fixture 未完成，不作为 V6 通过或已提交实现。
 
+**跨 bundle native 闭包接线（2026-12-27，`50db3f8c`）。** native 事实生成归入唯一 SDK 的共用 AndroidDexBundleTask，AGP/AAR 与 JVM/JAR 输入及现有 version2 task 共用 AndroidNativeProjection；不再只在 AAR adapter 生成。复用所选 NDK 的 llvm-readobj JSON 读取最终 JNI 内容的 ABI、SHA-256、SONAME、DT_NEEDED；平台依赖名称来自同一 NDK 对应 ABI/minSdk 的公开 sysroot stub 集合。AGP沿公开 sdkComponents.ndkDirectory；JVM producer 的 native 输入使用 androidPlugin.ndkVersion（默认30.0.16248370）。无JNI输入不取得NDK。生成事实随最终bundle分发，未加入手工实例注册表或ELF解析器。
+
+原 AndroidModuleClassLoaderFactory 接 AndroidNativeLibraryScope：按每个代码owner的固定依赖范围解析native闭包；从投影条目和实际文件并集保留候选，缺失/摘要错误仍保留SONAME身份。目录先canonical，避免Android /data/user/0和/data/data别名导致事实错配。递归closure同时保存plugin文件与platform SONAME claim，按最终owner namespace统一检查；跨嵌套依赖的platform/plugin同名也不丢失。重复来源、plugin/platform冲突及不属于已知平台的未解析needed保存为相关native入口错误，真实findLibrary时具名失败；普通Operation准备不因这些native语义错误整体失败。未登记的loadLibrary名称和显式System.load保持原公开行为。没有精确link-provider证据的同名歧义不采用目录首项。
+
+每个owner的native搜索目录仅含已解析文件的符号链接，链接和原文件均处在同一捕获材料retention中；不复制native正文、不引入全局库缓存、不在管理close时释放材料。初次尝试hardlink在API31 app目录中报AccessDeniedException，最终改用symlink；不改变原始文件权限或系统策略。Files.walk清理不跟随符号链接。metadata首次匹配失败与hardlink失败分别保留于cross-bundle-native-fixed.log和native-closure-diagnose.log，不记作通过。
+
+symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration cache reused；修复独立审查发现的跨嵌套platform/plugin冲突后，最终native-closure-reviewed-diagnose.log SUCCESS42s、ARM64 API31 AVD XML2026-12-27T05:35:56，原独立contribution聚合与原具体类双版本冻结两例，2/0。前者在禁用/撤出/删发行归档/close之后首次执行provider JNI并通过DT_NEEDED读取独立Diagnose bundle的state；后者保留两版JNI依赖状态和共享JNA路径/递增断言。此次不宣称JVM producer独立native运行、vendor扩展平台库、歧义故障注入、共享JNA跨bundle DT_NEEDED、private JNA、最终GC/unload或物理真机已通过；精确link-edge消歧和完整V6仍保留。非作者optional_operation_code_review已按原关闭条件关闭缺失候选身份、未解析needed来源、JVM producer事实缺口和跨嵌套platform/plugin冲突；代码审查不充当故障注入或物理真机证据。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
