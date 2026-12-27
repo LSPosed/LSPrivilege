@@ -11,7 +11,7 @@ kotlin { jvmToolchain(21) }
 
 dependencies {
     implementation(project(":plugin-devel:api"))
-    compileOnly(project(":bundled-plugins:diagnose"))
+    compileOnly(project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginJvmApiElements")))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     add(
         "androidPluginBundles",

@@ -4,7 +4,7 @@ import org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidPluginFeatureTask
 import org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidFeatureBundleInput
 
 plugins {
-    id("org.jetbrains.kotlin.jvm")
+    id("com.android.library")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.lsposed.lsprivilege.plugin-sdk")
@@ -13,7 +13,26 @@ plugins {
 group = "org.lsposed.lsprivilege.firstparty"
 version = "1.0.0"
 
-kotlin { jvmToolchain(21) }
+android {
+    namespace = "org.lsposed.lsprivilege.firstparty.diagnose"
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    ndkVersion = "30.0.16248370"
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+    defaultConfig {
+        minSdk = 31
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+    sourceSets.getByName("main").resources.srcDir("src/main/pluginResources")
+}
 
 dependencies {
     implementation(project(":plugin-devel:api"))
@@ -50,13 +69,10 @@ androidPlugin {
     }
 }
 
-tasks.named<Jar>("jar") {
-    from(layout.projectDirectory.dir("src/main/pluginResources"))
-}
-
 // A second real distribution of this plugin exercises caller selection and late resource loading.
+val primaryAndroid = tasks.named<AndroidDexBundleTask>("androidPluginBundle")
 val versionTwoJvm = tasks.register<Jar>("diagnoseVersionTwoJar") {
-    from(tasks.named<Jar>("jar").map { zipTree(it.archiveFile) }) {
+    from(primaryAndroid.flatMap { it.jvmBundle }.map { zipTree(it) }) {
         exclude("META-INF/MANIFEST.MF", "diagnose-version.txt")
     }
     from(layout.projectDirectory.dir("src/test/pluginResources"))
@@ -67,12 +83,10 @@ val versionTwoJvm = tasks.register<Jar>("diagnoseVersionTwoJar") {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
 }
-val primaryAndroid = tasks.named<AndroidDexBundleTask>("androidPluginBundle")
 val versionTwoAndroid = tasks.register<AndroidDexBundleTask>("diagnoseVersionTwoBundle") {
     jvmBundle.set(versionTwoJvm.flatMap { it.archiveFile })
     dataJson.set(primaryAndroid.flatMap { it.dataJson })
     d8Jar.set(primaryAndroid.flatMap { it.d8Jar })
-    androidJar.set(primaryAndroid.flatMap { it.androidJar })
     javaExecutable.set(primaryAndroid.flatMap { it.javaExecutable })
     libraries.from(primaryAndroid.map { it.libraries })
     classpath.from(primaryAndroid.map { it.classpath })
