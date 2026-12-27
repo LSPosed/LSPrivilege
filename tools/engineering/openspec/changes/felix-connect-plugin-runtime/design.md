@@ -150,6 +150,12 @@ val text = echo("generic") // 同一 callable 保留方法级泛型
 
 本批证据：`shared/build/object-operation-diagnose-final.log` BUILD SUCCESSFUL 10s；API31 AVD XML 2026-12-27T04:20:20，1 test / 0 failures/errors/skips。非作者 optional_operation_code_review 定点复审无确认阻断。首次编译遗漏 CallerB 转发方法，补齐后运行原用例通过；无额外资格工程或全套重测。
 
+**公开字段泛型闭包实施（2026-12-27，`d6a3556e`）。** 原 `OperationClassProjection` 的 public/protected 字段遍历除擦除 descriptor 外，也读取实际 JVM Signature，复用方法/类已使用的传递类型闭包。公开 DTO 的 `@JvmField val values: MutableList<Item>` 即使没有 getter、构造参数或其他方法直接声明 Item，Item 也有共享精确来源；未因此把所有私有字段或实现依赖提升为 API。
+
+真实 Diagnose 新增无参 `DiagnoseFieldEnvelope` 及 `DiagnoseFieldValue`，Item 只出现在公开字段的泛型参数中。原函数绑定链把 caller 创建的 envelope 交给所选 v1/v2 provider，provider 读取原 item、写入自己的新 item 并返回原 envelope，caller 核对 `output === input` 后读取新 item。所有调用发生在撤出、删归档和管理 close 之后。修复前同一真实用例复现 `DiagnoseFieldValue cannot be cast to DiagnoseFieldValue`（field-dto-before.log），证明缺失类型来源会破坏原生双向对象传递；不使用序列化转换修补类型身份。
+
+本批实际验证：`shared/build/field-dto-fixed.log` BUILD SUCCESSFUL 38s；API31 AVD XML 2026-12-27T04:24:43，1 test / 0 failures/errors/skips。只运行同一真实 Diagnose 用例的修复前复现与修复后验证；非作者 optional_operation_code_review 定点复审无剩余阻断。物理真机及外部依赖的完整闭包仍未据此验证。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**

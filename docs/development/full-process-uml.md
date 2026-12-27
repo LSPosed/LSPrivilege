@@ -2768,3 +2768,7 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 整 object Operation（`916dacd8`） 复用原 API/Implementation 投影及版本私有 INSTANCE；factory 不变，无框架单例缓存。Diagnose 原双版本用例验证同版本跨根对象相同、两版本不同，并在撤出及关闭后执行 suspend 默认调用、晚读资源，计数各自从 1 到 2。
 
 整 object 本批证据：API31 AVD 04:20:20，原 Diagnose 双版本用例 1/0，object-operation-diagnose-final.log，独立代码审查无确认阻断；物理真机未验证。
+
+2026-12-27 公开字段泛型闭包（`d6a3556e`）：原 OperationClassProjection 对公开/protected 字段同时读取 descriptor 与 Signature，避免只出现在 List 等字段泛型中的 DTO 类型被留在版本私有空间。Diagnose 绑定函数传递同一 envelope，provider 读取输入项并回写自己的项，caller 读取返回项且核对对象身份未变。
+
+字段泛型本批证据：修复前真实调用出现同名 DTO ClassCastException，修复后 API31 AVD 04:24:43 原双版本用例 1/0（field-dto-fixed.log），独立代码复审无剩余阻断；没有字段映射或序列化替代对象传递。
