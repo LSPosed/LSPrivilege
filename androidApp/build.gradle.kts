@@ -17,12 +17,21 @@ import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.testing.Test
+import org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidReflectionCacheCompatibility
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("kotlin-parcelize")
+}
+
+AndroidReflectionCacheCompatibility.register(project)
+androidComponents {
+    onVariants { variant ->
+        AndroidReflectionCacheCompatibility.useFor(variant.runtimeConfiguration)
+        variant.nestedComponents.forEach { AndroidReflectionCacheCompatibility.useFor(it.runtimeConfiguration) }
+    }
 }
 
 // Keep this module's output under the repository-root build/ directory.

@@ -1,3 +1,6 @@
+import com.android.build.api.variant.KotlinMultiplatformAndroidComponentsExtension
+import org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidReflectionCacheCompatibility
+
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
@@ -7,6 +10,14 @@ plugins {
     id("org.jetbrains.kotlinx.rpc.plugin")
     id("kotlin-parcelize")
     id("com.google.devtools.ksp")
+}
+
+AndroidReflectionCacheCompatibility.register(project)
+extensions.configure<KotlinMultiplatformAndroidComponentsExtension> {
+    onVariants { variant ->
+        AndroidReflectionCacheCompatibility.useFor(variant.runtimeConfiguration)
+        variant.nestedComponents.forEach { AndroidReflectionCacheCompatibility.useFor(it.runtimeConfiguration) }
+    }
 }
 
 val diagnosePluginDistribution = configurations.create("diagnosePluginDistribution") { isCanBeConsumed = false; isTransitive = false }

@@ -8,12 +8,20 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
+import org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+import org.lsposed.lsprivilege.plugin.api.read
 
 @Operation(id = "diagnose.version", domains = [ExecutionDomain.APP_UID])
 class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plugin.api.PluginContext) {
     private val calls = AtomicInteger()
     private val defaultCalls = AtomicInteger()
     private val domainMarkerKey = stringPreferencesKey("diagnose.domain.marker")
+
+    suspend fun privateResourceValues(): List<String> {
+        val result = context.resourceLibrary.read<DiagnosePlanGroupHeading>(key = "version")
+        check(result is ResourceReadResult.Value) { "$result" }
+        return result.value.rows.map { it.displayName }
+    }
 
     fun defaultSnapshot(step: Int = defaultCalls.incrementAndGet(), text: String? = "${DiagnoseLateVersion.read()}:$step"): String =
         "$step:$text"

@@ -116,7 +116,7 @@ internal class ResourceReaderFactsBuilder(private val resolver: Resolver) {
         val parameter = type.declaration as? KSTypeParameter
         if (parameter != null) {
             val argument = mapping[parameter]?.type?.resolve() ?: return type
-            return if (type.nullability == Nullability.NULLABLE) argument.makeNullable() else argument
+            return if (type.isMarkedNullable) argument.makeNullable() else argument
         }
         if (type.arguments.isEmpty()) return type
         return type.replace(type.arguments.map { argument ->
@@ -150,7 +150,8 @@ internal class ResourceReaderFactsBuilder(private val resolver: Resolver) {
         captureAliasProjection: Boolean = false): DataFlow {
         (type.declaration as? KSTypeParameter)?.let { parameter ->
             environment[parameter]?.let { value ->
-                return if (type.nullability == Nullability.NULLABLE) value.copy(type = value.type.makeNullable()) else value
+                // An unconstrained T has nullable upper bounds, but substituting Foo for T does not mean Foo?.
+                return if (type.isMarkedNullable) value.copy(type = value.type.makeNullable()) else value
             }
         }
         val arguments = type.arguments.map { it.type?.resolve()?.let { child -> dataFlow(child, environment) } }

@@ -47,6 +47,100 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 @RunWith(AndroidJUnit4::class)
 class DiagnoseCallerRuntimeDeviceTest {
     data class PlanHeading(val displayName: String)
+    private class ReleasedCaller(
+        val product: java.util.concurrent.atomic.AtomicReference<Any?>,
+        val loader: java.lang.ref.WeakReference<ClassLoader>,
+        val collected: java.lang.ref.ReferenceQueue<ClassLoader>,
+        val directory: File,
+    )
+
+    @Test
+    fun ordinaryCallerKeepsMaterialUntilItsReferencesAreReleased() = runBlocking {
+        assertCallerReclaimed(useResource = false)
+    }
+
+    @Test
+    fun resourceCallerReleasesPrivateGenericTypesAndMaterial() = runBlocking {
+        assertCallerReclaimed(useResource = true)
+    }
+
+    private suspend fun assertCallerReclaimed(useResource: Boolean) {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-reclamation-").toFile()
+        try {
+            val captured = prepareReleasedCaller(application, root)
+            repeat(3) { System.gc(); kotlinx.coroutines.delay(20) }
+            assertTrue(captured.directory.isDirectory)
+            assertEquals(null, captured.collected.poll())
+            assertTrue(readRetainedIdentity(captured).contains("diagnose"))
+            if (useResource) assertEquals(listOf("1.0.0"), readRetainedResource(captured))
+            captured.product.set(null)
+            withTimeout(15_000) {
+                while (captured.collected.poll() == null) {
+                    System.gc()
+                    kotlinx.coroutines.delay(50)
+                }
+            }
+            withTimeout(10_000) {
+                while (captured.directory.exists()) kotlinx.coroutines.delay(20)
+            }
+            java.lang.ref.Reference.reachabilityFence(captured.loader)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun readRetainedResource(captured: ReleasedCaller): Any? = runBlocking {
+        // This separate synchronous frame releases reflection/coroutine locals before the GC observation.
+        val product = requireNotNull(captured.product.get())
+        suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+            product.javaClass.getMethod("privateResourceValues", Continuation::class.java).invoke(product, continuation)
+        }
+    }
+
+    private fun readRetainedIdentity(captured: ReleasedCaller): String {
+        val product = requireNotNull(captured.product.get())
+        return product.javaClass.getMethod("identity").invoke(product) as String
+    }
+
+    private fun prepareReleasedCaller(application: Context, root: File): ReleasedCaller {
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
+        val manager = PluginManager(store, androidPluginHostCompatibility())
+        val archive = root.resolve("diagnose.zip")
+        requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+            .use { input -> archive.outputStream().use(input::copyTo) }
+        val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+            PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+        val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+        val bundle = distribution.declarationCatalog.single().bundles.single()
+        val declaration = (bundle.state as DeclarationCatalogState.Available).declarations.single {
+            it.kind == "operation" && it.id == "diagnose.version"
+        }
+        val entry = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+            declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+        manager.setFeatureGloballyEnabled(installation, true)
+        manager.putStandardDomain(StandardDomainRecord("diagnose-reclamation", ExecutionDomain.APP_UID,
+            setOf(installation), entry), 0)
+        val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("No Container expected") })
+        val captured = bootstrap.prepareCaller("diagnose-reclamation", PluginRuntimeEnvironment(
+            locale = kotlinx.coroutines.flow.MutableStateFlow("en"),
+            loggerProvider = { org.apache.logging.log4j.LogManager.getLogger(it) },
+            contextRoot = store.resolve("plugin-context"),
+            preferencesStoreFactory = ::androidPluginPreferencesStore,
+        ))
+        val product = captured.create(captured.plan.caller.metadata.serviceType)
+        val directory = requireNotNull(store.resolve("prepared").toFile().listFiles()).single()
+        val queue = java.lang.ref.ReferenceQueue<ClassLoader>()
+        val reference = java.lang.ref.WeakReference(requireNotNull(product.javaClass.classLoader), queue)
+        manager.requestFeatureUninstall(installation)
+        captured.runtime.close()
+        return ReleasedCaller(java.util.concurrent.atomic.AtomicReference(product), reference, queue, directory)
+    }
+
     @Test
     fun killedMigrationProcessRecoversThroughOriginalHost() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
