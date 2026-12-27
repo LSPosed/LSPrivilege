@@ -2,6 +2,8 @@ package org.lsposed.lsprivilege.plugin.host
 
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.lsposed.lsprivilege.plugin.api.*
 
 internal interface PluginDataOperationOwner {
@@ -34,8 +36,10 @@ internal class ResourceImportCoordinator(root: java.nio.file.Path) {
         targetContract: ResourceContractId = type.defaultContract,
         converter: ResourceContractConverter? = null,
     ): ResourceMutationResult<T> {
+        val importContext = currentCoroutineContext()
         val prepared = try {
             val writer = try {
+                importContext.ensureActive()
                 fixedInputs.begin(RESOURCE_IMPORT_OWNER, MAX_RESOURCE_IMPORT_BYTES)
             } catch (error: Throwable) {
                 runCatching(source::close).onFailure(error::addSuppressed)
@@ -45,7 +49,9 @@ internal class ResourceImportCoordinator(root: java.nio.file.Path) {
                 source.use { input ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                     while (true) {
+                        importContext.ensureActive()
                         val count = input.read(buffer, 0, buffer.size)
+                        importContext.ensureActive()
                         if (count < 0) break
                         output.write(buffer, 0, count)
                     }
@@ -58,9 +64,11 @@ internal class ResourceImportCoordinator(root: java.nio.file.Path) {
             return ResourceMutationResult.ValidationFailed("RESOURCE_IMPORT_SOURCE_FAILED")
         }
         return prepared.use {
+            importContext.ensureActive()
             val bytes = fixedInputs.open(prepared.ref).use { it.readBytes() }
             val hostLibrary = library as? HostManagedResourceLibrary
                 ?: return ResourceMutationResult.ValidationFailed("RESOURCE_LIBRARY_NOT_HOST_OWNED")
+            importContext.ensureActive()
             hostLibrary.importEncodedFromHost(
                 type,
                 HostResourceEncodedImportRequest(
@@ -345,16 +353,21 @@ class ExportCoordinator internal constructor(
         }
     }
 
-    private fun copy(source: FrozenExportSource, sink: CountingExportSink): ExportWriteResult {
+    private suspend fun copy(source: FrozenExportSource, sink: CountingExportSink): ExportWriteResult {
+        val exportContext = currentCoroutineContext()
+        exportContext.ensureActive()
         val output = sink.writer()
         source.payload.open().use { input ->
             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
             while (true) {
+                exportContext.ensureActive()
                 val count = input.read(buffer, 0, buffer.size)
+                exportContext.ensureActive()
                 if (count < 0) break
                 output.write(buffer, 0, count)
             }
         }
+        exportContext.ensureActive()
         val finished = output.finish()
         return ExportWriteResult.Completed(finished)
     }

@@ -46,6 +46,49 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 
 @RunWith(AndroidJUnit4::class)
 class DiagnoseCallerRuntimeDeviceTest {
+    private class CancellingDocumentIo(private val delegate: AndroidPluginDocumentIo) : PluginDataIo by delegate {
+        var cancelNextImport = false
+        var cancelNextExport = false
+        var importReads = 0
+        var importClosed = false
+        var exportWrites = 0
+        var exportFinished = false
+        var exportClosed = false
+
+        override suspend fun openImport(request: PluginDataImportRequest): ArtifactReader? {
+            val source = delegate.openImport(request) ?: return null
+            if (!cancelNextImport) return source
+            cancelNextImport = false
+            val job = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
+            return object : ArtifactReader by source {
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    val count = source.read(buffer, offset, length)
+                    importReads++
+                    job.cancel()
+                    return count
+                }
+                override fun close() { source.close(); importClosed = true }
+            }
+        }
+
+        override suspend fun openExport(request: PluginDataExportRequest): PluginDataExportTarget? {
+            val target = delegate.openExport(request) ?: return null
+            if (!cancelNextExport) return target
+            cancelNextExport = false
+            val job = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
+            return PluginDataExportTarget(target.destinationFact,
+                object : org.lsposed.lsprivilege.plugin.api.ArtifactWriter by target.writer {
+                    override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                        target.writer.write(buffer, offset, length)
+                        exportWrites++
+                        job.cancel()
+                    }
+                    override fun finish(): Long { exportFinished = true; return target.writer.finish() }
+                    override fun close() { target.writer.close(); exportClosed = true }
+                })
+        }
+    }
+
     data class PlanHeading(val displayName: String)
     private class ReleasedCaller(
         val product: java.util.concurrent.atomic.AtomicReference<Any?>,
@@ -304,7 +347,8 @@ class DiagnoseCallerRuntimeDeviceTest {
                 assertTrue(optionalTypeFailure.invoke(operation, foreignContract).toString().contains("ClassSpaceMismatch"))
             }
             val documentIo = AndroidPluginDocumentIo(context.contentResolver)
-            val data = captured.runtime.openDataRuntime(documentIo)
+            val cancellableIo = CancellingDocumentIo(documentIo)
+            val data = captured.runtime.openDataRuntime(cancellableIo)
             val coordinator = captured.runtime.runCoordinator(data, root.toPath().resolve("runs"),
                 PluginRunLauncher { error("Provider preparation must not start a Container") })
             captured.runtime.openAttackHost(data, coordinator, "diagnose-contributions", ExecutionDomain.APP_UID).use { attacks ->
@@ -383,10 +427,39 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             val unavailable = data.exports.exportResource(library, providerRecord.ref, view = ResourceExportView.ORIGINAL_SOURCE)
             assertEquals(ExportStatus.FAILED, unavailable.status)
+            val beforeCancelledImport = library.query(resourceType)
+            cancellableIo.cancelNextImport = true
+            AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(canonical)
+            kotlinx.coroutines.supervisorScope {
+                val cancelledImport = async {
+                    data.importResource(PluginDataImportRequest(resourceType.id, null,
+                        resourceType.defaultContract, resourceType.defaultContract),
+                        library, resourceType, "cancelled.json", "application/json")
+                }
+                val request = withTimeout(10_000) { documentIo.requests.request.filterNotNull().first() }
+                documentIo.requests.complete(request.id, uri)
+                assertTrue(runCatching { cancelledImport.await() }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            }
+            assertEquals(1, cancellableIo.importReads)
+            assertTrue(cancellableIo.importClosed)
+            assertEquals(beforeCancelledImport, library.query(resourceType))
             val directBytes = " \n${canonical.decodeToString()}\n".encodeToByteArray()
             val direct = import(directBytes, false) as ResourceMutationResult.Committed<Any>
             export(direct.record.ref, directBytes)
             export(direct.record.ref, directBytes, ResourceExportView.ORIGINAL_SOURCE)
+            cancellableIo.cancelNextExport = true
+            AndroidContentUriPluginArchiveSourceDeviceTestProvider.prepareWrite()
+            kotlinx.coroutines.supervisorScope {
+                val cancelledExport = async { data.exports.exportResource(library, direct.record.ref) }
+                val request = withTimeout(10_000) { documentIo.requests.request.filterNotNull().first() }
+                documentIo.requests.complete(request.id, uri)
+                assertTrue(runCatching { cancelledExport.await() }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            }
+            assertEquals(1, cancellableIo.exportWrites)
+            assertTrue(cancellableIo.exportClosed)
+            assertEquals(false, cancellableIo.exportFinished)
+            assertArrayEquals(directBytes, AndroidContentUriPluginArchiveSourceDeviceTestProvider.awaitWrite())
+            assertArrayEquals(directBytes, library.freeze(direct.record.ref).bytes)
             val originalBytes = "legacy: \n${canonical.decodeToString()}\n".encodeToByteArray()
             val converted = import(originalBytes, true) as ResourceMutationResult.Committed<Any>
             export(converted.record.ref, canonical)
