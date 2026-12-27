@@ -56,6 +56,8 @@ flowchart TB
     OPKSP --> PKGPRODUCER
     DIRECTFACTORY --> ANDROIDBUNDLE["Android standard build entry<br/>bnd Bundle → D8 Android JAR<br/>FeatureService + bnd Index → offline ZIP<br/>three real bundled distributions; no SCR/CM platform"]
     OPKSP --> DIRECTFACTORY["PluginDefinitionProvider / DefinitionLookup<br/>CallerDefinitionGraph exact factory execution<br/>no Koin Scope/qualifier; no business instance cache<br/>original Host prepareCaller + App activation connected"]
+    ANDROIDBUNDLE --> PACKAGEDARTIFACT["data.artifacts + content.file<br/>frozen exact bundle declarations<br/>PluginDataRuntime → existing ArtifactStore<br/>material retained for late readers"]
+    PACKAGEDARTIFACT --> HOST
 
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE

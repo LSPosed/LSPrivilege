@@ -347,6 +347,8 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 
 将当前含UI语义的`ArtifactManager.import()/export(): Boolean`拆开。公开`ArtifactStore`只负责observe/ingest/open/snapshot/delete/pin，使用stream而非ByteArray，`ArtifactRecord`增加size、digest、owner、retention和availability reason。平台picker产生的source由`ArtifactImportCoordinator`固定后交store；它不在PluginContext中假设Android picker。
 
+**标准包内 Artifact 接线。** 唯一 SDK 的既有 `data` 块提供 `artifact(id, resource, kind, displayName, mediaType)`，引用同 bundle 已经通过 `content.file` 声明的文件，不让所有普通文件自动成为 Artifact，也不重复注册业务实例。最终打包核对文件声明与实际 entry，Host 目录核对字段和唯一 id；数据事实随原 StandardPreparationInput 固定，DataRuntime 打开时仅投影已捕获的 eligible Feature/bundle 声明。Artifact 身份包含精确 Feature 安装、bundle 内容与声明 id，仍进入原 PluginDataCatalog/ArtifactStore；打开某个图不删除另一图的目录记录。实际 store/snapshot/reader 持有其可能晚读的材料，管理撤出或 close 不使已交付普通对象失效，不依赖弱引用保持包内 bytes 可用。本段只接通代码 bundle 内显式 Artifact；纯 data-only kind 的分发准入仍属于路线图步骤9，包内文件经 codec 投影成结构化 Resource 尚需接通，不由本项代证。
+
 `Exporter`是普通exact contribution或Host built-in sink adapter：输入只能是冻结的ResourceRef/ArtifactRef/run result descriptor，输出到调用方明确选择的平台sink。Resource导出命令显式选择`CURRENT_CONTENT`（默认）或`ORIGINAL_SOURCE`；converted revision的前者输出target contract bytes，后者输出保留的source contract原始bytes，direct/non-imported resource只有存在对应source时才接受后者。`FrozenExportSource.Resource`记录所选view、contract与digest，`ExportCoordinator`在整个写出期间同时持有revision metadata和所选object lease，避免delete/GC竞态。它记录source identity、exporter identity、destination fact和partial/failure；Exporter不拥有或删除源。输出失败返回infrastructure result，不改写OperationOutcome。Android MediaStore/SAF写入是adapter；视觉选择留给UI。
 
 #### Migration

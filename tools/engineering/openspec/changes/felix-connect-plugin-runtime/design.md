@@ -103,6 +103,10 @@
 
 代码提交 `fdae3f70`，作者自检及非作者 optional_operation_code_review 定点复核无确认阻断。A301SO/API35 R8 原 `independentContributionsAggregateThroughOrdinaryOperation` 一次通过（43s，XML 2026-12-27T08:16:44，1 test / 0 failures/errors/skips，用例9.631s），日志 `shared/build/diagnose-a301so-resource-copy-cancellation.log`；命令沿原 shared connectedAndroidDeviceTest，显式同一物理 serial、minifyPluginRuntimeTests 和上述单方法。因为新增本批取消行为才重跑该受影响用例，其他通过项未重复。仍不承诺阻塞 I/O 可抢占或 custom exporter 的内部取消策略；Container 的 gl-luo.5 仍受 Data 原依赖约束，本批未改 worker 或宣布 Data 整体完成。
 
+**包内 Artifact 标准接线（2026-12-27）。** 收口核对发现原 `PluginDataRuntime.projectPackageResources` 没有生产调用者，唯一 SDK 也没有其显式数据声明。现 `data.artifact` 引用原 `content.file`，最终打包核同 bundle 的声明及实际文件；原目录／捕获输入新增不可变 Artifact facts，原 DataRuntime 初始化调用收窄后的 `projectPackagedArtifacts`，继续使用既有 catalog/store。目录只发布显式输入，不按本次图缺失项删除其他图记录。包内记录填入插件 owner、PACKAGE retention 及精确 origin module；DataRuntime／snapshot／reader 保留实际材料，不用弱引用冒充晚读所有权。原未调用入口已被此生产调用替代，没有平行 store。`StandardPreparationInput` 同时补齐已有 Settings／Storage data lists 的不可变复制，保持捕获事实不能被外部列表改写。
+
+代码提交 `db8d1c4c`，非作者 optional_operation_code_review 对身份、来源和材料持有定点复核无确认阻断，并定点复核补齐的 owner 字段。真实 Diagnose 发布原 fixture，普通 Operation 按自身精确 module 取得 package Artifact；撤出／runtime close 后取得 snapshot，snapshot.close 后已打开 reader 仍读完，校验 owner、retention、长度、digest 与原 bytes。A301SO/API35 R8 单例 `packagedArtifactSurvivesWithdrawalAndSnapshotClose` 首次通过（66s，XML08:28:09）；补 owner 事实与断言后只重跑此受影响用例，最终通过（51s，XML2026-12-27T08:33:17，1/0，用例2.761s）。日志 `shared/build/diagnose-a301so-packaged-artifact.log` 与 `shared/build/diagnose-a301so-packaged-artifact-owner.log`，命令仍为原 shared connectedAndroidDeviceTest、同一显式物理 serial、minifyPluginRuntimeTests 与上述单方法。没有运行独立资格工程；此例不证明多版本 Artifact 行为或 loader GC，结构化 package Resource／纯 data-only kind 也未因此完成。
+
 <a id="operation-binding-contract"></a>
 
 #### Operation：先绑定再使用、可选引用及类型分发
