@@ -170,6 +170,12 @@ val text = echo("generic") // 同一 callable 保留方法级泛型
 
 非作者 optional_operation_code_review 定点复审无确认阻断。原工作树未提交的 ResourceRefOperationWireTest 依赖已停止生成的 ServiceLoader 模块与 transportAdapter，不能继续代表普通本地调用；其非默认 contract 断言迁入真实 Diagnose 函数组后删除旧文件。A/B 先绑定 resourceReference，再传入 ResourceRef(document, revision=4, typeId=diagnose.document, contract=diagnose.document.v7)，核对返回同一对象及精确 contract。原双版本用例在撤出/删归档/close 后执行并通过（retired-operation-generation-removal.log，BUILD SUCCESSFUL 18s；API31 AVD XML 2026-12-27T04:36:23，1/0）。同批生成实际 API dump，七类及配套 DefaultImpls 均不存在。本地对象传递证据不代表 Container 跨进程 ResourceRef 搬运已完成，物理边界需求仍归原 Container 路线。
 
+**真实 Diagnose native 冻结接线（2026-12-27，`10b3f1f1`）。** Diagnose 改用唯一 plugin-sdk 已有的 AGP Library/AAR producer，CMake/NDK 由标准 Android 构建负责，未新增 native 构建模块或加载器。保留 compileSdk 37.2、JVM target 21 和原 minSdk 31；编译 arm64-v8a/x86_64。第二版本包复用原 producer 的 jvmBundle 输入，包含同名 libdiagnose_counter.so；独立 diagnose-plan-provider 经已有 androidPluginJvmApiElements 编译消费 API，原发布/Feature/Repository链不变。构建切换首次暴露 compileSdk 与 JVM target 差异，按准确编译错误对齐后通过，不将这些失败记作 native 运行失败。
+
+Host 原 AndroidBundleMaterializer、ABI 选择、版本私有 loader 与 captured retention 已有 native 路径；本批实际使用它。新增 private DiagnoseNativeVersion 在首次业务调用时 System.loadLibrary，JNI 库内原子计数用于区分两份相同 SONAME 的加载状态。原同 bundle 双 caller 用例在禁用/撤出、删归档和 runtime.close 后首次进入 native，两版分别 one:1/two:1，另一调用根再调用各自到 2。native-freeze-diagnose-aligned.log BUILD SUCCESSFUL 10s，API31 ARM64 AVD XML 2026-12-27T04:43:04，1/0；设备 ABI 实读 arm64-v8a。producer 变更影响独立插件消费，因此另跑原 contribution 聚合方法，native-producer-contribution-call.log SUCCESS 4s，04:43:47，1/0。
+
+非作者 optional_operation_code_review 定点复审无确认阻断，shared/build.gradle.kts 的既存依赖升级未纳入提交。本批只证明当前 AGP 产物与原 Host 路径上的双份同名 JNI 库晚加载和独立状态；x86_64 只编译，物理真机、JNA、多库依赖链、加载失败路径、native 最终卸载/GC和完整 V6 仍未据此关闭。旧 GeneratedOperationRoute 测试还依赖退役安装/runtime/resource API，未用删 mock 方式伪装迁移完成。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**

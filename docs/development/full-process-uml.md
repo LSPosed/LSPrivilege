@@ -2780,3 +2780,5 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 旧 Operation 分发公开面退出（`63e03762`）：OperationRegistry/OperationDispatcher 两接口与只消费它们的 FakeRunSessionRegistry 及自测已删除，当前调用仍沿 ScopedOperations→caller factory→普通对象。历史 H5 图保持历史标记；OperationValue/Call、编码入口等仍有旧数据/Container消费者，不据此标为全部退出。testkit 主源码编译与 API dump 生成通过（retired-operation-registry-removal.log，2s）。
 
 2026-12-27 旧生成Operation SPI及专用编码入口退出（`a81648fb`）：GeneratedOperationContract/Contribution/LocalDispatcher/Module、EncodedOperationRequest、OperationRequestEncoder、RootRequestBinder已删，KSP/Host仍沿definition与绑定函数直传。旧ResourceRef wire测试断言移入真实Diagnose，两版绑定均保持非默认contract及原对象身份（API31 AVD04:36:23，1/0）；不据此宣称Container跨进程搬运已实现。
+
+2026-12-27 Diagnose（`10b3f1f1`）已使用唯一SDK的AGP Library/AAR+CMake产物链，原Android materializer/版本loader/retention执行真实同名JNI库晚加载。撤出/删归档/close之后首次native调用，两版各自计数1→2；API31 ARM64 AVD04:43:04原双版本用例1/0，独立contribution聚合04:43:47为1/0。物理真机、JNA、依赖库链及最终卸载未据此验证。
