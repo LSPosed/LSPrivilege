@@ -53,11 +53,28 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             "Data declarations require a generated publication catalog"
         }
         var apiClasses: Map<String, ByteArray> = emptyMap()
-        if (originalRoots.size == 1 && originalRoots.single().prefix == "" && declarations != null) {
-            val root = originalRoots.single()
-            val projection = OperationClassProjection.project(root.classes, declarations.path("declarations"))
-            root.classes.keys.forEach(entries::remove)
-            entries.putAll(projection.implementation)
+        if (declarations != null) {
+            val owners = linkedMapOf<String, AndroidCodeRoot>()
+            val classes = linkedMapOf<String, ByteArray>()
+            originalRoots.forEach { root -> root.classes.forEach { (name, bytes) ->
+                require(owners.put(name, root) == null) { "Duplicate class across Android code roots: $name" }
+                classes[name] = bytes
+            } }
+            val projection = OperationClassProjection.project(classes, declarations.path("declarations"))
+            originalRoots.forEach { root ->
+                val implementation = projection.implementation.filterKeys { name ->
+                    owners.getValue(projection.implementationOrigins.getValue(name)) === root
+                }
+                if (root.prefix == null) {
+                    val converted = LinkedHashMap(root.entries)
+                    root.classes.keys.forEach(converted::remove)
+                    converted.putAll(implementation)
+                    entries[root.path] = writeAndroidArchive(converted)
+                } else {
+                    root.classes.keys.forEach { entries.remove(root.prefix + it) }
+                    implementation.forEach { (name, bytes) -> entries[root.prefix + name] = bytes }
+                }
+            }
             apiClasses = projection.api
             declarations.path("declarations").forEach { declaration ->
                 val publication = declaration.path("publication")

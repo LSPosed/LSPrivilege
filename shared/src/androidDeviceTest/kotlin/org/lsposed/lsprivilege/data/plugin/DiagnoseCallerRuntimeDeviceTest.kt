@@ -643,6 +643,13 @@ class DiagnoseCallerRuntimeDeviceTest {
                 distribution.bundles.forEach { Files.delete(distribution.bundleFile(it)) }
             }
             frozen.runtime.close()
+            val firstLoader = requireNotNull(singletons[0]).javaClass.classLoader
+            val secondLoader = requireNotNull(singletons[1]).javaClass.classLoader
+            val jnaName = "com.sun.jna.NativeLibrary"
+            assertSame(com.sun.jna.NativeLibrary::class.java, firstLoader.loadClass(jnaName))
+            val privateJna = secondLoader.loadClass(jnaName)
+            assertNotSame(com.sun.jna.NativeLibrary::class.java, privateJna)
+            assertSame(secondLoader, privateJna.classLoader)
             PluginContextScope().use { scope ->
                 fun read(source: org.lsposed.lsprivilege.plugin.api.PluginReadableSource): String = source.use {
                     val output = java.io.ByteArrayOutputStream()
@@ -732,8 +739,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(listOf("one", "two"), secondJna.map { it.substringBefore(':') })
             val firstCounts = firstJna.map { it.substringAfter(':').toInt() }
             val secondCounts = secondJna.map { it.substringAfter(':').toInt() }
-            assertTrue(firstCounts[0] > 0)
-            assertEquals(firstCounts[0], firstCounts[1])
+            assertTrue(firstCounts.all { it > 0 })
             assertEquals(firstCounts.map { it + 1 }, secondCounts)
             assertEquals(listOf("diagnose.document.v7", "diagnose.document.v7"), type.getMethod("resourceContracts").invoke(caller))
             assertEquals(expectedIdentities, type.getMethod("selfReturns").invoke(caller))

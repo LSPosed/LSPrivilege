@@ -20,7 +20,8 @@ import org.objectweb.asm.tree.VarInsnNode
 
 /** D8 input projection: shared typed APIs and version-private construction/body classes. */
 internal object OperationClassProjection {
-    class Result(val implementation: Map<String, ByteArray>, val api: Map<String, ByteArray>)
+    class Result(val implementation: Map<String, ByteArray>, val api: Map<String, ByteArray>,
+                 val implementationOrigins: Map<String, String>)
 
     fun project(classes: Map<String, ByteArray>, declarations: JsonNode): Result {
         val nodes = classes.values.associate { bytes ->
@@ -263,6 +264,8 @@ internal object OperationClassProjection {
                 }
             }
         }
-        return Result(implementation, api)
+        val origins = nodes.keys.associate { name -> "${renamed[name] ?: name}.class" to "$name.class" }
+        check(origins.size == nodes.size) { "Operation implementation class name collides with another input class" }
+        return Result(implementation, api, origins.filterKeys(implementation::containsKey))
     }
 }

@@ -70,16 +70,28 @@ androidPlugin {
 }
 
 // A second real distribution of this plugin exercises caller selection and late resource loading.
+val versionTwoPrivateJna = configurations.create("versionTwoPrivateJna") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies.add(versionTwoPrivateJna.name, "net.java.dev.jna:jna:5.19.1@aar")
 val primaryAndroid = tasks.named<AndroidDexBundleTask>("androidPluginBundle")
 val versionTwoJvm = tasks.register<Jar>("diagnoseVersionTwoJar") {
     from(primaryAndroid.flatMap { it.jvmBundle }.map { zipTree(it) }) {
         exclude("META-INF/MANIFEST.MF", "diagnose-version.txt")
     }
     from(layout.projectDirectory.dir("src/test/pluginResources"))
+    val privateJna = zipTree(versionTwoPrivateJna.elements.map { it.single().asFile })
+    from(privateJna) {
+        include("classes.jar")
+        rename("classes.jar", "jna.jar")
+        into("libs")
+    }
+    from(privateJna) { include("jni/arm64-v8a/libjnidispatch.so", "jni/x86_64/libjnidispatch.so") }
     archiveBaseName.set("diagnose")
     archiveVersion.set("2.0.0")
     manifest.attributes("Bundle-ManifestVersion" to "2", "Bundle-SymbolicName" to "org.lsposed.lsprivilege.firstparty.diagnose",
-        "Bundle-Version" to "2.0.0")
+        "Bundle-Version" to "2.0.0", "Bundle-ClassPath" to ".,libs/jna.jar")
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
 }
