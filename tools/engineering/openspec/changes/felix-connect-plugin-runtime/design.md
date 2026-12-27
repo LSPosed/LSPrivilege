@@ -75,6 +75,12 @@
 
 本批代码提交 `f3ab9a0a`，非作者 optional_operation_code_review 对三文件定点复核无确认阻断。验证使用当时完整工作树的正式 release；本批提交包含 Host 接线和目录状态模型，不夹带仍在工作树中的页面布局与其他 UI 改动，不宣称三文件提交已经交付完整插件管理界面。
 
+**原 Diagnose 压缩运行门（2026-12-27）。** shared 原 AndroidDeviceTest 通过 `-PminifyPluginRuntimeTests=true` 显式启用 AGP KMP optimization；测试规则复用正式 app 的 `proguard-android-optimize.txt` 与 `androidApp/proguard-rules.pro`，另仅保留 JUnit 测试/runner 的反射入口并容忍 AndroidX Window 四个可选 OEM 类型。未建独立工程、测试插件或替代 Host，未 keep Host 实现或资源 DTO。初期失败分别停在 OEM 缺类、JUnit 类/runner 构造器被裁剪、缺默认 Android 枚举规则导致 Jackson `SerializationFeature.values` 被裁剪；按产物和源码定位后修正规则，未修改业务断言。最终配置没有 dontshrink/dontoptimize/dontobfuscate。
+
+命令 `ANDROID_SERIAL=emulator-5554 ./gradlew :shared:connectedAndroidDeviceTest -PminifyPluginRuntimeTests=true -Pandroid.injected.device.serial=emulator-5554 -Pandroid.testInstrumentationRunnerArguments.class=org.lsposed.lsprivilege.data.plugin.DiagnoseCallerRuntimeDeviceTest#resourceCallerReleasesPrivateGenericTypesAndMaterial --console=plain` 通过（27s，`shared/build/resource-minified-runtime-default-rules.log`；API31 AVD XML 2026-12-27T07:51:30，1 test / 0 failures/errors/skips）。沿原真实分发包、caller factory、ResourceReader 与 ResourceDataMapping 完成泛型子集读取，未请求 getter 不执行，撤出后旧引用仍可用，引用释放后 loader 入队及材料回收。此为 AGP KMP 压缩测试 APK 的实际链段证据，保留该工具对受测库的 mapping 处理边界；不将其等同正式 app 完整交互、全部混淆场景或物理真机。完整 UI 仍按步骤12的原非 UI 前置推进，不以这次资格绕过路线图。
+
+压缩门接线提交 `1924435a`；非作者 optional_operation_code_review 对构建新增配置与测试规则定点复核无确认阻断，未另跑门。验证基于当时完整工作树，提交仅含这两个文件的本批增量，不夹带已有依赖版本调整。
+
 <a id="operation-binding-contract"></a>
 
 #### Operation：先绑定再使用、可选引用及类型分发
