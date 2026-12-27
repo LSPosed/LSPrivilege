@@ -144,6 +144,12 @@ val text = echo("generic") // 同一 callable 保留方法级泛型
 
 本批证据：非作者 optional_operation_code_review 定点复审无剩余确认问题；`class-default-diagnose-review-verified.log` BUILD SUCCESSFUL 5s，API31 AVD XML 2026-12-27T04:16:45，1 test / 0 failures/errors/skips。审查修正后的两次失败均为测试代码问题（断言导入、renderType 的反引号字面量），读取实际生成目录后修复，再跑同一用例通过。未运行无关门禁。
 
+**整 object 多版本实施（2026-12-27，`916dacd8`）。** `OperationClassProjection` 将声明为 object 的 Operation 纳入原共享 API/私有 Implementation 投影；原 factory 继续读取该版本 Kotlin INSTANCE，没有第二套实例工厂或框架单例缓存。调用者直接构造注入 object 类型，普通方法及默认参数沿绑定实例执行。每个实现类加载空间保持 Kotlin 单例语义：同一冻结图的不同调用根取得同版本同一对象，v1/v2 为不同对象。源码直接访问 object 名称仍指向自己的版本，不将未绑定静态访问偷换成域选择。
+
+真实 Diagnose 新增 `DiagnoseVersionSingleton`，复用原同 bundle 双 caller 双版本用例。先验证跨根引用相同且两版本不同，再在禁用/撤出、删归档和管理 runtime.close 后首次执行 suspend 默认参数方法、晚读版本资源；得到 one:1/two:1，另一个根再调用得到 one:2/two:2。该行为不等于业务可变状态快照，未新增 DI 或永久缓存。整 object 的普通实例路径已据此接通；继承/self-type、静态特殊形态和物理真机不由本批证据关闭。
+
+本批证据：`shared/build/object-operation-diagnose-final.log` BUILD SUCCESSFUL 10s；API31 AVD XML 2026-12-27T04:20:20，1 test / 0 failures/errors/skips。非作者 optional_operation_code_review 定点复审无确认阻断。首次编译遗漏 CallerB 转发方法，补齐后运行原用例通过；无额外资格工程或全套重测。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**

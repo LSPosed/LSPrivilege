@@ -2692,7 +2692,7 @@ flowchart LR
   PREP_FACTS --> COPY[copyStandardPreparation<br/>原事务内复制已捕获归档与Feature bytes<br/>核digest-size / 只读source；不回读live选择]
   COPY --> MATERIAL[AndroidBundleMaterializer<br/>有序代码根、资源与选定ABI native文件]
   SDK[唯一plugin-sdk入口 / 当前Android后端] --> DEFAULT_COMPILE[KSP默认参数事实 / 原compiler plugin<br/>ClassGeneratorExtension在class输出前转发默认mask]
-  DEFAULT_COMPILE --> PROJECTION[OperationClassProjection / D8<br/>原FQN API与版本私有Implementation<br/>具体类默认入口经实例虚桥转发本版本stub<br/>最终DEX清单 / 精确源JAR摘要 / API内容摘要]
+  DEFAULT_COMPILE --> PROJECTION[OperationClassProjection / D8<br/>原FQN API与版本私有class/object Implementation<br/>具体类默认入口经实例虚桥转发本版本stub<br/>最终DEX清单 / 精确源JAR摘要 / API内容摘要]
   PROJECTION --> SCAN_ZIP
   MATERIAL --> MODULES[原PluginModuleRuntime.openCaptured<br/>完整固定依赖图先核验再开loader<br/>共享API节点 / 独立实现节点]
   MODULES --> LOADER[原AndroidModuleClassLoaderFactory<br/>固定Class来源 / 缺失不回退<br/>固定资源与native file URL]
@@ -2764,3 +2764,7 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 具体类默认调用（`2c820ce8`）：原 OperationClassProjection 保留 canonical 静态默认入口，经接收实例虚桥进入所选版本私有原生 stub。调用者仍直接调用注入对象，无新包装 API。默认参数目录统一从实际 functions 生成，删除 publication 重复事实，并补齐 suspend/返回类型/JVM 名兼容信息。Diagnose 同 bundle 双 caller 在撤出和关闭后验证版本默认值、独立实例计数、显式 null、泛型及宽参数 suspend；整 object、继承/self-type 和物理真机仍未据此验证。
 
 本批证据：API31 AVD 2026-12-27T04:16:45，原 Diagnose 双版本用例 1/0，`class-default-diagnose-review-verified.log`；独立代码复审已关闭默认签名兼容缺口。
+
+2026-12-27 整 object Operation（`916dacd8`） 复用原 API/Implementation 投影及版本私有 INSTANCE；factory 不变，无框架单例缓存。Diagnose 原双版本用例验证同版本跨根对象相同、两版本不同，并在撤出及关闭后执行 suspend 默认调用、晚读资源，计数各自从 1 到 2。
+
+整 object 本批证据：API31 AVD 04:20:20，原 Diagnose 双版本用例 1/0，object-operation-diagnose-final.log，独立代码审查无确认阻断；物理真机未验证。
