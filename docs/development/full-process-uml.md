@@ -2720,6 +2720,9 @@ flowchart LR
   FEATURE_DECL --> MIGRATE[PluginManager.migrateResources<br/>精确目标Feature和迁移id / 原factory图]
   MIGRATE --> MIGRATE_CAS[原Freeze-Prepare-Commit<br/>管理revision与撤出重核 / 取消提交前检查]
   MIGRATE_CAS --> RESOURCE_SOURCE
+  SDK --> PACKAGE_DATA[原data.resource声明 / 同bundle文件 / 精确Feature canonical codec]
+  PACKAGE_DATA --> PACKAGE_VIEW[Context精确包视图 / 首次使用才decode与取得retention]
+  PACKAGE_VIEW --> RESOURCE_SOURCE
   RESOURCE_SOURCE --> DATA_STATE[原位扩展DataDatabase / Room状态与引用<br/>Resource / Artifact / 导入固定输入 / Settings与Storage迁移材料<br/>同一schema协议，各authority保持独立物理库]
   CONTEXT --> DATA_STATE
   DATA_STATE --> RESOURCE_CONTENT[原HostObjectStore / Writer流式文件准备与读取<br/>先提交内容身份再创建文件<br/>旧Catalog、文件ledger与deletion intent已删除]
@@ -2754,6 +2757,8 @@ Resource 原始来源当前证据：2026-12-26 原 Diagnose 独立贡献用例�
 Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 + BundledSQLiteDriver 2.7.1 的条目、不可变修订、内容状态、保留及迁移事实表，旧 resources.json 全量索引与 indexStates 已删除；新目录直接使用 catalog/resources.db，非空旧 JSON 显式拒绝，未增加导入迁移器。当时 Resource 复用原 HostObjectWriter 的外部状态管理路径，Artifact 等消费者尚保留原协议；该阶段边界已由下述五类内容存储收缩实现取代。Room 显式 TRUNCATE，由库对各连接设置 FULL；短写事务完成 revision/保留/删除决定后才进行物理回收，快照与打开 reader 分别保留，清理只重试未完成阶段。2026-12-26 最终 API31 AVD DiagnoseCallerRuntimeDeviceTest 2 tests / 0 failures / 0 errors / 0 skipped（XML 07:15:16），验证实际导入/复制/更新/删除/原始来源晚读取、snapshot.close 后 reader 继续读、写连接 FULL 与数据库发布失败不产生可见记录，以及同 caller bundle 的具体类双版本撤出后普通调用。未执行物理设备、断电恢复或强制 GC 资格。动态正文 schema、SQLite 字段投影、Jackson 构造与普通 ResourceReader contribution 现已接入原 read/snapshot 调用链；上述 07:15:16 记录仅为持久化替换当时的证据，不代表后续能力或整个 Resource 目标已经验收。
 
 2026-12-27 五类内容存储收缩已实现：原 ResourceDatabase 扩为 DataDatabase schema 4，Resource、Artifact、导入固定输入及 Settings/Storage 迁移材料共用状态协议、保持各自 authority 根。旧 PluginDataCatalog、HostObjectStore 文件账本与 deletion intent 已删除，文件准备/读取/回收仍在原类；Settings/Storage 业务 authority 没有移入数据库。原 Room v3 升级保留数据，旧开发格式明确诊断并保留。真实 Diagnose 在物理 Mondrian API36 验证包 Artifact 冻结 reader、取消导入、域/数据代、实际杀进程后的 Resource 升级及已提交 Storage 材料恢复；最后受影响两项 09:11:05 为 2/0。完整命令口径、一次测试夹具修正及证据边界见 [原设计存储收缩](../../tools/engineering/openspec/changes/complete-plugin-host-non-ui/design.md#data-storage-consolidation)，不代表全部 Data/Container 目标完成。
+
+2026-12-27 包内结构化 Resource 已接入原 Host（`db28c353`）：SDK data.resource 复用原文件与 canonical codec，Context 捕获精确包视图；各读写入口拒绝视图外包 ref，user/derived 共享规则保持。package 历史记录不再充当永久文件根，现有 retention 持有活跃视图/快照；正文与摘要持久保存，文件回收后可从精确材料恢复而不重解码。业务迁移排除只读包记录。物理 Mondrian API36/R8 原 Diagnose 新增方法最终 09:40:25 为1/0，覆盖拒绝零发布、自动选源/歧义、双版本、撤出后读取、copy/migration、实际文件回收和禁用decoder重建；不承诺GC即时性或data-only完成。详见[原接线设计与证据](../../tools/engineering/openspec/changes/complete-plugin-host-non-ui/design.md#packaged-typed-resource)。
 
 标准 Resource 迁移现沿唯一 SDK 的 data 配置合并最终声明，由 Android Host 的 `migrateResources(targetInstallation, migrationId)` 解析并执行。作者仍发布普通 Operation/contribution；canonical codec 引用与实际 T 属于 Host 内部解析事实，公开 `PluginMigrationDescriptor` 不再要求 codec ref。迁移的逻辑正文与 prepared object 同属原 Room 状态，Commit 同事务发布新 revision、正文和 marker；已替换手工拼装 descriptor/authority/runtime 的 Manager 入口与旧按全局坐标选择的 CAS 中转。迁移当前仅使用目标 Feature 明确携带的 bundle 集合，未声明的外部依赖/配置不从任意 domain 或最高版本补齐。该 Resource 批次当时未迁移共享 Artifact/fixed-input 存储；后续五类内容存储收缩已统一其状态协议，Settings/Storage 业务 authority 仍保留原职责。
 

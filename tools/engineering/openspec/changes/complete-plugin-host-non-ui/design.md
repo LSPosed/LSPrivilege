@@ -387,9 +387,9 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 
 <a id="packaged-typed-resource"></a>
 
-**包内结构化 Resource：已批准接线设计，实施中。** 当前 `FileResourceLibrary.projectPackageResource` 只有旧单元测试调用，且只保存 bytes；不能据已通过的包 Artifact 用例宣称此项完成。本段细化已定的包 Resource 只读、copy-on-edit 和字段子集读取目标；作者自检及非作者 operation_binding_design_review 定点审查完成，阻断0。用户已明确“批准并实施”审查版 `bfdfc516`，授权新增声明形式、捕获视图可见性及正文/文件分开回收规则；实施证据另记，不以批准代替通过。
+**包内结构化 Resource：已批准并接通。** 接线前 `FileResourceLibrary.projectPackageResource` 只有旧单元测试调用，且只保存 bytes；本批已原位替换该路径，独立于此前包 Artifact 的证据。本段细化已定的包 Resource 只读、copy-on-edit 和字段子集读取目标；作者自检及非作者 operation_binding_design_review 定点审查完成，阻断0。用户已明确“批准并实施”审查版 `bfdfc516`，授权新增声明形式、捕获视图可见性及正文/文件分开回收规则；实施证据另记，不以批准代替通过。
 
-拟沿唯一 SDK 的 `data` 块增加 `resource(id, resource, contract, displayName = id, mediaType = "application/octet-stream")`，引用原 `content.file` 和所属精确 Feature 内已声明的唯一 `canonicalCodec(contract, contribution)`。不增加 ResourceSource 注解、注册器或作者工厂；codec 的实际 T 与 schema 来自现有生成 publication。作者只为已存在文件增加一行 `resource("default-plan", "plan-file", "diagnose.plan.v1")`；调用者仍用原 `resourceLibrary.read<Heading>(key)`，需要修改时用原 copy/update API，不要求先找来源实例。常规用户资源的 codec binding 仍按原 caller/domain 规则；这里的 canonical codec 仅确定不可变包内容初次转为结构化正文的解释，不能被普通域选择静默改写。
+唯一 SDK 的 `data` 块提供 `resource(id, resource, contract, displayName = id, mediaType = "application/octet-stream")`，引用原 `content.file` 和所属精确 Feature 内已声明的唯一 `canonicalCodec(contract, contribution)`。不增加 ResourceSource 注解、注册器或作者工厂；codec 的实际 T 与 schema 来自现有生成 publication。作者只为已存在文件增加一行 `resource("default-plan", "plan-file", "diagnose.plan.v1")`；调用者仍用原 `resourceLibrary.read<Heading>(key)`，需要修改时用原 copy/update API，不要求先找来源实例。常规用户资源的 codec binding 仍按原 caller/domain 规则；这里的 canonical codec 仅确定不可变包内容初次转为结构化正文的解释，不能被普通域选择静默改写。
 
 捕获目录核实同 bundle 文件、唯一资源声明及所属 Feature 内 canonical codec 的实际 publication；静态捕获不执行业务 factory。普通 Context 首次取得 ResourceLibrary 时，才在冻结图中解析所需 codec，读取捕获材料、decode/validate，并在原 Room 库发布 bytes、结构化正文与精确包来源。失败不发布声称可子集读取的记录，不自动换 codec。metadata/factory/codec 均不占用数据库事务；准备结果再按原短事务发布。ID 包含精确 Feature 安装、bundle 内容、声明 id/contract；schema 和正文不可跨版本按名称复用。不新增独立 package store，原 `projectPackageResource` 被此完整路径替换。
 
@@ -402,6 +402,12 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 包记录不可原地编辑或删除；copy-on-edit 成为原 user/derived Resource，拥有自己的持久内容与 provenance，不随原包退出而消失。Resource 业务 migration 不原地改写只读包记录；由新包声明新内容，用户副本仍参与原 migration。原始包 bytes 在首次投影后保留，不能用 codec 重新编码结果冒充它。纯 data-only kind 仍属于后续路线步骤9。
 
 必要验证只扩展真实 Diagnose：同包 v1/v2 提供不同正文；新旧捕获图各只匹配自身包记录，已有用户副本仍可见；撤出并删除原安装后旧对象可首次读取、copy-on-edit 和快照晚读，包原文不被更改；无保留文件内容按原回收路径处理，保留正文后重新捕获能重建精确内容；新视图不能靠显式旧 ref 绕过范围，迁移只更新用户副本。codec 首次拒绝时无可见成功记录。复用最近已通过的 Room 升级与通用迁移恢复证据，不新建资格工程，也不把“schema 存入了数据库”算作上述完整链通过。
+
+**实施证据（2026-12-27，`db28c353`）。** SDK 声明经最终 bundle 和原目录/capture 接到真实 Context；使用精确 Feature 的 canonical codec 类型与原 factory。原 FileResourceLibrary 的首次投影在事务外 decode，事务内发布正文、内容和 view retention；各读写入口按同一视图过滤，用户副本共享的原件由自己的持久引用持有，迁移输入/提交均排除 package。原 DataDatabase 只扩 DAO 查询，不新增数据库或 schema；正文保留、文件引用及重建沿原表和 DataContentRetention。没有第二套包仓库或通用引用计数。
+
+物理 Mondrian `b4541958`（23013RK75C，API36），R8 开启，原 `:shared:connectedAndroidDeviceTest` 仅运行 `DiagnoseCallerRuntimeDeviceTest#packagedResourcesKeepExactViewsAndRestoreFilesWithoutDecoding`。最终 `shared/build/diagnose-package-resource-room-observation.log` 为 BUILD SUCCESSFUL 27s，connected/androidMain XML `2026-12-27T09:40:25`：1 test / 0 failures / 0 errors / 0 skipped。实际覆盖初次 codec 拒绝后零发布、无 ref/无 key 字段子集选源、String key 同时匹配既有私有贡献时保留 Ambiguous、双版本视图及显式旧 ref 拒绝、撤出且删除完整旧安装目录后的首次读取、copy 和用户副本迁移、包只读原文、实际释放第二视图后的文件回收，以及 decoder 禁用时同 ref/原正文、新 objectKey 恢复。该次观察到 GC 回收，不承诺确定回收时限。源码独立审查无阻断；没有运行全套单元、Container、data-only 或其它无关门。
+
+过程中的失败分别来自测试删部分安装文件后继续扫描、误把 String key 多来源歧义当成功、测试另开原生 SQLite 观察连接与 Room writer 撞锁。两次连续补充门失败后按规则转 debug：观察改用同一 DataDatabaseHandle/Room 事务，保留原断言，再定点通过；未降低生产安装校验、选源或并发语义。真机证据来自当前工作树，提交排除了已有 JavaCPP 与其它混合改动，不宣称独立干净 checkout 全量通过。
 
 `Exporter`是普通exact contribution或Host built-in sink adapter：输入只能是冻结的ResourceRef/ArtifactRef/run result descriptor，输出到调用方明确选择的平台sink。Resource导出命令显式选择`CURRENT_CONTENT`（默认）或`ORIGINAL_SOURCE`；converted revision的前者输出target contract bytes，后者输出保留的source contract原始bytes，direct/non-imported resource只有存在对应source时才接受后者。`FrozenExportSource.Resource`记录所选view、contract与digest，`ExportCoordinator`在整个写出期间同时持有revision metadata和所选object lease，避免delete/GC竞态。它记录source identity、exporter identity、destination fact和partial/failure；Exporter不拥有或删除源。输出失败返回infrastructure result，不改写OperationOutcome。Android MediaStore/SAF写入是adapter；视觉选择留给UI。
 

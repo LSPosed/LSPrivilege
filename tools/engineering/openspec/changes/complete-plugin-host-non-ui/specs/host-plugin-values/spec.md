@@ -84,6 +84,23 @@ Package resource MUST 保持只读。修改请求 MUST 先把所选 revision 复
 - **AND** 返回新的 user ResourceRef
 - **AND** provenance 指向原 package resource
 
+### Requirement: 包内结构化 Resource 使用精确捕获视图与既有保留机制
+
+包作者 MUST 经唯一 SDK 的 data.resource 显式声明文件与 contract，引用同 bundle 的 content.file 及所属精确 Feature 的唯一 canonical codec；首次解释复用生成类型与原 factory，不新增来源注解或注册器。普通用户资源仍按原 caller/domain codec binding。包 Resource MUST 只在 Context 捕获的精确 Feature 视图内参与查询、字段匹配、显式 ref、copy 和导出；已持有旧视图不因管理撤出而改变。user/derived 记录保持原持久 owner 规则，业务迁移 MUST 排除只读 package。
+
+#### Scenario: 同 owner 的两个包版本共存
+
+- **WHEN** 两个 Context 捕获同 owner 的不同精确包版本
+- **THEN** 各自只自动匹配本视图的包记录，新视图通过显式旧 ref 也不能绕过范围
+- **AND** 旧视图的对象与快照继续读取原内容，用户编辑副本独立保存并参加原迁移
+
+#### Scenario: 包文件回收后重新捕获
+
+- **WHEN** 包视图、snapshot 和 reader 均不再持有某文件内容，随后再次捕获该精确包
+- **THEN** Host MAY 回收无引用文件，但 MUST 保留该 revision 已确定的逻辑正文、schema 与原 bytes 摘要
+- **AND** 重建文件时核对原字节事实并在同一短事务取得保留，不复活 DELETING 对象，也不重新调用 codec 改写原 revision
+- **AND** 活跃视图/快照和用户副本的实际引用继续阻止所需文件被回收
+
 ### Requirement: ArtifactStore 管理大文件而不伪装 Document
 
 Host MUST 为 boot image、KO、archive 和其他大对象提供 stream/path/ref、长度、digest、media type、owner、retention 与原子发布。ArtifactRef 不得把大文件内容内联进 JSON/Document store。
