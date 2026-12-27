@@ -8,8 +8,6 @@ import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.OperationRef
 import org.lsposed.lsprivilege.plugin.api.OperationOutcome
-import org.lsposed.lsprivilege.plugin.api.OperationCall
-import org.lsposed.lsprivilege.plugin.api.OperationCallResult
 import org.lsposed.lsprivilege.plugin.api.OperationType
 import org.lsposed.lsprivilege.plugin.api.OperationValue
 import org.lsposed.lsprivilege.plugin.api.PluginTypeId

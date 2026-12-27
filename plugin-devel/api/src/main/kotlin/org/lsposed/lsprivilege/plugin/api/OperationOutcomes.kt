@@ -94,3 +94,5 @@ data class OperationFact(
         }
     }
 }
+
+typealias OperationCallResult = OperationOutcome<OperationValue>

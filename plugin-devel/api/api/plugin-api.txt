@@ -710,58 +710,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.Operation annotation public abstract
   KOTLIN_ANNOTATION_RETENTION CLASS
   KOTLIN_ANNOTATION_TARGETS METHOD,TYPE
 
-TYPE org.lsposed.lsprivilege.plugin.api.OperationCall class public final
-  CTOR public OperationCall(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,org.lsposed.lsprivilege.plugin.api.OperationValue)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?> component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue component2()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationCall copy(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,org.lsposed.lsprivilege.plugin.api.OperationValue)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?> getRef()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue getRequest()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:request:org.lsposed.lsprivilege.plugin.api.OperationValue:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>
-  KOTLIN_PROPERTY request:org.lsposed.lsprivilege.plugin.api.OperationValue
-  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component2():org.lsposed.lsprivilege.plugin.api.OperationValue:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=true:vararg=false,VALUE:request:org.lsposed.lsprivilege.plugin.api.OperationValue:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationCall:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationDescriptor class public final
-  CTOR public OperationDescriptor(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,java.lang.String,org.lsposed.lsprivilege.plugin.api.OperationType,org.lsposed.lsprivilege.plugin.api.OperationType,java.util.Set<? extends org.lsposed.lsprivilege.plugin.api.ExecutionDomain>)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?> component1()
-  METHOD public final java.lang.String component2()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationType component3()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationType component4()
-  METHOD public final java.util.Set<org.lsposed.lsprivilege.plugin.api.ExecutionDomain> component5()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationDescriptor copy(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,java.lang.String,org.lsposed.lsprivilege.plugin.api.OperationType,org.lsposed.lsprivilege.plugin.api.OperationType,java.util.Set<? extends org.lsposed.lsprivilege.plugin.api.ExecutionDomain>)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.lang.String getDisplayNameKey()
-  METHOD public final java.util.Set<org.lsposed.lsprivilege.plugin.api.ExecutionDomain> getDomains()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?> getRef()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationType getRequestType()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationType getSuccessValueType()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:displayNameKey:kotlin.String:optional=false:vararg=false,VALUE:requestType:org.lsposed.lsprivilege.plugin.api.OperationType:optional=false:vararg=false,VALUE:successValueType:org.lsposed.lsprivilege.plugin.api.OperationType:optional=false:vararg=false,VALUE:domains:kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ExecutionDomain>:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY displayNameKey:kotlin.String
-  KOTLIN_PROPERTY domains:kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ExecutionDomain>
-  KOTLIN_PROPERTY ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>
-  KOTLIN_PROPERTY requestType:org.lsposed.lsprivilege.plugin.api.OperationType
-  KOTLIN_PROPERTY successValueType:org.lsposed.lsprivilege.plugin.api.OperationType
-  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component3():org.lsposed.lsprivilege.plugin.api.OperationType:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component4():org.lsposed.lsprivilege.plugin.api.OperationType:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component5():kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ExecutionDomain>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=true:vararg=false,VALUE:displayNameKey:kotlin.String:optional=true:vararg=false,VALUE:requestType:org.lsposed.lsprivilege.plugin.api.OperationType:optional=true:vararg=false,VALUE:successValueType:org.lsposed.lsprivilege.plugin.api.OperationType:optional=true:vararg=false,VALUE:domains:kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ExecutionDomain>:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationDescriptor:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
 TYPE org.lsposed.lsprivilege.plugin.api.OperationFact class public final
   CTOR public OperationFact(org.lsposed.lsprivilege.plugin.api.OperationInvocationId,org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,org.lsposed.lsprivilege.plugin.api.OperationTerminal,org.lsposed.lsprivilege.plugin.api.ExternalEffectState,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.OperationInvocationId component1()
@@ -942,34 +890,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.OperationRef class public final
   KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION copy(VALUE:contractId:kotlin.String:optional=true:vararg=false,VALUE:dispatchKey:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationRef<Q, R>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor class public final
-  CTOR public OperationSurfaceDescriptor(java.lang.String,java.lang.String,java.lang.String,java.util.List<org.lsposed.lsprivilege.plugin.api.OperationDescriptor>)
-  METHOD public final java.lang.String component1()
-  METHOD public final java.lang.String component2()
-  METHOD public final java.lang.String component3()
-  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.OperationDescriptor> component4()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor copy(java.lang.String,java.lang.String,java.lang.String,java.util.List<org.lsposed.lsprivilege.plugin.api.OperationDescriptor>)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.lang.String getContractId()
-  METHOD public final java.lang.String getDisplayNameKey()
-  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.OperationDescriptor> getOperations()
-  METHOD public final java.lang.String getShape()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:contractId:kotlin.String:optional=false:vararg=false,VALUE:shape:kotlin.String:optional=false:vararg=false,VALUE:displayNameKey:kotlin.String:optional=false:vararg=false,VALUE:operations:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.OperationDescriptor>:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY contractId:kotlin.String
-  KOTLIN_PROPERTY displayNameKey:kotlin.String
-  KOTLIN_PROPERTY operations:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.OperationDescriptor>
-  KOTLIN_PROPERTY shape:kotlin.String
-  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component3():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component4():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.OperationDescriptor>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:contractId:kotlin.String:optional=true:vararg=false,VALUE:shape:kotlin.String:optional=true:vararg=false,VALUE:displayNameKey:kotlin.String:optional=true:vararg=false,VALUE:operations:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.OperationDescriptor>:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationSurfaceDescriptor:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
@@ -1263,7 +1183,9 @@ TYPE org.lsposed.lsprivilege.plugin.api.OperationValue$UnsignedIntegerValue clas
 
 TYPE org.lsposed.lsprivilege.plugin.api.Operations interface public abstract
   METHOD public abstract T resolve(java.lang.Class<T>)
+  METHOD public abstract T resolveOrNull(java.lang.Class<T>)
   KOTLIN_FUNCTION resolve(VALUE:contract:java.lang.Class<T>:optional=false:vararg=false):T:suspend=false:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
+  KOTLIN_FUNCTION resolveOrNull(VALUE:contract:java.lang.Class<T>:optional=false:vararg=false):T?:suspend=false:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginApi class public final
   FIELD public static final org.lsposed.lsprivilege.plugin.api.PluginApi INSTANCE
