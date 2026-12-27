@@ -21,3 +21,9 @@
 -dontwarn javax.annotation.processing.SupportedOptions
 -dontwarn javax.lang.model.element.Element
 -dontwarn javax.tools.Diagnostic$Kind
+
+# StAX FactoryFinder builds service resource names from literal API names.
+# Keep those names so R8's service-file adaptation still matches that lookup.
+-keepnames class javax.xml.stream.XMLInputFactory
+-keepnames class javax.xml.stream.XMLOutputFactory
+-keepnames class javax.xml.stream.XMLEventFactory
