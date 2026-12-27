@@ -208,6 +208,16 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 本轮 multiple-code-roots-diagnose.log SUCCESS45s；ARM64 API31 AVD XML2026-12-27T05:55:44，原双版本及独立贡献用例2 tests / 0 failures / 0 errors / 0 skipped。非作者 optional_operation_code_review 定点复核四个代码文件，未发现具名问题；审查未运行构建。该证据覆盖外层 Operation 与嵌套私有库的实际组合；嵌套根内声明 Operation、任意继承/外部公开类型闭包、不同 JNA 版本 ABI、物理真机及最终卸载/GC 未由此证明。
 
+**具体类 Self 参数与公开交互（2026-12-27，`f6672f3e`）。** 原整体 ClassRemapper 会把 `peerIdentity(other: Self)` 改成仅接收本版本 implementation 的方法，原 Diagnose 双版本真实调用因此出现 AbstractMethodError（operation-self-parameter-diagnose.log，API31 AVD06:02:13，1/1）。原投影现将共同值类型与实现 owner 分开：普通 Self 参数、返回值、泛型签名、字段值、数组、类型判断及公开 virtual 调用保持 canonical；构造、INSTANCE、private/static 实现和方法句柄指向对应物理 owner。default stub 仅隐藏 receiver 使用 implementation，普通 Self 参数仍保留共同类型。旧的自类型协变 return 补桥随之删除，不引入新 dispatcher 或 DI 规则。
+
+访问版本私有字段/方法时才按物理 owner 转型，参数通过局部槽保序暂存与重装；公开 peer 参数不强转本版本。Kotlin inline 别名、协程恢复及 synthetic accessor 仍能访问绑定实例的私有状态。早期修复曾因 this 别名/private accessor 的 verifier 错误失败；额外 ASM 数据流 helper 和分析依赖已撤掉，没有作为第二套长期机制保留。随后原 callback 暴露 invokedynamic 句柄仍指向 canonical 的 NoSuchMethodError，现与普通 static/private/构造句柄一起按实际职责处理，公开 virtual 句柄保持共同 owner。私有 nested helper 的匹配比较转换后 descriptor，不拿原 descriptor 与改名后签名直接比较。
+
+真实 Diagnose 的 A/B 原具体类用例在撤出/删归档/close 后双向传入对方版本，普通方法返回对方 identity；同版本 default-this 调用保持正确。路径包括 private Self 字段保存、private helper、private nested Peer 参数、分支与 Self 数组；原默认参数、callback、suspend/object/JNA/native 断言继续执行。operation-self-method-handles.log SUCCESS45s，API31 ARM64 AVD06:11:40，1/0；新增 nested helper 实际消费及定点匹配修正后，operation-self-nested-helper.log SUCCESS42s，XML2026-12-27T06:12:41，1 test / 0 failures / 0 errors / 0 skipped。前述失败日志不计作通过，未重复无关用例。
+
+非作者 optional_operation_code_review 按最终源码定点复核，未发现本批已覆盖形态的具名阻断；已删除的数据流 helper 与上一批 2/0 证据不计入本轮审查依据。
+
+本批不承诺跨版本直接读取对方私有字段或调用对方私有算法：两个 implementation 仅共享公开合同，私有布局/算法没有由 shape 建立兼容协议。这是仍待澄清的 Self 语义边界，不新增禁止 Self 的规则，也不把普通公开交互通过外推为完整 Kotlin、公开 nested 类型闭包、任意继承、物理真机或最终 GC/unload 已完成。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**

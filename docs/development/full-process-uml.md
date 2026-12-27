@@ -2792,3 +2792,5 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 JNA路由（`ff811235`）沿原精确类来源图：明确打包的JNA由对应owner加载，无来源时保留Host共享路径。独立Diagnose contribution经标准Bundle-ClassPath携带私有JNA及jniLibs，撤出close后核定义loader并执行真实native调用；同次原共享JNA双版本用例仍通过（API31 ARM64 AVD05:45:25，2/0）。未据此关闭最终GC/unload或物理真机。
 
 2026-12-27 多代码根转换沿原 AndroidDexBundleTask 汇集逻辑 class 并按原 root 回写具体类 Operation 实现，API 单一投影不变。真实 Diagnose v1 共享 JNA、v2 嵌套私有 JNA 的同 caller 双版本在撤出 close 后继续调用；两产物 API 摘要相同（API31 ARM64 AVD05:55:44，2/0）。不代表嵌套根声明 Operation、完整公开类型闭包或物理真机已验证。
+
+2026-12-27 Self 值类型与物理 owner 已在原 OperationClassProjection 分开：公开参数/返回/virtual 交互走共同 canonical，私有布局访问及构造/static 实现保持版本 owner；旧协变 self return 补桥删除，无新增分发器。真实 Diagnose 双版本撤出后双向传 Self（包含默认值、私有 helper/nested 参数、字段及数组），API31 ARM64 AVD06:12:41为1/0。跨版本私有布局协议与完整 Kotlin 支持仍未证明。
