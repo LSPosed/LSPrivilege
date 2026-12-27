@@ -25,6 +25,13 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
         return "${DiagnoseLateVersion.read()}:$value:$fraction"
     }
 
+    fun self(): DiagnoseVersionOperation = this
+
+    fun selfDefault(value: Long = 9L, fraction: Double = 2.5): DiagnoseVersionOperation {
+        check(value == 9L && fraction == 2.5)
+        return this
+    }
+
     fun identity(): String = listOf(context.plugin.feature.toString(), context.plugin.archiveSha256,
         context.module.artifact.toString(), context.module.contentSha256).joinToString("|")
 

@@ -718,6 +718,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                 }
             }
             orphanKeys.forEach { key -> assertTrue("Orphan content must be physically reclaimed", Files.notExists(objects.resolve("$key.object"))) }
+            assertEquals(expectedIdentities, type.getMethod("selfReturns").invoke(caller))
             assertEquals(listOf("one:field", "two:field"), type.getMethod("fieldValues").invoke(caller))
             fun boundResults(count: Int) = listOf("one", "two").map { version ->
                 listOf("$version:$count", "other:$version:$count", "$version:$count", "42", "generic", "null",

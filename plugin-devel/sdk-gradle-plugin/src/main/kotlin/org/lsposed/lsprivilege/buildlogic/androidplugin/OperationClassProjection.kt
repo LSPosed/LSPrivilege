@@ -169,6 +169,31 @@ internal object OperationClassProjection {
                             receiver is VarInsnNode && receiver.opcode == Opcodes.ALOAD && receiver.`var` == 0
                         }.forEach { it.owner = name }
                     }
+                    // Renaming a self return changes the JVM descriptor. Keep the contract entry,
+                    // just as Kotlin emits a covariant-return bridge for an ordinary override.
+                    original.methods.filter { method ->
+                        method.access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_PROTECTED) != 0 &&
+                            method.access and Opcodes.ACC_STATIC == 0 &&
+                            Type.getReturnType(method.desc) == Type.getObjectType(name) &&
+                            Type.getArgumentTypes(method.desc).contentEquals(
+                                Type.getArgumentTypes(remapper(name).mapMethodDesc(method.desc)))
+                    }.forEach { method ->
+                        val bridge = MethodNode(method.access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_PROTECTED) or
+                            Opcodes.ACC_BRIDGE or Opcodes.ACC_SYNTHETIC, method.name, method.desc, method.signature,
+                            method.exceptions.toTypedArray())
+                        bridge.instructions.add(VarInsnNode(Opcodes.ALOAD, 0))
+                        var slot = 1
+                        Type.getArgumentTypes(method.desc).forEach { argument ->
+                            bridge.instructions.add(VarInsnNode(argument.getOpcode(Opcodes.ILOAD), slot))
+                            slot += argument.size
+                        }
+                        bridge.instructions.add(MethodInsnNode(Opcodes.INVOKEVIRTUAL, body.name, method.name,
+                            remapper(name).mapMethodDesc(method.desc), false))
+                        bridge.instructions.add(InsnNode(Opcodes.ARETURN))
+                        bridge.maxLocals = slot
+                        bridge.maxStack = slot
+                        body.methods.add(bridge)
+                    }
                     defaultMethods.getValue(name).forEach { stub ->
                         val arguments = Type.getArgumentTypes(stub.desc).drop(1).toTypedArray()
                         val result = Type.getReturnType(stub.desc)

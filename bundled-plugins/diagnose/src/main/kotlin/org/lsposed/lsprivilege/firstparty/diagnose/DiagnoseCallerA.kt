@@ -46,6 +46,13 @@ class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, private v
         return output.values.single().text
     }
 
+    fun selfReturns(): String {
+        check(operation.self() === operation)
+        check(operation.selfDefault() === operation)
+        check(singleton.self() === singleton)
+        return operation.selfDefault(9L, 2.5).identity()
+    }
+
     fun singletonIdentity(): Any = singleton
     suspend fun singletonSnapshot(): String = singleton.snapshot()
 
