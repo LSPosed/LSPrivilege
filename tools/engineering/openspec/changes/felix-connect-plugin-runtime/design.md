@@ -176,6 +176,10 @@ Host 原 AndroidBundleMaterializer、ABI 选择、版本私有 loader 与 captur
 
 非作者 optional_operation_code_review 定点复审无确认阻断，shared/build.gradle.kts 的既存依赖升级未纳入提交。本批只证明当前 AGP 产物与原 Host 路径上的双份同名 JNI 库晚加载和独立状态；x86_64 只编译，物理真机、JNA、多库依赖链、加载失败路径、native 最终卸载/GC和完整 V6 仍未据此关闭。旧 GeneratedOperationRoute 测试还依赖退役安装/runtime/resource API，未用删 mock 方式伪装迁移完成。
 
+**同 bundle native 依赖链实施（2026-12-27，`65b343b1`）。** 将 Diagnose 的库内计数移到独立共享 `libdiagnose_state.so`，JNI 库通过正常 CMake SHARED target 和 PRIVATE 链接调用它，Kotlin/Host/原用例断言不变。NDK llvm-readelf 检查 ARM64 JNI 库实际动态段含 DT_NEEDED libdiagnose_state.so；两个最终 Android bundle 均含 arm64-v8a/x86_64 的 counter/state 两库，非静态链接或只检查源码配置。原双版本撤出/删归档/close 后首次 JNI 调用，依赖库状态各自 1→2，证明当前同 bundle 同名依赖的解析与隔离。
+
+非作者 optional_operation_code_review 核对源码与实际产物/调用证据后无新增 finding。实际证据：native-dependency-freeze-clean.log SUCCESS 6s，ARM64 API31 AVD XML 2026-12-27T04:50:16，1/0。首轮构建被 D8 的空格数字副本污染挡住，按 AGENTS 清理工具处理：先将三个真实 AGP 报告目录原位规范化名称（保留内容），再删除26个污染文件，0失败；未改变源码或验收判据来消除重复类。本批没有新增加载/预加载/路径回退逻辑；跨 bundle 依赖搜索、JNA、物理真机、失败清理及最终卸载仍未由此验证。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**

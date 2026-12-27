@@ -2782,3 +2782,5 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 旧生成Operation SPI及专用编码入口退出（`a81648fb`）：GeneratedOperationContract/Contribution/LocalDispatcher/Module、EncodedOperationRequest、OperationRequestEncoder、RootRequestBinder已删，KSP/Host仍沿definition与绑定函数直传。旧ResourceRef wire测试断言移入真实Diagnose，两版绑定均保持非默认contract及原对象身份（API31 AVD04:36:23，1/0）；不据此宣称Container跨进程搬运已实现。
 
 2026-12-27 Diagnose（`10b3f1f1`）已使用唯一SDK的AGP Library/AAR+CMake产物链，原Android materializer/版本loader/retention执行真实同名JNI库晚加载。撤出/删归档/close之后首次native调用，两版各自计数1→2；API31 ARM64 AVD04:43:04原双版本用例1/0，独立contribution聚合04:43:47为1/0。物理真机、JNA、依赖库链及最终卸载未据此验证。
+
+2026-12-27 Diagnose（`65b343b1`）JNI通过DT_NEEDED加载同bundle的libdiagnose_state.so，计数状态位于依赖库；两版最终包各含counter/state，撤出及关闭后两版依赖状态各1→2。ARM64 API31 AVD04:50:16原用例1/0，Host原加载路径未改；跨bundle/JNA/物理真机和最终卸载仍未验证。
