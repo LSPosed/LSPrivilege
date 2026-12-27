@@ -12,6 +12,7 @@ class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, private v
     private val echo = context.operations.bindEchoValue()
     private val nullableEcho = context.operations.bindNullableEchoValue()
     private val overloaded = context.operations.bindOverloadedValue()
+    private val fieldEnvelope = context.operations.bindFieldEnvelope()
     private val transform = context.operations.bindTransformValue()
     private val contextual = context.operations.bindContextualValue()
     private val genericDefaults = context.operations.bindGenericDefault()
@@ -37,6 +38,13 @@ class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, private v
         varargDefaults(values = intArrayOf(2, 3)), wideDefaults(), manyDefaults("mask", p31 = 310), manyDefaults("mask", p0 = 7, p32 = 320), objectDefaults(), staticDefaults(),
         continuationDefaults(callback = kotlin.coroutines.Continuation(kotlin.coroutines.EmptyCoroutineContext) { it.getOrThrow() }),
         transform(DiagnoseFunctionValue("input")) { it.copy(text = it.text + ":callback") }.text)
+
+    fun fieldValue(): String {
+        val input = DiagnoseFieldEnvelope().apply { values += DiagnoseFieldValue("field") }
+        val output = fieldEnvelope(input)
+        check(output === input)
+        return output.values.single().text
+    }
 
     fun singletonIdentity(): Any = singleton
     suspend fun singletonSnapshot(): String = singleton.snapshot()

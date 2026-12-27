@@ -51,6 +51,13 @@ class DiagnoseFunctionReceiver(private val context: PluginContext) {
         transform(value.copy(text = "${DiagnoseLateVersion.read()}:${value.text}"))
 
     @Operation(id = "diagnose.bound.functions")
+    fun fieldEnvelope(value: DiagnoseFieldEnvelope): DiagnoseFieldEnvelope {
+        val input = value.values.single()
+        value.values[0] = DiagnoseFieldValue("${DiagnoseLateVersion.read()}:${input.text}")
+        return value
+    }
+
+    @Operation(id = "diagnose.bound.functions")
     fun defaultValue(step: Int = calls.incrementAndGet(), text: String? = "${DiagnoseLateVersion.read()}:$step"): String =
         "$step:$text"
 

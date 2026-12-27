@@ -22,6 +22,8 @@ class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val 
         }.sorted()
     }
 
+    fun fieldValues(): List<String> = listOf(first.fieldValue(), second.fieldValue())
+
     fun singletons(): List<Any> = listOf(first.singletonIdentity(), second.singletonIdentity())
     suspend fun singletonSnapshots(): List<String> = listOf(first.singletonSnapshot(), second.singletonSnapshot())
 

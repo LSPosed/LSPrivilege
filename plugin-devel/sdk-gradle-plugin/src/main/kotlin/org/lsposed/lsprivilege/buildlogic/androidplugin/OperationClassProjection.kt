@@ -89,6 +89,7 @@ internal object OperationClassProjection {
             }
             node.fields.filter { it.access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_PROTECTED) != 0 }.forEach {
                 includeType(Type.getType(it.desc))
+                signature(it.signature)
             }
             // DTO serializer/companion implementations are part of the same shared DTO identity.
             if (name !in operations) nodes.keys.filter { it.startsWith("$name$") }.forEach(shared::add)
