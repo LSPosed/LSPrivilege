@@ -12,7 +12,18 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 @Operation(id = "diagnose.version", domains = [ExecutionDomain.APP_UID])
 class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plugin.api.PluginContext) {
     private val calls = AtomicInteger()
+    private val defaultCalls = AtomicInteger()
     private val domainMarkerKey = stringPreferencesKey("diagnose.domain.marker")
+
+    fun defaultSnapshot(step: Int = defaultCalls.incrementAndGet(), text: String? = "${DiagnoseLateVersion.read()}:$step"): String =
+        "$step:$text"
+
+    fun <T> defaultCopy(value: T, copy: T = value): T = copy
+
+    suspend fun defaultWide(value: Long = 9L, fraction: Double = 2.5): String {
+        delay(1)
+        return "${DiagnoseLateVersion.read()}:$value:$fraction"
+    }
 
     fun identity(): String = listOf(context.plugin.feature.toString(), context.plugin.archiveSha256,
         context.module.artifact.toString(), context.module.contentSha256).joinToString("|")

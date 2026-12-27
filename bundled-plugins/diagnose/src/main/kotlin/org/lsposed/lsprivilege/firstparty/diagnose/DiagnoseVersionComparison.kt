@@ -22,6 +22,8 @@ class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val 
         }.sorted()
     }
 
+    suspend fun classDefaults(): List<List<String>> = listOf(first.classDefaults(), second.classDefaults())
+
     suspend fun boundFunctions(): List<List<String>> = listOf(first.boundFunctions(), second.boundFunctions())
 
     suspend fun resourceCount(): Int = first.resourceCount()

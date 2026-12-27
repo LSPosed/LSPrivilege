@@ -38,6 +38,10 @@ class DiagnoseCallerB(private val operation: DiagnoseVersionOperation, context: 
         continuationDefaults(callback = kotlin.coroutines.Continuation(kotlin.coroutines.EmptyCoroutineContext) { it.getOrThrow() }),
         transform(DiagnoseFunctionValue("input")) { it.copy(text = it.text + ":callback") }.text)
 
+    suspend fun classDefaults(): List<String> = listOf(operation.defaultSnapshot(),
+        operation.defaultSnapshot(text = null), operation.defaultSnapshot(step = 7), operation.defaultSnapshot(8, "explicit"),
+        operation.defaultCopy("class-generic"), operation.defaultWide())
+
     suspend fun read(): String = operation.snapshot()
     fun identity(): String = operation.identity()
     fun contractType(): Class<*> = DiagnoseVersionOperation::class.java

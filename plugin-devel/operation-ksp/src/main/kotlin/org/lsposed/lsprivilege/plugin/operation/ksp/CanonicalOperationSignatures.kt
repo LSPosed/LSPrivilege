@@ -8,9 +8,35 @@ import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.KspExperimental
 
-/** The existing generated callable signature format, shared by legacy and standard DS metadata. */
+/** Callable identity and compatibility facts shared by generated bindings and declaration metadata. */
 internal object CanonicalOperationSignatures {
     fun shape(entries: Collection<String>): String = entries.sorted().joinToString(";")
+
+    fun defaultArguments(functions: List<KSFunctionDeclaration>, renderType: (KSType) -> String): List<String> =
+        functions.filter { function -> function.parameters.any { it.hasDefault } }.map { function ->
+            sourceSignature(function, renderType) +
+                "|suspend:" + (Modifier.SUSPEND in function.modifiers) +
+                "|return:" + function.returnType?.resolve()?.let(renderType) +
+                "|jvmName:" + (function.annotations.singleOrNull {
+                    it.annotationType.resolve().declaration.qualifiedName?.asString() == "kotlin.jvm.JvmName"
+                }?.arguments?.singleOrNull { it.name?.asString() == "name" }?.value as? String
+                    ?: function.simpleName.asString()) + "|defaults:" + function.parameters.mapIndexedNotNull { index, parameter ->
+                index.takeIf { parameter.hasDefault }
+            }.joinToString(",")
+        }.sorted()
+
+    @OptIn(KspExperimental::class)
+    fun sourceSignature(function: KSFunctionDeclaration, renderType: (KSType) -> String): String = buildString {
+        append(function.simpleName.asString())
+        append("|extension:").append(function.extensionReceiver?.resolve()?.let(renderType))
+        append("|context:").append(function.contextParameters.joinToString { renderType(it.type.resolve()) })
+        append("|types:").append(function.typeParameters.joinToString { parameter ->
+            parameter.name.asString() + ":" + parameter.bounds.joinToString { renderType(it.resolve()) }
+        })
+        append("|parameters:").append(function.parameters.joinToString {
+            "${it.isVararg}:" + renderType(it.type.resolve())
+        })
+    }
 
     @OptIn(KspExperimental::class)
     fun jvmDescriptor(resolver: Resolver, function: KSFunctionDeclaration): String? {

@@ -33,6 +33,26 @@ internal object OperationClassProjection {
         }.map { it.path("type").asText().replace('.', '/') }.filter { name ->
             nodes.getValue(name).let { it.access and Opcodes.ACC_INTERFACE == 0 && it.superName == "java/lang/Object" }
         }.toSet()
+        val defaultMethods = operations.associateWith { owner ->
+            val node = nodes.getValue(owner)
+            node.methods.filter { stub ->
+                val arguments = Type.getArgumentTypes(stub.desc)
+                stub.access and (Opcodes.ACC_STATIC or Opcodes.ACC_SYNTHETIC) == (Opcodes.ACC_STATIC or Opcodes.ACC_SYNTHETIC) &&
+                    stub.name.endsWith("\$default") && arguments.firstOrNull() == Type.getObjectType(owner) &&
+                    node.methods.any { method ->
+                        val ordinary = Type.getArgumentTypes(method.desc)
+                        method.access and Opcodes.ACC_STATIC == 0 &&
+                            method.access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_PROTECTED) != 0 &&
+                            stub.name == method.name + "\$default" && Type.getReturnType(stub.desc) == Type.getReturnType(method.desc) &&
+                            arguments.drop(1).take(ordinary.size) == ordinary.toList() &&
+                            arguments.drop(ordinary.size + 1).let { tail ->
+                                tail.size >= 2 && tail.last() == Type.getType(Object::class.java) && tail.dropLast(1).all { it == Type.INT_TYPE }
+                            }
+                    }
+            }
+        }
+        fun isContractDefault(owner: String, name: String, descriptor: String): Boolean =
+            defaultMethods[owner].orEmpty().any { it.name == name && it.desc == descriptor }
         val shared = linkedSetOf<String>()
         fun includeType(type: Type) {
             when (type.sort) {
@@ -95,7 +115,8 @@ internal object OperationClassProjection {
                             instruction.desc = remapper(instruction.owner).mapDesc(instruction.desc)
                             instruction.owner = renamed.getValue(instruction.owner)
                         }
-                        is MethodInsnNode -> if (instruction.owner in operations && instruction.opcode == Opcodes.INVOKESTATIC) {
+                        is MethodInsnNode -> if (instruction.owner in operations && instruction.opcode == Opcodes.INVOKESTATIC &&
+                            !isContractDefault(instruction.owner, instruction.name, instruction.desc)) {
                             instruction.desc = remapper(instruction.owner).mapMethodDesc(instruction.desc)
                             instruction.owner = renamed.getValue(instruction.owner)
                         }
@@ -135,7 +156,6 @@ internal object OperationClassProjection {
                         canonical.methods.add(MethodNode((method.access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_PROTECTED or Opcodes.ACC_VARARGS)) or
                             Opcodes.ACC_ABSTRACT, method.name, method.desc, method.signature, method.exceptions.toTypedArray()))
                     }
-                    api["$name.class"] = bytes(canonical)
                     val body = ClassNode()
                     original.accept(ClassRemapper(body, remapper(name)))
                     body.superName = name
@@ -148,6 +168,39 @@ internal object OperationClassProjection {
                             receiver is VarInsnNode && receiver.opcode == Opcodes.ALOAD && receiver.`var` == 0
                         }.forEach { it.owner = name }
                     }
+                    defaultMethods.getValue(name).forEach { stub ->
+                        val arguments = Type.getArgumentTypes(stub.desc).drop(1).toTypedArray()
+                        val result = Type.getReturnType(stub.desc)
+                        val bridgeDescriptor = Type.getMethodDescriptor(result, *arguments)
+                        val bridgeName = "__default_" + java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                            .digest((stub.name + stub.desc).toByteArray(Charsets.UTF_8)))
+                        require(original.methods.none { it.name == bridgeName && it.desc == bridgeDescriptor }) {
+                            "Operation method collides with its generated default bridge: $name.$bridgeName"
+                        }
+                        canonical.methods.add(MethodNode(Opcodes.ACC_PUBLIC or Opcodes.ACC_ABSTRACT or Opcodes.ACC_SYNTHETIC,
+                            bridgeName, bridgeDescriptor, null, stub.exceptions.toTypedArray()))
+                        fun forwarding(method: MethodNode, owner: String, target: String, descriptor: String, opcode: Int) {
+                            method.instructions.add(VarInsnNode(Opcodes.ALOAD, 0))
+                            var slot = 1
+                            arguments.forEach { type ->
+                                method.instructions.add(VarInsnNode(type.getOpcode(Opcodes.ILOAD), slot))
+                                slot += type.size
+                            }
+                            method.instructions.add(MethodInsnNode(opcode, owner, target, descriptor, false))
+                            method.instructions.add(InsnNode(result.getOpcode(Opcodes.IRETURN)))
+                            method.maxLocals = slot
+                            method.maxStack = slot
+                        }
+                        val entrance = MethodNode((stub.access and (Opcodes.ACC_PUBLIC or Opcodes.ACC_PROTECTED)) or
+                            Opcodes.ACC_STATIC or Opcodes.ACC_SYNTHETIC, stub.name, stub.desc, stub.signature, stub.exceptions.toTypedArray())
+                        forwarding(entrance, name, bridgeName, bridgeDescriptor, Opcodes.INVOKEVIRTUAL)
+                        canonical.methods.add(entrance)
+                        val implementationBridge = MethodNode(Opcodes.ACC_PUBLIC or Opcodes.ACC_SYNTHETIC,
+                            bridgeName, bridgeDescriptor, null, stub.exceptions.toTypedArray())
+                        forwarding(implementationBridge, body.name, stub.name, remapper(name).mapMethodDesc(stub.desc), Opcodes.INVOKESTATIC)
+                        body.methods.add(implementationBridge)
+                    }
+                    api["$name.class"] = bytes(canonical)
                     implementation["${body.name}.class"] = implementationBytes(body)
                 }
                 name in renamed -> {

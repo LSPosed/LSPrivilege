@@ -39,6 +39,10 @@ class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, context: 
         transform(DiagnoseFunctionValue("input")) { it.copy(text = it.text + ":callback") }.text)
 
     suspend fun resourceCount(): Int = operation.resourceCount()
+    suspend fun classDefaults(): List<String> = listOf(operation.defaultSnapshot(),
+        operation.defaultSnapshot(text = null), operation.defaultSnapshot(step = 7), operation.defaultSnapshot(8, "explicit"),
+        operation.defaultCopy("class-generic"), operation.defaultWide())
+
     suspend fun read(): String = operation.snapshot()
     fun identity(): String = operation.identity()
     fun contractType(): Class<*> = DiagnoseVersionOperation::class.java

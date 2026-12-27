@@ -580,7 +580,14 @@ class DiagnoseCallerRuntimeDeviceTest {
                         val declarations = catalog.declarations.map { declaration ->
                             if (feature.installation == identity(second) && declaration.id == "diagnose.bound.functions") {
                                 assertTrue(declaration.shape.defaultArguments.isNotEmpty())
-                                declaration.copy(shape = declaration.shape.copy(defaultArguments = emptyList()))
+                                val changed = declaration.shape.defaultArguments.map { signature ->
+                                    if (signature.startsWith("genericDefault|")) {
+                                        assertTrue(signature.contains("|suspend:false|return:`T`|"))
+                                        signature.replace("|suspend:false|return:`T`|", "|suspend:true|return:kotlin.String|")
+                                    } else signature
+                                }
+                                assertTrue(declaration.shape.defaultArguments != changed)
+                                declaration.copy(shape = declaration.shape.copy(defaultArguments = changed))
                             } else declaration
                         }
                         StandardPreparationBundle(bundle.id, bundle.sha256, bundle.size, bundle.relativePath, bundle.source,
@@ -708,6 +715,13 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(boundResults(1), invoke(caller, "boundFunctions"))
             assertEquals(boundResults(2), invoke(caller, "boundFunctions"))
             assertEquals(boundResults(1), invoke(another, "boundFunctions"))
+            fun classDefaultResults(count: Int) = listOf("one", "two").map { version ->
+                listOf("${count * 2 - 1}:$version:${count * 2 - 1}", "${count * 2}:null", "7:$version:7", "8:explicit",
+                    "class-generic", "$version:9:2.5")
+            }
+            assertEquals(classDefaultResults(1), invoke(caller, "classDefaults"))
+            assertEquals(classDefaultResults(2), invoke(caller, "classDefaults"))
+            assertEquals(classDefaultResults(1), invoke(another, "classDefaults"))
             assertEquals(listOf("one:1", "two:1"), invoke(caller, "compare"))
             assertEquals(listOf("one:1", "two:1"), invoke(another, "compare"))
             assertEquals(listOf("one:2", "two:2"), invoke(caller, "compare"))

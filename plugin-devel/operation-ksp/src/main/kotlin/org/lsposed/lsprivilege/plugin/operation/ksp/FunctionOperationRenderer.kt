@@ -22,17 +22,8 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
     fun generate(functions: List<KSFunctionDeclaration>, factories: List<KSFunctionDeclaration>,
         resolver: Resolver, contractId: String, projection: DeclarationProjectionWriter, bindingNames: Map<String, String>) {
         val definitions = DefinitionProviderRenderer(generator)
-        fun sourceSignature(function: KSFunctionDeclaration): String = buildString {
-            append(function.simpleName.asString())
-            append("|extension:").append(function.extensionReceiver?.resolve()?.let(definitions::renderType))
-            append("|context:").append(function.contextParameters.joinToString { definitions.renderType(it.type.resolve()) })
-            append("|types:").append(function.typeParameters.joinToString { parameter ->
-                parameter.name.asString() + ":" + parameter.bounds.joinToString { definitions.renderType(it.resolve()) }
-            })
-            append("|parameters:").append(function.parameters.joinToString {
-                "${it.isVararg}:" + definitions.renderType(it.type.resolve())
-            })
-        }
+        fun sourceSignature(function: KSFunctionDeclaration): String =
+            CanonicalOperationSignatures.sourceSignature(function, definitions::renderType)
         fun declarationKey(function: KSFunctionDeclaration): String {
             val owner = function.parentDeclaration as? KSClassDeclaration
             val logicalOwner = if (owner?.isCompanionObject == true && function.annotations.any {
@@ -276,11 +267,6 @@ internal class FunctionOperationRenderer(private val generator: CodeGenerator) {
             "$packageName.$adapterName", "$packageName.$contractName", contractId, contractId, false, null,
             if (shapeGaps.isEmpty()) CanonicalOperationSignatures.shape(entries) else null, shapeGaps.distinct().sorted(),
             "$packageName.$providerName", "$packageName.$adapterName", false,
-            defaultArguments = defaults.map { function ->
-                sourceSignature(function) + "|defaults:" + function.parameters.mapIndexedNotNull { index, parameter ->
-                    index.takeIf { parameter.hasDefault }
-                }.joinToString(",")
-            }.sorted(),
         )
         projection.publication(component, ordered.first(), null, ordered)
     }
