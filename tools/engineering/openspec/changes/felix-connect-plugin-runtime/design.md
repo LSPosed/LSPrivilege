@@ -98,7 +98,7 @@ val number = echo(42)
 val text = echo("generic") // 同一 callable 保留方法级泛型
 ```
 
-这些名字来自真实 Diagnose 声明。默认参数省略、inline/reified 等未接通形态仍需各自完成；context 参数及 primitive/reference vararg 的本批实际形态已通过编译和调用验证，不能由普通 lambda 或本批成功推断全部 Kotlin 声明信息已保留；现有未覆盖形态也不因此成为永久业务禁令。原“Operations 扩展函数每次 resolve 再执行”的生成入口已由上述绑定入口替换，不并行保留。
+这些名字来自真实 Diagnose 声明。函数绑定的源声明默认参数省略现已按下述原生 mask 转发接通；inline/reified、继承默认值及其他未覆盖形态仍需各自完成。context 参数及 primitive/reference vararg 的本批实际形态已通过编译和调用验证，不能由普通 lambda 或本批成功推断全部 Kotlin 声明信息已保留；现有未覆盖形态也不因此成为永久业务禁令。原“Operations 扩展函数每次 resolve 再执行”的生成入口已由上述绑定入口替换，不并行保留。
 
 
 **输入输出及多版本。** 调用者获得 Operation 合同 API 及其公开签名所需的传递类型依赖；参数、返回值、公开父类型、泛型边界/嵌套类型、callback 等公开可见类型必须有精确来源。普通本地调用直接传对象，不强制 Serializable、JSON、Request/Report 或字段投影；Container 独立负责物理边界的映射。平台/共享库类型由固定图指向共同来源；插件公开 DTO 也必须在交互双方可赋值，不能各自载入同名 DTO 再强转。签名中包含可见类型不代表复制实现的全部私有依赖。
@@ -107,12 +107,12 @@ val text = echo("generic") // 同一 callable 保留方法级泛型
 
 绑定固定实现、接收者及其类型/代码材料；更新、禁用、逻辑撤出不改变已交付引用。晚加载类、资源、native 仍由原材料 owner 保留，直至实际引用/资源使用结束；这不是业务可变状态自动快照。Settings/Storage 继续按隔离域和数据代规则，Resource 继续原 revision/冻结规则。
 
-| 能力 | 本轮只读核实的当前状态 | 待实施与证据边界 |
+| 能力 | 当前实现状态 | 待实施与证据边界 |
 | --- | --- | --- |
 | class/object resolve 后直接使用 | `OperationIdentity` / `ScopedOperations` 已有必需绑定；业务对象不逐调用 resolve | 保持，不增加长期实例缓存 |
 | 显式可选引用 | `9cee2294` 已接通 resolveOrNull 与冻结缺失合同的精确 Class 核验 | class 及本批生成函数入口有真实 Diagnose AVD 证据 |
 | 已有构造/默认参数 | `DefinitionProviderRenderer` nullable 仍按必需查询，普通默认参数跳过注入；已有单 Context 特例仍注入 | 保留已有能力，本轮不新增 nullable/default 自动注入规则 |
-| 单函数先绑定 | `FunctionOperationRenderer` 已生成 bindName / bindNameOrNull；原逐调用 resolve 入口退出 | `cc3f2a7b` AVD 覆盖实例 receiver、重复调用、suspend、方法泛型 T/T?、重载、context 与 Int/String vararg；默认参数省略等仍未覆盖 |
+| 单函数先绑定 | `FunctionOperationRenderer` 已生成 bindName / bindNameOrNull；原逐调用 resolve 入口退出 | `cc3f2a7b` 覆盖基础绑定；后续 AVD 已覆盖下述源声明默认参数形态，继承默认值、value-class mangling 等仍未证 |
 | 成员 receiver 构造 | 当前生成器已有普通类/object/factory 路径及构造限制 | 复用原路径，核实实例复用而非引入第二套管理 |
 | 本地 I/O | 原生对象传递已有；Operation 接口/函数 contract 已加入原 API 闭包起点 | AVD 覆盖同 bundle 双 caller 双版本的 DTO/callback 输入输出；完整外部依赖、嵌套类型等闭包仍未证 |
 | 多版本/冻结 | Diagnose 已有具体类及本批已绑定函数的双版本/撤出链证据 | 仅覆盖实际断言的 DTO/callback 与签名，不外推任意 DTO、全部函数形态或物理真机 |
@@ -128,6 +128,13 @@ val text = echo("generic") // 同一 callable 保留方法级泛型
 **函数绑定实施证据（2026-12-27，`cc3f2a7b`）。** 原 FunctionOperationRenderer 入口已替换为 bindName/bindNameOrNull；SDK 原投影增加 Operation 接口为 API 闭包起点，使函数合同及 DTO/callback 具有共同 Class。实际生成暴露并修复旧 KSP 跨轮保留 KSFile 和把 T 写成 T? 的问题。KernelSnitch 的 object 函数通过 compileDebugKotlin；真实工作树两个既有 Diagnose 用例通过 API31 AVD（日志 `shared/build/bound-function-diagnose-call.log`，BUILD SUCCESSFUL 10s，XML 2026-12-27T03:12:50，2 tests / 0 failures/errors/skips）。其中同 bundle A/B 的 v1/v2 已绑定函数在禁用/逻辑撤出、删除原归档、runtime.close 后执行，核对 receiver 计数 1→2、另一个根仍为 1、函数身份、suspend、T/T?、重载及 DTO/callback 输入输出。
 
 非作者 optional_operation_code_review（gpt-6-luna / xhigh）对已覆盖形态无确认阻断；审查提出 context 命名参数和 vararg 数组转发的具名未知。Lead 未新增禁止规则，直接在同一 Diagnose receiver 加入实际形态：当前 Kotlin 2.5 的 compileKotlin 通过（`bound-function-context-vararg-compile.log`，732ms），仅重跑受影响双版本用例并断言 `context:value`、`ints:3`、`strings:a,b`（`bound-function-context-vararg-call.log`，BUILD SUCCESSFUL 7s，XML 2026-12-27T03:20:20，1 test / 0 failures/errors/skips），据此关闭这两个实际行为未知。没有把编译推断当缺陷或引入多余 spread/兼容分支。默认参数省略、inline/reified、任意外部依赖/嵌套类型闭包及物理真机仍不在该通过证据内。
+
+
+**函数默认参数实施（2026-12-27，`c004f170`）。** 本批按用户恢复实施指令执行。 `bindName` 的 typed callable 保留参数名、原类型和省略标记；作者不增加注解，调用者仍直接 `val call = operations.bindDefaultValue(); call(); call(text = null); call(step = 7)`。唯一 SDK 已有 compiler plugin 使用 Kotlin 2.5 的 `ClassGeneratorExtension`，在编译器写出 class 前将生成的 `invoke$default` 省略 masks 转发给绑定合同内部桥，再调用该 provider 原始 Kotlin `$default`。普通完整实参调用仍直调原方法。默认表达式、求值顺序、前后参引用及私有实例状态由原 Kotlin 编译结果负责；没有复制表达式、按 null 猜省略、枚举所有参数子集或每次重新 resolve。生成的内部 `GeneratedOperationDefault` 事实仅供 SDK 编译处理，不是作者注解或第二个插件入口。转换后的 class 同时进入原 JVM/JAR 与 D8 产物链，没有最终 ZIP 专用补丁或对 Kotlin 输出的后写覆盖。
+
+声明目录在原 shape 内记录源函数的可省略参数事实 `defaultArguments`，在原绑定器与普通 shape 一并核对；泛型等原 shape 仍为 UNAVAILABLE 时，也不能跳过这些已知事实。集合不一致产生该合同的 `ContractDefaultConflict`，不以共同 Class 掩盖不兼容；捕获时对事实列表作不可变副本。桥接参数的 suspend 属性来自声明事实，不按末参是不是 Continuation 猜测。`PluginIdentity.feature` / `ModuleIdentity.artifact` 已公开的 `org.osgi.service.feature.ID` 同批补齐 Host 精确类型路由。
+
+**本批证据边界。** 真实 Diagnose 原独立贡献和双版本用例通过（API31 AVD，XML 2026-12-27T03:55:54，2 tests / 0 failures/errors/skips；`shared/build/operation-default-binding-final.log`）。实际调用包含任意已测子集省略、显式 null、私有计数及前参默认依赖、generic/context/extension/suspend/vararg、Long/Double、33 参数跨 mask 与 extension 位移、object/@JvmStatic，以及非 suspend 的显式 Continuation；调用仍发生在禁用、撤出、删除原归档与管理 close 之后。对真实捕获目录副本清空一个版本的默认事实，再经原加载器和 StandardBindingPlan 验证具名冲突与其他绑定保留；这是目录事实故障注入，不声称已安装运行完整不兼容源码版本。编译期间真实增量路径未使用 daemon fallback；先前复制默认表达式触发私有访问的失败方案已删除，未记为通过。继承默认值、第三方预编译声明、value-class/JVM 名称 mangling、inline/reified、普通具体类直接调用的默认桥、完整外部类型闭包与物理真机仍未由本批证据关闭。已有构造与 DI 边界不变。非作者 optional_operation_code_review 已关闭 Continuation 误分类 finding，限定范围剩余确认阻断 0；Feature ID 路由单独提交 `163bad40`。
 
 ### 2. 唯一选择权威、打包与合同Class身份
 
