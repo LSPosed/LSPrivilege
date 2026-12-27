@@ -67,7 +67,7 @@
 
 #### Operation：先绑定再使用、可选引用及类型分发
 
-本节按本轮用户要求修订公开合同，取代此前函数入口每次 resolve 的目标描述；只授权设计更新，暂停中的生产实施不因本文恢复。Operation 仍是通用本地能力，统一资源读取仍走 contribution。沿用 `resolve<T>()` 命名，无需新增一套 bind 容器；语义是取得 caller/domain 已冻结选择对应的实例，然后正常使用。
+本节按本轮用户要求修订公开合同，取代此前函数入口每次 resolve 的目标描述；设计更新后用户已明确恢复实施，按本节与后续 DI 收窄裁定原位推进。Operation 仍是通用本地能力，统一资源读取仍走 contribution。沿用 `resolve<T>()` 命名，无需新增一套 bind 容器；语义是取得 caller/domain 已冻结选择对应的实例，然后正常使用。
 
 **统一绑定语义。** class 返回具体类型实例；整体发布的 object 返回选定类型空间的 object；单函数返回已绑定接收者和实现的类型化 callable。可选形式 `resolveOrNull<T>()` 返回实例或 null，函数提供等价的生成绑定入口。绑定成功后普通调用不重新 resolve、不回读 live selection，不逐方法检查插件是否已禁用。重复显式 resolve 可以重新构造普通 class，不承诺框架全局或 caller 级单例缓存；一个已持有的实例/callable 多次调用复用它的接收者。object 遵守实际 defining loader 中的 Kotlin 单例语义，不承诺每个 caller 一个副本。
 
@@ -77,7 +77,7 @@
 
 **成员函数的 receiver。** 顶层函数无需 receiver；object/companion 方法绑定其既有单例；普通类方法复用现有生成构造、构造参数注入和已声明 factory 的实例来源，不另建成员函数实例容器，不要求给整个类补标 Contribution。绑定得到接收者后只转发目标方法。若要多个成员共享同一有状态实例，应先取得该实例再取其成员 callable，或使用同一已声明实例来源；独立绑定两个成员不隐含单例化。任意运行时外部对象动态注册为公共 Operation 不属于本次新增能力。既有 final/构造器限制是实现状态，不能倒推为业务需求。
 
-**作者和调用者形态。** 作者仍只使用现有 `@Operation`，可标 class、object、顶层函数或成员函数，不增加 `OperationReference` 注解。以下 class 用法是目标合同，`resolveOrNull` 尚未实现：
+**作者和调用者形态。** 作者仍只使用现有 `@Operation`，可标 class、object、顶层函数或成员函数，不增加 `OperationReference` 注解。以下 class 用法已由显式可选绑定批实现；函数等价入口仍待实现：
 
 ```kotlin
 val scan = operations.resolve<ScanOperations>()
@@ -97,7 +97,7 @@ val optionalResult = optionalScan?.find(text, strict = true)
 | 能力 | 本轮只读核实的当前状态 | 待实施与证据边界 |
 | --- | --- | --- |
 | class/object resolve 后直接使用 | `OperationIdentity` / `ScopedOperations` 已有必需绑定；业务对象不逐调用 resolve | 保持，不增加长期实例缓存 |
-| 显式可选引用 | 无 resolveOrNull | 增加显式缺失语义及等价函数绑定入口；不能标已实现 |
+| 显式可选引用 | `9cee2294` 已接通 resolveOrNull 与冻结缺失合同的精确 Class 核验 | class 入口有真实 Diagnose AVD 证据；函数等价入口仍待实现 |
 | 已有构造/默认参数 | `DefinitionProviderRenderer` nullable 仍按必需查询，普通默认参数跳过注入；已有单 Context 特例仍注入 | 保留已有能力，本轮不新增 nullable/default 自动注入规则 |
 | 单函数先绑定 | `FunctionOperationRenderer` 生成 contract/adapter，入口每调用 resolve | 改为一次绑定的 callable；泛型/默认参数等逐项保留或明确诊断 |
 | 成员 receiver 构造 | 当前生成器已有普通类/object/factory 路径及构造限制 | 复用原路径，核实实例复用而非引入第二套管理 |
@@ -109,6 +109,8 @@ val optionalResult = optionalScan?.find(text, strict = true)
 **DI 范围纠正记录（2026-12-27）。** 用户明确选择“保留已有构造能力，不扩展自动 DI”，取代上一轮 nullable/default 自动可选注入目标。作者自检后，原 critic `operation_binding_design_review`（gpt-6.1-sol / medium）定点复审 HEAD `b6843d0f` 上正文及规范差异，阻断 0，无待关闭 finding；OpenSpec strict 和本轮 diff 检查通过，仅更新设计，不恢复生产实施。
 
 **后续实施顺序与最小验证。** 先原位补 Host 显式可选绑定，再替换函数生成入口和 receiver 绑定，随后补公开签名类型闭包/多版本路由；逐批删除失去消费者的旧入口，不并行新建运行系统。只在真实 Diagnose 链增加能区分新行为的必要场景：缺失可选而其他功能可用、显式可选绑定有候选返回实例/无候选返回 null、歧义和构造失败不吞错；同一个函数绑定多次调用保持 receiver 状态；同签名不同声明不混淆；A/B 双版本携带 DTO/callback 的实际可赋值交互及不兼容拒绝；捕获后撤出仍沿原实例和晚加载材料。优先复用既有场景，不新建资格工程，本轮不运行产品测试。
+
+**显式可选绑定实施证据（2026-12-27，`9cee2294`）。** 原 Operations/ScopedOperations 与 StandardBindingPlan 原位接通 resolveOrNull；只有精确冻结合同 Class 对应 MissingOperation 才返回 null，未知/同名异 Class、歧义和构造失败不吞错。非作者 optional_operation_code_review（gpt-6-luna / xhigh）首轮发现缺失路由按名字误接受异 Class，修复后定点复审关闭。实际工作树运行 `:shared:connectedAndroidDeviceTest`，class filter 为 DiagnoseCallerRuntimeDeviceTest 的 independentContributionsAggregateThroughOrdinaryOperation 与 oneCallerBundleUsesBothConcreteVersionsAfterDisableAndWithdrawal；日志 `shared/build/optional-operation-class-identity.log` BUILD SUCCESSFUL 16s，API31 AVD XML 时间 2026-12-27T03:02:30，2 tests / 0 failures / 0 errors / 0 skipped。覆盖正确缺失、存在、构造失败、歧义、未知 Class、第二次真实 capture 同名异 Class；不是物理真机，也不证明函数绑定和完整 DTO 闭包。未重复无关用例。
 
 ### 2. 唯一选择权威、打包与合同Class身份
 
@@ -486,7 +488,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 本节取代上一版M0–M7验证主题排期，作为当前功能实施顺序唯一入口；§9的V编号只用于验收覆盖。最新用户明确Android优先，当前路线图全部Android功能、非UI审计和UI完成后，再实现Desktop actual。主机JVM单元测试/标准兼容检查只是开发手段，不再单设JVM产品纵切作为Android前置，也不要求Desktop worker、平台actual或UI通过才能交付Android。平台公共合同保持可实现性，不提前开发第二平台。
 
-本轮 Operation 修订仅授权设计更新：步骤1/3按[绑定合同](#operation-binding-contract)细化显式可选 API、函数绑定生成和 Host 语义（保留已有构造能力，不扩展自动 DI），步骤2承接公开签名类型闭包；不恢复暂停中的生产实施。以下历史实施批准不扩大本轮范围。
+本轮 Operation 修订完成后用户已恢复生产实施；步骤1/3按[绑定合同](#operation-binding-contract)细化显式可选 API、函数绑定生成和 Host 语义（保留已有构造能力，不扩展自动 DI），步骤2承接公开签名类型闭包；按此范围原位推进，不扩展自动 DI。
 
 用户此前已批准加载架构差异并恢复实施；构造层重评曾暂停生产，现已获批准恢复，原批准和历史证据保持原范围。下表每一行明确要写什么模块、先后依赖和用户可观察结果。已有功能不是一律重写：模块负责人先核当前实现，直接复用未受影响业务，只替换旧运行时接线；不以已存在文件或旧测试等同新合同通过。
 

@@ -2700,7 +2700,7 @@ flowchart LR
   BINDING --> FACTORY[CallerDefinitionGraph<br/>生成factory递归构造 / 无实例缓存<br/>循环与失败沿同一调用栈传播]
   FACTORY --> CALLER[调用者持有普通Operation / Contribution<br/>实例方法直接调用；无method-key dispatcher]
   FACTORY --> CONTEXT[原ScopedPluginContext / Settings / Storage / Files / Locale / Data<br/>普通对象持有服务；管理close不强制失效]
-  CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>固定Class与key / 完整集合]
+  CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>resolveOrNull核验冻结缺失Class / 完整集合]
   QUERIES --> FACTORY
   FACTORY --> EXPORTER[Exporter普通MULTIPLE贡献 / 精确ref选择]
   EXPORTER --> EXPORT[原ExportCoordinator冻结Artifact或Resource快照<br/>AndroidPluginDocumentIo / ContentResolver输出<br/>记录实际长度、exporter身份及失败]
@@ -2746,3 +2746,5 @@ Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 +
 标准 Resource 迁移现沿唯一 SDK 的 data 配置合并最终声明，由 Android Host 的 `migrateResources(targetInstallation, migrationId)` 解析并执行。作者仍发布普通 Operation/contribution；canonical codec 引用与实际 T 属于 Host 内部解析事实，公开 `PluginMigrationDescriptor` 不再要求 codec ref。迁移的逻辑正文与 prepared object 同属原 Room 状态，Commit 同事务发布新 revision、正文和 marker；已替换手工拼装 descriptor/authority/runtime 的 Manager 入口与旧按全局坐标选择的 CAS 中转。迁移当前仅使用目标 Feature 明确携带的 bundle 集合，未声明的外部依赖/配置不从任意 domain 或最高版本补齐。旧专有 manifest 的 Settings/Storage 路径及共享 Artifact/fixed-input 存储未随本批迁移。
 
 Resource 启动恢复现由原 PluginManager.buildRuntime 在 caller 准入前调用；扫描依据当前 Room 数据库，已删除对旧 JSON 索引存在性的依赖。Diagnose 复用实际发布事务失败形成的遗留对象，核对普通运行准备清除 Room 准备行及物理内容，并保留尚有 FrozenExport lease 的已删除资源供晚读取。该场景没有杀死进程，不作为进程死亡或断电恢复的替代证据。
+
+2026-12-27 显式可选 Operation（`9cee2294`）：原 ScopedOperations 对精确冻结合同缺失返回 null，未知或同名异 Class、歧义与构造失败继续报错；不扩展 nullable/default 自动 DI。当前工作树的真实 Diagnose 聚合和双版本调用用例在 API31 AVD 通过（2 tests / 0 failures/errors/skips），其中异 Class 来自第二次真实 Host capture。单函数先绑定入口仍待实现，本记录不外推物理真机或完整公开类型闭包。
