@@ -128,6 +128,9 @@ internal interface ResourceDao {
     @Insert
     suspend fun insertRevision(record: StoredResourceRecord)
 
+    @Query("UPDATE resource_revisions SET objectKey = :objectKey, source_objectKey = :objectKey WHERE id = :id AND revision = 1 AND typeId = :typeId AND origin_kind = 'package'")
+    suspend fun restorePackageContent(id: String, typeId: String, objectKey: String): Int
+
     @Upsert
     suspend fun entry(entry: ResourceEntryRow)
 
@@ -152,7 +155,7 @@ internal interface ResourceDao {
     @Query("DELETE FROM resource_objects WHERE `key` = :key AND state = 'DELETING'")
     suspend fun removeDeletedObject(key: String)
 
-    @Query("SELECT (SELECT COUNT(*) FROM resource_revisions r JOIN resource_entries e ON e.id = r.id AND e.typeId = r.typeId WHERE e.deleted = 0 AND (r.objectKey = :key OR r.source_objectKey = :key)) + (SELECT COUNT(*) FROM resource_retentions WHERE objectKey = :key) + (SELECT COUNT(*) FROM resource_migration_outputs WHERE objectKey = :key) + (SELECT COUNT(*) FROM artifacts WHERE objectKey = :key AND deleted = 0) + (SELECT COUNT(*) FROM content_owners WHERE objectKey = :key)")
+    @Query("SELECT (SELECT COUNT(*) FROM resource_revisions r JOIN resource_entries e ON e.id = r.id AND e.typeId = r.typeId WHERE e.deleted = 0 AND r.origin_kind != 'package' AND (r.objectKey = :key OR r.source_objectKey = :key)) + (SELECT COUNT(*) FROM resource_retentions WHERE objectKey = :key) + (SELECT COUNT(*) FROM resource_migration_outputs WHERE objectKey = :key) + (SELECT COUNT(*) FROM artifacts WHERE objectKey = :key AND deleted = 0) + (SELECT COUNT(*) FROM content_owners WHERE objectKey = :key)")
     suspend fun referenceCount(key: String): Long
 
     @Insert

@@ -113,7 +113,8 @@ private fun catalogStateCopy(state: DeclarationCatalogState): DeclarationCatalog
             resourceMigrations = Collections.unmodifiableList(state.data.resourceMigrations.toList()),
             settingsMigrations = Collections.unmodifiableList(state.data.settingsMigrations.toList()),
             storageMigrations = Collections.unmodifiableList(state.data.storageMigrations.toList()),
-            artifacts = Collections.unmodifiableList(state.data.artifacts.toList())))
+            artifacts = Collections.unmodifiableList(state.data.artifacts.toList()),
+            resources = Collections.unmodifiableList(state.data.resources.toList())))
     is DeclarationCatalogState.MissingProjection -> state.copy(actual = state.actual?.let { Json.parseToJsonElement(it.toString()) })
     is DeclarationCatalogState.UnsupportedVersion -> state.copy(raw = Json.parseToJsonElement(state.raw.toString()))
     is DeclarationCatalogState.MalformedProjection -> state.copy(reported = state.reported?.let { Json.parseToJsonElement(it.toString()) },

@@ -3,6 +3,7 @@ package org.lsposed.lsprivilege.data.plugin
 import android.content.Context
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.room3.useWriterConnection
+import androidx.room3.withWriteTransaction
 import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -105,6 +106,128 @@ class DiagnoseCallerRuntimeDeviceTest {
     @Test
     fun resourceCallerReleasesPrivateGenericTypesAndMaterial() = runBlocking {
         assertCallerReclaimed(useResource = true)
+    }
+
+    private class PackageView(var runtime: PluginRuntimeSet?, var operation: Any?) {
+        fun library() = operation!!.javaClass.getMethod("packagedResourceLibrary").invoke(operation) as ResourceLibrary
+        @Suppress("UNCHECKED_CAST")
+        fun type() = operation!!.javaClass.getMethod("packagedResourceType").invoke(operation) as ResourceType<Any>
+        fun allowDecode(allowed: Boolean) { operation!!.javaClass.getMethod("packageDecodingAllowed", Boolean::class.javaPrimitiveType).invoke(operation, allowed) }
+        fun decodeCalls() = operation!!.javaClass.getMethod("packageDecodeCalls").invoke(operation) as Int
+        fun release() { runtime?.close(); runtime = null; operation = null }
+    }
+
+    @Test
+    fun packagedResourcesKeepExactViewsAndRestoreFilesWithoutDecoding() = runBlocking {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-package-resource-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
+        val manager = PluginManager(store, androidPluginHostCompatibility())
+        val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("No Container expected") })
+        val views = mutableListOf<PackageView>()
+        try {
+            val installed = listOf("1.0.0", "2.0.0").map { version ->
+                val archive = root.resolve("diagnose-$version.zip")
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-$version-android.zip"))
+                    .use { input -> archive.outputStream().use(input::copyTo) }
+                manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            }
+            val identities = installed.map { InstalledFeatureIdentity(it.archiveSha256, it.features.single().id) }
+            val domains = mutableSetOf<String>()
+            fun capture(index: Int): PackageView {
+                val distribution = installed[index]
+                val identity = identities[index]
+                val bundle = distribution.declarationCatalog.single().bundles.single()
+                val declaration = (bundle.state as DeclarationCatalogState.Available).declarations.single { it.id == "diagnose.version" }
+                val entry = StandardPublicationRef(identity, standardId(bundle.bundleId), bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+                manager.setFeatureGloballyEnabled(identity, true)
+                val domain = "diagnose-package-$index"
+                if (domains.add(domain)) {
+                    manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(identity), entry), 0)
+                }
+                val captured = bootstrap.prepareCaller(domain)
+                return PackageView(captured.runtime, captured.create(captured.plan.caller.metadata.serviceType)).also(views::add)
+            }
+            val first = capture(0)
+            val second = capture(1)
+            first.allowDecode(false)
+            assertThrows(InvocationTargetException::class.java) { first.library() }
+            val rejectedDatabase = root.walkTopDown().single { it.isFile && it.name == "resources.db" }
+            val rejectedHandle = DataDatabaseHandle.acquire(rejectedDatabase.toPath())
+            try {
+                assertTrue(rejectedHandle.database.withWriteTransaction { rejectedHandle.database.resources().visibleRevisions().isEmpty() })
+            } finally { rejectedHandle.release() }
+            first.allowDecode(true)
+            manager.requestFeatureUninstall(identities[0])
+            assertTrue(installed[0].directory.toFile().deleteRecursively())
+            first.runtime!!.close()
+
+            suspend fun inspect(view: PackageView, expected: String, automatic: Boolean = true): ResourceRef<Any> {
+                val library = view.library()
+                val record = library.query(view.type()).single { it.origin is org.lsposed.lsprivilege.plugin.api.ResourceOrigin.Package }
+                assertEquals(expected, (library.read<PlanHeading>(record.ref) as ResourceReadResult.Value).value.displayName)
+                val ambiguous = library.read<PlanHeading>(key = record.ref.id)
+                assertTrue(ambiguous is ResourceReadResult.Ambiguous)
+                if (automatic) assertEquals(expected, (library.read<PlanHeading>() as ResourceReadResult.Value).value.displayName)
+                assertEquals(ResourceDeleteResult.ReadOnly(record.ref.id), library.delete(record.ref, record.ref.revision))
+                return record.ref
+            }
+            val firstRef = inspect(first, "package-one")
+            val secondRef = inspect(second, "package-two")
+            assertTrue(firstRef != secondRef)
+            assertTrue(second.library().read<PlanHeading>(firstRef) is ResourceReadResult.Missing)
+            assertTrue(first.library().read<PlanHeading>(secondRef) is ResourceReadResult.Missing)
+            suspend fun copyFirst(): ResourceRef<Any> {
+                val library = first.library()
+                val type = first.type()
+                val original = library.freeze(firstRef).bytes
+                val value = (library.read(type, firstRef, firstRef.revision) as ResourceReadResult.Value).value
+                val snapshot = (library.snapshot<PlanHeading>(firstRef) as ResourceReadResult.Value).value
+                val copy = library.copyAndUpdate(type, firstRef, value) as ResourceMutationResult.Committed
+                assertEquals("package-one", snapshot.read().displayName)
+                assertArrayEquals(original, library.freeze(firstRef).bytes)
+                return copy.record.ref
+            }
+            val copied = copyFirst()
+            assertEquals("package-one", (second.library().read<PlanHeading>(copied) as ResourceReadResult.Value).value.displayName)
+            val migration = bootstrap.migrateResources(identities[1], "diagnose.package-copy")
+            assertEquals(PluginMigrationTerminalStatus.COMMITTED, migration.status)
+            assertEquals("package-one", (first.library().read<PlanHeading>(firstRef) as ResourceReadResult.Value).value.displayName)
+            assertEquals("package-two", (second.library().read<PlanHeading>(secondRef) as ResourceReadResult.Value).value.displayName)
+            val database = root.walkTopDown().single { it.isFile && it.name == "resources.db" }
+            suspend fun objectPath(ref: ResourceRef<*>): File {
+                val handle = DataDatabaseHandle.acquire(database.toPath())
+                try {
+                    val key = handle.database.withWriteTransaction {
+                        requireNotNull(handle.database.resources().exactRecord(ref.id, ref.revision, ref.typeId)).objectKey
+                    }
+                    return database.parentFile.parentFile.resolve("object-store/objects/$key.object")
+                } finally { handle.release() }
+            }
+            val reclaimedFile = objectPath(secondRef)
+            assertTrue(reclaimedFile.isFile)
+            assertEquals(1, second.decodeCalls())
+            second.release()
+            withTimeout(15_000) {
+                while (reclaimedFile.exists()) { System.gc(); kotlinx.coroutines.delay(50) }
+            }
+            val restored = capture(1)
+            restored.allowDecode(false)
+            val restoredRef = inspect(restored, "package-two", automatic = false)
+            assertEquals(secondRef, restoredRef)
+            assertEquals(0, restored.decodeCalls())
+            assertTrue(objectPath(restoredRef).isFile)
+            assertTrue(objectPath(restoredRef) != reclaimedFile)
+            assertEquals("package-one", (first.library().read<PlanHeading>(firstRef) as ResourceReadResult.Value).value.displayName)
+        } finally {
+            views.forEach(PackageView::release)
+            root.deleteRecursively()
+        }
     }
 
     @Test

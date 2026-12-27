@@ -17,6 +17,15 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
     private val defaultCalls = AtomicInteger()
     private val domainMarkerKey = stringPreferencesKey("diagnose.domain.marker")
 
+    fun packageDecodingAllowed(allowed: Boolean) { DiagnosePlanCodec.decodingAllowed = allowed }
+
+    fun packageDecodeCalls(): Int = DiagnosePlanCodec.decodeCalls.get()
+
+    fun packagedResourceLibrary() = context.resourceLibrary
+
+    fun packagedResourceType() = org.lsposed.lsprivilege.plugin.api.ResourceType.of<DiagnosePlanDocument>(
+        "diagnose.packaged-plan", DiagnosePlanCodec.currentContract, codec = DiagnosePlanCodec)
+
     suspend fun privateResourceValues(): List<String> {
         val created = context.storage.resolveData("reader-created.txt")
         Files.deleteIfExists(created)

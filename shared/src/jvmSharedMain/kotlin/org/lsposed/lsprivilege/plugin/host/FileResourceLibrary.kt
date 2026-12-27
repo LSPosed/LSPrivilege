@@ -88,6 +88,7 @@ internal class FileResourceLibrary(
     private val objects: HostObjectStore
     private val database: DataDatabase
     private val dao: ResourceDao
+    private val packageView = LinkedHashMap<String, DataContentRetention>()
     private val databaseHandle: DataDatabaseHandle
 
     init {
@@ -125,58 +126,107 @@ internal class FileResourceLibrary(
         DataDatabaseLifetime.attach(this) { handle.release() }
     }
 
+    /** A captured view owns files; the immutable logical document survives file reclamation. */
     internal fun projectPackageResource(
-        resource: PluginResourceRef,
-        typeId: String,
-        path: Path,
-        mediaType: String,
-        contract: ResourceContractId = ResourceContractId(typeId),
-    ): ResourceRecord<Any> {
-        val id = "pkg-${dataSha256(
-            listOf(
-                resource.module.plugin.feature.toString(),
-                resource.module.plugin.archiveSha256,
-                resource.module.artifact.toString(),
-                resource.module.contentSha256,
-                resource.resourceId,
-                typeId,
-                contract.value,
-            ).joinToString(":").encodeToByteArray(),
-        ).take(32)}"
-        return runBlocking {
-            dao.exactRecord(id, 1, typeId)?.let { existing ->
-                val bytes = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readBytes() }
-                require(existing.digest == dataSha256(bytes) && existing.origin.toApi() == ResourceOrigin.Package(resource)) {
-                    "package resource changed without exact package identity change"
+        resource: PluginResourceRef, typeId: String, path: Path, mediaType: String,
+        contract: ResourceContractId, dataType: KType, displayName: String,
+        decode: (ByteArray) -> Any,
+    ): ResourceRecord<Any> = runBlocking {
+        val id = "pkg-${dataSha256(listOf(resource.module.plugin.feature.toString(),
+            resource.module.plugin.archiveSha256, resource.module.artifact.toString(),
+            resource.module.contentSha256, resource.resourceId, typeId, contract.value)
+            .joinToString(":").encodeToByteArray()).take(32)}"
+        fun verify(record: StoredResourceRecord) {
+            require(record.origin.toApi() == ResourceOrigin.Package(resource) && record.contractId == contract.value &&
+                record.mediaType == mediaType && record.display.displayName == displayName) {
+                "package resource identity or metadata changed"
+            }
+        }
+        var held: DataContentRetention? = null
+        var prepared: PreparedHostObject? = null
+        try {
+            val existing = database.withWriteTransaction {
+                dao.exactRecord(id, 1, typeId)?.also { record ->
+                    verify(record)
+                    require(dao.exactDocument(id, 1, typeId) != null) { "package resource has no logical document" }
+                    val row = dao.objectRow(record.objectKey)
+                    if (row != null && row.state != "DELETING") held = retain(record.objectRef())
                 }
-                return@runBlocking existing.toApi()
             }
-            val prepared = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { input ->
-                prepareContent(OBJECT_OWNER, input, MAX_RESOURCE_BYTES)
+            if (held != null) {
+                packageView.put(id, requireNotNull(held))?.close()
+                return@runBlocking requireNotNull(existing).toApi()
             }
-            val stored = StoredResourceRecord(
-                id, 1, typeId, contract.value, owner.groupId, owner.pluginId,
-                StoredResourceOrigin.from(ResourceOrigin.Package(resource)),
-                prepared.ref.key, prepared.ref.length, prepared.ref.sha256, mediaType,
-                StoredResourceDisplay(resource.resourceId, null),
-            )
-            val published = try {
-                database.withWriteTransaction<StoredResourceRecord> {
-                    dao.exactRecord(id, 1, typeId)?.let { return@withWriteTransaction it }
-                    publishRecord(stored)
-                    stored
+            require(Files.size(path) <= MAX_RESOURCE_BYTES) { "package Resource exceeds content limit" }
+            val bytes = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readBytes() }
+            val document = if (existing != null) {
+                require(existing.length == bytes.size.toLong() && existing.digest == dataSha256(bytes)) {
+                    "package bytes differ from the retained immutable revision"
                 }
-            } catch (error: Throwable) {
-                prepared.deferToRecovery()
-                throw error
+                null
+            } else {
+                val value = decode(bytes.copyOf())
+                val mapping = ResourceDataMapping()
+                val schema = mapping.schema(dataType)
+                require(schema.gaps.isEmpty()) { schema.gaps.joinToString() }
+                ResourceDocumentRow(id, 1, typeId, Json.encodeToString(schema), mapping.encode(value, dataType))
             }
-            if (published == stored) finishPrepared(prepared) else prepared.close()
+            val content = prepareContent(OBJECT_OWNER, ByteArrayInputStream(bytes), MAX_RESOURCE_BYTES).also { prepared = it }
+            var usedPrepared = false
+            val published = database.withWriteTransaction<StoredResourceRecord> {
+                val current = dao.exactRecord(id, 1, typeId)
+                if (current != null) {
+                    verify(current)
+                    require(current.length == content.ref.length && current.digest == content.ref.sha256 &&
+                        dao.exactDocument(id, 1, typeId) != null) { "package resource content changed" }
+                    val row = dao.objectRow(current.objectKey)
+                    if (row != null && row.state != "DELETING") {
+                        held = retain(current.objectRef())
+                        return@withWriteTransaction current
+                    }
+                    requireAvailable(content.ref)
+                    check(dao.restorePackageContent(id, typeId, content.ref.key) == 1)
+                    dao.objectState(content.ref.key, "READY")
+                } else {
+                    check(existing == null) { "immutable package metadata disappeared" }
+                    val record = StoredResourceRecord(id, 1, typeId, contract.value, owner.groupId, owner.pluginId,
+                        StoredResourceOrigin.from(ResourceOrigin.Package(resource)), content.ref.key,
+                        content.ref.length, content.ref.sha256, mediaType, StoredResourceDisplay(displayName, null),
+                        StoredResourceSource(content.ref.key, content.ref.length, content.ref.sha256, contract.value, mediaType))
+                    publishRecord(record)
+                    dao.document(requireNotNull(document))
+                }
+                held = retain(content.ref)
+                usedPrepared = true
+                requireNotNull(dao.exactRecord(id, 1, typeId))
+            }
+            if (usedPrepared) finishPrepared(content) else content.close()
+            packageView.put(id, requireNotNull(held))?.close()
             published.toApi()
+        } catch (error: Throwable) {
+            prepared?.deferToRecovery()
+            held?.let { runCatching(it::close).onFailure(error::addSuppressed) }
+            throw error
         }
     }
 
+    /** Used only when constructing a view fails before it can be handed to a caller. */
+    internal fun discardPackageView() {
+        val holds = packageView.values.toList()
+        packageView.clear()
+        var failure: Throwable? = null
+        holds.asReversed().forEach { hold ->
+            try { hold.close() } catch (error: Throwable) {
+                if (failure == null) failure = error else failure!!.addSuppressed(error)
+            }
+        }
+        failure?.let { throw it }
+    }
+
+    private fun visible(record: StoredResourceRecord): Boolean = record.origin.kind != "package" || record.id in packageView
+
     override suspend fun <T : Any> query(type: ResourceType<T>): List<ResourceRecord<T>> =
-        dao.query(type.id, type.acceptedContracts.map { it.value }).map { it.toApi<T>() }
+        dao.query(type.id, type.acceptedContracts.map { it.value }).filter(::visible).map { it.toApi<T>() }
 
     override suspend fun <T : Any> create(
         type: ResourceType<T>,
@@ -223,7 +273,7 @@ internal class FileResourceLibrary(
         if (request.ref.contract !in type.acceptedContracts) {
             return ResourceMutationResult.UnsupportedContract(request.ref.contract)
         }
-        val previous = dao.currentRecord(request.ref.id, type.id)
+        val previous = dao.currentRecord(request.ref.id, type.id)?.takeIf(::visible)
             ?: return ResourceMutationResult.Missing(request.ref.id)
         if (ResourceContractId(previous.contractId) != request.ref.contract) {
             return ResourceMutationResult.Missing(request.ref.id)
@@ -382,7 +432,7 @@ internal class FileResourceLibrary(
                     }
                 }
                 var coveredHost = false
-                val hosts = documents.filter { document ->
+                val hosts = documents.filter { visible(it.record) }.filter { document ->
                     val coverage = mapping.coverage(Json.decodeFromString<ResourceDataSchema>(document.schemaJson), requestedSchema)
                     coverageProblems += coverage
                     if (coverage.isNotEmpty()) false else {
@@ -456,7 +506,7 @@ internal class FileResourceLibrary(
         if (ref.contract !in type.acceptedContracts) {
             return ResourceReadResult.UnsupportedContract(ref.id, ref.contract)
         }
-        val stored = dao.exactRecord(ref.id, ref.revision, type.id)
+        val stored = dao.exactRecord(ref.id, ref.revision, type.id)?.takeIf(::visible)
             ?: return ResourceReadResult.Missing(ref.id)
         if (ResourceContractId(stored.contractId) != ref.contract) {
             return ResourceReadResult.Missing(ref.id)
@@ -479,7 +529,7 @@ internal class FileResourceLibrary(
 
     override suspend fun delete(ref: ResourceRef<*>, expectedRevision: Long): ResourceDeleteResult {
         val result = database.withWriteTransaction {
-            val current = dao.currentRecord(ref.id, ref.typeId)
+            val current = dao.currentRecord(ref.id, ref.typeId)?.takeIf(::visible)
                 ?: return@withWriteTransaction ResourceDeleteResult.Missing(ref.id)
             if (ResourceContractId(current.contractId) != ref.contract) return@withWriteTransaction ResourceDeleteResult.Missing(ref.id)
             if (current.revision != expectedRevision || ref.revision != expectedRevision) {
@@ -501,7 +551,7 @@ internal class FileResourceLibrary(
         value: T,
         display: ResourceDisplayMetadata?,
     ): ResourceMutationResult<T> {
-        val current = dao.exactRecord(source.id, source.revision, type.id)
+        val current = dao.exactRecord(source.id, source.revision, type.id)?.takeIf(::visible)
             ?: return ResourceMutationResult.Missing(source.id)
         if (ResourceContractId(current.contractId) != source.contract) {
             return ResourceMutationResult.Missing(source.id)
@@ -550,7 +600,7 @@ internal class FileResourceLibrary(
         try {
             return database.withWriteTransaction {
                 val stored = dao.exactRecord(ref.id, ref.revision, ref.typeId)
-                    ?.takeIf { ResourceContractId(it.contractId) == ref.contract }
+                    ?.takeIf { visible(it) && ResourceContractId(it.contractId) == ref.contract }
                     ?: throw IllegalArgumentException("resource reference is missing")
                 val source = when (view) {
                     ResourceExportView.CURRENT_CONTENT -> StoredResourceSource(
@@ -615,7 +665,7 @@ internal class FileResourceLibrary(
                     require((dao.schemaVersion(descriptor.scopeId) ?: 0L) == descriptor.fromVersion) {
                         "resource migration source schema does not match the active authority"
                     }
-                    val records = dao.currentRecords(descriptor.scopeId)
+                    val records = dao.currentRecords(descriptor.scopeId).filter { it.origin.kind != "package" }
                     require(records.all { ResourceContractId(it.contractId) == descriptor.sourceContract }) {
                         "resource migration input contract differs from descriptor"
                     }
@@ -691,7 +741,7 @@ internal class FileResourceLibrary(
                 ?: return@runBlocking MigrationAuthorityCommitResult.Stale("resource freeze owner is missing")
             database.withWriteTransaction<MigrationAuthorityCommitResult> {
                 migrationFact(descriptor.idempotencyKey)?.let { return@withWriteTransaction MigrationAuthorityCommitResult.Committed(it) }
-                val current = dao.currentRecords(descriptor.scopeId)
+                val current = dao.currentRecords(descriptor.scopeId).filter { it.origin.kind != "package" }
                 if (dao.authority().generation != frozen.generation ||
                     (dao.schemaVersion(descriptor.scopeId) ?: 0L) != descriptor.fromVersion || current != frozen.records
                 ) return@withWriteTransaction MigrationAuthorityCommitResult.Stale("resource authority changed")

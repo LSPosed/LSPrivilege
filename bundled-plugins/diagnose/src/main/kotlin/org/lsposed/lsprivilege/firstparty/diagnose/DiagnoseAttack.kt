@@ -136,12 +136,18 @@ private val DiagnoseSession.providerPointId: String
 /** Generated/default JSON document codec used by the first resource-library route. */
 @Contribution
 object DiagnosePlanCodec : DiagnosePlanCodecContract {
+    var decodingAllowed = true
+    val decodeCalls = java.util.concurrent.atomic.AtomicInteger()
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = false }
     val currentContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan")
     val legacyContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
     override val supportedContracts = setOf(currentContract, legacyContract)
     override fun encode(value: DiagnosePlanDocument): ByteArray = json.encodeToString(DiagnosePlanDocument.serializer(), value).encodeToByteArray()
-    override fun decode(bytes: ByteArray): DiagnosePlanDocument = json.decodeFromString(DiagnosePlanDocument.serializer(), bytes.decodeToString())
+    override fun decode(bytes: ByteArray): DiagnosePlanDocument {
+        decodeCalls.incrementAndGet()
+        check(decodingAllowed) { "Diagnose intentional codec rejection" }
+        return json.decodeFromString(DiagnosePlanDocument.serializer(), bytes.decodeToString())
+    }
     override fun decode(contract: org.lsposed.lsprivilege.plugin.api.ResourceContractId, bytes: ByteArray): DiagnosePlanDocument {
         require(contract in supportedContracts)
         if (contract == currentContract) return decode(bytes)

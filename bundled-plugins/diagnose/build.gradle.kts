@@ -47,6 +47,12 @@ dependencies {
 androidPlugin {
     minSdk.set(31)
     data {
+        resource("diagnose.packaged-plan", "diagnose.packaged-plan", "org.lsposed.lsprivilege.firstparty.diagnose.plan",
+            "Bundled plan", "application/json")
+        canonicalCodec("org.lsposed.lsprivilege.firstparty.diagnose.plan",
+            "org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanCodec")
+        resourceMigration("diagnose.package-copy", "diagnose.packaged-plan", 0, 1, "diagnose.migration",
+            "org.lsposed.lsprivilege.firstparty.diagnose.plan", "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
         artifact("diagnose.fixture", "diagnose.fixture", "diagnose.packaged", "Bundled Diagnose fixture", "text/plain")
         canonicalCodec("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
             "org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanCodec")
@@ -64,6 +70,7 @@ androidPlugin {
         storageMigration("diagnose.storage-rejected", 1, 2, "diagnose.storage-migration")
     }
     content {
+        file("diagnose.packaged-plan", "diagnose-package-plan.json", "application/json")
         file("diagnose.fixture", "diagnose-fixture.txt", "text/plain")
         localization("diagnose", "en", "diagnose-en.json", default = true)
         localization("diagnose", "zh-Hans", "diagnose-zh-Hans.json")
@@ -79,7 +86,7 @@ dependencies.add(versionTwoPrivateJna.name, "net.java.dev.jna:jna:5.19.1@aar")
 val primaryAndroid = tasks.named<AndroidDexBundleTask>("androidPluginBundle")
 val versionTwoJvm = tasks.register<Jar>("diagnoseVersionTwoJar") {
     from(primaryAndroid.flatMap { it.jvmBundle }.map { zipTree(it) }) {
-        exclude("META-INF/MANIFEST.MF", "diagnose-version.txt")
+        exclude("META-INF/MANIFEST.MF", "diagnose-version.txt", "diagnose-package-plan.json")
     }
     from(layout.projectDirectory.dir("src/test/pluginResources"))
     val privateJna = zipTree(versionTwoPrivateJna.elements.map { it.single().asFile })

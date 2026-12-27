@@ -49,15 +49,15 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         val data = mapper.readTree(dataJson.get())
         if (declarations != null) AndroidDataDeclaration.merge(declarations as com.fasterxml.jackson.databind.node.ObjectNode, data)
         else require(data.path("canonicalCodecs").isEmpty && data.path("resourceMigrations").isEmpty &&
-            data.path("settingsMigrations").isEmpty && data.path("storageMigrations").isEmpty && data.path("artifacts").isEmpty) {
+            data.path("settingsMigrations").isEmpty && data.path("storageMigrations").isEmpty && data.path("artifacts").isEmpty && data.path("resources").isEmpty) {
             "Data declarations require a generated publication catalog"
         }
         val contentFiles = entries["META-INF/lsprivilege/content.json"]?.let(mapper::readTree)?.path("files")
-        data.path("artifacts").forEach { artifact ->
+        (data.path("artifacts").toList() + data.path("resources").toList()).forEach { artifact ->
             val resource = contentFiles?.singleOrNull { it.path("id").asText() == artifact.path("resource").asText() }
             require(resource != null && resource.path("kind").asText() == "file" &&
                 entries.containsKey(resource.path("path").asText())) {
-                "Packaged Artifact must reference one declared file in the same bundle: $artifact"
+                "Packaged data must reference one declared file in the same bundle: $artifact"
             }
         }
         var apiClasses: Map<String, ByteArray> = emptyMap()

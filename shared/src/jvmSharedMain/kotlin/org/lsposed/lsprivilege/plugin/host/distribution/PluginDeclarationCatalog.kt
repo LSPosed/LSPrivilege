@@ -28,6 +28,8 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
     val implementation: String, val sourceContract: String, val targetContract: String)
 @Serializable internal data class SettingsMigrationDeclaration(val id: String, val from: Long, val to: Long, val implementation: String)
 @Serializable internal data class StorageMigrationDeclaration(val id: String, val from: Long, val to: Long, val implementation: String)
+@Serializable internal data class PackagedResourceDeclaration(val id: String, val resource: String, val contract: String,
+    val displayName: String, val mediaType: String)
 @Serializable internal data class PackagedArtifactDeclaration(val id: String, val resource: String, val kind: String,
     val displayName: String, val mediaType: String)
 @Serializable internal data class PackageDataDeclarations(val schemaVersion: Long = 1,
@@ -35,7 +37,8 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
     val resourceMigrations: List<ResourceMigrationDeclaration> = emptyList(),
     val settingsMigrations: List<SettingsMigrationDeclaration> = emptyList(),
     val storageMigrations: List<StorageMigrationDeclaration> = emptyList(),
-    val artifacts: List<PackagedArtifactDeclaration> = emptyList())
+    val artifacts: List<PackagedArtifactDeclaration> = emptyList(),
+    val resources: List<PackagedResourceDeclaration> = emptyList())
 @Serializable private data class BundleDeclarationProjection(val schemaVersion: Long, val declarations: List<StaticPluginDeclaration>,
     val data: PackageDataDeclarations = PackageDataDeclarations())
 
@@ -128,6 +131,12 @@ internal object PluginDeclarationCatalog {
         data.artifacts.forEach {
             require(listOf(it.id, it.resource, it.kind, it.displayName, it.mediaType).all(String::isNotBlank)) {
                 "Invalid packaged Artifact: ${it.id}"
+            }
+        }
+        require(data.resources.map { it.id }.distinct().size == data.resources.size) { "Duplicate packaged Resource id" }
+        data.resources.forEach {
+            require(listOf(it.id, it.resource, it.contract, it.displayName, it.mediaType).all(String::isNotBlank)) {
+                "Invalid packaged Resource: ${it.id}"
             }
         }
         fun publication(id: String) = declarations.singleOrNull { it.id == id && it.publication != null }

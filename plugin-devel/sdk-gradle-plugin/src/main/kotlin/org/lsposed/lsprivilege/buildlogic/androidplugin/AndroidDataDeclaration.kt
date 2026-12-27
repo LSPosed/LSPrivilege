@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 
 /** Package facts name existing publications; they do not register additional instances. */
 class AndroidDataDeclaration {
+    private val resources = linkedMapOf<String, Map<String, String>>()
     private val artifacts = linkedMapOf<String, Map<String, String>>()
     private val codecs = linkedMapOf<String, String>()
     private val migrations = linkedMapOf<String, Map<String, Any>>()
@@ -18,6 +19,15 @@ class AndroidDataDeclaration {
         }
         require(artifacts.putIfAbsent(id, mapOf("id" to id, "resource" to resource, "kind" to kind,
             "displayName" to displayName, "mediaType" to mediaType)) == null) { "Repeated packaged Artifact: $id" }
+    }
+
+    fun resource(id: String, resource: String, contract: String, displayName: String = id,
+        mediaType: String = "application/octet-stream") {
+        require(listOf(id, resource, contract, displayName, mediaType).all(String::isNotBlank)) {
+            "Packaged Resource fields must not be blank"
+        }
+        require(resources.putIfAbsent(id, mapOf("id" to id, "resource" to resource, "contract" to contract,
+            "displayName" to displayName, "mediaType" to mediaType)) == null) { "Repeated packaged Resource: $id" }
     }
 
     fun canonicalCodec(contract: String, contribution: String) {
@@ -57,6 +67,7 @@ class AndroidDataDeclaration {
     internal fun json(): String = ObjectMapper().writeValueAsString(mapOf(
         "schemaVersion" to 1,
         "artifacts" to artifacts.values.toList(),
+        "resources" to resources.values.toList(),
         "canonicalCodecs" to codecs.map { (contract, contribution) -> mapOf("contract" to contract, "contribution" to contribution) },
         "resourceMigrations" to migrations.values.toList(),
         "settingsMigrations" to settingsMigrations.values.toList(),
