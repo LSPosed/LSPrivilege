@@ -2784,3 +2784,5 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 Diagnose（`10b3f1f1`）已使用唯一SDK的AGP Library/AAR+CMake产物链，原Android materializer/版本loader/retention执行真实同名JNI库晚加载。撤出/删归档/close之后首次native调用，两版各自计数1→2；API31 ARM64 AVD04:43:04原双版本用例1/0，独立contribution聚合04:43:47为1/0。物理真机、JNA、依赖库链及最终卸载未据此验证。
 
 2026-12-27 Diagnose（`65b343b1`）JNI通过DT_NEEDED加载同bundle的libdiagnose_state.so，计数状态位于依赖库；两版最终包各含counter/state，撤出及关闭后两版依赖状态各1→2。ARM64 API31 AVD04:50:16原用例1/0，Host原加载路径未改；跨bundle/JNA/物理真机和最终卸载仍未验证。
+
+2026-12-27 Diagnose（`5e4c8df8`）共享JNA沿原classloader native资源取得冻结绝对路径，NativeLibrary lazy持有并调用state导出函数，Host无新适配。撤出close后两版路径核验与独立递增通过（ARM64 API31 AVD04:56:10，1/0）；不假定JNI/JNA namespace计数同一初值，不外推privateJNA/最终卸载/物理真机。

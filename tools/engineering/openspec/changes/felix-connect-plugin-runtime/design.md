@@ -180,6 +180,10 @@ Host 原 AndroidBundleMaterializer、ABI 选择、版本私有 loader 与 captur
 
 非作者 optional_operation_code_review 核对源码与实际产物/调用证据后无新增 finding。实际证据：native-dependency-freeze-clean.log SUCCESS 6s，ARM64 API31 AVD XML 2026-12-27T04:50:16，1/0。首轮构建被 D8 的空格数字副本污染挡住，按 AGENTS 清理工具处理：先将三个真实 AGP 报告目录原位规范化名称（保留内容），再删除26个污染文件，0失败；未改变源码或验收判据来消除重复类。本批没有新增加载/预加载/路径回退逻辑；跨 bundle 依赖搜索、JNA、物理真机、失败清理及最终卸载仍未由此验证。
 
+**共享 JNA 精确路径实施（2026-12-27，`5e4c8df8`）。** Diagnose 通过原版本 classloader 的 native resource URL 取得捕获文件，使用成熟 NativeLibrary.getInstance(absolutePath, OPTION_CLASSLOADER) 并持有 lazy library 引用，调用已存在 state 库的导出函数；Host未新增JNA分发器、全局搜索属性或预加载层。最初按库名加 OPTION_CLASSLOADER 加载时，library.file 不满足捕获路径相等断言；本机 JNA 5.19.1 源码说明 process-wide name dlopen 先于末尾资源查找，故不能把该选项当精确来源保证。失败断言只证明文件路径事实未符合要求，不据此宣称已证明加载了另一版本映像，也不禁止可信插件自行按名加载。
+
+非作者 optional_operation_code_review 定点复审无具名阻断。共享instrumentation测试APK补入与androidApp一致的jna:5.19.1@aar运行依赖；shared/build其他既存依赖升级不归本批。原双版本用例在撤出/删归档/close后执行JNI及JNA，JNA核对所选文件为各自捕获native文件、版本标签为one/two、两个初始计数相同且为正、另一调用根各自增加1。没有假定共享JNA与原JNI linker namespace必然共享同一计数初值；动态调用和跨版本状态隔离分别断言。jna-exact-freeze-diagnose.log SUCCESS7s，ARM64 API31 AVD XML2026-12-27T04:56:10，1/0。private JNA、跨bundle库搜索、最终卸载/GC、物理真机和完整V6仍未由此关闭。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
