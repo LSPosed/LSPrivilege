@@ -2716,6 +2716,9 @@ flowchart LR
   TYPED_READ --> RESOURCE_SOURCE
   TYPED_READ --> READERS[普通ResourceReader贡献<br/>静态K-T筛选 / 选中后沿原factory调用]
   READERS --> FACTORY
+  CONTEXT --> CODEC_BINDING[原codecPoint入口 / 静态contract筛选后唯一选择<br/>canonical无普通优先级 / 未知支持不伪造唯一]
+  FEATURE_DECL --> CODEC_BINDING
+  CODEC_BINDING --> FACTORY
   CONTEXT --> RESOURCE_SOURCE[原FileResourceLibrary + Room / BundledSQLiteDriver<br/>条目-current、不可变revision、引用与迁移事实<br/>短写事务 / TRUNCATE-FULL持久删除决定]
   FEATURE_DECL --> MIGRATE[PluginManager.migrateResources<br/>精确目标Feature和迁移id / 原factory图]
   MIGRATE --> MIGRATE_CAS[原Freeze-Prepare-Commit<br/>管理revision与撤出重核 / 取消提交前检查]

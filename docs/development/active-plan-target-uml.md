@@ -251,6 +251,8 @@ flowchart TD
   DATAFACTS -. 已批准细化 .-> PACKAGE_VIEW[包内Resource / canonical codec首次解释 / 精确捕获视图]
   PACKAGE_VIEW -.-> ROOM
   DATAFACTS[唯一SDK包级data声明 / 最终bundle目录] --> MIGRATION[Manager精确目标命令 / 原Freeze-Prepare-Commit]
+  DATAFACTS --> CODEC_BINDING[普通codec支持声明 / caller-domain-contract精确选择]
+  CODEC_BINDING --> DI
   MIGRATION --> DI
   MIGRATION --> ROOM
   MIGRATION --> DOMAINSTATE[真实隔离域 / Feature与bundle作用域]

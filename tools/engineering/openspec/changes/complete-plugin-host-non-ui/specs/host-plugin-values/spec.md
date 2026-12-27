@@ -58,6 +58,17 @@ Host MUST 按 caller、domain、exact contract 和 exact installation binding �
 - **THEN** Host返回unsupported-contract而不调用该codec
 - **AND** 不按ResourceType寻找任意fallback实现
 
+### Requirement: 普通 codec 静态支持沿原捕获目录选择
+
+通过 codecPoint 自动选择的 codec MUST 在原 data 目录声明 `codec(contract, contribution)`；canonicalCodec 同时提供支持事实，但不得获得普通选择优先级。Host MUST 从未裁剪的捕获候选按 contract、caller/domain 和精确选择判定唯一实现，再构造并核验运行期支持。直接提供 codec 实例不增加声明要求。
+
+#### Scenario: 未知支持与精确选择
+
+- **WHEN** 没有精确选择，候选中存在未知支持集合
+- **THEN** 不得把未知当成不支持后伪造唯一
+- **AND** 已有精确选择时只核验选中者所需事实，不由无关候选的未知支持阻断
+- **AND** 选中者的运行期支持与请求不符时具名失败，不回退其他实现
+
 ### Requirement: Converter 与 type helper 分别按其 owner 解析
 
 Converter MUST 声明 exact source contract 和 target contract，并只在当前命令显式选择时执行。多个同source/target候选且无exact selection时返回conflict；Host不得从converter可达图推断路径。Matcher、editor和CRUD hooks MUST 按caller/domain/ResourceType解析，且不得取得Host transaction、index或path ownership。
