@@ -98,7 +98,7 @@ internal object OperationClassProjection {
             // DTO serializer/companion implementations are part of the same shared DTO identity.
             if (name !in operations) nodes.keys.filter { it.startsWith("$name$") }.forEach(shared::add)
         }
-        val renamed = nodes.keys.mapNotNull { name ->
+        val renamed = nodes.keys.filter { it in operations || it !in shared }.mapNotNull { name ->
             operations.firstOrNull { name == it || name.startsWith("$it$") }?.let { operation ->
                 name to (operation + "__Implementation" + name.removePrefix(operation))
             }
@@ -173,6 +173,7 @@ internal object OperationClassProjection {
                         signature = original.signature
                         interfaces = original.interfaces.toMutableList()
                         sourceFile = original.sourceFile
+                        innerClasses = original.innerClasses.filter { it.name in shared && it.name !in operations }.toMutableList()
                     }
                     val constructor = MethodNode(Opcodes.ACC_PROTECTED, "<init>", "()V", null, null)
                     constructor.instructions.add(VarInsnNode(Opcodes.ALOAD, 0))

@@ -36,6 +36,19 @@ class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val 
         return listOf(a.peerIdentity(b), b.peerIdentity(a))
     }
 
+    fun nestedValues(): List<String> {
+        val a = first.operationInstance()
+        val b = second.operationInstance()
+        val firstValue = a.publicValue()
+        val secondValue = b.publicValue()
+        check(firstValue.javaClass === secondValue.javaClass)
+        check(firstValue.javaClass === DiagnoseVersionOperation.PublicValue::class.java)
+        check(DiagnoseVersionOperation::class.java.declaredClasses.contains(firstValue.javaClass))
+        check(a.publicIdentity() == first.identity())
+        check(b.publicIdentity() == second.identity())
+        return listOf(a.publicIdentity(secondValue), b.publicIdentity(firstValue))
+    }
+
     fun resourceContracts(): List<String> = listOf(first.resourceContract(), second.resourceContract())
 
     fun fieldValues(): List<String> = listOf(first.fieldValue(), second.fieldValue())

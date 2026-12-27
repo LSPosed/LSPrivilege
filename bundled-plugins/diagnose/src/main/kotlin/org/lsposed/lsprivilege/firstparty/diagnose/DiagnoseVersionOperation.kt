@@ -31,6 +31,12 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
 
     fun self(): DiagnoseVersionOperation = this
 
+    data class PublicValue<T>(val value: T)
+
+    fun publicValue(): PublicValue<String> = PublicValue(identity())
+
+    fun publicIdentity(value: PublicValue<String> = publicValue()): String = value.value
+
     private var peer: DiagnoseVersionOperation? = null
 
     private class Peer(val value: DiagnoseVersionOperation)
