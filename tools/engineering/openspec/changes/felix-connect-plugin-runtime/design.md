@@ -184,6 +184,10 @@ Host 原 AndroidBundleMaterializer、ABI 选择、版本私有 loader 与 captur
 
 非作者 optional_operation_code_review 定点复审无具名阻断。共享instrumentation测试APK补入与androidApp一致的jna:5.19.1@aar运行依赖；shared/build其他既存依赖升级不归本批。原双版本用例在撤出/删归档/close后执行JNI及JNA，JNA核对所选文件为各自捕获native文件、版本标签为one/two、两个初始计数相同且为正、另一调用根各自增加1。没有假定共享JNA与原JNI linker namespace必然共享同一计数初值；动态调用和跨版本状态隔离分别断言。jna-exact-freeze-diagnose.log SUCCESS7s，ARM64 API31 AVD XML2026-12-27T04:56:10，1/0。private JNA、跨bundle库搜索、最终卸载/GC、物理真机和完整V6仍未由此关闭。
 
+**跨 bundle native 实际缺口（2026-12-27，实施中，未通过）。** 现有独立 diagnose-plan-provider 改用同一 SDK 的 AGP/AAR 产物链；新增 JNI 库 libdiagnose_provider.so，链接 Diagnose bundle 的 libdiagnose_state.so。provider 的最终 Android jar 仅包含 provider 库（arm64-v8a/x86_64），state 库从 provider AAR 中排除；NDK llvm-readelf 确认 provider 的 DT_NEEDED 包含 libdiagnose_state.so。原 independentContributionsAggregateThroughOrdinaryOperation 在禁用、逻辑撤出、删除发行归档及 runtime.close 后，通过普通 Operation 聚合执行真实 contribution，首次 JNI 加载失败：`library "libdiagnose_state.so" not found ... in namespace classloader-namespace`。证据 cross-bundle-native-before.log；ARM64 API31 AVD XML 2026-12-27T05:12:02，1 test / 1 failure。本次是明确的运行期失败，不是编译失败，也不外推物理真机结果。
+
+当前 AndroidModuleClassLoaderFactory 仅把本 bundle 的 nativeDirectories 传给 DexClassLoader；依赖类/资源已可达，不代表动态链接器拥有依赖库路径。Host 修复尚未实施；不能靠给 provider 再打包一份 state、插件手工预加载或直接拼接所有多版本目录来关闭此项。下一实现须沿原固定图形成 native 精确来源/DT_NEEDED 闭包，保留同名歧义诊断与冻结材料寿命；实际用例保持成功判据，不改成“预期失败”。本批 fixture 未完成，不作为 V6 通过或已提交实现。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
