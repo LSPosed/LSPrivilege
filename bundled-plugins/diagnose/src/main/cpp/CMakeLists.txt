@@ -1,4 +1,6 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(diagnose_native LANGUAGES C)
+add_library(diagnose_state SHARED diagnose_state.c)
 add_library(diagnose_counter SHARED diagnose_counter.c)
-set_target_properties(diagnose_counter PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)
+target_link_libraries(diagnose_counter PRIVATE diagnose_state)
+set_target_properties(diagnose_state diagnose_counter PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)
