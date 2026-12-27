@@ -26,6 +26,7 @@ abstract class AndroidPluginExtension @Inject constructor() {
     abstract val sdkDirectory: DirectoryProperty
     abstract val compileSdk: Property<String>
     abstract val buildToolsVersion: Property<String>
+    abstract val ndkVersion: Property<String>
     abstract val variant: Property<String>
     abstract val minSdk: Property<Int>
     abstract val exportedPackages: ListProperty<String>
@@ -79,6 +80,7 @@ class LSPrivilegePluginSdk : Plugin<Project> {
         }
         val extension = extensions.create("androidPlugin", AndroidPluginExtension::class.java)
         extension.variant.convention("release")
+        extension.ndkVersion.convention("30.0.16248370")
         if (!androidLibrary) {
             extension.minSdk.convention(31)
             extension.compileSdk.convention("37.2")
@@ -143,6 +145,35 @@ class LSPrivilegePluginSdk : Plugin<Project> {
             minSdk.set(extension.minSdk)
             javaExecutable.set(File(System.getProperty("java.home"), "bin/java"))
             androidBundle.set(layout.buildDirectory.file(coordinates.map { (_, artifact, version) -> "outputs/android-plugin/$artifact-$version-android.jar" }))
+        }
+        val nativeNdk = if (androidLibrary) {
+            extensions.getByType(com.android.build.api.variant.LibraryAndroidComponentsExtension::class.java).sdkComponents.ndkDirectory
+        } else extension.sdkDirectory.dir(extension.ndkVersion.map { "ndk/$it" })
+        val absentNdk = providers.provider<org.gradle.api.file.Directory> { null }
+        tasks.withType(AndroidDexBundleTask::class.java).configureEach {
+            val selectedNdk = jvmBundle.flatMap { bundle ->
+                val hasNative = java.util.zip.ZipFile(bundle.asFile).use { zip ->
+                    zip.entries().asSequence().any { !it.isDirectory && it.name.startsWith("jni/") && it.name.endsWith(".so") }
+                }
+                if (hasNative) nativeNdk else absentNdk
+            }
+            val prebuilt = selectedNdk.map { ndk ->
+                val roots = ndk.asFile.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty().filter {
+                    it.resolve("bin/llvm-readobj").isFile || it.resolve("bin/llvm-readobj.exe").isFile
+                }
+                check(roots.size == 1) { "Expected one LLVM toolchain in selected NDK: ${ndk.asFile}" }
+                ndk.dir(roots.single().relativeTo(ndk.asFile).path)
+            }
+            nativeInspector.set(prebuilt.map { root ->
+                root.file(if (root.file("bin/llvm-readobj").asFile.isFile) "bin/llvm-readobj" else "bin/llvm-readobj.exe")
+            })
+            nativePlatformLibraries.set(prebuilt.zip(minSdk) { root, api ->
+                mapOf("arm64-v8a" to "aarch64-linux-android", "armeabi-v7a" to "arm-linux-androideabi",
+                    "x86" to "i686-linux-android", "x86_64" to "x86_64-linux-android").mapValues { (_, triple) ->
+                    root.dir("sysroot/usr/lib/$triple/$api").asFile.listFiles().orEmpty()
+                        .filter { it.isFile && it.name.endsWith(".so") }.map { it.name }.sorted()
+                }
+            }.orElse(emptyMap()))
         }
         val publishedAndroid = publication.artifact(android.flatMap { it.androidBundle }) { classifier = "android"; this.extension = "jar" }
         configurations.create("androidPluginBundleElements") {

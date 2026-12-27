@@ -24,12 +24,18 @@ class AndroidModuleClassLoaderFactory(
         dependencies: List<ModuleRuntimeClassLoader>,
         platformLoader: ClassLoader,
         retention: AndroidMaterialRetention,
-    ): ModuleRuntimeClassLoader = open(revision.classPathFiles.map { it.toPath() },
-        revision.nativeLibraryDirectories.map { it.toPath() }, dependencies, platformLoader, revision.location, retention)
+    ): ModuleRuntimeClassLoader {
+        val native = revision.nativeLinkDirectory?.let {
+            AndroidNativeLibraryScope(revision, dependencies.filterIsInstance<AndroidDependencyClassLoader>().mapNotNull { it.nativeScope })
+        }
+        return open(revision.classPathFiles.map { it.toPath() }, revision.nativeLibraryDirectories.map { it.toPath() },
+            dependencies, platformLoader, revision.location, retention, native)
+    }
 
     private fun open(
         roots: List<Path>, nativeDirectories: List<Path>, dependencies: List<ModuleRuntimeClassLoader>,
         platformLoader: ClassLoader, location: String, retention: AndroidMaterialRetention? = null,
+        nativeScope: AndroidNativeLibraryScope? = null,
     ): ModuleRuntimeClassLoader {
         Files.createDirectories(optimizedDirectory)
         roots.forEach { require(Files.isRegularFile(it)) { "Code root is not a file: $it" } }
@@ -40,7 +46,8 @@ class AndroidModuleClassLoaderFactory(
             }
         }
         return AndroidDependencyClassLoader(roots.joinToString(File.pathSeparator), optimizedDirectory.toString(),
-            nativeDirectories.joinToString(File.pathSeparator), dependencies, platformLoader, names, retention, nativeDirectories)
+            nativeScope?.searchPath ?: nativeDirectories.joinToString(File.pathSeparator),
+            dependencies, platformLoader, names, retention, nativeDirectories, nativeScope)
     }
 
 }
@@ -71,6 +78,7 @@ private class AndroidDependencyClassLoader(
     @field:androidx.annotation.Keep
     @Suppress("unused") private val retention: AndroidMaterialRetention?,
     nativeDirectories: List<Path>,
+    val nativeScope: AndroidNativeLibraryScope?,
 ) : DexClassLoader(dexPath, optimizedDirectory, nativeLibraryPath, ClassLoader.getSystemClassLoader().parent),
     ModuleRuntimeClassLoader {
     private val nativeResources = buildMap<String, URL> {
@@ -82,6 +90,7 @@ private class AndroidDependencyClassLoader(
         }
     }
     override val classLoader: ClassLoader get() = this
+    override fun findLibrary(name: String): String? = nativeScope?.findLibrary(name) ?: super.findLibrary(name)
     override val ownedClassNames: Set<String> = Collections.unmodifiableSet(classNames.toSet())
     private val classSources: Map<String, ClassLoader> = buildMap {
         dependencies.forEach { dependency ->

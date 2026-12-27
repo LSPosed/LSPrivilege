@@ -16,6 +16,9 @@ internal class AndroidBundleRevision(
     archive: File,
     classPathFiles: List<File>,
     nativeLibraryDirectories: List<File> = emptyList(),
+    val nativeAbi: String? = null,
+    val nativeRoot: File? = null,
+    val nativeLinkDirectory: File? = null,
 ) {
     val archive: File = archive.canonicalFile
     val classPathFiles: List<File> = classPathFiles.map { it.canonicalFile }
@@ -29,7 +32,7 @@ internal class AndroidBundleRevision(
     }
 }
 
-/** Already selected native content. Standard Bundle-NativeCode/Feature selection belongs upstream. */
+/** A captured native input selected upstream for the process ABI. */
 internal data class AndroidNativeLibrary(
     val abi: String,
     val source: File,
@@ -126,7 +129,8 @@ internal object AndroidBundleMaterializer {
             }
             val nativeDirectories = prepareNative(nativeLibraries, abi, output.resolve("native"))
             return MaterializedAndroidBundle(
-                AndroidBundleRevision(location, archive, classPathRoots, nativeDirectories), output, retainedInputs,
+                AndroidBundleRevision(location, archive, classPathRoots, nativeDirectories, abi,
+                    output.resolve("native"), output.resolve("native-links")), output, retainedInputs,
             )
         } catch (failure: Throwable) {
             directory?.let { runCatching { deleteMaterializedDirectory(it) }.onFailure(failure::addSuppressed) }

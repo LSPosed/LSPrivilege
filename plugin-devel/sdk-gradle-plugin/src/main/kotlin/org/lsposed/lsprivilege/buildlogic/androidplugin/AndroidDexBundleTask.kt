@@ -8,6 +8,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
@@ -27,6 +28,8 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
     @get:Classpath abstract val classpath: ConfigurableFileCollection
     @get:Input abstract val dataJson: Property<String>
     @get:Input abstract val minSdk: Property<Int>
+    @get:Optional @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val nativeInspector: RegularFileProperty
+    @get:Input abstract val nativePlatformLibraries: MapProperty<String, List<String>>
     @get:OutputFile abstract val androidBundle: RegularFileProperty
 
     @TaskAction fun convert() {
@@ -36,6 +39,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         check(!work.exists() || work.deleteRecursively()) { "Cannot clear previous D8 roots: $work" }
         check(work.mkdirs()) { "Cannot create D8 roots: $work" }
         val entries = readAndroidArchive(jvmBundle.get().asFile.readBytes())
+        AndroidNativeProjection.write(entries, nativeInspector.orNull?.asFile, nativePlatformLibraries.get(), exec, temporaryDir)
         val originalRoots = androidCodeRoots(entries)
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         fun digest(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")

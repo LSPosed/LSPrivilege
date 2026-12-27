@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(diagnose_provider_native LANGUAGES C)
+set(DIAGNOSE_NATIVE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../diagnose/src/main/cpp")
+add_library(diagnose_state SHARED "${DIAGNOSE_NATIVE}/diagnose_state.c")
+add_library(diagnose_provider SHARED diagnose_provider.c)
+target_include_directories(diagnose_provider PRIVATE "${DIAGNOSE_NATIVE}")
+target_link_libraries(diagnose_provider PRIVATE diagnose_state)
+set_target_properties(diagnose_state diagnose_provider PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)

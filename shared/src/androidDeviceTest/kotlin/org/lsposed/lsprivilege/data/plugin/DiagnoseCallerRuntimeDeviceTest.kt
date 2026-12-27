@@ -351,6 +351,8 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(heading.value, (library.read<PlanHeading>(migratedRef) as ResourceReadResult.Value).value)
             assertEquals(heading.value, oldHeading.read())
 
+            manager.requestFeatureUninstall(installation)
+            Files.delete(distribution.directory.resolve("archive.zip"))
             captured.runtime.close()
             val frozenHeading = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
                 try { type.getMethod("frozenResourceReads", Continuation::class.java).invoke(operation, continuation) }
@@ -367,6 +369,8 @@ class DiagnoseCallerRuntimeDeviceTest {
             val checks = result.map { requireNotNull(it) }
             assertEquals(setOf("app-uid", "runtime"), checks.map { it.javaClass.getMethod("getId").invoke(it) }.toSet())
             assertEquals(2, checks.size)
+            val nativeCheck = checks.single { it.javaClass.getMethod("getId").invoke(it) == "runtime" }
+            assertTrue(nativeCheck.javaClass.getMethod("getDetail").invoke(nativeCheck).toString().endsWith("native=1"))
             checks.forEach { check ->
                 assertEquals(check.javaClass.getMethod("getDetail").invoke(check).toString(), true,
                     check.javaClass.getMethod("getPassed").invoke(check))
