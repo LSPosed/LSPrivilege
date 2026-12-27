@@ -195,6 +195,81 @@ class DiagnoseCallerRuntimeDeviceTest {
         }
     }
 
+    @Test
+    fun resourceImportUsesSelectedConverterWithoutCallerFacts() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-converter-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        var runtime: PluginRuntimeSet? = null
+        var data: PluginDataRuntime? = null
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val installed = manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val identity = InstalledFeatureIdentity(installed.archiveSha256, installed.features.single().id)
+            val bundle = installed.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations.single { it.id == "diagnose.version" }
+            val caller = StandardPublicationRef(identity, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(identity, true)
+            manager.putStandardDomain(StandardDomainRecord("converter-import", ExecutionDomain.APP_UID, setOf(identity), caller), 0)
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Import must not start a Container") })
+            val captured = bootstrap.prepareCaller("converter-import")
+            runtime = captured.runtime
+            val operation = captured.create(captured.plan.caller.metadata.serviceType)
+            val view = PackageView(runtime, operation)
+            val library = view.library()
+            val legacy = ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
+            val type = view.type().let { it.copy(acceptedContracts = it.acceptedContracts + legacy) }
+            val originalRecord = library.query(type).single()
+            val raw = library.freeze(originalRecord.ref).bytes
+            val converter = captured.plan.providers.single { it.exactReference.extensionPointId == "diagnose.planConverter" }.exactReference
+            val io = AndroidPluginDocumentIo(context.contentResolver)
+            val imports = captured.runtime.openDataRuntime(io).also { data = it }
+            val mismatch = imports.importResource(PluginDataImportRequest(type.id, null,
+                type.defaultContract, type.defaultContract, converter), library, type, "plan.json", "application/json")
+            assertEquals("RESOURCE_CONVERTER_CONTRACT_MISMATCH", (mismatch as PlatformResourceImportResult.Failed).code)
+            assertEquals(null, io.requests.request.value)
+            assertEquals(listOf(originalRecord), library.query(type))
+            val wrongKind = captured.plan.providers.single { it.publication.declarationId.endsWith("DiagnosePlanCodec") }.exactReference
+            val unavailable = imports.importResource(PluginDataImportRequest(type.id, null, legacy,
+                type.defaultContract, wrongKind), library, type, "plan.json", "application/json")
+            assertEquals("RESOURCE_CONVERTER_NOT_ADMITTED", (unavailable as PlatformResourceImportResult.Failed).code)
+            assertEquals(null, io.requests.request.value)
+
+            val bytes = "legacy:".encodeToByteArray() + raw
+            AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(bytes)
+            val pending = async {
+                imports.importResource(PluginDataImportRequest(type.id, null, legacy, type.defaultContract, converter),
+                    library, type, "plan.json", "application/json")
+            }
+            val request = withTimeout(10_000) { io.requests.request.filterNotNull().first() }
+            val testContext = InstrumentationRegistry.getInstrumentation().context
+            io.requests.complete(request.id, "content://${testContext.packageName}.plugin-archive-test/report")
+            val result = (pending.await() as PlatformResourceImportResult.Completed<Any>).mutation
+            val committed = (result as ResourceMutationResult.Committed).record
+            assertEquals(type.defaultContract, committed.ref.contract)
+            val read = library.read(type, committed.ref, committed.ref.revision)
+            assertTrue(read.toString(), read is ResourceReadResult.Value)
+            val snapshot = (library as HostResourceExportSnapshots).freezeForExport(committed.ref, "original.json", ResourceExportView.ORIGINAL_SOURCE)
+            try {
+                val reader = snapshot.payload.open()
+                val output = java.io.ByteArrayOutputStream()
+                reader.use { val buffer = ByteArray(4096); while (true) { val count = it.read(buffer, 0, buffer.size); if (count < 0) break; output.write(buffer, 0, count) } }
+                assertArrayEquals(bytes, output.toByteArray())
+            } finally { snapshot.close() }
+        } finally {
+            data?.close()
+            runtime?.close()
+            root.deleteRecursively()
+        }
+    }
+
     private class PackageView(var runtime: PluginRuntimeSet?, var operation: Any?) {
         fun library() = operation!!.javaClass.getMethod("packagedResourceLibrary").invoke(operation) as ResourceLibrary
         @Suppress("UNCHECKED_CAST")
@@ -714,7 +789,6 @@ class DiagnoseCallerRuntimeDeviceTest {
                             if (legacy) sourceContract else resourceType.defaultContract,
                             resourceType.defaultContract, if (legacy) converter else null),
                         library, resourceType, "plan.json", "application/json",
-                        if (legacy) AdmittedResourceContractFacts.Converter(sourceContract, resourceType.defaultContract) else null,
                     )
                 }
                 val request = withTimeout(10_000) { documentIo.requests.request.filterNotNull().first() }

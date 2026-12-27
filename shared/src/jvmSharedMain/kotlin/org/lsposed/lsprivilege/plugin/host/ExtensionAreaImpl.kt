@@ -12,13 +12,6 @@ internal interface ContractAwareExtensionArea : ExtensionArea {
     ): List<ResourceCodec<T>>
 }
 
-internal sealed interface AdmittedResourceContractFacts {
-    data class Converter(
-        val sourceContract: ResourceContractId,
-        val targetContract: ResourceContractId,
-    ) : AdmittedResourceContractFacts
-}
-
 internal interface ResourceReaderExtensionArea : ExtensionArea {
     fun resourceReaders(): List<ResourceReaderCandidate>
 }

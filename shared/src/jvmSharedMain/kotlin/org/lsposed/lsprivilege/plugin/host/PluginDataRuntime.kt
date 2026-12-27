@@ -148,7 +148,6 @@ class PluginDataRuntime private constructor(
         type: ResourceType<T>,
         originalName: String?,
         mediaType: String,
-        converterFacts: AdmittedResourceContractFacts.Converter? = null,
         display: ResourceDisplayMetadata = ResourceDisplayMetadata(originalName),
     ): PlatformResourceImportResult<T> = suspendOperation {
         require(request.kind == type.id) { "resource import request kind must equal the ResourceType id" }
@@ -161,12 +160,6 @@ class PluginDataRuntime private constructor(
         val sourceContract = request.sourceContract
             ?: return@suspendOperation PlatformResourceImportResult.Failed("RESOURCE_SOURCE_CONTRACT_MISSING")
         val targetContract = request.targetContract ?: type.defaultContract
-        if ((request.converter == null) != (converterFacts == null)) {
-            return@suspendOperation PlatformResourceImportResult.Failed("RESOURCE_CONVERTER_FACTS_MISSING")
-        }
-        if (converterFacts != null && (converterFacts.sourceContract != sourceContract || converterFacts.targetContract != targetContract)) {
-            return@suspendOperation PlatformResourceImportResult.Failed("RESOURCE_CONVERTER_CONTRACT_MISMATCH")
-        }
         val converter = try {
             request.converter?.let { owner.contribution(it, ResourceContractConverter::class.java) }
         } catch (error: CancellationException) {
