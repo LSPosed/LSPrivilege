@@ -12,7 +12,7 @@ Host MUST 对 package read-only resource、user resource、Provider publish 和 
 
 ### Requirement: external resource import 保留 provenance
 
-Host MUST 固定外部输入及其声明的source contract，并通过声明支持source contract的codec完成admission。若目标ResourceType不接受source contract，当前命令必须显式选择一个source→target converter，再通过支持target contract的codec验证输出。成功事务 MUST 保留不可变原始source object并让target Resource revision的provenance引用它，同时记录source/target contract、digest、media type与适用的原始名称；同contract时只保存一份对象。Host不得从converter图自动推断路径。source admission、转换、target validation失败或取消均不得发布revision或改变当前Attack选择。
+Host MUST 固定外部输入及其声明的source contract，并通过声明支持source contract的codec完成admission。若目标ResourceType不接受source contract，当前命令必须显式选择一个source→target converter，再通过支持target contract的codec验证输出。成功事务 MUST 保留不可变原始source object并让target Resource revision的provenance引用它，同时记录source/target contract、digest、media type与适用的原始名称；原始输入与处理后内容的实际 bytes 相同时 MAY 共用同一物理对象；插件规范化或转换改变内容时 MUST 分别保留原始输入与实际输出，即使两者 contract 相同。Host不得从converter图自动推断路径。source admission、转换、target validation失败或取消均不得发布revision或改变当前Attack选择。
 
 #### Scenario: source contract codec 拒绝导入
 

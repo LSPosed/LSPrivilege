@@ -91,6 +91,10 @@
 
 代码提交 `1309213e`；非作者 optional_operation_code_review 定点复核无确认阻断，未重复运行门禁。提交仅包含取消处理及其真实 Diagnose 场景，未夹带既有 JavaCPP 用例或其他暂存改动。
 
+**A301SO Provider／Data 整链实测（2026-12-27）。** 现有 `DiagnoseCallerRuntimeDeviceTest#independentContributionsAggregateThroughOrdinaryOperation` 首次在实体 A301SO/API35 的 R8 模式执行。首轮已通过独立 Provider 保存、字段子集读取、直接与转换导入、current/original 导出及删除后晚读，随后在测试自有 `PlanHeading` 的 snapshot 失败；R8 mapping 显示该测试 DTO 的成员已全部裁剪。原测试规则仅新增该类型的精确 keep，不改生产 mapper、真实插件 DTO 或业务断言；这取代前文“测试门未保留资源 DTO”的全称描述，不代表任意 Host 自有 DTO 的构建期保留已实现。代码提交 `d2ee99f7`，非作者 optional_operation_code_review 定点复核无确认阻断。
+
+仅重跑同一方法后通过（38s，XML 2026-12-27T08:10:26，1 test / 0 failures/errors/skips，用例13.954s）。实际链还覆盖 Resource migration 成功/幂等、验证失败不改变旧值、Prepare 后禁用导致 STALE、旧 snapshot 保留、管理撤出与删除归档后普通 Operation 聚合两项 contribution，以及 native/JNA 晚调用结果。命令沿原 `:shared:connectedAndroidDeviceTest`，显式 `ANDROID_SERIAL=adb-QV770MFGJ1-XxNlpb._adb-tls-connect._tcp`、同值 `-Pandroid.injected.device.serial`、`-PminifyPluginRuntimeTests=true` 及上述单个 class/method。失败日志 `shared/build/diagnose-a301so-provider-data-chain.log`，最终日志 `shared/build/diagnose-a301so-provider-data-chain-model.log`。未重跑其他已通过用例，不宣称提交窗口进程死亡、断电、大文件内存界限、完整 UI 或整个 Data 批次已完成。
+
 <a id="operation-binding-contract"></a>
 
 #### Operation：先绑定再使用、可选引用及类型分发
