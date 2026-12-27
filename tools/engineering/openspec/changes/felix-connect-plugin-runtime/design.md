@@ -156,6 +156,12 @@ val text = echo("generic") // 同一 callable 保留方法级泛型
 
 本批实际验证：`shared/build/field-dto-fixed.log` BUILD SUCCESSFUL 38s；API31 AVD XML 2026-12-27T04:24:43，1 test / 0 failures/errors/skips。只运行同一真实 Diagnose 用例的修复前复现与修复后验证；非作者 optional_operation_code_review 定点复审无剩余阻断。物理真机及外部依赖的完整闭包仍未据此验证。
 
+**返回自身类型实施（2026-12-27，`2392c707`）。** 原具体类/object 投影将实现改名后，普通 `fun self(): MyOperation` 的实现 JVM descriptor 也变成返回私有 Implementation，与共同合同入口不同。原投影现按协变返回桥方式保留原 descriptor 的 synthetic bridge，调用版本私有原方法并直接返回同一对象；不创建代理、不复制业务状态、不重新选择版本。原生默认参数桥与此返回桥组合，默认调用和完整实参调用均保持实际接收实例。
+
+本批适用返回类型为声明 owner 本身、实参 JVM descriptor 不因投影改变的普通实例方法。self-type 作为参数、数组/泛型容器中的自身类型及继承仍需独立完成，不能由此推断任意 self-type 已支持；不新增禁令。Diagnose 对同 bundle A/B 选择的 v1/v2 普通类及 object 核对 `self() === original`，普通类另验证 Long/Double 默认参数与显式实参，沿返回对象读取精确版本 identity；调用均在撤出、删归档及管理 close 后进行。
+
+非作者 optional_operation_code_review 对本批定点复审无确认阻断。返回自身类型的实际证据：`shared/build/self-return-diagnose.log` BUILD SUCCESSFUL 46s；API31 AVD XML 2026-12-27T04:28:39，1 test / 0 failures/errors/skips。本批只运行一次受影响的原 Diagnose 双版本用例，未运行无关门禁；不作为物理真机证据。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**

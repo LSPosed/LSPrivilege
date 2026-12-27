@@ -2772,3 +2772,7 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 公开字段泛型闭包（`d6a3556e`）：原 OperationClassProjection 对公开/protected 字段同时读取 descriptor 与 Signature，避免只出现在 List 等字段泛型中的 DTO 类型被留在版本私有空间。Diagnose 绑定函数传递同一 envelope，provider 读取输入项并回写自己的项，caller 读取返回项且核对对象身份未变。
 
 字段泛型本批证据：修复前真实调用出现同名 DTO ClassCastException，修复后 API31 AVD 04:24:43 原双版本用例 1/0（field-dto-fixed.log），独立代码复审无剩余阻断；没有字段映射或序列化替代对象传递。
+
+2026-12-27 返回自身类型（`2392c707`）：原 OperationClassProjection 对返回声明 owner、参数 descriptor 不变的实例方法生成协变返回式 bridge，保留 canonical descriptor，直接返回所选私有实现对象。Diagnose 核对 class/object 的原实例身份、默认及完整宽参数调用和返回对象的版本身份；其他 self-type 形态未据此完成。
+
+非作者代码审查无确认阻断。返回自身类型本批证据：self-return-diagnose.log，API31 AVD 04:28:39 原 Diagnose 双版本用例 1/0；未据此关闭物理真机或其他 self-type 形态。
