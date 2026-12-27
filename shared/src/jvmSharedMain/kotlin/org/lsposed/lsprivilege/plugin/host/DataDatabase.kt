@@ -22,6 +22,7 @@ import java.lang.ref.ReferenceQueue
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.lsposed.lsprivilege.plugin.api.ArtifactReader
@@ -61,6 +62,9 @@ internal data class ResourceObjectRow(
 
 @Entity(tableName = "resource_retentions", primaryKeys = ["token", "objectKey"])
 internal data class ResourceRetentionRow(val token: String, val objectKey: String, val process: String)
+
+@Entity(tableName = "content_owners", primaryKeys = ["owner", "objectKey"])
+internal data class ContentOwnerReference(val owner: String, val objectKey: String)
 
 @Entity(tableName = "resource_authority")
 internal data class ResourceAuthorityRow(
@@ -148,8 +152,14 @@ internal interface ResourceDao {
     @Query("DELETE FROM resource_objects WHERE `key` = :key AND state = 'DELETING'")
     suspend fun removeDeletedObject(key: String)
 
-    @Query("SELECT (SELECT COUNT(*) FROM resource_revisions r JOIN resource_entries e ON e.id = r.id AND e.typeId = r.typeId WHERE e.deleted = 0 AND (r.objectKey = :key OR r.source_objectKey = :key)) + (SELECT COUNT(*) FROM resource_retentions WHERE objectKey = :key) + (SELECT COUNT(*) FROM resource_migration_outputs WHERE objectKey = :key)")
+    @Query("SELECT (SELECT COUNT(*) FROM resource_revisions r JOIN resource_entries e ON e.id = r.id AND e.typeId = r.typeId WHERE e.deleted = 0 AND (r.objectKey = :key OR r.source_objectKey = :key)) + (SELECT COUNT(*) FROM resource_retentions WHERE objectKey = :key) + (SELECT COUNT(*) FROM resource_migration_outputs WHERE objectKey = :key) + (SELECT COUNT(*) FROM artifacts WHERE objectKey = :key AND deleted = 0) + (SELECT COUNT(*) FROM content_owners WHERE objectKey = :key)")
     suspend fun referenceCount(key: String): Long
+
+    @Insert
+    suspend fun ownerReference(value: ContentOwnerReference)
+
+    @Query("DELETE FROM content_owners WHERE owner = :owner")
+    suspend fun removeOwnerReferences(owner: String)
 
     @Insert
     suspend fun retain(value: ResourceRetentionRow)
@@ -191,18 +201,34 @@ internal interface ResourceDao {
     suspend fun allMigrationOutputs(): List<ResourceMigrationOutputRow>
 }
 
+@Dao
+internal interface ArtifactDao {
+    @Query("SELECT * FROM artifacts WHERE artifactId = :id")
+    suspend fun record(id: String): StoredArtifact?
+
+    @Query("SELECT * FROM artifacts WHERE kind = :kind AND deleted = 0 ORDER BY artifactId")
+    fun observe(kind: String): Flow<List<StoredArtifact>>
+
+    @Insert
+    suspend fun insert(record: StoredArtifact)
+
+    @Upsert
+    suspend fun update(record: StoredArtifact)
+}
+
 @Database(
     entities = [StoredResourceRecord::class, ResourceEntryRow::class, ResourceDocumentRow::class, ResourceObjectRow::class,
         ResourceRetentionRow::class, ResourceAuthorityRow::class, ResourceSchemaRow::class,
-        ResourceMigrationCommitRow::class, ResourceMigrationOutputRow::class],
-    version = 3,
+        ResourceMigrationCommitRow::class, ResourceMigrationOutputRow::class, StoredArtifact::class, ContentOwnerReference::class],
+    version = 4,
     exportSchema = false,
 )
-internal abstract class ResourceDatabase : RoomDatabase() {
+internal abstract class DataDatabase : RoomDatabase() {
     abstract fun resources(): ResourceDao
+    abstract fun artifacts(): ArtifactDao
 
     companion object {
-        fun open(path: Path): ResourceDatabase = Room.databaseBuilder<ResourceDatabase>(
+        fun open(path: Path): DataDatabase = Room.databaseBuilder<DataDatabase>(
             name = path.toString(),
         ).setDriver(BundledSQLiteDriver())
             .addMigrations(object : Migration(1, 2) {
@@ -216,37 +242,56 @@ internal abstract class ResourceDatabase : RoomDatabase() {
                     connection.prepare("ALTER TABLE resource_objects ADD COLUMN bodyJson TEXT").use { it.step() }
                 }
             })
+            .addMigrations(object : Migration(3, 4) {
+                override suspend fun migrate(connection: SQLiteConnection) {
+                    connection.prepare("CREATE TABLE IF NOT EXISTS artifacts (artifactId TEXT NOT NULL, kind TEXT NOT NULL, payloadDigest TEXT NOT NULL, displayName TEXT NOT NULL, mediaType TEXT NOT NULL, originKind TEXT NOT NULL, originExtension TEXT, originResource TEXT, originArtifactId TEXT, objectKey TEXT, payloadSize INTEGER NOT NULL, ownerGroupId TEXT, ownerPluginId TEXT, retention TEXT NOT NULL, deleted INTEGER NOT NULL, PRIMARY KEY(artifactId))").use { it.step() }
+                    connection.prepare("CREATE TABLE IF NOT EXISTS content_owners (owner TEXT NOT NULL, objectKey TEXT NOT NULL, PRIMARY KEY(owner, objectKey))").use { it.step() }
+                }
+            })
             // Room configures every rollback-journal connection with FULL synchronous durability.
             .setJournalMode(JournalMode.TRUNCATE)
             .setQueryCoroutineContext(Dispatchers.IO).build()
     }
 }
 
-internal class ResourceDatabaseHandle(val database: ResourceDatabase) {
+/** One Room instance per physical authority also makes DAO invalidation visible to all local callers. */
+internal class DataDatabaseHandle private constructor(val database: DataDatabase, private val path: Path) {
     private var owners = 1
 
-    @Synchronized
-    fun retain() {
-        check(owners > 0) { "resource database is closed" }
+    fun retain(): Unit = synchronized(handles) {
+        check(owners > 0) { "data database is closed" }
         owners++
     }
 
-    @Synchronized
-    fun release() {
-        check(owners > 0) { "resource database owner was already released" }
-        if (owners == 1) database.close()
+    fun release(): Unit = synchronized(handles) {
+        check(owners > 0) { "data database owner was already released" }
+        if (owners == 1) {
+            database.close()
+            handles.remove(path, this)
+        }
         owners--
+    }
+
+    companion object {
+        private val handles = HashMap<Path, DataDatabaseHandle>()
+
+        fun acquire(path: Path): DataDatabaseHandle = synchronized(handles) {
+            val identity = path.toAbsolutePath().normalize()
+            handles[identity]?.also { it.retain() }
+                ?: DataDatabaseHandle(DataDatabase.open(identity), identity).also { handles[identity] = it }
+        }
     }
 }
 
-internal suspend fun retainResourceContent(database: ResourceDatabase, objects: HostObjectStore, ref: HostObjectRef): Pair<String, HostObjectLease> {
+internal suspend fun retainDataContent(database: DataDatabase, objects: HostObjectStore, ref: HostObjectRef): Pair<String, HostObjectLease> {
+    check(database === objects.database) { "content and metadata authorities differ" }
     val dao = database.resources()
     val row = requireNotNull(dao.objectRow(ref.key))
     require(row.preparedRef() == ref && row.state != "DELETING") { "resource content is unavailable or deleting" }
     val token = UUID.randomUUID().toString()
     val lease = objects.lease(ref)
     try {
-        dao.retain(ResourceRetentionRow(token, ref.key, ResourceDatabaseLifetime.process))
+        dao.retain(ResourceRetentionRow(token, ref.key, DataDatabaseLifetime.process))
     } catch (error: Throwable) {
         runCatching(lease::close).onFailure(error::addSuppressed)
         throw error
@@ -254,11 +299,11 @@ internal suspend fun retainResourceContent(database: ResourceDatabase, objects: 
     return token to lease
 }
 
-internal suspend fun collectResourceContents(database: ResourceDatabase, objects: HostObjectStore, protected: Set<HostObjectRef> = emptySet()) {
+internal suspend fun collectDataContents(database: DataDatabase, objects: HostObjectStore, protected: Set<HostObjectRef> = emptySet(), recoverPreparing: Boolean = false) {
     val dao = database.resources()
     val deleting = database.withWriteTransaction {
         dao.objects().forEach { row ->
-            if (row.state != "DELETING" && row.preparedRef() !in protected && dao.referenceCount(row.key) == 0L &&
+            if (row.state != "DELETING" && (recoverPreparing || row.state != "PREPARING") && row.preparedRef() !in protected && dao.referenceCount(row.key) == 0L &&
                 !objects.isPreparationActive(row.key)
             ) dao.objectState(row.key, "DELETING")
         }
@@ -270,14 +315,14 @@ internal suspend fun collectResourceContents(database: ResourceDatabase, objects
     }
 }
 
-private suspend fun releaseResourceContent(database: ResourceDatabase, objects: HostObjectStore, token: String, lease: HostObjectLease) {
+private suspend fun releaseDataContent(database: DataDatabase, objects: HostObjectStore, token: String, lease: HostObjectLease) {
     database.withWriteTransaction { database.resources().release(token) }
     lease.close()
-    collectResourceContents(database, objects)
+    collectDataContents(database, objects)
 }
 
-internal class ResourceContentRetention(
-    private val handle: ResourceDatabaseHandle,
+internal class DataContentRetention(
+    private val handle: DataDatabaseHandle,
     private val objects: HostObjectStore,
     token: String,
     val lease: HostObjectLease,
@@ -295,9 +340,9 @@ internal class ResourceContentRetention(
         val retainedLease = lease
         val identity = token
         var contentReleased = false
-        cleanup = ResourceDatabaseLifetime.attach(this) {
+        cleanup = DataDatabaseLifetime.attach(this) {
             if (!contentReleased) {
-                runBlocking { releaseResourceContent(databaseOwner.database, store, identity, retainedLease) }
+                runBlocking { releaseDataContent(databaseOwner.database, store, identity, retainedLease) }
                 contentReleased = true
             }
             databaseOwner.release()
@@ -311,13 +356,13 @@ internal class ResourceContentRetention(
         val store = objects
         var raw: Pair<String, HostObjectLease>? = null
         val retained = try {
-            database.withWriteTransaction<Pair<String, HostObjectLease>> { retainResourceContent(database, store, lease.ref).also { raw = it } }
+            database.withWriteTransaction<Pair<String, HostObjectLease>> { retainDataContent(database, store, lease.ref).also { raw = it } }
         } catch (error: Throwable) {
-            raw?.let { runCatching { releaseResourceContent(database, store, it.first, it.second) }.onFailure(error::addSuppressed) }
+            raw?.let { runCatching { releaseDataContent(database, store, it.first, it.second) }.onFailure(error::addSuppressed) }
             throw error
         }
         val input = try { retained.second.open() } catch (error: Throwable) {
-            runCatching { releaseResourceContent(database, store, retained.first, retained.second) }.onFailure(error::addSuppressed)
+            runCatching { releaseDataContent(database, store, retained.first, retained.second) }.onFailure(error::addSuppressed)
             throw error
         }
         val databaseOwner = handle
@@ -330,13 +375,13 @@ internal class ResourceContentRetention(
                 inputClosed = true
             }
             if (!contentReleased) {
-                runBlocking { releaseResourceContent(database, store, retained.first, retained.second) }
+                runBlocking { releaseDataContent(database, store, retained.first, retained.second) }
                 contentReleased = true
             }
             databaseOwner.release()
         }
         object : ArtifactReader {
-            private val cleanup = ResourceDatabaseLifetime.attach(this, closeReader)
+            private val cleanup = DataDatabaseLifetime.attach(this, closeReader)
             override val size = input.ref.length
             override fun read(buffer: ByteArray, offset: Int, length: Int) = input.read(buffer, offset, length)
             override fun close() = cleanup.close()
@@ -352,7 +397,7 @@ internal class ResourceContentRetention(
 }
 
 /** The reference holds only Host database state, never the library or any plugin object. */
-internal object ResourceDatabaseLifetime {
+internal object DataDatabaseLifetime {
     val process = UUID.randomUUID().toString()
     private val queue = ReferenceQueue<Any>()
     private val references = ConcurrentHashMap.newKeySet<DatabaseReference>()
@@ -392,7 +437,7 @@ internal object ResourceDatabaseLifetime {
                     }
                 }
             }
-        }, "ResourceDatabase-reaper").apply { isDaemon = true; start() }
+        }, "DataDatabase-reaper").apply { isDaemon = true; start() }
     }
 
     fun attach(owner: Any, action: () -> Unit): AutoCloseable {
@@ -410,4 +455,33 @@ internal object ResourceDatabaseLifetime {
             }
         }
     }
+}
+
+/** Reserves content before file I/O; the caller publishes its business references in this same database. */
+internal suspend fun prepareDataContent(
+    database: DataDatabase,
+    objects: HostObjectStore,
+    owner: String,
+    maximumLength: Long,
+    document: MigrationByteArrayPayload? = null,
+    write: (HostObjectWriter) -> Unit,
+): PreparedHostObject {
+    check(database === objects.database) { "content and metadata authorities differ" }
+    var prepared: PreparedHostObject? = null
+    try {
+        val completed = objects.begin(owner, maximumLength).use { write(it); it.finish() }.also { prepared = it }
+        if (document != null) database.withWriteTransaction {
+            check(database.resources().completeObject(completed.ref.key, completed.ref.length, completed.ref.sha256, document.schemaJson, document.bodyJson) == 1)
+        }
+        return completed
+    } catch (error: Throwable) {
+        prepared?.deferToRecovery()
+        throw error
+    }
+}
+
+/** Only call inside the transaction that creates the business reference. */
+internal suspend fun requireDataContent(database: DataDatabase, ref: HostObjectRef) {
+    val row = requireNotNull(database.resources().objectRow(ref.key)) { "content identity is missing" }
+    require(row.preparedRef() == ref && row.state != "DELETING") { "content identity is unavailable or deleting" }
 }

@@ -12,7 +12,8 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
-import java.util.Base64
+import androidx.room3.withWriteTransaction
+import kotlinx.coroutines.runBlocking
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -28,95 +29,79 @@ internal data class HostObjectRef(
     }
 }
 
-/**
- * Shared physical object primitive; business metadata remains the authority for visibility and retention.
- * Direct access is owned by one authority process; workers must use Host-owned ports or materialized handles.
- */
-internal class HostObjectStore(root: Path) {
+/** Immutable files and the single Room content protocol; business owners decide visibility. */
+internal class HostObjectStore(root: Path, sharedDatabase: DataDatabaseHandle? = null) {
     private val base = root.toAbsolutePath().normalize().also(::createStoreDirectory)
     private val objects = base.resolve("objects")
     private val staging = base.resolve("staging")
-    private val ledgers = base.resolve("ledgers")
-    private val deletions = base.resolve("deletions")
     private val processState = processStates.computeIfAbsent(base, ::acquireProcessState)
     private val leases = processState.leases
     private val activeTransactions = processState.activeTransactions
+    private val handle = run {
+        rejectLegacyData(base.resolve("ledgers"))
+        rejectLegacyData(base.resolve("deletions"))
+        listOf(objects, staging).forEach(::createStoreDirectory)
+        sharedDatabase?.also { it.retain() } ?: DataDatabaseHandle.acquire(base.resolve("content.db"))
+    }
+    internal val database = handle.database
 
     init {
-        listOf(base, objects, staging, ledgers, deletions).forEach(::createStoreDirectory)
+        try {
+            val existingContent = listOf(objects to ".object", staging to ".part").flatMap { (directory, suffix) ->
+                Files.list(directory).use { paths ->
+                    paths.iterator().asSequence().filter { it.fileName.toString().endsWith(suffix) }
+                        .map { it to it.fileName.toString().removeSuffix(suffix) }
+                        .filter { (_, key) -> CANONICAL_UUID.matches(key) }.toList()
+                }
+            }
+            runBlocking<Unit> {
+                database.withWriteTransaction<Unit> {
+                    val dao = database.resources()
+                    val knownKeys = dao.objects().mapTo(HashSet()) { it.key }
+                    require(existingContent.none { (path, key) -> key !in knownKeys && Files.exists(path, LinkOption.NOFOLLOW_LINKS) }) {
+                        "legacy content without Room identity is present at $base; original files require explicit handling"
+                    }
+                    dao.releasePreviousProcess(DataDatabaseLifetime.process)
+                }
+            }
+        } catch (error: Throwable) {
+            runCatching(handle::release).onFailure(error::addSuppressed)
+            throw error
+        }
+        val retained = handle
+        DataDatabaseLifetime.attach(this) { retained.release() }
     }
 
     fun begin(owner: String, maximumLength: Long, expectedSha256: String? = null): HostObjectWriter {
-        require(owner.isNotBlank() && '\n' !in owner && '\r' !in owner) { "Host object owner must be one line" }
-        require(maximumLength >= 0) { "Host object maximum length must not be negative" }
-        expectedSha256?.let { require(SHA256.matches(it)) { "expected digest must be lowercase SHA-256" } }
-        val transactionId = UUID.randomUUID().toString()
+        require(owner.isNotBlank()) { "Host content owner must not be blank" }
+        require(maximumLength >= 0)
+        expectedSha256?.let { require(SHA256.matches(it)) }
         val key = UUID.randomUUID().toString()
-        val part = staging.resolve("$transactionId.part")
-        PluginStoreTransactionLock.withLock(base) {
-            check(activeTransactions.add(transactionId)) { "Host object transaction identity collided" }
-            try {
-                writeLedger(HostObjectLedger.preparing(transactionId, owner, key))
-            } catch (error: Throwable) {
-                activeTransactions.remove(transactionId)
-                throw error
+        try {
+            runBlocking {
+                database.withWriteTransaction {
+                    database.resources().insertObject(ResourceObjectRow(key, -1, "", owner, "PREPARING"))
+                    check(activeTransactions.add(key))
+                }
             }
-        }
-        return try {
-            HostObjectWriter(this, transactionId, owner, key, part, maximumLength, expectedSha256)
+            // Commit the identity before creating a file, so a crash cannot leave untracked staging bytes.
+            return HostObjectWriter(this, key, owner, key, staging.resolve("$key.part"), maximumLength, expectedSha256)
         } catch (error: Throwable) {
-            abort(transactionId, key, part)
+            runCatching { abort(key, key) }.onFailure(error::addSuppressed)
             throw error
         }
     }
 
-    fun ingest(
-        owner: String,
-        source: InputStream,
-        maximumLength: Long,
-        expectedSha256: String? = null,
-    ): PreparedHostObject = begin(owner, maximumLength, expectedSha256).use { writer ->
-        writer.writeFrom(source)
-        writer.finish()
-    }
-
-    /** The caller has durably reserved this identity and owns preparation/recovery state. */
-    internal fun beginContent(key: String, owner: String, maximumLength: Long): HostObjectWriter {
-        require(CANONICAL_UUID.matches(key) && maximumLength >= 0)
-        PluginStoreTransactionLock.withLock(base) {
-            require(Files.notExists(objectPath(key), LinkOption.NOFOLLOW_LINKS)) { "content identity already exists" }
-            check(activeTransactions.add(key)) { "content preparation is already active" }
-        }
-        return try {
-            HostObjectWriter(this, key, owner, key, staging.resolve("$key.part"), maximumLength, null, true)
-        } catch (error: Throwable) {
-            activeTransactions.remove(key)
-            throw error
-        }
-    }
+    fun ingest(owner: String, source: InputStream, maximumLength: Long, expectedSha256: String? = null): PreparedHostObject =
+        begin(owner, maximumLength, expectedSha256).use { writer -> writer.writeFrom(source); writer.finish() }
 
     fun open(ref: HostObjectRef): HostObjectInput = PluginStoreTransactionLock.withLock(base) {
-        synchronized(leases) {
-            check(ref.key !in leases.pendingDeletion) { "Host object deletion is pending" }
-            openRetained(ref)
-        }
+        synchronized(leases) { openRetained(ref) }
     }
 
-    internal fun isPreparationActive(ref: HostObjectRef): Boolean = PluginStoreTransactionLock.withLock(base) {
-        isPreparationActive(ref.key)
-    }
+    internal fun isPreparationActive(ref: HostObjectRef): Boolean = isPreparationActive(ref.key)
+    internal fun isPreparationActive(key: String): Boolean = key in activeTransactions
 
-    internal fun isPreparationActive(key: String): Boolean = PluginStoreTransactionLock.withLock(base) {
-        if (key in activeTransactions) return@withLock true
-        Files.list(ledgers).use { paths ->
-            paths.filter { it.fileName.toString().endsWith(".ledger") }.anyMatch { path ->
-                val ledger = readLedger(path)
-                ledger.key == key && ledger.transactionId in activeTransactions
-            }
-        }
-    }
-
-    /** Room owns the deletion decision for this path; UUID object identities are never reused. */
     internal fun removeRoomContent(ref: HostObjectRef): Boolean = PluginStoreTransactionLock.withLock(base) {
         synchronized(leases) {
             if (leases.counts.getOrDefault(ref.key, 0) > 0 || isPreparationActive(ref)) return@withLock false
@@ -125,6 +110,7 @@ internal class HostObjectStore(root: Path) {
                 requireObject(path, ref)
                 deleteAndForce(path, objects)
             }
+            deleteAndForce(staging.resolve("${ref.key}.part"), staging)
             true
         }
     }
@@ -139,372 +125,115 @@ internal class HostObjectStore(root: Path) {
         }
     }
 
-    /** Keeps an immutable object alive while a frozen business snapshot may open readers later. */
     fun lease(ref: HostObjectRef): HostObjectLease = PluginStoreTransactionLock.withLock(base) {
         synchronized(leases) {
-            check(ref.key !in leases.pendingDeletion) { "Host object deletion is pending" }
             requireObject(objectPath(ref.key), ref)
             leases.counts[ref.key] = leases.counts.getOrDefault(ref.key, 0) + 1
             HostObjectLease(ref, { retained ->
-                PluginStoreTransactionLock.withLock(base) {
-                    synchronized(leases) { openRetained(retained) }
-                }
+                PluginStoreTransactionLock.withLock(base) { synchronized(leases) { openRetained(retained) } }
             }) { release(ref.key) }
         }
     }
 
-    /**
-     * Persists deletion intent before business metadata stops referencing the object. Recovery uses
-     * that metadata as the commit decision: a still-referenced object aborts the intent, while an
-     * unreferenced object completes deletion.
-     */
-    fun prepareDeletion(ref: HostObjectRef): PreparedHostObjectDeletion =
-        PluginStoreTransactionLock.withLock(base) {
-            val path = objectPath(ref.key)
-            requireObject(path, ref)
-            writeDeletion(ref)
-            PreparedHostObjectDeletion(this, ref)
-        }
-
-    /** Returns false when deletion is absent or deferred by an active lease. */
-    fun delete(ref: HostObjectRef): Boolean {
-        val prepared = PluginStoreTransactionLock.withLock(base) {
-            val path = objectPath(ref.key)
-            if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return@withLock null
-            requireObject(path, ref)
-            writeDeletion(ref)
-            PreparedHostObjectDeletion(this, ref)
-        } ?: return false
-        return prepared.commit()
-    }
-
-    internal fun commitDeletion(ref: HostObjectRef): Boolean = PluginStoreTransactionLock.withLock(base) {
-        val path = objectPath(ref.key)
-        requireNoFollowDeletion(ref)
-        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
-            deleteAndForce(deletionPath(ref.key), deletions)
-            return@withLock false
-        }
-        requireObject(path, ref)
-        synchronized(leases) {
-            if (leases.counts.getOrDefault(ref.key, 0) > 0) {
-                leases.pendingDeletion.putIfAbsent(ref.key, PendingDeletion())
-                return@withLock false
-            }
-            deleteAndForce(path, objects)
-            deleteAndForce(deletionPath(ref.key), deletions)
-            leases.pendingDeletion.remove(ref.key)
-        }
-        true
-    }
-
-    internal fun abortDeletion(ref: HostObjectRef) = PluginStoreTransactionLock.withLock(base) {
-        val ledger = deletionPath(ref.key)
-        if (Files.exists(ledger, LinkOption.NOFOLLOW_LINKS)) {
-            require(decodeDeletion(Files.readAllBytes(ledger)) == ref) {
-                "Host object deletion abort identity mismatch"
-            }
-            deleteAndForce(ledger, deletions)
-        }
-    }
-
-    /** Recovery never runs plugin code; each business owner supplies its own frozen reference snapshot. */
-    fun recover(referencedObjectsByOwner: Map<String, Set<HostObjectRef>>): HostObjectRecovery {
-        val ownerSnapshots = referencedObjectsByOwner.mapValues { (owner, refs) ->
-            require(owner.isNotBlank()) { "Host object recovery owner must not be blank" }
-            require(refs.groupBy(HostObjectRef::key).values.none { it.size > 1 }) {
-                "business metadata contains conflicting Host object refs for $owner"
-            }
-            java.util.Set.copyOf(refs).associateBy(HostObjectRef::key)
-        }.let { java.util.Map.copyOf(it) }
-        val referencedByKey = ownerSnapshots.values.flatMap { it.values }.groupBy(HostObjectRef::key).mapValues {
-            (_, refs) ->
-            require(refs.distinct().size == 1) { "business metadata contains conflicting cross-owner Host object refs" }
-            refs.single()
-        }
-        return PluginStoreTransactionLock.withLock(base) {
+    /** External business authorities reconcile before GC; PREPARING is durable protection until that decision. */
+    fun recover(referencedObjectsByOwner: Map<String, Set<HostObjectRef>>): HostObjectRecovery = runBlocking {
         val completed = ArrayList<String>()
         val reclaimed = ArrayList<String>()
-        val failures = ArrayList<String>()
-        reconcileLedgerTemps(failures)
-        Files.list(ledgers).use { entries ->
-            entries.filter { it.fileName.toString().endsWith(".ledger") }.sorted().forEach { path ->
-                try {
-                    val ledger = readLedger(path)
-                    if (ledger.transactionId in activeTransactions) return@forEach
-                    when (ledger.state) {
-                        HostObjectLedgerState.PREPARING -> {
-                            deleteAndForce(staging.resolve("${ledger.transactionId}.part"), staging)
-                            deleteAndForce(objectPath(ledger.key), objects)
-                            deleteAndForce(path, ledgers)
-                            reclaimed += ledger.transactionId
-                        }
-                        HostObjectLedgerState.OBJECT_READY -> {
-                            val ref = ledger.toRef()
-                            deleteAndForce(staging.resolve("${ledger.transactionId}.part"), staging)
-                            val ownerSnapshot = ownerSnapshots[ledger.owner]
-                            when {
-                                ownerSnapshot == null -> {
-                                    failures += "${path.fileName}: business snapshot is missing owner ${ledger.owner}"
-                                }
-                                ownerSnapshot[ref.key] == null -> {
-                                    synchronized(leases) {
-                                        if (leases.counts.getOrDefault(ref.key, 0) > 0) {
-                                            leases.pendingDeletion[ref.key] = PendingDeletion(ledger.transactionId)
-                                        } else {
-                                            deleteAndForce(objectPath(ref.key), objects)
-                                            deleteAndForce(path, ledgers)
-                                            reclaimed += ledger.transactionId
-                                        }
-                                    }
-                                }
-                                ownerSnapshot[ref.key] != ref -> {
-                                    failures += "${path.fileName}: business metadata conflicts with the prepared object"
-                                }
-                                else -> {
-                                    verifyObject(objectPath(ref.key), ref)
-                                    deleteAndForce(path, ledgers)
-                                    completed += ledger.transactionId
-                                }
-                            }
-                        }
-                    }
-                } catch (error: Throwable) {
-                    failures += "${path.fileName}: ${error.message ?: error::class.java.name}"
-                }
-            }
-        }
-        reconcileStaging(failures)
-        reconcileDeletions(referencedByKey, failures)
-        HostObjectRecovery(completed, reclaimed, failures)
-        }
-    }
-
-    private fun reconcileLedgerTemps(failures: MutableList<String>) {
-        Files.list(ledgers).use { entries ->
-            entries.sorted().forEach { path ->
-                val name = path.fileName.toString()
-                if (!LEDGER_TEMP.matches(name)) return@forEach
-                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) {
-                    failures += "$name: Host object ledger temporary is not a regular file"
-                } else {
-                    deleteAndForce(path, ledgers)
-                }
-            }
-        }
-    }
-
-    private fun reconcileStaging(failures: MutableList<String>) {
-        val ledgerTransactions = Files.list(ledgers).use { entries ->
-            entries.map { it.fileName.toString() }
-                .filter { LEDGER_FILE.matches(it) }
-                .map { it.removeSuffix(".ledger") }
-                .iterator().asSequence().toList()
-                .toSet()
-        }
-        Files.list(staging).use { entries ->
-            entries.sorted().forEach { path ->
-                val name = path.fileName.toString()
-                val match = STAGING_FILE.matchEntire(name)
-                if (match == null || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ||
-                    Files.isSymbolicLink(path)) {
-                    failures += "$name: unexpected Host object staging entry"
-                } else if (match.groupValues[1] !in ledgerTransactions) {
-                    deleteAndForce(path, staging)
-                }
-            }
-        }
-    }
-
-    /** Replays only explicit delete facts; unrelated ledgerless objects are never guessed as garbage. */
-    private fun reconcileDeletions(referencedByKey: Map<String, HostObjectRef>, failures: MutableList<String>) {
-        Files.list(deletions).use { entries ->
-            entries.sorted().forEach { path ->
-                val name = path.fileName.toString()
-                val match = DELETION_FILE.matchEntire(name)
-                if (match == null || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ||
-                    Files.isSymbolicLink(path)) {
-                    failures += "$name: unexpected Host object deletion entry"
-                    return@forEach
-                }
-                runCatching {
-                    val ref = decodeDeletion(Files.readAllBytes(path))
-                    require(ref.key == match.groupValues[1]) { "Host object deletion filename mismatch" }
-                    if (referencedByKey[ref.key] != null) {
-                        require(referencedByKey[ref.key] == ref) {
-                            "business metadata conflicts with pending deletion"
-                        }
-                        deleteAndForce(path, deletions)
-                    } else {
-                        synchronized(leases) {
-                            if (leases.counts.getOrDefault(ref.key, 0) == 0) {
-                                val objectPath = objectPath(ref.key)
-                                if (Files.exists(objectPath, LinkOption.NOFOLLOW_LINKS)) requireObject(objectPath, ref)
-                                deleteAndForce(objectPath, objects)
-                                deleteAndForce(path, deletions)
-                            } else {
-                                leases.pendingDeletion.putIfAbsent(ref.key, PendingDeletion())
-                            }
-                        }
-                    }
-                }.onFailure { error ->
-                    failures += "$name: ${error.message ?: error::class.java.name}"
-                }
-            }
-        }
-    }
-
-    internal fun finish(
-        transactionId: String,
-        owner: String,
-        key: String,
-        stagingPath: Path,
-        length: Long,
-        sha256: String,
-        externallyManaged: Boolean = false,
-    ): PreparedHostObject = PluginStoreTransactionLock.withLock(base) {
-        if (!externallyManaged) {
-            val current = readLedger(ledgerPath(transactionId))
-            require(current == HostObjectLedger.preparing(transactionId, owner, key)) {
-                "Host object prepare ledger changed"
-            }
-        } else {
-            require(transactionId == key && transactionId in activeTransactions) { "content preparation is not active" }
-        }
-        val ref = HostObjectRef(key, length, sha256)
-        requireStaging(stagingPath)
-        require(Files.size(stagingPath) == length) { "Host object staging length changed" }
-        val destination = objectPath(key)
-        require(Files.notExists(destination, LinkOption.NOFOLLOW_LINKS)) { "Host object key collision" }
-        Files.move(stagingPath, destination, StandardCopyOption.ATOMIC_MOVE)
-        sealObject(destination)
-        forceFile(destination)
-        requireObject(destination, ref)
-        forceDirectory(objects)
-        forceDirectory(staging)
-        if (!externallyManaged) writeLedger(HostObjectLedger.ready(transactionId, owner, ref))
-        PreparedHostObject(this, transactionId, owner, ref, externallyManaged)
-    }
-
-    internal fun commit(prepared: PreparedHostObject) = PluginStoreTransactionLock.withLock(base) {
-        if (prepared.externallyManaged) {
-            requireObject(objectPath(prepared.ref.key), prepared.ref)
-            check(activeTransactions.remove(prepared.transactionId)) { "content preparation was not active" }
-            return@withLock
-        }
-        val ledger = readLedger(ledgerPath(prepared.transactionId))
-        require(ledger.state == HostObjectLedgerState.OBJECT_READY && ledger.owner == prepared.owner &&
-            ledger.toRef() == prepared.ref) { "Host object commit does not match its prepare ledger" }
-        requireObject(objectPath(prepared.ref.key), prepared.ref)
-        deleteAndForce(ledgerPath(prepared.transactionId), ledgers)
-        check(activeTransactions.remove(prepared.transactionId)) {
-            "Host object committed transaction was not active"
-        }
-    }
-
-    internal fun deferToRecovery(transactionId: String) {
-        activeTransactions.remove(transactionId)
-    }
-
-    internal fun abort(transactionId: String, key: String, stagingPath: Path? = null, externallyManaged: Boolean = false) {
         try {
-            PluginStoreTransactionLock.withLock(base) {
-                val normalizedStaging = stagingPath?.toAbsolutePath()?.normalize()
-                normalizedStaging?.let { if (it.parent == staging) deleteAndForce(it, staging) }
-                if (externallyManaged) {
-                    synchronized(leases) {
-                        check(leases.counts.getOrDefault(key, 0) == 0) { "prepared content has active readers" }
-                        deleteAndForce(objectPath(key), objects)
+            database.withWriteTransaction {
+                val dao = database.resources()
+                val missingOwners = dao.objects().filter {
+                    it.state == "PREPARING" && !isPreparationActive(it.key) && it.owner !in referencedObjectsByOwner
+                }.map { it.owner }.distinct()
+                require(missingOwners.isEmpty()) { "content recovery is missing business owners: $missingOwners" }
+                referencedObjectsByOwner.forEach { (owner, refs) ->
+                    require(owner.isNotBlank())
+                    require(refs.groupBy { it.key }.values.none { it.size > 1 }) { "conflicting content references" }
+                    refs.forEach { ref ->
+                        requireDataContent(database, ref)
+                        require(dao.objectRow(ref.key)?.owner == owner) { "content reference owner differs" }
+                        verifyObject(objectPath(ref.key), ref)
                     }
-                    return@withLock
-                }
-                val ledgerPath = ledgerPath(transactionId)
-                if (Files.exists(ledgerPath, LinkOption.NOFOLLOW_LINKS)) {
-                    val ledger = readLedger(ledgerPath)
-                    require(ledger.key == key) { "Host object abort identity mismatch" }
-                    synchronized(leases) {
-                        if (leases.counts.getOrDefault(key, 0) > 0) {
-                            leases.pendingDeletion[key] = PendingDeletion(transactionId, normalizedStaging)
-                            return@withLock
+                    dao.removeOwnerReferences(owner)
+                    refs.forEach { dao.ownerReference(ContentOwnerReference(owner, it.key)) }
+                    dao.objects().filter { it.owner == owner && !isPreparationActive(it.key) }.forEach { row ->
+                        if (row.preparedRef() in refs) {
+                            dao.objectState(row.key, "READY")
+                            completed += row.key
+                        } else if (row.state == "PREPARING") {
+                            dao.objectState(row.key, "ABORTED")
+                            reclaimed += row.key
                         }
-                        deleteAndForce(objectPath(key), objects)
-                        deleteAndForce(ledgerPath, ledgers)
                     }
                 }
             }
-        } finally {
-            activeTransactions.remove(transactionId)
+            collectDataContents(database, this@HostObjectStore)
+            HostObjectRecovery(completed, reclaimed, emptyList())
+        } catch (error: Throwable) {
+            HostObjectRecovery(emptyList(), emptyList(), listOf(error.message ?: error::class.java.name))
         }
+    }
+
+    internal fun finish(transactionId: String, owner: String, key: String, stagingPath: Path, length: Long, sha256: String): PreparedHostObject {
+        val ref = HostObjectRef(key, length, sha256)
+        PluginStoreTransactionLock.withLock(base) {
+            require(transactionId == key && key in activeTransactions)
+            requireStaging(stagingPath)
+            require(Files.size(stagingPath) == length)
+            val destination = objectPath(key)
+            require(Files.notExists(destination, LinkOption.NOFOLLOW_LINKS)) { "Host object key collision" }
+            Files.move(stagingPath, destination, StandardCopyOption.ATOMIC_MOVE)
+            sealObject(destination)
+            forceFile(destination)
+            forceDirectory(objects)
+            forceDirectory(staging)
+        }
+        // Never hold the file lock while waiting for Room: reservation takes locks in the opposite order.
+        runBlocking {
+            database.withWriteTransaction {
+                check(database.resources().completeObject(key, length, sha256, null, null) == 1) { "content preparation changed" }
+            }
+        }
+        return PreparedHostObject(this, transactionId, owner, ref)
+    }
+
+    internal fun commit(prepared: PreparedHostObject) {
+        requireObject(objectPath(prepared.ref.key), prepared.ref)
+        check(activeTransactions.remove(prepared.transactionId)) { "content preparation was not active" }
+    }
+
+    internal fun deferToRecovery(transactionId: String) { activeTransactions.remove(transactionId) }
+
+    internal fun abort(transactionId: String, key: String) {
+        var registered = true
+        try {
+            runBlocking {
+                database.withWriteTransaction {
+                    val dao = database.resources()
+                    registered = dao.objectRow(key) != null
+                    if (dao.referenceCount(key) == 0L) dao.objectState(key, "ABORTED")
+                }
+            }
+        } finally { activeTransactions.remove(transactionId) }
+        if (!registered) removeRoomPreparation(key)
+        runBlocking { collectDataContents(database, this@HostObjectStore) }
     }
 
     private fun release(key: String) {
         PluginStoreTransactionLock.withLock(base) {
             synchronized(leases) {
                 val remaining = requireNotNull(leases.counts[key]) - 1
-                if (remaining == 0) {
-                    leases.counts.remove(key)
-                    leases.pendingDeletion[key]?.let { pending ->
-                        pending.stagingPath?.let { deleteAndForce(it, staging) }
-                        deleteAndForce(objectPath(key), objects)
-                        pending.transactionId?.let { deleteAndForce(ledgerPath(it), ledgers) }
-                        deleteAndForce(deletionPath(key), deletions)
-                        leases.pendingDeletion.remove(key)
-                    }
-                } else {
-                    leases.counts[key] = remaining
-                }
+                if (remaining == 0) leases.counts.remove(key) else leases.counts[key] = remaining
             }
         }
     }
 
-    /** Caller holds [leases]. A parent [HostObjectLease] permits reads after deletion becomes pending. */
     private fun openRetained(ref: HostObjectRef): HostObjectInput {
         val path = objectPath(ref.key)
         requireObject(path, ref)
         val input = Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)
         leases.counts[ref.key] = leases.counts.getOrDefault(ref.key, 0) + 1
         return HostObjectInput(ref, input) { release(ref.key) }
-    }
-
-    private fun writeLedger(ledger: HostObjectLedger) = atomicWrite(ledgerPath(ledger.transactionId), ledger.encode())
-
-    private fun readLedger(path: Path): HostObjectLedger {
-        require(path.normalize().parent == ledgers && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
-            !Files.isSymbolicLink(path)) { "Host object ledger is not a regular file" }
-        return HostObjectLedger.decode(Files.readAllBytes(path)).also {
-            require(path == ledgerPath(it.transactionId)) { "Host object ledger filename mismatch" }
-        }
-    }
-
-    private fun ledgerPath(transactionId: String): Path {
-        require(CANONICAL_UUID.matches(transactionId)) { "invalid Host object transaction id" }
-        return ledgers.resolve("$transactionId.ledger")
-    }
-
-    private fun deletionPath(key: String): Path {
-        require(CANONICAL_UUID.matches(key)) { "invalid Host object deletion key" }
-        return deletions.resolve("$key.delete")
-    }
-
-    private fun writeDeletion(ref: HostObjectRef) {
-        atomicWrite(
-            deletionPath(ref.key),
-            "${ref.key}\n${ref.length}\n${ref.sha256}\n".encodeToByteArray(),
-        )
-    }
-
-    private fun requireNoFollowDeletion(ref: HostObjectRef) {
-        val path = deletionPath(ref.key)
-        require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) {
-            "Host object deletion ledger is missing or invalid"
-        }
-        require(decodeDeletion(Files.readAllBytes(path)) == ref) { "Host object deletion ledger changed" }
-    }
-
-    private fun decodeDeletion(bytes: ByteArray): HostObjectRef {
-        val lines = bytes.decodeToString().split('\n')
-        require(lines.size == 4 && lines.last().isEmpty()) { "invalid Host object deletion ledger" }
-        return HostObjectRef(lines[0], lines[1].toLong(), lines[2])
     }
 
     private fun objectPath(key: String): Path {
@@ -584,7 +313,6 @@ internal class HostObjectWriter internal constructor(
     private val stagingPath: Path,
     private val maximumLength: Long,
     private val expectedSha256: String?,
-    private val externallyManaged: Boolean = false,
 ) : OutputStream() {
     private val channel = FileChannel.open(stagingPath, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
     private val digest = MessageDigest.getInstance("SHA-256")
@@ -620,12 +348,12 @@ internal class HostObjectWriter internal constructor(
             channel.close()
             val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
             require(expectedSha256 == null || expectedSha256 == sha256) { "Host object digest mismatch" }
-            return store.finish(transactionId, owner, key, stagingPath, length, sha256, externallyManaged).also { finished = true }
+            return store.finish(transactionId, owner, key, stagingPath, length, sha256).also { finished = true }
         } catch (error: Throwable) {
             closed = true
             try {
                 channel.close()
-                store.abort(transactionId, key, stagingPath, externallyManaged)
+                store.abort(transactionId, key)
             } catch (cleanupError: Throwable) {
                 error.addSuppressed(cleanupError)
             }
@@ -640,9 +368,9 @@ internal class HostObjectWriter internal constructor(
             try {
                 channel.close()
             } catch (_: Throwable) {
-                // Abort below remains authoritative; close failure cannot retain the ledger silently.
+                // Abort below remains authoritative; close failure cannot skip content cleanup.
             }
-            store.abort(transactionId, key, stagingPath, externallyManaged)
+            store.abort(transactionId, key)
         }
     }
 }
@@ -652,7 +380,6 @@ internal class PreparedHostObject internal constructor(
     internal val transactionId: String,
     internal val owner: String,
     val ref: HostObjectRef,
-    internal val externallyManaged: Boolean = false,
 ) : AutoCloseable {
     private var terminal = false
 
@@ -674,27 +401,7 @@ internal class PreparedHostObject internal constructor(
     @Synchronized
     override fun close() {
         if (terminal) return
-        store.abort(transactionId, ref.key, externallyManaged = externallyManaged)
-        terminal = true
-    }
-}
-
-internal class PreparedHostObjectDeletion internal constructor(
-    private val store: HostObjectStore,
-    val ref: HostObjectRef,
-) : AutoCloseable {
-    private var terminal = false
-
-    @Synchronized
-    fun commit(): Boolean {
-        check(!terminal) { "prepared Host object deletion is already terminal" }
-        return store.commitDeletion(ref).also { terminal = true }
-    }
-
-    @Synchronized
-    override fun close() {
-        if (terminal) return
-        store.abortDeletion(ref)
+        store.abort(transactionId, ref.key)
         terminal = true
     }
 }
@@ -762,68 +469,8 @@ internal data class HostObjectRecovery(
     val failures: List<String> = java.util.List.copyOf(recoveryFailures)
 }
 
-private enum class HostObjectLedgerState { PREPARING, OBJECT_READY }
-
-private data class HostObjectLedger(
-    val transactionId: String,
-    val owner: String,
-    val key: String,
-    val state: HostObjectLedgerState,
-    val length: Long,
-    val sha256: String?,
-) {
-    fun toRef(): HostObjectRef {
-        require(state == HostObjectLedgerState.OBJECT_READY && length >= 0 && sha256 != null) {
-            "Host object ledger is not ready"
-        }
-        return HostObjectRef(key, length, sha256)
-    }
-
-    fun encode(): ByteArray = buildString {
-        append("HOBJ1\n")
-        append("transaction=").append(transactionId).append('\n')
-        append("owner=").append(Base64.getUrlEncoder().withoutPadding().encodeToString(owner.encodeToByteArray())).append('\n')
-        append("key=").append(key).append('\n')
-        append("state=").append(state.name).append('\n')
-        append("length=").append(this@HostObjectLedger.length).append('\n')
-        append("sha256=").append(sha256 ?: "-").append('\n')
-    }.encodeToByteArray()
-
-    companion object {
-        fun preparing(transactionId: String, owner: String, key: String) =
-            HostObjectLedger(transactionId, owner, key, HostObjectLedgerState.PREPARING, -1, null)
-
-        fun ready(transactionId: String, owner: String, ref: HostObjectRef) =
-            HostObjectLedger(transactionId, owner, ref.key, HostObjectLedgerState.OBJECT_READY, ref.length, ref.sha256)
-
-        fun decode(bytes: ByteArray): HostObjectLedger {
-            val lines = bytes.decodeToString(throwOnInvalidSequence = true).lines()
-            require(lines.size == 8 && lines.last().isEmpty() && lines[0] == "HOBJ1") {
-                "invalid Host object ledger grammar"
-            }
-            fun field(index: Int, name: String): String = lines[index].removePrefix("$name=").also {
-                require(it != lines[index]) { "missing Host object ledger field $name" }
-            }
-            val transaction = field(1, "transaction")
-            val owner = Base64.getUrlDecoder().decode(field(2, "owner")).decodeToString(throwOnInvalidSequence = true)
-            val key = field(3, "key")
-            val state = HostObjectLedgerState.valueOf(field(4, "state"))
-            val length = field(5, "length").toLong()
-            val sha = field(6, "sha256").takeUnless { it == "-" }
-            require(CANONICAL_UUID.matches(transaction) && CANONICAL_UUID.matches(key)) { "invalid Host object ledger id" }
-            require(owner.isNotBlank() && '\n' !in owner && '\r' !in owner) { "invalid Host object ledger owner" }
-            when (state) {
-                HostObjectLedgerState.PREPARING -> require(length == -1L && sha == null)
-                HostObjectLedgerState.OBJECT_READY -> require(length >= 0 && sha != null && SHA256.matches(sha))
-            }
-            return HostObjectLedger(transaction, owner, key, state, length, sha)
-        }
-    }
-}
-
 private class LeaseState {
     val counts = HashMap<String, Int>()
-    val pendingDeletion = HashMap<String, PendingDeletion>()
 }
 
 private class ProcessState(
@@ -837,11 +484,6 @@ private class ProcessState(
         authorityChannel.close()
     }
 }
-
-private data class PendingDeletion(
-    val transactionId: String? = null,
-    val stagingPath: Path? = null,
-)
 
 private fun createStoreDirectory(path: Path) {
     Files.createDirectories(path)
@@ -867,7 +509,3 @@ private fun deleteAndForce(path: Path, parent: Path): Boolean {
 private val CANONICAL_UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 private val SHA256 = Regex("[0-9a-f]{64}")
 private const val AUTHORITY_LOCK_FILE = "host-object-authority.lock"
-private val LEDGER_FILE = Regex("$CANONICAL_UUID\\.ledger")
-private val LEDGER_TEMP = Regex("\\.($CANONICAL_UUID)\\.ledger\\.($CANONICAL_UUID)\\.tmp")
-private val STAGING_FILE = Regex("($CANONICAL_UUID)\\.part")
-private val DELETION_FILE = Regex("($CANONICAL_UUID)\\.delete")

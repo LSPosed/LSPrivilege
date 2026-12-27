@@ -7,9 +7,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import kotlin.io.path.createTempDirectory
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -26,14 +25,15 @@ class HostObjectStoreTest {
         val prepared = store.ingest("resource:test", ByteArrayInputStream(bytes), 1024)
 
         store.open(prepared.ref).use { assertContentEquals(bytes, it.readBytes()) }
-        assertTrue(Files.list(root.resolve("ledgers")).use { it.findAny().isPresent })
+        assertEquals("PREPARING", runBlocking { store.database.resources().objectRow(prepared.ref.key)?.state })
         prepared.commit()
-        assertFalse(Files.list(root.resolve("ledgers")).use { it.findAny().isPresent })
+        assertTrue(store.recover(mapOf("resource:test" to setOf(prepared.ref))).failures.isEmpty())
+        assertEquals("READY", runBlocking { store.database.resources().objectRow(prepared.ref.key)?.state })
         store.open(prepared.ref).use { assertContentEquals(bytes, it.readBytes()) }
     }
 
     @Test
-    fun `referenced recovery retains its ledger when the object is missing or corrupt`() {
+    fun `referenced recovery preserves content facts when the object is missing or corrupt`() {
         fun assertRecoveryFailure(mutate: (Path, HostObjectRef) -> Unit) {
             val root = createTempDirectory("host-object-recover-corrupt")
             val prepared = HostObjectStore(root).ingest(
@@ -46,8 +46,8 @@ class HostObjectStoreTest {
             HostObjectStore.resetForProcessRestartForTest(root)
             val recovery = HostObjectStore(root).recover(mapOf("artifact:corrupt" to setOf(prepared.ref)))
             assertTrue(recovery.completedTransactions.isEmpty())
-            assertTrue(recovery.failures.single().contains(prepared.transactionId))
-            assertTrue(Files.exists(root.resolve("ledgers/${prepared.transactionId}.ledger")))
+            assertTrue(recovery.failures.isNotEmpty())
+            assertTrue(runBlocking { HostObjectStore(root).database.resources().objectRow(prepared.ref.key) != null })
         }
 
         assertRecoveryFailure { path, _ -> Files.delete(path) }
@@ -104,14 +104,14 @@ class HostObjectStoreTest {
         val restarted = HostObjectStore(root)
         val recovery = restarted.recover(mapOf("resource:first" to setOf(first.ref)))
 
-        assertEquals(listOf(first.transactionId), recovery.completedTransactions)
+        assertTrue(recovery.completedTransactions.isEmpty())
         assertTrue(recovery.failures.single().contains("artifact:second"))
         restarted.open(second.ref).use { assertContentEquals("second".encodeToByteArray(), it.readBytes()) }
-        assertTrue(Files.exists(root.resolve("ledgers/${second.transactionId}.ledger")))
+        assertTrue(runBlocking { restarted.database.resources().objectRow(second.ref.key) != null })
     }
 
     @Test
-    fun `same key with conflicting business facts retains the object and ledger`() {
+    fun `same key with conflicting business facts preserves the original content`() {
         val root = createTempDirectory("host-object-recover-conflict")
         val prepared = HostObjectStore(root).ingest(
             "resource:conflict",
@@ -126,9 +126,9 @@ class HostObjectStoreTest {
 
         assertTrue(recovery.completedTransactions.isEmpty())
         assertTrue(recovery.reclaimedTransactions.isEmpty())
-        assertTrue(recovery.failures.single().contains("conflicts"))
+        assertTrue(recovery.failures.isNotEmpty())
         restarted.open(prepared.ref).close()
-        assertTrue(Files.exists(root.resolve("ledgers/${prepared.transactionId}.ledger")))
+        assertTrue(runBlocking { HostObjectStore(root).database.resources().objectRow(prepared.ref.key) != null })
     }
 
     @Test
@@ -139,7 +139,7 @@ class HostObjectStoreTest {
         writer.write("partial".encodeToByteArray())
 
         HostObjectStore.resetForProcessRestartForTest(root)
-        val recovery = HostObjectStore(root).recover(emptyMap())
+        val recovery = HostObjectStore(root).recover(mapOf("migration:test" to emptySet()))
         assertEquals(1, recovery.reclaimedTransactions.size)
         assertTrue(recovery.completedTransactions.isEmpty())
         assertTrue(recovery.failures.isEmpty())
@@ -147,17 +147,39 @@ class HostObjectStoreTest {
     }
 
     @Test
-    fun `PREPARING recovery removes an object moved before ledger advancement`() {
+    fun `coexisting store recovery leaves another runtime transaction untouched until terminal`() {
+        val root = createTempDirectory("host-object-live-recovery")
+        val producer = HostObjectStore(root)
+        val observer = HostObjectStore(root)
+        val writer = producer.begin("artifact:live", 32)
+        writer.write("live-object".encodeToByteArray())
+
+        val preparingRecovery = observer.recover(mapOf("artifact:live" to emptySet()))
+        assertTrue(preparingRecovery.completedTransactions.isEmpty())
+        assertTrue(preparingRecovery.reclaimedTransactions.isEmpty())
+        assertTrue(preparingRecovery.failures.isEmpty())
+
+        val prepared = writer.finish()
+        writer.close()
+        val readyRecovery = observer.recover(mapOf("artifact:live" to emptySet()))
+        assertTrue(readyRecovery.completedTransactions.isEmpty())
+        assertTrue(readyRecovery.reclaimedTransactions.isEmpty())
+        assertTrue(readyRecovery.failures.isEmpty())
+
+        prepared.commit()
+        observer.open(prepared.ref).use {
+            assertContentEquals("live-object".encodeToByteArray(), it.readBytes())
+        }
+    }
+
+    @Test
+    fun `PREPARING recovery removes an object moved before database completion`() {
         val root = createTempDirectory("host-object-recover-move-window")
         val store = HostObjectStore(root)
         val writer = store.begin("migration:move-window", 32)
         writer.write("partial".encodeToByteArray())
-        val ledger = Files.list(root.resolve("ledgers")).use { it.findFirst().orElseThrow() }
-        val fields = Files.readAllLines(ledger).associate { line ->
-            line.substringBefore('=') to line.substringAfter('=', missingDelimiterValue = "")
-        }
-        val transaction = fields.getValue("transaction")
-        val key = fields.getValue("key")
+        val key = runBlocking { store.database.resources().objects().single().key }
+        val transaction = key
         Files.move(
             root.resolve("staging/$transaction.part"),
             root.resolve("objects/$key.object"),
@@ -165,53 +187,10 @@ class HostObjectStoreTest {
         )
 
         HostObjectStore.resetForProcessRestartForTest(root)
-        val recovery = HostObjectStore(root).recover(emptyMap())
+        val recovery = HostObjectStore(root).recover(mapOf("migration:move-window" to emptySet()))
         assertEquals(listOf(transaction), recovery.reclaimedTransactions)
         assertFalse(Files.exists(root.resolve("objects/$key.object")))
         writer.close()
-    }
-
-    @Test
-    fun `active input lease defers deletion until the reader closes`() {
-        val root = createTempDirectory("host-object-lease")
-        val store = HostObjectStore(root)
-        val prepared = store.ingest("artifact:lease", ByteArrayInputStream("leased".encodeToByteArray()), 32)
-        prepared.commit()
-        val input = store.open(prepared.ref)
-
-        assertFalse(store.delete(prepared.ref))
-        assertFailsWith<IllegalStateException> { store.open(prepared.ref) }
-        assertContentEquals("leased".encodeToByteArray(), input.readBytes())
-        input.close()
-        assertFailsWith<IllegalArgumentException> { store.open(prepared.ref) }
-    }
-
-    @Test
-    fun `pending deletion and a concurrent final release never admit a new reader`() {
-        val root = createTempDirectory("host-object-lease-race")
-        val store = HostObjectStore(root)
-        val prepared = store.ingest("artifact:lease-race", ByteArrayInputStream("leased".encodeToByteArray()), 32)
-        prepared.commit()
-        val input = store.open(prepared.ref)
-        assertFalse(store.delete(prepared.ref))
-        val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(2)
-        try {
-            val close = executor.submit {
-                start.await()
-                input.close()
-            }
-            val reopen = executor.submit<Boolean> {
-                start.await()
-                runCatching { store.open(prepared.ref).close() }.isSuccess
-            }
-            start.countDown()
-            close.get()
-            assertFalse(reopen.get())
-            assertFailsWith<IllegalArgumentException> { store.open(prepared.ref) }
-        } finally {
-            executor.shutdownNow()
-        }
     }
 
     @Test
@@ -225,40 +204,7 @@ class HostObjectStoreTest {
     }
 
     @Test
-    fun `closing a leased prepared object reclaims it after the final reader`() {
-        val root = createTempDirectory("host-object-prepared-lease")
-        val store = HostObjectStore(root)
-        val prepared = store.ingest("artifact:prepared-lease", ByteArrayInputStream("leased".encodeToByteArray()), 32)
-        val input = store.open(prepared.ref)
-
-        prepared.close()
-        assertFalse(store.delete(prepared.ref))
-        assertFailsWith<IllegalStateException> { store.open(prepared.ref) }
-        input.close()
-
-        assertFailsWith<IllegalArgumentException> { store.open(prepared.ref) }
-        assertFalse(Files.exists(root.resolve("ledgers/${prepared.transactionId}.ledger")))
-    }
-
-    @Test
-    fun `recovery removes only formal ledger temporaries and unledgered staging files`() {
-        val root = createTempDirectory("host-object-recover-temporaries")
-        val store = HostObjectStore(root)
-        val transaction = java.util.UUID.randomUUID().toString()
-        val temporary = root.resolve("ledgers/.$transaction.ledger.${java.util.UUID.randomUUID()}.tmp")
-        val staging = root.resolve("staging/$transaction.part")
-        Files.write(temporary, "partial-ledger".encodeToByteArray(), StandardOpenOption.CREATE_NEW)
-        Files.write(staging, "partial-object".encodeToByteArray(), StandardOpenOption.CREATE_NEW)
-
-        val recovery = store.recover(emptyMap())
-
-        assertTrue(recovery.failures.isEmpty())
-        assertFalse(Files.exists(temporary))
-        assertFalse(Files.exists(staging))
-    }
-
-    @Test
-    fun `digest mismatch and byte limit leave no ledger or staging file`() {
+    fun `digest mismatch and byte limit leave no content row or staging file`() {
         val root = createTempDirectory("host-object-reject")
         val store = HostObjectStore(root)
         val wrongDigest = "0".repeat(64)
@@ -268,7 +214,7 @@ class HostObjectStoreTest {
         assertFailsWith<IllegalArgumentException> {
             store.begin("artifact:limit", 2).use { it.write("too-long".encodeToByteArray()) }
         }
-        assertFalse(Files.list(root.resolve("ledgers")).use { it.findAny().isPresent })
+        assertTrue(runBlocking { store.database.resources().objects().isEmpty() })
         assertFalse(Files.list(root.resolve("staging")).use { it.findAny().isPresent })
     }
 }

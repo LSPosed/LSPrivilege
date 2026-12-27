@@ -8,6 +8,10 @@ import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import androidx.room3.withWriteTransaction
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CancellationException
@@ -59,14 +63,15 @@ class PluginDataRuntime private constructor(
 ) : AutoCloseable {
     private val runtimeReference = java.lang.ref.WeakReference(runtimeOwner)
     internal val owner: PluginRuntimeSet get() = requireNotNull(runtimeReference.get()) { "Captured contribution runtime is no longer retained" }
-    private val catalog: PluginDataCatalog
+    private val databaseHandle: DataDatabaseHandle
+    private val database: DataDatabase
+    private val artifactDao: ArtifactDao
     private val objectStore: HostObjectStore
     private val packageArtifacts = LinkedHashMap<String, Pair<Path, Any>>()
     private val dataFailures = ArrayList<PluginFailure>()
     private var state = DataRuntimeState.OPEN
     private var activeOperations = 0
     private var activePayloadLeases = 0
-    private val publicationLock = Any()
     private val dataOperationOwner = object : PluginDataOperationOwner {
         override suspend fun <T> use(block: suspend () -> T): T = suspendOperation(block)
     }
@@ -90,12 +95,30 @@ class PluginDataRuntime private constructor(
 
     init {
         createNoFollowDirectories(root, Paths.get("object-store"))
-        objectStore = HostObjectStore(root.resolve("object-store"))
-        catalog = PluginDataCatalog(root, ::validateStoredArtifact)
-        catalog.recoverObjectsOnce { referenced ->
-            objectStore.recover(mapOf(ARTIFACT_OBJECT_OWNER to referenced))
+        rejectLegacyData(root.resolve("catalog/commits"))
+        rejectLegacyData(root.resolve("quarantine"))
+        rejectLegacyData(root.resolve("objects/artifact"))
+        rejectLegacyData(root.resolve("object-store/ledgers"))
+        rejectLegacyData(root.resolve("object-store/deletions"))
+        createNoFollowDirectories(root, Paths.get("catalog"))
+        databaseHandle = DataDatabaseHandle.acquire(root.resolve("catalog/artifacts.db"))
+        database = databaseHandle.database
+        objectStore = try { HostObjectStore(root.resolve("object-store"), databaseHandle) } catch (error: Throwable) {
+            runCatching(databaseHandle::release).onFailure(error::addSuppressed)
+            throw error
         }
-        upgradeLegacyArtifactStorage()
+        artifactDao = database.artifacts()
+        try {
+            runBlocking {
+                database.withWriteTransaction { database.resources().releasePreviousProcess(DataDatabaseLifetime.process) }
+                collectDataContents(database, objectStore, recoverPreparing = true)
+            }
+        } catch (error: Throwable) {
+            runCatching(databaseHandle::release).onFailure(error::addSuppressed)
+            throw error
+        }
+        val retainedDatabase = databaseHandle
+        DataDatabaseLifetime.attach(this) { retainedDatabase.release() }
         artifacts = ArtifactManagerImpl(null, "created", null)
         resourceImports = ResourceImportCoordinator(root.resolve("resource-imports"))
         projectPackagedArtifacts(runtimeOwner.input.features.filter {
@@ -113,35 +136,6 @@ class PluginDataRuntime private constructor(
             }
         })
 
-    }
-
-    private fun upgradeLegacyArtifactStorage() {
-        catalog.legacyArtifacts().forEach { legacy ->
-            val path = root.resolve("objects/artifact/${legacy.payloadDigest}.blob")
-            requireNoFollowFile(root, path)
-            val prepared = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { input ->
-                objectStore.ingest(ARTIFACT_OBJECT_OWNER, input, MAX_ARTIFACT_BYTES, legacy.payloadDigest)
-            }
-            try {
-                catalog.upgradeLegacyArtifact(
-                    legacy,
-                    legacy.copy(
-                        objectKey = prepared.ref.key,
-                        payloadSize = prepared.ref.length,
-                        retention = "persistent",
-                    ),
-                )
-                prepared.commit()
-                Files.deleteIfExists(path)
-            } catch (error: Throwable) {
-                if (catalog.artifact(legacy.artifactId)?.objectKey == prepared.ref.key) {
-                    prepared.deferToRecovery()
-                } else {
-                    runCatching(prepared::close).onFailure(error::addSuppressed)
-                }
-                throw error
-            }
-        }
     }
 
     fun failures(): List<PluginFailure> = synchronized(this) { dataFailures.toList() }
@@ -242,14 +236,16 @@ class PluginDataRuntime private constructor(
                 ownerPluginId = contribution.reference.module.plugin.feature.artifactId, retention = "package") to (path to source.retention)
         }
         require(prepared.map { it.first.artifactId }.distinct().size == prepared.size) { "Duplicate packaged Artifact identity" }
-        catalog.reconcilePackageRecords(prepared.map { it.first })
         synchronized(this) { prepared.forEach { (record, path) -> packageArtifacts[record.artifactId] = path } }
-        catalog.signalObservers()
-    }
-
-    private fun validateStoredArtifact(record: StoredArtifact) {
-        if (record.originKind == "package") return
-        objectStore.open(record.objectRef()).close()
+        runBlocking {
+            database.withWriteTransaction {
+                prepared.forEach { (desired, _) ->
+                    val current = artifactDao.record(desired.artifactId)
+                    if (current == null) artifactDao.insert(desired)
+                    else require(current == desired) { "package artifact identity or metadata changed" }
+                }
+            }
+        }
     }
 
     private inline fun <T> operation(block: () -> T): T {
@@ -297,8 +293,7 @@ class PluginDataRuntime private constructor(
         source
     }
 
-    private fun artifactRecords(kind: String): List<ArtifactRecord> = catalog.artifactSnapshot().values
-        .filter { !it.deleted && it.kind == kind }
+    private suspend fun artifactRecords(records: List<StoredArtifact>): List<ArtifactRecord> = records
         .map { stored ->
             val available = runCatching {
                 if (stored.originKind == "package") {
@@ -306,7 +301,11 @@ class PluginDataRuntime private constructor(
                     Files.isRegularFile(source.first, LinkOption.NOFOLLOW_LINKS) &&
                         dataSha256(source.first) == stored.payloadDigest
                 } else {
-                    objectStore.open(stored.objectRef()).close()
+                    database.withWriteTransaction {
+                        val ref = stored.objectRef()
+                        requireDataContent(database, ref)
+                        objectStore.open(ref).close()
+                    }
                     true
                 }
             }.getOrDefault(false)
@@ -324,9 +323,9 @@ class PluginDataRuntime private constructor(
         private val ingestOrigin: ExactExtensionRef?,
     ) : ArtifactStore {
         override fun observe(kind: String): Flow<List<ArtifactRecord>> = operation {
-            catalog.generations().map {
+            artifactDao.observe(kind).map { records ->
                 synchronized(this@PluginDataRuntime) { requireOpen("observe Artifacts") }
-                artifactRecords(kind)
+                artifactRecords(records)
             }.distinctUntilChanged()
         }
 
@@ -344,7 +343,7 @@ class PluginDataRuntime private constructor(
             var publishedRecord: StoredArtifact? = null
             try {
                 importContext.ensureActive()
-                prepared = objectStore.begin(ARTIFACT_OBJECT_OWNER, MAX_ARTIFACT_BYTES).use { output ->
+                prepared = prepareDataContent(database, objectStore, ARTIFACT_OBJECT_OWNER, MAX_ARTIFACT_BYTES) { output ->
                     payload.open().use { input ->
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                         while (true) {
@@ -355,9 +354,8 @@ class PluginDataRuntime private constructor(
                             output.write(buffer, 0, count)
                         }
                     }
-                    output.finish()
                 }
-                val stored = synchronized(publicationLock) {
+                val stored = database.withWriteTransaction {
                     importContext.ensureActive()
                     StoredArtifact(
                         artifactRecordId(prepared.ref.sha256), kind, prepared.ref.sha256, displayName, mediaType,
@@ -370,15 +368,21 @@ class PluginDataRuntime private constructor(
                         retention = "persistent",
                     ).also {
                         publishedRecord = it
-                        catalog.createArtifact(it)
+                        requireDataContent(database, prepared.ref)
+                        artifactDao.insert(it)
+                        database.resources().objectState(prepared.ref.key, "READY")
                     }
                 }
                 prepared.commit()
                 ArtifactIngestResult.Committed(stored.artifactRef())
             } catch (error: Throwable) {
-                val published = publishedRecord?.let { stored -> catalog.artifact(stored.artifactId) == stored } == true
-                if (published) prepared?.deferToRecovery()
-                else prepared?.let { runCatching(it::close).onFailure(error::addSuppressed) }
+                prepared?.deferToRecovery()
+                val published = publishedRecord?.let { stored ->
+                    try { withContext(NonCancellable) { artifactDao.record(stored.artifactId) == stored } }
+                    catch (_: Throwable) {
+                        return@suspendOperation ArtifactIngestResult.Failed("ARTIFACT_COMMIT_STATUS_UNKNOWN")
+                    }
+                } == true
                 if (published) return@suspendOperation ArtifactIngestResult.Committed(
                     requireNotNull(publishedRecord).artifactRef(),
                 )
@@ -387,28 +391,24 @@ class PluginDataRuntime private constructor(
             }
         }
 
-        override suspend fun open(ref: ArtifactRef): ArtifactReader = operation {
-            val stored = requireArtifact(ref)
-            acquirePayloadLease()
-            try {
-                if (stored.originKind == "package") {
-                    val source = packageArtifactSource(stored)
-                    FileArtifactReader(source.first, ::releasePayloadLease, source.second)
-                } else {
-                    HostObjectArtifactReader(objectStore.open(stored.objectRef()), ::releasePayloadLease)
-                }
-            } catch (error: Throwable) {
-                releasePayloadLease()
-                throw error
-            }
+        override suspend fun open(ref: ArtifactRef): ArtifactReader {
+            val snapshot = snapshot(ref)
+            return try { snapshot.source.open() } finally { snapshot.close() }
         }
 
         override suspend fun snapshot(ref: ArtifactRef): ArtifactSnapshot = operation {
-            val stored = requireArtifact(ref)
             acquirePayloadLease()
+            var frozenObject: DataContentRetention? = null
             try {
+                val stored = database.withWriteTransaction {
+                    requireArtifact(ref).also { record ->
+                        if (record.originKind != "package") {
+                            val (token, lease) = retainDataContent(database, objectStore, record.objectRef())
+                            frozenObject = DataContentRetention(databaseHandle, objectStore, token, lease)
+                        }
+                    }
+                }
                 val frozenPackage = if (stored.originKind == "package") packageArtifactSource(stored) else null
-                val frozenObject = if (frozenPackage != null) null else objectStore.lease(stored.objectRef())
                 RuntimeArtifactSnapshot(
                     stored,
                     opener = {
@@ -417,7 +417,17 @@ class PluginDataRuntime private constructor(
                             if (frozenPackage != null) {
                                 FileArtifactReader(frozenPackage.first, ::releasePayloadLease, frozenPackage.second)
                             } else {
-                                HostObjectArtifactReader(requireNotNull(frozenObject).open(), ::releasePayloadLease)
+                                val input = requireNotNull(frozenObject).payload.open()
+                                object : ArtifactReader {
+                                    override val size = input.size
+                                    override fun read(buffer: ByteArray, offset: Int, length: Int) = input.read(buffer, offset, length)
+                                    private var closed = false
+                                    @Synchronized override fun close() {
+                                        if (closed) return
+                                        closed = true
+                                        try { input.close() } finally { releasePayloadLease() }
+                                    }
+                                }
                             }
                         } catch (error: Throwable) {
                             releasePayloadLease()
@@ -433,59 +443,51 @@ class PluginDataRuntime private constructor(
                     },
                 )
             } catch (error: Throwable) {
+                runCatching { frozenObject?.close() }.onFailure(error::addSuppressed)
                 releasePayloadLease()
                 throw error
             }
         }
 
         override suspend fun delete(ref: ArtifactRef): ArtifactDeleteResult = operation {
-            val stored = catalog.artifact(ref.id) ?: return@operation ArtifactDeleteResult.Missing(ref.id)
-            if (stored.deleted) return@operation ArtifactDeleteResult.Missing(ref.id)
-            if (stored.kind != ref.kind || stored.payloadDigest != ref.digest) {
-                return@operation ArtifactDeleteResult.Conflict("artifact ref does not match the stored record")
+            val result = database.withWriteTransaction {
+                val stored = artifactDao.record(ref.id) ?: return@withWriteTransaction ArtifactDeleteResult.Missing(ref.id)
+                if (stored.deleted) return@withWriteTransaction ArtifactDeleteResult.Missing(ref.id)
+                if (stored.kind != ref.kind || stored.payloadDigest != ref.digest) {
+                    return@withWriteTransaction ArtifactDeleteResult.Conflict("artifact ref does not match the stored record")
+                }
+                if (stored.originKind == "package") return@withWriteTransaction ArtifactDeleteResult.Conflict("package artifacts cannot be deleted")
+                artifactDao.update(stored.copy(deleted = true))
+                ArtifactDeleteResult.Deleted
             }
-            if (stored.originKind == "package") return@operation ArtifactDeleteResult.Conflict("package artifacts cannot be deleted")
-            val deletion = objectStore.prepareDeletion(stored.objectRef())
-            try {
-                catalog.deleteArtifact(stored.artifactId, stored.payloadDigest)
-            } catch (error: Throwable) {
-                runCatching {
-                    if (catalog.artifact(stored.artifactId)?.deleted == true) deletion.commit() else deletion.close()
-                }.onFailure(error::addSuppressed)
-                throw error
-            }
-            runCatching { deletion.commit() }
-            ArtifactDeleteResult.Deleted
+            runCatching { collectDataContents(database, objectStore) }
+            result
         }
 
         override suspend fun pin(ref: ArtifactRef, pinned: Boolean): ArtifactPinResult = operation {
-            val stored = catalog.artifact(ref.id) ?: return@operation ArtifactPinResult.Missing(ref.id)
-            if (stored.deleted) return@operation ArtifactPinResult.Missing(ref.id)
-            if (stored.kind != ref.kind || stored.payloadDigest != ref.digest) {
-                return@operation ArtifactPinResult.Conflict("artifact ref does not match the stored record")
+            database.withWriteTransaction {
+                val stored = artifactDao.record(ref.id) ?: return@withWriteTransaction ArtifactPinResult.Missing(ref.id)
+                if (stored.deleted) return@withWriteTransaction ArtifactPinResult.Missing(ref.id)
+                if (stored.kind != ref.kind || stored.payloadDigest != ref.digest) {
+                    return@withWriteTransaction ArtifactPinResult.Conflict("artifact ref does not match the stored record")
+                }
+                if (stored.originKind == "package") return@withWriteTransaction ArtifactPinResult.Conflict("package artifacts have fixed retention")
+                val updated = stored.copy(retention = if (pinned) "pinned" else "persistent")
+                artifactDao.update(updated)
+                ArtifactPinResult.Updated(updated.toApiRecord(ArtifactAvailability.Available))
             }
-            if (stored.originKind == "package") {
-                return@operation ArtifactPinResult.Conflict("package artifacts have fixed retention")
-            }
-            val retention = if (pinned) "pinned" else "persistent"
-            catalog.updateArtifactRetention(stored.artifactId, stored.payloadDigest, retention)
-            val updated = stored.copy(retention = retention)
-            val record = updated.toApiRecord(ArtifactAvailability.Available)
-            ArtifactPinResult.Updated(record)
         }
     }
 
-    private fun requireArtifact(ref: ArtifactRef): StoredArtifact {
-        val stored = requireNotNull(catalog.artifact(ref.id)) { "artifact record is missing" }
+    private suspend fun requireArtifact(ref: ArtifactRef): StoredArtifact {
+        val stored = requireNotNull(artifactDao.record(ref.id)) { "artifact record is missing" }
         stored.requireRunEligible(ref)
         if (stored.originKind == "package") {
             val source = packageArtifactSource(stored)
             require(Files.isRegularFile(source.first, LinkOption.NOFOLLOW_LINKS) && dataSha256(source.first) == ref.digest) {
                 "artifact payload is unavailable or corrupt"
             }
-        } else {
-            objectStore.open(stored.objectRef()).close()
-        }
+        } else requireDataContent(database, stored.objectRef())
         return stored
     }
 
@@ -514,24 +516,6 @@ private class FileArtifactReader(
         check(!closed) { "artifact reader is closed" }
         input.read(buffer, offset, length)
     }
-    override fun close() {
-        val release = synchronized(this) { if (closed) false else { closed = true; true } }
-        if (release) try { input.close() } finally { onClose() }
-    }
-}
-
-private class HostObjectArtifactReader(
-    private val input: HostObjectInput,
-    private val onClose: () -> Unit,
-) : ArtifactReader {
-    private var closed = false
-    override val size: Long = input.ref.length
-
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = synchronized(this) {
-        check(!closed) { "artifact reader is closed" }
-        input.read(buffer, offset, length)
-    }
-
     override fun close() {
         val release = synchronized(this) { if (closed) false else { closed = true; true } }
         if (release) try { input.close() } finally { onClose() }

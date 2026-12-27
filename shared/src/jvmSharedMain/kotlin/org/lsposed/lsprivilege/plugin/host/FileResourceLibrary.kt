@@ -85,10 +85,10 @@ internal class FileResourceLibrary(
 ) : HostManagedResourceLibrary, HostResourceExportSnapshots {
     private val base = root.toAbsolutePath().normalize()
     private val catalogDirectory = base.resolve("catalog")
-    private val objects = HostObjectStore(base.resolve("object-store"))
-    private val database: ResourceDatabase
+    private val objects: HostObjectStore
+    private val database: DataDatabase
     private val dao: ResourceDao
-    private val databaseHandle: ResourceDatabaseHandle
+    private val databaseHandle: DataDatabaseHandle
 
     init {
         createNoFollowDirectories(requireNotNull(base.parent), Paths.get(base.fileName.toString()))
@@ -97,9 +97,13 @@ internal class FileResourceLibrary(
         require(Files.notExists(legacy, LinkOption.NOFOLLOW_LINKS) ||
             (Files.isRegularFile(legacy, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(legacy) && Files.size(legacy) == 0L)
         ) { "legacy resource JSON catalog is present; its data requires explicit user handling before opening Room storage" }
-        database = ResourceDatabase.open(catalogDirectory.resolve("resources.db"))
+        databaseHandle = DataDatabaseHandle.acquire(catalogDirectory.resolve("resources.db"))
+        database = databaseHandle.database
+        objects = try { HostObjectStore(base.resolve("object-store"), databaseHandle) } catch (error: Throwable) {
+            runCatching(databaseHandle::release).onFailure(error::addSuppressed)
+            throw error
+        }
         dao = database.resources()
-        databaseHandle = ResourceDatabaseHandle(database)
         try {
             runBlocking {
                 database.withWriteTransaction {
@@ -109,16 +113,16 @@ internal class FileResourceLibrary(
                         "resource library root is already owned by another plugin"
                     }
                     // HostObjectStore's authority lock excludes another process using this physical store.
-                    dao.releasePreviousProcess(ResourceDatabaseLifetime.process)
+                    dao.releasePreviousProcess(DataDatabaseLifetime.process)
                 }
                 recoverContents()
             }
         } catch (error: Throwable) {
-            runCatching(database::close).onFailure(error::addSuppressed)
+            runCatching(databaseHandle::release).onFailure(error::addSuppressed)
             throw error
         }
         val handle = databaseHandle
-        ResourceDatabaseLifetime.attach(this) { handle.release() }
+        DataDatabaseLifetime.attach(this) { handle.release() }
     }
 
     internal fun projectPackageResource(
@@ -542,7 +546,7 @@ internal class FileResourceLibrary(
         suggestedName: String,
         view: ResourceExportView,
     ): FrozenExportSource.Resource {
-        var retained: ResourceContentRetention? = null
+        var retained: DataContentRetention? = null
         try {
             return database.withWriteTransaction {
                 val stored = dao.exactRecord(ref.id, ref.revision, ref.typeId)
@@ -605,7 +609,7 @@ internal class FileResourceLibrary(
 
         override fun freeze(descriptor: PluginMigrationDescriptor): FrozenMigrationAuthority = runBlocking {
             require(descriptor == this@ResourceMigrationAuthority.descriptor)
-            val holds = ArrayList<ResourceContentRetention>()
+            val holds = ArrayList<DataContentRetention>()
             try {
                 database.withWriteTransaction {
                     require((dao.schemaVersion(descriptor.scopeId) ?: 0L) == descriptor.fromVersion) {
@@ -805,34 +809,10 @@ internal class FileResourceLibrary(
         try { prepared.commit() } catch (_: Throwable) { prepared.deferToRecovery() }
     }
 
-    private suspend fun prepareContent(objectOwner: String, input: java.io.InputStream, maximumLength: Long, document: MigrationByteArrayPayload? = null): PreparedHostObject {
-        val key = UUID.randomUUID().toString()
-        var writer: HostObjectWriter? = null
-        var prepared: PreparedHostObject? = null
-        try {
-            database.withWriteTransaction {
-                dao.insertObject(ResourceObjectRow(key, -1, "", objectOwner, "PREPARING"))
-                writer = objects.beginContent(key, objectOwner, maximumLength)
-            }
-            val output = requireNotNull(writer)
-            val completed = output.use { it.writeFrom(input); it.finish() }.also { prepared = it }
-            database.withWriteTransaction {
-                check(dao.completeObject(key, completed.ref.length, completed.ref.sha256, document?.schemaJson, document?.bodyJson) == 1) {
-                    "resource preparation identity is no longer available"
-                }
-            }
-            return completed
-        } catch (error: Throwable) {
-            if (prepared != null) prepared?.deferToRecovery()
-            else runCatching { writer?.close() }.onFailure(error::addSuppressed)
-            throw error
-        }
-    }
+    private suspend fun prepareContent(objectOwner: String, input: java.io.InputStream, maximumLength: Long, document: MigrationByteArrayPayload? = null): PreparedHostObject =
+        prepareDataContent(database, objects, objectOwner, maximumLength, document) { it.writeFrom(input) }
 
-    private suspend fun requireAvailable(ref: HostObjectRef) {
-        val row = requireNotNull(dao.objectRow(ref.key)) { "resource content identity is missing" }
-        require(row.ref() == ref && row.state != "DELETING") { "resource content identity is unavailable or deleting" }
-    }
+    private suspend fun requireAvailable(ref: HostObjectRef) = requireDataContent(database, ref)
 
     /** Called only inside the writer transaction; all reference-producing paths share this check. */
     private suspend fun publishRecord(record: StoredResourceRecord) {
@@ -842,25 +822,25 @@ internal class FileResourceLibrary(
         record.objectRefs().forEach { dao.objectState(it.key, "READY") }
     }
 
-    private suspend fun retain(ref: HostObjectRef): ResourceContentRetention {
-        val (token, lease) = retainResourceContent(database, objects, ref)
-        return ResourceContentRetention(databaseHandle, objects, token, lease)
+    private suspend fun retain(ref: HostObjectRef): DataContentRetention {
+        val (token, lease) = retainDataContent(database, objects, ref)
+        return DataContentRetention(databaseHandle, objects, token, lease)
     }
 
-    private suspend fun release(retained: ResourceContentRetention) { retained.close() }
+    private suspend fun release(retained: DataContentRetention) { retained.close() }
 
     private suspend fun markCollectible() {
         dao.objects().forEach { row ->
-            if (row.state != "DELETING" && dao.referenceCount(row.key) == 0L && !objects.isPreparationActive(row.key)) {
+            if (row.state != "DELETING" && row.state != "PREPARING" && dao.referenceCount(row.key) == 0L && !objects.isPreparationActive(row.key)) {
                 dao.objectState(row.key, "DELETING")
             }
         }
     }
 
-    private suspend fun collectDeleting() = collectResourceContents(database, objects)
+    private suspend fun collectDeleting() = collectDataContents(database, objects)
 
     private suspend fun recoverContents(externalMigrationReferences: Set<HostObjectRef> = emptySet()): HostObjectRecovery {
-        collectResourceContents(database, objects, externalMigrationReferences)
+        collectDataContents(database, objects, externalMigrationReferences, recoverPreparing = true)
         return HostObjectRecovery(emptyList(), emptyList(), emptyList())
     }
 

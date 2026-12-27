@@ -236,12 +236,18 @@ class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
     fun killedMigrationProcessRecoversThroughOriginalHost() = runBlocking {
+        assertKilledMigrationRecovery(committedStorage = false)
+        assertKilledMigrationRecovery(committedStorage = true)
+    }
+
+    private suspend fun assertKilledMigrationRecovery(committedStorage: Boolean) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val application = instrumentation.targetContext
         val testContext = instrumentation.context
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-process-").toFile()
         val intent = android.content.Intent(testContext, DiagnoseMigrationProcessService::class.java)
             .putExtra("root", root.absolutePath)
+            .putExtra("committedStorage", committedStorage)
         val connected = kotlinx.coroutines.CompletableDeferred<android.os.IBinder>()
         val died = kotlinx.coroutines.CompletableDeferred<Unit>()
         val connection = object : android.content.ServiceConnection {
@@ -256,7 +262,8 @@ class DiagnoseCallerRuntimeDeviceTest {
         var endpoint: android.os.IBinder? = null
         try {
             requireNotNull(javaClass.classLoader!!.getResourceAsStream(
-                "diagnose-distributions/diagnose-plan-provider-1.0.0-android.zip",
+                if (committedStorage) "diagnose-distributions/diagnose-1.0.0-android.zip"
+                else "diagnose-distributions/diagnose-plan-provider-1.0.0-android.zip",
             )).use { input -> root.resolve("diagnose.zip").outputStream().use(input::copyTo) }
             testContext.startService(intent)
             serviceStarted = true
@@ -287,14 +294,14 @@ class DiagnoseCallerRuntimeDeviceTest {
                 }
                 org.json.JSONObject(readyFile.readText())
             }
-            withTimeout(10_000) {
+            if (!committedStorage) withTimeout(10_000) {
                 while (root.walkTopDown().none { it.isFile && it.name == "migration-gate" }) {
                     check(!root.resolve("process-error").exists()) { root.resolve("process-error").readText() }
                     kotlinx.coroutines.delay(20)
                 }
             }
             val ledgers = root.resolve("no-backup/plugin-runtime/plugin-state/plugin-migrations")
-            val pending = ledgers.walkTopDown().filter { it.isFile }.single {
+            val pending = if (committedStorage) null else ledgers.walkTopDown().filter { it.isFile }.single {
                 it.extension == "json" && org.json.JSONObject(it.readText()).getString("state") == "PREPARING"
             }
             testContext.unbindService(connection)
@@ -302,6 +309,15 @@ class DiagnoseCallerRuntimeDeviceTest {
             android.os.Process.killProcess(requireNotNull(childPid))
             withTimeout(10_000) { died.await() }
 
+            if (!committedStorage) {
+                val resourceDatabase = root.walkTopDown().single { it.isFile && it.name == "resources.db" }
+                BundledSQLiteDriver().open(resourceDatabase.absolutePath).use { database ->
+                    database.prepare("DROP TABLE artifacts").use { it.step() }
+                    database.prepare("DROP TABLE content_owners").use { it.step() }
+                    database.prepare("PRAGMA user_version = 3").use { it.step() }
+                }
+            }
+            // This version-3 schema fixture retains the real Resource rows and files from the dead process.
             // Only now open this store in the controlling process: recovery must use persisted facts.
             val context = object : ContextWrapper(application) {
                 override fun getNoBackupFilesDir() = root.resolve("no-backup")
@@ -310,17 +326,39 @@ class DiagnoseCallerRuntimeDeviceTest {
             val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("No Container expected") })
             val recovered = bootstrap.prepareCaller("diagnose-process-recovery")
             try {
-                val terminal = org.json.JSONObject(pending.readText())
-                assertEquals("FAILED", terminal.getString("state"))
-                assertEquals("MIGRATION_PROCESS_DIED", terminal.getString("failureCode"))
-                recovered.runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
-                val type = recovered.plan.caller.metadata.serviceType
-                val operation = recovered.create(type)
-                val library = type.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
-                val ref = ResourceRef<Any>(ready.getString("id"), ready.getLong("revision"),
-                    ready.getString("type"), ResourceContractId(ready.getString("contract")))
-                val heading = library.read<PlanHeading>(ref) as ResourceReadResult.Value
-                assertEquals("before process death", heading.value.displayName)
+                if (committedStorage) {
+                    val route = recovered.plan.providers.single { it.publication.declarationId == "diagnose.version" }
+                    val operation = recovered.runtime.create(route.publication, route.metadata.serviceType)
+                    val marker = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+                        operation.javaClass.getMethod("domainStorage", Continuation::class.java).invoke(operation, continuation)
+                    }
+                    assertEquals("migrated:before process death", marker)
+                    val databaseFile = File(ready.getString("database"))
+                    val keys = ready.getJSONArray("objects")
+                    BundledSQLiteDriver().open(databaseFile.absolutePath).use { connection ->
+                        for (index in 0 until keys.length()) {
+                            val key = keys.getString(index)
+                            assertTrue(databaseFile.parentFile.resolve("objects/$key.object").isFile)
+                            connection.prepare("SELECT state FROM resource_objects WHERE `key` = ?").use { query ->
+                                query.bindText(1, key)
+                                assertTrue(query.step())
+                                assertEquals("READY", query.getText(0))
+                            }
+                        }
+                    }
+                } else {
+                    val terminal = org.json.JSONObject(requireNotNull(pending).readText())
+                    assertEquals("FAILED", terminal.getString("state"))
+                    assertEquals("MIGRATION_PROCESS_DIED", terminal.getString("failureCode"))
+                    recovered.runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
+                    val type = recovered.plan.caller.metadata.serviceType
+                    val operation = recovered.create(type)
+                    val library = type.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
+                    val ref = ResourceRef<Any>(ready.getString("id"), ready.getLong("revision"),
+                        ready.getString("type"), ResourceContractId(ready.getString("contract")))
+                    val heading = library.read<PlanHeading>(ref) as ResourceReadResult.Value
+                    assertEquals("before process death", heading.value.displayName)
+                }
             } finally {
                 recovered.runtime.close()
             }
@@ -380,6 +418,36 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             val documentIo = AndroidPluginDocumentIo(context.contentResolver)
             val cancellableIo = CancellingDocumentIo(documentIo)
+            val legacy = context.noBackupFilesDir.toPath()
+                .resolve("plugin-runtime/plugin-data/catalog/commits/diagnose-old-format.json")
+            Files.createDirectories(legacy.parent)
+            val legacyBytes = "diagnose legacy format must remain untouched".encodeToByteArray()
+            Files.write(legacy, legacyBytes)
+            val legacyFailure = assertThrows(IllegalArgumentException::class.java) {
+                captured.runtime.openDataRuntime(cancellableIo)
+            }
+            assertTrue(legacyFailure.message.orEmpty().contains("legacy data"))
+            assertArrayEquals(legacyBytes, Files.readAllBytes(legacy))
+            val quarantine = context.noBackupFilesDir.toPath()
+                .resolve("plugin-runtime/plugin-data/quarantine/diagnose-old-format.json")
+            Files.createDirectories(quarantine.parent)
+            Files.move(legacy, quarantine)
+            val quarantineFailure = assertThrows(IllegalArgumentException::class.java) {
+                captured.runtime.openDataRuntime(cancellableIo)
+            }
+            assertTrue(quarantineFailure.message.orEmpty().contains("legacy data"))
+            assertArrayEquals(legacyBytes, Files.readAllBytes(quarantine))
+            Files.delete(quarantine) // This test owns the fixture; production never removes old-format data.
+            val oldContent = context.noBackupFilesDir.toPath()
+                .resolve("plugin-runtime/plugin-data/object-store/objects/${java.util.UUID.randomUUID()}.object")
+            Files.createDirectories(oldContent.parent)
+            Files.write(oldContent, legacyBytes)
+            val contentFailure = assertThrows(IllegalArgumentException::class.java) {
+                captured.runtime.openDataRuntime(cancellableIo)
+            }
+            assertTrue(contentFailure.message.orEmpty().contains("legacy content"))
+            assertArrayEquals(legacyBytes, Files.readAllBytes(oldContent))
+            Files.delete(oldContent)
             val data = captured.runtime.openDataRuntime(cancellableIo)
             val coordinator = captured.runtime.runCoordinator(data, root.toPath().resolve("runs"),
                 PluginRunLauncher { error("Provider preparation must not start a Container") })
@@ -904,7 +972,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                 .resolve(versionOne.installation.featureId.groupId)
                 .resolve(versionOne.installation.featureId.artifactId)
                 .resolve("catalog/resources.db")
-            val database = ResourceDatabase.open(catalog)
+            val database = DataDatabase.open(catalog)
             try {
                 database.useWriterConnection { connection ->
                     connection.usePrepared("PRAGMA synchronous") { statement ->

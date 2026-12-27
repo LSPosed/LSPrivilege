@@ -38,7 +38,10 @@ class DiagnoseMigrationProcessService : Service() {
             started = true
             val root = File(requireNotNull(intent?.getStringExtra("root")))
             work.launch {
-                try { prepare(root) }
+                try {
+                    if (intent.getBooleanExtra("committedStorage", false)) prepareCommittedStorage(root)
+                    else prepare(root)
+                }
                 catch (failure: Throwable) {
                     atomicWrite(root.toPath().resolve("process-error"), failure.stackTraceToString().encodeToByteArray())
                 }
@@ -87,6 +90,52 @@ class DiagnoseMigrationProcessService : Service() {
         } finally {
             prepared.runtime.close()
         }
+    }
+
+    private suspend fun prepareCommittedStorage(root: File) {
+        val context = object : ContextWrapper(applicationContext) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+        val distribution = manager.installDistribution(PathPluginArchiveSource(root.resolve("diagnose.zip").toPath(),
+            PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+        val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+        val bundle = distribution.declarationCatalog.single().bundles.single()
+        val declaration = (bundle.state as DeclarationCatalogState.Available).declarations.single {
+            it.kind == "operation" && it.id == "diagnose.run.v1"
+        }
+        val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+            declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+        manager.setFeatureGloballyEnabled(installation, true)
+        manager.putStandardDomain(StandardDomainRecord("diagnose-process-recovery", ExecutionDomain.APP_UID,
+            setOf(installation), caller), 0)
+        val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("No Container expected") })
+        val captured = bootstrap.prepareCaller("diagnose-process-recovery")
+        val route = captured.plan.providers.single { it.publication.declarationId == "diagnose.version" }
+        val operation = captured.runtime.create(route.publication, route.metadata.serviceType)
+        check(kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+            operation.javaClass.getMethod("setDomainMarker", String::class.java, kotlin.coroutines.Continuation::class.java)
+                .invoke(operation, "before process death", continuation)
+        } == Unit)
+        val release = operation.javaClass.getMethod("storagePath", String::class.java)
+            .invoke(operation, "storage-migration-release") as String
+        java.nio.file.Files.write(java.nio.file.Paths.get(release), byteArrayOf(1))
+        check(bootstrap.migrateStorage(installation, "diagnose-process-recovery", "diagnose.storage-v0-v1").status ==
+            PluginMigrationTerminalStatus.COMMITTED)
+        val database = root.walkTopDown().single {
+            it.isFile && it.name == "content.db" && it.parentFile?.name == "migration-objects"
+        }
+        val keys = androidx.sqlite.driver.bundled.BundledSQLiteDriver().open(database.absolutePath).use { connection ->
+            connection.prepare("SELECT `key` FROM resource_objects WHERE state = 'PREPARING' AND length >= 0").use { query ->
+                buildList { while (query.step()) add(query.getText(0)) }
+            }
+        }
+        check(keys.isNotEmpty()) { "The committed authority must still have unreconciled output content" }
+        atomicWrite(root.toPath().resolve("process-ready.json"), JSONObject()
+            .put("database", database.absolutePath).put("objects", org.json.JSONArray(keys)).toString().encodeToByteArray())
+        // The controller kills this actual process before any new Host opens and reconciles its content.
+        try { kotlinx.coroutines.awaitCancellation() } finally { captured.runtime.close() }
     }
 
     override fun onDestroy() {
