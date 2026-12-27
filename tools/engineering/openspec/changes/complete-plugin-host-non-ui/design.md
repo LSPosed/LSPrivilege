@@ -378,6 +378,31 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 
 每个committed Resource revision的metadata是其content object与可选original-source object的durable owner。未改写内容的直接导入可共用同一object ref；插件处理后的content指向实际输出object，original-source指向原始source object并记录source contract/digest，即使两者contract相同也不强制共用。update从前一revision继承original-source provenance；copy-on-edit或跨记录复制共享同一immutable source ref并新增自己的content ref，不复制或丢弃source。delete只先删除metadata可见性；object GC/recovery从所有committed revisions、共享copies、package projections、prepared/commit ledgers及active frozen/export snapshots计算传递闭包，最后一个metadata owner和lease都消失后才可回收source或target。显式删除全部引用后的回收不违反保留承诺；只要任一derived revision/copy仍存在，原始bytes必须仍可打开。
 
+<a id="ordinary-codec-static-binding"></a>
+
+#### 普通 codec 的静态支持与原绑定接线（待用户批准的最小差异）
+
+**当前缺口与批准边界。** 路线图步骤7的普通 Resource 读写仍由 `ScopedResourceLibrary.resolve(codecPoint)` 请求 `ContractAwareExtensionArea`，但当前 `StandardBindingPlan.contextFor` 只提供普通扩展与 ResourceReader；旧 `admittedResourceContractFacts(properties)` 已无现行事实输入。包 Resource 和迁移的 canonical 接线通过，不代表该普通入口已通过。现有 `ResourceCodec.supportedContracts` 是可执行任意 Kotlin 的运行期 getter，不能在不构造业务实例时获得完整支持集合。补通原选择链属于已批准实施；以下要求普通 codec 作者补静态支持事实，是本次唯一待批准的作者合同差异，尚未实施。
+
+作者仍写原 contribution 与 supportedContracts；仅通过 codecPoint 参与 Host 自动选择的普通 codec，在唯一 SDK 的现有 data 块声明支持：
+
+```kotlin
+androidPlugin {
+    data {
+        canonicalCodec("plan.v1", "plan.canonical-codec")
+        codec("plan.v1", "plan.alternative-codec")
+    }
+}
+```
+
+`codec(contract, contribution)` 指向同 bundle 已生成的 typed ResourceCodec contribution，允许多个 publication 支持同一 contract，禁止同一 publication/contract 对重复或字段损坏；一个实现支持多个 contract 时分别声明。`canonicalCodec` 已同时提供该对的支持事实，不要求作者重复填写 codec。canonical 仍只决定迁移及不可变包内容的解释，不成为普通读写的默认优先级；上述两个实现都符合普通调用条件且未精确选择时，结果仍为冲突。直接使用 `ResourceType(codec = instance)` 的原路径不增加声明要求。
+
+数据事实仍合入最终 bundle 的同一 declarations 目录，由原打包校验、Host catalog 和 StandardPreparationInput 捕获；不增加注解、注册器、容器或另一套发现目录。普通 codec 的支持声明与 canonical 指定分别表达“能处理”和“迁移/包解释选谁”，Host 规范化为同一 publication 的支持集合。运行期 getter 保留：只有唯一选中后才构造原 factory，并核验请求 contract 的实际支持；不要求 getter 的全部集合与静态集合逐字相等，也不把运行期额外能力自动加入静态发现集合。缺少相应静态事实的旧普通 codec publication 需要补声明才能走自动选择路径，不能把未知支持集合默认为不支持并伪造唯一候选。
+
+**原位替换。** 原 StandardBindingPlan 保留 caller/domain 的未裁剪精确候选，对 codecPoint 请求先按静态 contract 支持过滤，再应用既有精确选择与唯一性判据；不能在已被扩展点基数裁剪后的 routes.extensions 上后滤。显式选择不支持请求 contract 时失败，不回退其他实现；候选不唯一或本次选择所需元数据不完整时，不构造任何业务 factory；已有精确选择时核对选中者的身份、支持事实与类型，不把无关候选的未知支持升级为全局阻断，损坏目录和类型图仍按原规则失败。普通 extensions/构造注入仍执行原扩展点基数规则，不通过此路径改成按发现顺序取第一。捕获后不读 live 目录、不重选新版本，实际 Class 身份校验与原材料保留继续使用现有图。接通后删除无消费者的旧 properties 事实解析，保留必要的原 contract-aware 消费入口，不另建并行 binding runtime。
+
+**必要验证范围。** 只在真实 Diagnose 中补一个对应场景：实际 codecPoint 普通创建/读取成功；同 contract 多候选无选择时冲突且零业务调用；精确选择不支持时无 fallback；未知支持不伪造唯一；选中实例 getter 否认已声明支持时失败且不重选；捕获后管理选择改变仍使用原实现。使用现有 bundled 打包、Host 与设备测试链，按实现差异补充静态声明校验；不重跑已通过的包 Resource、存储恢复或 native 场景，不建独立资格工程。上述均为待实施判据，尚无本批运行证据。作者自检及非作者 operation_binding_design_review 定点审查完成（2026-12-27，阻断0）；OpenSpec strict 和文档 diff-check 通过，仍待用户批准新增声明责任。
+
 #### ArtifactStore 与 Exporter
 
 将当前含UI语义的`ArtifactManager.import()/export(): Boolean`拆开。公开`ArtifactStore`只负责observe/ingest/open/snapshot/delete/pin，使用stream而非ByteArray，`ArtifactRecord`增加size、digest、owner、retention和availability reason。平台picker产生的source由`ArtifactImportCoordinator`固定后交store；它不在PluginContext中假设Android picker。
