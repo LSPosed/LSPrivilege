@@ -196,6 +196,12 @@ Host 原 AndroidBundleMaterializer、ABI 选择、版本私有 loader 与 captur
 
 symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration cache reused；修复独立审查发现的跨嵌套platform/plugin冲突后，最终native-closure-reviewed-diagnose.log SUCCESS42s、ARM64 API31 AVD XML2026-12-27T05:35:56，原独立contribution聚合与原具体类双版本冻结两例，2/0。前者在禁用/撤出/删发行归档/close之后首次执行provider JNI并通过DT_NEEDED读取独立Diagnose bundle的state；后者保留两版JNI依赖状态和共享JNA路径/递增断言。此次不宣称JVM producer独立native运行、vendor扩展平台库、歧义故障注入、共享JNA跨bundle DT_NEEDED、private JNA、最终GC/unload或物理真机已通过；精确link-edge消歧和完整V6仍保留。非作者optional_operation_code_review已按原关闭条件关闭缺失候选身份、未解析needed来源、JVM producer事实缺口和跨嵌套platform/plugin冲突；代码审查不充当故障注入或物理真机证据。
 
+**共享/私有 JNA 路由接线（2026-12-27，`ff811235`）。** 原 Android loader 不再无条件把com.sun.jna.*交给Host：固定classSources内有该类时沿原精确owner，无来源时仍使用已有Host共享路径。真实diagnose-plan-provider以标准Gradle Sync取JNA 5.19.1 AAR的classes.jar与目标ABI的jnidispatch，用公开AGP sources接口分别接Java resources/libs/jna.jar与jniLibs；原Bundle-ClassPath、DEX和native projection负责最终产物，无新SDK入口、运行时容器或JNA分发器。
+
+实际contribution在撤出/删归档/close后首次使用private JNA；先核Native及NativeLibrary的定义loader与provider一致，再用捕获的state绝对路径调用真实导出函数。未把private JNA对象交给Host共享JNA，仅返回普通计数/诊断文本；不假定其计数初值与共享JNA namespace一致。最终jar确认含libs/jna.jar、两ABI的provider/jnidispatch；code-space声明包含私有Native/NativeLibrary，native事实包含dispatch及libc/dl/m依赖。
+
+必要排障：sourceSets不接受Provider，裸DirectoryProperty又丢失任务输出依赖，前两次只到配置失败；按本机AGP SourceDirectoriesImpl公开接线，将DirectoryProperty绑定到Sync task输出并注册generated source。实际运行随后暴露AGP不会把Java resources里的.so作为JNI打包，改用jniLibs入口；未关闭校验或通过手工预加载绕过。最终private-jna-native-source-diagnose.log SUCCESS8s，ARM64 API31 AVD XML2026-12-27T05:45:25，原独立contribution私有JNA与原具体类双版本共享JNA用例2/0。此前private-jna-task-output-diagnose.log为1失败/1通过，不算本批通过。非作者optional_operation_code_review对Host路由、类身份/native调用与最终jniLibs/task-output接线定点复核无具名问题。当前证据不外推最终GC/native unload、不同版本JNA ABI组合、物理真机或完整V6。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**

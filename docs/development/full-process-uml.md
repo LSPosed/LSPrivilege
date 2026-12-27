@@ -2788,3 +2788,5 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 Diagnose（`5e4c8df8`）共享JNA沿原classloader native资源取得冻结绝对路径，NativeLibrary lazy持有并调用state导出函数，Host无新适配。撤出close后两版路径核验与独立递增通过（ARM64 API31 AVD04:56:10，1/0）；不假定JNI/JNA namespace计数同一初值，不外推privateJNA/最终卸载/物理真机。
 
 2026-12-27 native接线（`50db3f8c`）已扩展原Android loader：共用SDK DEX producer输出LLVM读取的native事实，NativeLibraryScope在各owner固定图内求闭包，以同retention内符号链接目录交给DexClassLoader；来源错误在相关native加载时报错。未建立平行模块运行时或ELF解析器。真实独立contribution的跨bundle JNI/DT_NEEDED晚加载与原双版本JNI/JNA冻结用例通过（ARM64 API31 AVD05:35:56，2/0）；不外推物理真机、完整V6或未测试native能力。
+
+2026-12-27 JNA路由（`ff811235`）沿原精确类来源图：明确打包的JNA由对应owner加载，无来源时保留Host共享路径。独立Diagnose contribution经标准Bundle-ClassPath携带私有JNA及jniLibs，撤出close后核定义loader并执行真实native调用；同次原共享JNA双版本用例仍通过（API31 ARM64 AVD05:45:25，2/0）。未据此关闭最终GC/unload或物理真机。
