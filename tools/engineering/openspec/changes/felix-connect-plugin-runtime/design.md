@@ -166,6 +166,10 @@ val text = echo("generic") // 同一 callable 保留方法级泛型
 
 非作者 optional_operation_code_review 复核删除范围无阻断；既有 testkit 构建版本改动不在本批提交中。仍被旧数据/Container 代码或测试引用的 OperationValue/Call、编码入口和 GeneratedOperationRoute 不在本批强删；此项不代表所有旧层已退出，也不宣称原旧 JVM 测试套件已全部迁移。必要验证为受影响 testkit 主源码编译与实际 API dump 生成（retired-operation-registry-removal.log，BUILD SUCCESSFUL 2s），实际 dump 与提交 baseline 均无已删接口，源码精确名称查询无剩余消费者；未重复运行不受影响的 Diagnose。
 
+**旧生成分发与 Operation 专用编码退出（2026-12-27，`a81648fb`）。** 当前 KSP 只生成 definition provider 和已绑定函数入口；源码与资源核对不再有 GeneratedOperationContract/Contribution/LocalDispatcher/Module 的生成、注册或生产消费者。删除这四类旧 SPI，以及仅被它们引用的 EncodedOperationRequest、OperationRequestEncoder、RootRequestBinder 和 Host 未使用 imports；API baseline 同步删除对应 DefaultImpls。没有新增兼容注册层。GeneratedOperationRoute 仍被旧 JVM 测试 mock 引用，OperationValue/Call/Outcome/Surface 仍有数据/物理边界消费者，均不在此批强删。
+
+非作者 optional_operation_code_review 定点复审无确认阻断。原工作树未提交的 ResourceRefOperationWireTest 依赖已停止生成的 ServiceLoader 模块与 transportAdapter，不能继续代表普通本地调用；其非默认 contract 断言迁入真实 Diagnose 函数组后删除旧文件。A/B 先绑定 resourceReference，再传入 ResourceRef(document, revision=4, typeId=diagnose.document, contract=diagnose.document.v7)，核对返回同一对象及精确 contract。原双版本用例在撤出/删归档/close 后执行并通过（retired-operation-generation-removal.log，BUILD SUCCESSFUL 18s；API31 AVD XML 2026-12-27T04:36:23，1/0）。同批生成实际 API dump，七类及配套 DefaultImpls 均不存在。本地对象传递证据不代表 Container 跨进程 ResourceRef 搬运已完成，物理边界需求仍归原 Container 路线。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**

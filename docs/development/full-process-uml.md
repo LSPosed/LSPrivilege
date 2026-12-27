@@ -2778,3 +2778,5 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 非作者代码审查无确认阻断。返回自身类型本批证据：self-return-diagnose.log，API31 AVD 04:28:39 原 Diagnose 双版本用例 1/0；未据此关闭物理真机或其他 self-type 形态。
 
 2026-12-27 旧 Operation 分发公开面退出（`63e03762`）：OperationRegistry/OperationDispatcher 两接口与只消费它们的 FakeRunSessionRegistry 及自测已删除，当前调用仍沿 ScopedOperations→caller factory→普通对象。历史 H5 图保持历史标记；OperationValue/Call、编码入口等仍有旧数据/Container消费者，不据此标为全部退出。testkit 主源码编译与 API dump 生成通过（retired-operation-registry-removal.log，2s）。
+
+2026-12-27 旧生成Operation SPI及专用编码入口退出（`a81648fb`）：GeneratedOperationContract/Contribution/LocalDispatcher/Module、EncodedOperationRequest、OperationRequestEncoder、RootRequestBinder已删，KSP/Host仍沿definition与绑定函数直传。旧ResourceRef wire测试断言移入真实Diagnose，两版绑定均保持非默认contract及原对象身份（API31 AVD04:36:23，1/0）；不据此宣称Container跨进程搬运已实现。
