@@ -594,7 +594,7 @@ AndroidStandardPluginHost成为AppContainer的真实组合入口，复用同一P
 
 生成definition-provider及caller侧factory索引不缓存已交付业务实例；metadata准备结束可释放临时反射事实，交付图仍保留loader/Context所需定义。任何实际长期服务/后台工作由其真实owner保持，不把这种持有误判为泄漏，也不为它恢复全局普通实例缓存。
 
-新默认验收使用真实bundled Diagnose及独立Provider，通过生产AndroidStandardPluginHost/Context factory创建，不使用旧SDK测试身份或匿名服务替身；核真实Feature/module身份、provider各自configuration与真实settings读写、locale/files/resources来源，保留原typed调用及两次过滤。管理启停/更新和后续capture只影响新图，已交付对象仍能使用其原配置/选择/材料。材料回收仅验证不反向持有referent的清理机制、实际删除和失败重试，以及URL/stream/物理owner持有时不提前删；不新增GC矩阵，不以这组机制资格宣称真实Diagnose新链整图已入队或完整退休。默认factory使用已批准有限IR适配，资格落在真实Diagnose Provider；旧callBy强Class缓存问题与未提交IR实现不算已经关闭。不得用新chain绕过loader/token真实回收判据。
+新默认验收使用真实bundled Diagnose及独立Provider，通过生产AndroidStandardPluginHost/Context factory创建，不使用旧SDK测试身份或匿名服务替身；核真实Feature/module身份、provider各自configuration与真实settings读写、locale/files/resources来源，保留原typed调用及两次过滤。管理启停/更新和后续capture只影响新图，已交付对象仍能使用其原配置/选择/材料。材料回收仅验证不反向持有referent的清理机制、实际删除和失败重试，以及URL/stream/物理owner持有时不提前删；不新增GC矩阵，不以这组机制资格宣称真实Diagnose新链整图已入队或完整退休。默认factory使用已批准并集成的有限IR适配；真实调用链另由 AndroidReflectionCacheCompatibility 修复 Android 旧版反射缓存 root（937995e6），普通调用者及读取私有泛型 Resource 的调用者已实际观察到 loader 入队与材料目录删除。原 API31 AVD 成功分别见 ordinary-caller-weak-reflection-artifact.log 与 resource-caller-generic-nullability-fix.log，失败探索保留原结果。2026-12-27 补齐 Mondrian API36 R8 物理门：原 Diagnose 的普通调用者回收、私有泛型读取后回收、两版本撤出/禁用后实际 Context 与首次 JNI/JNA 调用三例全部通过（3/0/0/0，20:26:42；日志 diagnose-context-freeze-physical.log，原始结果 outputs/android-runtime-qualification/context-freeze-mondrian）。这些证据关闭步骤5/6的对应框架引用与冻结服务缺口，不把有限引用图观测扩写为任意第三方/native 后台工作已终结；Container、双域 worker 和完整 native 审计仍按步骤8/10/11执行。
 
 ### 6. native、数据与其他业务边界
 
@@ -714,7 +714,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 ### 11. 授权与证据入口
 
-设计批准沿革归Beads gl-l4k，本次差异/实施暂停由Lead在gl-luo及子项维护。3c6167a4曾获明确实施批准，后续构造层重评已完成独立审查并获用户批准，现恢复实施，不重开固定图架构。历史DS/Connect、Koin、IR资格不作为固定图/具体类新链PASS。未决是具体类多版本实际可赋值路线及固定图生成/类型闭包的真实产物证明；后续先用少量真实Diagnose/独立贡献和KernelSnitch定向验证，再按Android路线推进，不恢复scan fixture或无关全矩阵。
+设计批准沿革归Beads gl-l4k，本次差异/实施暂停由Lead在gl-luo及子项维护。3c6167a4曾获明确实施批准，后续构造层重评已完成独立审查并获用户批准，现恢复实施，不重开固定图架构。历史DS/Connect、Koin、IR资格不作为固定图/具体类新链PASS。具体类多版本已在正常 SDK 产物与原 Host 固定图中接通；真实 Diagnose 的两caller精确选择、独立实现、普通方法与晚类/资源/JNI/JNA读取，以及引用释放后的材料回收证据归 gl-luo.3。下一未决工具选型属于步骤8的通用 Container 捕获/重建与跨进程映射，不把已解决的具体类身份问题重复列为生产前置，不恢复 scan fixture 或无关全矩阵。
 
 一手依据：[IDEA扩展点](https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html)、[VSCode贡献声明](https://code.visualstudio.com/api/references/contribution-points)、[OSGi Whiteboard](https://docs.osgi.org/whitepaper/whiteboard-pattern/Listeners-Considered-Harmful-The-Whiteboard-Pattern-201904.pdf)、[DS](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.component.html)、[ConfigAdmin](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.cm.html)、[Feature](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.feature.html)、[Repository](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.repository.html)、[Connect](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.connect.html)、[ComponentPropertyType](https://docs.osgi.org/javadoc/osgi.cmpn/8.0.0/org/osgi/service/component/annotations/ComponentPropertyType.html)、[bnd组件](https://bnd.bndtools.org/chapters/200-components.html)、[bnd基线](https://bnd.bndtools.org/chapters/180-baselining.html)、[Eclipse Feature Runtime实现](https://github.com/eclipse-osgi-technology/feature-launcher)、[Aries Subsystems](https://aries.apache.org/documentation/modules/subsystems.html)。版本来源为Maven Central各工件的maven-metadata.xml，不把主分支SNAPSHOT写成稳定发行。
 
