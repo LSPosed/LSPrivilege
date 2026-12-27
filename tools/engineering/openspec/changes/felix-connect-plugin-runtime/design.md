@@ -81,6 +81,10 @@
 
 压缩门接线提交 `1924435a`；非作者 optional_operation_code_review 对构建新增配置与测试规则定点复核无确认阻断，未另跑门。验证基于当时完整工作树，提交仅含这两个文件的本批增量，不夹带已有依赖版本调整。
 
+**A301SO 数据平台实测（2026-12-27）。** 在实体 A301SO/API35（启动前 uptime 615534.58s，无同名测试进程）沿原 shared AndroidDeviceTest 的 R8 模式，只运行两个相关用例：真实 ContentResolver 的流式 import/export、用户取消、协程取消及 provider open 失败；真实 Diagnose 泛型 Resource 子集读取、撤出后引用保留、释放后 loader/材料回收。`resource-a301so-content-and-retention.log` 成功（8s，XML 07:55:08，2/0）。现有测试 provider 的读路径复用真实 Diagnose 分发包，写路径用管道接收；没有独立资格工程。原 URI 归档用例迁出旧 scan fixture，管理期望按捕获 revision 验证 replace/withdraw/restore 各推进一代，随后单独运行该受影响用例，`diagnose-a301so-content-uri-management.log` 成功（25s，XML 07:56:29，1/0），未重复前两项。两次命令均显式指定同一物理设备 serial 与对应 class/method，使用临时 store，不操作正式 app 数据或攻击路径。此证据不证明大文件内存界限、SAF/MediaStore picker 完整交互、断电恢复、所有迁移提交窗口或 native/攻击成功。
+
+测试收口提交 `8a9e4e06`，非作者 optional_operation_code_review 对这两个测试文件定点复核无确认阻断；生产接口未改，工作树其他改动未夹带。
+
 <a id="operation-binding-contract"></a>
 
 #### Operation：先绑定再使用、可选引用及类型分发
