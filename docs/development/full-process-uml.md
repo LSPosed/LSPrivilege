@@ -8,11 +8,13 @@
 >
 > **当前实现截面（源码基线 `cc5a81b4`）**：Android APK 构建以 paths-only `lsprivilege-plugins/index.json` 收录产品选择的 bundled archives；各插件由普通 `PluginManager` installer/runtime 加载。Android `CODE` 由 package Gradle 插件用 D8 转成含 `classes.dex` 的 code-root JAR，并保留 KSP Operation metadata。SDK API 与 Host path 不带 v1/v2 package generation；正式源码没有 `.java` 源码。Host 统一发现 exact Attack、按 exact activation 绑定 Operation/Extension、创建 AttackSession，并通过 `PluginRunController` 给 RunPage 提供统一运行入口。无 activation 且只有一个 eligible Attack 时，bootstrap 自动持久化其 exact default APP_UID activation 并验证后进入 Ready；零个或多个候选时保持 `NoAttackSelected`，由用户明确选择。旧产品 catalog/backend/RunViewModel 与对应 UI 已删除，Payload/Finish 应用选择仍保留。
 >
-> App UID 执行由 `LSPrivilegeApp` 显式注入 `AppUidPluginRunLauncher`：`FrozenRunSnapshot` 经 `PreparedPluginRun` 转成物理 descriptor、只读输入与独立 Operation invocation，随后通过 `IRunHost.prepareExecution` 交给 `:flowhost`；execution 与日志使用同一个 composite KRPC transport。停止请求沿 KRPC `Cancel` 交给插件协作清理。收到业务 terminal 后，Host 请求关闭、等待日志收尾并关闭 transport、destroy/unbind、观察 worker 退出；收尾故障只记 Host warning 并隔离存活 worker，不改写已收到的插件结果。JVM Host fixtures 显式选择本地 launcher。Marker recovery 按当前恢复路径实现。
+> App UID 执行由 `LSPrivilegeApp` 显式注入 `AppUidPluginRunLauncher`：`FrozenRunSnapshot` 经 `PreparedPluginRun` 转成冻结标准 Feature/domain descriptor、只读输入与独立 callable 对象图，随后通过 `IRunHost.prepareExecution` 交给 `:flowhost`；execution 与日志使用同一个 composite KRPC transport。停止请求沿 KRPC `Cancel` 交给插件协作清理。收到业务 terminal 后，Host 请求关闭、等待日志收尾并关闭 transport、destroy/unbind、观察 worker 退出；收尾故障只记 Host warning 并隔离存活 worker，不改写已收到的插件结果。JVM Host fixtures 显式选择本地 launcher。Marker recovery 按当前恢复路径实现。
 >
 > Host 通用化已由普通外部插件 JVM fixture、跨插件多 profile、Provider 按需打开与关闭、跨 domain exact Provider 选择、activation runtime/store 重开、卸载后不回退和 bundled 安装失败恢复测试覆盖。最终软件门：shared JVM 105/105、Android Host 65/65、Android App unit 51/51；AndroidTest Kotlin 编译与 Debug APK/AndroidTest APK 装配通过，architecture violations/unclassified 均为 0，Host/SDK OpenSpec strict validation 通过。KSP configuration-cache 下 `DefaultProject` 序列化是既有工具链问题，这组 Gradle 验证使用 `--no-configuration-cache`。
 >
 > `GhostLock_6_6`（API 35 / Android 15）上的 `DiagnoseHostVerticalTest` 在清除数据后的首次唯一 Attack 自动激活、以及保留 activation 的第二次恢复各运行 1/1，instrumentation exit 均为 0。main/flowhost PID 分别为 4276/4349 与 4447/4501，UID 均为 10209；两个 flowhost 均正常退出。第二轮验证 activation 恢复但仍新建 Resource，因此冷启动后选择已有 Resource 仍为 `NOT_RUN`。该设备证据仅证明 Diagnose/AppUid Host vertical，不证明真实攻击、Shizuku、Desktop 或任意第三方 Android 插件。
+>
+> **2026-12-27 Container 增量**：原载体已移除强制 OperationRef/OperationValue 和 plugin.conf 重建；共享标准准备函数接入 worker。Mondrian API36 Debug 的真实 Diagnose 已验证保存的挂起函数值、无注解对象图的 alias/cycle、原返回类型和远端具体异常/堆栈；首例 Host/worker PID 为 26127/26155。SDK 服务的冻结重绑定、实际数据代与资源保留、第三方函数来源、取消及 minified 资格仍未完成，不将旧基线或这两例当作步骤8整体通过。
 >
 > **本页优先级**：§0 是当前全局 authority。后续 A0–A6、旧 D7 及历次局部图继续保留沿革和子系统细节；旧内容不得覆盖本节当前状态。
 
@@ -78,22 +80,22 @@ flowchart TB
 
   subgraph H5LOCAL["SDK Host/runtime；JVM fixture 与 Android App 共用"]
     direction LR
-    ACTIVATE["OperationBindingPlan activation\nexact global + domain membership\ncaller-specific Operation / Extension selection"]
-    RUNCOORD["PluginRunCoordinator\nAttack session内Q encode + freeze"]
+    ACTIVATE["StandardPreparationInput\ncaptured Feature/domain membership\ncaller configuration and exact selections"]
+    RUNCOORD["PluginRunCoordinator\nContainer.execute(block)\nKryo object graph + exact type sources"]
     RUNSNAP["FrozenRunSnapshot\none-shot split"]
-    RUNPARTS["FrozenRunParts\nphysical preparation + OperationRef/Q invocation"]
+    RUNPARTS["FrozenRunParts\nstandard physical preparation + callable graph"]
     RUNMAT["explicit PluginRunLauncher\nJVM: LocalPluginRunLauncher\nAndroid: AppUidPluginRunLauncher"]
-    PREPARED["PreparedPluginRun\nphysical descriptor + keyed inputs\nOperation invocation stays separate"]
+    PREPARED["PreparedPluginRun\nphysical descriptor + keyed inputs\ncallable graph stays separate"]
     RUNRUNTIME["PluginRunRuntime lifecycle owner\nexplicit execution callback; old registry reconstruction removed"]
-    RUNREG["explicit execution backend\nmissing backend fails; generic lambda executor pending"]
-    RUNTERM["PluginRunSession\noperation outcome / runtime terminal\ncleanup facts are not public"]
+    RUNREG["prepareAndroidContainerExecution\nshared prepareAndroidCaller + fresh coroutine\nSDK service rebinding pending"]
+    RUNTERM["PluginRunSession\noriginal result / body exception / runtime terminal\ncleanup facts are not public"]
     RUNKRPC["RunHostKrpc shared connector\none transport/client/server; registers logging + execution"]
     RUNRPC["RunExecutionRpc JVM slice\none execute + Cancel + Started/Terminal"]
     ACTIVATE --> RUNCOORD --> RUNSNAP --> RUNPARTS
     RUNPARTS --> RUNMAT --> PREPARED --> RUNRPC --> RUNRUNTIME --> RUNREG --> RUNTERM
     RUNKRPC --> RUNRPC
     RUNKRPC --> LOGRT : independent logging RPC
-    RUNPARTS -. "OperationRef + Q; not materialized" .-> RUNRUNTIME
+    RUNPARTS -. "callable graph + exact type table" .-> RUNRUNTIME
     RUNSNAP -. "exact package versions + domain/caller bindings" .-> RUNPARTS
     RUNPARTS -. "PhysicalRunCarrier / RunExecuteRequest" .-> RUNRPC
     HOST --> ACTIVATE
@@ -112,7 +114,7 @@ flowchart TB
     RESOURCEDB["Room revision + logical document<br/>SQLite JSON field projection / original content references"]
     RESOURCEREADER["captured MULTIPLE ResourceReader contributions<br/>pure K/T facts → select → original factory → read(key)"]
     RESOURCESNAPSHOT["materialized requested fields<br/>snapshot.read constructs independent caller values"]
-    CONTAINER["AttackRuntimeHandle&lt;R&gt;<br/>generic Container API<br/>physical lambda executor not connected<br/>explicit RunInfrastructureFailure"]
+    CONTAINER["AttackRuntimeHandle&lt;R&gt;<br/>generic Container API<br/>ordinary function graph → original App UID carrier<br/>frozen service rebinding pending"]
     RUNPAGE["RunPage Material / Miuix\nPluginRunController: Loading / NoAttackSelected / Ready / Unavailable\nonly Ready enables shared Run action"]
     OVERLAY["AttackUiProfile.Runtime\nHost result / failure in Run dialog overlay"]
     APKPLUGIN --> BOOTSTRAP --> RUNTIMESET --> ATTACKHOST
@@ -128,7 +130,7 @@ flowchart TB
     CONTAINER --> OVERLAY
   end
 
-  subgraph H6ANDROID3A["Existing Android IRunHost carrier; generic Container not connected"]
+  subgraph H6ANDROID3A["Existing Android IRunHost carrier; ordinary function graph connected"]
     EXECPARCEL["IRunHost.prepareExecution\nrun identity + physical descriptor + keyed PFDs"]
     EXECPREP["AppUid one-shot prepared owner\nlock registers attempt/publishes owner; physical I/O stays outside"]
     EXECQUIESCE["worker-owned async quiescence\nwaits for attempt + Binder borrow + active/closing owner"]
