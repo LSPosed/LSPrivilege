@@ -55,6 +55,51 @@ import org.lsposed.lsprivilege.plugin.core.FileKindModel
 import org.lsposed.lsprivilege.plugin.core.SettingsDefaultPolicyModel
 import org.lsposed.lsprivilege.plugin.core.SettingsMigrationModel
 
+internal object PluginDataDomainPaths {
+    private val digest = Regex("[0-9a-f]{64}")
+
+    fun domainHash(hostDomainId: String): String {
+        require(hostDomainId.isNotBlank()) { "Host domain id must not be blank" }
+        return dataSha256(hostDomainId.encodeToByteArray())
+    }
+
+    fun scopeId(hostDomainId: String, module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): String =
+        "${domainHash(hostDomainId)}.${PluginSettingsOwner.standardScope(module)}"
+
+    fun parseScopeId(scopeId: String): Triple<String, String, String> {
+        val parts = scopeId.split('.')
+        require(parts.size == 3 && parts.all(digest::matches)) { "Invalid domain-bound data scope" }
+        return Triple(parts[0], parts[1], parts[2])
+    }
+
+    fun domainRootForHash(contextRoot: Path, domainHash: String): Path {
+        require(digest.matches(domainHash)) { "Invalid Host domain digest" }
+        return contextRoot.toAbsolutePath().normalize().resolve("domains").resolve(domainHash)
+    }
+
+    fun domainRoot(contextRoot: Path, hostDomainId: String): Path = domainRootForHash(contextRoot, domainHash(hostDomainId))
+
+    fun settingsDirectory(contextRoot: Path, scopeId: String): Path {
+        val (domainHash, featureFamily, bundleFamily) = parseScopeId(scopeId)
+        return domainRootForHash(contextRoot, domainHash).resolve(Paths.get("standard", featureFamily, bundleFamily))
+    }
+
+    fun domainRootForScope(contextRoot: Path, scopeId: String): Path {
+        val (domainHash, _, _) = parseScopeId(scopeId)
+        return domainRootForHash(contextRoot, domainHash)
+    }
+
+    fun storageRoot(contextRoot: Path, scopeId: String): Path {
+        val (domainHash, _, _) = parseScopeId(scopeId)
+        return domainRootForHash(contextRoot, domainHash).resolve("storage")
+    }
+
+    fun storageModuleScope(scopeId: String): String {
+        val (_, featureFamily, bundleFamily) = parseScopeId(scopeId)
+        return "$featureFamily.$bundleFamily"
+    }
+}
+
 internal class PluginContextScope(private val closeWithOwner: Boolean = true) : AutoCloseable {
     private val accepting = AtomicBoolean(true)
     private val handles = ConcurrentHashMap.newKeySet<AutoCloseable>()
@@ -126,15 +171,27 @@ internal class PluginSettingsOwner(
     }
 
     /** Process infrastructure only: cached stores retain paths and scopes, never a caller graph. */
-    fun standard(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): DataStore<Preferences> {
-        val directory = standardDirectory(root, standardScope(module))
+    fun standard(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity, hostDomainId: String): DataStore<Preferences> {
+        val scopeId = PluginDataDomainPaths.scopeId(hostDomainId, module)
+        val directory = PluginDataDomainPaths.settingsDirectory(root, scopeId)
         createNoFollowDirectories(root, root.relativize(directory))
-        val path = directory.resolve("preferences.preferences_pb").toAbsolutePath().normalize()
-        return standardStores.computeIfAbsent(path) {
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            try { StoreEntry(storeFactory(path, scope), scope) }
-            catch (error: Throwable) { scope.cancel(); throw error }
-        }.store
+        return PluginStoreTransactionLock.withLock(directory) {
+            val authorityPath = directory.resolve(SETTINGS_AUTHORITY)
+            val dataFile = if (Files.exists(authorityPath, LinkOption.NOFOLLOW_LINKS)) {
+                requireNoFollowFile(directory, authorityPath)
+                decodeSettingsAuthority(Files.readAllBytes(authorityPath)).dataFile
+            } else LEGACY_SETTINGS_FILE
+            val path = directory.resolve(dataFile).toAbsolutePath().normalize().also { path ->
+                if (dataFile != LEGACY_SETTINGS_FILE || Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                    requireNoFollowFile(directory, path)
+                }
+            }
+            standardStores.computeIfAbsent(path) {
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                try { StoreEntry(storeFactory(path, scope), scope) }
+                catch (error: Throwable) { scope.cancel(); throw error }
+            }.store
+        }
     }
 
     companion object {
@@ -146,11 +203,6 @@ internal class PluginSettingsOwner(
             return dataSha256(featureFamily.encodeToByteArray()) + "." + standardModuleScope(module)
         }
 
-        internal fun standardDirectory(root: Path, scopeId: String): Path {
-            val parts = scopeId.split('.')
-            require(parts.size == 2 && parts.all { it.matches(Regex("[0-9a-f]{64}")) }) { "Invalid standard settings scope" }
-            return root.resolve(Paths.get("standard", parts[0], parts[1]))
-        }
     }
 
     @Synchronized
@@ -809,6 +861,10 @@ internal class SettingsDataMigrationAuthority(
             val generation = authority?.generation ?: 0L
             val active = authority?.dataFile?.let(directory::resolve)
                 ?: directory.resolve(LEGACY_SETTINGS_FILE).takeIf { Files.exists(it, LinkOption.NOFOLLOW_LINKS) }
+            val beforeIdentity = active?.let { path ->
+                requireNoFollowFile(directory, path)
+                MigrationFileIdentity(Files.size(path), sha256File(path))
+            }
             val prepared = if (active == null) {
                 objects.ingest(SETTINGS_MIGRATION_INPUT_OWNER, ByteArrayInputStream(ByteArray(0)), MAX_SETTINGS_MIGRATION_BYTES)
             } else {
@@ -817,25 +873,41 @@ internal class SettingsDataMigrationAuthority(
                     objects.ingest(SETTINGS_MIGRATION_INPUT_OWNER, input, MAX_SETTINGS_MIGRATION_BYTES)
                 }
             }
-            val lease = objects.lease(prepared.ref)
-            FrozenSettingsDataMigrationAuthority(
-                listOf(descriptor.implementation.module.plugin.feature.toString(), descriptor.implementation.module.plugin.archiveSha256, descriptor.implementation.module.artifact.toString(), descriptor.implementation.module.contentSha256).joinToString("|"),
-                generation,
-                listOf(
-                    PluginMigrationInput(
-                        "settings",
-                        generation,
-                        "application/x-protobuf",
-                        LeasedHostObjectPayload(lease),
+            var lease: HostObjectLease? = null
+            try {
+                val afterActive = authority?.dataFile?.let(directory::resolve)
+                    ?: directory.resolve(LEGACY_SETTINGS_FILE).takeIf { Files.exists(it, LinkOption.NOFOLLOW_LINKS) }
+                val afterIdentity = afterActive?.let { path ->
+                    requireNoFollowFile(directory, path)
+                    MigrationFileIdentity(Files.size(path), sha256File(path))
+                }
+                require(afterActive?.fileName == active?.fileName && beforeIdentity == afterIdentity &&
+                    (beforeIdentity == null || beforeIdentity == MigrationFileIdentity(prepared.ref.length, prepared.ref.sha256))) {
+                    "settings changed while freezing migration inputs"
+                }
+                val retained = objects.lease(prepared.ref)
+                lease = retained
+                FrozenSettingsDataMigrationAuthority(
+                    listOf(descriptor.implementation.module.plugin.feature.toString(), descriptor.implementation.module.plugin.archiveSha256, descriptor.implementation.module.artifact.toString(), descriptor.implementation.module.contentSha256).joinToString("|"),
+                    generation,
+                    listOf(
+                        PluginMigrationInput(
+                            "settings",
+                            generation,
+                            "application/x-protobuf",
+                            LeasedHostObjectPayload(retained),
+                        ),
                     ),
-                ),
-                listOf(MigrationInputRevision("settings", generation)),
-                authorityBytes,
-                active?.fileName?.toString(),
-                active?.let { MigrationFileIdentity(prepared.ref.length, prepared.ref.sha256) },
-                prepared,
-                lease,
-            )
+                    listOf(MigrationInputRevision("settings", generation)),
+                    authorityBytes,
+                    prepared,
+                    retained,
+                )
+            } catch (failure: Throwable) {
+                runCatching { lease?.close() }.exceptionOrNull()?.let(failure::addSuppressed)
+                runCatching { prepared.close() }.exceptionOrNull()?.let(failure::addSuppressed)
+                throw failure
+            }
         }
 
     override fun prepareOutput(
@@ -922,18 +994,6 @@ internal class SettingsDataMigrationAuthority(
         require(staged.outputs == outputs) { "settings migration prepared outputs changed" }
         if (!sameBytes(recovery.authorityBytes(), frozen.expectedAuthority)) {
             return@withLock MigrationAuthorityCommitResult.Stale("settings authority changed")
-        }
-        val currentDataIdentity = frozen.expectedDataFile?.let { fileName ->
-            val path = directory.resolve(fileName)
-            if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) null else {
-                requireNoFollowFile(directory, path)
-                MigrationFileIdentity(Files.size(path), sha256File(path))
-            }
-        }
-        if (currentDataIdentity != frozen.expectedDataIdentity ||
-            (frozen.expectedDataFile == null && Files.exists(directory.resolve(LEGACY_SETTINGS_FILE), LinkOption.NOFOLLOW_LINKS))
-        ) {
-            return@withLock MigrationAuthorityCommitResult.Stale("settings data changed")
         }
         val nextGeneration = frozen.generation + 1
         val publishedFile = dataFile(nextGeneration)
@@ -1035,8 +1095,6 @@ private class FrozenSettingsDataMigrationAuthority(
     override val inputs: List<PluginMigrationInput>,
     override val revisions: List<MigrationInputRevision>,
     val expectedAuthority: ByteArray?,
-    val expectedDataFile: String?,
-    val expectedDataIdentity: MigrationFileIdentity?,
     private val preparedInput: PreparedHostObject,
     private val lease: HostObjectLease,
 ) : FrozenMigrationAuthority {
@@ -1203,6 +1261,7 @@ internal class PluginStorageImpl(
         moduleId,
         contentIdentity,
     )
+    private val capturedDataRoot = dataLayout.activeRoot()
 
     init {
         createNoFollowDirectories(authorityRoot, relativeData)
@@ -1214,7 +1273,8 @@ internal class PluginStorageImpl(
     override val dataRoot: Path
         get() {
             scope.requireOpen()
-            return dataLayout.activeRoot()
+            requireDirectoryChain(capturedDataRoot)
+            return capturedDataRoot
         }
     override val cacheRoot: Path
         get() = root(relativeCache)

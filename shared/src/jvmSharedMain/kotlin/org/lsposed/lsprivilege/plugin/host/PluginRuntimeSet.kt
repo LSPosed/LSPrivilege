@@ -2,6 +2,18 @@ package org.lsposed.lsprivilege.plugin.host
 
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 class PluginRuntimeSet private constructor(
     internal val input: StandardPreparationInput,
@@ -128,8 +140,11 @@ class PluginRuntimeSet private constructor(
     internal fun migrationRuntimeFactory(targetCodec: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef? = null): PluginMigrationRuntimeFactory = PluginMigrationRuntimeFactory { descriptor ->
         synchronized(this) { requireOpen("retain a migration implementation") }
         val implementation = plan.providers.single { it.exactReference == descriptor.implementation }
-        require(org.lsposed.lsprivilege.plugin.api.PluginDataMigration::class.java.isAssignableFrom(implementation.metadata.serviceType)) {
-            "Migration publication has a different API Class"
+        val settingsMigration = descriptor.scopeKind == org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.SETTINGS
+        val serviceType = if (settingsMigration) org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration::class.java
+            else org.lsposed.lsprivilege.plugin.api.PluginDataMigration::class.java
+        require(serviceType.isAssignableFrom(implementation.metadata.serviceType)) {
+            "Migration publication has a different API Class for ${descriptor.scopeKind}"
         }
         require(descriptor.scopeKind != org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.RESOURCE || targetCodec != null) {
             "Resource migration requires a resolved canonical codec"
@@ -151,7 +166,17 @@ class PluginRuntimeSet private constructor(
                     require(context.descriptor == descriptor) { "Migration descriptor changed after capture" }
                     opened = true
                 }
-                val instance = create(implementation.publication, org.lsposed.lsprivilege.plugin.api.PluginDataMigration::class.java)
+                val implementationOwner: AutoCloseable?
+                val instance = if (settingsMigration) {
+                    val settings = create(implementation.publication, org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration::class.java)
+                    val adapter = SettingsDataMigrationAdapter(settings, environment, descriptor.scopeId)
+                    implementationOwner = settings as? AutoCloseable
+                    adapter
+                } else {
+                    create(implementation.publication, org.lsposed.lsprivilege.plugin.api.PluginDataMigration::class.java).also {
+                        implementationOwner = it as? AutoCloseable
+                    }
+                }
                 var createdCodec: org.lsposed.lsprivilege.plugin.api.ResourceCodec<Any>? = null
                 val validator = try {
                     @Suppress("UNCHECKED_CAST")
@@ -165,7 +190,7 @@ class PluginRuntimeSet private constructor(
                     }
                 } catch (error: Throwable) {
                     (createdCodec as? AutoCloseable)?.let { runCatching(it::close).onFailure(error::addSuppressed) }
-                    (instance as? AutoCloseable)?.let { runCatching(it::close).onFailure(error::addSuppressed) }
+                    implementationOwner?.let { runCatching(it::close).onFailure(error::addSuppressed) }
                     throw error
                 }
                 val scope = PluginContextScope()
@@ -195,7 +220,7 @@ class PluginRuntimeSet private constructor(
                         synchronized(this) { if (closed) return; closed = true }
                         val failures = arrayListOf<Throwable>()
                         (validator as? AutoCloseable)?.let { closeInto(it, failures) }
-                        (instance as? AutoCloseable)?.let { closeInto(it, failures) }
+                        implementationOwner?.let { closeInto(it, failures) }
                         closeInto(scope, failures)
                         if (failures.isNotEmpty()) throw PluginRuntimeCloseException("Migration runtime failed to close", failures)
                     }
@@ -334,7 +359,7 @@ class PluginRuntimeSet private constructor(
             lateinit var runtime: PluginRuntimeSet
             val contextRoot = requireNotNull(environment.contextRoot)
             createNoFollowDirectories(requireNotNull(contextRoot.parent), contextRoot.fileName)
-            val settings = PluginSettingsOwner(contextRoot.resolve("settings"), environment.preferencesStoreFactory)
+            val settings = PluginSettingsOwner(contextRoot, environment.preferencesStoreFactory)
             val services = environment.copy(
                 resourceLibraryFactory = { plugin, _ ->
                     val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.feature.groupId, plugin.feature.artifactId)
@@ -351,7 +376,8 @@ class PluginRuntimeSet private constructor(
             val context: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
                 org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext = { routes, operations, extensions ->
                 ScopedPluginContext.fromCaptured(routes, input.domain.record.hostDomainId, operations, extensions,
-                    content.getValue(routes.metadata.location), services, compatibility, settings.standard(routes.moduleIdentity))
+                    content.getValue(routes.metadata.location), services, compatibility,
+                    settings.standard(routes.moduleIdentity, input.domain.record.hostDomainId))
             }
             runtime = PluginRuntimeSet(input, modules, plan, plan.definitions(context), content,
                 classLoaders, services, compatibility, context)
@@ -410,6 +436,78 @@ private fun org.lsposed.lsprivilege.plugin.api.ReadablePayload.readMigrationByte
         }
         output.toByteArray()
     }
+
+private class SettingsDataMigrationAdapter(
+    private val migration: org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration,
+    private val environment: PluginRuntimeEnvironment,
+    scopeId: String,
+) : org.lsposed.lsprivilege.plugin.api.PluginDataMigration {
+    private val temporaryRoot = PluginDataDomainPaths.domainRootForScope(requireNotNull(environment.contextRoot), scopeId)
+
+    override suspend fun prepare(context: org.lsposed.lsprivilege.plugin.api.PluginMigrationContext):
+        List<org.lsposed.lsprivilege.plugin.api.PluginMigrationOutput> {
+        val input = context.inputs.singleOrNull { it.id == "settings" }
+            ?: error("settings migration requires exactly one settings input")
+        createNoFollowDirectory(temporaryRoot)
+        val work = Files.createTempDirectory(temporaryRoot, ".settings-migration-")
+        val source = work.resolve("source.preferences_pb")
+        val output = work.resolve("output.preferences_pb")
+        try {
+            input.payload.open().use { reader ->
+                Files.newOutputStream(source, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { stream ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        val count = reader.read(buffer, 0, buffer.size)
+                        if (count < 0) break
+                        stream.write(buffer, 0, count)
+                    }
+                }
+            }
+            val job = SupervisorJob()
+            val scope = CoroutineScope(job + Dispatchers.IO)
+            try {
+                val current = withTimeout(environment.settingsMigrationTimeoutMillis) {
+                    environment.preferencesStoreFactory(source, scope).data.first()
+                }
+                val migrated = withTimeout(environment.settingsMigrationTimeoutMillis) { migration.migrate(current) }
+                withTimeout(environment.settingsMigrationTimeoutMillis) {
+                    val outputStore = environment.preferencesStoreFactory(output, scope)
+                    outputStore.updateData { migrated }
+                    outputStore.data.first()
+                }
+            } finally {
+                withContext(NonCancellable) { job.cancelAndJoin() }
+            }
+            val outputBytes = if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) {
+                require(Files.isRegularFile(output, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(output)) {
+                    "settings migration output is not a regular Preferences file"
+                }
+                Files.readAllBytes(output)
+            } else ByteArray(0)
+            return listOf(org.lsposed.lsprivilege.plugin.api.PluginMigrationOutput(
+                "settings",
+                "application/x-protobuf",
+                MigrationByteArrayPayload(outputBytes, null, null),
+            ))
+        } finally {
+            deleteMigrationDirectory(work)
+        }
+    }
+}
+
+private fun deleteMigrationDirectory(directory: Path) {
+    if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) return
+    require(Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(directory)) {
+        "migration temporary path is not a no-follow directory"
+    }
+    Files.walk(directory).use { paths ->
+        paths.sorted(java.util.Comparator.reverseOrder()).forEach { path ->
+            require(!Files.isSymbolicLink(path)) { "migration temporary path contains a symbolic link" }
+            Files.deleteIfExists(path)
+        }
+    }
+}
 
 internal class MigrationByteArrayPayload(
     private val bytes: ByteArray,

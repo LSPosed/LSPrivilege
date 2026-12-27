@@ -39,6 +39,9 @@ androidPlugin {
         resourceMigration("diagnose.plan-rejected", "org.lsposed.lsprivilege.firstparty.diagnose.plan", 1, 2,
             "diagnose.migration", "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
             "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
+        settingsMigration("diagnose.settings-v0-v1", 0, 1, "diagnose.settings-migration")
+        storageMigration("diagnose.storage-v0-v1", 0, 1, "diagnose.storage-migration")
+        storageMigration("diagnose.storage-rejected", 1, 2, "diagnose.storage-migration")
     }
     content {
         file("diagnose.fixture", "diagnose-fixture.txt", "text/plain")

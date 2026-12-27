@@ -3,6 +3,7 @@ package org.lsposed.lsprivilege.firstparty.diagnose
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import java.nio.file.Files
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
@@ -11,11 +12,32 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 @Operation(id = "diagnose.version", domains = [ExecutionDomain.APP_UID])
 class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plugin.api.PluginContext) {
     private val calls = AtomicInteger()
+    private val domainMarkerKey = stringPreferencesKey("diagnose.domain.marker")
 
     fun identity(): String = listOf(context.plugin.feature.toString(), context.plugin.archiveSha256,
         context.module.artifact.toString(), context.module.contentSha256).joinToString("|")
 
     suspend fun resourceCount(): Int = DiagnoseContextServices.resourceCount(context)
+
+    suspend fun setDomainMarker(value: String) {
+        context.settings.edit { it[domainMarkerKey] = value }
+        Files.write(context.storage.resolveData("domain-marker.txt"), value.encodeToByteArray())
+    }
+
+    suspend fun domainSettings(): String? = context.settings.data.first()[domainMarkerKey]
+
+    suspend fun setDomainSettings(value: String) {
+        context.settings.edit { it[domainMarkerKey] = value }
+    }
+
+    suspend fun domainStorage(): String? {
+        val path = context.storage.resolveData("domain-marker.txt")
+        return if (Files.exists(path)) Files.readAllBytes(path).decodeToString() else null
+    }
+
+    fun storagePath(relative: String): String = context.storage.resolveData(relative).toString()
+
+    fun storageRoot(): String = context.storage.dataRoot.toString()
 
     suspend fun snapshot(): String {
         delay(1)

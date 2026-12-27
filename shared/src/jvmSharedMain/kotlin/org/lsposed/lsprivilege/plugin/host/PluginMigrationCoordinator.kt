@@ -281,6 +281,8 @@ internal class PluginMigrationCoordinator(
             if (registered) activeMigrationTransactions.remove(ledgerPath(transactionId))
             val cleanup = closeOwners(null, retained, frozen)
             if (error is CancellationException && error !is TimeoutCancellationException) throw error
+            org.apache.logging.log4j.LogManager.getLogger(PluginMigrationCoordinator::class.java)
+                .error("Migration Freeze failed for {}", descriptor.scopeKind, error)
             return failed(transactionId, descriptor, "MIGRATION_FREEZE_FAILED", cleanup)
         }
         repeated?.let { committed ->
@@ -356,6 +358,8 @@ internal class PluginMigrationCoordinator(
                     }
                     val terminal = failed(transactionId, descriptor, code, cleanup)
                     if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                    org.apache.logging.log4j.LogManager.getLogger(PluginMigrationCoordinator::class.java)
+                        .error("Migration Prepare failed for {}", descriptor.scopeKind, error)
                     return@migration terminal
                 }
 

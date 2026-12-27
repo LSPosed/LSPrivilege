@@ -743,6 +743,187 @@ class PluginManager(
         }
     }
 
+    internal suspend fun migrateSettings(
+        target: InstalledFeatureIdentity,
+        hostDomainId: String,
+        migrationId: String,
+        preferencesStoreFactory: (Path, kotlinx.coroutines.CoroutineScope) -> androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>,
+        migrationTimeoutMillis: Long,
+        prepare: (StandardPreparationInput) -> PluginRuntimeSet,
+    ): PluginMigrationResult = migrateContextData(
+        target, hostDomainId, migrationId,
+        org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.SETTINGS,
+        preferencesStoreFactory, migrationTimeoutMillis, prepare,
+    )
+
+    internal suspend fun migrateStorage(
+        target: InstalledFeatureIdentity,
+        hostDomainId: String,
+        migrationId: String,
+        preferencesStoreFactory: (Path, kotlinx.coroutines.CoroutineScope) -> androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>,
+        migrationTimeoutMillis: Long,
+        prepare: (StandardPreparationInput) -> PluginRuntimeSet,
+    ): PluginMigrationResult = migrateContextData(
+        target, hostDomainId, migrationId,
+        org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.STORAGE,
+        preferencesStoreFactory, migrationTimeoutMillis, prepare,
+    )
+
+    private suspend fun migrateContextData(
+        target: InstalledFeatureIdentity,
+        hostDomainId: String,
+        migrationId: String,
+        scopeKind: org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind,
+        preferencesStoreFactory: (Path, kotlinx.coroutines.CoroutineScope) -> androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>,
+        migrationTimeoutMillis: Long,
+        prepare: (StandardPreparationInput) -> PluginRuntimeSet,
+    ): PluginMigrationResult {
+        require(scopeKind in setOf(
+            org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.SETTINGS,
+            org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.STORAGE,
+        )) { "Context migration has an unsupported scope" }
+        require(migrationTimeoutMillis > 0) { "settings migration timeout must be positive" }
+        data class Captured(
+            val input: StandardPreparationInput,
+            val domain: StoredStandardDomain,
+            val migrationBundle: org.lsposed.lsprivilege.plugin.host.distribution.BundleDeclarationCatalog,
+            val declarationId: String,
+            val from: Long,
+            val to: Long,
+            val implementation: StandardPublicationRef,
+        )
+        data class ContextMigrationDeclaration(
+            val bundle: org.lsposed.lsprivilege.plugin.host.distribution.BundleDeclarationCatalog,
+            val id: String,
+            val from: Long,
+            val to: Long,
+            val implementation: String,
+        )
+        val capture = mutateState {
+            val distribution = requireInstalledFeature(target)
+            val domain = when (val state = activations.readStandard(hostDomainId)) {
+                StandardDomainDiagnostic.Missing -> throw StandardPreparationException(
+                    StandardPreparationFailureCode.DOMAIN_MISSING, "standard domain is missing: $hostDomainId")
+                is StandardDomainDiagnostic.Corrupt -> throw StandardPreparationException(
+                    StandardPreparationFailureCode.CORRUPT_DOMAIN, state.reason)
+                is StandardDomainDiagnostic.Valid -> state.stored
+            }
+            val management = when (val diagnostic = selections.readFeatureManagementDiagnostic()) {
+                FeatureManagementDiagnostic.Missing -> FeatureManagementState()
+                is FeatureManagementDiagnostic.Valid -> diagnostic.state
+                is FeatureManagementDiagnostic.Corrupt -> error(diagnostic.reason)
+            }
+            require(target !in management.withdrawn) { "Migration target is withdrawn" }
+            val bundles = distribution.declarationCatalog.single { it.featureId == target.featureId.toString() }.bundles
+            val availableBundles = bundles.map { bundle ->
+                bundle to (bundle.state as? DeclarationCatalogState.Available
+                    ?: error("Migration target has an unreadable declaration catalog: ${bundle.bundleId}"))
+            }
+            val resolved = when (scopeKind) {
+                org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.SETTINGS -> availableBundles.flatMap { (bundle, state) ->
+                    state.data.settingsMigrations.filter { it.id == migrationId }
+                        .map { ContextMigrationDeclaration(bundle, it.id, it.from, it.to, it.implementation) }
+                }
+                org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.STORAGE -> availableBundles.flatMap { (bundle, state) ->
+                    state.data.storageMigrations.filter { it.id == migrationId }
+                        .map { ContextMigrationDeclaration(bundle, it.id, it.from, it.to, it.implementation) }
+                }
+                else -> error("Context migration has an unsupported scope")
+            }.singleOrNull() ?: error("Missing or ambiguous $scopeKind migration: $migrationId")
+            val migrationBundle = resolved.bundle
+            val declarationId = resolved.id
+            val fromVersion = resolved.from
+            val toVersion = resolved.to
+            val implementationId = resolved.implementation
+            val publication = (migrationBundle.state as DeclarationCatalogState.Available).declarations.single {
+                it.id == implementationId && it.publication != null
+            }
+            val implementation = StandardPublicationRef(
+                target,
+                standardId(migrationBundle.bundleId),
+                migrationBundle.bundle.sha256,
+                publication.kind,
+                publication.id,
+                requireNotNull(publication.publication).publicationId,
+            )
+            val migrationDomain = StoredStandardDomain(
+                StandardDomainRecord(hostDomainId, domain.record.executionDomain, setOf(target), implementation),
+                domain.revision,
+            )
+            val input = standardPreparation(migrationDomain, management, requireEnabled = false)
+            require(target in input.eligibleFeatures) { "Migration target is unavailable in the selected Host domain" }
+            Captured(input, domain, migrationBundle, declarationId, fromVersion, toVersion, implementation)
+        }
+        val runtime = prepare(capture.input)
+        try {
+            require(runtime.input === capture.input) { "Migration runtime differs from its captured Host domain" }
+            val implementation = runtime.plan.caller.exactReference
+            val scopeId = PluginDataDomainPaths.scopeId(hostDomainId, runtime.plan.caller.moduleIdentity)
+            val identity = org.lsposed.lsprivilege.plugin.host.distribution.sha256(listOf(
+                target.archiveSha256,
+                target.featureId,
+                capture.migrationBundle.bundle.sha256,
+                PluginDataDomainPaths.domainHash(hostDomainId),
+                scopeKind.name,
+                capture.declarationId,
+                capture.from,
+                capture.to,
+                capture.implementation.publicationId,
+            ).joinToString("|").toByteArray())
+            val descriptor = org.lsposed.lsprivilege.plugin.api.PluginMigrationDescriptor(
+                org.lsposed.lsprivilege.plugin.api.PluginCoordinate(target.featureId.groupId, target.featureId.artifactId),
+                scopeKind,
+                scopeId,
+                capture.from,
+                capture.to,
+                identity,
+                implementation,
+            )
+            val available = {
+                val current = selections.readFeatureManagementDiagnostic()
+                val currentManagement = when (current) {
+                    FeatureManagementDiagnostic.Missing -> FeatureManagementState()
+                    is FeatureManagementDiagnostic.Valid -> current.state
+                    is FeatureManagementDiagnostic.Corrupt -> null
+                }
+                val currentDomain = (activations.readStandard(hostDomainId) as? StandardDomainDiagnostic.Valid)?.stored
+                val installed = standardFeatureInstallations(distributions.inventory())
+                currentManagement != null && currentManagement == capture.input.management &&
+                    currentDomain != null && currentDomain.revision == capture.domain.revision &&
+                    currentDomain.record.run {
+                        val expected = capture.domain.record
+                        hostDomainId == expected.hostDomainId && executionDomain == expected.executionDomain &&
+                            visibleFeatures == expected.visibleFeatures && caller == expected.caller &&
+                            configurations == expected.configurations && selections == expected.selections
+                    } &&
+                    target !in currentManagement.withdrawn &&
+                    capture.input.features.all { feature -> feature.installation in installed && feature.installation !in currentManagement.withdrawn }
+            }
+            val contextRoot = root.resolve("plugin-context")
+            val authority: PluginMigrationAuthority = when (scopeKind) {
+                org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.SETTINGS -> SettingsDataMigrationAuthority(
+                    PluginDataDomainPaths.settingsDirectory(contextRoot, scopeId), descriptor,
+                    preferencesStoreFactory, migrationTimeoutMillis,
+                )
+                org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.STORAGE -> StorageDataMigrationAuthority(
+                    PluginDataDomainPaths.storageRoot(contextRoot, scopeId), descriptor.owner,
+                    PluginDataDomainPaths.storageModuleScope(scopeId), implementation.module.contentSha256, descriptor,
+                    expectedScopeId = scopeId,
+                )
+                else -> error("Context migration has an unsupported scope")
+            }
+            val selectedAuthority = SelectionBoundMigrationAuthority(authority, available)
+            val coordinator = PluginMigrationCoordinator(
+                migrationRoot(descriptor), selectedAuthority,
+                runtime.migrationRuntimeFactory(), transactionRoot = root,
+            )
+            coordinator.recover()
+            return coordinator.migrate(descriptor)
+        } finally {
+            runtime.close()
+        }
+    }
+
     internal fun recoverDataMigrations() = PluginStoreTransactionLock.withLock(root) {
         val migrationBase = root.resolve("plugin-state/plugin-migrations")
         pendingMigrationRecoveryScopes(migrationBase).forEach { scope ->
@@ -757,16 +938,13 @@ class PluginManager(
                         ).migrationRecoveryAuthority()
                     org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.SETTINGS ->
                         SettingsDataMigrationRecoveryAuthority(
-                            root.resolve("plugin-state/plugin-context/settings")
-                                .resolve(scope.owner.groupId)
-                                .resolve(scope.owner.pluginId)
-                                .resolve(scope.scopeId),
+                            PluginDataDomainPaths.settingsDirectory(root.resolve("plugin-context"), scope.scopeId),
                         )
                     org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind.STORAGE ->
                         StorageDataMigrationRecoveryAuthority(
-                            root.resolve("plugin-state/plugin-context/storage"),
+                            PluginDataDomainPaths.storageRoot(root.resolve("plugin-context"), scope.scopeId),
                             scope.owner,
-                            scope.scopeId,
+                            PluginDataDomainPaths.storageModuleScope(scope.scopeId),
                             scope.selectionIdentity,
                         )
                 }
@@ -780,17 +958,17 @@ class PluginManager(
     }
 
     private fun recoverMigrationObjectStores() {
-        val settingsRoot = root.resolve("plugin-state/plugin-context/settings")
-        if (Files.exists(settingsRoot)) {
-            Files.walk(settingsRoot).use { paths ->
+        val contextDomains = root.resolve("plugin-context/domains")
+        if (Files.exists(contextDomains)) {
+            Files.walk(contextDomains).use { paths ->
                 paths.filter { path -> path.fileName.toString() == "data-migration-objects" }
                     .sorted()
                     .forEach { objectStore ->
                         require(Files.isDirectory(objectStore) && !Files.isSymbolicLink(objectStore)) {
                             "settings migration object store is not a real directory"
                         }
-                        val relative = settingsRoot.relativize(objectStore)
-                        require(relative.nameCount == 4) { "settings migration object store path is invalid" }
+                        val relative = contextDomains.relativize(objectStore)
+                        if (relative.nameCount != 5 || relative.getName(1).toString() != "standard") return@forEach
                         val recovery = SettingsDataMigrationRecoveryAuthority(requireNotNull(objectStore.parent))
                         check(recovery.recoverOutputs(emptySet()).failures.isEmpty()) {
                             "settings migration object recovery failed"
@@ -799,21 +977,21 @@ class PluginManager(
             }
         }
 
-        val storageAuthorities = root.resolve("plugin-state/plugin-context/storage/authorities")
-        if (Files.exists(storageAuthorities)) {
-            Files.walk(storageAuthorities).use { paths ->
+        if (Files.exists(contextDomains)) {
+            Files.walk(contextDomains).use { paths ->
                 paths.filter { path -> path.fileName.toString() == "migration-objects" }
                     .sorted()
                     .forEach { objectStore ->
                         require(Files.isDirectory(objectStore) && !Files.isSymbolicLink(objectStore)) {
                             "storage migration object store is not a real directory"
                         }
-                        val relative = storageAuthorities.relativize(objectStore)
-                        require(relative.nameCount == 4) { "storage migration object store path is invalid" }
+                        val relative = contextDomains.relativize(objectStore)
+                        if (relative.nameCount != 7 || relative.getName(1).toString() != "storage" ||
+                            relative.getName(2).toString() != "authorities") return@forEach
                         val recovery = StorageDataMigrationRecoveryAuthority(
-                            root.resolve("plugin-state/plugin-context/storage"),
-                            PluginCoordinate(relative.getName(0).toString(), relative.getName(1).toString()),
-                            relative.getName(2).toString(),
+                            contextDomains.resolve(relative.getName(0)).resolve("storage"),
+                            PluginCoordinate(relative.getName(3).toString(), relative.getName(4).toString()),
+                            relative.getName(5).toString(),
                             "recovery",
                         )
                         check(recovery.recoverOutputs(emptySet()).failures.isEmpty()) {

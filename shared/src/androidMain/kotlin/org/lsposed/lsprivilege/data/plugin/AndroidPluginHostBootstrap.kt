@@ -184,6 +184,53 @@ internal class AndroidPluginHostBootstrap(
         }
     }
 
+    internal suspend fun migrateSettings(
+        target: org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity,
+        hostDomainId: String,
+        migrationId: String,
+    ): org.lsposed.lsprivilege.plugin.host.PluginMigrationResult = migrateContextData(target, hostDomainId, migrationId, settings = true)
+
+    internal suspend fun migrateStorage(
+        target: org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity,
+        hostDomainId: String,
+        migrationId: String,
+    ): org.lsposed.lsprivilege.plugin.host.PluginMigrationResult = migrateContextData(target, hostDomainId, migrationId, settings = false)
+
+    private suspend fun migrateContextData(
+        target: org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity,
+        hostDomainId: String,
+        migrationId: String,
+        settings: Boolean,
+    ): org.lsposed.lsprivilege.plugin.host.PluginMigrationResult {
+        val manager = PluginManager(runtimeRoot(), compatibility())
+        var data: PluginDataRuntime? = null
+        val environment = PluginRuntimeEnvironment(
+            localeSource.locale,
+            { name -> LogManager.getLogger(name) },
+            contextRoot = runtimeRoot().resolve("plugin-context"),
+            preferencesStoreFactory = ::androidPluginPreferencesStore,
+        )
+        try {
+            val prepare: (org.lsposed.lsprivilege.plugin.host.StandardPreparationInput) -> PluginRuntimeSet = { input ->
+                val runtime = prepareCaptured(manager, input, environment).runtime
+                try {
+                    runtime.openDataRuntime(documentIo).also { data = it }
+                    runtime
+                } catch (error: Throwable) {
+                    runCatching(runtime::close).onFailure(error::addSuppressed)
+                    throw error
+                }
+            }
+            return if (settings) manager.migrateSettings(
+                target, hostDomainId, migrationId, ::androidPluginPreferencesStore, environment.settingsMigrationTimeoutMillis, prepare,
+            ) else manager.migrateStorage(
+                target, hostDomainId, migrationId, ::androidPluginPreferencesStore, environment.settingsMigrationTimeoutMillis, prepare,
+            )
+        } finally {
+            java.lang.ref.Reference.reachabilityFence(data)
+        }
+    }
+
     private fun prepareCaptured(
         manager: PluginManager,
         input: org.lsposed.lsprivilege.plugin.host.StandardPreparationInput,

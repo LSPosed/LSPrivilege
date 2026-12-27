@@ -174,8 +174,11 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
                     catch (_: IllegalArgumentException) { null }
                     catch (_: IllegalStateException) { null }
                 else null
-                val migration = (sequenceOf(declaration) + declaration.getAllSuperTypes().mapNotNull { it.declaration as? KSClassDeclaration })
+                val publishedServiceTypes = sequenceOf(contract) + contract.getAllSuperTypes().mapNotNull { it.declaration as? KSClassDeclaration }
+                val migration = publishedServiceTypes
                     .any { it.qualifiedName?.asString() == API + "PluginDataMigration" }
+                val settingsMigration = publishedServiceTypes
+                    .any { it.qualifiedName?.asString() == API + "PluginSettingsMigration" }
                 val origins = (listOfNotNull(source.containingFile, declaration.containingFile, contract.containingFile) +
                     reader?.origins.orEmpty() + codec?.origins.orEmpty()).distinct()
                 val dependencies = Dependencies(aggregating = false, *origins.toTypedArray())
@@ -183,7 +186,7 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
                     dependencies, className, factory, reader, codec)
                 val component = DefinitionProviderPublication(className, contract.binaryName(), contractId,
                     contribution?.string("id").orEmpty().ifEmpty { className }, extension != null, cardinality, shape.value, shape.gaps, provider,
-                    declaration.binaryName(), factory != null, reader?.projection(), codec?.schema, migration)
+                    declaration.binaryName(), factory != null, reader?.projection(), codec?.schema, migration, settingsMigration)
                 projection.publication(component, source, contract, shape.functions)
                 emitted += className
             } catch (failure: IllegalArgumentException) {

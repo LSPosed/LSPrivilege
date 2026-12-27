@@ -71,6 +71,7 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
         component?.resourceReader?.let { put("resourceReader", it) }
         component?.resourceCodec?.let { put("resourceCodec", it) }
         if (component?.dataMigration == true) put("dataMigration", true)
+        if (component?.settingsMigration == true) put("settingsMigration", true)
         put("callables", JsonArray(functions.map { function ->
             val annotation = function.annotation("Operation")
             buildJsonObject {

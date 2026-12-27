@@ -20,13 +20,18 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
     val shape: DeclarationShape, val publication: DeclarationPublication?, val callables: List<DeclarationCallable>,
     val resourceReader: DeclarationResourceReader? = null,
     val resourceCodec: ResourceDataSchema? = null,
-    val dataMigration: Boolean = false)
+    val dataMigration: Boolean = false,
+    val settingsMigration: Boolean = false)
 @Serializable internal data class CanonicalCodecDeclaration(val contract: String, val contribution: String)
 @Serializable internal data class ResourceMigrationDeclaration(val id: String, val scope: String, val from: Long, val to: Long,
     val implementation: String, val sourceContract: String, val targetContract: String)
+@Serializable internal data class SettingsMigrationDeclaration(val id: String, val from: Long, val to: Long, val implementation: String)
+@Serializable internal data class StorageMigrationDeclaration(val id: String, val from: Long, val to: Long, val implementation: String)
 @Serializable internal data class PackageDataDeclarations(val schemaVersion: Long = 1,
     val canonicalCodecs: List<CanonicalCodecDeclaration> = emptyList(),
-    val resourceMigrations: List<ResourceMigrationDeclaration> = emptyList())
+    val resourceMigrations: List<ResourceMigrationDeclaration> = emptyList(),
+    val settingsMigrations: List<SettingsMigrationDeclaration> = emptyList(),
+    val storageMigrations: List<StorageMigrationDeclaration> = emptyList())
 @Serializable private data class BundleDeclarationProjection(val schemaVersion: Long, val declarations: List<StaticPluginDeclaration>,
     val data: PackageDataDeclarations = PackageDataDeclarations())
 
@@ -113,6 +118,8 @@ internal object PluginDeclarationCatalog {
         require(data.schemaVersion == 1L) { "Unsupported package data schema: ${data.schemaVersion}" }
         require(data.canonicalCodecs.map { it.contract }.distinct().size == data.canonicalCodecs.size) { "Duplicate canonical contract" }
         require(data.resourceMigrations.map { it.id }.distinct().size == data.resourceMigrations.size) { "Duplicate migration id" }
+        require(data.settingsMigrations.map { it.id }.distinct().size == data.settingsMigrations.size) { "Duplicate settings migration id" }
+        require(data.storageMigrations.map { it.id }.distinct().size == data.storageMigrations.size) { "Duplicate storage migration id" }
         fun publication(id: String) = declarations.singleOrNull { it.id == id && it.publication != null }
             ?: error("Missing or ambiguous data publication: $id")
         data.canonicalCodecs.forEach {
@@ -125,6 +132,18 @@ internal object PluginDeclarationCatalog {
                 "Invalid resource migration: ${it.id}"
             }
             require(publication(it.implementation).dataMigration) { "Migration publication lacks implementation facts: ${it.id}" }
+        }
+        data.settingsMigrations.forEach {
+            require(it.id.isNotBlank() && it.implementation.isNotBlank() && it.from >= 0 && it.to > it.from) {
+                "Invalid settings migration: ${it.id}"
+            }
+            require(publication(it.implementation).settingsMigration) { "Settings migration publication lacks implementation facts: ${it.id}" }
+        }
+        data.storageMigrations.forEach {
+            require(it.id.isNotBlank() && it.implementation.isNotBlank() && it.from >= 0 && it.to > it.from) {
+                "Invalid storage migration: ${it.id}"
+            }
+            require(publication(it.implementation).dataMigration) { "Storage migration publication lacks implementation facts: ${it.id}" }
         }
     }
 

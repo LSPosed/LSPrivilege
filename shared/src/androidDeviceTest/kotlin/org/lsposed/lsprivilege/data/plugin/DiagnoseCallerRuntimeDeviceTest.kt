@@ -100,7 +100,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                 org.json.JSONObject(readyFile.readText())
             }
             withTimeout(10_000) {
-                while (!File(ready.getString("gate")).exists()) {
+                while (root.walkTopDown().none { it.isFile && it.name == "migration-gate" }) {
                     check(!root.resolve("process-error").exists()) { root.resolve("process-error").readText() }
                     kotlinx.coroutines.delay(20)
                 }
@@ -335,11 +335,15 @@ class DiagnoseCallerRuntimeDeviceTest {
                 bootstrap.migrateResources(installation, "diagnose.plan-rejected").status)
             assertEquals(heading.value, (library.read<PlanHeading>(migratedRef) as ResourceReadResult.Value).value)
             assertEquals(heading.value, oldHeading.read())
-            val migrationRoute = captured.plan.providers.single { it.publication.declarationId == "diagnose.migration" }
-            val migrationObject = captured.runtime.create(migrationRoute.publication, migrationRoute.metadata.serviceType)
-            val gate = java.nio.file.Paths.get(migrationRoute.metadata.serviceType.getMethod("gatePath").invoke(migrationObject) as String)
             val racing = async(kotlinx.coroutines.Dispatchers.Default) { bootstrap.migrateResources(installation, "diagnose.plan-stale") }
-            withTimeout(10_000) { while (!Files.exists(gate)) kotlinx.coroutines.delay(10) }
+            val gate = withTimeout(10_000) {
+                var actual: File? = null
+                while (actual == null) {
+                    actual = root.walkTopDown().singleOrNull { it.isFile && it.name == "migration-gate" }
+                    if (actual == null) kotlinx.coroutines.delay(10)
+                }
+                actual.toPath()
+            }
             manager.setFeatureGloballyEnabled(installation, false)
             Files.write(gate.resolveSibling("migration-release"), byteArrayOf(1))
             assertEquals(PluginMigrationTerminalStatus.STALE, racing.await().status)
@@ -369,6 +373,148 @@ class DiagnoseCallerRuntimeDeviceTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    @Test
+    fun settingsAndStorageMigrationsKeepDomainAndCapturedGenerations() = runBlocking {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-domain-generations-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
+        val manager = PluginManager(store, androidPluginHostCompatibility())
+        val retainedRuntimes = mutableListOf<PluginRuntimeSet>()
+        try {
+            val archive = root.resolve("diagnose-1.0.0.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val migrationArchive = root.resolve("diagnose-2.0.0.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-2.0.0-android.zip"))
+                .use { input -> migrationArchive.outputStream().use(input::copyTo) }
+            val migrationDistribution = manager.installDistribution(PathPluginArchiveSource(migrationArchive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val migrationInstallation = InstalledFeatureIdentity(migrationDistribution.archiveSha256,
+                migrationDistribution.features.single().id)
+            manager.setFeatureGloballyEnabled(migrationInstallation, false)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declarations = (bundle.state as DeclarationCatalogState.Available).declarations
+            fun publication(id: String): StandardPublicationRef {
+                val declaration = declarations.single { it.kind == "operation" && it.id == id }
+                return StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            }
+            val caller = publication("diagnose.run.v1")
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domainA = "diagnose-domain-a"
+            val domainB = "diagnose-domain-b"
+            manager.putStandardDomain(StandardDomainRecord(domainA, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            manager.putStandardDomain(StandardDomainRecord(domainB, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            assertTrue((manager.standardDomain(domainA) as StandardDomainDiagnostic.Valid).stored.record.visibleFeatures
+                .none { it == migrationInstallation })
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Context migration must not start a Container") })
+
+            fun versionOperation(domain: String): Pair<PluginRuntimeSet, Any> {
+                val prepared = bootstrap.prepareCaller(domain)
+                retainedRuntimes += prepared.runtime
+                val route = prepared.plan.providers.single { it.publication.declarationId == "diagnose.version" }
+                return prepared.runtime to prepared.runtime.create(route.publication, route.metadata.serviceType)
+            }
+            fun storagePath(operation: Any, relative: String): java.nio.file.Path = java.nio.file.Paths.get(
+                operation.javaClass.getMethod("storagePath", String::class.java).invoke(operation, relative) as String,
+            )
+            suspend fun invoke(instance: Any, method: String, vararg arguments: Any?): Any? =
+                suspendCoroutineUninterceptedOrReturn { continuation ->
+                    try {
+                        val target = instance.javaClass.methods.single { it.name == method && it.parameterCount == arguments.size + 1 }
+                        target.invoke(instance, *(arguments.toList() + continuation).toTypedArray())
+                    } catch (failure: InvocationTargetException) {
+                        throw failure.targetException
+                    }
+                }
+
+            val (_, operationA) = versionOperation(domainA)
+            val (_, operationB) = versionOperation(domainB)
+            invoke(operationA, "setDomainMarker", "domain-a")
+            invoke(operationB, "setDomainMarker", "domain-b")
+            assertEquals("domain-a", invoke(operationA, "domainSettings"))
+            assertEquals("domain-b", invoke(operationB, "domainSettings"))
+            assertEquals("domain-a", invoke(operationA, "domainStorage"))
+            assertEquals("domain-b", invoke(operationB, "domainStorage"))
+
+            val settingsGate = storagePath(operationA, "settings-migration-gate")
+            val settingsMigration = async(kotlinx.coroutines.Dispatchers.Default) {
+                bootstrap.migrateSettings(migrationInstallation, domainA, "diagnose.settings-v0-v1")
+            }
+            withTimeout(10_000) {
+                while (!Files.exists(settingsGate)) {
+                    check(!settingsMigration.isCompleted) { "Settings migration ended before its gate: ${settingsMigration.await()}" }
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+            invoke(operationA, "setDomainSettings", "written-after-capture")
+            Files.write(settingsGate.resolveSibling("settings-migration-release"), byteArrayOf(1))
+            assertEquals(PluginMigrationTerminalStatus.COMMITTED, settingsMigration.await().status)
+            Files.deleteIfExists(settingsGate)
+            Files.deleteIfExists(settingsGate.resolveSibling("settings-migration-release"))
+            assertEquals(PluginMigrationTerminalStatus.ALREADY_COMMITTED,
+                bootstrap.migrateSettings(migrationInstallation, domainA, "diagnose.settings-v0-v1").status)
+            assertEquals("written-after-capture", invoke(operationA, "domainSettings"))
+            assertEquals("domain-b", invoke(operationB, "domainSettings"))
+
+            val oldStorageRoot = operationA.javaClass.getMethod("storageRoot").invoke(operationA) as String
+            val gate = storagePath(operationA, "storage-migration-gate")
+            val migration = async(kotlinx.coroutines.Dispatchers.Default) {
+                bootstrap.migrateStorage(migrationInstallation, domainA, "diagnose.storage-v0-v1")
+            }
+            withTimeout(10_000) {
+                while (!Files.exists(gate)) {
+                    check(!migration.isCompleted) { "Storage migration ended before its gate: ${migration.await()}" }
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+            val lateWrite = storagePath(operationA, "late-write.txt")
+            Files.write(lateWrite, "written-after-capture".encodeToByteArray())
+            Files.write(gate.resolveSibling("storage-migration-release"), byteArrayOf(1))
+            assertEquals(PluginMigrationTerminalStatus.COMMITTED, migration.await().status)
+            assertEquals(PluginMigrationTerminalStatus.ALREADY_COMMITTED,
+                bootstrap.migrateStorage(migrationInstallation, domainA, "diagnose.storage-v0-v1").status)
+            assertEquals(PluginMigrationTerminalStatus.FAILED,
+                bootstrap.migrateStorage(migrationInstallation, domainA, "diagnose.storage-rejected").status)
+            val managementAfter = (manager.managementSnapshot().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state
+            assertTrue(installation in managementAfter.enabled)
+            assertTrue(migrationInstallation !in managementAfter.enabled)
+            assertTrue((manager.standardDomain(domainA) as StandardDomainDiagnostic.Valid).stored.record.visibleFeatures
+                .none { it == migrationInstallation })
+
+            val reopened = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Reopened context must not start a Container") })
+            val (reopenedRuntimeA, reopenedOperationA) = versionOperationWithBootstrap(reopened, domainA)
+            val (reopenedRuntimeB, reopenedOperationB) = versionOperationWithBootstrap(reopened, domainB)
+            retainedRuntimes += reopenedRuntimeA
+            retainedRuntimes += reopenedRuntimeB
+            assertEquals("migrated:domain-a", invoke(reopenedOperationA, "domainSettings"))
+            assertEquals("migrated:domain-a", invoke(reopenedOperationA, "domainStorage"))
+            assertEquals("domain-b", invoke(reopenedOperationB, "domainSettings"))
+            assertEquals("domain-b", invoke(reopenedOperationB, "domainStorage"))
+            assertEquals("domain-a", invoke(operationA, "domainStorage"))
+            assertTrue(Files.exists(lateWrite))
+            assertTrue(oldStorageRoot != reopenedOperationA.javaClass.getMethod("storageRoot").invoke(reopenedOperationA))
+            assertTrue(Files.notExists(storagePath(reopenedOperationA, "late-write.txt")))
+            assertEquals("migrated:domain-a", invoke(reopenedOperationA, "domainStorage"))
+        } finally {
+            retainedRuntimes.asReversed().forEach { runCatching(it::close) }
+            root.deleteRecursively()
+        }
+    }
+
+    private fun versionOperationWithBootstrap(bootstrap: AndroidPluginHostBootstrap, domain: String): Pair<PluginRuntimeSet, Any> {
+        val prepared = bootstrap.prepareCaller(domain)
+        val route = prepared.plan.providers.single { it.publication.declarationId == "diagnose.version" }
+        return prepared.runtime to prepared.runtime.create(route.publication, route.metadata.serviceType)
     }
 
     @Test

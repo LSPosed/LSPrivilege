@@ -106,14 +106,15 @@ internal class ScopedPluginContext(
             val scope = PluginContextScope(closeWithOwner = false)
             val loggerScope = HostLoggerScope(environment.runIdentity, closeWithOwner = false)
             val coordinate = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.feature.groupId, plugin.feature.artifactId)
-            val moduleScope = standardModuleScope(module)
+            val moduleScope = PluginSettingsOwner.standardScope(module)
+            val storageRoot = PluginDataDomainPaths.domainRoot(requireNotNull(environment.contextRoot), domainId).resolve("storage")
             try {
                 return ScopedPluginContext(
                     plugin, module, operations, extensions,
                     PluginLocalizationImpl(environment.locale, content.root, content.files, content.localization,
                         compatibility, scope, content.retention),
                     scope.own(PluginStorageImpl(coordinate, moduleScope, module.contentSha256,
-                        requireNotNull(environment.contextRoot), scope,
+                        storageRoot, scope,
                         java.nio.file.Files.createTempDirectory(content.root.parent, "context-temporary-").toRealPath(), content.retention)),
                     PluginFilesImpl(content.root, content.files, content.resources, compatibility, scope, content.retention),
                     settings,

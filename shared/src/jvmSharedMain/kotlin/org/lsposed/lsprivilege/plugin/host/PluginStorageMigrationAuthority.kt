@@ -207,6 +207,7 @@ internal class StorageDataMigrationAuthority(
     moduleId: String,
     packageIdentity: String,
     private val descriptor: PluginMigrationDescriptor,
+    expectedScopeId: String = moduleId,
 ) : PluginMigrationAuthority, StagedPluginMigrationAuthority {
     private val recovery = StorageDataMigrationRecoveryAuthority(storageRoot, coordinate, moduleId, packageIdentity)
     private val layout = recovery.layout
@@ -214,7 +215,9 @@ internal class StorageDataMigrationAuthority(
     private val objects = recovery.objects
 
     init {
-        require(descriptor.scopeKind == PluginMigrationScopeKind.STORAGE && descriptor.scopeId == moduleId)
+        require(descriptor.scopeKind == PluginMigrationScopeKind.STORAGE && descriptor.scopeId == expectedScopeId) {
+            "storage migration descriptor does not match its persisted domain scope"
+        }
     }
 
     override fun committed(idempotencyKey: String): MigrationCommitFact? = recovery.committed(idempotencyKey)
@@ -229,6 +232,7 @@ internal class StorageDataMigrationAuthority(
                 "storage migration source schema does not match the active authority"
             }
             val active = layout.activeRoot()
+            val beforeFingerprint = storageTreeFingerprint(active)
             val snapshots = ArrayList<StorageInputSnapshot>()
             try {
                 Files.walk(active).use { entries ->
@@ -242,14 +246,22 @@ internal class StorageDataMigrationAuthority(
                         val prepared = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { input ->
                             objects.ingest(STORAGE_MIGRATION_INPUT_OWNER, input, MAX_STORAGE_MIGRATION_FILE_BYTES)
                         }
-                        val lease = objects.lease(prepared.ref)
-                        snapshots += StorageInputSnapshot(id, prepared, lease)
+                        var lease: HostObjectLease? = null
+                        try {
+                            val retained = objects.lease(prepared.ref)
+                            lease = retained
+                            snapshots += StorageInputSnapshot(id, prepared, retained)
+                        } catch (error: Throwable) {
+                            runCatching { lease?.close() }.onFailure(error::addSuppressed)
+                            runCatching { prepared.close() }.onFailure(error::addSuppressed)
+                            throw error
+                        }
                     }
                 }
                 val fingerprint = snapshots.associate { snapshot ->
                     snapshot.id to (snapshot.prepared.ref.length to snapshot.prepared.ref.sha256)
                 }
-                require(layout.authorityBytes().contentEquals(expectedAuthority) &&
+                require(layout.authorityBytes().contentEquals(expectedAuthority) && beforeFingerprint == fingerprint &&
                     storageTreeFingerprint(active) == fingerprint) {
                     "storage changed while freezing migration inputs"
                 }
@@ -266,7 +278,6 @@ internal class StorageDataMigrationAuthority(
                     },
                     snapshots.map { MigrationInputRevision(it.id, authority.generation) },
                     expectedAuthority,
-                    fingerprint,
                     snapshots,
                 )
             } catch (error: Throwable) {
@@ -377,10 +388,7 @@ internal class StorageDataMigrationAuthority(
             ?: error("storage migration prepared authority has the wrong owner")
         require(staged.outputs == outputs) { "storage migration prepared outputs changed" }
         val current = layout.readAuthority()
-        val active = layout.activeRoot()
-        if (!layout.authorityBytes().contentEquals(frozen.expectedAuthority) ||
-            storageTreeFingerprint(active) != frozen.treeFingerprint
-        ) {
+        if (!layout.authorityBytes().contentEquals(frozen.expectedAuthority)) {
             return@withLock MigrationAuthorityCommitResult.Stale("storage authority changed")
         }
         val nextGeneration = current.generation + 1
@@ -452,7 +460,6 @@ private class FrozenStorageDataMigrationAuthority(
     override val inputs: List<PluginMigrationInput>,
     override val revisions: List<MigrationInputRevision>,
     val expectedAuthority: ByteArray,
-    val treeFingerprint: Map<String, Pair<Long, String>>,
     private val snapshots: List<StorageInputSnapshot>,
 ) : FrozenMigrationAuthority {
     override fun close() {

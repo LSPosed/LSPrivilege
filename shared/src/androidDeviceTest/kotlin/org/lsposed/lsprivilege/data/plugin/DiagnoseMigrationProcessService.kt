@@ -78,10 +78,7 @@ class DiagnoseMigrationProcessService : Service() {
                 """{"schemaRevision":1,"displayName":"before process death","checkIds":["app-uid"],"notes":""}""".encodeToByteArray())
             val created = library.create(resourceType, ResourceCreateRequest(value)) as ResourceMutationResult.Committed<Any>
             check(bootstrap.migrateResources(installation, "diagnose.plan-to-legacy").status == PluginMigrationTerminalStatus.COMMITTED)
-            val migration = prepared.plan.providers.single { it.publication.declarationId == "diagnose.migration" }
-            val operation = prepared.runtime.create(migration.publication, migration.metadata.serviceType)
-            val gate = migration.metadata.serviceType.getMethod("gatePath").invoke(operation) as String
-            val ready = JSONObject().put("gate", gate).put("id", created.record.ref.id)
+            val ready = JSONObject().put("id", created.record.ref.id)
                 .put("revision", created.record.ref.revision + 1).put("type", created.record.ref.typeId)
                 .put("contract", created.record.ref.typeId + ".legacy")
             atomicWrite(root.toPath().resolve("process-ready.json"), ready.toString().encodeToByteArray())
