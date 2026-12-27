@@ -2799,4 +2799,4 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 
 2026-12-27 无消费者的 OperationDescriptor/OperationSurfaceDescriptor/OperationCall 及 OperationRuntime.kt 退出；仍被物理运行链使用的 OperationCallResult alias 原样归入 OperationOutcomes.kt。生产类调用仍走 ScopedOperations/factory；旧 GeneratedOperationRoute 测试迁移及物理边界消费者未由本批关闭。API实际dump与baseline一致、shared Android主源码编译通过，无设备重测。
 
-2026-12-27 反射缓存兼容修复：SDK现有构建逻辑为Android运行工件定点替换kotlin-reflect2.5的强缓存fallback，使用弱Class key与弱value，计算在缓存锁外；不改作者接口或用close强制失效。API31 ARM64 AVD的普通Operation（06:49:44）与真实Resource/Jackson泛型私有DTO（06:52:47）各1/0：撤出close后持有仍可调用，释放后loader入队、材料删除。正式应用与设备测试APK的实际DEX均已核查补丁；API34+、物理真机及完整运行链回收不能据此宣称完成。详细初始失败、泛型可空替换修复及尚待处理的List/Iterable覆盖见活跃设计。
+2026-12-27 反射缓存兼容修复：SDK现有构建逻辑为Android运行工件定点替换kotlin-reflect2.5的强缓存fallback，使用弱Class key与弱value，计算在缓存锁外；不改作者接口或用close强制失效。API31 ARM64 AVD的普通Operation（06:49:44）与真实Resource/Jackson泛型私有DTO（06:52:47）各1/0：撤出close后持有仍可调用，释放后loader入队、材料删除。正式应用与设备测试APK的实际DEX均已核查补丁；API34+、物理真机及完整运行链回收不能据此宣称完成。详细初始失败与泛型可空替换修复见活跃设计。后续已原位补齐标准List/Set→Collection/Iterable、Collection→Iterable的覆盖，保留元素检查；API31 AVD06:59:20真实List→Iterable读取成功、List→Set在构造前拒绝，释放后回收仍通过（1/0），不代表任意自定义集合已覆盖。
