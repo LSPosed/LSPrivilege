@@ -77,7 +77,7 @@
 
 **成员函数的 receiver。** 顶层函数无需 receiver；object/companion 方法绑定其既有单例；普通类方法复用现有生成构造、构造参数注入和已声明 factory 的实例来源，不另建成员函数实例容器，不要求给整个类补标 Contribution。绑定得到接收者后只转发目标方法。若要多个成员共享同一有状态实例，应先取得该实例再取其成员 callable，或使用同一已声明实例来源；独立绑定两个成员不隐含单例化。任意运行时外部对象动态注册为公共 Operation 不属于本次新增能力。既有 final/构造器限制是实现状态，不能倒推为业务需求。
 
-**作者和调用者形态。** 作者仍只使用现有 `@Operation`，可标 class、object、顶层函数或成员函数，不增加 `OperationReference` 注解。以下 class 用法已由显式可选绑定批实现；函数等价入口仍待实现：
+**作者和调用者形态。** 作者仍只使用现有 `@Operation`，可标 class、object、顶层函数或成员函数，不增加 `OperationReference` 注解。以下 class 用法已由显式可选绑定批实现；函数入口见后文：
 
 ```kotlin
 val scan = operations.resolve<ScanOperations>()
@@ -86,7 +86,20 @@ val optionalScan = operations.resolveOrNull<ScanOperations>()
 val optionalResult = optionalScan?.find(text, strict = true)
 ```
 
-函数应同样是“取得一次 → 调用多次”。生成工具从原声明的 owner、名称、Operation ID、重载签名生成可区分的绑定入口，调用者不写 string key、手工包装类或注册表。概念用法为 `val find = <生成的 find 绑定入口>(operations); find(text, true)`；这不是现有可编译 API。具体生成名和重载消歧拼写留给 SDK 细化，不在本次虚构 `operations.resolve<(A) -> B>()` 或假设 `object::method` 不会提前初始化原实现。普通非泛型函数优先交付 Kotlin 函数对象；需要保留泛型方法、默认参数或具名参数时允许工具生成具名 typed callable，不能谎称普通 lambda 类型能保留全部 Kotlin 声明信息。作者不用维护该类型，适配仅在绑定时发生，不退回每调用重选的通用分发器。
+函数同样是“取得一次 → 调用多次”。现有 SDK 生成 `bind<Name>()` / `bind<Name>OrNull()`，入口从原声明的 owner、Operation ID、名称和重载签名确定绑定，调用者不写 string key、手工包装类或注册表。同一函数名的重载交付同一 typed callable 的多个 `invoke`；同包生成入口重名时工具追加稳定声明后缀，不按 lambda 类型猜选。普通非泛型、无 context/vararg/default 的函数交付 Kotlin 函数对象；泛型/重载等由工具生成 typed callable，作者不维护该类型。绑定只做一次 resolve，后续 invoke 转发已持有的目标，不重选实现。
+
+```kotlin
+val next = context.operations.bindNextValue()
+val first = next(1)
+val second = next(1) // 同一 receiver
+val optional = context.operations.bindUnavailableValueOrNull()
+val echo = context.operations.bindEchoValue()
+val number = echo(42)
+val text = echo("generic") // 同一 callable 保留方法级泛型
+```
+
+这些名字来自真实 Diagnose 声明。默认参数省略、inline/reified 等未接通形态仍需各自完成；context 参数及 primitive/reference vararg 的本批实际形态已通过编译和调用验证，不能由普通 lambda 或本批成功推断全部 Kotlin 声明信息已保留；现有未覆盖形态也不因此成为永久业务禁令。原“Operations 扩展函数每次 resolve 再执行”的生成入口已由上述绑定入口替换，不并行保留。
+
 
 **输入输出及多版本。** 调用者获得 Operation 合同 API 及其公开签名所需的传递类型依赖；参数、返回值、公开父类型、泛型边界/嵌套类型、callback 等公开可见类型必须有精确来源。普通本地调用直接传对象，不强制 Serializable、JSON、Request/Report 或字段投影；Container 独立负责物理边界的映射。平台/共享库类型由固定图指向共同来源；插件公开 DTO 也必须在交互双方可赋值，不能各自载入同名 DTO 再强转。签名中包含可见类型不代表复制实现的全部私有依赖。
 
@@ -97,20 +110,24 @@ val optionalResult = optionalScan?.find(text, strict = true)
 | 能力 | 本轮只读核实的当前状态 | 待实施与证据边界 |
 | --- | --- | --- |
 | class/object resolve 后直接使用 | `OperationIdentity` / `ScopedOperations` 已有必需绑定；业务对象不逐调用 resolve | 保持，不增加长期实例缓存 |
-| 显式可选引用 | `9cee2294` 已接通 resolveOrNull 与冻结缺失合同的精确 Class 核验 | class 入口有真实 Diagnose AVD 证据；函数等价入口仍待实现 |
+| 显式可选引用 | `9cee2294` 已接通 resolveOrNull 与冻结缺失合同的精确 Class 核验 | class 及本批生成函数入口有真实 Diagnose AVD 证据 |
 | 已有构造/默认参数 | `DefinitionProviderRenderer` nullable 仍按必需查询，普通默认参数跳过注入；已有单 Context 特例仍注入 | 保留已有能力，本轮不新增 nullable/default 自动注入规则 |
-| 单函数先绑定 | `FunctionOperationRenderer` 生成 contract/adapter，入口每调用 resolve | 改为一次绑定的 callable；泛型/默认参数等逐项保留或明确诊断 |
+| 单函数先绑定 | `FunctionOperationRenderer` 已生成 bindName / bindNameOrNull；原逐调用 resolve 入口退出 | `cc3f2a7b` AVD 覆盖实例 receiver、重复调用、suspend、方法泛型 T/T?、重载、context 与 Int/String vararg；默认参数省略等仍未覆盖 |
 | 成员 receiver 构造 | 当前生成器已有普通类/object/factory 路径及构造限制 | 复用原路径，核实实例复用而非引入第二套管理 |
-| 本地 I/O | 原生对象传递已有 | 完整公开签名依赖闭包未证；`OperationClassProjection` 当前从部分具体类/EP 起点收集，不能替代全形态证明 |
-| 多版本/冻结 | 既有 Diagnose 有具体类双版本与撤出链证据 | 证据不覆盖新可选/函数绑定或任意 DTO；新目标不得沿用旧 PASS |
+| 本地 I/O | 原生对象传递已有；Operation 接口/函数 contract 已加入原 API 闭包起点 | AVD 覆盖同 bundle 双 caller 双版本的 DTO/callback 输入输出；完整外部依赖、嵌套类型等闭包仍未证 |
+| 多版本/冻结 | Diagnose 已有具体类及本批已绑定函数的双版本/撤出链证据 | 仅覆盖实际断言的 DTO/callback 与签名，不外推任意 DTO、全部函数形态或物理真机 |
 
 **设计审查记录（2026-12-27）。** 作者按 lsprivilege-author-self-check 自检；非作者 `operation_binding_design_review`（gpt-6.1-sol / medium）按 lsprivilege-design-critic 审查 HEAD `fcf800ff` 上本节、对应规范及目标图差异，阻断 0，无待复审 finding。OpenSpec strict 与本轮 diff whitespace 检查通过；不代表实现或设备通过，用户本轮仅授权设计更新。
 
 **DI 范围纠正记录（2026-12-27）。** 用户明确选择“保留已有构造能力，不扩展自动 DI”，取代上一轮 nullable/default 自动可选注入目标。作者自检后，原 critic `operation_binding_design_review`（gpt-6.1-sol / medium）定点复审 HEAD `b6843d0f` 上正文及规范差异，阻断 0，无待关闭 finding；OpenSpec strict 和本轮 diff 检查通过，仅更新设计，不恢复生产实施。
 
-**后续实施顺序与最小验证。** 先原位补 Host 显式可选绑定，再替换函数生成入口和 receiver 绑定，随后补公开签名类型闭包/多版本路由；逐批删除失去消费者的旧入口，不并行新建运行系统。只在真实 Diagnose 链增加能区分新行为的必要场景：缺失可选而其他功能可用、显式可选绑定有候选返回实例/无候选返回 null、歧义和构造失败不吞错；同一个函数绑定多次调用保持 receiver 状态；同签名不同声明不混淆；A/B 双版本携带 DTO/callback 的实际可赋值交互及不兼容拒绝；捕获后撤出仍沿原实例和晚加载材料。优先复用既有场景，不新建资格工程，本轮不运行产品测试。
+**实施顺序与最小验证。** 已按 Host 显式可选绑定、函数生成入口及 receiver 绑定的顺序推进；后续继续补未覆盖签名与公开类型闭包/多版本路由；逐批删除失去消费者的旧入口，不并行新建运行系统。只在真实 Diagnose 链增加能区分新行为的必要场景：缺失可选而其他功能可用、显式可选绑定有候选返回实例/无候选返回 null、歧义和构造失败不吞错；同一个函数绑定多次调用保持 receiver 状态；同签名不同声明不混淆；A/B 双版本携带 DTO/callback 的实际可赋值交互及不兼容拒绝；捕获后撤出仍沿原实例和晚加载材料。优先复用既有场景，不新建资格工程。原设计修订阶段未运行产品测试，后续实施的实际证据另记如下。
 
 **显式可选绑定实施证据（2026-12-27，`9cee2294`）。** 原 Operations/ScopedOperations 与 StandardBindingPlan 原位接通 resolveOrNull；只有精确冻结合同 Class 对应 MissingOperation 才返回 null，未知/同名异 Class、歧义和构造失败不吞错。非作者 optional_operation_code_review（gpt-6-luna / xhigh）首轮发现缺失路由按名字误接受异 Class，修复后定点复审关闭。实际工作树运行 `:shared:connectedAndroidDeviceTest`，class filter 为 DiagnoseCallerRuntimeDeviceTest 的 independentContributionsAggregateThroughOrdinaryOperation 与 oneCallerBundleUsesBothConcreteVersionsAfterDisableAndWithdrawal；日志 `shared/build/optional-operation-class-identity.log` BUILD SUCCESSFUL 16s，API31 AVD XML 时间 2026-12-27T03:02:30，2 tests / 0 failures / 0 errors / 0 skipped。覆盖正确缺失、存在、构造失败、歧义、未知 Class、第二次真实 capture 同名异 Class；不是物理真机，也不证明函数绑定和完整 DTO 闭包。未重复无关用例。
+
+**函数绑定实施证据（2026-12-27，`cc3f2a7b`）。** 原 FunctionOperationRenderer 入口已替换为 bindName/bindNameOrNull；SDK 原投影增加 Operation 接口为 API 闭包起点，使函数合同及 DTO/callback 具有共同 Class。实际生成暴露并修复旧 KSP 跨轮保留 KSFile 和把 T 写成 T? 的问题。KernelSnitch 的 object 函数通过 compileDebugKotlin；真实工作树两个既有 Diagnose 用例通过 API31 AVD（日志 `shared/build/bound-function-diagnose-call.log`，BUILD SUCCESSFUL 10s，XML 2026-12-27T03:12:50，2 tests / 0 failures/errors/skips）。其中同 bundle A/B 的 v1/v2 已绑定函数在禁用/逻辑撤出、删除原归档、runtime.close 后执行，核对 receiver 计数 1→2、另一个根仍为 1、函数身份、suspend、T/T?、重载及 DTO/callback 输入输出。
+
+非作者 optional_operation_code_review（gpt-6-luna / xhigh）对已覆盖形态无确认阻断；审查提出 context 命名参数和 vararg 数组转发的具名未知。Lead 未新增禁止规则，直接在同一 Diagnose receiver 加入实际形态：当前 Kotlin 2.5 的 compileKotlin 通过（`bound-function-context-vararg-compile.log`，732ms），仅重跑受影响双版本用例并断言 `context:value`、`ints:3`、`strings:a,b`（`bound-function-context-vararg-call.log`，BUILD SUCCESSFUL 7s，XML 2026-12-27T03:20:20，1 test / 0 failures/errors/skips），据此关闭这两个实际行为未知。没有把编译推断当缺陷或引入多余 spread/兼容分支。默认参数省略、inline/reified、任意外部依赖/嵌套类型闭包及物理真机仍不在该通过证据内。
 
 ### 2. 唯一选择权威、打包与合同Class身份
 

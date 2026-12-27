@@ -2699,6 +2699,8 @@ flowchart LR
   METADATA --> BINDING[StandardBindingPlan<br/>自身caller的精确选择 / 构造依赖<br/>完整MULTIPLE / 歧义和缺失诊断]
   BINDING --> FACTORY[CallerDefinitionGraph<br/>生成factory递归构造 / 无实例缓存<br/>循环与失败沿同一调用栈传播]
   FACTORY --> CALLER[调用者持有普通Operation / Contribution<br/>实例方法直接调用；无method-key dispatcher]
+  FACTORY --> FUNCBIND[生成bindName / bindNameOrNull<br/>持有receiver的函数值或typed callable]
+  FUNCBIND --> CALLER
   FACTORY --> CONTEXT[原ScopedPluginContext / Settings / Storage / Files / Locale / Data<br/>普通对象持有服务；管理close不强制失效]
   CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>resolveOrNull核验冻结缺失Class / 完整集合]
   QUERIES --> FACTORY
@@ -2747,4 +2749,6 @@ Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 +
 
 Resource 启动恢复现由原 PluginManager.buildRuntime 在 caller 准入前调用；扫描依据当前 Room 数据库，已删除对旧 JSON 索引存在性的依赖。Diagnose 复用实际发布事务失败形成的遗留对象，核对普通运行准备清除 Room 准备行及物理内容，并保留尚有 FrozenExport lease 的已删除资源供晚读取。该场景没有杀死进程，不作为进程死亡或断电恢复的替代证据。
 
-2026-12-27 显式可选 Operation（`9cee2294`）：原 ScopedOperations 对精确冻结合同缺失返回 null，未知或同名异 Class、歧义与构造失败继续报错；不扩展 nullable/default 自动 DI。当前工作树的真实 Diagnose 聚合和双版本调用用例在 API31 AVD 通过（2 tests / 0 failures/errors/skips），其中异 Class 来自第二次真实 Host capture。单函数先绑定入口仍待实现，本记录不外推物理真机或完整公开类型闭包。
+2026-12-27 显式可选 Operation（`9cee2294`）：原 ScopedOperations 对精确冻结合同缺失返回 null，未知或同名异 Class、歧义与构造失败继续报错；不扩展 nullable/default 自动 DI。当前工作树的真实 Diagnose 聚合和双版本调用用例在 API31 AVD 通过（2 tests / 0 failures/errors/skips），其中异 Class 来自第二次真实 Host capture。该可选绑定批未覆盖单函数绑定，本记录不外推物理真机或完整公开类型闭包。
+
+2026-12-27 已绑定函数 Operation（`cc3f2a7b`）：生成 bindName/bindNameOrNull 替换逐调用 resolve；简单签名交付函数值，泛型/重载等交付工具生成的 typed callable。原 API 投影纳入 Operation 接口及公开 DTO/callback 闭包。Diagnose 同 bundle A/B 的 v1/v2 在撤出、删原归档及 runtime.close 后验证绑定状态复用、独立根、suspend、T/T?、重载、DTO callback；随后定点验证 context 和 Int/String vararg。API31 AVD 分别为 2/0 和新增形态 1/0；KernelSnitch object 函数编译通过。默认参数省略、inline/reified、完整外部类型闭包和物理真机未据此关闭。
