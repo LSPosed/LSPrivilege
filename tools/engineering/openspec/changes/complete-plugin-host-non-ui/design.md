@@ -380,9 +380,9 @@ external resource importer与package importer复用`FixedInput`物理固定原�
 
 <a id="ordinary-codec-static-binding"></a>
 
-#### 普通 codec 的静态支持与原绑定接线（待用户批准的最小差异）
+#### 普通 codec 的静态支持与原绑定接线（已批准，实施中）
 
-**当前缺口与批准边界。** 路线图步骤7的普通 Resource 读写仍由 `ScopedResourceLibrary.resolve(codecPoint)` 请求 `ContractAwareExtensionArea`，但当前 `StandardBindingPlan.contextFor` 只提供普通扩展与 ResourceReader；旧 `admittedResourceContractFacts(properties)` 已无现行事实输入。包 Resource 和迁移的 canonical 接线通过，不代表该普通入口已通过。现有 `ResourceCodec.supportedContracts` 是可执行任意 Kotlin 的运行期 getter，不能在不构造业务实例时获得完整支持集合。补通原选择链属于已批准实施；以下要求普通 codec 作者补静态支持事实，是本次唯一待批准的作者合同差异，尚未实施。
+**当前缺口与批准边界。** 路线图步骤7的普通 Resource 读写仍由 `ScopedResourceLibrary.resolve(codecPoint)` 请求 `ContractAwareExtensionArea`，但当前 `StandardBindingPlan.contextFor` 只提供普通扩展与 ResourceReader；旧 `admittedResourceContractFacts(properties)` 已无现行事实输入。包 Resource 和迁移的 canonical 接线通过，不代表该普通入口已通过。现有 `ResourceCodec.supportedContracts` 是可执行任意 Kotlin 的运行期 getter，不能在不构造业务实例时获得完整支持集合。补通原选择链属于已批准实施；以下要求普通 codec 作者补静态支持事实，是本次唯一新增的作者合同差异。用户已明确批准并实施审查版 1984e4d2，当前进入接线实施。
 
 作者仍写原 contribution 与 supportedContracts；仅通过 codecPoint 参与 Host 自动选择的普通 codec，在唯一 SDK 的现有 data 块声明支持：
 
@@ -401,7 +401,7 @@ androidPlugin {
 
 **原位替换。** 原 StandardBindingPlan 保留 caller/domain 的未裁剪精确候选，对 codecPoint 请求先按静态 contract 支持过滤，再应用既有精确选择与唯一性判据；不能在已被扩展点基数裁剪后的 routes.extensions 上后滤。显式选择不支持请求 contract 时失败，不回退其他实现；候选不唯一或本次选择所需元数据不完整时，不构造任何业务 factory；已有精确选择时核对选中者的身份、支持事实与类型，不把无关候选的未知支持升级为全局阻断，损坏目录和类型图仍按原规则失败。普通 extensions/构造注入仍执行原扩展点基数规则，不通过此路径改成按发现顺序取第一。捕获后不读 live 目录、不重选新版本，实际 Class 身份校验与原材料保留继续使用现有图。接通后删除无消费者的旧 properties 事实解析，保留必要的原 contract-aware 消费入口，不另建并行 binding runtime。
 
-**必要验证范围。** 只在真实 Diagnose 中补一个对应场景：实际 codecPoint 普通创建/读取成功；同 contract 多候选无选择时冲突且零业务调用；精确选择不支持时无 fallback；未知支持不伪造唯一；选中实例 getter 否认已声明支持时失败且不重选；捕获后管理选择改变仍使用原实现。使用现有 bundled 打包、Host 与设备测试链，按实现差异补充静态声明校验；不重跑已通过的包 Resource、存储恢复或 native 场景，不建独立资格工程。上述均为待实施判据，尚无本批运行证据。作者自检及非作者 operation_binding_design_review 定点审查完成（2026-12-27，阻断0）；OpenSpec strict 和文档 diff-check 通过，仍待用户批准新增声明责任。
+**必要验证范围。** 只在真实 Diagnose 中补一个对应场景：实际 codecPoint 普通创建/读取成功；同 contract 多候选无选择时冲突且零业务调用；精确选择不支持时无 fallback；未知支持不伪造唯一；选中实例 getter 否认已声明支持时失败且不重选；捕获后管理选择改变仍使用原实现。使用现有 bundled 打包、Host 与设备测试链，按实现差异补充静态声明校验；不重跑已通过的包 Resource、存储恢复或 native 场景，不建独立资格工程。上述均为待实施判据，尚无本批运行证据。作者自检及非作者 operation_binding_design_review 定点审查完成（2026-12-27，阻断0）；OpenSpec strict 和文档 diff-check 通过，用户已于本轮批准新增声明责任；批准不代替实施与设备证据。
 
 #### ArtifactStore 与 Exporter
 
