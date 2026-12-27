@@ -2701,7 +2701,7 @@ flowchart LR
   FACTORY --> CALLER[调用者持有普通Operation / Contribution<br/>实例方法直接调用；无method-key dispatcher]
   FACTORY --> FUNCBIND[生成bindName / bindNameOrNull<br/>持有receiver的函数值或typed callable]
   FUNCBIND --> CALLER
-  FACTORY --> CONTEXT[原ScopedPluginContext / Settings / Storage / Files / Locale / Data<br/>普通对象持有服务；管理close不强制失效]
+  FACTORY --> CONTEXT[原ScopedPluginContext / Settings / Storage / Files / Locale / Data<br/>Settings/Storage按持久域及family隔离并捕获数据代<br/>普通对象持有服务；管理close不强制失效]
   CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>resolveOrNull核验冻结缺失Class / 完整集合]
   QUERIES --> FACTORY
   FACTORY --> EXPORTER[Exporter普通MULTIPLE贡献 / 精确ref选择]
@@ -2745,10 +2745,14 @@ Resource 原始来源当前证据：2026-12-26 原 Diagnose 独立贡献用例�
 
 Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 + BundledSQLiteDriver 2.7.1 的条目、不可变修订、内容状态、保留及迁移事实表，旧 resources.json 全量索引与 indexStates 已删除；新目录直接使用 catalog/resources.db，非空旧 JSON 显式拒绝，未增加导入迁移器。Resource 复用原 HostObjectWriter 的外部状态管理路径，不再写旧文件 ledger/deletion intent，未切换的 Artifact 等消费者保留原协议。Room 显式 TRUNCATE，由库对各连接设置 FULL；短写事务完成 revision/保留/删除决定后才进行物理回收，快照与打开 reader 分别保留，清理只重试未完成阶段。2026-12-26 最终 API31 AVD DiagnoseCallerRuntimeDeviceTest 2 tests / 0 failures / 0 errors / 0 skipped（XML 07:15:16），验证实际导入/复制/更新/删除/原始来源晚读取、snapshot.close 后 reader 继续读、写连接 FULL 与数据库发布失败不产生可见记录，以及同 caller bundle 的具体类双版本撤出后普通调用。未执行物理设备、断电恢复或强制 GC 资格。动态正文 schema、SQLite 字段投影、Jackson 构造与普通 ResourceReader contribution 现已接入原 read/snapshot 调用链；上述 07:15:16 记录仅为持久化替换当时的证据，不代表后续能力或整个 Resource 目标已经验收。
 
-标准 Resource 迁移现沿唯一 SDK 的 data 配置合并最终声明，由 Android Host 的 `migrateResources(targetInstallation, migrationId)` 解析并执行。作者仍发布普通 Operation/contribution；canonical codec 引用与实际 T 属于 Host 内部解析事实，公开 `PluginMigrationDescriptor` 不再要求 codec ref。迁移的逻辑正文与 prepared object 同属原 Room 状态，Commit 同事务发布新 revision、正文和 marker；已替换手工拼装 descriptor/authority/runtime 的 Manager 入口与旧按全局坐标选择的 CAS 中转。迁移当前仅使用目标 Feature 明确携带的 bundle 集合，未声明的外部依赖/配置不从任意 domain 或最高版本补齐。旧专有 manifest 的 Settings/Storage 路径及共享 Artifact/fixed-input 存储未随本批迁移。
+标准 Resource 迁移现沿唯一 SDK 的 data 配置合并最终声明，由 Android Host 的 `migrateResources(targetInstallation, migrationId)` 解析并执行。作者仍发布普通 Operation/contribution；canonical codec 引用与实际 T 属于 Host 内部解析事实，公开 `PluginMigrationDescriptor` 不再要求 codec ref。迁移的逻辑正文与 prepared object 同属原 Room 状态，Commit 同事务发布新 revision、正文和 marker；已替换手工拼装 descriptor/authority/runtime 的 Manager 入口与旧按全局坐标选择的 CAS 中转。迁移当前仅使用目标 Feature 明确携带的 bundle 集合，未声明的外部依赖/配置不从任意 domain 或最高版本补齐。此处 Resource 批次未迁移共享 Artifact/fixed-input 存储；Settings/Storage 的后续接线见下文。
 
 Resource 启动恢复现由原 PluginManager.buildRuntime 在 caller 准入前调用；扫描依据当前 Room 数据库，已删除对旧 JSON 索引存在性的依赖。Diagnose 复用实际发布事务失败形成的遗留对象，核对普通运行准备清除 Room 准备行及物理内容，并保留尚有 FrozenExport lease 的已删除资源供晚读取。该场景没有杀死进程，不作为进程死亡或断电恢复的替代证据。
 
 2026-12-27 显式可选 Operation（`9cee2294`）：原 ScopedOperations 对精确冻结合同缺失返回 null，未知或同名异 Class、歧义与构造失败继续报错；不扩展 nullable/default 自动 DI。当前工作树的真实 Diagnose 聚合和双版本调用用例在 API31 AVD 通过（2 tests / 0 failures/errors/skips），其中异 Class 来自第二次真实 Host capture。该可选绑定批未覆盖单函数绑定，本记录不外推物理真机或完整公开类型闭包。
 
 2026-12-27 已绑定函数 Operation（`cc3f2a7b`）：生成 bindName/bindNameOrNull 替换逐调用 resolve；简单签名交付函数值，泛型/重载等交付工具生成的 typed callable。原 API 投影纳入 Operation 接口及公开 DTO/callback 闭包。Diagnose 同 bundle A/B 的 v1/v2 在撤出、删原归档及 runtime.close 后验证绑定状态复用、独立根、suspend、T/T?、重载、DTO callback；随后定点验证 context 和 Int/String vararg。API31 AVD 分别为 2/0 和新增形态 1/0；KernelSnitch object 函数编译通过。默认参数省略、inline/reified、完整外部类型闭包和物理真机未据此关闭。
+
+Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigration 声明进入原生成目录与 Manager 命令，Android bootstrap 使用真实 hostDomainId 和目标安装，复用原 Freeze/Prepare/Commit 协调器。普通 Context、迁移和恢复共用 plugin-context/domains 下的域摘要＋Feature/bundle family 目录；Settings 按 authority 的实际代文件取得 DataStore，Storage 在对象创建时捕获 activeRoot。捕获后的旧写入留在旧代，Commit 只检查该类迁移的 authority/generation 与目标可用性；Resource 的 revision/CAS 不变。旧固定 Settings 打开路径、Storage 每次读取 live activeRoot 及 Settings/Storage 的 Commit 内容摘要冲突检查已被原位替换。
+
+2026-12-27 API31 AVD 的真实 Diagnose settingsAndStorageMigrationsKeepDomainAndCapturedGenerations 通过（1 test / 0 failures/errors/skips，03:26:46）：覆盖双域、未启用且域外目标、捕获后旧写入、幂等、失败不切代、新 Host 读取新代及旧对象保持旧代。原 Resource 进程恢复用例因域路径变化调整等待点定位，定点复验通过（1/0，03:27:34）。这些证据不代表 Settings/Storage 提交窗口进程死亡、断电或物理真机通过；捕获异常准备对象清理由代码审查核对，未故障注入。
