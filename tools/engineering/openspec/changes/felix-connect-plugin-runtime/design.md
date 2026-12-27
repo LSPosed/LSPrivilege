@@ -226,7 +226,7 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 必要验证仅为 `:plugin-devel:api:generatePluginApiDump :shared:compileAndroidMain`，retired-operation-descriptors.log SUCCESS11s；移除三类后实际 dump 额外暴露既有 baseline 漏记已批准 Operations.resolveOrNull 的两行，已按当前真实 dump 定点补齐，无生产 API 新增。最终 baseline 与实际 dump 字节相同，diff 检查通过；没有运行设备用例或无关测试。非作者 optional_operation_code_review 定点复核删除边界、alias 及 baseline 补记，无具名阻断。
 
-**普通对象释放后的材料回收：实际失败与引用来源（2026-12-27，未关闭）。** 新增真实 Diagnose ordinaryCallerKeepsMaterialUntilItsReferencesAreReleased 用例，经原 Host 安装、全局启用、域选择和 prepare 创建普通 diagnose.version；撤出/close 后仅由测试 AtomicReference 持有业务对象，材料仍存在且 identity 可调用。准备在独立普通 helper 内完成，返回值只含业务对象 holder、实现 loader 的 WeakReference/ReferenceQueue 和路径；不执行 native，不把准备 runtime 或 Class 带回测试外层。释放 holder 后请求 GC，15 秒内未观察到 loader 入队，ordinary-caller-reclamation-enabled.log FAILED19s，API31 ARM64 AVD XML2026-12-27T06:32:29，1/1。此前两次失败分别是新增用例错误的方法名和漏全局启用，均未进入回收验证，不归因为生命周期缺陷。
+**普通对象释放后的材料回收：初始失败与引用来源（2026-12-27，后续修复见下）。** 新增真实 Diagnose ordinaryCallerKeepsMaterialUntilItsReferencesAreReleased 用例，经原 Host 安装、全局启用、域选择和 prepare 创建普通 diagnose.version；撤出/close 后仅由测试 AtomicReference 持有业务对象，材料仍存在且 identity 可调用。准备在独立普通 helper 内完成，返回值只含业务对象 holder、实现 loader 的 WeakReference/ReferenceQueue 和路径；不执行 native，不把准备 runtime 或 Class 带回测试外层。释放 holder 后请求 GC，15 秒内未观察到 loader 入队，ordinary-caller-reclamation-enabled.log FAILED19s，API31 ARM64 AVD XML2026-12-27T06:32:29，1/1。此前两次失败分别是新增用例错误的方法名和漏全局启用，均未进入回收验证，不归因为生命周期缺陷。
 
 对实际失败进程增加只读诊断后，ordinary-caller-reflection-cache-diagnostic.log 的 API31 AVD XML2026-12-27T06:35:06（1/1）明确报告 kotlin.reflect.jvm.internal.CachesKt 的 CACHE_FOR_BASE_CLASSIFIERS 和 K_CLASS_CACHE 均以 DiagnosePrivateDocument 的实际 Class 为强 key，且其 loader 正是待回收实现 loader。该诊断没有清理或改写缓存；临时读取私有 cache 字段的代码已移除，回归用例保持真实未通过状态、未作为完成实现提交。
 
@@ -234,13 +234,19 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 设计咨询 operation_binding_design_review 只读确认：现有 ResourceDataSchema 可用于避免准备期不必要的 KType 创建，但 read/snapshot 的 typeOf、ResourceDataMapping 的成员/构造反射及 Jackson KotlinModule 仍会触发该缓存，故只延迟元数据不能关闭真实 Resource 后回收。最小完整候选为保留当前映射并治理所选 kotlin-reflect fallback cache；全面生成 accessor/constructor 与替代 KType 则是更大的设计差异。候选尚未批准/实施，不提高 minSdk，不全局清空缓存、不把弱 key 加强 value 当修复，也不将本次失败改记为通过。后续须分别验证未使用 Resource 和实际 Resource/Jackson 使用后的释放，原业务对象继续可用合同不变。
 
-**反射缓存局部兼容修复（2026-12-27，设计审查无阻断，实施中）。** 保持现有 Resource KType、Jackson KotlinModule、Operation 作者与调用者接口；不以准备期延迟 typeOf 代替修复。候选在现有 plugin-devel/sdk-gradle-plugin 构建逻辑中，通过 Gradle artifact transform 为 Host Android 运行依赖产生唯一 kotlin-reflect 工件，仅替换 API34 以下实际使用的 ConcurrentHashMapCache 实现；不添加 SDK 插件 ID、工程模块或运行时缓存管理 API，不更改编译器/Gradle 自身的 kotlin-reflect。应用、worker 所在 APK 与 shared 的设备测试必须消费同一变换规则，未覆盖的消费者不能算完成。公开 AGP/Gradle 接入和最终依赖选择仍须实施时核实，不以登记 transform 当作实际生效。
+**反射缓存局部兼容修复（2026-12-27，937995e6）。** 保持现有 Resource KType、Jackson KotlinModule、Operation 作者与调用者接口；不以准备期延迟 typeOf 代替修复。候选在现有 plugin-devel/sdk-gradle-plugin 构建逻辑中，通过 Gradle artifact transform 为 Host Android 运行依赖产生唯一 kotlin-reflect 工件，仅替换 API34 以下实际使用的 ConcurrentHashMapCache 实现；不添加 SDK 插件 ID、工程模块或运行时缓存管理 API，不更改编译器/Gradle 自身的 kotlin-reflect。应用、worker 所在 APK 与 shared 的设备测试必须消费同一变换规则，未覆盖的消费者不能算完成。公开 AGP/Gradle 接入和最终依赖选择仍须实施时核实，不以登记 transform 当作实际生效。
 
 缓存以弱 Class key、弱 value 保存计算结果，避免 value→Class→loader 反向保活。map 读写使用同一锁；compute 在锁外执行，随后重新取得锁，返回并发已发布的活 value 或安装本次结果。compute 抛错时不写缓存；get 返回的对象在调用期间由普通强引用保持。clear 只清当前缓存，不承担插件退休或材料删除；不得加入运行时反射清全局缓存、人工 enqueue 或以 session close 触发失效。类型仍由实际 Class 判定，不改用 FQN；泛型缓存的外层 value 也必须弱持有，其内含 KType 的 map 不能再被全局强根持有。允许缓存结果重算，不能将弱缓存导致的重算误当作业务实例重建；Kotlin 现有 ClassValue 分支本就允许缓存值回收后重算，具体 public 语义仍需定点核对。
 
 补丁只针对选定 kotlin-reflect 2.5.0 的目标 class；当前 javap ABI 为包私有 final ConcurrentHashMapCache extends CacheByClass，构造 Function1、get(Class):Object、clear():void。构建应核对输入版本、目标 class 内容身份及 ABI，不匹配时具名失败，不能静默使用未修复分支；保留上游其他条目及许可，不增加同名 class 覆盖顺序。实现优先把逻辑放入被替换 class，避免增加 SDK runtime helper 的二进制依赖。维护代价是 kotlin-reflect 升级时复核这一内部类与变换规则；上游修复后删除变换，不保留平行缓存实现。独立 operation_binding_design_review 对本节定点审查无阻断，确认不改变已批准合同、owner、物理边界或验收原则，按既有修复授权实施，不新增请批。尚无修复后运行证据，不宣称已消除所有保活根。
 
 验收沿既有 Diagnose 真实 Host 路径分别覆盖普通 Operation 和实际 Resource/Jackson 使用后的持有/释放：持有期间撤出并关闭准备 handle，原对象与固定内容继续可用；释放所有真实 owner 后，观察 loader 的 ReferenceQueue 和实际材料删除。测试不得持有准备图、Class 或反射结果作为隐藏根，不能通过主动清缓存取得通过；超时作为待调查失败，不推导 JVM 必须在固定时限 GC。需要核验运行 APK 实际含变换后的类，不能以 JVM 单测或构建成功代替 Android 行为。API31 ARM64 AVD 结果与物理真机证据继续分列。
+
+**局部修复实施证据（2026-12-27）。** 原 SDK 构建逻辑新增 AndroidReflectionCacheCompatibility，使用 AGP 公开 Component.runtimeConfiguration 请求 Gradle 工件变换；非 kotlin-reflect JAR 原样透传，目标仅替换已固定摘要的 ConcurrentHashMapCache。最初把属性放到组件 metadata 导致变换前 variant 不匹配，构建7秒失败，未运行测试；改为 artifactTypes 属性后，ordinary-caller-weak-reflection-artifact.log SUCCESS40s，API31 ARM64 AVD XML06:49:44，1/0，实际持有期间调用成功、释放后 loader 入队且材料删除。
+
+补充真实 Resource/Jackson 路径时，首次 source List 与请求 Iterable 的静态覆盖被拒（XML06:50:32），这项容器可赋值兼容仍待原 Resource 匹配职责处理，未通过放宽规则掩盖。为了明确触达泛型缓存，真实 DiagnosePrivateReader 改返回 DiagnosePrivateGroup<DiagnosePrivateDocument>，rows 与既有请求均为 Iterable；生成 typeOf 的实际类型参数已核实。第二次失败（XML06:51:10）定位为生成目录把未标注问号的 T 按可空上界替换成 DTO?，并非缓存回收失败。停批 debug 后，ResourceReaderFacts 两处类型参数替换改用 isMarkedNullable，只把显式 T? 加为可空，保持实际入参自身可空性；不给作者 T 加 Any 上界。resource-caller-generic-nullability-fix.log SUCCESS8s，API31 ARM64 AVD XML06:52:47，1/0，真实读取返回 [1.0.0]、未触发 unrequested getter，随后 loader 入队、材料删除。
+
+正式 :androidApp:assembleDebug SUCCESS27s，日志 build/androidApp/reflection-cache-integration.log；apkanalyzer 分别核查设备测试 APK 与正式 LSPrivilege-v2.0.12(1842)-arm64-v8a-debug.apk，实际 DEX 的 fallback 含 WeakHashMap、WeakReference 值、同步 cached/publish/clear 与锁外 compute 路径。此证据证明正式 APK 纳入补丁，不代表已执行 worker/物理真机或所有平台回收。运行中没有清 Kotlin 全局缓存、人工 enqueue 或引入会话关闭失效；API34+ 分支未改。非作者 optional_operation_code_review 对本批缓存、Gradle接线、KSP可空替换与真实Diagnose用例差异复核，无确认阻断；实现提交937995e6，仅纳入构建脚本本批接线hunk，保留其他工作树改动。此处关闭已定位API31缓存强根，不代表整体路线图或完整V6已完成。
 
 ### 2. 唯一选择权威、打包与合同Class身份
 
