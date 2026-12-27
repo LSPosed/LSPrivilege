@@ -176,6 +176,7 @@ kotlin {
             resources.srcDir(files(diagnoseRepositoryTestResources).builtBy(stageDiagnoseRepositoryTestResources))
             dependencies {
                 implementation("androidx.test:runner:1.7.0")
+                implementation("net.java.dev.jna:jna:5.19.1@aar")
                 implementation("androidx.test.ext:junit:1.3.0")
                 implementation("androidx.compose.ui:ui-test-junit4:1.12.1")
                 implementation("org.apache.logging.log4j:log4j-core:2.26.1")

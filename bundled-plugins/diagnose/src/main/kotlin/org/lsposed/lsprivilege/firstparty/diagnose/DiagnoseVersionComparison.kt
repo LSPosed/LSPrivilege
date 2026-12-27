@@ -22,6 +22,8 @@ class DiagnoseVersionComparison(private val first: DiagnoseCallerA, private val 
         }.sorted()
     }
 
+    fun jnaSnapshots(): List<String> = listOf(first.jnaSnapshot(), second.jnaSnapshot())
+
     fun nativeSnapshots(): List<String> = listOf(first.nativeSnapshot(), second.nativeSnapshot())
 
     fun selfReturns(): List<String> = listOf(first.selfReturns(), second.selfReturns())

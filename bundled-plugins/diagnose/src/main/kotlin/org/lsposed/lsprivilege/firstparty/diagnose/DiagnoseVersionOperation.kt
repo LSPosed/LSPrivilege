@@ -25,6 +25,8 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
         return "${DiagnoseLateVersion.read()}:$value:$fraction"
     }
 
+    fun jnaSnapshot(): String = DiagnoseNativeVersion.jnaRead()
+
     fun nativeSnapshot(): String = DiagnoseNativeVersion.read()
 
     fun self(): DiagnoseVersionOperation = this

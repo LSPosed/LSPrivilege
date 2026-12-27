@@ -720,6 +720,15 @@ class DiagnoseCallerRuntimeDeviceTest {
             orphanKeys.forEach { key -> assertTrue("Orphan content must be physically reclaimed", Files.notExists(objects.resolve("$key.object"))) }
             assertEquals(listOf("one:1", "two:1"), type.getMethod("nativeSnapshots").invoke(caller))
             assertEquals(listOf("one:2", "two:2"), type.getMethod("nativeSnapshots").invoke(another))
+            val firstJna = (type.getMethod("jnaSnapshots").invoke(caller) as List<*>).map { it.toString() }
+            val secondJna = (type.getMethod("jnaSnapshots").invoke(another) as List<*>).map { it.toString() }
+            assertEquals(listOf("one", "two"), firstJna.map { it.substringBefore(':') })
+            assertEquals(listOf("one", "two"), secondJna.map { it.substringBefore(':') })
+            val firstCounts = firstJna.map { it.substringAfter(':').toInt() }
+            val secondCounts = secondJna.map { it.substringAfter(':').toInt() }
+            assertTrue(firstCounts[0] > 0)
+            assertEquals(firstCounts[0], firstCounts[1])
+            assertEquals(firstCounts.map { it + 1 }, secondCounts)
             assertEquals(listOf("diagnose.document.v7", "diagnose.document.v7"), type.getMethod("resourceContracts").invoke(caller))
             assertEquals(expectedIdentities, type.getMethod("selfReturns").invoke(caller))
             assertEquals(listOf("one:field", "two:field"), type.getMethod("fieldValues").invoke(caller))

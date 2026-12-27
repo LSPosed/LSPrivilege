@@ -55,6 +55,8 @@ class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, private v
         return output.values.single().text
     }
 
+    fun jnaSnapshot(): String = operation.jnaSnapshot()
+
     fun nativeSnapshot(): String = operation.nativeSnapshot()
 
     fun selfReturns(): String {
