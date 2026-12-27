@@ -18,6 +18,11 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
     private val domainMarkerKey = stringPreferencesKey("diagnose.domain.marker")
 
     suspend fun privateResourceValues(): List<String> {
+        val created = context.storage.resolveData("reader-created.txt")
+        Files.deleteIfExists(created)
+        val incompatible = context.resourceLibrary.read<DiagnosePlanGroupSetHeading>(key = "version")
+        check(incompatible is ResourceReadResult.NotCovered) { "$incompatible" }
+        check(Files.notExists(created)) { "An incompatible collection request must not construct the reader" }
         val result = context.resourceLibrary.read<DiagnosePlanGroupHeading>(key = "version")
         check(result is ResourceReadResult.Value) { "$result" }
         return result.value.rows.map { it.displayName }

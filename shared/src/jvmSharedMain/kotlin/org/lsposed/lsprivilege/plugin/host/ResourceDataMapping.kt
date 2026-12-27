@@ -171,7 +171,7 @@ internal class ResourceDataMapping {
                 }
             } else if (sourceRecord != null || targetRecord != null) {
                 problems += "$path: missing record field schema"
-            } else if (resourceDataClassifier(source.classifier) != resourceDataClassifier(target.classifier) || source.arguments.size != target.arguments.size) {
+            } else if (!classifierCovers(source.classifier, target.classifier) || source.arguments.size != target.arguments.size) {
                 problems += "$path: ${source.classifier} does not cover ${target.classifier}"
             } else source.arguments.zip(target.arguments).forEachIndexed { index, (actual, needed) ->
                 if (actual.type == null || needed.type == null || actual.variance != needed.variance) {
@@ -181,6 +181,19 @@ internal class ResourceDataMapping {
         }
         check(sourceSchema.root, requestedSchema.root, "$")
         return problems.distinct()
+    }
+
+    private fun classifierCovers(source: String, target: String): Boolean {
+        val actual = resourceDataClassifier(source)
+        val requested = resourceDataClassifier(target)
+        if (actual == requested) return true
+        // Preserve collection semantics: widening to an iterable does not authorize List/Set conversion.
+        return when (actual) {
+            "kotlin.collections.List", "kotlin.collections.Set" ->
+                requested == "kotlin.collections.Collection" || requested == "kotlin.collections.Iterable"
+            "kotlin.collections.Collection" -> requested == "kotlin.collections.Iterable"
+            else -> false
+        }
     }
 
     /** Only type and mapper metadata are inspected; no target or key is instantiated. */
