@@ -85,6 +85,12 @@
 
 测试收口提交 `8a9e4e06`，非作者 optional_operation_code_review 对这两个测试文件定点复核无确认阻断；生产接口未改，工作树其他改动未夹带。
 
+**Artifact 导入取消实施（2026-12-27）。** 原 `PluginDataRuntime.ArtifactManagerImpl.ingest` 在创建 writer 前、每次同步读取前后及取得发布锁后检查调用协程的取消状态；已取消的未发布输入沿原关闭／清理路径退出，不改变已经发布后的结果判定。真实 Diagnose 的普通 Operation 在 reader 正常返回一个字节时取消子 Job，验证取消传播、只读取一次、reader 关闭和原目录内容不变；reader 本身不抛取消异常。复用原 Host 准备及 `openDataRuntime(AndroidPluginDocumentIo)`，管理 runtime 关闭后仍由普通对象执行，不新建测试工程。首轮 helper 漏开 Data runtime，失败停在 `Host Data runtime has not been opened`，未触达本批行为；补齐与正式 Host 相同的初始化后，仅重跑该受影响方法。
+
+命令使用 `ANDROID_SERIAL=adb-QV770MFGJ1-XxNlpb._adb-tls-connect._tcp ./gradlew :shared:connectedAndroidDeviceTest -PminifyPluginRuntimeTests=true -Pandroid.injected.device.serial=adb-QV770MFGJ1-XxNlpb._adb-tls-connect._tcp -Pandroid.testInstrumentationRunnerArguments.class=org.lsposed.lsprivilege.data.plugin.DiagnoseCallerRuntimeDeviceTest#cancelledArtifactImportStopsWithoutPublishing --console=plain`。实体 A301SO/API35 通过（35s，XML 2026-12-27T08:05:52，1/0）；原日志 `shared/build/diagnose-a301so-artifact-import-cancel.log`、最终日志 `shared/build/diagnose-a301so-artifact-import-cancel-data.log`。证据仅覆盖该取消路径，不承诺抢占打断阻塞中的同步 I/O，不代表 Resource codec 的 ByteArray 接口已改为流式，也不关闭整个 Data 批次。
+
+代码提交 `1309213e`；非作者 optional_operation_code_review 定点复核无确认阻断，未重复运行门禁。提交仅包含取消处理及其真实 Diagnose 场景，未夹带既有 JavaCPP 用例或其他暂存改动。
+
 <a id="operation-binding-contract"></a>
 
 #### Operation：先绑定再使用、可选引用及类型分发
