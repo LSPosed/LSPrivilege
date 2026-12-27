@@ -11,6 +11,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -39,7 +41,7 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
         val context = instrumentation.context
         val authority = "${context.packageName}.plugin-archive-test"
         val uri = Uri.parse("content://$authority/archive")
-        val resource = "scan-distributions/scan-owner-1.0.0-android.zip"
+        val resource = "diagnose-distributions/diagnose-1.0.0-android.zip"
         val archive = requireNotNull(javaClass.classLoader!!.getResourceAsStream(resource)) {
             "Missing built distribution $resource"
         }.use { it.readBytes() }
@@ -63,7 +65,7 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertEquals(installed.archiveSha256, standard.archiveSha256)
             assertEquals(sha256(archive), standard.archiveSha256)
             assertEquals(installed.features.single().id, standard.features.single().id)
-            assertEquals("scan-owner", standard.features.single().id.artifactId)
+            assertEquals("diagnose", standard.features.single().id.artifactId)
             assertEquals(PluginArchiveSourceKind.LOCAL_USER, requireNotNull(standard.source).kind)
             assertEquals(installed.source, standard.source)
             assertTrue(standard.declarationCatalog.single().bundles.single().state is DeclarationCatalogState.Available)
@@ -104,6 +106,8 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertTrue((PluginManager(root, compatibility()).refreshManagement()
                 .standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled.isEmpty())
             reopened.setFeatureGloballyEnabled(identity, true)
+            val beforeReplacementRevision = (reopened.refreshManagement().standardFeatureManagement
+                as FeatureManagementDiagnostic.Valid).state.revision
             val replacementBytes = updatedArchive(archive)
             val replacementIdentity = InstalledFeatureIdentity(sha256(replacementBytes), identity.featureId)
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(replacementBytes)
@@ -111,12 +115,12 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
                 AndroidContentUriPluginArchiveSource(context.contentResolver, uri,
                     replacementBytes.size.toLong(), replacementIdentity.archiveSha256))
             val updated = PluginManager(root, compatibility()).refreshManagement()
-            assertEquals(FeatureManagementState(setOf(replacementIdentity), setOf(identity)),
+            assertEquals(FeatureManagementState(setOf(replacementIdentity), setOf(identity), beforeReplacementRevision + 1),
                 (updated.standardFeatureManagement as FeatureManagementDiagnostic.Valid).state)
             assertEquals(FeatureUninstallResult.PendingReclamation(replacementIdentity),
                 reopened.requestFeatureUninstall(replacementIdentity))
             val withdrawn = PluginManager(root, compatibility()).refreshManagement()
-            assertEquals(FeatureManagementState(emptySet(), setOf(identity, replacementIdentity)),
+            assertEquals(FeatureManagementState(emptySet(), setOf(identity, replacementIdentity), beforeReplacementRevision + 2),
                 (withdrawn.standardFeatureManagement as FeatureManagementDiagnostic.Valid).state)
             assertEquals(2, withdrawn.standardDistributions.size)
             assertTrue(Files.isRegularFile(standard.bundleFile(standard.bundles.single())))
@@ -125,7 +129,7 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             val restored = reopened.installDistribution(AndroidContentUriPluginArchiveSource(context.contentResolver, uri,
                 archive.size.toLong(), identity.archiveSha256))
             assertEquals(standard.source, restored.source)
-            assertEquals(FeatureManagementState(emptySet(), setOf(replacementIdentity)),
+            assertEquals(FeatureManagementState(emptySet(), setOf(replacementIdentity), beforeReplacementRevision + 3),
                 (PluginManager(root, compatibility()).refreshManagement().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state)
             assertEquals(selection, reopened.selectionSnapshot())
         } finally {
@@ -167,13 +171,30 @@ class AndroidContentUriPluginArchiveSourceDeviceTestProvider : ContentProvider()
     override fun onCreate(): Boolean = true
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        require(mode == "r") { "test provider is read-only" }
-        val (read, write) = ParcelFileDescriptor.createPipe()
-        val snapshot = publishedBytes
-        Thread({
-            ParcelFileDescriptor.AutoCloseOutputStream(write).use { it.write(snapshot) }
-        }, "plugin-archive-test-provider").start()
-        return read
+        if (failNextOpen) {
+            failNextOpen = false
+            throw java.io.FileNotFoundException("fixture provider open failed")
+        }
+        return when {
+            mode == "r" -> {
+                val (read, write) = ParcelFileDescriptor.createPipe()
+                val snapshot = publishedBytes
+                Thread({
+                    ParcelFileDescriptor.AutoCloseOutputStream(write).use { it.write(snapshot) }
+                }, "plugin-archive-test-provider-read").start()
+                read
+            }
+            mode.startsWith("w") -> {
+                val (read, write) = ParcelFileDescriptor.createPipe()
+                val completion = writeCompletion
+                Thread({
+                    capturedBytes = ParcelFileDescriptor.AutoCloseInputStream(read).use { it.readBytes() }
+                    completion.countDown()
+                }, "plugin-archive-test-provider-write").start()
+                write
+            }
+            else -> throw java.io.FileNotFoundException("unsupported fixture mode $mode")
+        }
     }
 
     override fun getType(uri: Uri): String = "application/zip"
@@ -199,9 +220,29 @@ class AndroidContentUriPluginArchiveSourceDeviceTestProvider : ContentProvider()
     companion object {
         @Volatile
         private var publishedBytes = byteArrayOf()
+        @Volatile
+        private var capturedBytes = byteArrayOf()
+        @Volatile
+        private var writeCompletion = CountDownLatch(0)
+        @Volatile
+        private var failNextOpen = false
 
         fun publish(bytes: ByteArray) {
             publishedBytes = bytes.copyOf()
+        }
+
+        fun prepareWrite() {
+            capturedBytes = byteArrayOf()
+            writeCompletion = CountDownLatch(1)
+        }
+
+        fun awaitWrite(): ByteArray {
+            check(writeCompletion.await(10, TimeUnit.SECONDS)) { "fixture provider write timed out" }
+            return capturedBytes.copyOf()
+        }
+
+        fun failNextOpen() {
+            failNextOpen = true
         }
     }
 }
