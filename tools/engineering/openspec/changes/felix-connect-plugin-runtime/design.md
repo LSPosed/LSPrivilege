@@ -234,6 +234,14 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 设计咨询 operation_binding_design_review 只读确认：现有 ResourceDataSchema 可用于避免准备期不必要的 KType 创建，但 read/snapshot 的 typeOf、ResourceDataMapping 的成员/构造反射及 Jackson KotlinModule 仍会触发该缓存，故只延迟元数据不能关闭真实 Resource 后回收。最小完整候选为保留当前映射并治理所选 kotlin-reflect fallback cache；全面生成 accessor/constructor 与替代 KType 则是更大的设计差异。候选尚未批准/实施，不提高 minSdk，不全局清空缓存、不把弱 key 加强 value 当修复，也不将本次失败改记为通过。后续须分别验证未使用 Resource 和实际 Resource/Jackson 使用后的释放，原业务对象继续可用合同不变。
 
+**反射缓存局部兼容修复（2026-12-27，设计审查无阻断，实施中）。** 保持现有 Resource KType、Jackson KotlinModule、Operation 作者与调用者接口；不以准备期延迟 typeOf 代替修复。候选在现有 plugin-devel/sdk-gradle-plugin 构建逻辑中，通过 Gradle artifact transform 为 Host Android 运行依赖产生唯一 kotlin-reflect 工件，仅替换 API34 以下实际使用的 ConcurrentHashMapCache 实现；不添加 SDK 插件 ID、工程模块或运行时缓存管理 API，不更改编译器/Gradle 自身的 kotlin-reflect。应用、worker 所在 APK 与 shared 的设备测试必须消费同一变换规则，未覆盖的消费者不能算完成。公开 AGP/Gradle 接入和最终依赖选择仍须实施时核实，不以登记 transform 当作实际生效。
+
+缓存以弱 Class key、弱 value 保存计算结果，避免 value→Class→loader 反向保活。map 读写使用同一锁；compute 在锁外执行，随后重新取得锁，返回并发已发布的活 value 或安装本次结果。compute 抛错时不写缓存；get 返回的对象在调用期间由普通强引用保持。clear 只清当前缓存，不承担插件退休或材料删除；不得加入运行时反射清全局缓存、人工 enqueue 或以 session close 触发失效。类型仍由实际 Class 判定，不改用 FQN；泛型缓存的外层 value 也必须弱持有，其内含 KType 的 map 不能再被全局强根持有。允许缓存结果重算，不能将弱缓存导致的重算误当作业务实例重建；Kotlin 现有 ClassValue 分支本就允许缓存值回收后重算，具体 public 语义仍需定点核对。
+
+补丁只针对选定 kotlin-reflect 2.5.0 的目标 class；当前 javap ABI 为包私有 final ConcurrentHashMapCache extends CacheByClass，构造 Function1、get(Class):Object、clear():void。构建应核对输入版本、目标 class 内容身份及 ABI，不匹配时具名失败，不能静默使用未修复分支；保留上游其他条目及许可，不增加同名 class 覆盖顺序。实现优先把逻辑放入被替换 class，避免增加 SDK runtime helper 的二进制依赖。维护代价是 kotlin-reflect 升级时复核这一内部类与变换规则；上游修复后删除变换，不保留平行缓存实现。独立 operation_binding_design_review 对本节定点审查无阻断，确认不改变已批准合同、owner、物理边界或验收原则，按既有修复授权实施，不新增请批。尚无修复后运行证据，不宣称已消除所有保活根。
+
+验收沿既有 Diagnose 真实 Host 路径分别覆盖普通 Operation 和实际 Resource/Jackson 使用后的持有/释放：持有期间撤出并关闭准备 handle，原对象与固定内容继续可用；释放所有真实 owner 后，观察 loader 的 ReferenceQueue 和实际材料删除。测试不得持有准备图、Class 或反射结果作为隐藏根，不能通过主动清缓存取得通过；超时作为待调查失败，不推导 JVM 必须在固定时限 GC。需要核验运行 APK 实际含变换后的类，不能以 JVM 单测或构建成功代替 Android 行为。API31 ARM64 AVD 结果与物理真机证据继续分列。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
