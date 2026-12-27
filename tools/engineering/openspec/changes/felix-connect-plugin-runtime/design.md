@@ -202,6 +202,12 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 必要排障：sourceSets不接受Provider，裸DirectoryProperty又丢失任务输出依赖，前两次只到配置失败；按本机AGP SourceDirectoriesImpl公开接线，将DirectoryProperty绑定到Sync task输出并注册generated source。实际运行随后暴露AGP不会把Java resources里的.so作为JNI打包，改用jniLibs入口；未关闭校验或通过手工预加载绕过。最终private-jna-native-source-diagnose.log SUCCESS8s，ARM64 API31 AVD XML2026-12-27T05:45:25，原独立contribution私有JNA与原具体类双版本共享JNA用例2/0。此前private-jna-task-output-diagnose.log为1失败/1通过，不算本批通过。非作者optional_operation_code_review对Host路由、类身份/native调用与最终jniLibs/task-output接线定点复核无具名问题。当前证据不外推最终GC/native unload、不同版本JNA ABI组合、物理真机或完整V6。
 
+**多代码根具体类投影（2026-12-27，`b5f663ea`）。** 原 AndroidDexBundleTask 的单一根前置条件会让携带嵌套 JAR 的插件跳过 Operation/API 投影。本批在同一转换入口汇集已声明代码根的逻辑 class，拒绝重复 class；OperationClassProjection 返回实现 class 的原始来源，再按原 root 回写，嵌套 JAR 保留其资源，目录根只替换所属 class。API 继续由同一个投影结果生成，不新增 loader 或调用分发层。
+
+真实 Diagnose 既有 v2 发行产物携带嵌套 JNA 及其 JNI，v1 维持 Host 共享 JNA；原双版本用例在撤出、删除归档及 close 后核两种 JNA 的实际 defining loader，并执行具体类/object/函数与 native 调用。两版最终 API 摘要相同（1c39e337583699f920bd998e651c838a86cdc2761219af519734e4fcc6bd6141，37 classes），均含版本私有 DiagnoseVersionOperation__Implementation；只有 v2 含私有 NativeLibrary 及嵌套 DEX。共享/私有 JNA 不承诺相同计数初值，因此断言各自为正并各自递增 1，保留版本标签、精确文件及类型来源断言，不把 namespace 初值相等当业务要求。
+
+本轮 multiple-code-roots-diagnose.log SUCCESS45s；ARM64 API31 AVD XML2026-12-27T05:55:44，原双版本及独立贡献用例2 tests / 0 failures / 0 errors / 0 skipped。非作者 optional_operation_code_review 定点复核四个代码文件，未发现具名问题；审查未运行构建。该证据覆盖外层 Operation 与嵌套私有库的实际组合；嵌套根内声明 Operation、任意继承/外部公开类型闭包、不同 JNA 版本 ABI、物理真机及最终卸载/GC 未由此证明。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
