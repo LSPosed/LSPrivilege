@@ -63,6 +63,10 @@
 
 唯一公开构建入口为`org.lsposed.lsprivilege.plugin-sdk`，真实SDK源码/配置归`plugin-devel`，根settings通过`pluginManagement.includeBuild("plugin-devel/sdk-gradle-plugin")`加载同目录的SDK构建，随主工程导入、不另行手工链接；用户已明确删除根`buildSrc`，不恢复薄bootstrap；真实bundled已使用此入口，旧producer ID/实现已删除且不留别名，不把旧.glplugin包装为标准ZIP。KernelSnitch直接标记具体Operation类，不增加interface+Contribution拆分。真实业务测试以Diagnose及独立Provider为入口，不恢复example。
 
+**发行 SDK ABI 保留接线（2026-12-27）。** 动态插件 DEX 与 Host 分别编译，Host R8 不能仅凭静态引用删改 SDK。原 release 基线将 `PluginDefinitionProvider` 改名为 `ca4`、`CollectionsKt` 改名为 `f60`，实际 APK 无原名 `PluginContext`。本批在原 api JAR 的 `META-INF/proguard` 交付 SDK/SPI、元数据及 SDK 已导出的共享库 public/protected 入口规则；JNA 的 JNI/反射入口保留全部成员。UI SDK 的 KMP Android 产物没有自动携带共享资源规则，因此通过原 android DSL 的 `optimization.consumerKeepRules.file` 引用同一规则文件，保留 plugin.ui 与 Compose runtime 入口，不新增 SDK 插件或模块。Android 不提供的 JNA AWT 窗口辅助类型、Log4j Core javac/GraalVM 处理器类型仅按实际缺失类作精确 dontwarn，不关闭 R8。
+
+原 `:androidApp:assembleRelease` 在修正后通过（41s，`build/androidApp/plugin-sdk-release-android-abi.log`）；api.jar 与 UI consumer 导出规则逐字核验一致。最终 `LSPrivilege-v2.0.12(1849)-arm64-v8a-release.apk` 的 mapping 核对 PluginContext、Operations、ResourceReader、PluginDefinitionProvider、AttackUiProfile、CollectionsKt、Composer 均保留原名；apkanalyzer 核对 Operations 的 resolve/resolveOrNull、泛型签名及 Kotlin Metadata 存在。非作者 optional_operation_code_review 对四文件定点审查无确认阻断。这关闭本批已确认的发行产物 ABI 删除/改名问题，不代表所有动态符号或 minified Diagnose 运行已通过；完整压缩版调用链、真机与 Container 仍按原门保留未验证边界。先前失败日志分别记录 Diagnose JavaCPP 编译依赖缺失和 R8 缺失平台类型，不以最终成功抹去排障记录。
+
 <a id="operation-binding-contract"></a>
 
 #### Operation：先绑定再使用、可选引用及类型分发
