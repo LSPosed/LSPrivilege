@@ -38,10 +38,11 @@ class RuntimeDiagnoseCheck : DiagnoseCheck {
         val name = System.getProperty("java.vm.name").orEmpty()
         val version = System.getProperty("java.vm.version").orEmpty()
         val nativeCount = DiagnoseProviderNative.next()
+        val privateJnaCount = DiagnoseProviderNative.privateJnaRead()
         return DiagnoseCheckResult(
             id = "runtime",
-            passed = name.isNotBlank() && version.isNotBlank() && nativeCount > 0,
-            detail = if (name.isBlank()) "Runtime identity is unavailable" else "$name $version; native=$nativeCount",
+            passed = name.isNotBlank() && version.isNotBlank() && nativeCount > 0 && privateJnaCount > 0,
+            detail = if (name.isBlank()) "Runtime identity is unavailable" else "$name $version; native=$nativeCount; private-jna=$privateJnaCount",
         )
     }
 }

@@ -370,7 +370,9 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(setOf("app-uid", "runtime"), checks.map { it.javaClass.getMethod("getId").invoke(it) }.toSet())
             assertEquals(2, checks.size)
             val nativeCheck = checks.single { it.javaClass.getMethod("getId").invoke(it) == "runtime" }
-            assertTrue(nativeCheck.javaClass.getMethod("getDetail").invoke(nativeCheck).toString().endsWith("native=1"))
+            val nativeDetail = nativeCheck.javaClass.getMethod("getDetail").invoke(nativeCheck).toString()
+            assertTrue(nativeDetail.contains("native=1; private-jna="))
+            assertTrue(nativeDetail.substringAfter("private-jna=").toInt() > 0)
             checks.forEach { check ->
                 assertEquals(check.javaClass.getMethod("getDetail").invoke(check).toString(), true,
                     check.javaClass.getMethod("getPassed").invoke(check))

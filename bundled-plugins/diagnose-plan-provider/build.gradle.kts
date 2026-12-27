@@ -7,6 +7,26 @@ plugins {
 group = "org.lsposed.lsprivilege.firstparty"
 version = "1.0.0"
 
+val privateJna = configurations.create("privateJna") { isTransitive = false }
+val preparePrivateJna by tasks.registering(Sync::class) {
+    val archive = zipTree(privateJna.elements.map { it.single().asFile })
+    from(archive) {
+        include("classes.jar")
+        rename("classes.jar", "jna.jar")
+        into("resources/libs")
+    }
+    from(archive) {
+        include("jni/arm64-v8a/libjnidispatch.so", "jni/x86_64/libjnidispatch.so")
+    }
+    into(layout.buildDirectory.dir("generated/private-jna"))
+}
+val privateJnaDirectory = objects.directoryProperty().apply {
+    set(layout.dir(preparePrivateJna.map { it.destinationDir.resolve("resources") }))
+}
+val privateJnaNativeDirectory = objects.directoryProperty().apply {
+    set(layout.dir(preparePrivateJna.map { it.destinationDir.resolve("jni") }))
+}
+
 android {
     namespace = "org.lsposed.lsprivilege.firstparty.diagnose.planprovider"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -29,7 +49,13 @@ android {
     packaging.jniLibs.excludes += "**/libdiagnose_state.so"
 }
 
+androidComponents.onVariants { variant ->
+    variant.sources.resources?.addGeneratedSourceDirectory(preparePrivateJna) { privateJnaDirectory }
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(preparePrivateJna) { privateJnaNativeDirectory }
+}
+
 dependencies {
+    add(privateJna.name, "net.java.dev.jna:jna:5.19.1@aar")
     implementation(project(":plugin-devel:api"))
     compileOnly(project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginJvmApiElements")))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
