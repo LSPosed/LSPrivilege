@@ -23,7 +23,7 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
     val resourceCodec: ResourceDataSchema? = null,
     val dataMigration: Boolean = false,
     val settingsMigration: Boolean = false)
-@Serializable internal data class CanonicalCodecDeclaration(val contract: String, val contribution: String)
+@Serializable internal data class ResourceCodecDeclaration(val contract: String, val contribution: String)
 @Serializable internal data class ResourceMigrationDeclaration(val id: String, val scope: String, val from: Long, val to: Long,
     val implementation: String, val sourceContract: String, val targetContract: String)
 @Serializable internal data class SettingsMigrationDeclaration(val id: String, val from: Long, val to: Long, val implementation: String)
@@ -33,7 +33,8 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
 @Serializable internal data class PackagedArtifactDeclaration(val id: String, val resource: String, val kind: String,
     val displayName: String, val mediaType: String)
 @Serializable internal data class PackageDataDeclarations(val schemaVersion: Long = 1,
-    val canonicalCodecs: List<CanonicalCodecDeclaration> = emptyList(),
+    val canonicalCodecs: List<ResourceCodecDeclaration> = emptyList(),
+    val codecs: List<ResourceCodecDeclaration> = emptyList(),
     val resourceMigrations: List<ResourceMigrationDeclaration> = emptyList(),
     val settingsMigrations: List<SettingsMigrationDeclaration> = emptyList(),
     val storageMigrations: List<StorageMigrationDeclaration> = emptyList(),
@@ -141,10 +142,12 @@ internal object PluginDeclarationCatalog {
         }
         fun publication(id: String) = declarations.singleOrNull { it.id == id && it.publication != null }
             ?: error("Missing or ambiguous data publication: $id")
-        data.canonicalCodecs.forEach {
-            require(it.contract.isNotBlank()) { "Blank canonical contract" }
+        val supports = data.canonicalCodecs + data.codecs
+        require(supports.distinct().size == supports.size) { "Duplicate codec support declaration" }
+        supports.forEach {
+            require(it.contract.isNotBlank() && it.contribution.isNotBlank()) { "Blank codec support declaration" }
             val codec = publication(it.contribution)
-            require(codec.kind == "contribution" && codec.resourceCodec != null) { "Canonical codec lacks typed contribution facts" }
+            require(codec.kind == "contribution" && codec.resourceCodec != null) { "Codec lacks typed contribution facts" }
         }
         data.resourceMigrations.forEach {
             require(listOf(it.id, it.scope, it.sourceContract, it.targetContract).all(String::isNotBlank) && it.from >= 0 && it.to > it.from) {

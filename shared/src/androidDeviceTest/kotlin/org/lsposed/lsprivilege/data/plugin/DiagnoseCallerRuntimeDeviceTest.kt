@@ -108,6 +108,93 @@ class DiagnoseCallerRuntimeDeviceTest {
         assertCallerReclaimed(useResource = true)
     }
 
+    @Test
+    fun ordinaryCodecBindingsFilterBeforeConstructionAndStayFrozen() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-codecs-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        try {
+            fun install(name: String): InstalledPluginDistribution {
+                val archive = root.resolve("$name.zip")
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/$name-1.0.0-android.zip"))
+                    .use { input -> archive.outputStream().use(input::copyTo) }
+                return manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            }
+            val main = install("diagnose")
+            val withUnknown = install("diagnose-plan-provider")
+            fun identity(distribution: InstalledPluginDistribution) = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            fun publication(distribution: InstalledPluginDistribution, id: String): StandardPublicationRef {
+                val (bundle, declaration) = distribution.declarationCatalog.single().bundles.flatMap { bundle ->
+                    (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
+                }.single { (_, declaration) -> declaration.id == id && declaration.publication != null }
+                return StandardPublicationRef(identity(distribution), standardId(bundle.bundleId), bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            }
+            fun record(distribution: InstalledPluginDistribution, domain: String, selected: String?): StandardDomainRecord {
+                val caller = publication(distribution, "diagnose.codecBinding")
+                return StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(identity(distribution)), caller,
+                    selections = selected?.let { listOf(StandardCallerSelection(caller, "extension-point", "diagnose.boundCodec",
+                        publication(distribution, it))) }.orEmpty())
+            }
+            listOf(main, withUnknown).forEach { manager.setFeatureGloballyEnabled(identity(it), true) }
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Codec binding must not start a Container") })
+            fun open(domain: String): Any {
+                val captured = bootstrap.prepareCaller(domain)
+                runtimes += captured.runtime
+                return captured.create(captured.plan.caller.metadata.serviceType)
+            }
+            fun capture(distribution: InstalledPluginDistribution, domain: String, selected: String? = null): Any {
+                manager.putStandardDomain(record(distribution, domain, selected), 0)
+                return open(domain)
+            }
+            fun counts(operation: Any) = operation.javaClass.getMethod("counts").invoke(operation)
+            suspend fun roundTrip(operation: Any, contract: String): String = suspendCoroutineUninterceptedOrReturn { continuation ->
+                try {
+                    operation.javaClass.getMethod("roundTrip", String::class.java, Continuation::class.java)
+                        .invoke(operation, contract, continuation)
+                } catch (error: InvocationTargetException) { throw error.targetException }
+            }
+            suspend fun fails(operation: Any, contract: String, code: String) {
+                val failure = runCatching { roundTrip(operation, contract) }.exceptionOrNull()
+                assertTrue("Expected $code, got $failure", failure != null && generateSequence(failure) { it.cause }
+                    .any { it.message.orEmpty().contains(code) })
+            }
+            val unselected = capture(main, "codec-unselected")
+            assertEquals(listOf(0, 0, 0, 0, 0), counts(unselected))
+            fails(unselected, "diagnose.bound.shared", "AmbiguousExtensionSelection")
+            assertEquals(listOf(0, 0, 0, 0, 0), counts(unselected))
+            assertEquals("primary", roundTrip(unselected, "diagnose.bound.unique"))
+            assertEquals(listOf(2, 0, 0, 1, 1), counts(unselected))
+
+            val unsupported = capture(main, "codec-unsupported", "diagnose.codec.alternative")
+            fails(unsupported, "diagnose.bound.unique", "UnsupportedResourceContract")
+            assertEquals(listOf(0, 0, 0, 0, 0), counts(unsupported))
+            val broken = capture(main, "codec-broken", "diagnose.codec.broken")
+            fails(broken, "diagnose.bound.broken", "ResourceCodecSupportMismatch")
+            assertEquals(listOf(0, 0, 1, 0, 0), counts(broken))
+
+            val unknown = capture(withUnknown, "codec-unknown")
+            fails(unknown, "diagnose.bound.unique", "ResourceCodecMetadataUnavailable")
+            assertEquals(listOf(0, 0, 0, 0, 0), counts(unknown))
+            val selected = capture(withUnknown, "codec-frozen", "diagnose.codec.alternative")
+            assertEquals("alternative", roundTrip(selected, "diagnose.bound.shared"))
+            val before = (manager.standardDomain("codec-frozen") as StandardDomainDiagnostic.Valid).stored
+            manager.putStandardDomain(record(withUnknown, "codec-frozen", "diagnose.codec.primary"), before.revision)
+            assertEquals("primary", roundTrip(open("codec-frozen"), "diagnose.bound.shared"))
+            manager.setFeatureGloballyEnabled(identity(withUnknown), false)
+            runtimes.forEach(PluginRuntimeSet::close)
+            assertEquals("alternative", roundTrip(selected, "diagnose.bound.shared"))
+        } finally {
+            runtimes.asReversed().forEach { runCatching(it::close) }
+            root.deleteRecursively()
+        }
+    }
+
     private class PackageView(var runtime: PluginRuntimeSet?, var operation: Any?) {
         fun library() = operation!!.javaClass.getMethod("packagedResourceLibrary").invoke(operation) as ResourceLibrary
         @Suppress("UNCHECKED_CAST")

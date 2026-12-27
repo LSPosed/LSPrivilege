@@ -110,6 +110,7 @@ private fun declarationCopy(declaration: StaticPluginDeclaration): StaticPluginD
 private fun catalogStateCopy(state: DeclarationCatalogState): DeclarationCatalogState = when (state) {
     is DeclarationCatalogState.Available -> DeclarationCatalogState.Available(Collections.unmodifiableList(state.declarations.map(::declarationCopy)),
         state.data.copy(canonicalCodecs = Collections.unmodifiableList(state.data.canonicalCodecs.toList()),
+            codecs = Collections.unmodifiableList(state.data.codecs.toList()),
             resourceMigrations = Collections.unmodifiableList(state.data.resourceMigrations.toList()),
             settingsMigrations = Collections.unmodifiableList(state.data.settingsMigrations.toList()),
             storageMigrations = Collections.unmodifiableList(state.data.storageMigrations.toList()),

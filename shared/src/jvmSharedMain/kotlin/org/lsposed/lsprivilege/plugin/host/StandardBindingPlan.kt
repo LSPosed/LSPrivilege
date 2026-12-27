@@ -31,6 +31,7 @@ internal class StandardProviderRoutes(
     operations: Map<Class<*>, String>, missingOperations: List<Class<*>>, extensions: Map<String, List<String>>,
     operationDiagnostics: Map<String, StandardBindingDiagnostic>, extensionDiagnostics: Map<String, StandardBindingDiagnostic>,
     constructionDiagnostics: List<StandardBindingDiagnostic>, diagnostics: List<StandardBindingDiagnostic>,
+    val resourceCodecKeys: (String, String) -> List<String> = { point, _ -> error("No frozen codec point: $point") },
 ) {
     val moduleIdentity = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
         org.lsposed.lsprivilege.plugin.api.PluginIdentity(
@@ -96,7 +97,23 @@ internal class StandardBindingPlan private constructor(
     ): org.lsposed.lsprivilege.plugin.api.PluginContext {
         require(providers.any { it === routes }) { "Context routes are not owned by this captured plan" }
         val operations = ScopedOperations(routes.operations.mapValues { (_, key) -> { graph.get(key) } }, routes.operationDiagnostics, routes.missingOperations.toSet())
-        val extensions = object : ResourceReaderExtensionArea {
+        val extensions = object : ResourceReaderExtensionArea, ContractAwareExtensionArea {
+            override fun <T : Any> resourceCodecs(
+                point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>>,
+                contract: org.lsposed.lsprivilege.plugin.api.ResourceContractId,
+            ): List<org.lsposed.lsprivilege.plugin.api.ResourceCodec<T>> {
+                val key = routes.resourceCodecKeys(point.name, contract.value).single()
+                val selected = providers.single { it.exactKey == key }
+                require(point.type.isAssignableFrom(selected.metadata.serviceType)) {
+                    "ResourceCodec Class identity differs for ${point.name}: $key"
+                }
+                val codec = point.type.cast(graph.get(key))
+                require(contract in codec.supportedContracts) {
+                    "ResourceCodecSupportMismatch: $key does not support $contract"
+                }
+                return listOf(codec)
+            }
+
             override fun resourceReaders(): List<ResourceReaderCandidate> {
                 val point = "lsprivilege.resource-reader"
                 routes.extensionDiagnostics[point]?.let { error(it.toString()) }
@@ -133,7 +150,8 @@ internal class StandardBindingPlan private constructor(
         fun create(input: StandardPreparationInput, metadata: List<PreparedProviderMetadata>,
             resolveClass: (location: String, name: String) -> Class<*>?): StandardBindingPlan {
             data class Contract(val kind: String, val id: String)
-            data class Fact(val location: String, val declaration: StaticPluginDeclaration, val ref: StandardPublicationRef?)
+            data class Fact(val location: String, val declaration: StaticPluginDeclaration, val ref: StandardPublicationRef?,
+                val codecContracts: Set<String>)
             data class Candidate(val fact: Fact, val metadata: PreparedProviderMetadata, val key: String)
             data class Selection(val keys: List<String>, val type: Class<*>?, val failure: StandardBindingDiagnostic?, val notes: List<StandardBindingDiagnostic>)
             val catalogDiagnostics = arrayListOf<String>()
@@ -144,7 +162,8 @@ internal class StandardBindingPlan private constructor(
                         is DeclarationCatalogState.Available -> state.declarations.map { declaration ->
                             Fact(location, declaration, declaration.publication?.let { publication ->
                                 StandardPublicationRef(feature.installation, bundle.id, bundle.sha256, declaration.kind, declaration.id, publication.publicationId)
-                            })
+                            }, (state.data.canonicalCodecs + state.data.codecs)
+                                .filter { it.contribution == declaration.id }.mapTo(linkedSetOf()) { it.contract })
                         }
                         else -> { catalogDiagnostics += "${feature.installation}/${bundle.id}: $state"; emptyList() }
                     }
@@ -180,7 +199,7 @@ internal class StandardBindingPlan private constructor(
             }
             val routes = candidates.map { requester ->
                 val notes = arrayListOf<StandardBindingDiagnostic>()
-                fun select(identity: Contract, requiredType: Class<*>? = null): Selection {
+                fun select(identity: Contract, requiredType: Class<*>? = null, resourceContract: String? = null): Selection {
                     val declarations = contracts.getValue(identity)
                     val subject = "${requester.key}/${identity.kind}/${identity.id}"
                     fun failure(code: String, detail: String, type: Class<*>? = requiredType) = Selection(emptyList(), type,
@@ -204,15 +223,21 @@ internal class StandardBindingPlan private constructor(
                     if (identity.kind == "extension-point" && cardinalities.size != 1)
                         return failure("ContractMetadataUnavailable", "Point cardinality has no unique declaration")
                     val multiple = identity.kind == "extension-point" && cardinalities.single() == "MULTIPLE"
-                    if (multiple && explicit != null) return failure("InvalidMultipleSelection", "MULTIPLE preserves the complete contribution set")
-                    val selected = if (explicit == null) eligible else eligible.filter { it.fact.ref == explicit.implementation }
+                    if (multiple && explicit != null && resourceContract == null) return failure("InvalidMultipleSelection", "MULTIPLE preserves the complete contribution set")
+                    var selected = if (explicit == null) eligible else eligible.filter { it.fact.ref == explicit.implementation }
                     if (explicit != null && selected.size != 1) return failure("SelectedPublicationUnavailable",
                         "The exact captured selection is missing or inapplicable: ${explicit.implementation}")
+                    if (resourceContract != null) {
+                        if (selected.any { it.metadata.resourceCodecType == null || it.fact.codecContracts.isEmpty() })
+                            return failure("ResourceCodecMetadataUnavailable", "Captured codec candidates lack static support facts")
+                        selected = selected.filter { resourceContract in it.fact.codecContracts }
+                        if (selected.isEmpty()) return failure("UnsupportedResourceContract", "No selected codec supports $resourceContract")
+                    }
                     val types = declarations.map(::contractType).distinct()
                     val resolved = types.mapNotNull { resolveClass(requester.fact.location, it) }.distinct()
                     val type = requiredType ?: resolved.singleOrNull()
                     if (type == null || type !in resolved) return failure("ClassSpaceMismatch", "No unique requester-resolved contract Class: $types")
-                    if (!multiple && selected.size != 1) return failure(
+                    if ((!multiple || resourceContract != null) && selected.size != 1) return failure(
                         if (identity.kind == "operation") if (selected.isEmpty()) "MissingOperation" else "AmbiguousOperation"
                         else if (selected.isEmpty()) "MissingExtensionSelection" else "AmbiguousExtensionSelection",
                         "Exact candidates: ${selected.map { it.key }}", type)
@@ -280,7 +305,14 @@ internal class StandardBindingPlan private constructor(
                     }
                 }
                 StandardProviderRoutes(requireNotNull(requester.fact.ref).snapshot(), requester.key, input.domain.record.configuration(requireNotNull(requester.fact.ref)), requester.metadata,
-                    dependencies, collections, operations, missingOperations.toList(), extensions, operationErrors, extensionErrors, constructionErrors, notes)
+                    dependencies, collections, operations, missingOperations.toList(), extensions, operationErrors, extensionErrors, constructionErrors, notes,
+                    resourceCodecKeys = { point, resourceContract ->
+                        val identity = Contract("extension-point", point)
+                        require(identity in contracts) { "No frozen codec point: $point" }
+                        val selection = select(identity, resourceContract = resourceContract)
+                        selection.failure?.let { error(it.toString()) }
+                        selection.keys
+                    })
             }
             val root = requireNotNull(input.domain.record.caller)
             val caller = routes.singleOrNull { it.publication == root }

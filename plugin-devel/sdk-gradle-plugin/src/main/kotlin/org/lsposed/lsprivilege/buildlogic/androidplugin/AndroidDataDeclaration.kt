@@ -9,6 +9,7 @@ class AndroidDataDeclaration {
     private val resources = linkedMapOf<String, Map<String, String>>()
     private val artifacts = linkedMapOf<String, Map<String, String>>()
     private val codecs = linkedMapOf<String, String>()
+    private val supportedCodecs = linkedSetOf<Pair<String, String>>()
     private val migrations = linkedMapOf<String, Map<String, Any>>()
     private val settingsMigrations = linkedMapOf<String, Map<String, Any>>()
     private val storageMigrations = linkedMapOf<String, Map<String, Any>>()
@@ -28,6 +29,11 @@ class AndroidDataDeclaration {
         }
         require(resources.putIfAbsent(id, mapOf("id" to id, "resource" to resource, "contract" to contract,
             "displayName" to displayName, "mediaType" to mediaType)) == null) { "Repeated packaged Resource: $id" }
+    }
+
+    fun codec(contract: String, contribution: String) {
+        require(contract.isNotBlank() && contribution.isNotBlank()) { "Codec needs a contract and contribution" }
+        require(supportedCodecs.add(contract to contribution)) { "Repeated codec support: $contract/$contribution" }
     }
 
     fun canonicalCodec(contract: String, contribution: String) {
@@ -68,6 +74,7 @@ class AndroidDataDeclaration {
         "schemaVersion" to 1,
         "artifacts" to artifacts.values.toList(),
         "resources" to resources.values.toList(),
+        "codecs" to supportedCodecs.map { (contract, contribution) -> mapOf("contract" to contract, "contribution" to contribution) },
         "canonicalCodecs" to codecs.map { (contract, contribution) -> mapOf("contract" to contract, "contribution" to contribution) },
         "resourceMigrations" to migrations.values.toList(),
         "settingsMigrations" to settingsMigrations.values.toList(),
@@ -79,10 +86,14 @@ class AndroidDataDeclaration {
             val publications = declarations.path("declarations").filter { it.path("publication").isObject }
             fun resolve(id: String): JsonNode = publications.filter { it.path("id").asText() == id }.singleOrNull()
                 ?: error("Data declaration must name one publication in this bundle: $id")
-            data.path("canonicalCodecs").forEach { codec ->
+            val supports = data.path("canonicalCodecs").toList() + data.path("codecs").toList()
+            require(supports.map { it.path("contract").asText() to it.path("contribution").asText() }.distinct().size == supports.size) {
+                "Repeated codec support declaration"
+            }
+            supports.forEach { codec ->
                 val publication = resolve(codec.path("contribution").asText())
                 require(publication.path("kind").asText() == "contribution" && publication.path("resourceCodec").isObject) {
-                    "Canonical codec must name a typed ResourceCodec contribution: $codec"
+                    "Codec must name a typed ResourceCodec contribution: $codec"
                 }
             }
             data.path("resourceMigrations").forEach { migration ->

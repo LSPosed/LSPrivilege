@@ -48,7 +48,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         val declarations = entries["META-INF/lsprivilege/declarations.json"]?.let(mapper::readTree)
         val data = mapper.readTree(dataJson.get())
         if (declarations != null) AndroidDataDeclaration.merge(declarations as com.fasterxml.jackson.databind.node.ObjectNode, data)
-        else require(data.path("canonicalCodecs").isEmpty && data.path("resourceMigrations").isEmpty &&
+        else require(data.path("codecs").isEmpty && data.path("canonicalCodecs").isEmpty && data.path("resourceMigrations").isEmpty &&
             data.path("settingsMigrations").isEmpty && data.path("storageMigrations").isEmpty && data.path("artifacts").isEmpty && data.path("resources").isEmpty) {
             "Data declarations require a generated publication catalog"
         }

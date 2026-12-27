@@ -47,6 +47,10 @@ dependencies {
 androidPlugin {
     minSdk.set(31)
     data {
+        canonicalCodec("diagnose.bound.shared", "diagnose.codec.primary")
+        codec("diagnose.bound.unique", "diagnose.codec.primary")
+        codec("diagnose.bound.shared", "diagnose.codec.alternative")
+        codec("diagnose.bound.broken", "diagnose.codec.broken")
         resource("diagnose.packaged-plan", "diagnose.packaged-plan", "org.lsposed.lsprivilege.firstparty.diagnose.plan",
             "Bundled plan", "application/json")
         canonicalCodec("org.lsposed.lsprivilege.firstparty.diagnose.plan",
