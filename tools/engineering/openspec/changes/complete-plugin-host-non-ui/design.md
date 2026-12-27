@@ -198,6 +198,11 @@ Room 管理 Host 固定持久模型、DAO、事务与 schema migration；插件�
 
 **必要验证与收益边界。** 在原 Diagnose 实际调用链按受影响行为验证：Resource 子集查询与修订保留；Artifact 导入／观察／删除后晚读取及 snapshot 关闭后已开 reader；导入取消无新记录；Settings／Storage 迁移成功、幂等、失败保留旧代与已有进程死亡恢复。共享协议只补一处能区分正确实现的提交结果不明／回收交错覆盖，不给五类消费者各复制全套故障矩阵，不建资格工程。迁移恢复选择一个外部业务 authority 已发布、内容保留尚未恢复收敛的失败点，重启后必须先识别 committed output，再允许 GC；普通数据库提交失败不能代替此场景。磁盘格式边界各核对一次：已有 Room 数据升级后仍可读，非空旧格式明确诊断且原文件不变；不另建测试工程。当前旧路径证据不算新链通过。存储替换不要求重跑未受影响的 Operation、native 或 Container 全套测试。已核对九个相关生产文件共 5,956 行（含注释和空行），其中含大量业务代码；这是基线而非可删量。可删的是上表具名机制，新增 Entity／DAO／协调必须计入净成本，不承诺未经实施核实的行数或百分比，也不把 Room 能接管 CRUD 当作冻结、迁移和类型映射已经消失。
 
+
+**本批实现与证据（2026-12-27，代码 `2336ed7e`）。** 原 `ResourceDatabase` 已扩展为唯一 `DataDatabase`（schema 4），新增 Artifact 与材料 owner 引用表，保留 Resource 3→4 升级。原 `PluginDataRuntime` 已使用 Room 记录、事务和 Flow；`PluginDataCatalog` 已删除。五类消费者原有 `HostObjectStore` 均进入同一内容协议，旧文件 ledger、deletion intent、事件重放及 externallyManaged 分支已删除；文件 writer、摘要与长度核验、force、进程排他及流保留继续承担实际文件职责。准备先提交 Room 身份再创建文件；外部迁移 authority 的 committed/pending 引用先恢复后回收。Artifact 发布结果回查失败通过既有结果 code 明确返回 `ARTIFACT_COMMIT_STATUS_UNKNOWN` 并保留材料；原导入协调器按原样传递该 code，不冒充确定的未提交。该最终小修经 `:shared:compileAndroidMain` 通过（`shared/build/data-room-final-status-code.log`，12s）及非作者定点复核关闭；不将此前真机正常/取消路径当作数据库回查故障注入证据。本批独立代码审查无未关闭阻断，生产代码净减少 729 行（计入新增 Room 代码及搬移后的 DTO/文件辅助函数）。Artifact 可用性短读与删除决定使用同一事务边界，避免最后短 reader 退出后遗漏回收。旧 commits/quarantine、文件账本以及没有 Room 身份的旧内容文件明确报错并保留原文件。
+
+本批只扩展真实 Diagnose：物理 Mondrian `b4541958`（23013RK75C，API 36），R8/minify 开启。`shared/build/diagnose-mondrian-room-consolidation.log` 与同名 `.xml` 的 09:03:41 记录中，包 Artifact 撤出与 snapshot.close 后 reader、取消导入、Settings/Storage 域与数据代、杀死实际独立迁移进程后原 Host 恢复四项通过；独立贡献项仅因新增旧格式夹具误放到 plugin-state 失败。修正为 Android 实际 plugin-runtime 路径后该项通过。最终 `shared/build/diagnose-mondrian-room-final.log`（48s）及 connected/androidMain XML 09:11:05 为受最后修复影响的独立贡献实际链、取消导入两项，2 tests / 0 failures / 0 errors / 0 skipped。杀进程用例覆盖真实 Resource 内容保留的 v3 schema 升级，以及 Storage authority 已提交但材料尚 PREPARING 的恢复；不是模拟进程重启，也不外推断电、强制 GC 或任意故障矩阵。A301SO 的此前运行只完成两项，随后 instrumentation 进程被结束，不计整批通过。独立单元测试未重复运行；没有新增资格工程。原 Container 等后续任务仍未完成。
+
 #### ResourceLibrary
 
 调用者仍只提交 contract 子集与必要定位参数，ref 仅可选精确定位。Host 托管数据在匹配后直接查询数据库；插件发布的结构化视图同样查询其正文并保存来源关系；仍在插件私有数据库或文件内的数据，只有插件主动公开的访问能力参与读取。不强制迁库，不把任意返回 DTO 的方法自动当来源，也不要求 Host 文档查询先实例化业务对象或遍历 getter。

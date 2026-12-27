@@ -25,7 +25,7 @@ Host MUST 固定外部输入及其声明的source contract，并通过声明支�
 
 - **WHEN** 原始source bytes已经固定并通过source codec，而selected converter或target codec随后失败
 - **THEN** Host不发布Resource revision
-- **AND** 固定source object被回收或登记在同一recovery ledger
+- **AND** 固定source object被回收或登记在同一持久恢复状态
 - **AND** 当前Attack preparation ref不变
 
 ### Requirement: Resource provenance object graph 具有durable owner
@@ -40,7 +40,7 @@ Committed Resource revision MUST own its current content object and any retained
 
 ### Requirement: Resource object GC 与 recovery 跟随传递引用闭包
 
-Delete and GC MUST NOT reclaim source or target objects while any committed revision, shared copy, recovery ledger or frozen/export snapshot references them. Recovery MUST compute the same transitive live-object closure. After explicit deletion of the last metadata ref and release of all leases, Host MAY reclaim both objects.
+Delete and GC MUST NOT reclaim source or target objects while any committed revision, shared copy, durable recovery state or frozen/export snapshot references them. Recovery MUST compute the same transitive live-object closure. After explicit deletion of the last metadata ref and release of all leases, Host MAY reclaim both objects.
 
 #### Scenario: 删除最后一个owner
 
@@ -92,7 +92,7 @@ Host MUST 为 boot image、KO、archive 和其他大对象提供 stream/path/ref
 
 - **WHEN** writer 在 digest/length 完成前失败
 - **THEN** ArtifactRef 不可见
-- **AND** 临时物被回收或进入具名 recovery ledger
+- **AND** 临时物被回收或进入具名持久恢复状态
 - **AND** 原 artifact revision 不变
 
 ### Requirement: Exporter 只消费已冻结 ref

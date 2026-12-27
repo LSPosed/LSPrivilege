@@ -2720,7 +2720,9 @@ flowchart LR
   FEATURE_DECL --> MIGRATE[PluginManager.migrateResources<br/>精确目标Feature和迁移id / 原factory图]
   MIGRATE --> MIGRATE_CAS[原Freeze-Prepare-Commit<br/>管理revision与撤出重核 / 取消提交前检查]
   MIGRATE_CAS --> RESOURCE_SOURCE
-  RESOURCE_SOURCE --> RESOURCE_CONTENT[原HostObjectWriter外部状态模式<br/>Room先登记UUID / 原流式文件准备与读取<br/>Resource不再写旧文件ledger或deletion intent]
+  RESOURCE_SOURCE --> DATA_STATE[原位扩展DataDatabase / Room状态与引用<br/>Resource / Artifact / 导入固定输入 / Settings与Storage迁移材料<br/>同一schema协议，各authority保持独立物理库]
+  CONTEXT --> DATA_STATE
+  DATA_STATE --> RESOURCE_CONTENT[原HostObjectStore / Writer流式文件准备与读取<br/>先提交内容身份再创建文件<br/>旧Catalog、文件ledger与deletion intent已删除]
   RESOURCE_SOURCE --> EXPORT_VIEW[CURRENT_CONTENT / ORIGINAL_SOURCE<br/>同事务固定revision与DB retention<br/>snapshot和reader各自持有 / GC释放Host句柄]
   EXPORT_VIEW --> RESOURCE_CONTENT
   EXPORT_VIEW --> EXPORT
@@ -2749,9 +2751,11 @@ Resource 原始来源当前证据：2026-12-26 原 Diagnose 独立贡献用例�
 
 普通 codec 注入证据：DiagnosePlanCodec 现为 SINGLE 点的普通 Contribution，DiagnoseOperation 构造参数由原 StandardBindingPlan 按实际 Class 与精确选择注入，再交给 ResourceType.codec。标量依赖解析已补入 ExtensionPoint，仍要求唯一合同与唯一结果，集合路径不变。2026-12-26 原 Android API 31 Diagnose 用例 1/0，覆盖注入 codec 后原 Provider/import/current-source export 业务链。本结果不是 codecPoint 静态支持筛选、同点多 codec 按数据 contract 自动选择或 canonical migration 的完成证据。
 
-Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 + BundledSQLiteDriver 2.7.1 的条目、不可变修订、内容状态、保留及迁移事实表，旧 resources.json 全量索引与 indexStates 已删除；新目录直接使用 catalog/resources.db，非空旧 JSON 显式拒绝，未增加导入迁移器。Resource 复用原 HostObjectWriter 的外部状态管理路径，不再写旧文件 ledger/deletion intent，未切换的 Artifact 等消费者保留原协议。Room 显式 TRUNCATE，由库对各连接设置 FULL；短写事务完成 revision/保留/删除决定后才进行物理回收，快照与打开 reader 分别保留，清理只重试未完成阶段。2026-12-26 最终 API31 AVD DiagnoseCallerRuntimeDeviceTest 2 tests / 0 failures / 0 errors / 0 skipped（XML 07:15:16），验证实际导入/复制/更新/删除/原始来源晚读取、snapshot.close 后 reader 继续读、写连接 FULL 与数据库发布失败不产生可见记录，以及同 caller bundle 的具体类双版本撤出后普通调用。未执行物理设备、断电恢复或强制 GC 资格。动态正文 schema、SQLite 字段投影、Jackson 构造与普通 ResourceReader contribution 现已接入原 read/snapshot 调用链；上述 07:15:16 记录仅为持久化替换当时的证据，不代表后续能力或整个 Resource 目标已经验收。
+Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 + BundledSQLiteDriver 2.7.1 的条目、不可变修订、内容状态、保留及迁移事实表，旧 resources.json 全量索引与 indexStates 已删除；新目录直接使用 catalog/resources.db，非空旧 JSON 显式拒绝，未增加导入迁移器。当时 Resource 复用原 HostObjectWriter 的外部状态管理路径，Artifact 等消费者尚保留原协议；该阶段边界已由下述五类内容存储收缩实现取代。Room 显式 TRUNCATE，由库对各连接设置 FULL；短写事务完成 revision/保留/删除决定后才进行物理回收，快照与打开 reader 分别保留，清理只重试未完成阶段。2026-12-26 最终 API31 AVD DiagnoseCallerRuntimeDeviceTest 2 tests / 0 failures / 0 errors / 0 skipped（XML 07:15:16），验证实际导入/复制/更新/删除/原始来源晚读取、snapshot.close 后 reader 继续读、写连接 FULL 与数据库发布失败不产生可见记录，以及同 caller bundle 的具体类双版本撤出后普通调用。未执行物理设备、断电恢复或强制 GC 资格。动态正文 schema、SQLite 字段投影、Jackson 构造与普通 ResourceReader contribution 现已接入原 read/snapshot 调用链；上述 07:15:16 记录仅为持久化替换当时的证据，不代表后续能力或整个 Resource 目标已经验收。
 
-标准 Resource 迁移现沿唯一 SDK 的 data 配置合并最终声明，由 Android Host 的 `migrateResources(targetInstallation, migrationId)` 解析并执行。作者仍发布普通 Operation/contribution；canonical codec 引用与实际 T 属于 Host 内部解析事实，公开 `PluginMigrationDescriptor` 不再要求 codec ref。迁移的逻辑正文与 prepared object 同属原 Room 状态，Commit 同事务发布新 revision、正文和 marker；已替换手工拼装 descriptor/authority/runtime 的 Manager 入口与旧按全局坐标选择的 CAS 中转。迁移当前仅使用目标 Feature 明确携带的 bundle 集合，未声明的外部依赖/配置不从任意 domain 或最高版本补齐。此处 Resource 批次未迁移共享 Artifact/fixed-input 存储；Settings/Storage 的后续接线见下文。
+2026-12-27 五类内容存储收缩已实现：原 ResourceDatabase 扩为 DataDatabase schema 4，Resource、Artifact、导入固定输入及 Settings/Storage 迁移材料共用状态协议、保持各自 authority 根。旧 PluginDataCatalog、HostObjectStore 文件账本与 deletion intent 已删除，文件准备/读取/回收仍在原类；Settings/Storage 业务 authority 没有移入数据库。原 Room v3 升级保留数据，旧开发格式明确诊断并保留。真实 Diagnose 在物理 Mondrian API36 验证包 Artifact 冻结 reader、取消导入、域/数据代、实际杀进程后的 Resource 升级及已提交 Storage 材料恢复；最后受影响两项 09:11:05 为 2/0。完整命令口径、一次测试夹具修正及证据边界见 [原设计存储收缩](../../tools/engineering/openspec/changes/complete-plugin-host-non-ui/design.md#data-storage-consolidation)，不代表全部 Data/Container 目标完成。
+
+标准 Resource 迁移现沿唯一 SDK 的 data 配置合并最终声明，由 Android Host 的 `migrateResources(targetInstallation, migrationId)` 解析并执行。作者仍发布普通 Operation/contribution；canonical codec 引用与实际 T 属于 Host 内部解析事实，公开 `PluginMigrationDescriptor` 不再要求 codec ref。迁移的逻辑正文与 prepared object 同属原 Room 状态，Commit 同事务发布新 revision、正文和 marker；已替换手工拼装 descriptor/authority/runtime 的 Manager 入口与旧按全局坐标选择的 CAS 中转。迁移当前仅使用目标 Feature 明确携带的 bundle 集合，未声明的外部依赖/配置不从任意 domain 或最高版本补齐。该 Resource 批次当时未迁移共享 Artifact/fixed-input 存储；后续五类内容存储收缩已统一其状态协议，Settings/Storage 业务 authority 仍保留原职责。
 
 Resource 启动恢复现由原 PluginManager.buildRuntime 在 caller 准入前调用；扫描依据当前 Room 数据库，已删除对旧 JSON 索引存在性的依赖。Diagnose 复用实际发布事务失败形成的遗留对象，核对普通运行准备清除 Room 准备行及物理内容，并保留尚有 FrozenExport lease 的已删除资源供晚读取。该场景没有杀死进程，不作为进程死亡或断电恢复的替代证据。
 
