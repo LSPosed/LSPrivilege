@@ -43,6 +43,9 @@ kotlin {
             }
         }
         minSdk = 31
+        optimization {
+            consumerKeepRules.file("src/jvmSharedMain/resources/META-INF/proguard/lsprivilege-plugin-ui-api.pro")
+        }
     }
     jvm()
     jvmToolchain(21)

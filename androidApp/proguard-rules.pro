@@ -14,3 +14,10 @@
 -dontwarn javax.naming.**
 -dontwarn javax.script.**
 -dontwarn org.osgi.**
+
+# Log4j Core also ships javac/GraalVM annotation processors, not Android runtime integrations.
+-dontwarn javax.annotation.processing.AbstractProcessor
+-dontwarn javax.annotation.processing.SupportedAnnotationTypes
+-dontwarn javax.annotation.processing.SupportedOptions
+-dontwarn javax.lang.model.element.Element
+-dontwarn javax.tools.Diagnostic$Kind
