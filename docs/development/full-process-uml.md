@@ -2798,3 +2798,5 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 公开 nested DTO 已沿原 shared API 闭包保留共同身份，OperationClassProjection 不再按外层Operation前缀把它私有改名；canonical保留对应InnerClasses元数据。真实Diagnose PublicValue<T>双版本互传、default参数及declaredClasses通过，private Peer仍留私有实现（API31 ARM64 AVD06:20:23，1/0）。不外推捕获outer的inner类或任意DTO行为。
 
 2026-12-27 无消费者的 OperationDescriptor/OperationSurfaceDescriptor/OperationCall 及 OperationRuntime.kt 退出；仍被物理运行链使用的 OperationCallResult alias 原样归入 OperationOutcomes.kt。生产类调用仍走 ScopedOperations/factory；旧 GeneratedOperationRoute 测试迁移及物理边界消费者未由本批关闭。API实际dump与baseline一致、shared Android主源码编译通过，无设备重测。
+
+2026-12-27 当前回收限制：API31实际Diagnose准备会经生成resourceReaderTypes/typeOf把私有DTO Class放入kotlin-reflect2.5全局强缓存。撤出close后持有对象仍可调用，但释放对象后实现loader未入队；只读诊断确认CACHE_FOR_BASE_CLASSIFIERS/K_CLASS_CACHE持有DiagnosePrivateDocument。现有phantom材料reaper存在不代表回收门已通过；生产修复尚未实施，详细失败证据见活跃设计。

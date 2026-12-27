@@ -226,6 +226,14 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 必要验证仅为 `:plugin-devel:api:generatePluginApiDump :shared:compileAndroidMain`，retired-operation-descriptors.log SUCCESS11s；移除三类后实际 dump 额外暴露既有 baseline 漏记已批准 Operations.resolveOrNull 的两行，已按当前真实 dump 定点补齐，无生产 API 新增。最终 baseline 与实际 dump 字节相同，diff 检查通过；没有运行设备用例或无关测试。非作者 optional_operation_code_review 定点复核删除边界、alias 及 baseline 补记，无具名阻断。
 
+**普通对象释放后的材料回收：实际失败与引用来源（2026-12-27，未关闭）。** 新增真实 Diagnose ordinaryCallerKeepsMaterialUntilItsReferencesAreReleased 用例，经原 Host 安装、全局启用、域选择和 prepare 创建普通 diagnose.version；撤出/close 后仅由测试 AtomicReference 持有业务对象，材料仍存在且 identity 可调用。准备在独立普通 helper 内完成，返回值只含业务对象 holder、实现 loader 的 WeakReference/ReferenceQueue 和路径；不执行 native，不把准备 runtime 或 Class 带回测试外层。释放 holder 后请求 GC，15 秒内未观察到 loader 入队，ordinary-caller-reclamation-enabled.log FAILED19s，API31 ARM64 AVD XML2026-12-27T06:32:29，1/1。此前两次失败分别是新增用例错误的方法名和漏全局启用，均未进入回收验证，不归因为生命周期缺陷。
+
+对实际失败进程增加只读诊断后，ordinary-caller-reflection-cache-diagnostic.log 的 API31 AVD XML2026-12-27T06:35:06（1/1）明确报告 kotlin.reflect.jvm.internal.CachesKt 的 CACHE_FOR_BASE_CLASSIFIERS 和 K_CLASS_CACHE 均以 DiagnosePrivateDocument 的实际 Class 为强 key，且其 loader 正是待回收实现 loader。该诊断没有清理或改写缓存；临时读取私有 cache 字段的代码已移除，回归用例保持真实未通过状态、未作为完成实现提交。
+
+所用 kotlin-reflect 2.5.0 本地源码 CacheByClass.kt 的 ConcurrentHashMapCache 在 ClassValue 不可用时使用强 key/value ConcurrentHashMap；Android 官方 ClassValue 自 API34提供（https://developer.android.com/reference/java/lang/ClassValue），本次设备实际API31。生成的 DiagnosePrivateReader.resourceReaderTypes 在 prepare 无条件 typeOf<DiagnosePrivateDocument>，构成已确认的全局保活根，不是仅凭 GC 超时猜测。尚未证明它是唯一保活根。此前 mapper/TypeFactory 局部化仅约束自有缓存，不能代表 kotlin-reflect 的全局缓存也局部化。
+
+设计咨询 operation_binding_design_review 只读确认：现有 ResourceDataSchema 可用于避免准备期不必要的 KType 创建，但 read/snapshot 的 typeOf、ResourceDataMapping 的成员/构造反射及 Jackson KotlinModule 仍会触发该缓存，故只延迟元数据不能关闭真实 Resource 后回收。最小完整候选为保留当前映射并治理所选 kotlin-reflect fallback cache；全面生成 accessor/constructor 与替代 KType 则是更大的设计差异。候选尚未批准/实施，不提高 minSdk，不全局清空缓存、不把弱 key 加强 value 当修复，也不将本次失败改记为通过。后续须分别验证未使用 Resource 和实际 Resource/Jackson 使用后的释放，原业务对象继续可用合同不变。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
