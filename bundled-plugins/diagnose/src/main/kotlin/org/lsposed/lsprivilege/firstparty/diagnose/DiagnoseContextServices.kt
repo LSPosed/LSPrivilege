@@ -5,6 +5,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult
 import org.lsposed.lsprivilege.plugin.api.ArtifactReader
 import org.lsposed.lsprivilege.plugin.api.ArtifactRef
@@ -45,6 +50,37 @@ internal object DiagnoseContextServices {
         val ref = (result as? ArtifactIngestResult.Committed)?.ref
             ?: error("Diagnose artifact ingest failed: $result")
         return context.artifacts.open(ref).use(::readUtf8) == value
+    }
+
+    suspend fun cancelledArtifactImport(context: PluginContext): Boolean = supervisorScope {
+        val kind = "diagnose.cancelled.import"
+        val before = context.artifacts.observe(kind).first()
+        var reads = 0
+        var closed = false
+        var cancellationObserved = false
+        val import = launch {
+            val job = currentCoroutineContext().job
+            val payload = object : ReadablePayload {
+                override fun open() = object : ArtifactReader {
+                    override val size = 1L
+                    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                        reads++
+                        if (reads > 1) return -1
+                        buffer[offset] = 42
+                        job.cancel()
+                        return 1
+                    }
+                    override fun close() { closed = true }
+                }
+            }
+            try {
+                context.artifacts.ingest(kind, "Cancelled import", "application/octet-stream", payload)
+            } catch (_: CancellationException) {
+                cancellationObserved = true
+            }
+        }
+        import.join()
+        cancellationObserved && reads == 1 && closed && context.artifacts.observe(kind).first() == before
     }
 
     suspend fun prepareApp(context: PluginContext) {

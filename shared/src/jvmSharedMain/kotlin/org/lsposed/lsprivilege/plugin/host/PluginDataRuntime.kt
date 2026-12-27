@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 data class PluginDataImportRequest(
     val kind: String,
@@ -321,14 +323,18 @@ class PluginDataRuntime private constructor(
             require(kind.isNotBlank() && displayName.isNotBlank() && mediaType.isNotBlank()) {
                 "artifact ingest metadata must not be blank"
             }
+            val importContext = currentCoroutineContext()
             var prepared: PreparedHostObject? = null
             var publishedRecord: StoredArtifact? = null
             try {
+                importContext.ensureActive()
                 prepared = objectStore.begin(ARTIFACT_OBJECT_OWNER, MAX_ARTIFACT_BYTES).use { output ->
                     payload.open().use { input ->
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                         while (true) {
+                            importContext.ensureActive()
                             val count = input.read(buffer, 0, buffer.size)
+                            importContext.ensureActive()
                             if (count < 0) break
                             output.write(buffer, 0, count)
                         }
@@ -336,6 +342,7 @@ class PluginDataRuntime private constructor(
                     output.finish()
                 }
                 val stored = synchronized(publicationLock) {
+                    importContext.ensureActive()
                     StoredArtifact(
                         artifactRecordId(prepared.ref.sha256), kind, prepared.ref.sha256, displayName, mediaType,
                         ingestOriginKind,

@@ -64,6 +64,23 @@ class DiagnoseCallerRuntimeDeviceTest {
         assertCallerReclaimed(useResource = true)
     }
 
+    @Test
+    fun cancelledArtifactImportStopsWithoutPublishing() = runBlocking {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-import-cancel-").toFile()
+        try {
+            val captured = prepareReleasedCaller(application, root, openData = true)
+            val product = requireNotNull(captured.product.get())
+            val result = kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+                product.javaClass.getMethod("cancelledArtifactImport", Continuation::class.java)
+                    .invoke(product, continuation)
+            }
+            assertEquals(true, result)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private suspend fun assertCallerReclaimed(useResource: Boolean) {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-reclamation-").toFile()
@@ -103,7 +120,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         return product.javaClass.getMethod("identity").invoke(product) as String
     }
 
-    private fun prepareReleasedCaller(application: Context, root: File): ReleasedCaller {
+    private fun prepareReleasedCaller(application: Context, root: File, openData: Boolean = false): ReleasedCaller {
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
             override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
@@ -132,6 +149,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             contextRoot = store.resolve("plugin-context"),
             preferencesStoreFactory = ::androidPluginPreferencesStore,
         ))
+        if (openData) captured.runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
         val product = captured.create(captured.plan.caller.metadata.serviceType)
         val directory = requireNotNull(store.resolve("prepared").toFile().listFiles()).single()
         val queue = java.lang.ref.ReferenceQueue<ClassLoader>()

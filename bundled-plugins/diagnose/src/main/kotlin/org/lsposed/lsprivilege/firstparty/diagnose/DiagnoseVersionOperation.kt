@@ -72,6 +72,8 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
     fun identity(): String = listOf(context.plugin.feature.toString(), context.plugin.archiveSha256,
         context.module.artifact.toString(), context.module.contentSha256).joinToString("|")
 
+    suspend fun cancelledArtifactImport(): Boolean = DiagnoseContextServices.cancelledArtifactImport(context)
+
     suspend fun resourceCount(): Int = DiagnoseContextServices.resourceCount(context)
 
     suspend fun setDomainMarker(value: String) {
