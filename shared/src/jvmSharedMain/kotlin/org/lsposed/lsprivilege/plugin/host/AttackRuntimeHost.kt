@@ -70,7 +70,7 @@ class AttackRuntimeHost internal constructor(
                 .map { (reference, profile) -> AttackUiProfileEntry(reference, profile) }
             require(profiles.isNotEmpty()) { "Attack has no matching selected UI profile: $exactRef" }
             val session = definition.open(context).also { openedSession = it }
-            val container = coordinator.attackContainer()
+            val container = coordinator.attackContainer(runtime)
                 .also { openedContainer = it }
             val handle = AttackRuntimeHandle(
                 contribution.entry,

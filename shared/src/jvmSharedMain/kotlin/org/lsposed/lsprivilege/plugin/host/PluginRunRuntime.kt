@@ -1,7 +1,5 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import org.lsposed.lsprivilege.plugin.api.OperationCallResult
-import org.lsposed.lsprivilege.plugin.api.OperationFact
 import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -32,12 +30,9 @@ interface PluginRunHandle : AutoCloseable {
 
 class PluginRunTerminal(
     val runId: String,
-    val primaryOutcome: OperationCallResult?,
-    facts: List<OperationFact>,
+    val result: ContainerExecutionResult?,
     val runtimeFailure: String?,
-) {
-    val facts: List<OperationFact> = java.util.List.copyOf(facts)
-}
+)
 
 @OptIn(DelicateCoroutinesApi::class)
 class PluginRunSession internal constructor(
@@ -60,7 +55,7 @@ class PluginRunSession internal constructor(
 
     init {
         scope.launch(start = CoroutineStart.ATOMIC) {
-            var outcome: OperationCallResult? = null
+            var outcome: ContainerExecutionResult? = null
             var runtimeFailure: String? = null
             try {
                 beforeOperationAdmission?.invoke()
@@ -85,9 +80,7 @@ class PluginRunSession internal constructor(
                 synchronized(this@PluginRunSession) { stopDelivery }?.runCatching { join() }
                     ?.fold(onSuccess = { failures -> failures.forEach(::recordFailure) }, onFailure = ::recordFailure)
                 runCatching(runtime::closeRuntime).onFailure(::recordFailure)
-                val recordedFacts = runCatching { java.util.List.copyOf(runtime.recordedFacts()) }
-                    .getOrElse { error -> recordFailure(error); emptyList() }
-                val completed = PluginRunTerminal(runtime.workspace.runId, outcome, recordedFacts, runtimeFailure)
+                val completed = PluginRunTerminal(runtime.workspace.runId, outcome, runtimeFailure)
                 mutableState.value = PluginRunSessionState.Closed(completed)
                 synchronized(this@PluginRunSession) {
                     check(!terminalReadyToPublish) { "plugin run terminal is already ready for publication" }
@@ -140,14 +133,13 @@ class PluginRunSession internal constructor(
 /** Lifecycle owner for an already prepared execution body; it does not discover or construct plugins. */
 class PluginRunRuntime internal constructor(
     internal val workspace: MaterializedRunWorkspace,
-    private val executeBody: suspend () -> OperationCallResult?,
+    private val executeBody: suspend () -> ContainerExecutionResult?,
     private val stopAdmission: () -> Unit,
     private val deliverStop: () -> List<Throwable>,
-    private val facts: () -> List<OperationFact>,
     private val releaseExecution: () -> Unit,
     private val reportCleanup: (String, Throwable) -> Unit,
 ) {
-    internal suspend fun execute(): OperationCallResult? = executeBody()
+    internal suspend fun execute(): ContainerExecutionResult? = executeBody()
     internal fun stopAccepting() = stopAdmission()
     private var started = false
     private var closed = false
@@ -197,7 +189,6 @@ class PluginRunRuntime internal constructor(
         )
     }
 
-    internal fun recordedFacts(): List<OperationFact> = facts()
     internal fun requestStopHandlers(): List<Throwable> = deliverStop()
     internal fun logCleanupFailure(error: Throwable) {
         runCatching { reportCleanup("execution cleanup", error) }

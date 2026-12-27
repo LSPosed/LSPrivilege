@@ -35,6 +35,17 @@ internal fun verifyPreparationFile(file: Path, size: Long, sha256: String) {
 internal fun copyStandardPreparationInputs(
     storeRoot: Path, input: StandardPreparationInput, destination: Path, register: (StandardBundleCopy) -> Unit,
 ) {
+    input.features.filter { it.installation in input.eligibleFeatures }.forEach { feature ->
+        val expected = storeRoot.resolve("distributions/${feature.installation.archiveSha256}/archive.zip").toAbsolutePath().normalize()
+        require(feature.archive.toAbsolutePath().normalize() == expected) { "Captured archive belongs to a different store" }
+    }
+    copyCapturedPreparationInputs(input, destination, register)
+}
+
+/** Copies exact captured bytes for either Host or worker, without querying management state. */
+internal fun copyCapturedPreparationInputs(
+    input: StandardPreparationInput, destination: Path, register: (StandardBundleCopy) -> Unit,
+) {
     require(Files.isDirectory(destination, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(destination)) { "Preparation root must already be owned by the caller" }
     val features = input.features.filter { it.installation in input.eligibleFeatures }
     require(features.map { it.installation }.toSet() == input.eligibleFeatures) { "Captured eligible Feature facts are incomplete" }
@@ -42,8 +53,8 @@ internal fun copyStandardPreparationInputs(
     Files.createDirectory(archives)
     val copies = features.groupBy { it.installation.archiveSha256 }.mapValues { (sha, group) ->
         require(group.map { it.archiveLength }.distinct().size == 1) { "Conflicting captured archive lengths" }
-        val expected = storeRoot.resolve("distributions/$sha/archive.zip").toAbsolutePath().normalize()
-        require(group.all { it.archive.toAbsolutePath().normalize() == expected }) { "Captured archive belongs to a different store" }
+        val expected = group.first().archive.toAbsolutePath().normalize()
+        require(group.all { it.archive.toAbsolutePath().normalize() == expected }) { "Conflicting captured archive sources" }
         require(Files.isRegularFile(expected, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(expected)) { "Captured archive is missing: $expected" }
         val copy = archives.resolve("$sha.zip")
         Files.copy(expected, copy)

@@ -1,14 +1,9 @@
 package org.lsposed.lsprivilege.plugin.host.rpc
 
-import org.lsposed.lsprivilege.plugin.host.FrozenOperationInvocation
+import org.lsposed.lsprivilege.plugin.host.FrozenContainerInvocation
 import org.lsposed.lsprivilege.plugin.host.MaterializedRunWorkspace
-import org.lsposed.lsprivilege.plugin.host.ModuleClassLoaderFactory
-import org.lsposed.lsprivilege.plugin.host.NativeLibrarySearchPathConfigurer
 import org.lsposed.lsprivilege.plugin.host.PluginRunRuntime
 import org.lsposed.lsprivilege.plugin.host.PluginRunSession
-import org.lsposed.lsprivilege.plugin.host.PluginRuntimeEnvironment
-import org.lsposed.lsprivilege.plugin.host.HostCompatibility
-import org.lsposed.lsprivilege.plugin.host.platformNativeLibrarySearchPathConfigurer
 import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -21,13 +16,8 @@ import kotlinx.coroutines.withContext
 
 internal class RunExecutionSessionService(
     private val workspace: MaterializedRunWorkspace,
-    private val classLoaders: ModuleClassLoaderFactory,
-    private val environment: PluginRuntimeEnvironment,
-    private val compatibility: HostCompatibility,
+    private val prepareExecution: (MaterializedRunWorkspace, FrozenContainerInvocation) -> PluginRunRuntime,
     private val testHooks: RunExecutionSessionTestHooks = RunExecutionSessionTestHooks(),
-    private val prepareExecution: ((MaterializedRunWorkspace, FrozenOperationInvocation) -> PluginRunRuntime)? = null,
-    private val nativeLibrarySearchPathConfigurer: NativeLibrarySearchPathConfigurer =
-        platformNativeLibrarySearchPathConfigurer(),
 ) : AutoCloseable {
     private var executeClaimed = false
     private var closed = false
@@ -82,13 +72,8 @@ internal class RunExecutionSessionService(
         }
         val opened = try {
             require(request.runId == workspace.runId) { "run execution RPC runId mismatch" }
-            val invocation = FrozenOperationInvocation(
-                RunExecutionWireCodec.caller(request.caller),
-                RunExecutionWireCodec.operationRef(request.operation),
-                RunExecutionWireCodec.operationValue(request.request),
-            )
-            val prepare = requireNotNull(prepareExecution) { "The retired Operation request transport has no execution backend" }
-            val runtime = prepare(workspace, invocation)
+            val invocation = FrozenContainerInvocation(request.graph)
+            val runtime = prepareExecution(workspace, invocation)
             require(runtime.workspace === workspace) { "Prepared execution owns a different workspace" }
             if (
                 testHooks.beforeSessionCloseTerminalAwait != null ||

@@ -43,12 +43,12 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
 @Serializable private data class BundleDeclarationProjection(val schemaVersion: Long, val declarations: List<StaticPluginDeclaration>,
     val data: PackageDataDeclarations = PackageDataDeclarations())
 
-internal sealed interface DeclarationCatalogState {
+@Serializable internal sealed interface DeclarationCatalogState {
     /** Schema-readable facts, not a Ready instance or an assurance of complete ABI shape. */
-    data class Available(val declarations: List<StaticPluginDeclaration>, val data: PackageDataDeclarations = PackageDataDeclarations()) : DeclarationCatalogState
-    data class MissingProjection(val reason: String, val actual: JsonElement? = null) : DeclarationCatalogState
-    data class UnsupportedVersion(val version: Long, val raw: JsonElement) : DeclarationCatalogState
-    data class MalformedProjection(val reason: String, val reported: JsonElement? = null, val actual: JsonElement? = null) : DeclarationCatalogState
+    @Serializable data class Available(val declarations: List<StaticPluginDeclaration>, val data: PackageDataDeclarations = PackageDataDeclarations()) : DeclarationCatalogState
+    @Serializable data class MissingProjection(val reason: String, val actual: JsonElement? = null) : DeclarationCatalogState
+    @Serializable data class UnsupportedVersion(val version: Long, val raw: JsonElement) : DeclarationCatalogState
+    @Serializable data class MalformedProjection(val reason: String, val reported: JsonElement? = null, val actual: JsonElement? = null) : DeclarationCatalogState
 }
 
 internal data class BundleDeclarationCatalog(val bundleId: String, val bundle: DistributionBundle, val state: DeclarationCatalogState)

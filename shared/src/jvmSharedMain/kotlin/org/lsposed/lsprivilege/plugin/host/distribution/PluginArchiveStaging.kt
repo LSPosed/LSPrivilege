@@ -20,6 +20,7 @@ internal enum class PluginArchiveSourceKind {
     REPOSITORY,
 }
 
+@kotlinx.serialization.Serializable
 internal data class PluginArchiveSourceFact(
     val kind: PluginArchiveSourceKind,
     val repositoryId: String? = null,

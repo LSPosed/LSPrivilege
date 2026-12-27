@@ -49,6 +49,17 @@ class PluginModuleRuntime private constructor(
         }
     }
 
+    internal fun sourceOf(type: Class<*>): String? = runtimeLoaders.entries.singleOrNull {
+        it.value.classLoader === type.classLoader
+    }?.key
+
+    internal fun resolveType(source: String, name: String): Class<*> {
+        val loader = runtimeLoaders.getValue(source).classLoader
+        return Class.forName(name, false, loader).also {
+            require(it.classLoader === loader) { "Container type escaped its exact code source: $source/$name" }
+        }
+    }
+
     @Synchronized
     override fun close() {
         if (closed) return

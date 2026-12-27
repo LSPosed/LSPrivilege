@@ -248,7 +248,7 @@ internal class AndroidPluginHostBootstrap(
         try {
             val copies = arrayListOf<org.lsposed.lsprivilege.plugin.host.StandardBundleCopy>()
             manager.copyStandardPreparation(input, directory, copies::add)
-            return prepareAndroidCaller(input, copies, retention,
+            return prepareAndroidCaller(input, copies, directory.resolve("archives"), retention,
                 context.codeCacheDir.toPath().resolve("plugin-dex"), Build.SUPPORTED_ABIS.first(), environment, compatibility())
         } catch (failure: Throwable) {
             runCatching(retention::close).onFailure(failure::addSuppressed)

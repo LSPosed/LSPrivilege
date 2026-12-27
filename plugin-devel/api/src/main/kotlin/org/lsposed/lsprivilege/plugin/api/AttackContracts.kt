@@ -7,6 +7,8 @@ import kotlin.reflect.typeOf
 /** A failure to deliver a business outcome across the Host execution boundary. */
 class RunInfrastructureFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+class RemoteExecutionException(message: String) : Exception(message)
+
 interface Container {
     suspend fun <R> execute(block: suspend () -> R): R
 }

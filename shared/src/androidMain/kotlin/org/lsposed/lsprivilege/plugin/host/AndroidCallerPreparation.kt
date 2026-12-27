@@ -8,6 +8,7 @@ import java.util.jar.JarFile
 internal fun prepareAndroidCaller(
     input: StandardPreparationInput,
     copies: List<StandardBundleCopy>,
+    archiveRoot: Path,
     retention: AndroidMaterialRetention,
     dexCacheRoot: Path,
     abi: String,
@@ -33,9 +34,80 @@ internal fun prepareAndroidCaller(
             factory.open(material.revision, dependencies, platform, retention)
         }
         val content = copies.associate { it.location to it.materializeContent(retention) }
-        return PluginRuntimeSet.prepareCaller(input, modules, content, factory, environment, compatibility)
+        return PluginRuntimeSet.prepareCaller(input, modules, content, factory, environment, compatibility).also { prepared ->
+            prepared.runtime.retainContainerSources(buildMap {
+                input.features.filter { it.installation in input.eligibleFeatures }.forEach { feature ->
+                    put("archive:${feature.installation.archiveSha256}", archiveRoot.resolve("${feature.installation.archiveSha256}.zip"))
+                }
+                copies.forEach { put(it.location, it.source) }
+            })
+        }
     } catch (failure: Throwable) {
         modules?.let { runCatching(it::close).onFailure(failure::addSuppressed) }
         throw failure
     }
+}
+
+internal fun MaterializedRunWorkspace.prepareAndroidCaller(
+    abi: String,
+    environment: PluginRuntimeEnvironment,
+    compatibility: HostCompatibility,
+): PluginRuntimeSet.Companion.PreparedCaller {
+    val input = preparationInput()
+    val directory = java.nio.file.Files.createTempDirectory(root.parent, "caller-")
+    val retention = AndroidMaterialRetention(directory.toFile())
+    try {
+        val copies = arrayListOf<StandardBundleCopy>()
+        copyCapturedPreparationInputs(input, directory, copies::add)
+        return prepareAndroidCaller(input, copies, directory.resolve("archives"), retention, directory.resolve("dex"), abi, environment, compatibility)
+    } catch (failure: Throwable) {
+        runCatching(retention::close).onFailure(failure::addSuppressed)
+        throw failure
+    }
+}
+
+internal fun prepareAndroidContainerExecution(
+    workspace: MaterializedRunWorkspace,
+    invocation: FrozenContainerInvocation,
+    abi: String,
+    environment: PluginRuntimeEnvironment,
+    compatibility: HostCompatibility,
+): PluginRunRuntime {
+    val prepared = workspace.prepareAndroidCaller(abi, environment, compatibility)
+    val runtime = prepared.runtime
+    val codec = ContainerGraphCodec(runtime.modules)
+    val block = try {
+        @Suppress("UNCHECKED_CAST")
+        (codec.decode(invocation.graph) as? (suspend () -> Any?))
+            ?: error("Container payload is not a suspend function")
+    } catch (failure: Throwable) {
+        runCatching(runtime::close).onFailure(failure::addSuppressed)
+        throw failure
+    }
+    val stop = java.util.concurrent.atomic.AtomicBoolean()
+    val active = java.util.concurrent.atomic.AtomicReference<kotlinx.coroutines.Job?>()
+    return PluginRunRuntime(workspace, executeBody = {
+        active.set(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
+        try {
+            if (stop.get()) throw kotlinx.coroutines.CancellationException("Container was cancelled before execution")
+            val result = try {
+                block()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                return@PluginRunRuntime ContainerExecutionResult(ContainerExecutionResult.Kind.CANCELLED, null, cancelled.message)
+            } catch (body: Throwable) {
+                val stack = body.stackTrace.map { ContainerStackFrame(it.className, it.methodName, it.fileName, it.lineNumber) }
+                return@PluginRunRuntime ContainerExecutionResult(ContainerExecutionResult.Kind.THREW,
+                    runCatching { codec.encode(body) }.getOrNull(), body.stackTraceToString(), stack)
+            }
+            ContainerExecutionResult(ContainerExecutionResult.Kind.RETURNED, codec.encode(result))
+        } finally {
+            active.set(null)
+        }
+    }, stopAdmission = { stop.set(true) }, deliverStop = {
+        stop.set(true)
+        active.get()?.cancel(kotlinx.coroutines.CancellationException("Container cancellation requested"))
+        emptyList()
+    }, releaseExecution = runtime::close, reportCleanup = { message, failure ->
+        environment.loggerProvider("lsprivilege.container").warn(message, failure)
+    })
 }

@@ -22,12 +22,20 @@ class PluginRuntimeSet private constructor(
     private val definitions: org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph,
     content: Map<String, StandardBundleContent>,
     private val classLoaders: ModuleClassLoaderFactory,
-    private val environment: PluginRuntimeEnvironment,
+    internal val environment: PluginRuntimeEnvironment,
     private val compatibility: HostCompatibility,
     private val contextFactory: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
         org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
 ) : AutoCloseable {
     internal val content = content.toMap()
+    internal var containerSources: Map<String, Path> = emptyMap()
+        private set
+
+    internal fun retainContainerSources(sources: Map<String, Path>) {
+        check(containerSources.isEmpty()) { "Container material sources already bound" }
+        containerSources = sources.toMap()
+    }
+
     private val dataRoot = requireNotNull(environment.contextRoot).resolveSibling("plugin-data")
     private val hostApiMajor = compatibility.hostApiMajor
     private val hostApiMinor = compatibility.hostApiMinor
@@ -497,7 +505,7 @@ private fun org.lsposed.lsprivilege.plugin.api.ReadablePayload.readMigrationByte
 
 private class SettingsDataMigrationAdapter(
     private val migration: org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration,
-    private val environment: PluginRuntimeEnvironment,
+    internal val environment: PluginRuntimeEnvironment,
     scopeId: String,
 ) : org.lsposed.lsprivilege.plugin.api.PluginDataMigration {
     private val temporaryRoot = PluginDataDomainPaths.domainRootForScope(requireNotNull(environment.contextRoot), scopeId)

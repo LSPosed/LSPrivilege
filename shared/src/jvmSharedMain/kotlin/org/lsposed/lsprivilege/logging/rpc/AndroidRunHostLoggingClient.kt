@@ -33,9 +33,7 @@ class AndroidRunHostLoggingClient(
         val invocation = run.invocation
         val request = RunExecuteRequest(
             runId = run.runId,
-            caller = RunExecutionWireCodec.caller(invocation.caller),
-            operation = RunExecutionWireCodec.operationRef(invocation.operation),
-            request = RunExecutionWireCodec.operationValue(invocation.request),
+            graph = invocation.graph,
         )
         return client.execution.execute(request, commands.map { command ->
             when (command) {

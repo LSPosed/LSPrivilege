@@ -1,18 +1,13 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.api.ArtifactReader
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
-import org.lsposed.lsprivilege.plugin.api.OperationRef
-import org.lsposed.lsprivilege.plugin.api.OperationValue
 import org.lsposed.lsprivilege.plugin.api.ReadablePayload
 import java.nio.file.Files
 import java.nio.file.Path
 
 /** Invocation data transported beside, but not inside, the physical run descriptor. */
 data class PreparedPluginRunInvocation(
-    val caller: ExactExtensionRef,
-    val operation: OperationRef<*, *>,
-    val request: OperationValue,
+    val graph: ContainerObjectGraph,
 )
 
 /** One byte source named by the physical descriptor's stable input facts. */
@@ -25,18 +20,21 @@ data class PreparedPluginRunInput(
 
 /**
  * Host integration object for launching one already-frozen run in another execution owner.
- * The descriptor contains physical closure only; [invocation] carries the operation request.
+ * The descriptor contains physical closure only; [invocation] carries the captured callable graph.
  * All input readers must be fully copied and closed before this object is closed, because closing
  * it releases the frozen installed-directory and artifact owners and prevents opening more inputs.
  */
 class PreparedPluginRun private constructor(
     val runId: String,
     descriptorBytes: ByteArray,
-    val invocation: PreparedPluginRunInvocation,
+    invocation: PreparedPluginRunInvocation,
     inputs: List<PreparedPluginRunInput>,
     private val physicalOwners: AutoCloseable,
 ) : AutoCloseable {
     private val encodedDescriptor = descriptorBytes.copyOf()
+    private val frozenInvocation = invocation.snapshot()
+    val invocation: PreparedPluginRunInvocation get() = frozenInvocation.snapshot()
+
     private var closed = false
 
     val descriptorBytes: ByteArray
@@ -80,29 +78,8 @@ internal fun preparePluginRun(snapshot: FrozenRunSnapshot): PreparedPluginRun {
         val descriptorBytes = PhysicalRunCarrierCodec.encode(preparation)
         val descriptor = PhysicalRunCarrierCodec.decode(descriptorBytes)
         val facts = descriptor.inputFacts()
-        val inputs = buildList {
-            preparation.files.forEach { file ->
-                add(
-                    PreparedPluginRunInput(
-                        file.id,
-                        file.size,
-                        file.sha256,
-                        pathPayload(file.source),
-                    ),
-                )
-            }
-            preparation.artifacts.forEachIndexed { index, artifact ->
-                require(artifact.size >= 0) { "frozen artifact has a negative size" }
-                require(artifact.digest == artifact.ref.digest) { "frozen artifact digest differs from its reference" }
-                add(
-                    PreparedPluginRunInput(
-                        "artifact:$index",
-                        artifact.size,
-                        artifact.digest,
-                        artifact.source,
-                    ),
-                )
-            }
+        val inputs = facts.map { (id, fact) ->
+            PreparedPluginRunInput(id, fact.first, fact.second, pathPayload(preparation.sources.getValue(id)))
         }
         require(inputs.map { it.id }.toSet().size == inputs.size) { "prepared run has duplicate input ids" }
         require(facts.keys == inputs.mapTo(linkedSetOf()) { it.id }) {
@@ -115,9 +92,7 @@ internal fun preparePluginRun(snapshot: FrozenRunSnapshot): PreparedPluginRun {
             }
         }
         val invocation = PreparedPluginRunInvocation(
-            parts.invocation.caller,
-            parts.invocation.operation,
-            parts.invocation.request,
+            parts.invocation.graph,
         )
         return PreparedPluginRun.create(preparation.runId, descriptorBytes, invocation, inputs, preparation)
     } catch (failure: Throwable) {
@@ -141,13 +116,4 @@ private fun pathPayload(path: Path): ReadablePayload = object : ReadablePayload 
     }
 }
 
-private fun bytesPayload(bytes: ByteArray): ReadablePayload = object : ReadablePayload {
-    override fun open(): ArtifactReader {
-        val input = bytes.inputStream()
-        return object : ArtifactReader {
-            override val size: Long = bytes.size.toLong()
-            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = input.read(buffer, offset, length)
-            override fun close() = input.close()
-        }
-    }
-}
+private fun PreparedPluginRunInvocation.snapshot() = copy(graph = graph.copy(types = graph.types.toList(), bytes = graph.bytes.copyOf()))

@@ -21,7 +21,6 @@ import android.os.IBinder
 import org.lsposed.lsprivilege.logging.rpc.AndroidKrpcTransport
 import org.lsposed.lsprivilege.plugin.host.LocalRunMaterializer
 import org.lsposed.lsprivilege.plugin.host.MaterializedRunWorkspace
-import org.lsposed.lsprivilege.plugin.host.AndroidModuleClassLoaderFactory
 import org.lsposed.lsprivilege.plugin.host.PluginRuntimeEnvironment
 import org.lsposed.lsprivilege.data.plugin.androidPluginPreferencesStore
 import org.lsposed.lsprivilege.data.plugin.androidPluginHostCompatibility
@@ -439,16 +438,13 @@ private class AndroidRunHostSession(
             val appContext = requireNotNull(contextProvider()) { "Android RunHost context is unavailable" }
             RunExecutionSessionService(
                 claim.owner.workspace,
-                AndroidModuleClassLoaderFactory(claim.owner.workspace.root.resolve(".dex-cache")),
-                PluginRuntimeEnvironment(
-                    locale,
-                    claim.connector::logger,
-                    contextRoot = appContext.noBackupFilesDir.toPath()
-                        .resolve("plugin-runtime/plugin-context"),
-                    runIdentity = claim.owner.identity.runId to claim.owner.identity.generation,
-                    preferencesStoreFactory = ::androidPluginPreferencesStore,
-                ),
-                androidPluginHostCompatibility(),
+                prepareExecution = { workspace, invocation ->
+                    org.lsposed.lsprivilege.plugin.host.prepareAndroidContainerExecution(workspace, invocation,
+                        android.os.Build.SUPPORTED_ABIS.first(), PluginRuntimeEnvironment(locale, claim.connector::logger,
+                            contextRoot = appContext.noBackupFilesDir.toPath().resolve("plugin-runtime/plugin-context"),
+                            runIdentity = claim.owner.identity.runId to claim.owner.identity.generation,
+                            preferencesStoreFactory = ::androidPluginPreferencesStore), androidPluginHostCompatibility())
+                },
             )
         } catch (_: Throwable) {
             var stoppedCleanup: ExecutionWorkspaceCleanup? = null

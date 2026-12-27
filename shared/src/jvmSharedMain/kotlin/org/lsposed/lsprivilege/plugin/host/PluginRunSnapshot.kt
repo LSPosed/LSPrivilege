@@ -1,144 +1,33 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import org.lsposed.lsprivilege.plugin.api.ArtifactRef
-import org.lsposed.lsprivilege.plugin.api.EncodedResourceRef
-import org.lsposed.lsprivilege.plugin.api.ResourceRef
-import org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot
-import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
-import org.lsposed.lsprivilege.plugin.api.OperationRef
-import org.lsposed.lsprivilege.plugin.api.OperationOutcome
-import org.lsposed.lsprivilege.plugin.api.OperationType
-import org.lsposed.lsprivilege.plugin.api.OperationValue
-import org.lsposed.lsprivilege.plugin.api.PluginTypeId
-import org.lsposed.lsprivilege.plugin.core.ModuleModel
-import org.lsposed.lsprivilege.plugin.core.FileKindModel
-import org.lsposed.lsprivilege.plugin.core.OperationRefModel
-import org.lsposed.lsprivilege.plugin.core.PLUGIN_MANIFEST_PATH
-import org.lsposed.lsprivilege.plugin.api.ReadablePayload
-import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.nio.file.Path
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 
-enum class PluginRunKind {
-    ATTACK_ROOT,
-    NESTED_OPERATION,
-}
-
-enum class FrozenRunFileRole {
-    MANIFEST,
-    CODE,
-    NATIVE,
-    RESOURCE,
-    I18N,
-}
-
-data class FrozenRunModule(
-    val id: RuntimeModuleId,
-    val plugin: PluginPackageIdentity,
-    val model: ModuleModel,
-    val fileIds: List<String>,
-    val resolvedDependencies: List<RuntimeModuleId> = emptyList(),
-    val identity: org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
-)
-
-data class FrozenRunFile(
-    val id: String,
-    val plugin: PluginPackageIdentity,
-    val relativePath: String,
-    val role: FrozenRunFileRole,
-    val size: Long,
-    val sha256: String,
-    internal val source: Path,
-)
-
-data class FrozenRunResource(
-    val ref: ResourceRef<*>,
-    val valueType: PluginTypeId,
-    val bytes: ByteArray,
-)
-
 class FrozenRunSnapshot internal constructor(
     val runId: String,
-    val hostApiMajor: Int,
-    val hostApiMinor: Int,
-    val kind: PluginRunKind,
-    val caller: ExactExtensionRef,
-    val executionDomain: ExecutionDomain,
-    internal val activationDomain: OperationActivationDomain,
-    val operation: OperationRef<*, *>,
-    val request: OperationValue,
-    val locale: String,
-    modules: List<FrozenRunModule>,
-    files: List<FrozenRunFile>,
-    artifacts: List<ArtifactSnapshot>,
-    private var directoryRetention: RetainedInstalledDirectories?,
-    internal val operationBindings: OperationBindingPlan = OperationBindingPlan.EMPTY,
-    resources: List<FrozenRunResource> = emptyList(),
+    internal val preparation: FrozenPhysicalRunPreparation,
+    internal val invocation: FrozenContainerInvocation,
 ) : AutoCloseable {
-    val modules: List<FrozenRunModule> = java.util.List.copyOf(modules)
-    val files: List<FrozenRunFile> = java.util.List.copyOf(files)
-    val artifacts: List<ArtifactSnapshot> = java.util.List.copyOf(artifacts)
-    val resources: List<FrozenRunResource> = java.util.List.copyOf(resources)
+    val executionDomain get() = org.lsposed.lsprivilege.plugin.api.ExecutionDomain.valueOf(preparation.descriptor.domain.executionDomain)
+    private var available = true
 
-    private var state = FrozenSnapshotState.AVAILABLE
-
-    init {
-        requireCanonicalFrozenLocale(locale)
-        require(modules.any { it.contains(activationDomain.attackRoot) }) {
-            "exact operation activation root is outside the frozen module set"
-        }
-        require(this.modules.isNotEmpty()) { "run module closure must not be empty" }
-        require(this.files.map(FrozenRunFile::id).toSet().size == this.files.size) { "run file ids must be unique" }
-        require(this.artifacts.map(ArtifactSnapshot::ref).toSet().size == this.artifacts.size) {
-            "run artifact refs must be unique"
-        }
-        require(this.resources.map { it.ref }.toSet().size == this.resources.size) {
-            "run resource refs must be unique"
-        }
-    }
+    init { require(runId == preparation.runId) }
 
     @Synchronized
     internal fun split(): FrozenRunParts {
-        check(state == FrozenSnapshotState.AVAILABLE) { "run snapshot is no longer available" }
-        state = FrozenSnapshotState.SPLIT
-        return FrozenRunParts(
-            physical = FrozenPhysicalRunPreparation(
-                runId,
-                hostApiMajor,
-                hostApiMinor,
-                kind,
-                executionDomain,
-                activationDomain,
-                locale,
-                modules,
-                files,
-                artifacts,
-                FrozenRunOwners(
-                    requireNotNull(directoryRetention).also { directoryRetention = null },
-                    artifacts,
-                ),
-                operationBindings,
-                resources,
-            ),
-            invocation = FrozenOperationInvocation(caller, operation, request),
-        )
+        check(available) { "run snapshot is no longer available" }
+        available = false
+        return FrozenRunParts(preparation, invocation)
     }
 
-    /** Transfers this frozen run into a physical carrier plus separate operation invocation data. */
     fun prepareForPhysicalRun(): PreparedPluginRun = preparePluginRun(this)
 
     @Synchronized
     override fun close() {
-        if (state != FrozenSnapshotState.AVAILABLE) return
-        state = FrozenSnapshotState.CLOSED
-        val failures = ArrayList<Throwable>()
-        artifacts.asReversed().forEach { closeRunOwner(it, failures) }
-        directoryRetention?.let { closeRunOwner(it, failures) }
-        directoryRetention = null
-        if (failures.isNotEmpty()) throw PluginRuntimeCloseException("run snapshot cleanup failed", failures)
+        if (!available) return
+        preparation.close()
+        available = false
     }
 }
 
@@ -150,110 +39,47 @@ internal suspend fun <T> afterCanonicalFrozenLocale(
     return block(locale)
 }
 
-internal class FrozenRunOwners(
-    private val directories: RetainedInstalledDirectories,
-    private val artifacts: List<ArtifactSnapshot>,
-) : AutoCloseable {
-    private var closed = false
-
-    @Synchronized
-    override fun close() {
-        if (closed) return
-        closed = true
-        val failures = ArrayList<Throwable>()
-        artifacts.asReversed().forEach { closeRunOwner(it, failures) }
-        closeRunOwner(directories, failures)
-        if (failures.isNotEmpty()) throw PluginRuntimeCloseException("run source owner cleanup failed", failures)
-    }
-}
-
 internal data class FrozenRunParts(
     val physical: FrozenPhysicalRunPreparation,
-    val invocation: FrozenOperationInvocation,
+    val invocation: FrozenContainerInvocation,
 )
 
-internal data class FrozenOperationInvocation(
-    val caller: ExactExtensionRef,
-    val operation: OperationRef<*, *>,
-    val request: OperationValue,
+internal data class FrozenContainerInvocation(
+    val graph: ContainerObjectGraph,
 )
 
 internal class FrozenPhysicalRunPreparation(
     val runId: String,
-    val hostApiMajor: Int,
-    val hostApiMinor: Int,
-    val kind: PluginRunKind,
-    val executionDomain: ExecutionDomain,
-    val activationDomain: OperationActivationDomain,
     val locale: String,
-    modules: List<FrozenRunModule>,
-    files: List<FrozenRunFile>,
-    artifacts: List<ArtifactSnapshot>,
+    val descriptor: PhysicalRunDescriptor,
+    sources: Map<String, Path>,
     private var owners: AutoCloseable?,
-    val operationBindings: OperationBindingPlan = OperationBindingPlan.EMPTY,
-    resources: List<FrozenRunResource> = emptyList(),
 ) : AutoCloseable {
-    val modules: List<FrozenRunModule> = java.util.List.copyOf(modules)
-    val files: List<FrozenRunFile> = java.util.List.copyOf(files)
-    val artifacts: List<ArtifactSnapshot> = java.util.List.copyOf(artifacts)
-    val resources: List<FrozenRunResource> = java.util.List.copyOf(resources)
+    val sources = sources.toMap()
 
     init {
         try {
+            org.lsposed.lsprivilege.core.runhost.RunHostIdentity(runId, 1L)
             requireCanonicalFrozenLocale(locale)
-            require(activationDomain.hostDomainId.isNotBlank()) { "operation activation Host domain id is blank" }
-            require(this.modules.any { it.contains(activationDomain.attackRoot) }) {
-                "exact operation activation root is outside the frozen module set"
-            }
-            require(this.resources.map { it.ref }.toSet().size == this.resources.size) {
-                "frozen ResourceRefs must be unique"
-            }
-            this.resources.forEach { resource ->
-                require(this.modules.any {
-                    it.plugin.coordinate == resource.valueType.coordinate &&
-                        it.id.moduleId == resource.valueType.moduleId
-                }) { "resource type owner is outside the frozen module set" }
-            }
+            require(locale == descriptor.locale)
+            require(this.sources.keys == descriptor.inputFacts().keys) { "Incomplete frozen input set" }
         } catch (failure: Throwable) {
-            val owned = owners
-            owners = null
-            try {
-                owned?.close()
-            } catch (cleanup: Throwable) {
-                failure.addSuppressed(cleanup)
-            }
+            runCatching { close() }.onFailure(failure::addSuppressed)
             throw failure
         }
     }
 
     @Synchronized
-    internal fun transferOwnersToMaterializer(): AutoCloseable {
-        try {
-            validateFrozenPhysicalPreparation(this)
-        } catch (problem: Throwable) {
-            val owned = owners
-            owners = null
-            try {
-                owned?.close()
-            } catch (cleanup: Throwable) {
-                problem.addSuppressed(cleanup)
-            }
-            throw problem
-        }
-        return requireNotNull(owners).also { owners = null }
-    }
+    internal fun transferOwnersToMaterializer(): AutoCloseable =
+        requireNotNull(owners) { "Frozen inputs already transferred" }.also { owners = null }
 
     @Synchronized
     override fun close() {
         val owned = owners ?: return
-        owners = null
         owned.close()
+        owners = null
     }
 }
-
-private fun FrozenRunModule.contains(ref: ExactExtensionRef): Boolean = identity == ref.module
-
-private enum class FrozenSnapshotState { AVAILABLE, SPLIT, CLOSED }
 
 /**
  * Starts one run from [snapshot]. Calling [start] transfers ownership of the snapshot to the launcher;
@@ -269,7 +95,7 @@ class LocalPluginRunLauncher internal constructor(
     private val classLoaders: ModuleClassLoaderFactory,
     private val environment: PluginRuntimeEnvironment,
     private val compatibility: HostCompatibility,
-    private val prepareExecution: ((MaterializedRunWorkspace, FrozenOperationInvocation) -> PluginRunRuntime)? = null,
+    private val prepareExecution: ((MaterializedRunWorkspace, FrozenContainerInvocation) -> PluginRunRuntime)? = null,
 ) : PluginRunLauncher {
     override fun start(snapshot: FrozenRunSnapshot): PluginRunHandle = startSession(snapshot)
 
@@ -287,7 +113,7 @@ class LocalPluginRunLauncher internal constructor(
         val parts = snapshot.split()
         val workspace = LocalRunMaterializer(workspaceRoot).materialize(parts.physical)
         return try {
-            val prepare = requireNotNull(prepareExecution) { "The retired Operation request transport has no execution backend" }
+            val prepare = requireNotNull(prepareExecution) { "Container execution backend is unavailable" }
             val runtime = prepare(workspace, parts.invocation)
             require(runtime.workspace === workspace) { "Prepared execution owns a different workspace" }
             if (beforeOperationAdmission == null) {
@@ -313,14 +139,51 @@ class PluginRunCoordinator internal constructor(
     private val workspaceRoot: Path,
     private val runLauncher: PluginRunLauncher,
 ) {
-    internal fun attackContainer(): org.lsposed.lsprivilege.plugin.api.Container =
+    internal fun attackContainer(runtime: PluginRuntimeSet): org.lsposed.lsprivilege.plugin.api.Container =
         object : org.lsposed.lsprivilege.plugin.api.Container {
             override suspend fun <R> execute(block: suspend () -> R): R {
-                // The old OperationRef transport cannot transfer an arbitrary closure.
-                // Never execute it locally while presenting a physical Container result.
-                throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(
-                    "The selected runtime does not yet provide generic Container execution",
-                )
+                val codec = ContainerGraphCodec(runtime.modules)
+                val graph = try { codec.encode(block) } catch (failure: Throwable) {
+                    throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container capture failed", failure)
+                }
+                val descriptor = PhysicalRunCarrierCodec.capture(runtime.input, runtime.environment.locale.first())
+                val sources = runtime.containerSources
+                val owner = object : AutoCloseable {
+                    var retained: PluginRuntimeSet? = runtime
+                    override fun close() { retained = null }
+                }
+                val runId = java.util.UUID.randomUUID().toString().replace("-", "")
+                val snapshot = FrozenRunSnapshot(runId,
+                    FrozenPhysicalRunPreparation(runId, descriptor.locale, descriptor, sources, owner),
+                    FrozenContainerInvocation(graph))
+                val handle = try { runLauncher.start(snapshot) } catch (failure: Throwable) {
+                    runCatching(snapshot::close).onFailure(failure::addSuppressed)
+                    throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container launch failed", failure)
+                }
+                try {
+                    val terminal = handle.await()
+                    terminal.runtimeFailure?.let { throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(it) }
+                    val result = terminal.result ?: throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container returned no result")
+                    fun decode(graph: ContainerObjectGraph): Any? = try { codec.decode(graph) } catch (failure: Throwable) {
+                        throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container result decoding failed", failure)
+                    }
+                    when (result.kind) {
+                        ContainerExecutionResult.Kind.CANCELLED -> throw kotlinx.coroutines.CancellationException(result.detail)
+                        ContainerExecutionResult.Kind.THREW -> throw (result.value?.let { decode(it) as? Throwable }
+                            ?: org.lsposed.lsprivilege.plugin.api.RemoteExecutionException(result.detail ?: "Remote body failed")).also { failure ->
+                                failure.stackTrace = result.remoteStack.map { StackTraceElement(it.className, it.methodName, it.fileName, it.line) }.toTypedArray()
+                            }
+                        ContainerExecutionResult.Kind.RETURNED -> {
+                            @Suppress("UNCHECKED_CAST")
+                            return decode(requireNotNull(result.value)) as R
+                        }
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    handle.requestStop()
+                    throw cancelled
+                } finally {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) { handle.close() }
+                }
             }
         }
 
@@ -342,29 +205,4 @@ class PluginRunCoordinator internal constructor(
         runLauncher as? LocalPluginRunLauncher
             ?: error("admission test hook requires the explicitly selected local run launcher")
 
-}
-
-internal fun fileId(plugin: PluginPackageIdentity, relativePath: String): String =
-    "${plugin.coordinate.groupId}:${plugin.coordinate.pluginId}:${plugin.versionCode}:${plugin.target.platform.name}:${plugin.target.architecture.name}:${plugin.target.minimumPlatformVersion ?: "any"}:$relativePath"
-
-private fun closeRunOwner(owner: AutoCloseable, failures: MutableList<Throwable>) {
-    try {
-        owner.close()
-    } catch (error: Throwable) {
-        failures += error
-    }
-}
-
-internal class LocalRunRouteUnavailableException(val executionDomain: ExecutionDomain) :
-    IllegalStateException("local run route is unavailable for $executionDomain")
-
-private class BorrowedArtifactSnapshot(
-    private val delegate: ArtifactSnapshot,
-) : ArtifactSnapshot {
-    override val ref: ArtifactRef get() = delegate.ref
-    override val mediaType: String get() = delegate.mediaType
-    override val size: Long get() = delegate.size
-    override val digest: String get() = delegate.digest
-    override val source: ReadablePayload get() = delegate.source
-    override fun close() = Unit
 }

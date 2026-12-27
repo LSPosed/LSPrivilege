@@ -187,7 +187,7 @@ internal class AppUidPluginRunHandle(
             withContext(NonCancellable) {
                 runCatching { prepared.close() }.onFailure(problem::addSuppressed)
                 terminal.complete(
-                    PluginRunTerminal(prepared.runId, null, emptyList(), failureMessage(problem)),
+                    PluginRunTerminal(prepared.runId, null, failureMessage(problem)),
                 )
             }
         }
@@ -347,7 +347,6 @@ internal class AppUidPluginRunHandle(
                     runTerminal ?: PluginRunTerminal(
                         prepared.runId,
                         null,
-                        emptyList(),
                         failure?.let(::failureMessage) ?: "RunHost did not return a terminal",
                     ),
                 )

@@ -37,10 +37,10 @@ internal data class DistributionBundle(
     internal val declarationProjection: ByteArray?,
 )
 
-internal sealed interface DistributionOriginDiagnostic {
-    data class Valid(val source: PluginArchiveSourceFact, val installedAtEpochMillis: Long) : DistributionOriginDiagnostic
-    data object Missing : DistributionOriginDiagnostic
-    data class Corrupt(val reason: String) : DistributionOriginDiagnostic
+@Serializable internal sealed interface DistributionOriginDiagnostic {
+    @Serializable data class Valid(val source: PluginArchiveSourceFact, val installedAtEpochMillis: Long) : DistributionOriginDiagnostic
+    @Serializable data object Missing : DistributionOriginDiagnostic
+    @Serializable data class Corrupt(val reason: String) : DistributionOriginDiagnostic
 }
 
 /** Static standard models and declaration diagnostics; no activated plugin set or Ready instance. */
