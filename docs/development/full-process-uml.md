@@ -2776,3 +2776,5 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 2026-12-27 返回自身类型（`2392c707`）：原 OperationClassProjection 对返回声明 owner、参数 descriptor 不变的实例方法生成协变返回式 bridge，保留 canonical descriptor，直接返回所选私有实现对象。Diagnose 核对 class/object 的原实例身份、默认及完整宽参数调用和返回对象的版本身份；其他 self-type 形态未据此完成。
 
 非作者代码审查无确认阻断。返回自身类型本批证据：self-return-diagnose.log，API31 AVD 04:28:39 原 Diagnose 双版本用例 1/0；未据此关闭物理真机或其他 self-type 形态。
+
+2026-12-27 旧 Operation 分发公开面退出（`63e03762`）：OperationRegistry/OperationDispatcher 两接口与只消费它们的 FakeRunSessionRegistry 及自测已删除，当前调用仍沿 ScopedOperations→caller factory→普通对象。历史 H5 图保持历史标记；OperationValue/Call、编码入口等仍有旧数据/Container消费者，不据此标为全部退出。testkit 主源码编译与 API dump 生成通过（retired-operation-registry-removal.log，2s）。

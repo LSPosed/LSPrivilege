@@ -162,6 +162,10 @@ val text = echo("generic") // 同一 callable 保留方法级泛型
 
 非作者 optional_operation_code_review 对本批定点复审无确认阻断。返回自身类型的实际证据：`shared/build/self-return-diagnose.log` BUILD SUCCESSFUL 46s；API31 AVD XML 2026-12-27T04:28:39，1 test / 0 failures/errors/skips。本批只运行一次受影响的原 Diagnose 双版本用例，未运行无关门禁；不作为物理真机证据。
 
+**旧分发接口退出（2026-12-27，`63e03762`）。** 全仓生产、生成器、bundled 和工具源码核对后，旧 `OperationRegistry`／`OperationDispatcher` 的唯一消费者为 `FakeRunSessionRegistry` 及其自测；真实 Host 已沿 ScopedOperations 与 caller factory 交付对象。本批删除两个旧 SDK 接口、API baseline 对应声明，以及 fake 和仅测试该 fake 的 402 行代码。旧 fake 的统一 method-key 分发、异常转 Outcome 和管理 close 后拒绝调用不再代表普通本地 Operation 合同；其测试不能当现行 Host 证据。普通对象生命周期仍由既有真实 Diagnose 的关闭后调用覆盖，不用另一个 fake 替换。
+
+非作者 optional_operation_code_review 复核删除范围无阻断；既有 testkit 构建版本改动不在本批提交中。仍被旧数据/Container 代码或测试引用的 OperationValue/Call、编码入口和 GeneratedOperationRoute 不在本批强删；此项不代表所有旧层已退出，也不宣称原旧 JVM 测试套件已全部迁移。必要验证为受影响 testkit 主源码编译与实际 API dump 生成（retired-operation-registry-removal.log，BUILD SUCCESSFUL 2s），实际 dump 与提交 baseline 均无已删接口，源码精确名称查询无剩余消费者；未重复运行不受影响的 Diagnose。
+
 ### 2. 唯一选择权威、打包与合同Class身份
 
 **信息唯一权威：**
