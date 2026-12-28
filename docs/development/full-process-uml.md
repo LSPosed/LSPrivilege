@@ -23,6 +23,8 @@
 >
 > **2026-12-28 同图多版本**：原物理准备的描述符改用带长度/摘要的只读 PFD，worker 核验后仍交原 session；Binder 限制不变。真实 Diagnose 同一次 Container 执行两个同名不同来源的版本 callable 和独立 provider callable，逻辑撤出后晚读各自资源，1/0（Host7876/worker7917）。不外推任意第三方编译形态或 minified 资格。
 >
+> **2026-12-28 在途终结证据**：原生产链经真实Diagnose新增2/0，合作取消等待worker finally中的Host Artifact请求和清理后退出；真实worker自终止报告基础设施失败、未执行finally，同一launcher随后可再执行。未外推全部传输/提交中死亡时点。
+>
 > **本页优先级**：§0 是当前全局 authority。后续 A0–A6、旧 D7 及历次局部图继续保留沿革和子系统细节；旧内容不得覆盖本节当前状态。
 
 <a id="run-current-views"></a>

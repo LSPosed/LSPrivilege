@@ -582,6 +582,14 @@ Mondrian b4541958/API36 Debug，independentlyCompiledCallablesKeepBothVersionsAf
 
 这证明当前 Kotlin/D8 的已存在 callable 类可跨独立编译产物与同图同名双版本执行；两份 Diagnose 版本复用同一编译输出并拥有不同资源/工件身份，不作为任意第三方编译器、混淆或不同字节码形态的普遍证明。Host 本例直接取精确 publication，不代替已有 caller A/B 选择资格。完整在途取消、worker 死亡、其他预编译形态以及 minified/API31/37 等原步骤8剩余门继续保留，gl-luo.5仍 in_progress。
 
+**在途合作取消与实际 worker 死亡（2026-12-28）。** 原生产终结链未改。新增真实 Diagnose inFlightCancellationFinishesWorkerCleanupBeforeReturning：worker 先建立持续 Artifact observe，再发布可观察 PID；Host 对 execute 所在 Job cancelAndJoin，worker 的 finally 在 NonCancellable 中继续经原运输请求 Host ArtifactStore 并写入清理标记。Host 返回前核对标记 PID、任务取消与 worker 已退出，证明已开始 body 的合作取消能等清理完成，不只是预启动取消。
+
+workerDeathReportsInfrastructureFailureAndReleasesRunSlot 在真实 worker 请求 Host 服务、记录 PID 后直接终止自身；Host 收到 RunInfrastructureFailure，死亡路径没有执行 finally 标记，同一个 Container/launcher 随后启动另一 worker 并成功访问原冻结服务。该例没有伪造 Binder death，也没有承诺死亡时执行插件 finally。它只覆盖当前时点的真实进程死亡，不替代传输中/存储提交中死亡的全部故障矩阵。
+
+Mondrian b4541958/API36 Debug，XML2026-12-28T03:27:00，2/0/0/0，Host8469；死亡worker8569、随后成功worker8641、取消worker8686。日志shared/build/diagnose-container-termination-cancellation-death.log（SUCCESS26s），原始结果build/androidApp/outputs/container-qualification/termination-cancellation-death-success。作者及独立审查随后只收紧测试readiness为等待带结束符的完整PID记录，避免空文件或数字前缀竞态，并在自终止前显式核验PID不等于Host；两例成功证据已核验不同PID，仅补:bundled-plugins:diagnose:compileDebugKotlin（termination-complete-readiness-compile.log，SUCCESS1s），未重复已通过设备用例。iCloud均在finally恢复，末次S/Ss。原步骤8其他编译形态、minified/API门与尚未覆盖的终结故障时点继续保留，gl-luo.5不关单。
+
+代码提交ff66bfbc。非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）审相对ba1ce1cf的两文件差异，readiness数字前缀finding按完整记录条件修复后PASS；审查区分修正前设备行为证据和最终夹具编译证据，没有把后者写成重新真机通过。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
