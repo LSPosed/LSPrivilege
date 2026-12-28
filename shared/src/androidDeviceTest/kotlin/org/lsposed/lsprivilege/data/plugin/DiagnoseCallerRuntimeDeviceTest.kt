@@ -50,6 +50,145 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun storageMigrationCancellationDeadlineAndLiveRecoveryUseOriginalHost() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-migration-lifecycle-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        val dataOwners = mutableListOf<PluginDataRuntime>()
+        val tasks = mutableListOf<kotlinx.coroutines.Job>()
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-migration-lifecycle"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Migration must stay local") })
+            suspend fun reopen(): Any {
+                val prepared = bootstrap.prepareCaller(domain)
+                runtimes += prepared.runtime
+                val route = prepared.plan.providers.single { it.publication.declarationId == "diagnose.version" }
+                return prepared.runtime.create(route.publication, route.metadata.serviceType)
+            }
+            suspend fun invoke(operation: Any, method: String, vararg arguments: Any?): Any? =
+                suspendCoroutineUninterceptedOrReturn { continuation ->
+                    try {
+                        operation.javaClass.methods.single { it.name == method && it.parameterCount == arguments.size + 1 }
+                            .invoke(operation, *(arguments.toList() + continuation).toTypedArray())
+                    } catch (failure: InvocationTargetException) { throw failure.targetException }
+                }
+            val original = reopen()
+            invoke(original, "setDomainMarker", "before")
+            val gate = File(original.javaClass.getMethod("storagePath", String::class.java)
+                .invoke(original, "storage-migration-gate") as String)
+            val release = gate.resolveSibling("storage-migration-release")
+            val finished = gate.resolveSibling("storage-migration-finished")
+            val closed = gate.resolveSibling("storage-migration-closed")
+            val authority = root.walkTopDown().single { it.isFile && it.name == "storage-authority.json" }
+            val before = authority.readText()
+            val ledgerRoot = context.noBackupFilesDir.resolve("plugin-runtime/plugin-state/plugin-migrations")
+            fun ledgers(): List<File> = ledgerRoot.walkTopDown().filter { it.isFile && it.extension == "json" }.toList()
+            fun objectFiles(): List<File> = authority.parentFile.resolve("migration-objects/objects")
+                .listFiles()?.filter { it.isFile }.orEmpty()
+            suspend fun awaitGate(task: kotlinx.coroutines.Deferred<PluginMigrationResult>) = withTimeout(10_000) {
+                while (!gate.isFile) {
+                    check(!task.isCompleted) { "Migration ended before prepare gate: ${task.await()}" }
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+            val cancelled = async(kotlinx.coroutines.Dispatchers.Default) {
+                bootstrap.migrateStorage(installation, domain, "diagnose.storage-v0-v1")
+            }.also { tasks += it }
+            awaitGate(cancelled)
+            val pending = ledgers().single()
+            val pendingBytes = pending.readText()
+            assertEquals("PREPARING", org.json.JSONObject(pendingBytes).getString("state"))
+            val frozenFiles = objectFiles().associate { it.name to it.readBytes().toList() }
+            assertTrue(frozenFiles.isNotEmpty())
+            assertEquals("before", invoke(reopen(), "domainStorage"))
+            assertEquals(pendingBytes, pending.readText())
+            assertEquals(frozenFiles, objectFiles().associate { it.name to it.readBytes().toList() })
+            assertTrue(!cancelled.isCompleted)
+            cancelled.cancel()
+            cancelled.join()
+            assertTrue(runCatching { cancelled.await() }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            val terminal = org.json.JSONObject(pending.readText())
+            assertEquals("FAILED", terminal.getString("state"))
+            assertEquals("MIGRATION_PREPARE_FAILED", terminal.getString("failureCode"))
+            assertEquals(0, terminal.getJSONArray("cleanupFailures").length())
+            assertEquals(1, ledgers().size)
+            assertEquals(1L, finished.length())
+            assertEquals(1L, closed.length())
+            assertEquals(before, authority.readText())
+            assertEquals("before", invoke(reopen(), "domainStorage"))
+            assertTrue(objectFiles().isEmpty())
+
+            check(gate.delete())
+            val environment = PluginRuntimeEnvironment(kotlinx.coroutines.flow.MutableStateFlow("en"),
+                { name -> org.apache.logging.log4j.LogManager.getLogger(name) },
+                contextRoot = context.noBackupFilesDir.toPath().resolve("plugin-runtime/plugin-context"),
+                preferencesStoreFactory = ::androidPluginPreferencesStore)
+            val prepare = bootstrap.javaClass.getDeclaredMethod("prepareCaptured",
+                PluginManager::class.java, StandardPreparationInput::class.java, PluginRuntimeEnvironment::class.java)
+                .apply { isAccessible = true }
+            val timed = async(kotlinx.coroutines.Dispatchers.Default) {
+                manager.migrateStorage(installation, domain, "diagnose.storage-v0-v1",
+                    ::androidPluginPreferencesStore, 1_000,
+                    { input ->
+                        val prepared = try { prepare.invoke(bootstrap, manager, input, environment) }
+                            catch (failure: InvocationTargetException) { throw failure.targetException }
+                        val runtime = (prepared as PluginRuntimeSet.Companion.PreparedCaller).runtime
+                        runtimes += runtime
+                        dataOwners += runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
+                        runtime
+                    })
+            }.also { tasks += it }
+            awaitGate(timed)
+            val timeout = withTimeout(10_000) { timed.await() }
+            assertEquals(timeout.toString(), PluginMigrationTerminalStatus.FAILED, timeout.status)
+            assertEquals("MIGRATION_PREPARE_FAILED", timeout.failureCode)
+            assertTrue(timeout.cleanupFailures.isEmpty())
+            assertEquals(2L, finished.length())
+            assertEquals(2L, closed.length())
+            assertEquals(before, authority.readText())
+            assertEquals(2, ledgers().size)
+            assertTrue(ledgers().all { org.json.JSONObject(it.readText()).getString("state") == "FAILED" })
+            assertEquals("before", invoke(reopen(), "domainStorage"))
+            assertTrue(objectFiles().isEmpty())
+
+            release.writeBytes(byteArrayOf(1))
+            val committed = bootstrap.migrateStorage(installation, domain, "diagnose.storage-v0-v1")
+            assertEquals(PluginMigrationTerminalStatus.COMMITTED, committed.status)
+            assertEquals(timeout.idempotencyKey, committed.idempotencyKey)
+            assertTrue(committed.cleanupFailures.isEmpty())
+            assertEquals(3L, finished.length())
+            assertEquals(3L, closed.length())
+            assertEquals("migrated:before", invoke(reopen(), "domainStorage"))
+            assertEquals("before", invoke(original, "domainStorage"))
+        } finally {
+            tasks.forEach { it.cancel() }
+            tasks.forEach { it.join() }
+            dataOwners.asReversed().forEach { it.close() }
+            runtimes.asReversed().forEach { it.close() }
+            root.deleteRecursively()
+        }
+    }
+
+
+    @Test
     fun storageLayoutRecoveryPreservesPublishedDataThroughOriginalHost() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-storage-recovery-").toFile()

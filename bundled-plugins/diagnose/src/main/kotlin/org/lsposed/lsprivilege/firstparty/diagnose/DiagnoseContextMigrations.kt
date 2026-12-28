@@ -30,15 +30,25 @@ class DiagnoseSettingsMigration(private val context: PluginContext) : PluginSett
 }
 
 @Operation(id = "diagnose.storage-migration", domains = [ExecutionDomain.APP_UID])
-class DiagnoseStorageMigration(private val context: PluginContext) : PluginDataMigration {
+class DiagnoseStorageMigration(private val context: PluginContext) : PluginDataMigration, AutoCloseable {
     fun gatePath(): String = context.storage.resolveData("storage-migration-gate").toString()
+
+    override fun close() {
+        Files.write(context.storage.resolveData("storage-migration-closed"), byteArrayOf(1),
+            java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+    }
 
     override suspend fun prepare(context: PluginMigrationContext): List<PluginMigrationOutput> {
         check(context.descriptor.toVersion != 2L) { "Diagnose intentional storage migration preparation failure" }
         if (context.descriptor.toVersion == 1L) {
             val gate = java.nio.file.Paths.get(gatePath())
             Files.write(gate, byteArrayOf(1))
-            while (!Files.exists(gate.resolveSibling("storage-migration-release"))) delay(10)
+            try {
+                while (!Files.exists(gate.resolveSibling("storage-migration-release"))) delay(10)
+            } finally {
+                Files.write(gate.resolveSibling("storage-migration-finished"), byteArrayOf(1),
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+            }
         }
         return context.inputs.map { input ->
             val bytes = input.payload.open().use { reader ->

@@ -916,6 +916,7 @@ class PluginManager(
             val coordinator = PluginMigrationCoordinator(
                 migrationRoot(descriptor), selectedAuthority,
                 runtime.migrationRuntimeFactory(), transactionRoot = root,
+                prepareTimeoutMillis = migrationTimeoutMillis,
             )
             coordinator.recover()
             return coordinator.migrate(descriptor)
