@@ -47,9 +47,27 @@ class RuntimeDiagnoseCheck : DiagnoseCheck {
     }
 }
 
-private class DefaultDiagnosePlanProvider : ResourceProvider<DiagnosePlanDocument> {
+private class DefaultDiagnosePlanProvider : ResourceProvider<DiagnosePlanDocument>, AutoCloseable {
+    init { constructionCount.incrementAndGet() }
+
     override suspend fun prepare(scope: ResourceProviderScope<DiagnosePlanDocument>) {
+        prepareCount.incrementAndGet()
+        if (pausePreparation.get()) {
+            preparationEntered.countDown()
+            try { kotlinx.coroutines.awaitCancellation() } finally { preparationCancelled.countDown() }
+        }
         val uniqueName = "Default checks ${java.util.UUID.randomUUID()}"
         scope.publish(DiagnosePlanDocument.defaultPlan().copy(displayName = uniqueName))
+    }
+
+    override fun close() { closeCount.incrementAndGet() }
+
+    companion object {
+        @JvmField val pausePreparation = java.util.concurrent.atomic.AtomicBoolean()
+        @JvmField val preparationEntered = java.util.concurrent.CountDownLatch(1)
+        @JvmField val preparationCancelled = java.util.concurrent.CountDownLatch(1)
+        @JvmField val constructionCount = java.util.concurrent.atomic.AtomicInteger()
+        @JvmField val prepareCount = java.util.concurrent.atomic.AtomicInteger()
+        @JvmField val closeCount = java.util.concurrent.atomic.AtomicInteger()
     }
 }
