@@ -253,6 +253,8 @@ flowchart TD
   ROOM --> PROJECT[选中字段与Jackson构造 / 需冻结时固定实际revision或值快照]
   DATA --> SOURCE
   DATAFACTS -. 已批准细化 .-> PACKAGE_VIEW[包内Resource / canonical codec首次解释 / 精确捕获视图]
+  DATAFACTS -. 步骤9待批准差异 .-> DATA_ONLY_VIEW[纯数据Feature域公开 / 固定依赖canonical<br/>解释身份区分包记录 / 旧快照保留]
+  DATA_ONLY_VIEW -. 复用 .-> PACKAGE_VIEW
   PACKAGE_VIEW -.-> ROOM
   DATAFACTS[唯一SDK包级data声明 / 最终bundle目录] --> MIGRATION[Manager精确目标命令 / 原Freeze-Prepare-Commit]
   DATAFACTS --> CODEC_BINDING[普通codec支持声明 / caller-domain-contract精确选择]

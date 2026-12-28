@@ -430,6 +430,17 @@ androidPlugin {
 
 必要验证只扩展真实 Diagnose：同包 v1/v2 提供不同正文；新旧捕获图各只匹配自身包记录，已有用户副本仍可见；撤出并删除原安装后旧对象可首次读取、copy-on-edit 和快照晚读，包原文不被更改；无保留文件内容按原回收路径处理，保留正文后重新捕获能重建精确内容；新视图不能靠显式旧 ref 绕过范围，迁移只更新用户副本。codec 首次拒绝时无可见成功记录。复用最近已通过的 Room 升级与通用迁移恢复证据，不新建资格工程，也不把“schema 存入了数据库”算作上述完整链通过。
 
+**步骤9差异草案：独立纯数据 Feature（待用户批准，未实施）。** 本段拟扩展前述“所属 Feature 内 canonical／只纳入该 Feature 资源”的边界；批准前原规则继续有效，原代码 Feature 的包资源视图即使批准也不改变。目标是独立数据包无需业务类或注册实例，作者继续使用现有 `content.file`、`data.resource`，通过普通 Gradle 依赖指定合同／canonical codec 所在工件；不新增注解、注册表、ResourceSource 或每项资源的 codec 引用。
+
+- **公开与捕获。** 只有本次冻结输入中 eligible、所有 bundle 均有可读目录、无业务声明且经原加载器判定无 bytecode/native 的 Feature，才作为纯数据 Feature 将显式 `data.resource` 纳入当前 Context 的包视图。普通文件不自动发布，缺失／未知投影不当作空目录；未启用、域外或已撤出的包不进入新视图。普通代码 Feature 的私有包资源不因同处域内而公开。来源始终保留数据包自己的精确 Feature/bundle/id，不能冒充消费方来源。
+- **解释器选择。** 使用原 PluginModuleRuntime 已解析的固定依赖边，从资源所属数据 bundle 的自身依赖闭包定位唯一 contract canonical publication，并绑定实际 Class 与精确安装身份。不能用全部 eligible Feature 代替依赖闭包，也不采用普通 caller codec 选择、发现顺序或 live 最新版本。缺失、歧义、依赖未捕获、类型不符在准备时具名失败；静态阶段不运行 factory。若相同 canonical 被多条边到达，按同一精确 publication 去重。仅有 domain 可见但未声明为数据包依赖的 codec 不参与解释。
+- **解释身份与正文。** 对新增的跨 Feature 纯数据资源，把精确 canonical publication、其实际固定代码图和用于构造／调用该 codec 的冻结 publication 绑定及 configuration 纳入内部解释身份，并与原数据包身份一起构成包记录身份。不同解释身份形成不同包记录（各自 revision 1），不能命中另一解释的持久正文；同一解释恢复材料时继续复用正文，不重新 decode。复用原 Room 表、package view 与 retention，不新增迁移协议、第二套对象库或单独解释缓存。记录仍保留原 ResourceOrigin.Package 来源；不同解释不自动覆盖或迁移用户副本，旧快照继续持有旧结果。
+- **作者责任。** 此身份固定 Host 实际选择的代码和静态配置，不尝试跟踪任意文件、网络、时钟或可变 Settings／Storage。canonical codec 对相同合同、bytes 和上述固定输入给出一致正文是作者责任；若解码依赖作者可变数据，作者须将所需解释版本纳入包／配置或使用普通实时 reader。框架不新增全局副作用禁令、自动兼容推断或业务迁移。普通 caller codec 仍可自由处理实时数据。
+- **原位接线。** 在原解析位置保留已核验的固定图事实供 Resource 使用，避免二次解析或新 Resolver；原 packagedResources 生成冻结来源和解释元数据，原 factory 在事务外创建 codec 并 decode，原 projectPackageResource 发布正文和文件引用。Context 的集合为自身原私有包视图加本次捕获的公开纯数据视图；Container 继续使用已捕获服务视图，不在 worker 重选。具体实现不得把所有 eligible 代码包均加入 Resource 候选。
+- **必要验证。** 扩展现有 Diagnose data-only 产物，使用真实 SDK classpath 依赖和现有 canonical codec，普通 Operation 通过 ResourceLibrary 只申请字段子集；同时验证域内无依赖关系的同 contract codec 不替代解释器、两个解释版本不串用正文（至少一对保持同一精确数据 Feature/bundle、bytes、canonical publication 和固定代码图，仅改变用于 codec 的冻结 configuration 或构造依赖 binding，使预期正文不同；须形成不同包记录且旧 snapshot 仍读旧正文，不依赖打开顺序），以及旧快照在撤出／runtime 关闭后仍读取原内容。只在受影响的实际 Diagnose 调用链执行，不另建资格工程，不重跑已通过的 Artifact／Container 矩阵。数据-only Artifact 已有证据不替代本项。
+
+**本差异审查（2026-12-28）。** 非作者设计审查的 DATA-RESOURCE-INTERPRETATION-01 要求使用相同数据／代码身份、仅改变冻结 configuration 或 binding 的反例；已按原关闭条件补入上述必要验证，由 Lead 核对关闭。没有剩余设计阻断；仍待用户批准，不表示实现或设备验证通过。
+
 **实施证据（2026-12-27，`db28c353`）。** SDK 声明经最终 bundle 和原目录/capture 接到真实 Context；使用精确 Feature 的 canonical codec 类型与原 factory。原 FileResourceLibrary 的首次投影在事务外 decode，事务内发布正文、内容和 view retention；各读写入口按同一视图过滤，用户副本共享的原件由自己的持久引用持有，迁移输入/提交均排除 package。原 DataDatabase 只扩 DAO 查询，不新增数据库或 schema；正文保留、文件引用及重建沿原表和 DataContentRetention。没有第二套包仓库或通用引用计数。
 
 物理 Mondrian `b4541958`（23013RK75C，API36），R8 开启，原 `:shared:connectedAndroidDeviceTest` 仅运行 `DiagnoseCallerRuntimeDeviceTest#packagedResourcesKeepExactViewsAndRestoreFilesWithoutDecoding`。最终 `shared/build/diagnose-package-resource-room-observation.log` 为 BUILD SUCCESSFUL 27s，connected/androidMain XML `2026-12-27T09:40:25`：1 test / 0 failures / 0 errors / 0 skipped。实际覆盖初次 codec 拒绝后零发布、无 ref/无 key 字段子集选源、String key 同时匹配既有私有贡献时保留 Ambiguous、双版本视图及显式旧 ref 拒绝、撤出且删除完整旧安装目录后的首次读取、copy 和用户副本迁移、包只读原文、实际释放第二视图后的文件回收，以及 decoder 禁用时同 ref/原正文、新 objectKey 恢复。该次观察到 GC 回收，不承诺确定回收时限。源码独立审查无阻断；没有运行全套单元、Container、data-only 或其它无关门。
