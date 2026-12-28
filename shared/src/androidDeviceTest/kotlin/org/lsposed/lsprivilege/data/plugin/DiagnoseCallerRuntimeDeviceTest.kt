@@ -50,6 +50,136 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun settingsOutputValidationReleasesManagerLockAndTimesOutWithoutPublishing() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-settings-deadline-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        val dataOwners = mutableListOf<PluginDataRuntime>()
+        var migration: kotlinx.coroutines.Deferred<PluginMigrationResult>? = null
+        var contender: Thread? = null
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-settings-deadline"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Data admission must stay local") })
+                .prepareCaller(domain)
+            runtimes += captured.runtime
+
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Settings migration must stay local") })
+            fun versionOperation(runtime: PluginRuntimeSet): Any {
+                val route = runtime.plan.providers.single { it.publication.declarationId == "diagnose.version" }
+                return runtime.create(route.publication, route.metadata.serviceType)
+            }
+            suspend fun invoke(operation: Any, method: String, vararg arguments: Any?): Any? =
+                suspendCoroutineUninterceptedOrReturn { continuation ->
+                    try {
+                        operation.javaClass.methods.single { it.name == method && it.parameterCount == arguments.size + 1 }
+                            .invoke(operation, *(arguments.toList() + continuation).toTypedArray())
+                    } catch (failure: InvocationTargetException) { throw failure.targetException }
+                }
+            val original = versionOperation(captured.runtime)
+            invoke(original, "setDomainMarker", "before")
+            val release = java.nio.file.Paths.get(original.javaClass.getMethod("storagePath", String::class.java)
+                .invoke(original, "settings-migration-release") as String)
+            Files.write(release, byteArrayOf(1))
+            fun authorities(): Map<String, String> = root.walkTopDown()
+                .filter { it.isFile && it.name == "settings-authority.json" }
+                .associate { it.relativeTo(root).path to it.readText() }
+            val before = authorities()
+            val environment = PluginRuntimeEnvironment(kotlinx.coroutines.flow.MutableStateFlow("en"),
+                { name -> org.apache.logging.log4j.LogManager.getLogger(name) },
+                contextRoot = context.noBackupFilesDir.toPath().resolve("plugin-runtime/plugin-context"),
+                preferencesStoreFactory = ::androidPluginPreferencesStore)
+            val prepare = bootstrap.javaClass.getDeclaredMethod("prepareCaptured",
+                PluginManager::class.java, StandardPreparationInput::class.java, PluginRuntimeEnvironment::class.java)
+                .apply { isAccessible = true }
+            val entered = kotlinx.coroutines.CompletableDeferred<Pair<java.nio.file.Path, kotlinx.coroutines.Job>>()
+            val exited = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val running = async(kotlinx.coroutines.Dispatchers.Default) {
+                manager.migrateSettings(installation, domain, "diagnose.settings-v0-v1",
+                    { path, scope ->
+                        check(path.fileName.toString().startsWith(".migration-"))
+                        val delegate = androidPluginPreferencesStore(path, scope)
+                        object : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> by delegate {
+                            override val data = kotlinx.coroutines.flow.flow<androidx.datastore.preferences.core.Preferences> {
+                                entered.complete(path to requireNotNull(scope.coroutineContext[kotlinx.coroutines.Job]))
+                                try { kotlinx.coroutines.awaitCancellation() }
+                                finally { exited.complete(Unit) }
+                            }
+                        }
+                    }, 3_000,
+                    { input ->
+                        val prepared = try { prepare.invoke(bootstrap, manager, input, environment) }
+                            catch (failure: InvocationTargetException) { throw failure.targetException }
+                        val runtime = (prepared as PluginRuntimeSet.Companion.PreparedCaller).runtime
+                        runtimes += runtime
+                        dataOwners += runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
+                        runtime
+                    })
+            }
+            migration = running
+            val (staged, validationOwner) = withTimeout(10_000) { entered.await() }
+            assertTrue(Files.isRegularFile(staged))
+            assertTrue(Files.size(staged) > 0)
+            val snapshot = kotlinx.coroutines.CompletableDeferred<PluginManagementSnapshot>()
+            // A separate thread prevents a reentrant Manager lock from disguising the defect.
+            contender = kotlin.concurrent.thread(name = "diagnose-manager-during-validation") {
+                try { snapshot.complete(manager.managementSnapshot()) }
+                catch (failure: Throwable) { snapshot.completeExceptionally(failure) }
+            }
+            val management = withTimeout(1_000) { snapshot.await() }
+            assertTrue(installation in (management.standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled)
+            assertTrue(!running.isCompleted)
+            assertTrue(!exited.isCompleted)
+            val failed = withTimeout(10_000) { running.await() }
+            assertEquals(failed.toString(), PluginMigrationTerminalStatus.FAILED, failed.status)
+            assertEquals("MIGRATION_OUTPUT_VALIDATION_FAILED", failed.failureCode)
+            assertTrue(failed.cleanupFailures.toString(), failed.cleanupFailures.isEmpty())
+            assertTrue(exited.isCompleted)
+            assertTrue(!validationOwner.isActive)
+            assertTrue(Files.notExists(staged))
+            assertEquals(before, authorities())
+            val ledger = context.noBackupFilesDir.resolve("plugin-runtime/plugin-state/plugin-migrations")
+                .walkTopDown().filter { it.isFile && it.extension == "json" }.single()
+            val terminal = org.json.JSONObject(ledger.readText())
+            assertEquals("FAILED", terminal.getString("state"))
+            assertEquals("MIGRATION_OUTPUT_VALIDATION_FAILED", terminal.getString("failureCode"))
+            assertEquals(0, terminal.getJSONArray("cleanupFailures").length())
+            assertEquals("before", invoke(original, "domainSettings"))
+            val reopened = bootstrap.prepareCaller(domain).also { runtimes += it.runtime }
+            assertEquals("before", invoke(versionOperation(reopened.runtime), "domainSettings"))
+            val objectDirectory = staged.parent.resolve("data-migration-objects/objects").toFile()
+            assertTrue(objectDirectory.toString(), objectDirectory.isDirectory)
+            assertTrue(objectDirectory.listFiles()?.isEmpty() == true)
+        } finally {
+            migration?.cancel()
+            migration?.join()
+            contender?.join(5_000)
+            check(contender?.isAlive != true) { "Manager read did not terminate after migration cleanup" }
+            dataOwners.asReversed().forEach { it.close() }
+            runtimes.asReversed().forEach { it.close() }
+            root.deleteRecursively()
+        }
+    }
+
+
+    @Test
     fun storageMigrationCancellationDeadlineAndLiveRecoveryUseOriginalHost() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-migration-lifecycle-").toFile()
