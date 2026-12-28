@@ -5,9 +5,7 @@ import org.lsposed.lsprivilege.logging.rpc.ChannelKrpcTransport
 import org.lsposed.lsprivilege.logging.rpc.RunHostLoggingSession
 import org.lsposed.lsprivilege.logging.rpc.RunLoggingIdentity
 import org.lsposed.lsprivilege.logging.rpc.WorkerLogItem
-import org.lsposed.lsprivilege.plugin.host.rpc.OperationRefWire
-import org.lsposed.lsprivilege.plugin.host.rpc.OperationCallerWire
-import org.lsposed.lsprivilege.plugin.host.rpc.OperationValueWire
+import org.lsposed.lsprivilege.plugin.host.rpc.ContainerResultWire
 import org.lsposed.lsprivilege.plugin.host.rpc.PluginRunTerminalWire
 import org.lsposed.lsprivilege.plugin.host.rpc.RunExecuteRequest
 import org.lsposed.lsprivilege.plugin.host.rpc.RunExecutionRpc
@@ -46,33 +44,15 @@ class RunHostKrpcTest {
                 request: RunExecuteRequest,
                 hostCommands: Flow<RunHostCommand>,
             ): Flow<WorkerEvent> = channelFlow {
-                assertEquals(
-                    RunExecuteRequest(
-                        "composite-run",
-                        OperationCallerWire(
-                            "com.example", "fixture", 9, "ANDROID", "ARM64", 35,
-                            "main", "lsprivilege.attack", "fixture-attack",
-                        ),
-                        OperationRefWire("dev.test.surface", "run"),
-                        OperationValueWire.StringValue("exact-request"),
-                    ),
-                    request,
-                )
+                assertEquals(RunExecuteRequest("composite-run"), request)
                 send(WorkerEvent.Started(request.runId))
                 check(hostCommands.first() == RunHostCommand.Cancel)
                 send(
                     WorkerEvent.Terminal(
                         PluginRunTerminalWire(
                             request.runId,
-                            primaryOutcome = null,
-                            facts = listOf(
-                                org.lsposed.lsprivilege.plugin.host.rpc.OperationFactWire(
-                                    4,
-                                    OperationRefWire("dev.test.surface", "run"),
-                                    org.lsposed.lsprivilege.plugin.host.rpc.OperationTerminalWire.COMPLETED,
-                                    org.lsposed.lsprivilege.plugin.host.rpc.ExternalEffectStateWire.NONE,
-                                    null,
-                                ),
+                            result = ContainerResultWire(
+                                ContainerExecutionResult.Kind.CANCELLED, false, null, emptyList(),
                             ),
                             runtimeFailure = null,
                         ),
@@ -93,15 +73,7 @@ class RunHostKrpcTest {
             }
         }
         val commands = Channel<RunHostCommand>(Channel.UNLIMITED)
-        val request = RunExecuteRequest(
-            "composite-run",
-            OperationCallerWire(
-                "com.example", "fixture", 9, "ANDROID", "ARM64", 35,
-                "main", "lsprivilege.attack", "fixture-attack",
-            ),
-            OperationRefWire("dev.test.surface", "run"),
-            OperationValueWire.StringValue("exact-request"),
-        )
+        val request = RunExecuteRequest("composite-run")
         val events = async { client.execution.execute(request, commands.receiveAsFlow()).toList() }
         try {
             logging.logger("lsprivilege.test.composite").info("record")
@@ -112,9 +84,12 @@ class RunHostKrpcTest {
             assertIs<WorkerEvent.Started>(result.first())
             val terminal = assertIs<WorkerEvent.Terminal>(result.last()).terminal
             assertEquals("composite-run", terminal.runId)
-            assertEquals(4, terminal.facts.single().invocationSequence)
-            assertEquals("run", terminal.facts.single().ref.dispatchKey)
+            assertEquals(ContainerResultWire(ContainerExecutionResult.Kind.CANCELLED, false, null, emptyList()), terminal.result)
+            assertEquals(null, terminal.runtimeFailure)
             assertFalse(logCall.isCompleted, "execution Cancel must not terminate logging")
+            logging.logger("lsprivilege.test.composite").info("after-cancel")
+            assertTrue(logging.awaitFlushed().complete)
+            assertEquals(listOf("record", "after-cancel"), records)
         } finally {
             logging.close()
             logCall.join()
