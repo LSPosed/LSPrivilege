@@ -21,7 +21,7 @@ class DiagnosePlanProviderDefinition(
 
     override fun open(context: PluginContext): ResourceProvider<DiagnosePlanDocument> {
         nextOpenFailure.getAndSet(null)?.let { throw it }
-        return DefaultDiagnosePlanProvider()
+        return DefaultDiagnosePlanProvider(context.plugin.feature.version, "${context.plugin.feature}@${context.plugin.archiveSha256}")
     }
 
     companion object {
@@ -54,16 +54,23 @@ class RuntimeDiagnoseCheck : DiagnoseCheck {
     }
 }
 
-private class DefaultDiagnosePlanProvider : ResourceProvider<DiagnosePlanDocument>, AutoCloseable {
-    init { constructionCount.incrementAndGet() }
+private class DefaultDiagnosePlanProvider(
+    private val featureVersion: String,
+    private val installationKey: String,
+) : ResourceProvider<DiagnosePlanDocument>, AutoCloseable {
+    init {
+        constructionCount.incrementAndGet()
+        constructionCountByInstallation.computeIfAbsent(installationKey) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+    }
 
     override suspend fun prepare(scope: ResourceProviderScope<DiagnosePlanDocument>) {
         prepareCount.incrementAndGet()
+        prepareCountByInstallation.computeIfAbsent(installationKey) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
         if (pausePreparation.get()) {
             preparationEntered.countDown()
             try { kotlinx.coroutines.awaitCancellation() } finally { preparationCancelled.countDown() }
         }
-        val uniqueName = "Default checks ${java.util.UUID.randomUUID()}"
+        val uniqueName = "Default checks [$featureVersion] ${java.util.UUID.randomUUID()}"
         scope.publish(DiagnosePlanDocument.defaultPlan().copy(displayName = uniqueName))
     }
 
@@ -73,6 +80,8 @@ private class DefaultDiagnosePlanProvider : ResourceProvider<DiagnosePlanDocumen
         @JvmField val pausePreparation = java.util.concurrent.atomic.AtomicBoolean()
         @JvmField val preparationEntered = java.util.concurrent.CountDownLatch(1)
         @JvmField val preparationCancelled = java.util.concurrent.CountDownLatch(1)
+        @JvmField val constructionCountByInstallation = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+        @JvmField val prepareCountByInstallation = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
         @JvmField val constructionCount = java.util.concurrent.atomic.AtomicInteger()
         @JvmField val prepareCount = java.util.concurrent.atomic.AtomicInteger()
         @JvmField val closeCount = java.util.concurrent.atomic.AtomicInteger()

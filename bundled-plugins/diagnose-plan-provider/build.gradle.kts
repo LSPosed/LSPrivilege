@@ -82,3 +82,32 @@ dependencies {
         )),
     )
 }
+
+val primaryFeature = tasks.named<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidPluginFeatureTask>("androidPluginFeature")
+val versionTwoFeature = tasks.register<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidPluginFeatureTask>("diagnoseProviderVersionTwoFeature") {
+    dependsOn(primaryFeature)
+    groupId.set(primaryFeature.flatMap { it.groupId })
+    artifactId.set(primaryFeature.flatMap { it.artifactId })
+    artifactVersion.set("2.0.0")
+    bundles.set(primaryFeature.flatMap { it.bundles })
+    featureFile.set(layout.buildDirectory.file("android-plugin/feature/diagnose-plan-provider-2.0.0-android.osgifeature"))
+}
+val versionTwoDistribution = tasks.register<Zip>("diagnoseProviderVersionTwoDistribution") {
+    from(tasks.named<Sync>("stageAndroidPluginRepository")) {
+        exclude("**/*.osgifeature")
+    }
+    from(tasks.named<aQute.bnd.gradle.Index>("androidPluginRepository").flatMap { it.indexUncompressed })
+    from(versionTwoFeature.flatMap { it.featureFile }) {
+        into("org/lsposed/lsprivilege/firstparty/diagnose-plan-provider/2.0.0")
+    }
+    destinationDirectory.set(layout.buildDirectory.dir("outputs/android-plugin"))
+    archiveFileName.set("diagnose-plan-provider-2.0.0-android.zip")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+configurations.create("diagnoseProviderVersionTwoDistributionElements") {
+    isCanBeResolved = false
+    isCanBeConsumed = true
+    attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "lsprivilege-distribution"))
+    outgoing.artifact(versionTwoDistribution.flatMap { it.archiveFile })
+}
