@@ -3,7 +3,7 @@ package org.lsposed.lsprivilege.diagnose.host
 import android.os.Process
 import kotlinx.coroutines.delay
 
-/** Compiled into the debug Host APK so the worker can resolve genuine Host code without plugin inputs. */
+/** Compiled into the tested Host APK so the worker can resolve genuine Host code without plugin inputs. */
 object DiagnoseHostCallable {
     class Value(val marker: Int) {
         var next: Value? = null

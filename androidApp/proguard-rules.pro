@@ -27,3 +27,23 @@
 -keepnames class javax.xml.stream.XMLInputFactory
 -keepnames class javax.xml.stream.XMLOutputFactory
 -keepnames class javax.xml.stream.XMLEventFactory
+
+# Kryo constructs its built-in serializers reflectively, including array serializers.
+# Business classes remain eligible for shrinking and obfuscation.
+-keepclassmembers,allowoptimization,allowobfuscation class com.esotericsoftware.kryo.** extends com.esotericsoftware.kryo.Serializer {
+    public <init>(...);
+}
+
+# kotlinx.rpc derives the generated stub name from the service's qualified name,
+# then reads its companion via Kotlin reflection.
+-keep interface org.lsposed.lsprivilege.logging.rpc.RunHostLoggingRpc { *; }
+-keep class org.lsposed.lsprivilege.logging.rpc.RunHostLoggingRpc$$rpcServiceStub { *; }
+-keep class org.lsposed.lsprivilege.logging.rpc.RunHostLoggingRpc$$rpcServiceStub$Companion { *; }
+-keep interface org.lsposed.lsprivilege.plugin.host.rpc.RunExecutionRpc { *; }
+-keep class org.lsposed.lsprivilege.plugin.host.rpc.RunExecutionRpc$$rpcServiceStub { *; }
+-keep class org.lsposed.lsprivilege.plugin.host.rpc.RunExecutionRpc$$rpcServiceStub$Companion { *; }
+
+# IsolatedLog4jContext selects this implementation through a system property.
+-keep class org.apache.logging.log4j.core.selector.BasicContextSelector {
+    public <init>();
+}

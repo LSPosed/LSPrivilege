@@ -8,6 +8,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
@@ -44,6 +46,51 @@ abstract class UnitTestXmlRuns : org.gradle.api.services.BuildService<org.gradle
     val started = ConcurrentHashMap<String, File>()
     val completed = ConcurrentHashMap<String, File>()
     val reported = ConcurrentHashMap<String, File>()
+}
+
+/** Derive test-only Host entry roots with R8's tracer; do not keep entire Host packages. */
+abstract class InstrumentedHostKeepRules @javax.inject.Inject constructor(
+    private val exec: org.gradle.process.ExecOperations,
+) : org.gradle.api.DefaultTask() {
+    @get:Classpath abstract val sourceJars: org.gradle.api.provider.ListProperty<org.gradle.api.file.RegularFile>
+    @get:Classpath abstract val sourceDirectories: org.gradle.api.provider.ListProperty<org.gradle.api.file.Directory>
+    @get:Classpath abstract val targetJars: org.gradle.api.provider.ListProperty<org.gradle.api.file.RegularFile>
+    @get:Classpath abstract val targetDirectories: org.gradle.api.provider.ListProperty<org.gradle.api.file.Directory>
+    @get:Classpath abstract val bootClasspath: ConfigurableFileCollection
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val tracer: org.gradle.api.file.RegularFileProperty
+    @get:OutputDirectory abstract val rulesDirectory: DirectoryProperty
+
+    @TaskAction fun generate() {
+        val targets = targetJars.get().map { it.asFile } + targetDirectories.get().map { it.asFile }
+        val sources = (sourceJars.get().map { it.asFile } + sourceDirectories.get().map { it.asFile })
+            .filter { it !in targets }
+        fun archives(files: List<File>, prefix: String): List<File> = files.filter(File::exists).mapIndexed { index, input ->
+            if (input.isFile) input else temporaryDir.resolve("$prefix-$index.jar").also { jar ->
+                ZipOutputStream(jar.outputStream()).use { output ->
+                    input.walkTopDown().filter { it.isFile && it.extension == "class" }.forEach { file ->
+                        output.putNextEntry(ZipEntry(file.relativeTo(input).invariantSeparatorsPath))
+                        file.inputStream().use { it.copyTo(output) }
+                        output.closeEntry()
+                    }
+                }
+            }
+        }
+        val output = rulesDirectory.file("instrumented-host.keep").get().asFile
+        check(!output.parentFile.exists() || output.parentFile.deleteRecursively())
+        check(output.parentFile.mkdirs())
+        // The complete runner contains optional desktop APIs and hidden platform calls absent from android.jar.
+        // Tracing only derives roots in the supplied Host targets; R8 and device execution still validate the APKs.
+        val arguments = mutableListOf("--keep-rules", "--allowobfuscation",
+            "--map-diagnostics:MissingDefinitionsDiagnostic", "error", "warning", "--output", output.absolutePath)
+        archives(sources, "source").forEach { arguments += listOf("--source", it.absolutePath) }
+        archives(targets, "target").forEach { arguments += listOf("--target", it.absolutePath) }
+        bootClasspath.files.forEach { arguments += listOf("--lib", it.absolutePath) }
+        exec.javaexec {
+            classpath(tracer)
+            mainClass.set("com.android.tools.r8.tracereferences.TraceReferences")
+            args(arguments)
+        }.assertNormalExitValue()
+    }
 }
 
 abstract class StageBundledPluginArchives : org.gradle.api.DefaultTask() {
@@ -189,6 +236,7 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
 }
 
 android {
+    testBuildType = providers.gradleProperty("androidTestBuildType").getOrElse("debug")
     namespace = "org.lsposed.lsprivilege"
     ndkVersion = "30.0.16248370"
     compileSdk {
@@ -228,7 +276,12 @@ android {
     }
     sourceSets {
         named("debug") {
-            kotlin.directories.add(rootProject.file("bundled-plugins/diagnose/src/hostDebug/kotlin").absolutePath)
+            kotlin.directories.add(rootProject.file("bundled-plugins/diagnose/src/hostTest/kotlin").absolutePath)
+        }
+        if (testBuildType == "release") {
+            named("release") {
+                kotlin.directories.add(rootProject.file("bundled-plugins/diagnose/src/hostTest/kotlin").absolutePath)
+            }
         }
         named("main") {
             kotlin.directories.add(buildInfoSrc.get().asFile.absolutePath)
@@ -314,6 +367,22 @@ android {
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(stageBundledPluginArchives) { task -> task.assetsDirectory }
+        if (variant.name == "release" && android.testBuildType == "release") {
+            val test = variant.deviceTests.values.single()
+            val buildTools = android.buildToolsVersion
+            val roots = tasks.register<InstrumentedHostKeepRules>("generateReleaseInstrumentedHostKeepRules") {
+                tracer.set(androidComponents.sdkComponents.sdkDirectory.map { it.file("build-tools/$buildTools/lib/d8.jar") })
+                bootClasspath.from(androidComponents.sdkComponents.bootClasspath)
+                rulesDirectory.set(layout.buildDirectory.dir("generated/keepRules/releaseInstrumentedHost"))
+            }
+            test.artifacts.forScope(com.android.build.api.variant.ScopedArtifacts.Scope.ALL).use(roots).toGet(
+                com.android.build.api.artifact.ScopedArtifact.CLASSES,
+                InstrumentedHostKeepRules::sourceJars, InstrumentedHostKeepRules::sourceDirectories)
+            variant.artifacts.forScope(com.android.build.api.variant.ScopedArtifacts.Scope.ALL).use(roots).toGet(
+                com.android.build.api.artifact.ScopedArtifact.CLASSES,
+                InstrumentedHostKeepRules::targetJars, InstrumentedHostKeepRules::targetDirectories)
+            variant.sources.keepRules?.addGeneratedSourceDirectory(roots) { it.rulesDirectory }
+        }
         variant.deviceTests.values.forEach { test ->
             test.sources.assets?.addGeneratedSourceDirectory(stageContainerVersionTwo) { task -> task.assetsDirectory }
         }
@@ -407,7 +476,7 @@ kotlin {
 // out of shared Android production sources. Grant this test compilation friend access only to
 // shared's Android main output so it can reach the internal execution entry and wire DTOs.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
-    if (name == "compileDebugAndroidTestKotlin") {
+    if (name == "compileDebugAndroidTestKotlin" || name == "compileReleaseAndroidTestKotlin") {
         val sharedAndroidCompileJar = project(":shared").tasks.named("bundleAndroidMainClassesToCompileJar")
         dependsOn(sharedAndroidCompileJar)
         compilerOptions.freeCompilerArgs.add(sharedAndroidCompileJar.map { task ->

@@ -1,0 +1,2 @@
+# Error Prone annotations refer to a javac enum; instrumentation does not run javac.
+-dontwarn javax.lang.model.element.Modifier
