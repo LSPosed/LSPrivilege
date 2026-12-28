@@ -388,13 +388,13 @@ class DiagnoseContainer(private val context: PluginContext) {
                     launch { store.observe("diagnose.container.cancellation").collect { observed.complete(Unit) } }
                     observed.await()
                     try {
-                        Files.writeString(storage.resolveData("container-cancellation-started"), "${Process.myPid()}\n")
+                        Files.write(storage.resolveData("container-cancellation-started"), "${Process.myPid()}\n".encodeToByteArray())
                         kotlinx.coroutines.awaitCancellation()
                     } finally {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                             // Cleanup still needs the captured Host service after cancellation reaches the body.
                             check(store.observe("diagnose.container.cancellation").first().isEmpty())
-                            Files.writeString(storage.resolveData("container-cancellation-cleaned"), Process.myPid().toString())
+                            Files.write(storage.resolveData("container-cancellation-cleaned"), Process.myPid().toString().encodeToByteArray())
                         }
                     }
                 }
@@ -404,7 +404,7 @@ class DiagnoseContainer(private val context: PluginContext) {
             var readyPid: Int? = null
             while (execution.isActive && readyPid == null) {
                 readyPid = runCatching {
-                    Files.readString(started).takeIf { it.endsWith('\n') }?.removeSuffix("\n")?.toIntOrNull()
+                    Files.readAllBytes(started).decodeToString().takeIf { it.endsWith('\n') }?.removeSuffix("\n")?.toIntOrNull()
                 }.getOrNull()
                 if (readyPid == null) delay(10)
             }
@@ -413,7 +413,7 @@ class DiagnoseContainer(private val context: PluginContext) {
             check(worker != caller)
             execution.cancelAndJoin()
             check(execution.isCancelled)
-            check(Files.readString(cleaned).toInt() == worker)
+            check(Files.readAllBytes(cleaned).decodeToString().toInt() == worker)
             val gone = runCatching { android.system.Os.kill(worker, 0) }.exceptionOrNull()
             check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
             check(store.observe("diagnose.container.cancellation").first().isEmpty())
@@ -443,11 +443,11 @@ class DiagnoseContainer(private val context: PluginContext) {
                                 return length
                             }
                             // A second read starts only after the original Host ingest accepts the first chunk.
-                            Files.writeString(storage.resolveData("container-upload-started"), "$pid\n")
+                            Files.write(storage.resolveData("container-upload-started"), "$pid\n".encodeToByteArray())
                             while (true) { executionContext.ensureActive(); Thread.sleep(5) }
                         }
                         override fun close() {
-                            Files.writeString(storage.resolveData("container-upload-closed"), "$pid\n",
+                            Files.write(storage.resolveData("container-upload-closed"), "$pid\n".encodeToByteArray(),
                                 java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
                         }
                     }
@@ -460,7 +460,7 @@ class DiagnoseContainer(private val context: PluginContext) {
             var readyPid: Int? = null
             while (execution.isActive && readyPid == null) {
                 readyPid = runCatching {
-                    Files.readString(started).takeIf { it.endsWith('\n') }?.removeSuffix("\n")?.toIntOrNull()
+                    Files.readAllBytes(started).decodeToString().takeIf { it.endsWith('\n') }?.removeSuffix("\n")?.toIntOrNull()
                 }.getOrNull()
                 if (readyPid == null) delay(10)
             }
@@ -509,12 +509,12 @@ class DiagnoseContainer(private val context: PluginContext) {
                                 return length
                             }
                             // The first chunk has reached Host ingest; kill the actual producer before EOF.
-                            Files.writeString(storage.resolveData("container-upload-dead-worker"), pid.toString())
+                            Files.write(storage.resolveData("container-upload-dead-worker"), pid.toString().encodeToByteArray())
                             Process.killProcess(pid)
                             error("Worker survived its termination signal")
                         }
                         override fun close() {
-                            Files.writeString(storage.resolveData("container-upload-death-close"), "unexpected")
+                            Files.write(storage.resolveData("container-upload-death-close"), "unexpected".encodeToByteArray())
                         }
                     }
                 }
@@ -523,7 +523,7 @@ class DiagnoseContainer(private val context: PluginContext) {
             }
         }.exceptionOrNull()
         check(failure is RunInfrastructureFailure) { "Producer death was not infrastructure failure: $failure" }
-        val worker = Files.readString(storage.resolveData("container-upload-dead-worker")).toInt()
+        val worker = Files.readAllBytes(storage.resolveData("container-upload-dead-worker")).decodeToString().toInt()
         check(worker != caller)
         check(!Files.exists(storage.resolveData("container-upload-death-close")))
         check(store.observe("diagnose.container.dead-upload").first().isEmpty())
@@ -553,19 +553,19 @@ class DiagnoseContainer(private val context: PluginContext) {
             container.execute {
                 check(Process.myPid() != caller) { "Worker death scenario must never execute in the Host" }
                 check(store.observe("diagnose.container.death").first().isEmpty())
-                Files.writeString(storage.resolveData("container-dead-worker"), Process.myPid().toString())
+                Files.write(storage.resolveData("container-dead-worker"), Process.myPid().toString().encodeToByteArray())
                 try {
                     Process.killProcess(Process.myPid())
                     kotlinx.coroutines.awaitCancellation()
                 } finally {
-                    Files.writeString(storage.resolveData("container-death-finally"), "unexpected")
+                    Files.write(storage.resolveData("container-death-finally"), "unexpected".encodeToByteArray())
                 }
             }
         } catch (_: RunInfrastructureFailure) {
             infrastructureFailure = true
         }
         check(infrastructureFailure) { "Worker death was not reported as infrastructure failure" }
-        val worker = Files.readString(storage.resolveData("container-dead-worker")).toInt()
+        val worker = Files.readAllBytes(storage.resolveData("container-dead-worker")).decodeToString().toInt()
         check(worker != caller)
         check(!Files.exists(storage.resolveData("container-death-finally")))
         val gone = runCatching { android.system.Os.kill(worker, 0) }.exceptionOrNull()
@@ -800,7 +800,7 @@ class DiagnoseContainer(private val context: PluginContext) {
                 val worker = Process.myPid()
                 check(worker != caller)
                 // The body commits its effect before returning a type with no captured code provenance.
-                Files.writeString(storage.resolveData("container-result-encoding-effect"), "$worker\n",
+                Files.write(storage.resolveData("container-result-encoding-effect"), "$worker\n".encodeToByteArray(),
                     java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
                 val dynamicValue = java.lang.reflect.Proxy.newProxyInstance(
                     object : ClassLoader(Runnable::class.java.classLoader) {}, arrayOf(Runnable::class.java),
@@ -830,7 +830,7 @@ class DiagnoseContainer(private val context: PluginContext) {
         val namedFailure = runCatching {
             container.execute {
                 check(Process.myPid() != caller)
-                Files.writeString(storage.resolveData("container-body-failure-worker"), Process.myPid().toString())
+                Files.write(storage.resolveData("container-body-failure-worker"), Process.myPid().toString().encodeToByteArray())
                 throw RunInfrastructureFailure("diagnose-body-named-infrastructure")
             }
         }.exceptionOrNull()
@@ -838,11 +838,11 @@ class DiagnoseContainer(private val context: PluginContext) {
         check(namedFailure.message == "diagnose-body-named-infrastructure")
         check(namedFailure.cause == null)
         check(namedFailure.stackTrace.any { it.className.contains("DiagnoseContainer") })
-        val namedWorker = Files.readString(storage.resolveData("container-body-failure-worker")).toInt()
+        val namedWorker = Files.readAllBytes(storage.resolveData("container-body-failure-worker")).decodeToString().toInt()
         val fallbackWorkers = listOf(false, true).map { failDuringEncoding ->
             val fallback = runCatching { container.execute {
                 check(Process.myPid() != caller)
-                Files.writeString(storage.resolveData("container-fallback-worker-$failDuringEncoding"), Process.myPid().toString())
+                Files.write(storage.resolveData("container-fallback-worker-$failDuringEncoding"), Process.myPid().toString().encodeToByteArray())
                 val dynamicValue = java.lang.reflect.Proxy.newProxyInstance(
                     object : ClassLoader(Runnable::class.java.classLoader) {}, arrayOf(Runnable::class.java),
                 ) { _, _, _ -> null }
@@ -852,7 +852,7 @@ class DiagnoseContainer(private val context: PluginContext) {
             check(fallback.message?.contains("RuntimeValueFailure") == true)
             check(fallback.message?.contains("diagnose-runtime-value-failure") == true)
             check(fallback.stackTrace.any { it.className.contains("DiagnoseContainer") })
-            Files.readString(storage.resolveData("container-fallback-worker-$failDuringEncoding")).toInt()
+            Files.readAllBytes(storage.resolveData("container-fallback-worker-$failDuringEncoding")).decodeToString().toInt()
         }
         val workers = listOf(namedWorker) + fallbackWorkers
         check(caller !in workers && workers.distinct().size == workers.size)
