@@ -27,6 +27,7 @@
 > **2026-12-28 普通函数值**：真实 Diagnose 直接传普通 Function0，独立 provider 编译输入为 invokedynamic，经现有 D8 后执行；新增一例1/0验证泛型异构/nullable返回、alias和捕获副本修改不回写Host。未改生产运行链，不外推标准JVM hidden lambda。
 > **2026-12-28 传输中取消**：原 Diagnose 在 Host 接受首块 Artifact 后取消，核源只关闭一次、无发布、worker退出，并用同Container完成后续导入/删除，1/0。生产终结链未改；仅覆盖该协作reader，不外推阻塞native或传输中硬死亡。
 > **2026-12-28 传输中硬死亡**：原 Diagnose 在首块被Host接收后使worker实际SIGKILL，核基础设施失败、未调用source.close、无Artifact发布及PID退出；同Container下一worker成功导入/删除，1/0。生产代码未改，不外推全部临时内容的物理回收。
+> **2026-12-28 旧层清退**：已删除无调用者的OperationValue matcher残留（原OperationRegistryImpl.kt早已没有Registry类）；普通Container继续使用原对象图链。独立runtime捕获组合仍未接通，旧公开类型及旧测试消费者也未全部迁移，不将同图多版本或Android主源码编译等同全部收口。
 >
 > **2026-12-28 在途终结证据**：原生产链经真实Diagnose新增2/0，合作取消等待worker finally中的Host Artifact请求和清理后退出；真实worker自终止报告基础设施失败、未执行finally，同一launcher随后可再执行。未外推全部传输/提交中死亡时点。
 >

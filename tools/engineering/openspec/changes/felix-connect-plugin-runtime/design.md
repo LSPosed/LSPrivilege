@@ -472,6 +472,23 @@ val result = container.execute {
 
 字面量、局部保存函数值、参数传入函数值、方法引用及嵌套closure必须分别验证。生成协议可用于经工具编译的函数值；第三方JAR/运行时构造函数值若不能定位代码与捕获，须报告具体来源与缺口，不能本地回退冒充远端，也不能在验收中略过。直接序列化lambda的便捷性不构成采用它作为Android通用底座的证据。
 
+**步骤8当前收口清单（2026-12-28；状态核对，不改变原合同或门槛）。** 以下优先于本节各历史增量中“仍未完成”的当时描述。已重新读取归档XML并对照当前执行入口；复用这些范围内的证据，不因推进下一项而重跑。
+
+| 要求 | 当前证据及边界 |
+| --- | --- |
+| 原载体通用化、无Operation根、原R | PluginRunCoordinator→FrozenContainerInvocation→原AppUid/RunHost→prepareAndroidContainerExecution；plain-function、Host-only与ordinary-callables真机结果，未另建执行器 |
+| 普通/suspend函数值、绑定方法、泛型/null、alias/cycle、捕获副本 | 普通/方法引用/独立provider/同图双版本等已有明确XML；当前Kotlin→D8形态已证，不能外推所有预编译产物 |
+| 冻结Context/Settings/Storage/Resource | frozen-services、release-host-types-services：迁移后的原数据代、删除后的原快照与captured ref；同图多Context来源由独立provider场景覆盖 |
+| 大图、Artifact/Exporter输入与返回内容 | large-graphs、frozen-payloads、runtime-artifacts、export-sources；内容返回后可跨worker退出晚打开；既有视图fixture相同bytes的限制仍保留 |
+| 业务/基础设施/取消、源失败与中途死亡 | body-failure、result-failure-boundaries、cancelled-start、termination-cancellation-death、artifact-source-failures、artifact-terminal-cleanup、partial-upload-cancellation/death；每项仅证明其实际时点，不补造无限故障矩阵 |
+| 混淆 | release-host-types-services三例已过；这是带测试入口的minified Host与原D8插件，不冒称所有第三方混淆产物 |
+| **尚需接通：来自独立准备图的捕获组合** | ContainerGraphCodec只接单个PluginRuntimeSet，classSource与service identity只查其modules/index；coordinator descriptor/sources只取该runtime.input/containerSources。独立runtime的类型/Context无法自动进入本次图。当前失败并未静默改绑，但不等于组合能力完成；已有“同图双版本”不能关闭此项 |
+| **尚需资格：非SDK构建函数值及worker晚native消费者** | 独立provider仍经过现有SDK构建；尚无未使用本SDK的预编译函数值实证。原Host native资格不能直接外推worker首次晚加载；沿原bundled产物与Container消费者补证，不建独立工程 |
+| **尚需清退：旧公开类型及旧测试消费者** | GeneratedOperationRoute/OperationRef/OperationValue等仍有旧测试或旧模型引用；旧JVM物理/数据断言未全部迁到现行入口，不可删除有效断言或声称整套已过。当前生产通用载体已经不使用它们，清退须按实际消费者分别处理 |
+| **缺设备：API31/37** | adb/getprop当前只有API35/36；已向用户询问其他设备，现有结果不替代原平台门，任务保持in_progress |
+
+本次同时删除已无消费者的旧OperationValue matcher：OperationRegistryImpl.kt基线已无Registry类，只剩internal operationValueMatches及递归helper，精确源码检索无外部调用；原ContainerGraphCodec承担普通对象图传递，不新增替代层。旧AttackRuntimeHostTest引用的是早已不存在的Registry类，此次没有把它当作matcher调用者，也没有删该旧测试或宣称其编译通过。代码提交c7f6c854删除62行残留及current inventory对应一行；inventory单权威file_action_rows计算确认不再生成该路径，未修改校验规则/批量重生成。仅运行:shared:compileAndroidMain，日志shared/build/diagnose-container-retired-value-checker-compile.log，SUCCESS2s；无设备重测，iCloud finally恢复。作者自检完成，非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）删除审查无阻断。
+
 **第8步原位接线细化（2026-12-27，独立审查无阻断，按原依赖顺序实施）。** 本节细化既定通用Container合同，不改变作者入口。当前实查：PluginRunCoordinator.attackContainer.execute直接抛未接通；RunExecutionSessionService.openSession默认prepareExecution为空，仅测试可注入；FrozenRunSnapshot/PreparedPluginRun/RunExecuteRequest仍要求OperationRef＋OperationValue；PhysicalRunCarrier从旧plugin.conf重建ModuleModel。已有普通caller链已经使用StandardPreparationInput、标准工件复制、固定图loader及PluginRuntimeSet.prepareCaller。故不能把旧OperationRef字段简单改成bytes就宣称通用执行已接通，也不能删除真实AppUid载体/日志/死亡清理职责。
 
 原位替换顺序为：①先使原FrozenRunSnapshot→PreparedPluginRun→PhysicalRunDescriptor/LocalRunMaterializer承接当前冻结域选择、精确Feature/bundle输入及已复制工件，不再把标准身份倒造为旧plugin.conf；域revision、配置、caller选择和材料来源都来自同次capture，传输后不读worker管理目录重选。②RunHostSession准备完成后，由原RunExecutionSessionService复用同一个标准加载/绑定/factory实现建立目标图；当前AndroidPluginHostBootstrap.prepareCaptured中的平台准备应提取为同一可复用函数，Host与worker共用，不复制第二套loader或Manager。提取后的目标准备仅消费已交付且已核验的不可变输入和本地材料位置，worker不为调用共享函数重做Manager capture/copy或读取当前安装状态。③在原RunExecuteRequest/WorkerEvent/PluginRunTerminal协议中承接内部执行入口及对象图payload/类型表，删除强制OperationRef/OperationValue根要求；普通R和body异常、基础设施失败、取消分开，原OperationOutcome只有body主动返回时才作为普通R编码。④PluginRunCoordinator的Container将execute接到原AppUidPluginRunLauncher/RunHostLoggingClientOwner和PFD输入交付，沿原执行owner完成终态与资源释放；原prepared graph和实际在途工作保持材料，不借管理close释放普通对象。
