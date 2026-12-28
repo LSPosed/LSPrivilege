@@ -657,12 +657,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.FrozenResourceSnapshot class public fina
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
-TYPE org.lsposed.lsprivilege.plugin.api.GeneratedOperationRoute interface public abstract
-  METHOD public abstract java.lang.Object invoke(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,java.util.List<?>,kotlin.coroutines.Continuation<java.lang.Object>)
-  METHOD public abstract java.lang.Object invokeBlocking(org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,java.util.List<?>)
-  KOTLIN_FUNCTION invoke(VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:arguments:kotlin.collections.List<kotlin.Any?>:optional=false:vararg=false):kotlin.Any?:suspend=true:typeParameters=[]
-  KOTLIN_FUNCTION invokeBlocking(VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:arguments:kotlin.collections.List<kotlin.Any?>:optional=false:vararg=false):kotlin.Any?:suspend=false:typeParameters=[]
-
 TYPE org.lsposed.lsprivilege.plugin.api.ModuleIdentity class public final
   CTOR public ModuleIdentity(org.lsposed.lsprivilege.plugin.api.PluginIdentity,org.osgi.service.feature.ID,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity component1()
@@ -824,28 +818,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.OperationOutcome$Unknown class public st
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
-TYPE org.lsposed.lsprivilege.plugin.api.OperationRef class public final
-  CTOR public OperationRef(java.lang.String,java.lang.String)
-  METHOD public final java.lang.String component1()
-  METHOD public final java.lang.String component2()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationRef<Q, R> copy(java.lang.String,java.lang.String)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.lang.String getContractId()
-  METHOD public final java.lang.String getDispatchKey()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_TYPE_PARAMETER 0:Q:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_TYPE_PARAMETER 1:R:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_CTOR(VALUE:contractId:kotlin.String:optional=false:vararg=false,VALUE:dispatchKey:kotlin.String:optional=false:vararg=false):typeParameters=[0:Q:INVARIANT:reified=false:bounds=kotlin.Any, 1:R:INVARIANT:reified=false:bounds=kotlin.Any]
-  KOTLIN_PROPERTY contractId:kotlin.String
-  KOTLIN_PROPERTY dispatchKey:kotlin.String
-  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:contractId:kotlin.String:optional=true:vararg=false,VALUE:dispatchKey:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationRef<Q, R>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
 TYPE org.lsposed.lsprivilege.plugin.api.OperationType interface public abstract
   PERMITS org.lsposed.lsprivilege.plugin.api.OperationType$ArtifactRefType,org.lsposed.lsprivilege.plugin.api.OperationType$Builtin,org.lsposed.lsprivilege.plugin.api.OperationType$ListType,org.lsposed.lsprivilege.plugin.api.OperationType$PluginDto,org.lsposed.lsprivilege.plugin.api.OperationType$ResourceRefType,org.lsposed.lsprivilege.plugin.api.OperationType$StringMapType
   METHOD public abstract boolean getNullable()
@@ -969,155 +941,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.OperationType$StringMapType class public
   KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.OperationType:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION component2():kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION copy(VALUE:value:org.lsposed.lsprivilege.plugin.api.OperationType:optional=true:vararg=false,VALUE:nullable:kotlin.Boolean:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationType.StringMapType:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationValue interface public abstract
-  PERMITS org.lsposed.lsprivilege.plugin.api.OperationValue$BooleanValue,org.lsposed.lsprivilege.plugin.api.OperationValue$BytesValue,org.lsposed.lsprivilege.plugin.api.OperationValue$DecimalValue,org.lsposed.lsprivilege.plugin.api.OperationValue$ListValue,org.lsposed.lsprivilege.plugin.api.OperationValue$Null,org.lsposed.lsprivilege.plugin.api.OperationValue$ObjectValue,org.lsposed.lsprivilege.plugin.api.OperationValue$SignedIntegerValue,org.lsposed.lsprivilege.plugin.api.OperationValue$StringValue,org.lsposed.lsprivilege.plugin.api.OperationValue$UnsignedIntegerValue
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationValue$BooleanValue class public static final
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.OperationValue
-  CTOR public BooleanValue(boolean)
-  METHOD public final boolean component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue$BooleanValue copy(boolean)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final boolean getValue()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:value:kotlin.Boolean:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY value:kotlin.Boolean
-  KOTLIN_FUNCTION component1():kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:value:kotlin.Boolean:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationValue.BooleanValue:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationValue$BytesValue class public static final
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.OperationValue
-  CTOR public BytesValue(byte[])
-  METHOD public final byte[] component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue$BytesValue copy(byte[])
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final byte[] getValue()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:value:kotlin.ByteArray:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY value:kotlin.ByteArray
-  KOTLIN_FUNCTION component1():kotlin.ByteArray:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:value:kotlin.ByteArray:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationValue.BytesValue:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationValue$DecimalValue class public static final
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.OperationValue
-  CTOR public DecimalValue(java.lang.String)
-  METHOD public final java.lang.String component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue$DecimalValue copy(java.lang.String)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.lang.String getCanonicalDecimal()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:canonicalDecimal:kotlin.String:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY canonicalDecimal:kotlin.String
-  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:canonicalDecimal:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationValue.DecimalValue:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationValue$ListValue class public static final
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.OperationValue
-  CTOR public ListValue(java.util.List<? extends org.lsposed.lsprivilege.plugin.api.OperationValue>)
-  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.OperationValue> component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue$ListValue copy(java.util.List<? extends org.lsposed.lsprivilege.plugin.api.OperationValue>)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.OperationValue> getValue()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:value:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.OperationValue>:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY value:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.OperationValue>
-  KOTLIN_FUNCTION component1():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.OperationValue>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:value:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.OperationValue>:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationValue.ListValue:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationValue$Null class public static final
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.OperationValue
-  FIELD public static final org.lsposed.lsprivilege.plugin.api.OperationValue$Null INSTANCE
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationValue$ObjectValue class public static final
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.OperationValue
-  CTOR public ObjectValue(java.util.Map<java.lang.String, ? extends org.lsposed.lsprivilege.plugin.api.OperationValue>)
-  METHOD public final java.util.Map<java.lang.String, org.lsposed.lsprivilege.plugin.api.OperationValue> component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue$ObjectValue copy(java.util.Map<java.lang.String, ? extends org.lsposed.lsprivilege.plugin.api.OperationValue>)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.util.Map<java.lang.String, org.lsposed.lsprivilege.plugin.api.OperationValue> getValue()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:value:kotlin.collections.Map<kotlin.String, org.lsposed.lsprivilege.plugin.api.OperationValue>:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY value:kotlin.collections.Map<kotlin.String, org.lsposed.lsprivilege.plugin.api.OperationValue>
-  KOTLIN_FUNCTION component1():kotlin.collections.Map<kotlin.String, org.lsposed.lsprivilege.plugin.api.OperationValue>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:value:kotlin.collections.Map<kotlin.String, org.lsposed.lsprivilege.plugin.api.OperationValue>:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationValue.ObjectValue:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationValue$SignedIntegerValue class public static final
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.OperationValue
-  CTOR public SignedIntegerValue(java.lang.String)
-  METHOD public final java.lang.String component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue$SignedIntegerValue copy(java.lang.String)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.lang.String getCanonicalDecimal()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:canonicalDecimal:kotlin.String:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY canonicalDecimal:kotlin.String
-  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:canonicalDecimal:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationValue.SignedIntegerValue:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationValue$StringValue class public static final
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.OperationValue
-  CTOR public StringValue(java.lang.String)
-  METHOD public final java.lang.String component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue$StringValue copy(java.lang.String)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.lang.String getValue()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:value:kotlin.String:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY value:kotlin.String
-  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:value:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationValue.StringValue:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationValue$UnsignedIntegerValue class public static final
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.OperationValue
-  CTOR public UnsignedIntegerValue(java.lang.String)
-  METHOD public final java.lang.String component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationValue$UnsignedIntegerValue copy(java.lang.String)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final java.lang.String getCanonicalDecimal()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:canonicalDecimal:kotlin.String:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY canonicalDecimal:kotlin.String
-  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:canonicalDecimal:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationValue.UnsignedIntegerValue:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]

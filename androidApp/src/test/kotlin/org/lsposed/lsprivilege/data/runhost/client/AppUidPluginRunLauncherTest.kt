@@ -1,5 +1,6 @@
 package org.lsposed.lsprivilege.data.runhost.client
 
+import android.app.Application
 import android.content.Context
 import android.os.Binder
 import android.os.IBinder
@@ -10,21 +11,13 @@ import org.lsposed.lsprivilege.core.runhost.RunHostIdentity
 import org.lsposed.lsprivilege.logging.rpc.PluginRunRemoteCommand
 import org.lsposed.lsprivilege.logging.rpc.PluginRunRemoteEvent
 import org.lsposed.lsprivilege.plugin.api.ArtifactReader
-import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
-import org.lsposed.lsprivilege.plugin.api.OperationRef
-import org.lsposed.lsprivilege.plugin.api.OperationValue
-import org.lsposed.lsprivilege.plugin.api.OperationOutcome
-import org.lsposed.lsprivilege.plugin.api.ExternalEffectState
-import org.lsposed.lsprivilege.plugin.api.PluginArchitecture
-import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
-import org.lsposed.lsprivilege.plugin.api.PluginIdentity
-import org.lsposed.lsprivilege.plugin.api.PluginPlatform
-import org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget
 import org.lsposed.lsprivilege.plugin.api.ReadablePayload
 import org.lsposed.lsprivilege.run.IRunHost
 import org.lsposed.lsprivilege.run.IRunHostKrpcEndpoint
 import org.lsposed.lsprivilege.run.RunExecutionInputParcel
 import org.lsposed.lsprivilege.run.RunExecutionPreparation
+import org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph
+import org.lsposed.lsprivilege.plugin.host.ContainerExecutionResult
 import org.lsposed.lsprivilege.plugin.host.PreparedPluginRun
 import org.lsposed.lsprivilege.plugin.host.PreparedPluginRunInput
 import org.lsposed.lsprivilege.plugin.host.PreparedPluginRunInvocation
@@ -50,8 +43,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class AppUidPluginRunLauncherTest {
     @Test
     fun physicalInputsExecutionCancelAndCloseUseOneFreshHostLifecycle() = runBlocking {
@@ -107,7 +102,7 @@ class AppUidPluginRunLauncherTest {
                     commands: Flow<PluginRunRemoteCommand>,
                 ): Flow<PluginRunRemoteEvent> = flow {
                     assertEquals(runId, run.runId)
-                    assertEquals("test.request", run.invocation.operation.contractId)
+                    assertEquals("request".encodeToByteArray().toList(), run.invocation.graph.bytes.toList())
                     events += "execute"
                     emit(PluginRunRemoteEvent.Started(runId))
                     assertEquals(PluginRunRemoteCommand.Cancel, commands.first())
@@ -116,8 +111,8 @@ class AppUidPluginRunLauncherTest {
                         PluginRunRemoteEvent.Terminal(
                             PluginRunTerminal(
                                 runId,
-                                OperationOutcome.Completed(OperationValue.StringValue("result"), ExternalEffectState.NONE),
-                                emptyList(),
+                                ContainerExecutionResult(ContainerExecutionResult.Kind.RETURNED,
+                                    ContainerObjectGraph(emptyList(), "result".encodeToByteArray())),
                                 null,
                             ),
                         ),
@@ -152,10 +147,8 @@ class AppUidPluginRunLauncherTest {
 
         assertEquals(runId, terminal.runId)
         assertEquals(null, terminal.runtimeFailure)
-        assertEquals(
-            OperationOutcome.Completed(OperationValue.StringValue("result"), ExternalEffectState.NONE),
-            terminal.primaryOutcome,
-        )
+        assertEquals(ContainerExecutionResult.Kind.RETURNED, terminal.result?.kind)
+        assertEquals("result".encodeToByteArray().toList(), terminal.result?.value?.bytes?.toList())
         assertEquals(runId, host.receivedRunId)
         assertEquals("descriptor".encodeToByteArray().toList(), host.receivedDescriptor?.toList())
         assertEquals(payload.toList(), host.receivedBytes?.toList())
@@ -266,21 +259,10 @@ class AppUidPluginRunLauncherTest {
             },
         )
         val invocation = PreparedPluginRunInvocation(
-            ExactExtensionRef(
-                PluginIdentity(
-                    PluginCoordinate("org.example", "caller"),
-                    1L,
-                    PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.ARM64, 31),
-                ),
-                "main",
-                "test.point",
-                "test-extension",
-            ),
-            OperationRef<Any, Any>("test.request", "dispatch"),
-            OperationValue.StringValue("request"),
+            ContainerObjectGraph(emptyList(), "request".encodeToByteArray()),
         )
         val constructor = PreparedPluginRun::class.java.declaredConstructors
-            .single { it.parameterCount == 5 }
+            .single { it.parameterCount == 6 }
             .also { it.isAccessible = true }
         return constructor.newInstance(
             runId,
@@ -288,6 +270,7 @@ class AppUidPluginRunLauncherTest {
             invocation,
             listOf(input),
             AutoCloseable(closePrepared),
+            null,
         ) as PreparedPluginRun
     }
 }

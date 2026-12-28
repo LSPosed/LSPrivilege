@@ -367,6 +367,12 @@ android {
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(stageBundledPluginArchives) { task -> task.assetsDirectory }
+        variant.hostTests.values.forEach { hostTest ->
+            hostTest.configureTestTask { testTask ->
+                // Configure after AGP installs the classpath so the app's Kotlin/AIDL outputs remain present.
+                testTask.classpath += files(tasks.named(variant.computeTaskName("bundle", "ClassesToCompileJar")))
+            }
+        }
         if (variant.name == "release" && android.testBuildType == "release") {
             val test = variant.deviceTests.values.single()
             val buildTools = android.buildToolsVersion
