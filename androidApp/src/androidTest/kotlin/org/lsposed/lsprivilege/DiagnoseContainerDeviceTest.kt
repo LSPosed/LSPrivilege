@@ -49,6 +49,9 @@ class DiagnoseContainerDeviceTest {
     fun cancellingPartialArtifactUploadClosesSourceWithoutPublishing() = verify("verifyArtifactTransferCancellation")
 
     @Test
+    fun workerDeathDuringArtifactUploadDoesNotPublishAndReleasesStore() = verify("verifyArtifactTransferDeath")
+
+    @Test
     fun workerDeathReportsInfrastructureFailureAndReleasesRunSlot() = verify("verifyWorkerDeath")
 
     @Test
@@ -134,7 +137,7 @@ class DiagnoseContainerDeviceTest {
             runtime = prepared.runtime
             if (method in setOf("verifyFrozenPayloads", "verifyRuntimeArtifacts", "verifyArtifactSourceFailures",
                     "verifyArtifactTerminalCleanup", "verifyFrozenExports", "verifyInFlightCancellation", "verifyWorkerDeath",
-                    "verifyArtifactTransferCancellation")) prepared.runtime.openDataRuntime(
+                    "verifyArtifactTransferCancellation", "verifyArtifactTransferDeath")) prepared.runtime.openDataRuntime(
                 org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver))
             val instance = prepared.create(prepared.plan.caller.metadata.serviceType)
             val callables = callablePublications.map { publication ->

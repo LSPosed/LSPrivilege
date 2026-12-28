@@ -381,6 +381,61 @@ class DiagnoseContainer(private val context: PluginContext) {
         } finally { execution.cancelAndJoin() }
     }
 
+    suspend fun verifyArtifactTransferDeath(container: Container): List<Int> {
+        val storage = context.storage
+        val store = context.artifacts
+        val caller = Process.myPid()
+        val failure = runCatching {
+            container.execute {
+                val pid = Process.myPid()
+                check(pid != caller)
+                val payload = object : ReadablePayload {
+                    override fun open(): ArtifactReader = object : ArtifactReader {
+                        override val size = 16384L
+                        private var sent = false
+                        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                            check(Process.myPid() == pid && pid != caller)
+                            if (!sent) {
+                                sent = true
+                                buffer.fill(53, offset, offset + length)
+                                return length
+                            }
+                            // The first chunk has reached Host ingest; kill the actual producer before EOF.
+                            Files.writeString(storage.resolveData("container-upload-dead-worker"), pid.toString())
+                            Process.killProcess(pid)
+                            error("Worker survived its termination signal")
+                        }
+                        override fun close() {
+                            Files.writeString(storage.resolveData("container-upload-death-close"), "unexpected")
+                        }
+                    }
+                }
+                store.ingest("diagnose.container.dead-upload", "Interrupted upload", "application/octet-stream", payload)
+                error("Interrupted upload unexpectedly returned")
+            }
+        }.exceptionOrNull()
+        check(failure is RunInfrastructureFailure) { "Producer death was not infrastructure failure: $failure" }
+        val worker = Files.readString(storage.resolveData("container-upload-dead-worker")).toInt()
+        check(worker != caller)
+        check(!Files.exists(storage.resolveData("container-upload-death-close")))
+        check(store.observe("diagnose.container.dead-upload").first().isEmpty())
+        val gone = runCatching { android.system.Os.kill(worker, 0) }.exceptionOrNull()
+        check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+        val nextWorker = container.execute {
+            val packaged = store.observe("diagnose.packaged").first().single()
+            store.snapshot(packaged.ref).use { snapshot ->
+                val ref = (store.ingest("diagnose.container.dead-upload", "After producer death",
+                    snapshot.mediaType, snapshot.source) as ArtifactIngestResult.Committed).ref
+                check(store.observe("diagnose.container.dead-upload").first().single().ref == ref)
+                check(store.delete(ref) == ArtifactDeleteResult.Deleted)
+            }
+            Process.myPid()
+        }
+        check(nextWorker != caller && nextWorker != worker)
+        check(store.observe("diagnose.container.dead-upload").first().isEmpty())
+        return listOf(caller, worker, nextWorker)
+    }
+
     suspend fun verifyWorkerDeath(container: Container): List<Int> {
         val storage = context.storage
         val store = context.artifacts
