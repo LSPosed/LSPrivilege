@@ -2179,7 +2179,17 @@ class DiagnoseCallerRuntimeDeviceTest {
             val lateWrite = storagePath(operationA, "late-write.txt")
             Files.write(lateWrite, "written-after-capture".encodeToByteArray())
             Files.write(gate.resolveSibling("storage-migration-release"), byteArrayOf(1))
-            assertEquals(PluginMigrationTerminalStatus.COMMITTED, migration.await().status)
+            val storageMigration = migration.await()
+            assertEquals(storageMigration.toString(), PluginMigrationTerminalStatus.COMMITTED, storageMigration.status)
+            val selectedBundle = migrationDistribution.declarationCatalog.single().bundles.single()
+            val selectedIdentity = listOf(migrationInstallation.featureId.toString(), migrationInstallation.archiveSha256,
+                standardId(selectedBundle.bundleId).toString(), selectedBundle.bundle.sha256).joinToString("|")
+            fun storedMigrationIdentity(): String = root.walkTopDown()
+                .filter { it.isFile && it.name == "storage-authority.json" }
+                .map { org.json.JSONObject(it.readText()) }
+                .single { it.optString("lastMigrationKey") == storageMigration.idempotencyKey }
+                .getString("packageIdentity")
+            assertEquals(selectedIdentity, storedMigrationIdentity())
             assertEquals(PluginMigrationTerminalStatus.ALREADY_COMMITTED,
                 bootstrap.migrateStorage(migrationInstallation, domainA, "diagnose.storage-v0-v1").status)
             assertEquals(PluginMigrationTerminalStatus.FAILED,
@@ -2195,6 +2205,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             val (reopenedRuntimeB, reopenedOperationB) = versionOperationWithBootstrap(reopened, domainB)
             retainedRuntimes += reopenedRuntimeA
             retainedRuntimes += reopenedRuntimeB
+            assertEquals(selectedIdentity, storedMigrationIdentity())
             assertEquals("migrated:domain-a", invoke(reopenedOperationA, "domainSettings"))
             assertEquals("migrated:domain-a", invoke(reopenedOperationA, "domainStorage"))
             assertEquals("domain-b", invoke(reopenedOperationB, "domainSettings"))
