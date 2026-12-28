@@ -21,6 +21,27 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.container", domains = [ExecutionDomain.APP_UID])
 class DiagnoseContainer(private val context: PluginContext) {
+    class BoundWork(private val caller: Int) {
+        suspend fun execute(): List<Int> {
+            delay(1)
+            check(Process.myPid() != caller)
+            return listOf(caller, Process.myPid())
+        }
+    }
+
+    suspend fun verifyBoundMethod(container: Container): List<Int> =
+        container.execute(BoundWork(Process.myPid())::execute)
+
+    fun hostOnlyForeignType(): kotlin.reflect.KType = typeOf<BoundWork>()
+
+    suspend fun verifyHostOnly(container: Container, callable: suspend () -> List<Int>): List<Int> {
+        val result = container.execute(callable)
+        check(result[0] == Process.myPid() && result[1] != result[0])
+        val gone = runCatching { android.system.Os.kill(result[1], 0) }.exceptionOrNull()
+        check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+        return result
+    }
+
     class Codec(private val expectedPid: Int = Process.myPid()) : ResourceCodec<DiagnoseContainerDocument> {
         override fun encode(value: DiagnoseContainerDocument): ByteArray {
             check(Process.myPid() == expectedPid)

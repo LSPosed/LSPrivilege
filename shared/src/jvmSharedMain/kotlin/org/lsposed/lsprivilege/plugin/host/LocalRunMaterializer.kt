@@ -55,7 +55,7 @@ class MaterializedRunWorkspace internal constructor(
 
 class LocalRunMaterializer(private val root: Path) {
     internal fun materialize(preparation: FrozenPhysicalRunPreparation): MaterializedRunWorkspace {
-        require(preparation.descriptor.domain.executionDomain == ExecutionDomain.APP_UID.name) {
+        require(preparation.descriptor.executionDomain == ExecutionDomain.APP_UID.name) {
             "local run materializer requires APP_UID"
         }
         val owners = preparation.transferOwnersToMaterializer()
@@ -97,7 +97,7 @@ class LocalRunMaterializer(private val root: Path) {
             owners.close()
             val sources = relative.mapValues { destination.resolve(it.value) }
             // Reconstruct from this message only; worker management state cannot change the captured graph.
-            preparation.descriptor.preparationInput(sources)
+            if (preparation.descriptor.domain != null) preparation.descriptor.preparationInput(sources)
             return MaterializedRunWorkspace(preparation.runId, preparation.locale, destination,
                 preparation.descriptor, sources)
         } catch (failure: Throwable) {

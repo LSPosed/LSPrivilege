@@ -28,6 +28,15 @@ class DiagnoseContainerDeviceTest {
     fun capturedFunctionAndObjectGraphExecuteInOriginalAppUidWorker() = verify("verify")
 
     @Test
+    fun hostCallableExecutesWithoutPluginIdentityOrInputs() = verify("verifyHostOnly")
+
+    @Test
+    fun hostOnlyRejectsPluginKTypeBeforeLaunchingWorker() = verify("verifyHostOnlyForeignType")
+
+    @Test
+    fun boundSuspendMethodReferenceUsesFrozenPluginGraph() = verify("verifyBoundMethod")
+
+    @Test
     fun bodyFailureKeepsTypeAndRemoteStack() = verify("verifyFailure")
 
     @Test
@@ -109,6 +118,7 @@ class DiagnoseContainerDeviceTest {
             }
             var cancelledPreparation: PreparedPluginRun? = null
             var workerBindingAttempted = false
+            var hostPreparationStarted = false
             val capturedLauncher = if (cancelBeforeStart) PluginRunLauncher { snapshot ->
                 val physical = snapshot.prepareForPhysicalRun().also { cancelledPreparation = it }
                 AppUidPluginRunHandle(application,
@@ -117,6 +127,13 @@ class DiagnoseContainerDeviceTest {
                     AppUidRunHostBinding { workerBindingAttempted = true; error("Cancelled run must not bind a worker") },
                     AppUidRunSessionOwnerFactory { _, _, _, _ -> error("Cancelled run must not open transport") },
                     physical)
+            } else if (method == "verifyHostOnly" || method == "verifyHostOnlyForeignType") PluginRunLauncher { snapshot ->
+                hostPreparationStarted = true
+                val descriptor = snapshot.preparation.descriptor
+                check(descriptor.domain == null && descriptor.callerDeclaration == null)
+                check(descriptor.features.isEmpty() && descriptor.inputFacts().isEmpty())
+                check(snapshot.invocation.graph.services.isEmpty() && snapshot.invocation.graph.types.all { it.source == "host" })
+                launcher.start(snapshot)
             } else if (method == "verifyFrozenPayloads") PluginRunLauncher { snapshot ->
                 runBlocking { invokeNoArgs(instance, "closeCapturedPayloads") }
                 launcher.start(snapshot)
@@ -124,7 +141,9 @@ class DiagnoseContainerDeviceTest {
                 runBlocking { invokeNoArgs(instance, "deleteCapturedResource") }
                 launcher.start(snapshot)
             } else launcher
-            val container = PluginRunCoordinator(store.resolve("runs"), capturedLauncher).attackContainer(prepared.runtime)
+            val coordinator = PluginRunCoordinator(store.resolve("runs"), capturedLauncher)
+            val container = if (method == "verifyHostOnly" || method == "verifyHostOnlyForeignType") coordinator.hostContainer("en")
+                else coordinator.attackContainer(prepared.runtime)
             manager.requestFeatureUninstall(caller.installation)
             if (method == "verifyFrozenExports") {
                 withTimeout(60_000) { verifyExports(instance, prepared.runtime, launcher, store) }
@@ -133,12 +152,26 @@ class DiagnoseContainerDeviceTest {
             val pids = try { withTimeout(60_000) {
                 suspendCoroutineUninterceptedOrReturn<List<Int>> { continuation ->
                     try {
-                        instance.javaClass.getMethod(method, Container::class.java, Continuation::class.java)
-                            .invoke(instance, container, continuation)
+                        if (method == "verifyHostOnly" || method == "verifyHostOnlyForeignType") {
+                            val foreignType = if (method == "verifyHostOnlyForeignType")
+                                instance.javaClass.getMethod("hostOnlyForeignType").invoke(instance) as kotlin.reflect.KType else null
+                            val callable = org.lsposed.lsprivilege.diagnose.host.DiagnoseHostCallable.capture(foreignType)
+                            instance.javaClass.getMethod("verifyHostOnly", Container::class.java, kotlin.jvm.functions.Function1::class.java, Continuation::class.java)
+                                .invoke(instance, container, callable, continuation)
+                        } else instance.javaClass.getMethod(method, Container::class.java, Continuation::class.java)
+                                .invoke(instance, container, continuation)
                     } catch (failure: InvocationTargetException) { throw failure.targetException }
                 }
             }
             } catch (failure: org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure) {
+                if (method == "verifyHostOnlyForeignType") {
+                    check(!hostPreparationStarted)
+                    check(generateSequence<Throwable>(failure) { it.cause }.any {
+                        it is IllegalArgumentException && it.message?.contains("Type is outside the captured code graph:") == true &&
+                            it.message?.contains("BoundWork") == true
+                    }) { "Unexpected capture failure: $failure" }
+                    return@runBlocking
+                }
                 if (!cancelBeforeStart) throw failure
                 val physical = requireNotNull(cancelledPreparation) { "Failure occurred before the cancelled launcher" }
                 check(!workerBindingAttempted)
@@ -147,6 +180,7 @@ class DiagnoseContainerDeviceTest {
                 return@runBlocking
             }
             check(!cancelBeforeStart) { "Cancelled run unexpectedly executed its body" }
+            check(method != "verifyHostOnlyForeignType") { "Host-only execution admitted a plugin KType without its code graph" }
             if (newInstance != null) {
                 invokeNoArgs(newInstance, "checkNewGeneration")
             }

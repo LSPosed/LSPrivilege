@@ -11,17 +11,18 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 /** Immutable management facts and exact input identities, never a live worker selection. */
 @Serializable
 internal data class PhysicalRunDescriptor(
-    val format: Int = 5,
+    val format: Int = 6,
     val locale: String,
-    val domain: PhysicalDomainDescriptor,
-    val managementRevision: Long,
-    val enabled: List<PhysicalFeatureIdentityDescriptor>,
-    val withdrawn: List<PhysicalFeatureIdentityDescriptor>,
-    val eligible: List<PhysicalFeatureIdentityDescriptor>,
-    val excluded: List<PhysicalFeatureExclusionDescriptor>,
-    val features: List<PhysicalFeatureDescriptor>,
-    val callerDeclaration: StaticPluginDeclaration,
+    val domain: PhysicalDomainDescriptor? = null,
+    val managementRevision: Long = 0,
+    val enabled: List<PhysicalFeatureIdentityDescriptor> = emptyList(),
+    val withdrawn: List<PhysicalFeatureIdentityDescriptor> = emptyList(),
+    val eligible: List<PhysicalFeatureIdentityDescriptor> = emptyList(),
+    val excluded: List<PhysicalFeatureExclusionDescriptor> = emptyList(),
+    val features: List<PhysicalFeatureDescriptor> = emptyList(),
+    val callerDeclaration: StaticPluginDeclaration? = null,
     val payloads: List<PhysicalPayloadDescriptor> = emptyList(),
+    val executionDomain: String = ExecutionDomain.APP_UID.name,
 )
 
 @Serializable internal data class PhysicalPayloadDescriptor(val id: String, val size: Long, val sha256: String)
@@ -66,7 +67,7 @@ internal object PhysicalRunCarrierCodec {
     fun decode(bytes: ByteArray): PhysicalRunDescriptor = java.util.zip.GZIPInputStream(bytes.inputStream()).bufferedReader().use {
         json.decodeFromString<PhysicalRunDescriptor>(it.readText())
     }.also {
-        require(it.format == 5) { "Unsupported physical carrier format" }
+        require(it.format == 6) { "Unsupported physical carrier format" }
         requireCanonicalFrozenLocale(it.locale)
         it.inputFacts()
     }
@@ -86,10 +87,16 @@ internal object PhysicalRunCarrierCodec {
                 feature.bundles.map { PhysicalBundleDescriptor(it.id.toString(), it.sha256, it.size, it.relativePath, it.declarationState) }, feature.origin)
         },
         callerDeclaration = input.callerDeclaration,
+        executionDomain = input.domain.record.executionDomain.name,
     )
 }
 
 internal fun PhysicalRunDescriptor.inputFacts(): Map<String, Pair<Long, String>> = buildMap {
+    ExecutionDomain.valueOf(executionDomain)
+    if (domain == null) {
+        require(callerDeclaration == null && managementRevision == 0L && enabled.isEmpty() && withdrawn.isEmpty() &&
+            eligible.isEmpty() && excluded.isEmpty() && features.isEmpty()) { "Host-only execution contains plugin selection facts" }
+    } else require(callerDeclaration != null && domain.executionDomain == executionDomain) { "Incomplete plugin execution identity" }
     require(features.map { it.identity }.distinct().size == features.size) { "Repeated frozen Feature" }
     require(eligible.distinct().size == eligible.size && features.map { it.identity }.toSet() == eligible.toSet()) { "Incomplete eligible Feature set" }
     fun add(id: String, size: Long, digest: String) {
@@ -111,6 +118,7 @@ internal fun PhysicalRunDescriptor.inputFacts(): Map<String, Pair<Long, String>>
 
 internal fun PhysicalRunDescriptor.preparationInput(sources: Map<String, Path>): StandardPreparationInput {
     require(sources.keys == inputFacts().keys) { "Frozen source set differs from descriptor" }
+    val domain = requireNotNull(domain) { "Host-only execution has no plugin preparation" }
     fun identities(values: List<PhysicalFeatureIdentityDescriptor>): Set<InstalledFeatureIdentity> {
         require(values.distinct().size == values.size) { "Repeated Feature identity" }
         return values.mapTo(linkedSetOf()) { it.identity() }
@@ -133,7 +141,7 @@ internal fun PhysicalRunDescriptor.preparationInput(sources: Map<String, Path>):
                     sources.getValue(bundle.inputId), bundle.declarations)
             }, feature.origin) }, eligibleIdentities,
         excluded.map { StandardFeatureExclusion(it.installation.identity(), StandardFeatureExclusionReason.valueOf(it.reason)) },
-        callerDeclaration)
+        requireNotNull(callerDeclaration))
 }
 
 internal fun physicalPreparationFromCarrier(runId: String, descriptor: PhysicalRunDescriptor,

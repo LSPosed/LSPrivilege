@@ -214,6 +214,9 @@ android {
         }
     }
     sourceSets {
+        named("debug") {
+            kotlin.directories.add(rootProject.file("bundled-plugins/diagnose/src/hostDebug/kotlin").absolutePath)
+        }
         named("main") {
             kotlin.directories.add(buildInfoSrc.get().asFile.absolutePath)
             res.directories.add(rootProject.file("shared/src/jvmSharedMain/composeResources").absolutePath)

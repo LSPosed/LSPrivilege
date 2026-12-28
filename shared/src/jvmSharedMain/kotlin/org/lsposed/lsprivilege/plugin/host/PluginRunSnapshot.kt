@@ -9,7 +9,7 @@ class FrozenRunSnapshot internal constructor(
     internal val preparation: FrozenPhysicalRunPreparation,
     internal val invocation: FrozenContainerInvocation,
 ) : AutoCloseable {
-    val executionDomain get() = org.lsposed.lsprivilege.plugin.api.ExecutionDomain.valueOf(preparation.descriptor.domain.executionDomain)
+    val executionDomain get() = org.lsposed.lsprivilege.plugin.api.ExecutionDomain.valueOf(preparation.descriptor.executionDomain)
     private var available = true
 
     init { require(runId == preparation.runId) }
@@ -165,6 +165,14 @@ class PluginRunCoordinator internal constructor(
     private val runLauncher: PluginRunLauncher,
 ) {
     internal fun attackContainer(runtime: PluginRuntimeSet): org.lsposed.lsprivilege.plugin.api.Container =
+        container(runtime) { runtime.environment.locale.first() }
+
+    internal fun hostContainer(locale: String): org.lsposed.lsprivilege.plugin.api.Container {
+        val frozenLocale = requireCanonicalFrozenLocale(locale)
+        return container(null) { frozenLocale }
+    }
+
+    private fun container(runtime: PluginRuntimeSet?, locale: suspend () -> String): org.lsposed.lsprivilege.plugin.api.Container =
         object : org.lsposed.lsprivilege.plugin.api.Container {
             override suspend fun <R> execute(block: suspend () -> R): R {
                 ContainerGraphCodec(runtime).use { codec ->
@@ -176,9 +184,11 @@ class PluginRunCoordinator internal constructor(
                     }
                     val snapshot = try {
                         val payloads = codec.physicalPayloads()
-                        val descriptor = PhysicalRunCarrierCodec.capture(runtime.input, runtime.environment.locale.first())
+                        val capturedLocale = locale()
+                        val descriptor = (runtime?.let { PhysicalRunCarrierCodec.capture(it.input, capturedLocale) }
+                            ?: PhysicalRunDescriptor(locale = capturedLocale))
                             .copy(payloads = payloads.map { it.physicalFact() })
-                        val sources = runtime.containerSources
+                        val sources = runtime?.containerSources.orEmpty()
                         val owner = object : AutoCloseable {
                             var retained: PluginRuntimeSet? = runtime
                             override fun close() { retained = null }
@@ -189,7 +199,7 @@ class PluginRunCoordinator internal constructor(
                                 codec.retainPhysicalPayloads()),
                             FrozenContainerInvocation(graph, serviceOwner))
                     } catch (failure: Throwable) {
-                        runCatching(serviceOwner::close).onFailure(failure::addSuppressed)
+                        runCatching { serviceOwner?.close() }.onFailure(failure::addSuppressed)
                         throw failure
                     }
                     val handle = try { runLauncher.start(snapshot) } catch (failure: Throwable) {
