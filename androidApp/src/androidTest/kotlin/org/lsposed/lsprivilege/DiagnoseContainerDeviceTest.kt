@@ -40,6 +40,9 @@ class DiagnoseContainerDeviceTest {
     fun independentlyCompiledCallablesKeepBothVersionsAfterWithdrawal() = verify("verifyVersionedCallables")
 
     @Test
+    fun ordinaryFunctionValuesKeepGenericResultsAndIsolateCaptureMutations() = verify("verifyOrdinaryCallable")
+
+    @Test
     fun inFlightCancellationFinishesWorkerCleanupBeforeReturning() = verify("verifyInFlightCancellation")
 
     @Test
@@ -117,6 +120,8 @@ class DiagnoseContainerDeviceTest {
                 publications.single { it.declarationId == "diagnose.versionCallable" && it.installation == caller.installation },
                 publications.single { it.declarationId == "diagnose.versionCallable" && it.installation.featureId.toString().endsWith(":2.0.0") },
                 publications.single { it.declarationId == "diagnose.independentCallable" },
+            ) else if (method == "verifyOrdinaryCallable") listOf(
+                publications.single { it.declarationId == "diagnose.independentCallable" },
             ) else emptyList()
             val visible = (callablePublications.map { it.installation } + caller.installation).toSet()
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
@@ -131,7 +136,7 @@ class DiagnoseContainerDeviceTest {
             val callables = callablePublications.map { publication ->
                 val route = prepared.plan.providers.single { it.publication == publication }
                 val owner = prepared.runtime.create(publication, route.metadata.serviceType)
-                owner.javaClass.getMethod("capture").invoke(owner)
+                owner.javaClass.getMethod(if (method == "verifyOrdinaryCallable") "captureOrdinary" else "capture").invoke(owner)
             }
             var newInstance: Any? = null
             suspend fun invokeNoArgs(target: Any, name: String): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
@@ -199,7 +204,7 @@ class DiagnoseContainerDeviceTest {
                             val callable = org.lsposed.lsprivilege.diagnose.host.DiagnoseHostCallable.capture(foreignType)
                             instance.javaClass.getMethod("verifyHostOnly", Container::class.java, kotlin.jvm.functions.Function1::class.java, Continuation::class.java)
                                 .invoke(instance, container, callable, continuation)
-                        } else if (method == "verifyVersionedCallables") {
+                        } else if (method == "verifyVersionedCallables" || method == "verifyOrdinaryCallable") {
                             instance.javaClass.getMethod(method, Container::class.java, List::class.java, Continuation::class.java)
                                 .invoke(instance, container, callables, continuation)
                         } else instance.javaClass.getMethod(method, Container::class.java, Continuation::class.java)

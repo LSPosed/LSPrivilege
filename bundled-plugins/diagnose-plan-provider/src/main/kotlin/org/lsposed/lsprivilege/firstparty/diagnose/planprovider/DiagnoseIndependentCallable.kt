@@ -8,6 +8,17 @@ import org.lsposed.lsprivilege.plugin.api.PluginContext
 
 @Operation(id = "diagnose.independentCallable", domains = [ExecutionDomain.APP_UID])
 class DiagnoseIndependentCallable(private val context: PluginContext) {
+    fun captureOrdinary(): () -> List<String> {
+        val owner = context
+        val values = arrayListOf("independently-compiled-ordinary")
+        val alias = values
+        return {
+            check(values === alias)
+            listOf(values.single(), owner.module.artifact.toString(),
+                owner.module.contentSha256, Process.myPid().toString())
+        }
+    }
+
     fun capture(): suspend () -> List<String> {
         val owner = context
         val values = arrayListOf("independently-compiled")

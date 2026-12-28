@@ -22,6 +22,34 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.container", domains = [ExecutionDomain.APP_UID])
 class DiagnoseContainer(private val context: PluginContext) {
+    suspend fun verifyOrdinaryCallable(container: Container, callables: List<() -> List<String>>): List<Int> {
+        val caller = Process.myPid()
+        val node = Node("ordinary-captured").also { it.next = it }
+        val ordinary: () -> Map<String, List<Any?>> = {
+            check(Process.myPid() != caller)
+            check(node.next === node)
+            node.next = null
+            linkedMapOf("values" to listOf(node, node, null, 73, "ordinary"), "pid" to listOf(Process.myPid()))
+        }
+        // Pass the existing Function0 directly; Kotlin supplies the suspend conversion.
+        val result = container.execute(ordinary)
+        val values = result.getValue("values")
+        val copied = values[0] as Node
+        check(copied === values[1] && copied !== node && copied.next == null)
+        check(copied.text == "ordinary-captured" && values.drop(2) == listOf(null, 73, "ordinary"))
+        check(node.next === node) { "Worker mutation unexpectedly wrote back into the Host capture" }
+        val worker = result.getValue("pid").single() as Int
+        check(worker != caller)
+        val external = container.execute(callables.single())
+        check(external[0] == "independently-compiled-ordinary")
+        check(external[1].contains(":diagnose-plan-provider:") && external[2].length == 64)
+        val externalWorker = external[3].toInt()
+        check(externalWorker != caller)
+        val nullable: () -> String? = { check(Process.myPid() != caller); null }
+        check(container.execute(nullable) == null)
+        return listOf(caller, worker, externalWorker)
+    }
+
     suspend fun verifyVersionedCallables(container: Container, callables: List<suspend () -> List<String>>): List<Int> {
         val callerPid = Process.myPid()
         check(callables.size == 3)
