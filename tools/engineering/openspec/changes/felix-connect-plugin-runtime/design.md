@@ -1,5 +1,17 @@
 ## Context and scope
 
+> 最新用户裁定（2026-12-28，已授权实施）：删除 Host 插件升级迁移协议，插件作者自行负责兼容性。用户进一步确认“同域同插件共用数据，作者负责兼容”，取代新旧 Settings／Storage 数据代隔离与 Host 迁移要求。以下旧迁移实施记录仅为历史证据，不再构成产品能力、验收门或剩余任务。
+
+### 插件更新的数据责任
+
+- Settings／Storage 按 Host 隔离域及既有插件／模块稳定身份定位；版本或工件摘要不参与持久 data 路径，新旧版本使用同一份数据。Host 不决定业务 schema、不自动复制或转换数据、不创建升级数据代、不回滚插件升级。作者可用普通 Operation 和既有存储 API 自行处理兼容及并发写入。
+- 删除 SDK `PluginDataMigration`／`PluginSettingsMigration` 等迁移类型、data 块三类 migration 声明、KSP 实现标记及目录校验、Host 迁移命令／适配器／协调器、迁移输入输出暂存和启动恢复、迁移进度 JSON、Settings／Storage authority 与数据代切换文件、专用 Diagnose 迁移服务与用例。不得以通用 workflow 或另一套恢复器保留这些职责。
+- 普通 Context／Container 继续固定实际域、Settings 文件和 Storage 路径；更新或禁用不令已有对象失效，也不在 worker 重新选域。但固定路径不承诺内容快照，新旧版本对同一数据的写入可彼此可见，业务格式与并发协调由作者负责。
+- Resource 保持原 contract 匹配、普通导入／显式转换、revision、copy-on-edit、冻结值及晚读取规则；仅删除其 Host 升级迁移命令。Room 本身的 schema upgrade 是 Host 数据库维护，不是插件升级协议，保留；普通 Resource／Artifact 事务、内容保留与无引用回收继续使用原实现。混合文件按实际消费者拆除；`LeasedHostObjectPayload` 和 `MigrationByteArrayPayload` 当前仅迁移使用，可随迁移删除；普通 `prepareDataContent` 主体保留，删除其迁移专用参数。
+- 本项目未生产，不新增旧迁移格式转换或恢复分支，也不在本次代码删除中清理用户的持久文件。现有开发期 authority／数据代文件不再决定新路径；不声称旧实验数据自动转入共享路径。
+- 最小验收：真实 Diagnose 同域两个版本读写同一 Settings／Storage、另一域隔离、管理更新／关闭后的旧引用及 Container 使用相同捕获路径；复用已有 Resource／Artifact 证据，仅对实际受影响的原链做必要验证。删除已取消合同的专用迁移测试，不把它们重新改造成新资格工程。
+
+
 > 最新用户裁定（2026-12-23）：普通业务实例归调用者持有，框架只负责代理、注入和实例化；对象图不可达后按JVM/ART GC回收。撤销普通Operation逐方法关闭准入及缓存对象关闭失效要求，不采用调用块API。不能为保留旧选型而让全局registry强持有业务实例；高级DS方向由下条最新范围取代。运行任务与外部资源的确定终结仍独立管理。
 
 > 批准沿革：用户已批准 `3c6167a4` 的精确依赖图＋Android加载器＋caller私有Koin设计并要求继续实施。先收口唯一SDK入口及真实bundled迁移，再在Diagnose实际调用链解决具体类Operation多版本；不另建资格工程、不做冗余测试。新实现必须接替原职责并迁走实际消费者，随批删除已无消费者的旧入口及重复层，不在旁边保留第二套运行链。既有无关WIP保全；历史资格只证明原范围，新链仍须实际验收。
@@ -24,7 +36,7 @@
 | Provider只产出值，UI切换保留业务准备；文件/设置/日志/语言能力 | 实际Diagnose及独立Provider | 巨型PluginContext、每界面独立runtime |
 | JNI/JNA/System.load/loadLibrary及本地原生引用自由 | 需求账本 USER-STATED | 同进程数据强制编码、Host绑定业务symbols |
 | 取消/在途工作/清理失败有owner，不能改写已交付业务结果 | Host runtime实际消费者 | 同一对象由DS和Host各维护一套终结容器 |
-| 远程发现/更新、离线分发、全部ABI、data-only、未知文件usage、数据迁移 | Host非UI已具名需求 | catalog.json通用资源模型、旧manifest整包塞扩展 |
+| 远程发现/更新、离线分发、全部ABI、data-only、未知文件usage | Host非UI已具名需求 | catalog.json通用资源模型、旧manifest整包塞扩展 |
 
 没有查到“每个逻辑domain必须隔离静态变量”的用户裁定；该隔离不能冒充需求。Custom具体语言引擎仍未选，不为它预建跨所有语言的动态值协议。不同版本可变数据如何并发迁移是业务事务问题，不是Bundle版本或DS scope自动解决的能力。
 
@@ -925,7 +937,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 | 4 / gl-luo.6 | **插件管理与分发接线**：PluginManager、声明目录、builtin/外部导入、content URI、安装/启停/更新/卸载、Repository发现/下载/信任、原子store、设置/选择持久化 | 3；复核旧gl-c84.1–.3已有成果 | 能管理真实插件，显示声明而不必构造实例；失败不破坏当前安装/选择；标准分发接管旧专有通用包模型，保留Host业务事务 |
 | 5 / gl-luo.3 | **选择、冻结与运行生命周期**：caller/domain/provider binding、实际完整贡献集合、执行快照、工件/配置与实例引用保留、实际运行任务和外部资源终结 | 4 | 不同caller可选不同实现；运行中更新/卸载不改变旧执行；已有对象继续有效、后续选择正确，引用归属及实际工作终结满足Android V3/V4 |
 | 6 / gl-luo.7 | **PluginContext基础服务**：身份/locale、plugin i18n、logger门面、files、storage、DataStore、生命周期与资源访问接线；Host文案仍Compose Resources | 5；复核旧gl-c84.4–.5已有成果 | 插件在新运行时中使用自己的文件/配置/日志/语言服务，owner及scope正确；不重复实现已有业务存储 |
-| 7 / gl-c84.6 | **数据与Provider业务**：ResourceLibrary、ArtifactStore、原始bytes与contract/codec、导入/显式转换、Provider准备/保存、copy-on-edit、Exporter、settings/resource/storage migration | 6及原业务前置 | 外部数据能进入资源库，被Provider准备和保存，产生可查询/导出的产物；调用者申请数据contract子集，自动匹配Host或插件自有来源并返回投影，不能以完整bytes读回代证；失败/取消/迁移不破坏既有revision与选择；不等待完整Container才实现纯数据业务 |
+| 7 / gl-c84.6 | **数据与Provider业务**：ResourceLibrary、ArtifactStore、原始bytes与contract/codec、导入/显式转换、Provider准备/保存、copy-on-edit、Exporter | 6及原业务前置 | 外部数据能进入资源库，被Provider准备和保存，产生可查询/导出的产物；调用者申请数据contract子集，自动匹配Host或插件自有来源并返回投影，不能以完整bytes读回代证；失败/取消不破坏既有revision与选择；不等待完整Container才实现纯数据业务 |
 | 8 / gl-luo.5 | **Android通用Container**：现有App UID carrier接通execute(lambda)、捕获/原结果映射、冻结context/服务重绑定、异常/取消、执行资源owner | 7；资格比较可在1后提前，但不据此关闭本任务 | Android真实不同PID执行普通方法、挂起lambda、函数值/方法引用/第三方来源，无Operation root/DTO/Serializable；返回原R；缺口具名保留，不以拒绝算支持；工具细节只在本任务内决定 |
 | 9 / gl-c84.7 | **其他插件能力与外部开发体验**：data-only、Extractor普通binding、Custom本地调用接线、toolchain执行、SDK/contract发布、独立外部作者工程 | 8 | 各已声明插件类型使用同一Android运行时；外部工程可独立构建安装调用；不强制新选Custom语言引擎、不扩具体算法研发 |
 | 10 / gl-c84.8 | **完整Android worker服务**：App UID/Shizuku双域、decision、bounded log writer/导出接线、stop/death/close、PFD/workspace、构建发布；复用carrier | 9 | 两个执行域都贯通通用Container；身份、资源、日志、取消与进程死亡有实际Android证据；原gl-bvj/gl-f47失败门不改判据 |

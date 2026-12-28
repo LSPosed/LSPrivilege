@@ -1,5 +1,18 @@
 # 设计意见
 
+## 2026-12-28 作者职责自查（审计结论，不自动批准额外 API 删除）
+
+用户要求自查框架是否从插件作者手中接管过多工作。本次核对当前 SDK、生成器、Host 实际路径和 bundled 消费者，生产代码暂未改动；不以 Diagnose 测试用例存在反推产品需求。
+
+- **已决定删除：Host 插件升级协议及数据代切换。** 用户明确同域同插件共用 Settings／Storage，由作者负责兼容。删除迁移声明、执行／恢复、进度文件、schema/version 前进判据及专用用例；新旧数据写入可互相可见。正式边界见 design.md 开头“插件更新的数据责任”。旧 manifest 仍有 settings schema/default policy 和连续迁移链校验，必须计入清理，不只删除最新协调器。
+- **建议从通用 Resource 收缩：ResourceMatcher／ResourceCrudHooks。** AttackContracts.kt 的 ResourceType 另挂 matcherPoint/hooksPoint，PluginRuntimeContext 选择 SINGLE 实例，FileResourceLibrary 在 create/update/import 时先 normalize/校验、提交后回调。业务实现仍由作者提供，并非 Host 自己决定内容，但框架已经承担业务规则的调度、失败分类、原始/处理后内容关系。这两项入口默认null，并非所有插件被强制使用；当前定点搜索的具名作者场景在 Diagnose，不能据此证明所有插件都需要这套公共 CRUD 管线，也不能断定它们全部由本轮首次引入。建议业务校验／归一化留在作者自己的服务或普通 contribution，Host 只承诺基础存储与引用。此项是待讨论的公开 API 收缩，不与已批准的迁移删除捆绑实施。
+- **用户纠正：OperationOutcome 是旧设计清理遗漏，不是本轮新增越界。** 用户明确指出该类型早应删除；不再把它列为待讨论的新增架构问题或因还有调用者而永久保留。清理必须同步接通 KernelSnitch/Diagnose 的现有调用者，业务结果由业务合同定义，通用 execute<R> 仍只负责交付 R 与基础设施异常；不得改变攻击行为或降低真实资源终结判据。ExternalEffectState 按实际业务消费者决定归属，不凭名称整体误删。ConfigurationDocument 另列为候选：当前 Host 无处理消费者，空标记无需成为通用作者责任；这一点不等于用户已确认其来源或删除范围。
+- **可进一步简化但不是直接抢夺业务：codec 重复支持声明。** SDK data.codec/canonicalCodec 静态支持与 ResourceCodec.supportedContracts 运行时事实重复；StandardBindingPlan 实际先筛选再构造，并核二者一致。这是有功能收益的双重责任，但作者不应长期维护相同常量两次；优先评估由单一声明生成另一投影；不改变调用者只申请contract子集、框架自动匹配来源的已定需求。不能简单删静态事实却继续承诺构造前筛选。canonical codec 仍有包内 Resource 消费者，迁移删除后不等于整个 canonical 能力可删。
+- **警惕把自动构造限制升级成插件限制。** 现有 factory 只自动处理 Context、明确依赖及 EP 集合，标量或普通 List 不自动推断。用户已要求保留已有构造能力、不扩展 DI；不增加 nullable/default 注入规则或容器scope，不要求插件内部对象全部进入 Host graph。当前这些限制是自动构造入口的能力边界，不能据此禁止插件内部普通 Kotlin 构造。
+- **保留真实基础责任。** 精确 Class/代码来源、多版本固定图、调用者可达期材料持有、用户显式选择和 SINGLE 歧义、真实 Contribution 集合、通用 Container 传输与进程终结、Host 管理 Resource/Artifact 的原子写入/revision/冻结/回收，都直接服务已确认需求。它们不能替作者判业务成功、语义兼容或私有存储布局，也不因本次削减就一并删除。
+
+以上前三类明确区分“用户已裁定删除”和“本次建议”；除已批准迁移删除外，尚未修改公开合同、生产代码或运行产品测试。
+
 ## 当前方向：调用者申请数据 contract 子集，自动匹配资源来源
 
 状态：用户最新明确默认调用应只声明 contract 子集及必要定位参数，由框架自动匹配来源，不先取得具体来源 ref。撤回 b5aba7f9 的 ref 优先接口批准请求；ref 只保留为可选精确来源/修订定位。数据库/JDBC/GraphQL/ORM 等成熟能力须先评估，纯反射投影不再作为预设选型。2026-12-26 用户此前明确纠正“都是自动检测contract子集了，那么调用者应该知道自己申请的是什么”。撤回上一轮“统一查询是否覆盖插件自有存储，还是调用各插件不同方法”的二选一问题；不能以当前实现缺失反推这一需求待定。当前收口设计与实现差距，不把示例 API 或投影机制视为已批准实现，不继续按静态 codec 自动筛选组织上层资源访问。
