@@ -26,6 +26,7 @@
 > **2026-12-28 失败来源增量**：原 Host THREW 分支在具体 Throwable 解码失败时使用既有 RemoteExecutionException，不再误判基础设施失败。真实 Diagnose 两例2/0验证结果编码失败保留已发生副作用且不重试、worker释放后继续执行，以及业务同名异常/worker编码失败/Host解码失败的远端回退。返回值解码失败仍保持基础设施失败。
 > **2026-12-28 普通函数值**：真实 Diagnose 直接传普通 Function0，独立 provider 编译输入为 invokedynamic，经现有 D8 后执行；新增一例1/0验证泛型异构/nullable返回、alias和捕获副本修改不回写Host。未改生产运行链，不外推标准JVM hidden lambda。
 > **2026-12-28 传输中取消**：原 Diagnose 在 Host 接受首块 Artifact 后取消，核源只关闭一次、无发布、worker退出，并用同Container完成后续导入/删除，1/0。生产终结链未改；仅覆盖该协作reader，不外推阻塞native或传输中硬死亡。
+> **2026-12-28 传输中硬死亡**：原 Diagnose 在首块被Host接收后使worker实际SIGKILL，核基础设施失败、未调用source.close、无Artifact发布及PID退出；同Container下一worker成功导入/删除，1/0。生产代码未改，不外推全部临时内容的物理回收。
 >
 > **2026-12-28 在途终结证据**：原生产链经真实Diagnose新增2/0，合作取消等待worker finally中的Host Artifact请求和清理后退出；真实worker自终止报告基础设施失败、未执行finally，同一launcher随后可再执行。未外推全部传输/提交中死亡时点。
 >

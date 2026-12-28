@@ -620,6 +620,12 @@ Mondrian b4541958/API36 Debug，XML2026-12-28T04:02:25，1/0/0/0，Host12356；�
 
 Mondrian b4541958/API36 Debug，XML2026-12-28T04:06:44，1/0/0/0，Host12873；取消worker12906、后续成功12941。日志 shared/build/diagnose-container-partial-upload-cancellation.log（SUCCESS24s），原始结果 build/androidApp/outputs/container-qualification/partial-upload-cancellation-success。只运行新增一例，iCloud finally恢复，末次R/Ss。同期 adb/getprop 确认可连接真机只有 Mondrian API36 与 A301SO API35（A301SO两条mDNS记录为同一设备），不满足原API31/37门；已询问可用设备，未降低门槛或因此跳过步骤8其他工作，gl-luo.5仍in_progress。
 
+**Artifact 部分传输中硬死亡（2026-12-28）。** 原 Diagnose 新增 workerDeathDuringArtifactUploadDoesNotPublishAndReleasesStore。worker reader 返回首块后，第二次 read 在已核 PID 不等于 Host 的前提下记录 PID 并自 SIGKILL，不发送 EOF、不执行 source.close。Host 收到 RunInfrastructureFailure，原 kind 无已发布 Artifact、worker PID 已消失；同一 Container 的新 worker 再从 package snapshot 成功 ingest/observe/delete，证明断链后未完成 Host 输入得到终结且原 store 可继续。
+
+代码提交ffde645c。非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）读取XML并审两文件，无阻断。本批没有生产修改，也没有重跑合作取消。作者自检核对首块 artifact.chunk 返回与第二read的先后、真实死亡而非伪造terminal、后续写入仍使用同一captured store；证明边界是无发布/可继续及具体PID退出，不声称所有临时文件或全部对象已物理回收。
+
+Mondrian b4541958/API36 Debug，XML2026-12-28T04:10:08，1/0/0/0，Host13294；死亡worker13327、后续成功13360。日志 shared/build/diagnose-container-partial-upload-death.log（SUCCESS24s），原始结果 build/androidApp/outputs/container-qualification/partial-upload-death-success。iCloud finally恢复，末次S/Ss。API31/37等尚未具备的门仍保留，gl-luo.5未关单。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
