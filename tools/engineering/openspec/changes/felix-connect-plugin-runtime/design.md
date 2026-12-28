@@ -614,6 +614,12 @@ Mondrian b4541958/API36 Debug，XML2026-12-28T03:57:21，2/0/0/0，Host11593；�
 
 Mondrian b4541958/API36 Debug，XML2026-12-28T04:02:25，1/0/0/0，Host12356；本插件普通函数worker12388、独立provider12422、nullable12470。日志 shared/build/diagnose-container-ordinary-callables.log（SUCCESS24s），原始结果 build/androidApp/outputs/container-qualification/ordinary-callables-success。作者自检核对真实 Function0 传入及撤出时点；非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）读取XML并审三文件差异，无阻断。只运行新增一例，iCloud finally恢复，末次R/Ss。原步骤8其余API/编译形态与故障点继续保留，gl-luo.5不关单。
 
+**Artifact 部分传输中取消（2026-12-28）。** 代码38abb3b5在原 Diagnose 新增 cancellingPartialArtifactUploadClosesSourceWithoutPublishing。worker reader 先返回一块8KiB，原 Host ingest 接收后才进入第二次 read 并发布完整 PID readiness；reader 用当前 worker coroutineContext.ensureActive 合作等待。Host 看见此时点后 cancelAndJoin，核对 source.close 恰好一次、原 ArtifactStore 无对应发布、worker 已退出。同一 Container 后续用 package snapshot 成功 ingest/observe/delete，证明该取消没有占住执行位置或阻塞原存储后续写入。
+
+生产 owner/transport 未改；实际路径是 worker adapter 的 use 关闭源，NonCancellable 请求 Host artifact.finish(false)，原存储结束未完成输入。此例不声称强制中断任意阻塞 native/read，也不等于传输中硬死亡、所有磁盘回收或全部终结矩阵。作者自检沿首块接收→readiness→取消→源关闭/Host终结→下一run核对；非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）读取XML并审两文件，无阻断。
+
+Mondrian b4541958/API36 Debug，XML2026-12-28T04:06:44，1/0/0/0，Host12873；取消worker12906、后续成功12941。日志 shared/build/diagnose-container-partial-upload-cancellation.log（SUCCESS24s），原始结果 build/androidApp/outputs/container-qualification/partial-upload-cancellation-success。只运行新增一例，iCloud finally恢复，末次R/Ss。同期 adb/getprop 确认可连接真机只有 Mondrian API36 与 A301SO API35（A301SO两条mDNS记录为同一设备），不满足原API31/37门；已询问可用设备，未降低门槛或因此跳过步骤8其他工作，gl-luo.5仍in_progress。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
