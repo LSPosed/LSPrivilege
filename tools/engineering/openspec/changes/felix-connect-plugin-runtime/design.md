@@ -600,6 +600,14 @@ Mondrian b4541958/API36，三个原 Diagnose 用例 hostCallableExecutesWithoutP
 
 iCloud 在每次验证 finally 恢复，末次 R/Ss；本轮同时确认重复 class 的 dataless 占位会在暂停同步后卡住 Gradle 读取，已终止该次构建并恢复同步后按原脚本清理，未宣称修复系统同步机制。三例通过后不重跑已有 Debug 资格。步骤8的其他编译形态、API31/37及未覆盖故障时点仍未完成，gl-luo.5 保持 in_progress。
 
+**返回映射失败与业务异常来源（2026-12-28）。** 真实 Diagnose 新增两例。resultEncodingFailureKeepsSideEffectsAndReleasesRunSlot 在 worker 写入一次实际 Storage 副作用后返回未捕获动态类的 KType；现有类型来源核验使结果编码失败，Host 收到 RunInfrastructureFailure，副作用仍恰好一份、原 worker 已退出，同一 Container 随后能正常执行。此例不新增类型禁令，也不把未支持的动态类算成通用映射成功。
+
+bodyFailureKeepsOriginAndFallsBackWhenItsFieldsCannotTransfer 先由业务主动抛 RunInfrastructureFailure，核对原消息/类型/远端堆栈；再分别抛含动态 Proxy 与该动态类 KType 的异常，覆盖 Host 无法解码和 worker 无法编码异常对象两条实际路径。首次执行发现原 PluginRunSnapshot.THREW 调用通用结果 decode 包装，导致 Host 解码失败将业务异常错误改判为基础设施失败；现原位改成具体 Throwable 还原失败即使用已有 RemoteExecutionException，保留远端类型、消息与堆栈。RETURNED 解码失败继续是基础设施失败，原执行、传输与 owner 链未另建。Diagnose 只增加 compileOnly Kotlin reflect 使用 Host 既有库。
+
+代码提交f3c84f1e。非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）审查本批四文件无阻断，未另跑测试。作者自检确认业务来源由 worker THREW envelope 保留，RETURNED 失败分类不变；原 handle/codec/service owner 的终结位置未移，不新增运行链或失败重试。
+
+Mondrian b4541958/API36 Debug，XML2026-12-28T03:57:21，2/0/0/0，Host11593；结果编码失败worker11634、后续成功11726；业务同名异常11787、解码回退11816、编码回退11843。日志 shared/build/diagnose-container-result-failure-fallback.log（SUCCESS35s），原始结果 build/androidApp/outputs/container-qualification/result-failure-boundaries-success；初次反例保留 result-failure-boundaries-initial。iCloud 在 finally 恢复，末次R/Ss。本批只运行两个新增用例，不重跑先前 release 或其他 Debug 场景；步骤8其余编译形态/API及终结故障时点继续保留，gl-luo.5不关单。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
