@@ -162,11 +162,6 @@ data class AdmittedPluginPackage(
     val operationSurfaces: List<OperationSurfaceDeclarationModel>,
 )
 
-data class OperationRefModel(
-    val contractId: String,
-    val dispatchKey: String,
-)
-
 data class PluginTypeIdModel(
     val coordinate: org.lsposed.lsprivilege.plugin.api.PluginCoordinate,
     val moduleId: String,

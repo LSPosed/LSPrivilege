@@ -339,11 +339,6 @@ private object ManifestParser {
         else -> null
     }
 
-    private fun operationRef(value: JsonObject): OperationRefModel {
-        val reader = value.reader("operationRef", setOf("contractId", "dispatchKey"))
-        return OperationRefModel(reader.id("contractId"), reader.stableCode("dispatchKey"))
-    }
-
     private fun nativeLibrary(value: JsonObject): NativeLibraryModel {
         val reader = value.reader(
             "nativeLibrary",

@@ -60,39 +60,3 @@ sealed interface OperationOutcome<out T> {
         }
     }
 }
-
-enum class OperationTerminal {
-    COMPLETED,
-    REFUSED,
-    FAILED,
-    CANCELLED,
-    UNKNOWN,
-}
-
-data class OperationInvocationId(
-    val sequence: Long,
-)
-
-data class OperationFact(
-    val invocationId: OperationInvocationId,
-    val ref: OperationRef<*, *>,
-    val terminal: OperationTerminal,
-    val effect: ExternalEffectState,
-    val reasonCode: String?,
-) {
-    init {
-        reasonCode?.let { ApiValidation.stableCode(it, "reasonCode") }
-        when (terminal) {
-            OperationTerminal.COMPLETED -> require(effect != ExternalEffectState.UNKNOWN)
-            OperationTerminal.REFUSED -> require(effect == ExternalEffectState.NONE)
-            OperationTerminal.FAILED,
-            OperationTerminal.CANCELLED,
-            -> require(effect != ExternalEffectState.APPLIED)
-            OperationTerminal.UNKNOWN -> require(
-                effect == ExternalEffectState.HELD || effect == ExternalEffectState.UNKNOWN,
-            )
-        }
-    }
-}
-
-typealias OperationCallResult = OperationOutcome<OperationValue>

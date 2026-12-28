@@ -710,54 +710,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.Operation annotation public abstract
   KOTLIN_ANNOTATION_RETENTION CLASS
   KOTLIN_ANNOTATION_TARGETS METHOD,TYPE
 
-TYPE org.lsposed.lsprivilege.plugin.api.OperationFact class public final
-  CTOR public OperationFact(org.lsposed.lsprivilege.plugin.api.OperationInvocationId,org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,org.lsposed.lsprivilege.plugin.api.OperationTerminal,org.lsposed.lsprivilege.plugin.api.ExternalEffectState,java.lang.String)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationInvocationId component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?> component2()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationTerminal component3()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ExternalEffectState component4()
-  METHOD public final java.lang.String component5()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationFact copy(org.lsposed.lsprivilege.plugin.api.OperationInvocationId,org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?>,org.lsposed.lsprivilege.plugin.api.OperationTerminal,org.lsposed.lsprivilege.plugin.api.ExternalEffectState,java.lang.String)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ExternalEffectState getEffect()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationInvocationId getInvocationId()
-  METHOD public final java.lang.String getReasonCode()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationRef<?, ?> getRef()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationTerminal getTerminal()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:invocationId:org.lsposed.lsprivilege.plugin.api.OperationInvocationId:optional=false:vararg=false,VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=false:vararg=false,VALUE:terminal:org.lsposed.lsprivilege.plugin.api.OperationTerminal:optional=false:vararg=false,VALUE:effect:org.lsposed.lsprivilege.plugin.api.ExternalEffectState:optional=false:vararg=false,VALUE:reasonCode:kotlin.String?:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY effect:org.lsposed.lsprivilege.plugin.api.ExternalEffectState
-  KOTLIN_PROPERTY invocationId:org.lsposed.lsprivilege.plugin.api.OperationInvocationId
-  KOTLIN_PROPERTY reasonCode:kotlin.String?
-  KOTLIN_PROPERTY ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>
-  KOTLIN_PROPERTY terminal:org.lsposed.lsprivilege.plugin.api.OperationTerminal
-  KOTLIN_FUNCTION component1():org.lsposed.lsprivilege.plugin.api.OperationInvocationId:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component2():org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component3():org.lsposed.lsprivilege.plugin.api.OperationTerminal:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component4():org.lsposed.lsprivilege.plugin.api.ExternalEffectState:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component5():kotlin.String?:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:invocationId:org.lsposed.lsprivilege.plugin.api.OperationInvocationId:optional=true:vararg=false,VALUE:ref:org.lsposed.lsprivilege.plugin.api.OperationRef<*, *>:optional=true:vararg=false,VALUE:terminal:org.lsposed.lsprivilege.plugin.api.OperationTerminal:optional=true:vararg=false,VALUE:effect:org.lsposed.lsprivilege.plugin.api.ExternalEffectState:optional=true:vararg=false,VALUE:reasonCode:kotlin.String?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationFact:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationInvocationId class public final
-  CTOR public OperationInvocationId(long)
-  METHOD public final long component1()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.OperationInvocationId copy(long)
-  METHOD public boolean equals(java.lang.Object)
-  METHOD public final long getSequence()
-  METHOD public int hashCode()
-  METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:sequence:kotlin.Long:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY sequence:kotlin.Long
-  KOTLIN_FUNCTION component1():kotlin.Long:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:sequence:kotlin.Long:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.OperationInvocationId:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
 TYPE org.lsposed.lsprivilege.plugin.api.OperationOutcome interface public abstract
   PERMITS org.lsposed.lsprivilege.plugin.api.OperationOutcome$Cancelled,org.lsposed.lsprivilege.plugin.api.OperationOutcome$Completed,org.lsposed.lsprivilege.plugin.api.OperationOutcome$Failed,org.lsposed.lsprivilege.plugin.api.OperationOutcome$Refused,org.lsposed.lsprivilege.plugin.api.OperationOutcome$Unknown
   KOTLIN_TYPE_PARAMETER 0:T:OUT:reified=false:bounds=kotlin.Any?
@@ -893,17 +845,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.OperationRef class public final
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.OperationTerminal enum public final
-  ENUM_CONSTANTS COMPLETED,REFUSED,FAILED,CANCELLED,UNKNOWN
-  FIELD public static final org.lsposed.lsprivilege.plugin.api.OperationTerminal CANCELLED
-  FIELD public static final org.lsposed.lsprivilege.plugin.api.OperationTerminal COMPLETED
-  FIELD public static final org.lsposed.lsprivilege.plugin.api.OperationTerminal FAILED
-  FIELD public static final org.lsposed.lsprivilege.plugin.api.OperationTerminal REFUSED
-  FIELD public static final org.lsposed.lsprivilege.plugin.api.OperationTerminal UNKNOWN
-  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.OperationTerminal> getEntries()
-  METHOD public static org.lsposed.lsprivilege.plugin.api.OperationTerminal valueOf(java.lang.String)
-  METHOD public static org.lsposed.lsprivilege.plugin.api.OperationTerminal[] values()
 
 TYPE org.lsposed.lsprivilege.plugin.api.OperationType interface public abstract
   PERMITS org.lsposed.lsprivilege.plugin.api.OperationType$ArtifactRefType,org.lsposed.lsprivilege.plugin.api.OperationType$Builtin,org.lsposed.lsprivilege.plugin.api.OperationType$ListType,org.lsposed.lsprivilege.plugin.api.OperationType$PluginDto,org.lsposed.lsprivilege.plugin.api.OperationType$ResourceRefType,org.lsposed.lsprivilege.plugin.api.OperationType$StringMapType
@@ -1934,6 +1875,11 @@ TYPE org.lsposed.lsprivilege.plugin.api.ProviderDefinition interface public abst
 TYPE org.lsposed.lsprivilege.plugin.api.ReadablePayload interface public abstract
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.ArtifactReader open()
   KOTLIN_FUNCTION open():org.lsposed.lsprivilege.plugin.api.ArtifactReader:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.RemoteExecutionException class public final
+  EXTENDS java.lang.Exception
+  CTOR public RemoteExecutionException(java.lang.String)
+  KOTLIN_CTOR(VALUE:message:kotlin.String:optional=false:vararg=false):typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceCodec interface public abstract
   METHOD public T decode(byte[])
