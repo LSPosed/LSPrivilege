@@ -14,6 +14,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.channels.Channel
 import org.lsposed.lsprivilege.plugin.api.Container
@@ -309,6 +310,74 @@ class DiagnoseContainer(private val context: PluginContext) {
             check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
             check(store.observe("diagnose.container.cancellation").first().isEmpty())
             listOf(caller, worker)
+        } finally { execution.cancelAndJoin() }
+    }
+
+    suspend fun verifyArtifactTransferCancellation(container: Container): List<Int> = coroutineScope {
+        val storage = context.storage
+        val store = context.artifacts
+        val caller = Process.myPid()
+        val started = storage.resolveData("container-upload-started")
+        val closed = storage.resolveData("container-upload-closed")
+        val execution = async {
+            container.execute {
+                val pid = Process.myPid()
+                check(pid != caller)
+                val executionContext = kotlinx.coroutines.currentCoroutineContext()
+                val payload = object : ReadablePayload {
+                    override fun open(): ArtifactReader = object : ArtifactReader {
+                        override val size = 16384L
+                        private var sent = false
+                        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                            if (!sent) {
+                                sent = true
+                                buffer.fill(37, offset, offset + length)
+                                return length
+                            }
+                            // A second read starts only after the original Host ingest accepts the first chunk.
+                            Files.writeString(storage.resolveData("container-upload-started"), "$pid\n")
+                            while (true) { executionContext.ensureActive(); Thread.sleep(5) }
+                        }
+                        override fun close() {
+                            Files.writeString(storage.resolveData("container-upload-closed"), "$pid\n",
+                                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+                        }
+                    }
+                }
+                store.ingest("diagnose.container.cancelled-upload", "Cancelled upload", "application/octet-stream", payload)
+                error("Cancelled upload unexpectedly returned")
+            }
+        }
+        try {
+            var readyPid: Int? = null
+            while (execution.isActive && readyPid == null) {
+                readyPid = runCatching {
+                    Files.readString(started).takeIf { it.endsWith('\n') }?.removeSuffix("\n")?.toIntOrNull()
+                }.getOrNull()
+                if (readyPid == null) delay(10)
+            }
+            check(execution.isActive) { "Worker did not reach partial upload readiness" }
+            val worker = requireNotNull(readyPid)
+            check(worker != caller)
+            execution.cancelAndJoin()
+            check(execution.isCancelled)
+            check(Files.readAllLines(closed) == listOf(worker.toString()))
+            check(store.observe("diagnose.container.cancelled-upload").first().isEmpty())
+            val gone = runCatching { android.system.Os.kill(worker, 0) }.exceptionOrNull()
+            check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+            val nextWorker = container.execute {
+                val packaged = store.observe("diagnose.packaged").first().single()
+                store.snapshot(packaged.ref).use { snapshot ->
+                    val ref = (store.ingest("diagnose.container.cancelled-upload", "After cancellation",
+                        snapshot.mediaType, snapshot.source) as ArtifactIngestResult.Committed).ref
+                    check(store.observe("diagnose.container.cancelled-upload").first().single().ref == ref)
+                    check(store.delete(ref) == ArtifactDeleteResult.Deleted)
+                }
+                Process.myPid()
+            }
+            check(nextWorker != caller && nextWorker != worker)
+            check(store.observe("diagnose.container.cancelled-upload").first().isEmpty())
+            listOf(caller, worker, nextWorker)
         } finally { execution.cancelAndJoin() }
     }
 

@@ -46,6 +46,9 @@ class DiagnoseContainerDeviceTest {
     fun inFlightCancellationFinishesWorkerCleanupBeforeReturning() = verify("verifyInFlightCancellation")
 
     @Test
+    fun cancellingPartialArtifactUploadClosesSourceWithoutPublishing() = verify("verifyArtifactTransferCancellation")
+
+    @Test
     fun workerDeathReportsInfrastructureFailureAndReleasesRunSlot() = verify("verifyWorkerDeath")
 
     @Test
@@ -130,7 +133,8 @@ class DiagnoseContainerDeviceTest {
             val prepared = bootstrap.prepareCaller("diagnose-container")
             runtime = prepared.runtime
             if (method in setOf("verifyFrozenPayloads", "verifyRuntimeArtifacts", "verifyArtifactSourceFailures",
-                    "verifyArtifactTerminalCleanup", "verifyFrozenExports", "verifyInFlightCancellation", "verifyWorkerDeath")) prepared.runtime.openDataRuntime(
+                    "verifyArtifactTerminalCleanup", "verifyFrozenExports", "verifyInFlightCancellation", "verifyWorkerDeath",
+                    "verifyArtifactTransferCancellation")) prepared.runtime.openDataRuntime(
                 org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver))
             val instance = prepared.create(prepared.plan.caller.metadata.serviceType)
             val callables = callablePublications.map { publication ->
