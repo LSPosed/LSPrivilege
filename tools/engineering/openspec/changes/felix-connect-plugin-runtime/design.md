@@ -970,6 +970,12 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 | 12 / gl-75t | **完整Android Host UI与产品验收**：插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/decision/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
 | 13 / gl-thq | **Desktop actual最后补齐**：平台files/storage/资源访问、JVM工件加载与运行平台、Desktop Container/进程、native定位、UI平台接线与端到端 | 12及Android完整非UI审计/运行时收口 | 复用稳定公共模块和同一作者体验，验证Desktop实际行为；只替换平台实现，缺口定点回合同，不用Android证据冒称Desktop支持 |
 
+**步骤9当前实现（2026-12-28，gl-c84.7，尚未关闭）。** 第一段已原位接通 data-only Artifact（`24b90eb0`）：唯一 SDK 的原 AndroidDexBundleTask 在没有 KSP 输出时生成空业务目录并合并 data 声明；无代码根不调用 D8。原 PluginModuleRuntime 仍核验完整精确依赖图与实际 class-path 内容，只跳过无字节码、无 native 模块的 ClassLoader，保留它的依赖传递与内容材料。隐式目录根（只有子文件、无 ZIP directory entry）与现有物化器保持一致。没有新运行时、SDK 入口或独立资格工程。
+
+真实 bundled Diagnose 内构建一个独立纯数据 Feature，原 PluginManager → AndroidPluginHostBootstrap → PluginDataRuntime → 普通 DiagnoseOperation 读取其 Artifact；验证空业务目录、无 ClassLoader，以及撤出 Feature／关闭运行时之后快照晚打开、关闭快照后已开流仍能读完并核对摘要。Mondrian API36 的同一新增用例最终 1/0/0/0；原始结果在 `shared/build/outputs/android-runtime-qualification/data-only-artifact-directory-root/junit.xml`，构建日志 `shared/build/diagnose-data-only-artifact-directory-root.log`。首轮默认 class-path 已通过，随后只对审查修正的目录根重跑该用例；旧 Container／Data 用例未重跑。工具 Provider 已改为配置路径输入，不在 Gradle 依赖图或配置缓存阶段读取待生产 JAR；空 NDK Provider 保留空平台表 fallback，最终 dry-run 配置缓存通过，但未装 NDK 的独立环境未验证。
+
+本段不证明纯数据 Feature 的结构化 Resource／跨 Feature canonical codec 已接通；当前 Resource 仍按同 Feature 查找 codec，这一限制是后续待替换的实现边界，不是产品要求。Extractor 普通 binding、Custom 本地调用、toolchain、SDK／contract 对外发布与独立作者体验仍属于步骤9剩余交付，不以前述 Artifact 用例替代。
+
 **主线顺序。** SDK/Android产物与图投影→Android固定图loader（内含首个具体类具名未知的真实接线）→组件/扩展调用→管理分发→冻结生命周期→Context服务→数据/Provider→通用Container→其他插件类型/外部SDK→双域worker→native/非UI收口→Android UI/完整产品→Desktop actual。默认按此顺序交付，避免把功能都放进一个“Host接入”大箱子。成熟工具选择和无依赖的技术资格可以提前并行，但共享SDK/Gradle单writer、任务完成仍须满足表中消费者依赖，不靠资格demo越过后续产品接入。
 
 **工具不驱动计划。** 默认factory的有限IR适配已获批准，不能据此扩张为Container闭包方案已定；Container的反射/打包字节码/IR与codec仍属于第8步选型。对外目标仍是最简普通方法/lambda执行、自动映射、无Serializable。第1步先固定该合同，资格失败只回第8步及实际受影响接口；若无法满足第三方函数值等目标，显式报告缺口，不偷改成literal-only。

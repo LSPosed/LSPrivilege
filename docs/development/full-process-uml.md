@@ -2729,7 +2729,7 @@ flowchart LR
   SDK[唯一plugin-sdk入口 / 当前Android后端] --> DEFAULT_COMPILE[KSP默认参数事实 / 原compiler plugin<br/>ClassGeneratorExtension在class输出前转发默认mask]
   DEFAULT_COMPILE --> PROJECTION[OperationClassProjection / D8<br/>原FQN API与版本私有class/object Implementation<br/>具体类默认入口经实例虚桥转发本版本stub<br/>最终DEX清单 / 精确源JAR摘要 / API内容摘要]
   PROJECTION --> SCAN_ZIP
-  MATERIAL --> MODULES[原PluginModuleRuntime.openCaptured<br/>完整固定依赖图先核验再开loader<br/>共享API节点 / 独立实现节点]
+  MATERIAL --> MODULES[原PluginModuleRuntime.openCaptured<br/>完整固定依赖图先核验<br/>纯数据节点保留内容与依赖但不开loader<br/>共享API节点 / 独立实现节点]
   MODULES --> LOADER[原AndroidModuleClassLoaderFactory<br/>固定Class来源 / 缺失不回退<br/>固定资源与native file URL]
   LOADER --> METADATA[原PluginRuntimeSet.prepareCaller<br/>认领生成定义入口 / 产品与合同Class核验<br/>metadata不创建业务对象或Context]
   METADATA --> BINDING[StandardBindingPlan<br/>自身caller的精确选择 / 构造依赖<br/>完整MULTIPLE / shape与默认参数合同 / 歧义和缺失诊断]
