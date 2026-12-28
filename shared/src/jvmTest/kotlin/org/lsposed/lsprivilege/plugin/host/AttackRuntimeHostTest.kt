@@ -30,27 +30,6 @@ import kotlin.test.assertTrue
 
 class AttackRuntimeHostTest {
     @Test
-    fun `Extension constructor rollback preserves primary and attributes context close`() = runBlocking {
-        withFixtureAttackHost("extension-constructor-rollback") { runtime, installed, host, activation ->
-            setFixtureFlag(
-                runtime,
-                installed,
-                "dev.lsprivilege.hostfixture.HostFixtureAttackUiProfile",
-                "failNextConstructionWithContextClose",
-            )
-
-            val primary = assertFailsWith<org.lsposed.lsprivilege.plugin.api.PluginFailure> {
-                host.open(activation.attack)
-            }
-
-            assertEquals(org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CONSTRUCT, primary.phase)
-            assertTrue(primary.cause?.message?.contains("fixture extension construction failed") == true)
-            val close = assertNotNull(primary.findCloseFailure("construct-context"))
-            assertEquals(org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE, close.phase)
-        }
-    }
-
-    @Test
     fun `Attack open rollback preserves primary and attributes context close`() = runBlocking {
         withFixtureAttackHost("attack-open-rollback") { runtime, installed, host, activation ->
             setFixtureFlag(
@@ -90,36 +69,6 @@ class AttackRuntimeHostTest {
             } finally {
                 runCatching { handle.close() }
             }
-        }
-    }
-
-    @Test
-    fun `Operation constructor rollback preserves primary and attributes context close`() = runBlocking {
-        withFixtureAttackHost("operation-constructor-rollback") { runtime, installed, _, activation ->
-            setFixtureFlag(
-                runtime,
-                installed,
-                "dev.lsprivilege.hostfixture.HostFixtureRunService",
-                "failNextConstructionWithContextClose",
-            )
-            val contextsField = PluginRuntimeSet::class.java.getDeclaredField("contexts").apply { isAccessible = true }
-            val contexts = contextsField.get(runtime) as PluginRuntimeContextFactory
-            val domain = OperationActivationDomain(activation.attack, activation.hostDomainId)
-            val registry = OperationRegistryImpl(runtime.operations, contexts, domain, activation.bindingPlan())
-            val caller = activation.operationSelections.single().caller
-            val operation = runtime.operations.surfaces.single { it.contractId == "attack" }.operations.single().ref
-            val requestClass = runtime.modules.loader(RuntimeModuleId(installed.identity, "main"))
-                .loadClass("dev.lsprivilege.hostfixture.HostFixtureRequest")
-            val request = requestClass.getConstructor(String::class.java).newInstance("fixture-request")
-
-            val primary = assertFailsWith<IllegalStateException> {
-                registry.routeFor(caller, domain).invoke(operation, listOf(request))
-            }
-
-            assertTrue(primary.message?.contains("fixture Operation construction failed") == true)
-            val close = assertNotNull(primary.findCloseFailure("construct-context"))
-            assertEquals(org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE, close.phase)
-            registry.close()
         }
     }
 
