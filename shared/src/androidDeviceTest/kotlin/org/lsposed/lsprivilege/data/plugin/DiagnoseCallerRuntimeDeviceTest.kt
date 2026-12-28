@@ -50,6 +50,225 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun dataImportAndExporterFailuresPreserveSourcesAndReportExactFacts() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-data-failures-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        var runtime: PluginRuntimeSet? = null
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-data-failures"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Data admission must stay local") })
+                .prepareCaller(domain)
+            runtime = captured.runtime
+
+            var beforeExport: (suspend () -> Unit)? = null
+            var importMode = "normal"
+            var exportMode = "normal"
+            var importBytes = "immutable input".encodeToByteArray()
+            var importOpens = 0
+            var exportOpens = 0
+            var output = java.io.ByteArrayOutputStream()
+            val io = object : PluginDataIo {
+                override suspend fun openImport(request: PluginDataImportRequest): ArtifactReader? {
+                    importOpens++
+                    when (importMode) {
+                        "dismiss" -> return null
+                        "open-failure" -> error("Diagnose import open failure")
+                        "cancel" -> throw kotlinx.coroutines.CancellationException("Diagnose import cancellation")
+                    }
+                    val input = importBytes.inputStream()
+                    return object : ArtifactReader {
+                        override val size = importBytes.size.toLong()
+                        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                            if (importMode == "read-failure") error("Diagnose import read failure")
+                            return input.read(buffer, offset, length)
+                        }
+                        override fun close() = input.close()
+                    }
+                }
+                override suspend fun openExport(request: PluginDataExportRequest): PluginDataExportTarget {
+                    exportOpens++
+                    beforeExport?.invoke()
+                    beforeExport = null
+                    when (exportMode) {
+                        "open-failure" -> error("Diagnose export open failure")
+                        "cancel" -> throw kotlinx.coroutines.CancellationException("Diagnose export cancellation")
+                    }
+                    output = java.io.ByteArrayOutputStream()
+                    return PluginDataExportTarget("diagnose://export", object : org.lsposed.lsprivilege.plugin.api.ArtifactWriter {
+                        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                            if (exportMode == "partial") {
+                                if (length > 0) output.write(buffer, offset, 1)
+                                error("Diagnose partially written destination")
+                            }
+                            output.write(buffer, offset, length)
+                        }
+                        override fun finish() = output.size().toLong()
+                        override fun close() = Unit
+                    })
+                }
+            }
+            val legacyBytes = "original legacy Artifact bytes".encodeToByteArray()
+            val legacy = context.noBackupFilesDir.toPath().resolve("plugin-runtime/plugin-data/objects/artifact")
+                .resolve("${dataSha256(legacyBytes)}.blob")
+            Files.createDirectories(legacy.parent)
+            Files.write(legacy, legacyBytes)
+            val legacyFailure = assertThrows(IllegalArgumentException::class.java) { captured.runtime.openDataRuntime(io) }
+            assertTrue(legacyFailure.message.orEmpty().contains("legacy data"))
+            assertArrayEquals(legacyBytes, Files.readAllBytes(legacy))
+            Files.delete(legacy)
+            captured.runtime.openDataRuntime(io).use { data ->
+                val kind = "diagnose.import-failure"
+                suspend fun import() = data.imports.import(PluginDataImportRequest(kind, null), "input.bin", "application/octet-stream")
+                for (mode in listOf("dismiss", "open-failure", "read-failure", "cancel")) {
+                    importMode = mode
+                    val result = runCatching { import() }
+                    when (mode) {
+                        "dismiss" -> assertEquals(ArtifactImportResult.Cancelled, result.getOrThrow())
+                        "cancel" -> assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+                        else -> {
+                            val failed = result.getOrThrow() as ArtifactImportResult.Failed
+                            if (mode == "open-failure") assertEquals("ARTIFACT_IMPORT_SOURCE_OPEN_FAILED", failed.code)
+                        }
+                    }
+                    assertTrue(data.artifacts.observe(kind).first().isEmpty())
+                }
+                importMode = "normal"
+                val exporter = captured.plan.providers.single {
+                    it.exactReference.extensionPointId == "lsprivilege.exporter"
+                }.exactReference
+                val missing = exporter.copy(extensionId = "diagnose.missing-exporter")
+                val opensBefore = importOpens
+                val unadmitted = data.imports.import(PluginDataImportRequest(kind, missing), "input.bin", "application/octet-stream")
+                    as ArtifactImportResult.Failed
+                assertEquals("ARTIFACT_IMPORTER_NOT_ADMITTED", unadmitted.code)
+                assertEquals(opensBefore, importOpens)
+                assertTrue(data.artifacts.observe(kind).first().isEmpty())
+                val ref = (import() as ArtifactImportResult.Committed).ref
+                val stored = data.artifacts.observe(kind).first().single()
+                assertEquals(importBytes.size.toLong(), stored.size)
+                assertEquals(org.lsposed.lsprivilege.plugin.api.ArtifactRetention.PERSISTENT, stored.retention)
+                assertTrue(stored.available)
+                suspend fun readSource(): ByteArray = data.artifacts.open(ref).use { reader ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(7)
+                    while (true) {
+                        val count = reader.read(buffer, 0, buffer.size)
+                        if (count < 0) break
+                        out.write(buffer, 0, count)
+                    }
+                    out.toByteArray()
+                }
+                for (mode in listOf("partial", "open-failure", "cancel")) {
+                    exportMode = mode
+                    val result = runCatching { data.exports.exportArtifact(ref) }
+                    if (mode == "cancel") assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+                    else {
+                        val fact = result.getOrThrow()
+                        assertEquals(ExportStatus.FAILED, fact.status)
+                        assertEquals(0L, fact.bytesWritten)
+                        assertEquals(mode == "partial", fact.partial)
+                        assertEquals(if (mode == "partial") "EXPORT_INFRASTRUCTURE_FAILED" else "EXPORT_DESTINATION_OPEN_FAILED", fact.failureCode)
+                        if (mode == "partial") {
+                            assertEquals(1, output.size())
+                            assertEquals("diagnose://export", fact.destinationFact)
+                        }
+                    }
+                    assertArrayEquals(importBytes, readSource())
+                }
+                exportMode = "normal"
+                val exporterClass = captured.runtime.contribution(exporter, org.lsposed.lsprivilege.plugin.api.Exporter::class.java).javaClass
+                val finish = exporterClass.getField("finishSink")
+                val adjustment = exporterClass.getField("reportedLengthAdjustment")
+                try {
+                    finish.setBoolean(null, false)
+                    val unfinished = data.exports.exportArtifact(ref, exporter)
+                    assertEquals("EXPORT_SINK_NOT_FINISHED", unfinished.failureCode)
+                    assertEquals(ExportStatus.FAILED, unfinished.status)
+                    finish.setBoolean(null, true)
+                    adjustment.setLong(null, 1)
+                    val wrongLength = data.exports.exportArtifact(ref, exporter)
+                    assertEquals("EXPORT_LENGTH_MISMATCH", wrongLength.failureCode)
+                    assertEquals(ExportStatus.FAILED, wrongLength.status)
+                    val before = exportOpens
+                    assertEquals("EXPORTER_NOT_ADMITTED", data.exports.exportArtifact(ref, missing).failureCode)
+                    assertEquals(before, exportOpens)
+                    assertArrayEquals(importBytes, readSource())
+                } finally {
+                    finish.setBoolean(null, true)
+                    adjustment.setLong(null, 0)
+                }
+                val success = data.exports.exportRunResult("diagnose-run", "report", ref, exporter)
+                assertEquals(ExportStatus.COMPLETED, success.status)
+                assertEquals("run:diagnose-run:report", success.sourceIdentity)
+                assertEquals(exporter, success.exporterIdentity)
+                assertArrayEquals("Diagnose report\n".encodeToByteArray() + importBytes, output.toByteArray())
+                data.artifacts.open(ref).use { reader ->
+                    assertEquals(org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult.Deleted, data.artifacts.delete(ref))
+                    val retained = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(7)
+                    while (true) {
+                        val count = reader.read(buffer, 0, buffer.size)
+                        if (count < 0) break
+                        retained.write(buffer, 0, count)
+                    }
+                    assertArrayEquals(importBytes, retained.toByteArray())
+                }
+                assertTrue(data.artifacts.delete(ref) is org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult.Missing)
+                val operation = captured.create(captured.plan.caller.metadata.serviceType)
+                val library = operation.javaClass.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
+                @Suppress("UNCHECKED_CAST")
+                val type = operation.javaClass.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
+                importBytes = """{"schemaRevision":1,"displayName":"frozen export","checkIds":["app-uid"],"notes":""}""".encodeToByteArray()
+                val imported = data.importResource(PluginDataImportRequest(type.id, null, sourceContract = type.defaultContract),
+                    library, type, "plan.json", "application/json") as PlatformResourceImportResult.Completed<Any>
+                val record = (imported.mutation as ResourceMutationResult.Committed).record
+                val origin = record.origin as org.lsposed.lsprivilege.plugin.api.ResourceOrigin.ExternalImport
+                assertEquals("plan.json", origin.originalName)
+                assertEquals("application/json", origin.mediaType)
+                assertEquals(dataSha256(importBytes), origin.digest)
+                val frozenBytes = library.freeze(record.ref).bytes
+                beforeExport = {
+                    assertEquals(ResourceDeleteResult.Deleted, library.delete(record.ref, record.ref.revision))
+                }
+                val resourceFact = data.exports.exportResource(library, record.ref, exporter, "plan.json")
+                assertEquals(ExportStatus.COMPLETED, resourceFact.status)
+                assertEquals("resource:${record.ref.id}:${record.ref.revision}:CURRENT_CONTENT:${record.ref.contract}:${record.digest}",
+                    resourceFact.sourceIdentity)
+                assertEquals(exporter, resourceFact.exporterIdentity)
+                assertArrayEquals("Diagnose report\n".encodeToByteArray() + frozenBytes, output.toByteArray())
+                assertTrue(library.read(type, record.ref, record.ref.revision) is ResourceReadResult.Missing)
+                importBytes = ByteArray(0)
+                val empty = (import() as ArtifactImportResult.Committed).ref
+                val emptyRecord = data.artifacts.observe(kind).first().single { it.ref == empty }
+                assertEquals(0L, emptyRecord.size)
+                assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", empty.digest)
+                data.artifacts.open(empty).use { assertEquals(-1, it.read(ByteArray(1), 0, 1)) }
+            }
+        } finally {
+            runtime?.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun artifactViewsShareExactRecordsAndPreserveInFlightPublication() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-artifact-views-").toFile()

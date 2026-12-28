@@ -10,6 +10,11 @@ import org.lsposed.lsprivilege.plugin.api.FrozenExportSource
 
 @Contribution
 class DiagnoseTextExporter : Exporter {
+    companion object {
+        @JvmField var finishSink = true
+        @JvmField var reportedLengthAdjustment = 0L
+    }
+
     override suspend fun export(source: FrozenExportSource, sink: ExportSink): ExportWriteResult {
         val context = currentCoroutineContext()
         val writer = sink.writer()
@@ -25,6 +30,7 @@ class DiagnoseTextExporter : Exporter {
                 if (count > 0) writer.write(buffer, 0, count)
             }
         }
-        return ExportWriteResult.Completed(writer.finish())
+        if (!finishSink) return ExportWriteResult.Completed(0)
+        return ExportWriteResult.Completed(writer.finish() + reportedLengthAdjustment)
     }
 }
