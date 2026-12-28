@@ -522,6 +522,14 @@ ArtifactStore在原PluginDataRuntime.ArtifactManagerImpl执行observe/ingest/sna
 
 实施次序：先在原运输链修现有Resource大内容与完成/取消边界，再用同一机制接Host Artifact authority/observe及worker ingest，最后贯通captured snapshot和返回对象的独立owner；各段可提交，但不能单独关闭gl-luo.5。必要Diagnose证据：超过实际Binder parcel的Resource；worker自定义payload读取得到worker PID；observe变化及取消；原记录删除后捕获旧snapshot、多次open及关闭snapshot后旧reader继续；返回source在worker确认退出后才首次打开；传输中失败/取消的未完成内容和存储发布结果。只运行新增或因修复受到影响的场景，已有成功例不机械重跑。当前均未实现/未验证，不回填PASS。
 
+**有界图传输第一段实现与证据（2026-12-28）。** 原RunExecuteRequest缩到启动身份，初始图经原Host命令流分片；原StorageRequest/Reply与Terminal也不再内嵌完整图。ContainerGraphTransfer在同一RunHost执行通道内传JSON类型/服务描述与原Kryo bytes，每graph单片确认后继续，序号/长度/结束完整核验；Host原无限outbound Channel改为rendezvous。当前每片1024bytes，为JSON数字数组及UTF-16 envelope留余量，原Android endpoint/transport仍测量并限制实际parcel，不改变Binder上限。接收端仍组装普通对象图所需的ByteArray，这一机制不是8GiB Artifact流式文件实现；真正文件内容的原数据层接管/retention与Artifact工厂仍待接通。
+
+初始图完成后才openSession，结果图完成后才公开Terminal。非作者container_graph_transfer_review（gpt-6-luna/xhigh）发现初始图取消后最后一片可能再次complete已取消deferred、导致取消通道；现先discard初始图，取消后忽略该图后续片且不ack，主流程发布唯一CANCELLED，Host终结时取消上传任务。定点静态复核无剩余确定代码缺陷；该修复尚无设备取消矩阵证据，不把成功用例当取消/断链通过。
+
+真实Diagnose新增graphsAndResourcePayloadCrossBinderParcelLimit，用4倍实际IBinder建议parcel大小的ByteArray作为捕获及返回值，worker同时并发两条大Resource create/freeze/delete；核对每字节、正文与实际PID。Mondrian b4541958/API36 Debug，XML2026-12-28T02:11:34，1/0/0/0，Host/worker32117/32147，用例26.162s，构建41s。原始结果build/androidApp/outputs/container-qualification/large-graphs-success；命令日志shared/build/diagnose-container-large-graphs-cloud-paused.log。仅此新增设备用例执行，旧已通过用例未重跑。它证明所测大小与并发相关ID，不外推最大尺寸性能、全取消/断链、Artifact内容流或完整步骤8。
+
+前序构建被再次生成的数字后缀.kt/.class/.dex阻断，未进入设备：shared/build/diagnose-container-large-graphs.log、diagnose-container-large-graphs-clean.log、diagnose-container-large-graphs-materialized.log保留原失败/取消事实。jcmd与lsof定位Gradle读取重复dex；brctl status直接显示CloudDocs Needs Apply Changes正在回灌本工程.gradle/build产物。用户明确批准短暂暂停本机iCloud Drive后清理并验证，监督进程finally恢复原bird与CloudDocs进程，验证结束ps状态S/Ss；未修改账号或云同步配置，不把同步进程常驻暂停当修复。本轮未解决同步队列持续污染的长期原因。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
