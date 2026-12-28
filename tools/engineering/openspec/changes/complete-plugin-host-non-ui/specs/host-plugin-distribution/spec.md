@@ -21,6 +21,17 @@ Host MUST 将 content URI、stream 或网络响应复制到 Host 私有临时对
 - **THEN** 导入不提交任何安装目录、selection 或 provenance
 - **AND** 返回具名 source-read/integrity failure
 
+### Requirement: 统一包描述与直接签名 catalog 保持单一权威
+
+Host MUST 以每独立发布单元的统一plugin.conf和实际工件作为安装/加载描述；同release多模块及组合分发保留各自身份。现有签名catalog MUST 直接表达精确候选发布/描述身份、URL集合、大小与外层归档摘要，不再通过Repository XML、Feature Resource和LDAP关系转换。catalog不得复制完整业务声明或作为类加载权威；格式和原位退出条件以felix-connect-plugin-runtime/design.md#unified-plugin-model及其§7为准。
+
+#### Scenario: 新索引与原下载链连接
+
+- **WHEN** 已验证catalog选择一个包含多个独立单元的分发归档中的P1
+- **THEN** 原下载/installer先核归档及精确P1描述身份，再应用P1的管理变更，不影响P2
+- **AND** 签名原bytes、新鲜度、防回退、同generation异内容拒绝、取消、缓存、来源及原子安装规则均保持
+- **AND** 不新增自动Maven依赖下载、镜像重试或第二安装器
+
 ### Requirement: repository catalog 有版本化来源身份
 
 每个 repository MUST 有稳定 repository ID、base URL、catalog schema version、刷新时间和至少一个pinned Ed25519 signing key。没有pinned key、detached signature缺失、unknown key、签名失败或catalog过期时不得发布verified catalog generation。Host MUST 原子替换成功验证的新 catalog；下载、解析、schema、签名或过期策略失败时保留最后一次已验证 catalog 并同时暴露失败诊断。

@@ -1,5 +1,7 @@
 # 完整插件系统 Host 非 UI 设计
 
+> 2026-12-28当前描述层权威：[统一模型](../felix-connect-plugin-runtime/design.md#unified-plugin-model)、删除映射§7及路线图9A–9C。用户已同意方向和设计更新，明确本轮不改生产代码。以旧统一模型职责为基线而不恢复旧限制；本文件先前Feature／Repository／code-space实施记录保留历史证据，不构成目标或新链PASS。
+
 > 本轮重审入口：用户已允许调用者API变化、忽略迁移成本，要求最大采用成熟标准；[标准化重设计草案](../felix-connect-plugin-runtime/design.md)定点重审本文的Operation/贡献生成、分发协议、构造限制、binding实现及framework粒度。相关旧机制不能作为新方案需求；真实业务不变量仍按需求来源判断。草案尚待裁定，生产实施暂停，本文既有实现/验收沿革不被改写。 最新用户纠正进一步以通用Container.execute(lambda)取代Operation-only root；生成入口/捕获/原R映射、不强制Serializable及Attack/session去root/Q的候选合同见该草案§4。本文相反的旧root/固定参数合同仅保留沿革，不得反向约束本轮设计。
 
 <a id="complete-plugin-host-non-ui"></a>
@@ -529,7 +531,7 @@ Extractor 不新增 Host registry 或专用接口；提取能力以普通 Operat
 
 唯一入口为 `org.lsposed.lsprivilege.plugin-sdk`；实际发布包括此 marker／implementation、`lsprivilege-plugin-api` 与 `lsprivilege-operation-ksp`。使用原 `pluginSdkGroup`、`pluginSdkVersion`、`pluginSdkPublishRepository` 发布设置。SDK 工件内携带自身发布坐标，外部项目自动使用同一版本的 API 与处理器；仓库内构建继续绑定原 project 依赖。不要求作者再应用第二个 SDK 插件、手工填写 processor 版本或找到未发布的 JAR。原 Gradle 插件 DSL、Maven publication 和 repository 负责解析／发布，不新增下载器或依赖管理器。
 
-编译合同复用现有插件 `jvm` classifier 工件；Android 安装使用同一发布的 `android` 工件与 Feature／distribution。普通具体类 Operation 不强制拆接口或另建合同项目；Class 身份仍由现有精确图和 API 投影保证，不能靠复制多份 SDK／合同类绕过。
+编译合同继续发布现有 `jvm` 工件；Android安装使用同一发布的运行工件和统一plugin.conf／distribution，移除默认Feature产物。Gradle已选组件/variant关联编译与最终工件，不以class-path扫描或GAV代替精确内容。普通具体类 Operation 不强制拆接口或另建合同项目；Class 身份仍由现有精确图和 API 投影保证，不能靠复制多份 SDK／合同类绕过。
 
 外部消费验证直接使用现有 `bundled-plugins/diagnose-plan-provider` 的同一源码／build 脚本，独立 settings 仅从本次 Maven repository 解析唯一 SDK marker、API、处理器及 Diagnose 的 jvm/android 发布工件，不 includeBuild SDK、不引用未发布 SDK JAR、不建 tools/tests 外部示例工程。独立构建产物保存在该真实插件的 build/standalone，避免与主构建产物争写；只将此产物经已有 Diagnose 安装／调用链核验，不重复证明普通 Operation 的既有能力。2026-12-28实际本地Maven发布成功（SDK版本0.1.0-step9，未远程发布）；不传pluginSdkGroup时marker、implementation、API与KSP默认坐标一致。真实provider独立构建7s／40tasks成功；API36外部ZIP经原Host用例1/0/0/0（21:56:01）。日志：shared/build/diagnose-external-sdk-publish-final.log、diagnose-external-sdk-consumer-final.log、diagnose-external-sdk-device.log；原始结果shared/build/outputs/android-runtime-qualification/external-sdk/junit.xml。外部ZIP与测试staging逐字节一致，SHA256 fd8810340131d3ec023c7c2f373e01679197180d2b290c0160865071b5c9d321。审查发现的默认group差异、runner参数与staging不一致、编译器插件提前解析输出目录均已原位修复，独立代码审查无剩余阻断。此门证明外部发布产物进入Host；不证明新增Operation能力、真实Extractor算法或所有native ABI执行。
 
@@ -537,6 +539,8 @@ Extractor 不新增 Host registry 或专用接口；提取能力以普通 Operat
 本批实现提交 `01cb84d5`。外部构建复现：在仓库根执行 `ANDROID_HOME=/Users/nickji/Library/Android/sdk ./gradlew -p bundled-plugins/diagnose-plan-provider androidPluginDistribution -PpluginSdkVersion=0.1.0-step9 -PpluginSdkPublishRepository="$PWD/build/plugin-sdk-repository"`；仓库须先发布该版本 SDK marker／implementation、API、KSP 及 Diagnose 1.0.0。唯一受影响设备门为 `:shared:connectedAndroidDeviceTest -PdiagnoseExternalProvider=true -Pandroid.testInstrumentationRunnerArguments.class=org.lsposed.lsprivilege.data.plugin.DiagnoseCallerRuntimeDeviceTest#customCallerUsesExactLocalExtractorWithoutStartingContainer`，同一 property 同时控制外部 ZIP staging 与 instrumentation 选择。独立构建设置仅在以该插件为根执行时生效，正常 bundled 构建仍使用原 project 依赖。
 
 #### Platform payload与KMP边界
+
+目标平台和最低API由Gradle/AGP单一输入写入统一plugin.conf，原Android准备链读取；MF与code-space的重复权威及独立schema删除。实际DEX/ELF核验、进程ABI选择和冻结材料保留继续原职责。以下5924c940是旧格式实现证据，统一描述尚未实施/验证；不得沿其code-space目标继续扩展生产。
 
 现有 `code-space.json` 投影显式记录 `target.platform=android` 与 SDK `minSdk` 对应的 `target.minimumApi`；不新增载荷目录／管理服务。Android preparation 在创建任何 loader 前核对整个固定输入集合的 target（含纯数据节点），原 materializer 继续拒绝未经 DEX 转换的 JVM class 根。Desktop actual 留待步骤13，不从 classifier 名字推断可运行平台。
 

@@ -203,9 +203,11 @@ sequenceDiagram
 KernelSnitch archive仍由generic bundled index、installer、activation、Operation与native-search合同承载，Host不认识其ID。公开合同有两个互相独立、无状态、同步、阻塞的方法：`findMmStruct`必须显式接收确定size，`probeMmStructSlabSize`按sysfs、显式或seed/BTF起点与`stepBytes`尝试不同size；probe不把结果写成find默认值。native只导出共享的exact-size primitive，历史阶段与session handle均为context内部细节。正常终态每轮waiter/scan thread与mapping终结后才返回或进入下一size；终结无法证明时返回`Unknown/HELD`并保留资源到one-shot RunHost退出，绝不进入下一size。成功报告带当前RunHost owner PID/start-time；同进程root caller可在该physical run内使用地址，standalone地址仅作证据。目标在取得并验证地址后终止：不进入payload preparation、PI route、W1/W2/W3、内核写入或handoff，也不把seed、sysfs值或单次成功直接写成supported profile。本次按用户知情强制越权直接实施，host/NDK/package 状态见当前图；真机行为、后补独立设计审查与合并批准仍须由后续门禁记录证明。
 
 
-## 标准插件运行时目标（固定图已批准，构造层待裁定）
+## 统一插件模型目标（方向及设计更新已批准，生产待授权）
 
-本视图表示用户已批准的目标，不代表实现或验收完成。[本版设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)优先精确依赖图＋自研Android加载器，构造层最新推荐直接生成factory（已审，待批准），取代Felix必留/包级求解/高级DS前提。3c6167a4曾获实施批准，后续仅重开构造层并暂停生产；固定图架构不重开，唯一SDK/真实bundled和Diagnose具体类链的原顺序保留；新链接替原职责并退役重复旧层，既有无关WIP保留。业务标记与简单调用保持，唯一android-plugin真实实现归plugin-devel，根buildSrc薄入口。
+2026-12-28目标按[统一模型](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#unified-plugin-model)及9A–9C更新。每独立发布单元一个plugin.conf，原签名catalog直接关联下载包；默认Feature／Repository／code-space及副本校验原位退出。此图不代表当前代码已切换，当前图保持现有实现。
+
+固定图、Android加载器及直接生成factory的已批准行为保持；本轮只将描述层收敛为每发布单元统一plugin.conf与直接签名catalog。唯一org.lsposed.lsprivilege.plugin-sdk实现在plugin-devel；按9A SDK/model、9B原Host/worker、9C远程及删除收口推进，生产仍等待明确授权。原普通调用、精确类型与材料寿命不因格式改变；历史资格不能算新输入链通过。
 
 ~~~mermaid
 flowchart TD
@@ -213,14 +215,16 @@ flowchart TD
   OP[Operation直接标记具体实现] --> DECL
   AUTHOR --> DECL[同源业务声明 / 构造与类型事实]
   DECL --> SDK[唯一SDK构建入口 / D8与成熟描述工具]
-  SDK --> DIST[精确代码根和依赖投影 / Feature与Repository]
+  SDK --> DIST[统一plugin.conf / 精确模块及API归属 / 实际工件]
+  DIST --> FEED[原签名catalog / 精确发布与ZIP摘要]
+  FEED --> STORE
   DIST --> CATALOG[只读声明目录 / 不执行业务factory]
   CATALOG --> SELECT[caller-domain精确选择 / shape-SINGLE-完整集合]
   DIST --> STORE[Host信任 / 原子store / 精确材料]
   SELECT --> GRAPH[同次capture生成核验依赖与类型闭包图]
   STORE --> GRAPH
   GRAPH --> ANDROID[Android平台/API准入与实际ELF架构 / 固定图loader]
-  GRAPH --> TYPE[实际Class来源与可赋值性 / 具体类双版本仍UNKNOWN]
+  GRAPH --> TYPE[现有实际Class来源与API投影 / 保留具体类多版本]
   ANDROID --> META[精确节点加载definitionProvider / 完整目录核验]
   TYPE --> META
   META --> DI[caller侧exactKey生成factory / provider自身Context]

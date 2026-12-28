@@ -1,5 +1,7 @@
 ## Context and scope
 
+> 最新描述层裁定（2026-12-28）：用户同意按旧统一模型更新设计和路线图，保留唯一Gradle DSL及现有功能，原位删除重复层；本轮不改生产代码。§2、§5、§7及9A–9C取代默认MF／Feature／Repository／code-space目标。方向及设计更新获准，不等于生产实施获准。
+
 > 最新用户裁定（2026-12-28，已授权实施）：删除 Host 插件升级迁移协议，插件作者自行负责兼容性。用户进一步确认“同域同插件共用数据，作者负责兼容”，取代新旧 Settings／Storage 数据代隔离与 Host 迁移要求。以下旧迁移实施记录仅为历史证据，不再构成产品能力、验收门或剩余任务。
 
 ### API31／37 验收环境修订（用户批准）
@@ -321,43 +323,40 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 ### 2. 唯一选择权威、打包与合同Class身份
 
-**信息唯一权威：**
+<a id="unified-plugin-model"></a>
 
-| 信息 | 唯一拥有者 | 删除的重复描述 |
+**2026-12-28统一模型修订：方向及设计更新已获用户同意，本轮仅设计，未授权生产实施。** 原位取代默认MF＋Feature＋Repository及独立code-space主线。以旧集中模型为职责基线，不恢复旧versionCode范围求解、Operation有限类型树、dispatcher、升级迁移或会话关闭失效；§7定义删除，§10定义顺序。
+
+| 信息 | 输入与最终唯一权威 | 退出的重复描述 |
 | --- | --- | --- |
-| 扩展点类型、用途与消费基数 | ExtensionPoint业务合同、具名点与consumer需求；必要投影写入标准描述 | 作者重复填写同一业务事实或维护第二份实例图 |
-| 代码贡献身份与构造描述 | 业务注解 → 同源声明目录/生成定义入口 | 双写业务注解与等价Component、手工实现类注册表 |
-| 类、精确代码根、依赖及平台要求 | 源码/API工件、Gradle实际解析结果及同源类型元数据；Host关联本次精确工件 | 手填实现注册表及另一份包约束求解模型 |
-| 一个独立安装/启用业务插件所含bundles和默认配置 | 标准Feature | 专有通用插件发行模型；group仍仅分发组合 |
-| 工件内容摘要、大小、URL、capabilities/requirements | Repository XML / osgi.content | catalog.json工件列表模型 |
-| 业务入口展示、Resource contract/迁移、平台native/data/i18n文件用途 | 小型具名Feature扩展或独立schema工件 | 不把旧plugin.conf原样嵌入扩展 |
-| 用户显式选择、默认选择政策、运行实际结果 | Host业务选择记录及冻结执行记录 | 覆盖所有服务的第二注册表/实例容器 |
+| 发布、模块、目标及Host API | Gradle坐标／variant／AGP minSdk及SDK合同 → 每独立发布单元的plugin.conf | MF与code-space重复身份／平台 |
+| Operation、扩展点、贡献、factory及类型事实 | 原注解／KSP同源事实 → 同一plugin.conf | Feature复制declarations及两份相等校验；不恢复手填注册表 |
+| 精确依赖 | 各生产者Gradle ResolutionResult／已选工件 → 最终模块身份、variant、摘要及边 | 扫描带declarations的JAR，用sourceSha256猜依赖 |
+| 代码根、共享API归属 | 实际编译／投影产物及DSL → 有序模块根和必要投影关系 | Bundle-ClassPath默认产品权威及code-space.json；不重复实际类清单 |
+| 文件、Resource、native、i18n用途 | 原DSL及实际产物 → 同一模块的用途与引用 | content/native独立公开协议及Feature副本 |
+| 实际类和ELF事实 | 最终DEX/JAR/native bytes，成熟工具读取 | 第二份手填事实；保留完整性核对 |
+| 远程候选和下载事实 | 已签名catalog → 精确发布、URL、大小和归档摘要 | XML／Feature／ZIP Resource／LDAP关系转换 |
+| 选择、配置、冻结及寿命 | 原Host记录及同次捕获图／材料 | 描述不覆盖live选择，不增实例／生命周期管理器 |
 
-**contract兼容性仍是业务规则。** contract声明为源码权威，生成identity/shape描述；同ID同shape表示结构兼容，同ID不同shape在需统一的有效合同空间报告冲突。shape沿原方法签名集合规范化语义，不以插件版本、包版本、bnd baseline或Felix resolve成功替代；结构兼容不证明业务语义，也不证明Class身份相同。两份兼容贡献仍是两个实现候选，不能合并实现以消除SINGLE歧义。元数据投影不恢复旧通用method-key dispatcher。
+**发布边界。** 每个独立发布单元一个自动生成的plugin.conf；同release多模块用模块表。独立发布单元保留各自坐标、variant、不可变内容身份及描述；组合分发携带或引用它们，不复制完整内部声明。嵌入普通JAR仍是所属模块代码根。data-only可无代码，资源、所有ABI及未知用途原bytes保留。根描述可记录内部工件摘要，最终外层ZIP摘要由catalog／安装身份持有，禁止摘要自引用。
 
-**具体类多版本是首个共同未知，不是加载器附带解决的问题。** 作者直接标记Operation实现，不强制拆接口。同一caller bundle、同一domain的caller A/B分别选同contract/shape、同FQN的v1/v2，仍须以原静态Operation类型正常调用并得到各自结果。[JVMS §5.3/5.3.4](https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html)以binary name与defining loader确定类型，跨loader同名类并不相等；一个initiating loader不能把同名引用在同一类型空间任意变成两种类型。shape相同不建立继承或可赋值关系；只给各版all-open子类也不统一父类。拆caller bundle或改domain不能替代目标。
+**唯一作者入口。** org.lsposed.lsprivilege.plugin-sdk继续为唯一SDK，实现在plugin-devel；作者沿用group/version、dependencies、AGP variant/minSdk、插件data/content DSL及业务注解。SDK读取已有AGP值，不要求重复配置；不另写MF、bnd.bnd、Feature、Repository或运行图。高级代码根选择在同一DSL承接，保留顺序、目录根、嵌入JAR、缺失根及资源语义，不强制扁平合并、不增第二插件入口。
 
-UNKNOWN：工具生成canonical具体API类，再将各版业务体投影为其实现子类，是待比较的构建候选，**不是已定可行方案**。构造链、字段/初始化、自类型、继承、final/static/inline/suspend方法、泛型/DTO闭包、反射及Kotlin metadata保持均需真实产物证据。成熟字节码工具只负责读写，不替项目证明语义。固定图、独立Resolver和Felix三种方案都共同承担此项；先用真实Diagnose/独立贡献及KernelSnitch直接Operation形态作定向资格，再批准依赖其成立的实现。失败须回设计，不偷偷退成接口demo、方法dispatcher或接口强制拆分。
+**工具和中间物。** 保留Gradle解析／发布／Jar/Zip、AGP/CMake/NDK、D8、KSP／必要编译适配与ASM、llvm-readelf、Typesafe Config／现有JSON、JDK ZIP。KSP和native分析可生成构建中间片段，最终描述合成一次，Host不再读两份比较。bnd class内部名读取由现有ASM接替，不自研完整语法／字节码／ELF解析器。编译JVM工件与最终Android工件由同一组件的明确variant/工件映射关联，GAV或文件名不能替代实际内容身份；Maven编译元数据保留，手机不执行Gradle。
 
-**精确图的来源及核验。** 构建端从唯一android-plugin的实际Gradle解析结果、最终代码根/DEX清单、业务注解同源声明、公开合同/API及签名类型生成可重建依赖/类型来源投影；记录精确坐标、内容摘要、平台/共享/私有归属。Host在同次capture的eligible工件中关联这些事实，再应用caller/domain显式绑定、SINGLE与完整MULTIPLE政策，固定配置、业务路由及代码节点。该图不是作者手填实例注册表，也不执行任意包范围约束求解；完整图形成后才统一发布loader节点。构建依赖图不是全部运行依赖的证明：构造和公开签名闭包（参数/返回/字段/父类/接口及其递归DTO）必须核唯一类型来源；动态反射/资源/native无法全从body静态推断，保留被选工件的完整材料和明确访问范围，实际查询按固定图执行。缺失、冲突、不能解释的要求具名诊断，不回读live候选或取第一个可加载类。未使用的业务查询失败仍局部化，不提升为全局能力禁令。
+**精确图和类型保持。** 每生产者导出自己的解析结果；禁止组合阶段用全局runtimeClasspath把私有v1/v2调解成一版。Host在同次捕获eligible精确单元中核图、应用caller/domain、SINGLE及完整贡献集合规则。构建图不替代业务绑定。可选Operation缺失不影响其他功能，损坏实现不伪装缺失；class/object/函数、完整本地Kotlin签名及现有构造能力保持，不扩自动DI。
 
-跨插件API可以来自源码、Maven或离线工件；共享合同与其签名闭包由共同API节点提供实际同一Class，私有依赖按精确版本节点隔离。每个实际typed边核requester的Class、provider产品Class与isAssignableFrom及递归来源；同名私有类不全局合并，API共享只针对真正交互的类型。平台节点只声明真实提供的SDK/Kotlin/coroutines/Compose/JNA类型及版本，不做任意父加载器回退。图边可按类或已证实单一来源的包压缩；压缩不改变精确身份，也不成为包级求解。原始内容、投影、最终DEX不一致、缺节点或多来源歧义在受影响的创建/调用前失败。
+同ID同shape不等于同Class或同业务语义。共享API投影、唯一实际Class来源、递归签名闭包与isAssignableFrom仍由现有投影／固定图承担；必要事实并入统一模块描述，不能借删除code-space删掉投影算法，不能强制作者拆接口或同名合并私有类。动态访问需要的完整材料、caller持有普通对象、GC可达性、晚class/resource/native、Container冻结服务、原返回／异常／取消合同不变。缺失／冲突／必需事实不可解释时具名失败，不回读live或取第一候选。
 
-Feature只含代码bundle项；data-only Feature可没有bundle，数据/native作为扩展工件引用Repository内容，安装保留所有ABI和未知usage。平台选择固定为本次启动的Feature物化结果，不能让Android/JVM互相误用工件。离线ZIP包含Feature、Repository index及工件，布局是产品分发约定，不冒称OSGi标准归档；旧.glplugin专有协议退出。
+**身份与存储。** PluginIdentity.feature和ModuleIdentity.artifact目前暴露OSGi ID，须由项目身份值承接坐标、variant、发布／模块及精确归档区分；同坐标不同内容仍区分，不宣称所有公开类型零变化。稳定插件／模块family仍用于同域Settings／Storage跨版本共享，版本／摘要不重入data路径，Resource规则不变。描述变更不授权数据清空；在原持久管理记录适配身份，不建立双运行时。
 
-普通业务声明投影为同源目录和definitionProvider，metadata入口不执行业务factory。D8负责Android代码转换，bnd/Feature/Repository工具继续承接已有标准描述与打包价值，不再为运行图生成DS XML、extender、Import/Export/uses约束或平台SCR/CM工件。是否进一步删bnd由最终生产依赖确认，不把工具名等同运行Framework。 Feature/Repository仅提供发行组成与内容身份，bnd只作构建分析/描述处理；Import-Package、Require-Bundle、uses或BundleWiring不再是第二运行图权威。正常SDK输出的图投影由实际解析产物产生，不从这些header重新求解。外部显式DS/OSGi输入可以作为原bytes保留在安装内容中，但发现其要求执行DS、动态包求解或无法映射的平台语义时，相关准备明确报告UnsupportedRuntimeRequirement，不启动/激活、不静默忽略或降级；不影响无关可解释内容的静态展示。
-
-**Android产物接线细化（步骤1）。** 同源平台元数据记录真实minSdk、实际代码根、脱糖/ABI及依赖身份；Host按Build.VERSION.SDK_INT、实际平台API与材料核验，不伪造JavaSE capability或静默过滤作者明确的平台要求。现有标准header可作为保留/导入事实，须先转成可解释的固定平台/依赖输入；不宣称支持未知OSGi requirement。不能解释的实际必需输入具名失败，不能以安装保留bytes称运行可用。Android API检查、D8、脱糖与真机门保留，不能按targetSdk或构建成功判运行兼容。
-
-**AGP输入及嵌入代码根细化。** Android library使用公开variant AAR provider及实际compile/boot classpath，通过bnd公共Builder接入同一D8/Feature/Repository链；不伪造Java SourceSet，也不另造Manifest解析器。AGP输入的classes.jar提供外层代码与Java资源，其余条目保留原路径并区分已消费、仅保留bytes及未知用途；保留JNI/res/manifest/rules不等于相应运行能力。作者未指定Bundle-ClassPath时，以外层根及实际AAR嵌入JAR生成确定顺序；已有标准header则保留其根选择与顺序，不强加外层根或未列库。bnd分析前即取得最终header，D8使用成熟header模型逐实际有效根转换并写回原位置，其他有效根仅作分析classpath，不将所有根扁平合并。每根program input按逻辑entry路径与成熟字节码API读取的内部名匹配：目录根剥prefix，`.`/`/`按外层逻辑路径；例如classes/com/acme/Helper.class声明com.acme.Helper时不能灌入`.`根。非本根有效类不因此丢失资源身份；资源及header顺序保留，缺失根忽略而不替换为外层根。此为BCP-DEX-VIEW-01的实施条件，用有限目录根与显式header反例核对；正常AGP helper嵌入JAR须经过真实Host/固定图调用与资源读取，不能只据嵌套DEX存在宣称可用。MR有效视图、fragment容器及AAPT/manifest/native运行分别保持尚未资格边界，不据此新增全局禁令或降低原能力目标。
-
-首个发行接线以每工程一个bundle/独立Feature为最小实现：FeatureService写标准Feature，Android bundle采用jar/android坐标、Feature采用osgifeature/android坐标；工件按Maven目录布局，bnd Index只索引最终DEX工件，Gradle Zip组合工件与相对URL的Repository。多bundle Feature与标准Maven发布已由8ac3187e接通：显式非传递成员加自身bundle、publication坐标权威、独立消费者编译及发行；data-only和完整业务安装仍按后继步骤接通，不新增自研catalog。发行测试证明描述与最终bytes一致，不替代Android加载/运行证据。
+历史Feature发布、具体类及冻结资格保留原范围，不算统一描述通过。只用原真实bundled、Diagnose、外部SDK与Host／worker入口完成补正，不新建安装器、loader或资格工程。
 
 ### 3. runtime owner与冻结
 
 持久domain保留精确入口安装及Host domain标识；候选同时满足全局和domain启用，按caller/domain/contract绑定。准备冻结后，更新/禁用/逻辑撤出只影响新准备。domain、执行会话、加载图及物理进程是不同概念；同一图可含同bundle的多个caller及私有实现版本，不为绕过类型问题拆caller bundle。执行会话组织工作而非普通对象寿命上限。管理页只读目录，无需启动插件或Koin。固定图按实际引用保留，不先引入图池或永久domain容器。Host静态状态与native全局状态不会因loader分离自动隔离。
 
-**步骤4精确Feature管理状态的实施切口。** 精确安装Feature以归档内容摘要与标准Feature ID组成身份，保留ID的version/type/classifier；同归档多Feature、同ID不同内容分别记录，不转换旧versionCode。沿用PluginManager、PluginSelectionStore、存储事务锁与atomicWrite，在保留文件`selections/feature-state.json`保存schemaVersion 1的显式启用集合E与逻辑撤出集合W，满足E与W不相交，旧selection枚举识别该保留文件而不另建通用store。安装不自动改该集合；启用核验精确已安装且未撤出的Feature，禁用允许移除已缺失安装的残留key。管理快照区分Missing、Valid与Corrupt：Missing表示尚无显式启用，Corrupt不冒称全部禁用且普通修改不得静默覆盖。原子替换后父目录force失败仍沿用已有错误语义，调用者须重读，不承诺必然回滚。此批仅提供后续候选的管理输入，不启动SCR、不等同Ready、不改变已交付普通对象；domain绑定、冻结、卸载工件保留及显式损坏修复仍由对应后继接通。
+**步骤4精确Feature管理状态的历史实施切口（目标身份改由§2统一模型承接，管理语义保持）。** 精确安装Feature以归档内容摘要与标准Feature ID组成身份，保留ID的version/type/classifier；同归档多Feature、同ID不同内容分别记录，不转换旧versionCode。沿用PluginManager、PluginSelectionStore、存储事务锁与atomicWrite，在保留文件`selections/feature-state.json`保存schemaVersion 1的显式启用集合E与逻辑撤出集合W，满足E与W不相交，旧selection枚举识别该保留文件而不另建通用store。安装不自动改该集合；启用核验精确已安装且未撤出的Feature，禁用允许移除已缺失安装的残留key。管理快照区分Missing、Valid与Corrupt：Missing表示尚无显式启用，Corrupt不冒称全部禁用且普通修改不得静默覆盖。原子替换后父目录force失败仍沿用已有错误语义，调用者须重读，不承诺必然回滚。此批仅提供后续候选的管理输入，不启动SCR、不等同Ready、不改变已交付普通对象；domain绑定、冻结、卸载工件保留及显式损坏修复仍由对应后继接通。
 
 **真实bundled产物接线。** Diagnose及独立plan-provider使用现有标准producer；APK assets staging消费真实bundled项目正常发行物，标准Host启动入口从该实际来源进入同一Manager/store，测试不得另装虚构插件替代该入口。启动导入复用原stager、完整readContent及原子发布，但不调用显式重装的W恢复步骤：同一事务先读有效E/W，验证实际归档SHA及完整非空Feature全集，全集都在W时具名SkippedWithdrawn并只清自己的staging，不重发已回收的同SHA内容；已存在同SHA先验证，跳过不兼作删除。部分Feature在W可发布整份缺失归档但E/W保持，全集含data-only及无业务publication成员；损坏不当空集合。refresh仍只读，实际调用通过既有显式enable/domain，不将旧plugin selection reconcile猜作新Feature默认启用政策。不另建source/catalog/状态库。本段承接用户真实Diagnose要求和既定启动扫描非显式重装规则。
 
@@ -802,29 +801,17 @@ Reflection/Objenesis等JVM技巧是可接受的实现手段，不因“hack”�
 
 **维护取舍。** 选择“保持简单SDK + 限定声明/构造适配 + Host固定图与Android加载器”。Host负责从精确工件及业务绑定生成、核验并冻结依赖和类型来源图；Android加载器负责执行类、资源与native路由，生成factory仅执行已确定的构造与注入。普通class不由统一holder持有；无实例缓存的构造适配、必要身份代理及边界metadata保留，删除普通方法关闭准入代理。不保留高级DS运行通道，不把模块连接、共享类型或材料寿命归给Koin。
 
-### 5. Android固定图加载与标准管理描述
+### 5. Android固定图加载与统一管理描述
 
-Android以公开DexClassLoader/BaseDexClassLoader能力执行已统一发布的精确图；它们不提供业务选择、依赖求解或普通对象寿命管理。类路由先查已加载类，再按图中唯一平台/共享API/私有节点执行；选定provider缺类不能回退邻居或本地重复类。资源getResource/getResources分别保留固定根顺序与完整枚举，避免按类可见性错误丢资源；业务files/localization按owning工件读取。多DEX、多root、MR有效视图、循环依赖、并发重复加载及ABI native路径均保留产品验证。旧AndroidModuleClassLoaderFactory的dependencies.firstNotNullOfOrNull只说明旧行为，不能成为精确路由实现。
+原SDK、安装器、声明目录和准备链改读§2统一描述；原Manager、固定图loader、选择／copy／retention、Context和worker承担原职责。OSGi ID、Resource、Filter、FeatureService退出默认运行必需层。普通JAR manifest和AAR AndroidManifest等可作输入或保留bytes，不是第二插件业务权威，不承诺执行未知DS/OSGi动态语义。
 
-历史Felix 8.1.0的StackWalker失败、7.0.5/API33启动及SCR/CM Android派生资格保留在feedback及Beads gl-luo.2原证据，**本目标不再需要这些运行平台与EE改写**。不以历史成功/已投入成本保留层，也不把删层称普通对象/材料退休已通过。平台检查移交固定图准备器；旧JavaSE header或第三方API若有实际消费者，要核真实Android能力并给具名缺口，不静默删要求。
+**远程分发。** 原签名freshness文档扩成直接catalog：保留schemaVersion、repositoryId、generation、issuedAt、expiresAt，直接携带精确发布身份、URL集合、长度、最终归档摘要及多单元候选的描述身份。成熟JSON编解码替代XML／Feature关系，不自研Maven resolver。沿用keyId/signature及局部JCA provider，对原catalog bytes签验；保留固定key、过期、防回退、同generation异内容拒绝，解析后在原事务重核配置revision及完成时效。缓存原bytes及签名并在重开复验；失败保留前份缓存，stale不授权ticket。原transport、取消／长度／摘要、staging与原子安装不变。多位置保留，ticket固定已验证位置；不新增自动镜像重试、传递下载或全局signer限制。
 
-Repository解析优先Felix Utils 1.11.10的公开StaxParser/BaseRepository或等价成熟R5实现，Host先验证字节再交解析器，不使用会绕过来源政策的自动URL下载。其javax.xml.stream依赖在Android需显式携带成熟StAX provider并验证；不能宣称Android内置完整JavaSE XML。这个适配若失败，换成熟解析实现，不立即自研Repository XML解析器。
+下载后先核候选发布身份、描述与归档内容，再变更管理状态；P1只恢复精确P1撤出，不恢复同包P2、不自动启用或改caller绑定。replaceFrom保留原from/to原子规则。内容有效但origin缺失／损坏仍保留内容并诊断，不伪造来源；自动更新拒绝，显式安装遵守原权限、降级及来源规则。版本比较用现有ComparableVersion；同坐标/相等版本不合并不同内容。catalog只做发现下载，不复制完整业务声明或作为加载图权威；外层ZIP完成后才生成索引，禁止摘要自引用。
 
-Repository osgi.content负责摘要/URL/大小；Host保留来源信任、过期、防回退、取消、原子发布和安装保留。标准increment不是单调generation；可用独立签名的新鲜度封装保护标准index原字节，不能重建一份工件目录。已有签名库/验证流程用于防御性完整性工程，本设计不更改密码算法。Feature/Repository的Android可用性分别验，不能用旧Core/SCR实验替它们担保。
+现有显式分发闭包和精确候选安装保持，不借换索引新增自动Maven依赖获取。新增成本是catalog schema／编解码和身份适配；原信任、缓存、下载、安装事务不能算可删收益。无第三方OSGi Repository互操作需求，不预留双轨；以后真实外部来源再评边界适配。
 
-**步骤4远程Repository接线。** 细化上述标准内容权威与既有信任职责：发布根固定提供`repository.xml`、`repository-freshness.json`及其detached signature。新鲜度JSON仅含`schemaVersion: 1`、`repositoryId`、`generation`、`issuedAtEpochMillis`、`expiresAtEpochMillis`、`indexLength`、`indexSha256`，不包含工件列表。沿用既有`keyId/signature`文档和JCA验证流程签验原始freshness bytes；先验证封装，再获取XML并核原字节长度/摘要，最后经过局部Woodstox预检交Felix StaxParser，不规范化或重序列化XML。保留过期、防回退、同generation不同原始封装拒绝；网络/解析完成后在原事务内重核配置revision、配置值及完成时刻时效，再核generation并发布。同一原子缓存保存原封装、原XML和签名信息，重开重新验证，不信任单独的已验证标记；失败保留前份缓存，过期内容仅可stale展示而不能授权ticket。既有transport承担URL访问，Resource不得自行下载绕过来源流程；referral未支持时具名报告，不让parser自动递归下载未经此入口验证的索引。
-
-现有ZIP内bundle-only index保持其离线职责；外层发行索引在最终Feature、DEX与ZIP完成后生成，不能装回被其摘要引用的ZIP。构建端直接使用固定bnd 7.5.0公开ResourceBuilder/CapReqBuilder/XMLResourceGenerator，DEX沿用bnd分析结果，Feature JSON和ZIP增加标准osgi.content capability。二者的osgi.identity均用合法symbolic-name `lsprivilege.content.<sha256>`、`type=unknown`及`Version.emptyVersion`；不把含冒号的Maven ID塞入identity name，也不用emptyVersion比较业务版本。Feature Resource以附加属性`lsprivilege.feature.id`保留完整标准Feature ID，该属性是项目约定。ZIP对每个Feature各有一条osgi.content informational requirement，以精确Feature JSON摘要过滤，并标记`effective=meta`、`resolution=optional`、`classifier=feature`；`feature`同样是项目关系值，不声称OSGi定义了本项目发行格式。该关系不触发通用依赖求解，不新增私有entries或XML codec。
-
-候选是已验证Resource的内存视图，以精确Feature ID、Feature JSON摘要及ZIP摘要区分；请求、ticket、下载及审计贯穿精确Feature与内容身份，URL/大小/摘要只来自osgi.content。相对URL相对外层index地址解析；同内容多个位置保留且ticket固定其中一个已验证位置，不依赖遍历首项，不引入自动镜像重试。相同Feature ID而不同ZIP内容是不同候选；歧义不得静默合并。版本比较采用成熟`maven-artifact:3.9.11`的ComparableVersion处理Feature ID版本，保留显式allowDowngrade、自动更新政策及来源约束，不自行解析版本或用比较结果代替授权。
-
-下载通过原stager核ZIP长度/摘要后走纯内容prepare；必须核实实际归档含请求Feature ID，且该Feature的原始JSON摘要等于关联Resource，然后才允许管理状态提交。不能在带恢复副作用的installDistribution返回后补验。Repository候选F1安装只恢复精确F1，不启用它，也不恢复同ZIP内已撤出的F2；这与用户显式重装整个distribution的范围不同。替换仍沿前述from/to单次E/W提交，未选中的同归档Feature不变。核验失败可留下已验证但未恢复/启用内容，不能改E/W；原子提交后force失败的重读语义不变。
-
-本批替换PluginRepositoryCatalog私有entries解码及Repository候选→ticket→下载→安装中的旧PluginPackageIdentity/versionCode/InstalledPluginPackage分支，不加未投产协议迁移层。保留配置、信任、新鲜度、transport、取消/并发、审计与provenance；旧bootstrap等仍有消费者的结构不冒称已删。复用MultiBundlePublicationTest核最终Feature/ZIP Resource及关联，PluginRepositoryDistributionTest保留信任/新鲜度/失败和精确管理范围断言，AndroidPluginRepositoryTransportDeviceTest使用正常scan ZIP实际URLConnection下载、安装并读回管理目录；API31同时验证新增成熟版本比较依赖。此批不前置UI、不改变普通对象寿命，也不关闭选择/冻结/物理回收。
-
-来源承接保留原行为：实际归档摘要/长度、目录内容地址和标准内容验证独立建立有效安装身份，原origin文件单独返回Valid(source, installedAt)、Missing或Corrupt(reason)。缺失、坏JSON或origin身份与实际内容不符，不伪造来源/时间，也不把仍有效的内容当成不存在；payload损坏仍失败。自动更新仅接受符合原政策的有效Repository来源；来源未知时显式新候选安装仍可用，但不豁免降级、候选核验及精确替换规则。新安装原子写入正常origin，幂等重装不覆盖未知旧来源，不恢复旧旁表。当前Feature匹配多项或E/W损坏分别具名AMBIGUOUS/INVALID_STATE，不折成null/NOT_INSTALLED；有歧义时需要精确replaceFrom，不借歧义绕过自动来源或降级判断。原来源用例实际删除/损坏origin，不能改成LOCAL_USER来替代缺失/损坏覆盖。
-
-Android API31首次实际仓库资格在平台Ed25519服务缺失处失败；官方Signature支持表为API33起。保留既有Ed25519、X.509 key和原字节签验协议，固定成熟`bcprov-jdk15to18:1.87`，向JCA显式传局部provider对象，同时用于配置key解析和验签，不改进程全局provider注册、不自研密码原语。发行侧签名为显式Gradle任务，与无需密钥的remote XML生成分开；已签发行使用独立输出目录，避免remote重建删掉签名。发布私钥仅执行时读取，不写入发行工件。是否兼容API31仍以适用设备资格为准。依据：[Android Signature支持表](https://developer.android.com/reference/java/security/Signature)、[Bouncy Castle发行入口](https://www.bouncycastle.org/download/bouncy-castle-java/)。
+**历史范围。** 被取代的repository.xml＋freshness、Feature Resource→ZIP Resource、Woodstox/Felix StaxParser资格只证明旧路径；API31既有密码库及政策仍复用，新编码链需原仓库消费者验证。以下准备／管理实施记录中的Feature/bundle是当前代码沿革命名，目标输入和身份以§2为准，所有权和失败责任保持。
 
 **步骤5准备工件与provider元数据消费。** StandardPreparationInput之后先接真实输入所有权，不把空close或无删除消费者的计数视作保留。AndroidProviderPreparation构造无文件/loader副作用，caller先取得handle；取得输入和启动provider是两个明确交接阶段。首个私有根及child路径在创建前归该attempt登记，只有实际创建成功的路径才允许清理；部分创建/清理失败仍由caller持有的handle承接，不能因prepare抛异常丢失owner。Manager在原事务中只按捕获eligible集合复制精确归档，核副本长度/摘要、实际Feature ID与原JSON bytes，再从固定副本抽取并核bundle长度/摘要，不回读live E/W重选。runtime仅使用私有根内只读工件；原安装路径以后变化不影响该准备结果。此类副本是实际执行输入，不承担安装回滚或第二工件store。
 
@@ -880,26 +867,30 @@ UI继续Compose共享实际runtime，业务准备state不随UI profile切换重�
 
 ### 7. 删除、保留与新增映射
 
-本轮只改设计；以下退役条件均是未来新消费者实际接通、适用验证和原批准门满足后才能实施，不能按文件名清空，也不动既有WIP。
+本轮只更新正式设计。以下按同一入口原位替换，先承接行为再删重复层；不按文件名清空WIP，不新建Unified*/V2运行链、双读双写或独立资格工程。
 
-| 层/现有映射 | 删除或调整 | 职责承接与完成条件 |
+| 原层／消费者 | 原位承接 | 删除及完成条件 |
 | --- | --- | --- |
-| plugin-devel/api中的业务注解、resolve/extensions、PluginContext | 保留最简作者用法；SDK唯一android-plugin入口归plugin-devel，根settings直接includeBuild加载SDK、不恢复buildSrc | KernelSnitch直接具体Operation；Diagnose和独立贡献用真实产品链 |
-| operation-ksp的StandardDsRenderer、默认SCR描述、componentResource、extender | 删除默认服务中转；保留同源声明/contract shape、definitionProvider及必要构造工具 | 不增加手填注册表；metadata不执行业务factory；完整publication与产品类型核验 |
-| AndroidFelixRuntime、Connect/ModuleConnector、ResolverHook及OSGi wiring capture | 退出本目标运行路径及产品依赖 | 固定图生成/类型闭包核验与Android class/resource/native执行分别接手；平台API/工件身份检查保留 |
-| AndroidProviderPreparation及AndroidClassSpaceGraph/AndroidBundleClassSpace | 保留材料owner及精确图发布价值，替换BundleWiring输入、Import/Require-Bundle/uses执行语义 | 单一冻结图与真实节点身份；不保留live/frozen双后端；缺失不first-match回退 |
-| 默认及高级AndroidComponentServices、SCR/CM staging/EE派生产物 | 不再作为目标必需能力；仅绑定旧平台的生产接线/资格退出 | 高级DS不是核心需求的最新裁定为取消依据；历史资格不抹除，不声称新链支持DS |
-| PluginSetResolver/PluginModuleRuntime/AndroidModuleClassLoaderFactory | 不恢复旧模块求解/依赖先到先得；按职责复用 | 精确图生成、受控材料、加载和诊断不能随旧实现一并消失 |
-| ExtensionAreaImpl、ScopedOperations/OperationRegistry/BindingPlan | 保留完整集合、SINGLE、精确业务选择和普通门面，删除重复实例装配及method-key/close准入 | caller私有精确factory；框架不长期持业务对象，调用者引用维持寿命 |
-| Manifest/Metadata/Repository/Storage与已有Feature分发 | 成熟描述/codec/原子store/信任/来源保留；旧.glplugin通用路径在真实消费者切走后退出 | Feature/Repository只作描述和内容权威，不冒充安装/加载/生命周期引擎；未知usage及data-only保全 |
-| runtime组合根与PluginRuntimeSet/RunRuntime/Context | 新入口只装配固定图、Context与factory索引；旧bootstrap及伪身份必要闭包退役 | 不以管理refresh关闭旧对象；配置/材料/物理工作各有owner |
-| Container/RunHost/PhysicalRunCarrier与数据/UI | 保留原物理与数据合同；通用lambda仍后续 | UID/PID、取消/死亡、输入/结果、事务、保存顺序与双主题不因换loader消失 |
+| AndroidPluginFeatureTask／FeatureService扩展 | 原SDK组装每发布单元plugin.conf，模块/组合成员保持 | 删除Feature及declarations/content复制、默认osgifeature发布；真实bundled及外部作者产物不再要求Feature |
+| AndroidDexBundleTask code-space／sourceSha256扫描 | 从Gradle每生产者结果记录最终模块边；实际DEX枚举类；API归属进入统一模型 | 删除独立code-space写读/schema和输入JAR摘要猜边；保留OperationClassProjection及必要共享类型事实 |
+| declarations/content/native独立运行投影 | 原KSP/工具产中间事实，最终统一描述承接用途/类型/路径 | 删除Feature两份相等检查及独立公开协议分支；不能只合并文件却继续双读 |
+| AndroidBundleRequirements、bnd Builder/Index默认语义 | AGP属性、ASM内部名、D8、统一有序根；原Jar/Zip | 删除默认Bundle header/capability生成及BCP产品权威；目录/嵌入根、资源与缺失根行为保持 |
+| PluginRepositoryResources、freshness→XML、Feature→ZIP关系 | 原catalog协调器直接解码签名候选；下载、来源及更新政策原位复用 | 删除XML/LDAP/Resource中转和Feature关联；最后消费者切走才移除仅服务它们的OSGi/Feature/Felix/StAX依赖 |
+| PluginDistributionStorage／PluginDeclarationCatalog／StandardPreparationCopies | 原类改读统一描述与项目身份；完整性、目录未知态、原子store、copy/retention保留 | 删除Feature解析、MF双身份和独立content协议；失败清理及管理政策不删除 |
+| PluginRuntimeContracts公开OSGi ID及Host/worker身份 | 项目身份值承接坐标、variant、稳定family和精确安装／模块 | 删除OSGi ID泄漏及中间适配；业务调用形式不变，如实记录身份值类型变化，不留新旧双权威 |
+| 旧plugin.conf模型/codec与当前标准模型 | 原model／codec／validator收敛为一个当前模型，成熟解析库复用 | 不恢复旧类型树、resolver、升级迁移；删除最后消费者已切走的重复模型／生成器／分支及专属测试 |
+| PluginModuleRuntime／Android loader／native scope／factory | 继续同一实现，输入由统一模型提供 | 不删除真实Class身份、共享API、SINGLE、完整集合、ordinary对象持有和晚材料责任 |
+| Context／Data／Container／RunHost／UI | 仅适配受影响身份／描述，原存储、冻结、传输和双主题合同保持 | 不另开服务或恢复已撤销机制；删除旧格式消费者时保留行为断言 |
 
-新实现与切换：在真实SDK产物、图生成与Android执行接线内首先回答具体类多版本可赋值路线，再宣称依赖它的factory/Context全链成立；唯一SDK物理整理等不依赖该未知。切换时断开旧默认生产启动入口，避免两套选择或装配权威；真实Diagnose/独立贡献及KernelSnitch进入同一builtin/外部安装路径才算接通。旧结构清理：最后消费者切走后，删除旧Framework/Connect/DS依赖和仅绑定它们的生产测试；行为断言移到新链，历史资格保留原范围。清理不能由新链局部PASS自动关闭，任务状态由Lead同步Beads。
+**新实现与切换。** §10的9A–9C依序实施：唯一SDK/model先定义同源输出；原安装器、Host与worker一起切换材料入口；再收缩远程catalog及清掉最后重复消费者。真实Diagnose、独立provider与KernelSnitch、bundled assets及外部SDK均通过原产品入口，不用新路径旁证旧路径已迁。每批切换时断开相应旧默认入口，未切完不能关单。
 
-**实际消费者与原位替换顺序。** 当前App生产入口是AppContainer调用AndroidPluginHostBootstrap.open；标准ZIP导入后仍返回Unavailable，新增host/osgi准备/构造/Context尚无App生产消费者，不算迁移完成。复用PluginManager现有captureStandardPreparation/copyStandardPreparation和真实Context/Data能力，把固定图及caller构造收进唯一host职责；StandardBindingPlan须与旧OperationBindingPlan合并职责，而非长期双存。移除平台builder时同批移除App/shared的SCR/CM资产消费者；生产入口接通后迁走重复osgi实现。旧AndroidModuleClassLoaderFactory仍由RunHostSession使用，OperationRegistryImpl仍由PluginRunRuntime使用，旧Context工厂同时被PluginRuntimeSet/PluginRunRuntime使用；这些消费者必须改用统一实现后才能删旧类，不可用source exclusion、假适配或取消实际能力过编译。原ArtifactStore/Data实现复用，不另写空实现。以上是当前未完成接线的事实与删除条件，不代表生产已切换。
+**旧结构退出。** 以生成产物和实际依赖／调用链确认不再读Feature、Repository XML、code-space等旧运行描述；移走最后消费者后同批删除生成器／解析器／依赖及旧格式专属测试。成熟库只在无剩余有效用途时退出。普通manifest和第三方bytes可保留，但不得自动激活旧语义。不以source exclusion、假适配或删除业务场景通过构建。统一模型校验、Gradle映射、catalog编解码和身份适配是新增/保留成本，不能把整文件行数算净删收益。
+
+**历史边界。** 更早Framework/Connect/DS/Koin及两套Host装配的删除要求仍保持；先前表述中的“标准ZIP返回Unavailable”等是早期实施沿革，不再代表当前状态。最新已验证标准路径见步骤9历史记录；本轮只替换其描述层，不重开已成立的运行架构或冒称新路径通过。
 
 ### 8. 同功能选型、成本与推翻条件
+
+**当前描述层选型（2026-12-28，CDA EVOLUTION）。** 对比原样恢复旧实现、精简MF/Feature/Repository、统一产品模型＋成熟工具，选择第三项。第一项带回已撤销限制；第二项仍为无求解/DS需求的模型支付转换成本。已核Feature复制业务/内容、Host双份比较、Repository的Feature→ZIP过滤关联及code-space扫描猜边；删除协调层，保留Gradle/AGP/D8/KSP/ASM/NDK实际能力。统一schema、catalog编解码、身份适配及固定图仍自研，不虚报净行数/人时。下表保留原运行架构比较背景，其Feature/Repository推荐由§2/§5取代；真实互操作需求出现才重评边界适配，不预建双后端。
 
 VERIFIED：CallerDefinitionGraph已用私有koinApplication、allowOverride(false)和exactKey factory；StandardDsRenderer此前只生成零参PluginDefinitionProvider服务及属性，未生成业务Reference/激活回调。现有AndroidClassSpaceGraph.capture输入为BundleWiring，AndroidBundleClassSpace仍执行import/required/reexport/export过滤，旧AndroidDependencyClassLoader按dependencies首个可加载。这些实现证明现存职责，不能证明新固定图的完整成本或可行性。检查范围内未发现默认真实业务需要DS动态Reference/ConfigAdmin或包范围候选组合，不等于声称所有外部插件都无消费者。
 
@@ -950,7 +941,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 本节取代上一版M0–M7验证主题排期，作为当前功能实施顺序唯一入口；§9的V编号只用于验收覆盖。最新用户明确Android优先，当前路线图全部Android功能、非UI审计和UI完成后，再实现Desktop actual。主机JVM单元测试/标准兼容检查只是开发手段，不再单设JVM产品纵切作为Android前置，也不要求Desktop worker、平台actual或UI通过才能交付Android。平台公共合同保持可实现性，不提前开发第二平台。
 
-本轮 Operation 修订完成后用户已恢复生产实施；步骤1/3按[绑定合同](#operation-binding-contract)细化显式可选 API、函数绑定生成和 Host 语义（保留已有构造能力，不扩展自动 DI），步骤2承接公开签名类型闭包；按此范围原位推进，不扩展自动 DI。
+此前 Operation 修订曾获生产实施授权；本轮统一描述修订只准设计，以下既有能力合同继续保持：步骤1/3按[绑定合同](#operation-binding-contract)细化显式可选 API、函数绑定生成和 Host 语义（保留已有构造能力，不扩展自动 DI），步骤2承接公开签名类型闭包；按此范围原位推进，不扩展自动 DI。
 
 用户此前已批准加载架构差异并恢复实施；构造层重评曾暂停生产，现已获批准恢复，原批准和历史证据保持原范围。下表每一行明确要写什么模块、先后依赖和用户可观察结果。已有功能不是一律重写：模块负责人先核当前实现，直接复用未受影响业务，只替换旧运行时接线；不以已存在文件或旧测试等同新合同通过。
 
@@ -964,13 +955,16 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 | 6 / gl-luo.7 | **PluginContext基础服务**：身份/locale、plugin i18n、logger门面、files、storage、DataStore、生命周期与资源访问接线；Host文案仍Compose Resources | 5；复核旧gl-c84.4–.5已有成果 | 插件在新运行时中使用自己的文件/配置/日志/语言服务，owner及scope正确；不重复实现已有业务存储 |
 | 7 / gl-c84.6 | **数据与Provider业务**：ResourceLibrary、ArtifactStore、原始bytes与contract/codec、导入/显式转换、Provider准备/保存、copy-on-edit、Exporter | 6及原业务前置 | 外部数据能进入资源库，被Provider准备和保存，产生可查询/导出的产物；调用者申请数据contract子集，自动匹配Host或插件自有来源并返回投影，不能以完整bytes读回代证；失败/取消不破坏既有revision与选择；不等待完整Container才实现纯数据业务 |
 | 8 / gl-luo.5 | **Android通用Container**：现有App UID carrier接通execute(lambda)、捕获/原结果映射、冻结context/服务重绑定、异常/取消、执行资源owner | 7；资格比较可在1后提前，但不据此关闭本任务 | Android真实不同PID执行普通方法、挂起lambda、函数值/方法引用/第三方来源，无Operation root/DTO/Serializable；返回原R；缺口具名保留，不以拒绝算支持；工具细节只在本任务内决定 |
-| 9 / gl-c84.7 | **其他插件能力与外部开发体验**：data-only、既有Operation承载Extractor／Custom、原Gradle工具链、SDK/contract发布、真实bundled插件独立消费 | 8 | 各已声明插件类型使用同一Android运行时；外部工程可独立构建安装调用；不强制新选Custom语言引擎、不扩具体算法研发 |
+| 9 / gl-c84.7 | **其他插件能力与外部SDK，统一描述补正**：保留既有data-only／Operation／外部SDK能力，依序完成9A–9C | 8；生产待后续授权 | 同一运行时和唯一DSL，旧层退出后按新合同关单 |
+| 9A / gl-c84.7 | **统一model与SDK产物**：原model/codec/生成任务承接模块、Gradle已选边、业务/factory/API事实及用途；真实bundled和外部编译工件映射 | 后续生产授权 | 自动plugin.conf，无作者双写；多模块/data-only/有序根/各生产者私有版本保持，无第二SDK/model |
+| 9B / gl-c84.7 | **原安装器、Host与worker同源输入**：原位切换描述及身份，保留管理、稳定storage family、固定图、类型投影与材料owner | 9A事实可用 | 原Diagnose可选调用、贡献、具体类多版本及冻结保持，不重选；同步删除被替代读取/副本校验 |
+| 9C / gl-c84.7 | **原catalog及删除收口**：签名目录直接关联精确包，原下载/安装/更新保持；移走最后旧层消费者/依赖 | 9B切换完成 | 真实远程/外部SDK可用，在线离线同身份；无双读双写，§7各项有退出证据 |
 | 10 / gl-c84.8 | **完整Android worker服务**：App UID/Shizuku双域、decision、bounded log writer/导出接线、stop/death/close、PFD/workspace、构建发布；复用carrier | 9 | 两个执行域都贯通通用Container；身份、资源、日志、取消与进程死亡有实际Android证据；原gl-bvj/gl-f47失败门不改判据 |
 | 11 / gl-luo.4→gl-c84.9 | **native与非UI整体收口**：JNI/JNA加载/双版本/晚加载、真实Diagnose+独立Provider全链、资源回收、旧层删除清单、非UI全部业务审计 | 10及原物理门 | 原V1–V7在Android及适用主机测试范围完成；无legacy fallback/假adapter；全部非UI要求有直接证据；基础native smoke在2/8提前做，不把可行性风险留到末尾 |
 | 12 / gl-75t | **完整Android Host UI与产品验收**：插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/decision/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
 | 13 / gl-thq | **Desktop actual最后补齐**：平台files/storage/资源访问、JVM工件加载与运行平台、Desktop Container/进程、native定位、UI平台接线与端到端 | 12及Android完整非UI审计/运行时收口 | 复用稳定公共模块和同一作者体验，验证Desktop实际行为；只替换平台实现，缺口定点回合同，不用Android证据冒称Desktop支持 |
 
-**步骤9当前实现（2026-12-28，gl-c84.7，当前Android范围已关闭）。** 第一段已原位接通 data-only Artifact（`24b90eb0`）：唯一 SDK 的原 AndroidDexBundleTask 在没有 KSP 输出时生成空业务目录并合并 data 声明；无代码根不调用 D8。原 PluginModuleRuntime 仍核验完整精确依赖图与实际 class-path 内容，只跳过无字节码、无 native 模块的 ClassLoader，保留它的依赖传递与内容材料。隐式目录根（只有子文件、无 ZIP directory entry）与现有物化器保持一致。没有新运行时、SDK 入口或独立资格工程。
+**步骤9历史实现（2026-12-28，原标准路径曾关闭；统一描述补正重开，生产暂缓）。** 第一段已原位接通 data-only Artifact（`24b90eb0`）：唯一 SDK 的原 AndroidDexBundleTask 在没有 KSP 输出时生成空业务目录并合并 data 声明；无代码根不调用 D8。原 PluginModuleRuntime 仍核验完整精确依赖图与实际 class-path 内容，只跳过无字节码、无 native 模块的 ClassLoader，保留它的依赖传递与内容材料。隐式目录根（只有子文件、无 ZIP directory entry）与现有物化器保持一致。没有新运行时、SDK 入口或独立资格工程。
 
 真实 bundled Diagnose 内构建一个独立纯数据 Feature，原 PluginManager → AndroidPluginHostBootstrap → PluginDataRuntime → 普通 DiagnoseOperation 读取其 Artifact；验证空业务目录、无 ClassLoader，以及撤出 Feature／关闭运行时之后快照晚打开、关闭快照后已开流仍能读完并核对摘要。Mondrian API36 的同一新增用例最终 1/0/0/0；原始结果在 `shared/build/outputs/android-runtime-qualification/data-only-artifact-directory-root/junit.xml`，构建日志 `shared/build/diagnose-data-only-artifact-directory-root.log`。首轮默认 class-path 已通过，随后只对审查修正的目录根重跑该用例；旧 Container／Data 用例未重跑。工具 Provider 已改为配置路径输入，不在 Gradle 依赖图或配置缓存阶段读取待生产 JAR；空 NDK Provider 保留空平台表 fallback，最终 dry-run 配置缓存通过，但未装 NDK 的独立环境未验证。
 
@@ -978,7 +972,9 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 平台载荷剩余接线已提交 `5924c940`：原代码投影写入Android与最低API，原preparation先核全体固定输入；原SDK NDK inspector及native物化处核实际ELF；Host/worker统一按进程位数选ABI。真实Diagnose单一新增方法覆盖错误平台、过高API、错native架构与正常JNI，API36 arm64 22:03:07 1/0/0/0，`platform-native/junit.xml`；首轮仅测试Repository摘要大小写修正后复验，既有多版本/冻结/晚加载未重跑。独立代码审查无阻断；步骤9关单。步骤11整体native/非UI审计及步骤13Desktop不由此关闭，其他ABI和32位执行不冒称已验证。
 
-**主线顺序。** SDK/Android产物与图投影→Android固定图loader（内含首个具体类具名未知的真实接线）→组件/扩展调用→管理分发→冻结生命周期→Context服务→数据/Provider→通用Container→其他插件类型/外部SDK→双域worker→native/非UI收口→Android UI/完整产品→Desktop actual。默认按此顺序交付，避免把功能都放进一个“Host接入”大箱子。成熟工具选择和无依赖的技术资格可以提前并行，但共享SDK/Gradle单writer、任务完成仍须满足表中消费者依赖，不靠资格demo越过后续产品接入。
+**统一描述必要验收（尚未运行）。** 9A核真实bundled及外部SDK产物/依赖身份；9B只在原Diagnose受影响链核多模块/data-only/有序根、可选Operation、贡献集合、具体类双版本、捕获后撤出与晚class/resource/native及worker冻结服务；9C沿原仓库用例核签名候选、身份/摘要不符、缓存时效、取消/原子安装及多单元管理范围，最后核旧层生成物、依赖与运行入口退出。不建资格工程，不机械重跑未受影响矩阵；旧标准路径PASS不算统一模型PASS。测试在后续生产授权后按实际改动面执行。
+
+**主线顺序。** SDK/Android产物与图投影→Android固定图loader（内含首个具体类具名未知的真实接线）→组件/扩展调用→管理分发→冻结生命周期→Context服务→数据/Provider→通用Container→其他插件类型/外部SDK及统一模型9A–9C→双域worker→native/非UI收口→Android UI/完整产品→Desktop actual。默认按此顺序交付，避免把功能都放进一个“Host接入”大箱子。成熟工具选择和无依赖的技术资格可以提前并行，但共享SDK/Gradle单writer、任务完成仍须满足表中消费者依赖，不靠资格demo越过后续产品接入。
 
 **工具不驱动计划。** 默认factory的有限IR适配已获批准，不能据此扩张为Container闭包方案已定；Container的反射/打包字节码/IR与codec仍属于第8步选型。对外目标仍是最简普通方法/lambda执行、自动映射、无Serializable。第1步先固定该合同，资格失败只回第8步及实际受影响接口；若无法满足第三方函数值等目标，显式报告缺口，不偷改成literal-only。
 
@@ -990,7 +986,9 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 ### 11. 授权与证据入口
 
-设计批准沿革归Beads gl-l4k，本次差异/实施暂停由Lead在gl-luo及子项维护。3c6167a4曾获明确实施批准，后续构造层重评已完成独立审查并获用户批准，现恢复实施，不重开固定图架构。历史DS/Connect、Koin、IR资格不作为固定图/具体类新链PASS。具体类多版本已在正常 SDK 产物与原 Host 固定图中接通；真实 Diagnose 的两caller精确选择、独立实现、普通方法与晚类/资源/JNI/JNA读取，以及引用释放后的材料回收证据归 gl-luo.3。下一未决工具选型属于步骤8的通用 Container 捕获/重建与跨进程映射，不把已解决的具体类身份问题重复列为生产前置，不恢复 scan fixture 或无关全矩阵。
+2026-12-28最新指令只批准方向及正式设计/路线图更新，明确先不改生产代码。gl-c84.7因9A–9C补正重开并deferred等待后续实施授权；gl-c84.8保持deferred和原依赖。前面已完成的功能资格及原关单事件保留历史，不作统一模型实现证据。下段授权是历史沿革，不恢复本轮生产。
+
+设计批准沿革归Beads gl-l4k，本次差异/实施暂停由Lead在gl-luo及子项维护。3c6167a4曾获明确实施批准，后续构造层重评曾完成独立审查并获实施批准；本轮描述修订不重开固定图架构，也不沿用该历史批准启动生产。历史DS/Connect、Koin、IR资格不作为固定图/具体类新链PASS。具体类多版本已在正常 SDK 产物与原 Host 固定图中接通；真实 Diagnose 的两caller精确选择、独立实现、普通方法与晚类/资源/JNI/JNA读取，以及引用释放后的材料回收证据归 gl-luo.3。当前待推进为9A–9C统一描述补正；步骤8原通用Container结果继续保留，不重开已解决的具体类身份问题，不恢复scan fixture或无关全矩阵。
 
 一手依据：[IDEA扩展点](https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html)、[VSCode贡献声明](https://code.visualstudio.com/api/references/contribution-points)、[OSGi Whiteboard](https://docs.osgi.org/whitepaper/whiteboard-pattern/Listeners-Considered-Harmful-The-Whiteboard-Pattern-201904.pdf)、[DS](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.component.html)、[ConfigAdmin](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.cm.html)、[Feature](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.feature.html)、[Repository](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.repository.html)、[Connect](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.connect.html)、[ComponentPropertyType](https://docs.osgi.org/javadoc/osgi.cmpn/8.0.0/org/osgi/service/component/annotations/ComponentPropertyType.html)、[bnd组件](https://bnd.bndtools.org/chapters/200-components.html)、[bnd基线](https://bnd.bndtools.org/chapters/180-baselining.html)、[Eclipse Feature Runtime实现](https://github.com/eclipse-osgi-technology/feature-launcher)、[Aries Subsystems](https://aries.apache.org/documentation/modules/subsystems.html)。版本来源为Maven Central各工件的maven-metadata.xml，不把主分支SNAPSHOT写成稳定发行。
 

@@ -72,7 +72,7 @@ Plugins SHALL be able to declare named typed extension points and contribute cod
 #### Scenario: Discovery without construction
 
 - **WHEN** a management view lists declared code and data contributions
-- **THEN** it reads generated declaration catalogs and interpretable business Feature extensions without constructing plugin objects; original DS/OSGi bytes may be retained without implying an advanced runtime channel
+- **THEN** it reads the generated unified plugin description without constructing plugin objects; original DS/OSGi bytes may be retained without implying an advanced runtime channel
 - **AND** an unavailable declared contribution remains distinguishable from an available service reference and an instantiated object
 - **AND** preparation that requests unhandled runtime behavior reports UnsupportedRuntimeRequirement rather than ignoring or activating that input
 
@@ -104,47 +104,68 @@ Default SDK declarations SHALL have one generated catalog and definition authori
 - **THEN** exact internal identities distinguish them without changing the ordinary caller API
 - **AND** runtime configuration cannot silently rewrite the static point or contribution identity
 
-### Requirement: Standard artifacts have single authorities
+### Requirement: Unified plugin descriptions have single authorities
 
-Final build artifacts and generated exact dependency/type-source projections SHALL own code facts; generated declarations SHALL own business definition facts; Feature SHALL describe independently managed plugin contents and configurations; Repository resources SHALL own generic artifact capabilities and content metadata. Business extensions MUST NOT duplicate those authorities or embed the entire old plugin manifest.
+Each independently published unit SHALL have one generated plugin.conf from the sole SDK, Gradle/AGP inputs, annotations and actual artifacts. Obsolete description adapters SHALL be replaced in place without parallel runtime authorities.
 
-#### Scenario: Offline and online installation
+#### Scenario: Independent releases are combined
 
-- **WHEN** equivalent Feature/index/artifacts arrive from an offline ZIP or a remote repository
-- **THEN** both use the same identity and admission/store path without the old generic plugin.conf or catalog.json protocol
+- **WHEN** one release contains multiple modules or a distribution contains independent releases
+- **THEN** modules may share their release descriptor, while independent releases retain distinct immutable identities and descriptors
+- **AND** combinations reference those descriptors without copying full declarations
+- **AND** Feature, default OSGi Bundle semantics, Repository XML and separate code-space/declarations/content/native runtime protocols retire; build intermediate facts are not runtime authorities
 
-#### Scenario: Trusted remote index is refreshed and reopened
+#### Scenario: A plugin author publishes without duplicate metadata
 
-- **WHEN** Host fetches a remote Repository index or reopens its persisted cache
-- **THEN** it verifies the original freshness envelope using the configured pinned key, verifies the original XML length and digest bound by that envelope, and parses those bytes with the mature Repository implementation
-- **AND** generation, expiry and configuration checks remain Host responsibilities; Repository increment does not replace generation and the envelope contains no artifact entries
-- **AND** the freshness bytes, XML and signature are published in one atomic cache; stale content cannot authorize a download ticket
+- **WHEN** an author uses the sole plugin-sdk, existing Gradle dependency/platform DSL and business annotations
+- **THEN** the SDK produces the complete package description without hand-written MF, bnd, Feature or code-space input
+- **AND** identity, roots, declarations, factories, necessary API ownership, content and target facts remain available without constructing business objects
 
-#### Scenario: A remote candidate refers to an exact Feature in a distribution
+#### Scenario: Each producer keeps its resolved dependency versions
 
-- **WHEN** a Repository exposes Feature JSON and distribution ZIP resources
-- **THEN** their actual content metadata comes from osgi.content, generic identity names obey symbolic-name syntax, and the project's explicit relation identifies the exact Feature JSON content
-- **AND** distinct ZIP content remains distinct even when Feature IDs or compared versions are equal; multiple verified locations are retained and a ticket identifies its selected location
-- **AND** the external index is generated after the finished ZIP and is not embedded back into that ZIP
+- **WHEN** two independently built plugins use different versions of a private dependency
+- **THEN** packaging preserves each producer's selected component, variant and final artifact mapping
+- **AND** it does not globally re-resolve a combined runtimeClasspath or replace actual content identity with GAV/file names
+- **AND** Host caller/domain selection and shared Class/API projection rules remain distinct from build resolution
+
+#### Scenario: Code roots and data-only content remain usable
+
+- **WHEN** a package contains ordered directory roots, nested JARs, data-only modules, multiple native ABIs or unknown usages
+- **THEN** the unified description preserves their existing ownership, order and content behavior
+- **AND** actual class/ELF facts come from the final artifacts; no component is invented for code-free data and non-current ABI bytes are not discarded
+
+#### Scenario: Offline and online installation use the same authority
+
+- **WHEN** equivalent package content arrives from a local, bundled or repository source
+- **THEN** the same installer validates the unified description and immutable content, then uses the original management transaction
+- **AND** the root descriptor may hash inner files but SHALL NOT contain the digest of the archive containing itself
+
+#### Scenario: A signed direct catalog is refreshed and reopened
+
+- **WHEN** Host fetches or reopens the repository catalog
+- **THEN** it verifies the original catalog bytes and configured signature/key, generation, expiry and configuration revision before publishing the cache
+- **AND** the catalog directly identifies the selected release/descriptor, archive digest, length and verified locations without XML/Feature/LDAP relations
+- **AND** rollback, equal-generation different-content rejection, stale ticket refusal and atomic cache behavior remain intact
 
 #### Scenario: Candidate verification precedes management changes
 
-- **WHEN** a downloaded candidate for F1 contains an incorrect Feature ID or different raw Feature JSON from the indexed association
-- **THEN** installation fails before restoring withdrawal or committing enable/withdrawal state, even if the ZIP content itself is valid
-- **AND** when verification succeeds, installing candidate F1 restores only exact F1 without enabling it or restoring withdrawn F2 from the same ZIP
-- **AND** an explicit replacement preserves the existing from/to atomic management rules and does not migrate caller bindings
+- **WHEN** a valid archive does not contain the exact published unit/descriptor named by a verified candidate
+- **THEN** installation fails before enable/withdrawal changes
+- **AND** a valid candidate P1 restores only exact P1, not P2 in the same distribution; replaceFrom retains original atomic rules without migrating caller bindings
+- **AND** equal compared versions do not merge distinct content identities and a ticket fixes its verified download location
 
 #### Scenario: Valid content has missing or corrupt origin
 
-- **WHEN** installed distribution content independently verifies but its origin is missing or corrupt
-- **THEN** management retains the valid content identity with an explicit origin diagnostic and no fabricated source or installation time
-- **AND** automatic update is refused while explicit installation retains its existing permission, candidate verification and downgrade checks
-- **AND** ambiguous current installations or corrupt management state are diagnosed rather than treated as no current installation
+- **WHEN** installed content verifies but origin is missing or corrupt
+- **THEN** valid content remains visible with an explicit diagnostic and no invented provenance
+- **AND** automatic update is refused while explicit installation retains permission, candidate and downgrade checks
 
-#### Scenario: Data-only and unfamiliar usages
+#### Scenario: Format replacement does not duplicate the runtime
 
-- **WHEN** a Feature has no code bundles and carries data, multiple ABI artifacts or unknown usages
-- **THEN** installation preserves the declared artifacts and usages without inventing a component or discarding non-current ABIs
+- **WHEN** unified inputs replace the standard-description inputs
+- **THEN** the existing installer, generated factories, fixed graph loader, Context and Container paths are changed in place
+- **AND** obsolete producers, readers and dependencies are removed after their last actual consumer switches
+- **AND** ordinary object lifetime, optional Operations, concrete-class multiversion identity and frozen materials remain unchanged
 
 ### Requirement: Public APIs are published contracts rather than extracted implementation closures
 
@@ -243,7 +264,7 @@ Host SHALL derive and verify a frozen graph from final SDK code roots, exact dep
 - **WHEN** captured content requires DS activation, dynamic package solving or another runtime requirement not mapped to the supported exact graph
 - **THEN** affected preparation reports UnsupportedRuntimeRequirement and does not activate, silently ignore or downgrade that input
 - **AND** installation may preserve original bytes and display unrelated interpretable metadata without claiming the unsupported input is executable
-- **AND** Feature/Repository and bnd may remain as formats/build tools, while Import-Package, Require-Bundle, uses or BundleWiring do not remain a second runtime graph authority
+- **AND** the unified description and actual artifacts provide fixed inputs; default Feature/Repository/bnd semantic adapters and Import-Package, Require-Bundle, uses or BundleWiring are not runtime graph authorities
 
 #### Scenario: A selected source lacks a class or resource
 
@@ -291,7 +312,7 @@ The deletion map SHALL be executed only after corresponding real consumers and d
 #### Scenario: Earlier holder qualification passes
 
 - **WHEN** an earlier KSP-holder fixture or API35 Connect experiment passed
-- **THEN** it does not close the current direct-definition discovery and caller-private factory execution, Feature/Repository, platform or real product gates of this revised architecture
+- **THEN** it does not close the current direct-definition discovery and caller-private factory execution, unified package/catalog, platform or real product gates of this revised architecture
 
 ### Requirement: Bind Operations once with explicit optional absence
 
