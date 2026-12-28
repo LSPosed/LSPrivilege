@@ -133,6 +133,19 @@ dependencies {
         )
     }
 }
+val diagnoseContainerVersionTwo = configurations.create("diagnoseContainerVersionTwo") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies {
+    add(diagnoseContainerVersionTwo.name, project(mapOf("path" to ":bundled-plugins:diagnose",
+        "configuration" to "diagnoseVersionTwoDistributionElements")))
+}
+val stageContainerVersionTwo = tasks.register<StageBundledPluginArchives>("stageContainerVersionTwo") {
+    archives.from(diagnoseContainerVersionTwo)
+    assetsDirectory.set(layout.buildDirectory.dir("generated/assets/containerVersionTwo"))
+}
+
 val bundledPluginAssets = layout.buildDirectory.dir("generated/assets/bundledPlugins")
 val stageBundledPluginArchives = tasks.register<StageBundledPluginArchives>("stageBundledPluginArchives") {
     archives.from(bundledPluginDistributions)
@@ -301,6 +314,9 @@ android {
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(stageBundledPluginArchives) { task -> task.assetsDirectory }
+        variant.deviceTests.values.forEach { test ->
+            test.sources.assets?.addGeneratedSourceDirectory(stageContainerVersionTwo) { task -> task.assetsDirectory }
+        }
     }
     /** Enables the release host-test component required by the R6 debug/release parity gate. */
     beforeVariants(selector().withBuildType("release")) { variantBuilder ->

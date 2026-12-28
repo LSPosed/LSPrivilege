@@ -40,7 +40,7 @@ class RunHostBinderEndpointTest {
         val preparation = RunExecutionPreparation().also { wire ->
             wire.runId = identity.runId
             wire.generation = identity.generation
-            wire.descriptor = "{}".encodeToByteArray()
+            wire.descriptor = descriptorInput("{}".encodeToByteArray())
             wire.inputs = listOf(RunExecutionInputParcel().also { input ->
                 input.fileId = "manifest"
                 input.byteCount = Files.size(path)
@@ -65,7 +65,7 @@ class RunHostBinderEndpointTest {
         val preparation = RunExecutionPreparation().also { wire ->
             wire.runId = identity.runId
             wire.generation = identity.generation
-            wire.descriptor = byteArrayOf(0)
+            wire.descriptor = descriptorInput(byteArrayOf(0))
             wire.inputs = emptyList()
         }
 
@@ -802,7 +802,7 @@ class RunHostBinderEndpointTest {
         val request = RunExecutionPreparation().also { wire ->
             wire.runId = identity.runId
             wire.generation = identity.generation
-            wire.descriptor = minimalPhysicalDescriptor().encodeToByteArray()
+            wire.descriptor = descriptorInput(minimalPhysicalDescriptor().encodeToByteArray())
             wire.inputs = emptyList()
         }
 
@@ -813,13 +813,25 @@ class RunHostBinderEndpointTest {
         assertFalse(Files.exists(sessionRoot))
     }
 
+    private fun descriptorInput(bytes: ByteArray): RunExecutionInputParcel {
+        val path = Files.write(Files.createTempFile("execution-descriptor", ".bin"), bytes)
+        return try {
+            RunExecutionInputParcel().also {
+                it.fileId = "descriptor"
+                it.byteCount = bytes.size.toLong()
+                it.sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { byte -> "%02x".format(byte) }
+                it.fd = ParcelFileDescriptor.open(path.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+        } finally { Files.deleteIfExists(path) }
+    }
+
     private fun executionPreparation(): Pair<RunExecutionPreparation, ParcelFileDescriptor> {
         val path = Files.writeString(Files.createTempFile("execution-input", ".bin"), "physical")
         val source = ParcelFileDescriptor.open(path.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
         return RunExecutionPreparation().also { wire ->
             wire.runId = identity.runId
             wire.generation = identity.generation
-            wire.descriptor = "{}".encodeToByteArray()
+            wire.descriptor = descriptorInput("{}".encodeToByteArray())
             wire.inputs = listOf(RunExecutionInputParcel().also { input ->
                 input.fileId = "manifest"
                 input.byteCount = Files.size(path)
@@ -854,7 +866,7 @@ class RunHostBinderEndpointTest {
         return RunExecutionPreparation().also { wire ->
             wire.runId = identity.runId
             wire.generation = identity.generation
-            wire.descriptor = descriptor
+            wire.descriptor = descriptorInput(descriptor)
             wire.inputs = listOf(RunExecutionInputParcel().also { input ->
                 input.fileId = manifestFileId
                 input.byteCount = bytes.size.toLong()
@@ -899,7 +911,7 @@ class RunHostBinderEndpointTest {
         return RunExecutionPreparation().also { wire ->
             wire.runId = identity.runId
             wire.generation = identity.generation
-            wire.descriptor = descriptor
+            wire.descriptor = descriptorInput(descriptor)
             wire.inputs = values.mapIndexed { index, (fileId, bytes) ->
                 RunExecutionInputParcel().also { input ->
                     input.fileId = fileId

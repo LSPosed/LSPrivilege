@@ -41,9 +41,9 @@ internal class RunHostBinderEndpoint(
             ?: return RunHostCode.INVALID_REQUEST.wireValue
         val descriptor = request.descriptor ?: return RunHostCode.INVALID_REQUEST.wireValue
         val decoded = request.inputs ?: return RunHostCode.INVALID_REQUEST.wireValue
-        val owned = ArrayList<OwnedExecutionInput>(decoded.size)
+        val owned = ArrayList<OwnedExecutionInput>(decoded.size + 1)
         try {
-            decoded.forEach { input ->
+            (listOf(descriptor) + decoded).forEach { input ->
                 val fd = requireNotNull(input.fd)
                 val flags = Os.fcntlInt(fd.fileDescriptor, OsConstants.F_GETFL, 0)
                 val stat = Os.fstat(fd.fileDescriptor)
@@ -57,9 +57,13 @@ internal class RunHostBinderEndpoint(
             return RunHostCode.INVALID_REQUEST.wireValue
         }
         val inputs = OwnedExecutionInputs(owned)
+        var callEntered = false
         try {
-            afterExecutionDuplicate(inputs)
-            runCatching { session.prepareExecution(identity, descriptor, inputs.borrowed()) }
+            afterExecutionDuplicate(OwnedExecutionInputs(owned.drop(1)))
+            val descriptorBytes = runCatching { owned.first().readDescriptor() }
+                .getOrElse { return RunHostCode.INVALID_REQUEST.wireValue }
+            callEntered = true
+            runCatching { session.prepareExecution(identity, descriptorBytes, inputs.borrowed().drop(1)) }
                 .getOrElse { RunHostCode.INTERNAL_CONTRACT_FAILURE }
                 .wireValue
         } finally {
@@ -67,7 +71,7 @@ internal class RunHostBinderEndpoint(
                 beforeExecutionBorrowClose()
             } finally {
                 inputs.close()
-                runCatching { session.executionPreparationCallClosed() }
+                if (callEntered) runCatching { session.executionPreparationCallClosed() }
             }
         }
     } finally {
@@ -95,7 +99,7 @@ internal fun requireReadOnlyRegularFileFacts(flags: Int, mode: Int) {
 }
 
 internal fun RunExecutionPreparation.closeDecodedExecutionInputs() {
-    inputs.orEmpty().asReversed().forEach { input ->
+    (inputs.orEmpty() + listOfNotNull(descriptor)).asReversed().forEach { input ->
         runCatching {
             val descriptor = input.fd
             input.fd = null
@@ -110,6 +114,23 @@ internal data class OwnedExecutionInput(
     val sha256: String,
     val descriptor: ParcelFileDescriptor,
 )
+
+private fun OwnedExecutionInput.readDescriptor(): ByteArray {
+    require(fileId == "descriptor" && byteCount in 0..Int.MAX_VALUE.toLong())
+    require(Os.fstat(descriptor.fileDescriptor).st_size == byteCount) { "physical descriptor size differs from capability" }
+    val bytes = ByteArray(byteCount.toInt())
+    var offset = 0
+    while (offset < bytes.size) {
+        val count = Os.pread(descriptor.fileDescriptor, bytes, offset, minOf(DEFAULT_BUFFER_SIZE, bytes.size - offset), offset.toLong())
+        require(count > 0) { "physical descriptor ended before its declared length" }
+        offset += count
+    }
+    require(Os.pread(descriptor.fileDescriptor, ByteArray(1), 0, 1, byteCount) == 0) { "physical descriptor grew" }
+    val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it) }
+    require(hash == sha256) { "physical descriptor content differs from its captured identity" }
+    return bytes
+}
 
 internal class OwnedExecutionInputs(val values: List<OwnedExecutionInput>) : AutoCloseable {
     fun borrowed(): List<ExecutionPreparationInput> = values.map { input ->

@@ -47,6 +47,8 @@ class PhysicalExecutionPreparationTest {
              "artifacts":[]}
         """.trimIndent().encodeToByteArray()
         val source = Files.write(context.cacheDir.toPath().resolve("physical-$runId.json"), manifestBytes)
+        val descriptorSource = Files.write(context.cacheDir.toPath().resolve("physical-$runId-descriptor.bin"), descriptor)
+        val descriptorFd = ParcelFileDescriptor.open(descriptorSource.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
         val workspace = context.noBackupFilesDir.toPath().resolve("plugin-run/sessions/$runId")
         workspace.toFile().deleteRecursively()
 
@@ -64,7 +66,12 @@ class PhysicalExecutionPreparationTest {
                 val request = RunExecutionPreparation().also { preparation ->
                     preparation.runId = runId
                     preparation.generation = generation
-                    preparation.descriptor = descriptor
+                    preparation.descriptor = RunExecutionInputParcel().also { input ->
+                        input.fileId = "descriptor"
+                        input.byteCount = descriptor.size.toLong()
+                        input.sha256 = sha256(descriptor)
+                        input.fd = descriptorFd
+                    }
                     preparation.inputs = listOf(RunExecutionInputParcel().also { input ->
                         input.fileId = manifestFileId
                         input.byteCount = manifestBytes.size.toLong()
@@ -80,6 +87,8 @@ class PhysicalExecutionPreparationTest {
             host.destroy()
         } finally {
             runCatching { context.unbindService(connection) }
+            descriptorFd.close()
+            Files.deleteIfExists(descriptorSource)
             Files.deleteIfExists(source)
             workspace.toFile().deleteRecursively()
         }

@@ -82,7 +82,9 @@ class AppUidPluginRunLauncherTest {
             override fun prepareExecution(preparation: RunExecutionPreparation): Int {
                 events += "prepare-execution"
                 receivedRunId = preparation.runId
-                receivedDescriptor = preparation.descriptor
+                receivedDescriptor = ParcelFileDescriptor.AutoCloseInputStream(
+                    ParcelFileDescriptor.dup(requireNotNull(preparation.descriptor.fd).fileDescriptor),
+                ).use { it.readBytes() }
                 val input = preparation.inputs.single()
                 receivedInputFd = input.fd
                 val duplicate = ParcelFileDescriptor.dup(requireNotNull(input.fd).fileDescriptor)

@@ -388,6 +388,7 @@ internal class AppUidPluginRunHandle(
 
     private suspend fun createPreparation(inputDirectory: File): RunExecutionPreparation {
         val parcelInputs = ArrayList<RunExecutionInputParcel>(prepared.inputs.size)
+        var descriptorInput: RunExecutionInputParcel? = null
         try {
             prepared.inputs.forEachIndexed { index, input ->
                 val file = inputDirectory.resolve(index.toString())
@@ -416,13 +417,25 @@ internal class AppUidPluginRunHandle(
                     parcel.fd = descriptor
                 }
             }
+            val bytes = prepared.descriptorBytes
+            val descriptorFile = inputDirectory.resolve("descriptor")
+            descriptorFile.writeBytes(bytes)
+            check(descriptorFile.setReadOnly()) { "could not make physical descriptor read-only" }
+            descriptorInput = RunExecutionInputParcel().also { parcel ->
+                parcel.fileId = "descriptor"
+                parcel.byteCount = bytes.size.toLong()
+                parcel.sha256 = MessageDigest.getInstance("SHA-256").digest(bytes)
+                    .joinToString("") { "%02x".format(it) }
+                parcel.fd = ParcelFileDescriptor.open(descriptorFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
             return RunExecutionPreparation().also { request ->
                 request.runId = prepared.runId
                 request.generation = 1L
-                request.descriptor = prepared.descriptorBytes
+                request.descriptor = descriptorInput
                 request.inputs = parcelInputs
             }
         } catch (failure: Throwable) {
+            runCatching { descriptorInput?.fd?.close() }
             parcelInputs.asReversed().forEach { runCatching { it.fd?.close() } }
             throw failure
         }
@@ -430,7 +443,7 @@ internal class AppUidPluginRunHandle(
 
     private fun RunExecutionPreparation.closeInputs() {
         var failure: Throwable? = null
-        inputs.orEmpty().asReversed().forEach { input ->
+        (inputs.orEmpty() + listOfNotNull(descriptor)).asReversed().forEach { input ->
             try {
                 input.fd?.close()
             } catch (problem: Throwable) {

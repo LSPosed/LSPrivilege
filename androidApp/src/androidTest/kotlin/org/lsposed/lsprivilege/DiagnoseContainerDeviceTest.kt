@@ -37,6 +37,9 @@ class DiagnoseContainerDeviceTest {
     fun boundSuspendMethodReferenceUsesFrozenPluginGraph() = verify("verifyBoundMethod")
 
     @Test
+    fun independentlyCompiledCallablesKeepBothVersionsAfterWithdrawal() = verify("verifyVersionedCallables")
+
+    @Test
     fun bodyFailureKeepsTypeAndRemoteStack() = verify("verifyFailure")
 
     @Test
@@ -78,27 +81,46 @@ class DiagnoseContainerDeviceTest {
             bootstrap.importBundled()
             val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
             val manager = PluginManager(store, androidPluginHostCompatibility())
-            val candidates = manager.distributionInventory().flatMap { distribution ->
+            if (method == "verifyVersionedCallables") {
+                val archive = directory.resolve("diagnose-2.0.0-android.zip")
+                InstrumentationRegistry.getInstrumentation().context.assets.open("lsprivilege-plugins/archives/0000.zip").use { input ->
+                    archive.outputStream().use(input::copyTo)
+                }
+                manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            }
+            val publications = manager.distributionInventory().flatMap { distribution ->
                 distribution.declarationCatalog.flatMap { feature -> feature.bundles.flatMap { bundle ->
                     (bundle.state as? DeclarationCatalogState.Available)?.declarations.orEmpty()
-                        .filter { it.kind == "operation" && it.id == "diagnose.container" }.map { declaration ->
+                        .filter { it.kind == "operation" && it.id in setOf("diagnose.container", "diagnose.versionCallable", "diagnose.independentCallable") }.map { declaration ->
                             StandardPublicationRef(InstalledFeatureIdentity(distribution.archiveSha256, standardId(feature.featureId)),
                                 standardId(bundle.bundleId), bundle.bundle.sha256, declaration.kind, declaration.id,
                                 requireNotNull(declaration.publication).publicationId)
                         }
                 } }
             }
-            val caller = candidates.single { it.installation.featureId == standardId(
+            val caller = publications.single { it.declarationId == "diagnose.container" && it.installation.featureId == standardId(
                 "org.lsposed.lsprivilege.firstparty:diagnose:osgifeature:android:1.0.0") }
-            manager.setFeatureGloballyEnabled(caller.installation, true)
+            val callablePublications = if (method == "verifyVersionedCallables") listOf(
+                publications.single { it.declarationId == "diagnose.versionCallable" && it.installation == caller.installation },
+                publications.single { it.declarationId == "diagnose.versionCallable" && it.installation.featureId.toString().endsWith(":2.0.0") },
+                publications.single { it.declarationId == "diagnose.independentCallable" },
+            ) else emptyList()
+            val visible = (callablePublications.map { it.installation } + caller.installation).toSet()
+            visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
             manager.putStandardDomain(StandardDomainRecord("diagnose-container", ExecutionDomain.APP_UID,
-                setOf(caller.installation), caller), 0)
+                visible, caller), 0)
             val prepared = bootstrap.prepareCaller("diagnose-container")
             runtime = prepared.runtime
             if (method in setOf("verifyFrozenPayloads", "verifyRuntimeArtifacts", "verifyArtifactSourceFailures",
                     "verifyArtifactTerminalCleanup", "verifyFrozenExports")) prepared.runtime.openDataRuntime(
                 org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver))
             val instance = prepared.create(prepared.plan.caller.metadata.serviceType)
+            val callables = callablePublications.map { publication ->
+                val route = prepared.plan.providers.single { it.publication == publication }
+                val owner = prepared.runtime.create(publication, route.metadata.serviceType)
+                owner.javaClass.getMethod("capture").invoke(owner)
+            }
             var newInstance: Any? = null
             suspend fun invokeNoArgs(target: Any, name: String): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
                 try { target.javaClass.getMethod(name, Continuation::class.java).invoke(target, continuation) }
@@ -140,11 +162,18 @@ class DiagnoseContainerDeviceTest {
             } else if (method == "verifyFrozenServices") PluginRunLauncher { snapshot ->
                 runBlocking { invokeNoArgs(instance, "deleteCapturedResource") }
                 launcher.start(snapshot)
+            } else if (method == "verifyVersionedCallables") PluginRunLauncher { snapshot ->
+                val types = snapshot.invocation.graph.types
+                val repeatedNames = types.filter { it.name.contains("DiagnoseVersionCallable") }
+                    .groupBy { it.name }.values.filter { it.map { type -> type.source }.distinct().size == 2 }
+                check(repeatedNames.isNotEmpty()) { "Same-name callable graph lost its exact source identities" }
+                check(types.any { it.name.contains("DiagnoseIndependentCallable") && it.source != "host" })
+                launcher.start(snapshot)
             } else launcher
             val coordinator = PluginRunCoordinator(store.resolve("runs"), capturedLauncher)
             val container = if (method == "verifyHostOnly" || method == "verifyHostOnlyForeignType") coordinator.hostContainer("en")
                 else coordinator.attackContainer(prepared.runtime)
-            manager.requestFeatureUninstall(caller.installation)
+            visible.forEach { manager.requestFeatureUninstall(it) }
             if (method == "verifyFrozenExports") {
                 withTimeout(60_000) { verifyExports(instance, prepared.runtime, launcher, store) }
                 return@runBlocking
@@ -158,6 +187,9 @@ class DiagnoseContainerDeviceTest {
                             val callable = org.lsposed.lsprivilege.diagnose.host.DiagnoseHostCallable.capture(foreignType)
                             instance.javaClass.getMethod("verifyHostOnly", Container::class.java, kotlin.jvm.functions.Function1::class.java, Continuation::class.java)
                                 .invoke(instance, container, callable, continuation)
+                        } else if (method == "verifyVersionedCallables") {
+                            instance.javaClass.getMethod(method, Container::class.java, List::class.java, Continuation::class.java)
+                                .invoke(instance, container, callables, continuation)
                         } else instance.javaClass.getMethod(method, Container::class.java, Continuation::class.java)
                                 .invoke(instance, container, continuation)
                     } catch (failure: InvocationTargetException) { throw failure.targetException }

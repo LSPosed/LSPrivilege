@@ -2,10 +2,10 @@ package org.lsposed.lsprivilege.run;
 
 import org.lsposed.lsprivilege.run.RunExecutionInputParcel;
 
-/** Physical-only H5 preparation request; operation invocation Q travels only over execution kRPC. */
+/** Physical preparation capabilities; the callable graph travels over execution kRPC. */
 parcelable RunExecutionPreparation {
     String runId;
     long generation;
-    byte[] descriptor;
+    RunExecutionInputParcel descriptor;
     List<RunExecutionInputParcel> inputs;
 }
