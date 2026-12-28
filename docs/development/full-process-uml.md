@@ -22,6 +22,7 @@
 > **2026-12-28 Host-only入口**：PluginRunCoordinator的无插件入口与原带图入口共用execute；格式6独立执行域，Host-only无caller/Feature输入，worker仅跳过插件准备。同一真实Diagnose链验证Host APK callable及插件绑定suspend方法引用2/0；缺失插件图的KType在启动前准确拒绝1/0，未按名字误绑。
 >
 > **2026-12-28 同图多版本**：原物理准备的描述符改用带长度/摘要的只读 PFD，worker 核验后仍交原 session；Binder 限制不变。真实 Diagnose 同一次 Container 执行两个同名不同来源的版本 callable 和独立 provider callable，逻辑撤出后晚读各自资源，1/0（Host7876/worker7917）。不外推任意第三方编译形态或 minified 资格。
+> **2026-12-28 minified Host**：原 AndroidTest 增加显式 release 入口，TraceReferences 生成测试根并保留业务混淆；补齐 Kryo 构造、KRPC 生成 stub/Companion 和 Log4j selector 的反射保留。真实 Diagnose 的 Host callable、同图双版本/独立 provider、冻结数据代/Resource 三例 3/0（Host10436，worker10493/10464/10522）。这是带 Host fixture 的 minified 受测 APK；插件仍用原 D8 产物，不等于普通生产 APK或所有步骤8资格通过。
 >
 > **2026-12-28 在途终结证据**：原生产链经真实Diagnose新增2/0，合作取消等待worker finally中的Host Artifact请求和清理后退出；真实worker自终止报告基础设施失败、未执行finally，同一launcher随后可再执行。未外推全部传输/提交中死亡时点。
 >

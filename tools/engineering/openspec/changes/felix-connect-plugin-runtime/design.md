@@ -590,6 +590,16 @@ Mondrian b4541958/API36 Debug，XML2026-12-28T03:27:00，2/0/0/0，Host8469；�
 
 代码提交ff66bfbc。非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）审相对ba1ce1cf的两文件差异，readiness数字前缀finding按完整记录条件修复后PASS；审查区分修正前设备行为证据和最终夹具编译证据，没有把后者写成重新真机通过。
 
+**Minified Host 与真实 Diagnose（2026-12-28）。** 在原 androidApp AndroidTest 入口增加显式 `-PandroidTestBuildType=release`，Host fixture 从 Diagnose 的 hostDebug 原位改名为 hostTest；默认仍只进入 debug，显式 release 资格时进入受测 Host APK，普通 release 不包含该 fixture。测试引用通过 SDK 自带 TraceReferences 从 AndroidTest ALL 编译产物对 Host ALL 产物生成精确保留入口，允许混淆；原 AndroidTest R8 使用 Host mapping 重写引用。没有新增资格工程或整包 keep，不能把带 fixture／测试入口的受测 APK 等同于无测试入口的生产 APK。独立插件仍是实际 bundled D8 工件；本批验证 Host minified 与这些插件共存，不宣称插件本身经过额外 R8。
+
+实际 release 暴露并修复原反射入口裁剪：Kryo 内建 Serializer 的公共构造函数、两个 KRPC 服务按接口名派生的生成 stub 与 Companion，以及 Log4j property 指定的 BasicContextSelector。生产保留规则放在既有 androidApp/proguard-rules.pro；业务类不因本批新增整包保留。测试 runner 的可选桌面／隐藏 Android API 缺失只在 TraceReferences 中降为 warning；实际 R8 不作 blanket dontwarn，androidTest 的 javac enum 警告精确限于测试规则。
+
+Mondrian b4541958/API36，三个原 Diagnose 用例 hostCallableExecutesWithoutPluginIdentityOrInputs、independentlyCompiledCallablesKeepBothVersionsAfterWithdrawal、capturedServicesKeepOriginalGenerationsAndResourceSnapshot，XML2026-12-28T03:50:58，3/0/0/0。Host10436；三个 worker 分别10493、10464、10522。覆盖 Host 自定义捕获图、同图同名双版本及独立 provider 函数、逻辑撤出后的晚读取，以及原 Settings/Storage 数据代与删除后的 Resource 快照。mapping 中 Host callable→o71、closure→n71、Kryo ObjectArraySerializer→k21，证明不是关闭混淆后通过。日志 shared/build/diagnose-container-release-reflection-roots.log（SUCCESS53s），原始结果 build/androidApp/outputs/container-qualification/release-host-types-services-success；首次实际反射失败及 runner 根缺失结果分别保留于 release-runtime-reflection-failure 和 release-runner-tracing-failure。
+
+代码提交5a774584。作者自检核对生成 keep 仅进入显式 release 测试 variant、普通 release 不包含 fixture，以及跨 APK mapping 与实际业务混淆。非作者 runtime_artifact_review（gpt-6-luna/xhigh，只读）审查构建接线及生产反射规则无阻断；先前对测试 APK 未应用 mapping 的疑问已由实际 configuration 与三例设备执行关闭。
+
+iCloud 在每次验证 finally 恢复，末次 R/Ss；本轮同时确认重复 class 的 dataless 占位会在暂停同步后卡住 Gradle 读取，已终止该次构建并恢复同步后按原脚本清理，未宣称修复系统同步机制。三例通过后不重跑已有 Debug 资格。步骤8的其他编译形态、API31/37及未覆盖故障时点仍未完成，gl-luo.5 保持 in_progress。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
