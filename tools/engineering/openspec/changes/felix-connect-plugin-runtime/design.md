@@ -504,6 +504,24 @@ capture 会初始化**实际捕获 Context 的原 ResourceLibrary 视图**，以
 
 本批仍不关闭 gl-luo.5：Artifact 与流式导出适配、第三方预编译 lambda/方法引用、同图同名多版本、取消/异常终结矩阵及 minified/API31/37 等剩余门保持待实现或待验证。只证明实际捕获服务的旧数据代和本用例 Resource 保留，不能外推所有未来新构造服务、任意外部资源或全部 Container 合同已经通过。
 
+**步骤8后续内部接线：有界内容传输与 Artifact（待实现，2026-12-28）。** 现有 StorageReply 仍直接携带完整 ContainerObjectGraph，Resource.freeze 的 ByteArray 会整块进入 Binder；已有小内容真机结果不证明原 Resource 内容范围。这是现存接线缺口，应先修复，不能缩小原资源上限或扩大 Binder parcel 限制过门。Artifact 的 frozen Context 工厂也尚未替换，仍会访问 worker 自己的数据 runtime；其完成条件是回到原 Host authority，不能通过打开第二份库补齐。
+
+采用原 RunHost 双向执行通道承接有界内容及 run 内部引用；复用 KRPC 的流、原请求相关 ID、停止和进程终结入口，不新增执行器/业务 RPC 系统。普通图元数据与不可变内容的身份分开，框架冻结 payload 以精确内容事实运输，不把文件、reader、Host数据库或整个服务对象当普通 Kryo 字段递归复制。原格式的 Resource.freeze 最终仍返回 ByteArray；运输中可以分块，但不能把它改成新的公开返回类型。原 RunExecuteRequest/Terminal 的大图同样纳入实际 parcel 约束，不能只修 StorageReply 就声称任意大小捕获/返回已支持。
+
+内容传输只新增运输所需的内容 ID、长度/digest、顺序与完成/失败事实；不新增catalog、revision或磁盘恢复账本。KRPC Flow承接已有消息传送，接收完成/有界在途确认只约束内容 producer，不能依赖当前无限Channel替代背压，也不再造RPC消息排序或重试层。块大小须以当前编码后实际parcel及既有上限校验，不能把任意固定64KiB视为天然安全；一次只保留有界数据块/窗口，不把整个流先装进ByteArray。EOF、长度和digest核验后才交付可用内容；错误、取消、断链使未完成传输失败，不自动重试可能已提交的ingest。
+
+不可变内容沿原 DataDatabase/HostObjectStore 的 prepareDataContent、retainDataContent、DataContentRetention及collectDataContents管理。内容接收、密封、引用保留与回收原位复用，不新增第二object store，不为运输创建用户可见Artifact记录。已有Host精确内容只转移独立retention，不再次复制相同bytes；仅Host尚未持有的目标端冻结内容需要在Terminal成功之前完成流式接管。实际结果snapshot/source由独立owner持有，离开run workspace整体删除范围；worker退出后仍可首次open，多次open具有独立游标，关闭snapshot不终止已打开reader。既有DataContentRetention对reader独立保留须继续有效；明确close的原source不作为另一独立引用的生命周期权威。
+
+ArtifactStore在原PluginDataRuntime.ArtifactManagerImpl执行observe/ingest/snapshot/open/delete/pin及事务；ContainerCapturedServiceOwner保持捕获Context对应的原store，PluginRuntimeSet frozen工厂接此authority。observe转发原Flow的首次及后续变化，取消订阅/断链/worker死亡取消Host collector，不能用一次查询代替。ingest由worker保留并执行插件payload的open/read/close，Host原ingest消费有界运输reader，业务代码不转到Host。阻塞read不占唯一回复分发循环；复用已有IO调度和异步pending，不能新增执行线程系统或承诺强制打断任意同步native/read。snapshot/open导出原Host冻结内容，不重新根据当前ref选择数据；delete/pin仍由原authority提交，保留已有快照与在途reader。
+
+捕获已持有的ArtifactSnapshot、框架冻结ReadablePayload及FrozenExportSource时，从其实际保留内容及原metadata交付，不能按ref重新snapshot，因为原记录可能已删除。普通插件自定义ReadablePayload仍按普通业务图捕获，不因实现接口就一律在Host提前执行open。返回SDK冻结source若引用Host已持有内容，直接把独立retention交给结果；若确需从worker导入内容，Host完成接管前不发布成功Terminal。没有完成接管不能交付依赖死亡worker的远程reader。其余普通R不因此被强制持久化；只对具备冻结内容语义的资源应用该规则。
+
+现有PFD仅prepareExecution输入；没有现成结果PFD接口。启动时不可变内容是否加入PhysicalRunDescriptor/PreparedPluginRunInput作为后续性能优化，须有实际需要再做；若做则同步扩展inputFacts与完整集合核验。当前不同时建设第二条动态结果PFD通路，不把预交付覆盖不了的运行期ingest/observe/返回遗漏掉。
+
+独立设计审查container_payload_design_review（gpt-6.1-sol/medium，基线09c8ec0a，2026-12-28T01:55:23Z）阻断0，确认本段为原授权内部接线，无需重复用户批准。实施核对：初始大图在同一execute通道中完整接收后才openSession，结果图/必要内容接管完成后才公开Terminal；package Artifact沿原packageArtifactSource的Path+材料owner转交，不能强转objectKey或人为入用户库；正常Terminal也结束run内部observe和pending请求，不能让collector反过来阻止正常结束。发送取消不是同步read真正结束的证明。以上均未取得新增运行证据。
+
+实施次序：先在原运输链修现有Resource大内容与完成/取消边界，再用同一机制接Host Artifact authority/observe及worker ingest，最后贯通captured snapshot和返回对象的独立owner；各段可提交，但不能单独关闭gl-luo.5。必要Diagnose证据：超过实际Binder parcel的Resource；worker自定义payload读取得到worker PID；observe变化及取消；原记录删除后捕获旧snapshot、多次open及关闭snapshot后旧reader继续；返回source在worker确认退出后才首次打开；传输中失败/取消的未完成内容和存储发布结果。只运行新增或因修复受到影响的场景，已有成功例不机械重跑。当前均未实现/未验证，不回填PASS。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
