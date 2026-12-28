@@ -120,10 +120,10 @@ class DiagnoseContainerDeviceTest {
                                 execution.join()
                             }
                             handle.infrastructureFailure?.let { throw it }
-                            val delivered = handle.outcome as? OperationOutcome.Completed<*>
+                            val delivered = handle.outcome
                                 ?: error("Expected the real Diagnose result: ${handle.outcome}")
                             val report = session.javaClass.getMethod("getReport").invoke(session) as androidx.compose.runtime.State<*>
-                            org.junit.Assert.assertSame(delivered.value, report.value)
+                            org.junit.Assert.assertSame(delivered, report.value)
                             handle.selectProfile(profiles.first().exactRef)
                             org.junit.Assert.assertSame(session, handle.session)
                             org.junit.Assert.assertSame(delivered, handle.outcome)
@@ -199,7 +199,7 @@ class DiagnoseContainerDeviceTest {
     fun bodyFailureKeepsOriginAndFallsBackWhenItsFieldsCannotTransfer() = verify("verifyBodyFailureBoundaries")
 
     @Test
-    fun capturedServicesKeepOriginalGenerationsAndResourceSnapshot() = verify("verifyFrozenServices")
+    fun capturedServicesKeepSharedDomainAndResourceSnapshot() = verify("verifyFrozenServices")
 
     @Test
     fun frozenPayloadsSurviveSourceCloseAndWorkerExit() = verify("verifyFrozenPayloads")
@@ -257,11 +257,11 @@ class DiagnoseContainerDeviceTest {
                             handle.prepareProvider("diagnose.planProviders")
                             withTimeout(60_000) { handle.execute() }
                             check(handle.infrastructureFailure == null) { "${handle.infrastructureFailure}" }
-                            val delivered = handle.outcome as? OperationOutcome.Completed<*>
+                            val delivered = handle.outcome
                                 ?: error("Diagnose must deliver its real business result: ${handle.outcome}")
                             val session = handle.session
                             val report = session.javaClass.getMethod("getReport").invoke(session) as androidx.compose.runtime.State<*>
-                            org.junit.Assert.assertSame(delivered.value, report.value)
+                            org.junit.Assert.assertSame(delivered, report.value)
                             val closeCalls = session.javaClass.getMethod("getCloseCalls")
                             org.junit.Assert.assertEquals(0, closeCalls.invoke(session))
                             val original = IllegalStateException("Diagnose intentional session close failure")
@@ -273,7 +273,7 @@ class DiagnoseContainerDeviceTest {
                             check(failure.subject.endsWith("/session"))
                             org.junit.Assert.assertSame(original, failure.cause)
                             org.junit.Assert.assertSame(delivered, handle.outcome)
-                            org.junit.Assert.assertSame(delivered.value, report.value)
+                            org.junit.Assert.assertSame(delivered, report.value)
                             handle.close()
                             org.junit.Assert.assertEquals(1, closeCalls.invoke(session))
                         } finally { handle.close() }
@@ -351,16 +351,14 @@ class DiagnoseContainerDeviceTest {
             }
             if (method == "verifyFrozenPayloads") invokeNoArgs(instance, "prepareFrozenPayloads")
             if (method == "verifyFrozenServices" || method == "verifyIndependentGraphs") {
-                val oldRoot = java.nio.file.Paths.get(invokeNoArgs(instance, "prepareFrozenServices") as String)
-                Files.write(oldRoot.resolve("settings-migration-release"), byteArrayOf(1))
-                check(bootstrap.migrateSettings(caller.installation, "diagnose-container", "diagnose.settings-v0-v1").status == PluginMigrationTerminalStatus.COMMITTED)
-                Files.write(oldRoot.resolve("storage-migration-release"), byteArrayOf(1))
-                check(bootstrap.migrateStorage(caller.installation, "diagnose-container", "diagnose.storage-v0-v1").status == PluginMigrationTerminalStatus.COMMITTED)
-                val reopened = bootstrap.prepareCaller("diagnose-container")
+                invokeNoArgs(instance, "prepareFrozenServices")
+                val nextDomain = if (method == "verifyIndependentGraphs") "diagnose-container-other" else "diagnose-container"
+                if (method == "verifyIndependentGraphs") manager.putStandardDomain(
+                    StandardDomainRecord(nextDomain, ExecutionDomain.APP_UID, visible, caller), 0)
+                val reopened = bootstrap.prepareCaller(nextDomain)
                 newRuntime = reopened.runtime
                 newInstance = reopened.create(reopened.plan.caller.metadata.serviceType)
-                invokeNoArgs(newInstance, "checkNewGeneration")
-                if (method == "verifyIndependentGraphs") invokeNoArgs(newInstance, "prepareFrozenResources")
+                invokeNoArgs(newInstance, if (method == "verifyIndependentGraphs") "prepareIndependentServices" else "updateSharedServices")
             }
             var cancelledPreparation: PreparedPluginRun? = null
             var workerBindingAttempted = false
@@ -471,8 +469,8 @@ class DiagnoseContainerDeviceTest {
                 return@runBlocking
             }
             check(!cancelBeforeStart) { "Cancelled run unexpectedly executed its body" }
-            if (newInstance != null) {
-                invokeNoArgs(newInstance, "checkNewGeneration")
+            if (method == "verifyFrozenServices") {
+                invokeNoArgs(requireNotNull(newInstance), "checkSharedWorkerWrite")
             }
             assertNotEquals(pids[0], pids[1])
             android.util.Log.i("DiagnoseContainer", "Function graph returned from actual worker: host=${pids[0]}, worker=${pids[1]}")

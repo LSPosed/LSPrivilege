@@ -10,9 +10,6 @@ class AndroidDataDeclaration {
     private val artifacts = linkedMapOf<String, Map<String, String>>()
     private val codecs = linkedMapOf<String, String>()
     private val supportedCodecs = linkedSetOf<Pair<String, String>>()
-    private val migrations = linkedMapOf<String, Map<String, Any>>()
-    private val settingsMigrations = linkedMapOf<String, Map<String, Any>>()
-    private val storageMigrations = linkedMapOf<String, Map<String, Any>>()
 
     fun artifact(id: String, resource: String, kind: String, displayName: String, mediaType: String) {
         require(listOf(id, resource, kind, displayName, mediaType).all(String::isNotBlank)) {
@@ -41,44 +38,12 @@ class AndroidDataDeclaration {
         require(codecs.putIfAbsent(contract, contribution) == null) { "Repeated canonical contract: $contract" }
     }
 
-    fun resourceMigration(id: String, scope: String, from: Long, to: Long,
-        implementation: String, sourceContract: String, targetContract: String) {
-        require(listOf(id, scope, implementation, sourceContract, targetContract).all(String::isNotBlank)) {
-            "Resource migration fields must not be blank"
-        }
-        require(from >= 0 && to > from) { "Resource migration versions must increase: $id" }
-        require(migrations.putIfAbsent(id, mapOf("id" to id, "scope" to scope, "from" to from, "to" to to,
-            "implementation" to implementation, "sourceContract" to sourceContract, "targetContract" to targetContract)) == null) {
-            "Repeated migration id: $id"
-        }
-    }
-
-    fun settingsMigration(id: String, from: Long, to: Long, implementation: String) {
-        addDataMigration(settingsMigrations, id, from, to, implementation, "Settings")
-    }
-
-    fun storageMigration(id: String, from: Long, to: Long, implementation: String) {
-        addDataMigration(storageMigrations, id, from, to, implementation, "Storage")
-    }
-
-    private fun addDataMigration(target: MutableMap<String, Map<String, Any>>, id: String, from: Long, to: Long,
-        implementation: String, kind: String) {
-        require(id.isNotBlank() && implementation.isNotBlank()) { "$kind migration fields must not be blank" }
-        require(from >= 0 && to > from) { "$kind migration versions must increase: $id" }
-        require(target.putIfAbsent(id, mapOf("id" to id, "from" to from, "to" to to, "implementation" to implementation)) == null) {
-            "Repeated $kind migration id: $id"
-        }
-    }
-
     internal fun json(): String = ObjectMapper().writeValueAsString(mapOf(
         "schemaVersion" to 1,
         "artifacts" to artifacts.values.toList(),
         "resources" to resources.values.toList(),
         "codecs" to supportedCodecs.map { (contract, contribution) -> mapOf("contract" to contract, "contribution" to contribution) },
         "canonicalCodecs" to codecs.map { (contract, contribution) -> mapOf("contract" to contract, "contribution" to contribution) },
-        "resourceMigrations" to migrations.values.toList(),
-        "settingsMigrations" to settingsMigrations.values.toList(),
-        "storageMigrations" to storageMigrations.values.toList(),
     ))
 
     internal companion object {
@@ -94,21 +59,6 @@ class AndroidDataDeclaration {
                 val publication = resolve(codec.path("contribution").asText())
                 require(publication.path("kind").asText() == "contribution" && publication.path("resourceCodec").isObject) {
                     "Codec must name a typed ResourceCodec contribution: $codec"
-                }
-            }
-            data.path("resourceMigrations").forEach { migration ->
-                require(resolve(migration.path("implementation").asText()).path("dataMigration").asBoolean()) {
-                    "Migration must name a PluginDataMigration publication: $migration"
-                }
-            }
-            data.path("settingsMigrations").forEach { migration ->
-                require(resolve(migration.path("implementation").asText()).path("settingsMigration").asBoolean()) {
-                    "Settings migration must name a PluginSettingsMigration publication: $migration"
-                }
-            }
-            data.path("storageMigrations").forEach { migration ->
-                require(resolve(migration.path("implementation").asText()).path("dataMigration").asBoolean()) {
-                    "Storage migration must name a PluginDataMigration publication: $migration"
                 }
             }
             declarations.set<JsonNode>("data", data)

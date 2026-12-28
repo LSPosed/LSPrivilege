@@ -19,8 +19,8 @@ object DiagnoseHostCallable {
         val host = Process.myPid()
         return {
             check(Process.myPid() != host)
-            check(settings.data.first()[androidx.datastore.preferences.core.stringPreferencesKey("diagnose.domain.marker")] == "migrated:old")
-            check(java.nio.file.Files.readAllBytes(storage.resolveData("domain-marker.txt")).decodeToString() == "migrated:old")
+            check(settings.data.first()[androidx.datastore.preferences.core.stringPreferencesKey("diagnose.domain.marker")] == "other-domain")
+            check(java.nio.file.Files.readAllBytes(storage.resolveData("domain-marker.txt")).decodeToString() == "other-domain")
             check(resources.freeze(reference).bytes.decodeToString().startsWith("captured-reference|"))
             listOf(host, Process.myPid())
         }

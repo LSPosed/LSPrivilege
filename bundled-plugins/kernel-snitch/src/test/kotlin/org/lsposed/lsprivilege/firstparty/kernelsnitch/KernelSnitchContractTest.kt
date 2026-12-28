@@ -20,7 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import org.lsposed.lsprivilege.plugin.api.OperationOutcome
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.KernelSnitchResult
 
 class KernelSnitchContractTest {
     private val config = KernelSnitchConfig(
@@ -70,10 +70,10 @@ class KernelSnitchContractTest {
 
     @Test
     fun exactOutcomeDoesNotFoldDeadlineOrSystemFailureIntoCompleted() {
-        assertIs<OperationOutcome.Completed<*>>(exactOutcomeFor(report("NOT_FOUND")))
-        assertIs<OperationOutcome.Failed>(exactOutcomeFor(report("DEADLINE", stage = "SCAN")))
-        assertIs<OperationOutcome.Failed>(exactOutcomeFor(report("SYSTEM_ERROR", stage = "SETUP")))
-        assertIs<OperationOutcome.Unknown>(
+        assertIs<KernelSnitchResult.Completed<*>>(exactOutcomeFor(report("NOT_FOUND")))
+        assertIs<KernelSnitchResult.Failed>(exactOutcomeFor(report("DEADLINE", stage = "SCAN")))
+        assertIs<KernelSnitchResult.Failed>(exactOutcomeFor(report("SYSTEM_ERROR", stage = "SETUP")))
+        assertIs<KernelSnitchResult.Unknown>(
             exactOutcomeFor(report("CLEANUP_UNKNOWN", cleanupComplete = false, stage = "CLEANUP")),
         )
     }
@@ -86,7 +86,7 @@ class KernelSnitchContractTest {
             report("NATIVE_LOAD_FAILED", it.mmStructSlabSize, stage = "LOAD")
         }
 
-        assertIs<OperationOutcome.Failed>(outcome)
+        assertIs<KernelSnitchResult.Failed>(outcome)
         assertEquals(1, calls)
     }
 
@@ -107,7 +107,7 @@ class KernelSnitchContractTest {
             }
         }
 
-        val completed = assertIs<OperationOutcome.Completed<MmStructSlabSizeProbeReport>>(outcome)
+        val completed = assertIs<KernelSnitchResult.Completed<MmStructSlabSizeProbeReport>>(outcome)
         assertEquals(listOf(768UL, 832UL, 896UL), calls)
         assertEquals("CANDIDATE_MATCHES", completed.value.status)
         assertEquals(null, completed.value.mmStructSlabSize)
@@ -130,13 +130,13 @@ class KernelSnitchContractTest {
             nanoTime = { now },
         )
 
-        assertIs<OperationOutcome.Failed>(outcome)
+        assertIs<KernelSnitchResult.Failed>(outcome)
     }
 
     @Test
     fun invalidAddressRemainsAReachableFatalExactStatus() {
         assertEquals("INVALID_ADDRESS", kernelSnitchStatusName(6))
-        assertIs<OperationOutcome.Failed>(exactOutcomeFor(report("INVALID_ADDRESS", stage = "SCAN")))
+        assertIs<KernelSnitchResult.Failed>(exactOutcomeFor(report("INVALID_ADDRESS", stage = "SCAN")))
     }
 
     private fun probeRequest() = MmStructSlabSizeProbeRequest(

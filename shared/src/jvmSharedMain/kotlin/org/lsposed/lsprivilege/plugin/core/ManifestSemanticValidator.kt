@@ -8,8 +8,6 @@ internal object ManifestSemanticValidator {
         "lsprivilege.extractionCatalog",
         "lsprivilege.artifactResource",
         "lsprivilege.operationSurface",
-        "lsprivilege.settingsMigration",
-        "lsprivilege.dataMigration",
     )
 
     fun validate(manifest: PluginPackageManifest) {
@@ -177,88 +175,6 @@ internal object ManifestSemanticValidator {
             }) { "i18n ${bundle.namespace} locale is not a canonical BCP-47 tag" }
             require(files[bundle.path]?.kind == FileKindModel.FILE) {
                 "i18n ${bundle.namespace}/${bundle.locale} references missing or non-file payload ${bundle.path}"
-            }
-        }
-        module.settings?.let { settings ->
-            require(module.codeRoots.isNotEmpty() || settings.migrations.isEmpty()) {
-                "module ${module.id} cannot declare settings migration code without a code root"
-            }
-            settings.migrations.associateUnique(SettingsMigrationModel::fromVersion, "settings migration fromVersion")
-            settings.migrations.associateUnique(SettingsMigrationModel::idempotencyKey, "settings migration idempotencyKey")
-            settings.migrations.forEach { migration ->
-                require(migration.fromVersion >= 0 && migration.fromVersion < migration.toVersion) {
-                    "settings migration must increase its schema version"
-                }
-                require(migration.toVersion <= settings.schemaVersion) {
-                    "settings migration exceeds the declared schema version"
-                }
-                val implementation = module.extensions.singleOrNull {
-                    it.point == migration.implementationPoint && it.id == migration.implementationId
-                }
-                requireNotNull(implementation) {
-                    "settings migration references a missing exact same-module extension"
-                }
-                require(implementation.point == "lsprivilege.settingsMigration" && implementation.implementationClass != null) {
-                    "settings migration implementation must be a class contribution at lsprivilege.settingsMigration"
-                }
-            }
-            var version = settings.migrations.minOfOrNull(SettingsMigrationModel::fromVersion)
-            val byFrom = settings.migrations.associateBy(SettingsMigrationModel::fromVersion)
-            while (version != null && version < settings.schemaVersion) {
-                val next = byFrom[version] ?: break
-                version = next.toVersion
-            }
-            require(version == null || version == settings.schemaVersion) {
-                "settings migrations must form one contiguous chain to schema ${settings.schemaVersion}"
-            }
-        }
-        module.migrations.associateUnique(DataMigrationModel::idempotencyKey, "data migration idempotencyKey")
-        module.migrations.forEach { migration ->
-            require(module.codeRoots.isNotEmpty()) { "data migration requires a code root" }
-            require(migration.fromVersion >= 0 && migration.toVersion > migration.fromVersion) {
-                "data migration must increase its schema version"
-            }
-            when (migration.scope) {
-                DataMigrationScopeModel.SETTINGS -> {
-                    require(migration.scopeId == module.id) {
-                        "settings data migration scopeId must identify its declaring module"
-                    }
-                    val settings = requireNotNull(module.settings) {
-                        "settings data migration requires a settings declaration"
-                    }
-                    require(settings.migrations.isEmpty()) {
-                        "settings data migration cannot duplicate legacy settings migrations"
-                    }
-                    require(migration.toVersion == settings.schemaVersion) {
-                        "settings data migration must publish the declared settings schema version"
-                    }
-                }
-                DataMigrationScopeModel.STORAGE -> require(migration.scopeId == module.id) {
-                    "storage migration scopeId must identify its declaring module"
-                }
-                DataMigrationScopeModel.RESOURCE -> {
-                    require(
-                        migration.sourceContract != null && migration.targetContract != null &&
-                            migration.targetCodecGroupId != null && migration.targetCodecPluginId != null &&
-                            migration.targetCodecModuleId != null && migration.targetCodecPoint != null &&
-                            migration.targetCodecId != null,
-                    ) { "resource migration must declare source/target contract and exact target codec" }
-                }
-            }
-            if (migration.scope != DataMigrationScopeModel.RESOURCE) {
-                require(
-                    migration.sourceContract == null && migration.targetContract == null &&
-                        migration.targetCodecGroupId == null && migration.targetCodecPluginId == null &&
-                        migration.targetCodecModuleId == null && migration.targetCodecPoint == null &&
-                        migration.targetCodecId == null,
-                ) { "settings/storage migration cannot declare resource contract fields" }
-            }
-            val implementation = module.extensions.singleOrNull {
-                it.point == migration.implementationPoint && it.id == migration.implementationId
-            }
-            requireNotNull(implementation) { "data migration references a missing exact same-module extension" }
-            require(implementation.point == "lsprivilege.dataMigration" && implementation.implementationClass != null) {
-                "data migration implementation must be a class contribution at lsprivilege.dataMigration"
             }
         }
     }

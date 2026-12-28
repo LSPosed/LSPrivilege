@@ -63,23 +63,6 @@ class PluginContextServicesHostTest {
     }
 
     @Test
-    fun invalidAuthorityOrMissingActiveGenerationIsNotRewrittenOnOpen() {
-        listOf("not-json", """{"schemaVersion":1,"generation":1,"dataFile":"preferences-1.preferences_pb","packageIdentity":"fixture","lastMigrationKey":null}""").forEach { content ->
-            val root = createTempDirectory("context-settings-damaged")
-            val directory = PluginDataDomainPaths.settingsDirectory(root, PluginDataDomainPaths.scopeId("domain", module("1")))
-            Files.createDirectories(directory)
-            val authority = Files.writeString(directory.resolve("settings-authority.json"), content)
-            val before = Files.readAllBytes(authority)
-            var opened = false
-            val owner = PluginSettingsOwner(root) { _, _ -> opened = true; error("must not open") }
-            assertFailsWith<IllegalArgumentException> { owner.standard(module("1"), "domain") }
-            assertTrue(!opened)
-            assertContentEquals(before, Files.readAllBytes(authority))
-            assertTrue(Files.list(directory).use { files -> files.noneMatch { it.fileName.toString().endsWith(".preferences_pb") } })
-        }
-    }
-
-    @Test
     fun settingsStoreFactoryFailureCancelsItsAllocatedScope() {
         val root = createTempDirectory("context-settings-factory")
         var capturedJob: Job? = null

@@ -108,9 +108,6 @@ internal class StandardBindingPlan private constructor(
                     "ResourceCodec Class identity differs for ${point.name}: $key"
                 }
                 val codec = point.type.cast(graph.get(key))
-                require(contract in codec.supportedContracts) {
-                    "ResourceCodecSupportMismatch: $key does not support $contract"
-                }
                 return listOf(codec)
             }
 

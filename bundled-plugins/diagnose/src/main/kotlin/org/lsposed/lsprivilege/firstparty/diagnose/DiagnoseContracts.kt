@@ -1,6 +1,5 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
-import org.lsposed.lsprivilege.plugin.api.ConfigurationDocument
 import org.lsposed.lsprivilege.plugin.api.ExtensionCardinality
 import org.lsposed.lsprivilege.plugin.api.ExtensionPoint
 import org.lsposed.lsprivilege.plugin.api.PluginContext
@@ -14,7 +13,7 @@ data class DiagnosePlanDocument(
     val displayName: String,
     val checkIds: List<String>,
     val notes: String,
-) : ConfigurationDocument {
+) {
     companion object {
         fun defaultPlan() = DiagnosePlanDocument(1, "Default checks", listOf("app-uid", "runtime"), "")
     }

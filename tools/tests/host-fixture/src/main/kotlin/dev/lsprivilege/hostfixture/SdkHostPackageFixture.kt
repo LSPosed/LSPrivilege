@@ -4,10 +4,8 @@ import kotlinx.coroutines.flow.Flow
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
-import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.RunSessionStopHandler
-import org.lsposed.lsprivilege.plugin.api.ExternalEffectState
 import org.lsposed.lsprivilege.plugin.api.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.AttackSession
 import org.lsposed.lsprivilege.plugin.api.Container
@@ -21,40 +19,32 @@ import org.lsposed.lsprivilege.plugin.api.ResourceCodec
 import org.lsposed.lsprivilege.plugin.ui.AttackUiProfile
 import org.lsposed.lsprivilege.plugin.ui.AttackUiScope
 import androidx.compose.runtime.Composable
-import org.lsposed.lsprivilege.plugin.api.OperationOutcome.Completed
 import java.util.concurrent.CountDownLatch
 import java.nio.file.Files
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.awaitCancellation
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration
 
 private const val PLUGIN_ID = "dev.lsprivilege.hostfixture"
 
 @Serializable
 data class HostFixtureRequest(val value: String)
 
-class HostFixtureSettingsMigration : PluginSettingsMigration {
-    override suspend fun migrate(current: Preferences): Preferences = current.toMutablePreferences().apply {
-        this[stringPreferencesKey("fixture")] = "migrated:${current[stringPreferencesKey("fixture")]}"
-    }
-}
-
 @Operation(id = "attack", displayNameKey = "fixture.attack")
 interface HostFixtureOperations {
     @Operation(id = "run", displayNameKey = "fixture.run", domains = [ExecutionDomain.APP_UID])
-    suspend fun run(request: HostFixtureRequest): OperationOutcome<String>
+    suspend fun run(request: HostFixtureRequest): String
 }
 
 /** Small Attack contribution used by the shared Host runtime fixture. */
-class HostFixtureAttackDefinition(private val plugin: PluginContext) : AttackDefinition<OperationOutcome<String>> {
+class HostFixtureAttackDefinition(private val plugin: PluginContext) : AttackDefinition<String> {
     override val id: String = "fixture-attack"
     override val providerPoints = listOf(
         providerPoint("dev.lsprivilege.hostfixture.provider.primary"),
         providerPoint("dev.lsprivilege.hostfixture.provider.unused"),
     )
-    override fun open(context: PluginContext): AttackSession<OperationOutcome<String>> {
+    override fun open(context: PluginContext): AttackSession<String> {
         if (failNextOpenWithContextClose.compareAndSet(true, false)) {
             poisonContextClose(context, "attack-open")
             error("fixture Attack open failed")
@@ -67,25 +57,25 @@ class HostFixtureAttackDefinition(private val plugin: PluginContext) : AttackDef
     }
 }
 
-class HostFixtureSecondAttackDefinition(private val plugin: PluginContext) : AttackDefinition<OperationOutcome<String>> {
+class HostFixtureSecondAttackDefinition(private val plugin: PluginContext) : AttackDefinition<String> {
     override val id: String = "fixture-attack-2"
     override val providerPoints = listOf(
         providerPoint("dev.lsprivilege.hostfixture.provider.primary"),
         providerPoint("dev.lsprivilege.hostfixture.provider.unused"),
     )
-    override fun open(context: PluginContext): AttackSession<OperationOutcome<String>> = HostFixtureAttackSession(context)
+    override fun open(context: PluginContext): AttackSession<String> = HostFixtureAttackSession(context)
 }
 
-class HostFixtureAttackSession(private val context: PluginContext) : AttackSession<OperationOutcome<String>>, AutoCloseable {
-    var received: OperationOutcome<String>? = null
+class HostFixtureAttackSession(private val context: PluginContext) : AttackSession<String>, AutoCloseable {
+    var received: String? = null
         private set
     val selectedResources = mutableListOf<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>()
-    override suspend fun execute(container: Container): OperationOutcome<String> =
+    override suspend fun execute(container: Container): String =
         container.execute { context.operations.resolve<HostFixtureOperations>().run(HostFixtureRequest("fixture-request")) }
     override fun onResourceSelected(ref: org.lsposed.lsprivilege.plugin.api.ResourceRef<*>) {
         selectedResources += ref
     }
-    override fun onResult(outcome: OperationOutcome<String>) { received = outcome }
+    override fun onResult(outcome: String) { received = outcome }
 
     override fun close() {
         closeCount.incrementAndGet()
@@ -196,7 +186,7 @@ class HostFixtureVersionedProviderDefinition(private val plugin: PluginContext) 
     }
 }
 
-class HostFixtureAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<OperationOutcome<String>> {
+class HostFixtureAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<String> {
     init {
         if (failNextConstructionWithContextClose.compareAndSet(true, false)) {
             poisonContextClose(plugin, "extension-construct")
@@ -204,30 +194,30 @@ class HostFixtureAttackUiProfile(private val plugin: PluginContext) : AttackUiPr
         }
     }
     override val attackId: String = "fixture-attack"
-    @Composable override fun Preparation(scope: AttackUiScope<OperationOutcome<String>>) = Unit
-    @Composable override fun Runtime(scope: AttackUiScope<OperationOutcome<String>>) = Unit
+    @Composable override fun Preparation(scope: AttackUiScope<String>) = Unit
+    @Composable override fun Runtime(scope: AttackUiScope<String>) = Unit
 
     companion object {
         @JvmField val failNextConstructionWithContextClose = java.util.concurrent.atomic.AtomicBoolean(false)
     }
 }
 
-class HostFixtureAlternateAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<OperationOutcome<String>> {
+class HostFixtureAlternateAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<String> {
     override val attackId: String = "fixture-attack"
-    @Composable override fun Preparation(scope: AttackUiScope<OperationOutcome<String>>) = Unit
-    @Composable override fun Runtime(scope: AttackUiScope<OperationOutcome<String>>) = Unit
+    @Composable override fun Preparation(scope: AttackUiScope<String>) = Unit
+    @Composable override fun Runtime(scope: AttackUiScope<String>) = Unit
 }
 
-class HostFixtureWrongAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<OperationOutcome<String>> {
+class HostFixtureWrongAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<String> {
     override val attackId: String = "another-attack"
-    @Composable override fun Preparation(scope: AttackUiScope<OperationOutcome<String>>) = Unit
-    @Composable override fun Runtime(scope: AttackUiScope<OperationOutcome<String>>) = Unit
+    @Composable override fun Preparation(scope: AttackUiScope<String>) = Unit
+    @Composable override fun Runtime(scope: AttackUiScope<String>) = Unit
 }
 
-class HostFixtureSecondAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<OperationOutcome<String>> {
+class HostFixtureSecondAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<String> {
     override val attackId: String = "fixture-attack-2"
-    @Composable override fun Preparation(scope: AttackUiScope<OperationOutcome<String>>) = Unit
-    @Composable override fun Runtime(scope: AttackUiScope<OperationOutcome<String>>) = Unit
+    @Composable override fun Preparation(scope: AttackUiScope<String>) = Unit
+    @Composable override fun Runtime(scope: AttackUiScope<String>) = Unit
 }
 
 @Contribution
@@ -242,7 +232,7 @@ class HostFixtureRunService(private val plugin: PluginContext) : HostFixtureOper
     @Volatile private var stopGate: CountDownLatch? = null
     @Volatile private var activeRunId = "unknown"
 
-    override suspend fun run(request: HostFixtureRequest): OperationOutcome<String> {
+    override suspend fun run(request: HostFixtureRequest): String {
         val mode = request.value.substringBefore(':')
         activeRunId = request.value.substringAfter(':', "unknown")
         if (mode == "cooperative-stop" || mode == "gated-stop-handler") {
@@ -252,7 +242,7 @@ class HostFixtureRunService(private val plugin: PluginContext) : HostFixtureOper
             gate.await()
         }
         logger.info("FIXTURE_RUN $mode")
-        return Completed("ran:$mode", ExternalEffectState.NONE)
+        return "ran:$mode"
     }
 
     override fun requestStop() {

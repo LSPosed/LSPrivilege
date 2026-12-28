@@ -2,21 +2,21 @@ package org.lsposed.lsprivilege.firstparty.kernelsnitch
 
 import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.*
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
-import org.lsposed.lsprivilege.plugin.api.ExternalEffectState
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.KernelSnitchEffect
 import org.lsposed.lsprivilege.plugin.api.Operation
-import org.lsposed.lsprivilege.plugin.api.OperationOutcome
+import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.KernelSnitchResult
 
 object KernelSnitchToolOperation {
     @Operation(id = "kernel.snitch.tool.v1", domains = [ExecutionDomain.APP_UID])
-    fun findMmStruct(request: ExactMmStructFindRequest): OperationOutcome<MmStructFindReport> {
+    fun findMmStruct(request: ExactMmStructFindRequest): KernelSnitchResult<MmStructFindReport> {
         validateConfig(request.config)?.let {
-            return OperationOutcome.Refused("kernel-snitch.request.invalid", it)
+            return KernelSnitchResult.Refused("kernel-snitch.request.invalid", it)
         }
         val allocationSize = 4096UL shl request.config.mmSlabOrder
         if (request.mmStructSlabSize == 0UL || request.mmStructSlabSize > allocationSize ||
             request.deadlineMillis <= 0L
         ) {
-            return OperationOutcome.Refused(
+            return KernelSnitchResult.Refused(
                 "kernel-snitch.request.invalid",
                 "mmStructSlabSize must fit the slab allocation and deadlineMillis must be positive",
             )
@@ -27,31 +27,31 @@ object KernelSnitchToolOperation {
     @Operation(id = "kernel.snitch.tool.v1", domains = [ExecutionDomain.APP_UID])
     fun probeMmStructSlabSize(
         request: MmStructSlabSizeProbeRequest,
-    ): OperationOutcome<MmStructSlabSizeProbeReport> {
+    ): KernelSnitchResult<MmStructSlabSizeProbeReport> {
         return runProbe(request, exactRunner = KernelSnitchNativeRunner::run)
     }
 
-    internal fun exactOutcomeFor(report: MmStructFindReport): OperationOutcome<MmStructFindReport> = when {
-        !report.evidence.cleanupComplete -> OperationOutcome.Unknown(
+    internal fun exactOutcomeFor(report: MmStructFindReport): KernelSnitchResult<MmStructFindReport> = when {
+        !report.evidence.cleanupComplete -> KernelSnitchResult.Unknown(
             "kernel-snitch.cleanup.unknown",
             "native invocation resources did not reach a proven terminal state",
-            ExternalEffectState.HELD,
+            KernelSnitchEffect.HELD,
         )
 
         report.status == "FOUND" || report.status == "NOT_FOUND" ->
-            OperationOutcome.Completed(report, ExternalEffectState.NONE)
+            KernelSnitchResult.Completed(report, KernelSnitchEffect.NONE)
 
-        report.status == "DEADLINE" -> OperationOutcome.Failed(
+        report.status == "DEADLINE" -> KernelSnitchResult.Failed(
             "kernel-snitch.deadline",
             "native exact-size lookup reached its caller-declared deadline at ${report.evidence.terminalStage}",
-            ExternalEffectState.NONE,
+            KernelSnitchEffect.NONE,
         )
 
-        else -> OperationOutcome.Failed(
+        else -> KernelSnitchResult.Failed(
             "kernel-snitch.native.failure",
             "native exact-size lookup failed with ${report.status} at ${report.evidence.terminalStage} " +
                     "(errno=${report.evidence.systemErrno})",
-            ExternalEffectState.NONE,
+            KernelSnitchEffect.NONE,
         )
     }
 
@@ -59,12 +59,12 @@ object KernelSnitchToolOperation {
         request: MmStructSlabSizeProbeRequest,
         nanoTime: () -> Long = System::nanoTime,
         exactRunner: (ExactMmStructFindRequest) -> MmStructFindReport,
-    ): OperationOutcome<MmStructSlabSizeProbeReport> {
+    ): KernelSnitchResult<MmStructSlabSizeProbeReport> {
         validateConfig(request.config)?.let {
-            return OperationOutcome.Refused("kernel-snitch.request.invalid", it)
+            return KernelSnitchResult.Refused("kernel-snitch.request.invalid", it)
         }
         if (request.perSizeDeadlineMillis <= 0L || request.overallDeadlineMillis <= 0L) {
-            return OperationOutcome.Refused(
+            return KernelSnitchResult.Refused(
                 "kernel-snitch.request.invalid",
                 "probe deadlines must be positive",
             )
@@ -73,7 +73,7 @@ object KernelSnitchToolOperation {
         val overallDeadline = deadlineAfter(started, request.overallDeadlineMillis)
         val generated = runCatching { SlabSizeCandidatePolicy.generate(request.candidates, request.config) }
             .getOrElse {
-                return OperationOutcome.Refused(
+                return KernelSnitchResult.Refused(
                     "kernel-snitch.candidates.invalid",
                     it.message ?: "candidate policy is invalid",
                 )
@@ -117,10 +117,10 @@ object KernelSnitchToolOperation {
                 report.evidence,
             )
             if (!report.evidence.cleanupComplete) {
-                return OperationOutcome.Unknown(
+                return KernelSnitchResult.Unknown(
                     "kernel-snitch.cleanup.unknown",
                     "native candidate resources did not reach a proven terminal state",
-                    ExternalEffectState.HELD,
+                    KernelSnitchEffect.HELD,
                 )
             }
             if (report.address != null && report.status == "FOUND") {
@@ -128,23 +128,23 @@ object KernelSnitchToolOperation {
                 continue
             }
             if (report.status !in setOf("NOT_FOUND", "DEADLINE", "INVALID_ADDRESS")) {
-                return OperationOutcome.Failed(
+                return KernelSnitchResult.Failed(
                     "kernel-snitch.native.failure",
                     "probe stopped after ${report.status} at ${report.evidence.terminalStage} " +
                             "(errno=${report.evidence.systemErrno})",
-                    ExternalEffectState.NONE,
+                    KernelSnitchEffect.NONE,
                 )
             }
         }
         if (nanoTime() >= overallDeadline) {
-            return OperationOutcome.Failed(
+            return KernelSnitchResult.Failed(
                 "kernel-snitch.deadline",
                 "slab-size probe exhausted its overall deadline after ${attempts.size} attempts",
-                ExternalEffectState.NONE,
+                KernelSnitchEffect.NONE,
             )
         }
         if (matchingCandidates.isNotEmpty()) {
-            return OperationOutcome.Completed(
+            return KernelSnitchResult.Completed(
                 MmStructSlabSizeProbeReport(
                     "CANDIDATE_MATCHES",
                     null,
@@ -158,10 +158,10 @@ object KernelSnitchToolOperation {
                     attempts,
                     matchingCandidates,
                 ),
-                ExternalEffectState.NONE,
+                KernelSnitchEffect.NONE,
             )
         }
-        return OperationOutcome.Completed(
+        return KernelSnitchResult.Completed(
             MmStructSlabSizeProbeReport(
                 "NOT_FOUND",
                 null,
@@ -175,7 +175,7 @@ object KernelSnitchToolOperation {
                 attempts,
                 emptyList(),
             ),
-            ExternalEffectState.NONE,
+            KernelSnitchEffect.NONE,
         )
     }
 

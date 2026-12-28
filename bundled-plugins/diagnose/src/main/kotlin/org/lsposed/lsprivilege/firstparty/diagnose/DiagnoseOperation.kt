@@ -5,8 +5,6 @@ import org.lsposed.lsprivilege.plugin.api.*
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
-import org.lsposed.lsprivilege.plugin.api.OperationOutcome
-import org.lsposed.lsprivilege.plugin.api.ExternalEffectState
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
 
@@ -73,11 +71,10 @@ class DiagnoseOperation(
         ExtensionPointName("diagnose.checks", DiagnoseCheck::class.java),
     ).map { it.run(context) }
 
-    suspend fun run(request: DiagnoseRequest): OperationOutcome<DiagnoseReport> {
+    suspend fun run(request: DiagnoseRequest): DiagnoseReport {
         val contextChecks = DiagnoseContextServices.workerChecks(context)
         val declaredChecks = checks()
-        return OperationOutcome.Completed(
-            DiagnoseReport(
+        return DiagnoseReport(
                 label = request.label,
                 planRevision = request.plan.revision,
                 checks = listOf(
@@ -85,8 +82,6 @@ class DiagnoseOperation(
                     DiagnoseCheckResult("plan", request.planDocument?.checkIds?.isNotEmpty() == true,
                         request.planDocument?.displayName ?: "Plan snapshot was unavailable"),
                 ) + declaredChecks + contextChecks,
-            ),
-            ExternalEffectState.NONE,
         )
     }
 }

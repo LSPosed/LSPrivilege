@@ -99,12 +99,3 @@ interface PluginStorage {
 
     fun resolveTemporary(relative: String): Path
 }
-
-/**
- * Explicit, exact-extension-owned settings schema migration. Implementations must expose a
- * public no-argument constructor; the Host resolves the declared point/id in the exact module
- * class loader before a context for the new schema is opened.
- */
-fun interface PluginSettingsMigration {
-    suspend fun migrate(current: Preferences): Preferences
-}

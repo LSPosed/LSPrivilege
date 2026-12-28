@@ -183,9 +183,22 @@ class DiagnoseContainer(private val context: PluginContext) {
         check(context.resourceLibrary.delete(ref, ref.revision) == ResourceDeleteResult.Deleted)
     }
 
-    suspend fun checkNewGeneration() {
-        check(context.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "migrated:old")
-        check(Files.readAllBytes(context.storage.resolveData("domain-marker.txt")).decodeToString() == "migrated:old")
+    suspend fun updateSharedServices() {
+        check(context.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "old")
+        check(Files.readAllBytes(context.storage.resolveData("domain-marker.txt")).decodeToString() == "old")
+        context.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "updated-by-host" }
+        Files.write(context.storage.resolveData("domain-marker.txt"), "updated-by-host".encodeToByteArray())
+    }
+
+    suspend fun checkSharedWorkerWrite() {
+        check(context.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "old-written-by-worker")
+        check(Files.readAllBytes(context.storage.resolveData("domain-marker.txt")).decodeToString() == "old-written-by-worker")
+    }
+
+    suspend fun prepareIndependentServices() {
+        context.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "other-domain" }
+        Files.write(context.storage.resolveData("domain-marker.txt"), "other-domain".encodeToByteArray())
+        prepareFrozenResources()
     }
 
     suspend fun verifyFrozenServices(container: Container): List<Int> {
@@ -202,8 +215,8 @@ class DiagnoseContainer(private val context: PluginContext) {
             val key = stringPreferencesKey("diagnose.domain.marker")
             check(settings === capturedContext.settings)
             check(storage === capturedContext.storage)
-            check(settings.data.first()[key] == "old")
-            check(Files.readAllBytes(storage.resolveData("domain-marker.txt")).decodeToString() == "old")
+            check(settings.data.first()[key] == "updated-by-host")
+            check(Files.readAllBytes(storage.resolveData("domain-marker.txt")).decodeToString() == "updated-by-host")
             settings.edit { it[key] = "old-written-by-worker" }
             Files.write(storage.resolveData("domain-marker.txt"), "old-written-by-worker".encodeToByteArray())
             check(snapshot.read().containerStamp == "before-delete")
@@ -253,7 +266,7 @@ class DiagnoseContainer(private val context: PluginContext) {
             val second = other()
             check(first[4].javaClass.name == second[4].javaClass.name && first[4].javaClass !== second[4].javaClass)
             check(first[0] == "old" && first[1] == "old")
-            check(second[0] == "migrated:old" && second[1] == "migrated:old")
+            check(second[0] == "other-domain" && second[1] == "other-domain")
             check((first[3] as String).startsWith("captured-reference|"))
             check((second[3] as String).startsWith("captured-reference|"))
             listOf(first, second)

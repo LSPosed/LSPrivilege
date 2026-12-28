@@ -21,8 +21,6 @@ import org.lsposed.lsprivilege.plugin.api.*
 internal data class ResolvedResourceBindings<T : Any>(
     val contract: ResourceContractId,
     val codec: ResourceCodec<T>,
-    val matcher: ResourceMatcher<T>?,
-    val hooks: ResourceCrudHooks<T>?,
 )
 
 internal interface ResourceBindingResolver {
@@ -68,12 +66,10 @@ private object DefaultResourceBindingResolver : ResourceBindingResolver {
         ResolvedResourceBindings(
             contract,
             requireNotNull(type.codec) { "resource type ${type.id} has no codec" }.also { codec ->
-                require(contract in type.acceptedContracts && codec.supports(type, contract)) {
+                require(contract in type.acceptedContracts) {
                     "resource contract $contract is unsupported for type ${type.id}"
                 }
             },
-            null,
-            null,
         )
 }
 
@@ -327,16 +323,11 @@ internal class FileResourceLibrary(
         val resolved = runCatching { bindings.resolve(type, contract) }.getOrElse {
             return ResourceMutationResult.UnsupportedContract(contract)
         }
-        val normalized = normalize(resolved, ResourceCommitRequest(type, value, null, origin))
-            ?: return ResourceMutationResult.ValidationFailed("RESOURCE_HOOK_REJECTED")
-        if (resolved.matcher?.matches(normalized) == false) {
-            return ResourceMutationResult.ValidationFailed("RESOURCE_MATCH_REJECTED")
-        }
-        val bytes = encode(resolved.codec, contract, normalized)
+        val bytes = encode(resolved.codec, contract, value)
             ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
         return publish(
             type, contract, UUID.randomUUID().toString(), 1, bytes, origin,
-            mediaType, display, resolved.hooks, normalized,
+            mediaType, display, value,
         )
     }
 
@@ -360,13 +351,7 @@ internal class FileResourceLibrary(
             return ResourceMutationResult.UnsupportedContract(request.ref.contract)
         }
         val previousApi = previous.toApi<T>()
-        val value = normalize(
-            resolved,
-            ResourceCommitRequest(type, request.value, previousApi, previous.origin.toApi()),
-        ) ?: return ResourceMutationResult.ValidationFailed("RESOURCE_HOOK_REJECTED")
-        if (resolved.matcher?.matches(value) == false) {
-            return ResourceMutationResult.ValidationFailed("RESOURCE_MATCH_REJECTED")
-        }
+        val value = request.value
         val bytes = encode(resolved.codec, request.ref.contract, value)
             ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
         if (previous.origin.kind == "package") {
@@ -375,14 +360,14 @@ internal class FileResourceLibrary(
                 ResourceOrigin.Derived(previousApi.ref, null),
                 request.mediaType ?: previous.mediaType,
                 request.display ?: previous.display.toApi(),
-                resolved.hooks, value,
+                value,
                 inheritedFrom = previous,
             )
         }
         return publish(
             type, request.ref.contract, previous.id, previous.revision + 1, bytes, previous.origin.toApi(),
             request.mediaType ?: previous.mediaType,
-            request.display ?: previous.display.toApi(), resolved.hooks, value,
+            request.display ?: previous.display.toApi(), value,
             expectedPrevious = previous, inheritedFrom = previous,
         )
     }
@@ -399,8 +384,7 @@ internal class FileResourceLibrary(
         val resolver = importBindings ?: bindings
         val sourceBindings = runCatching {
             resolver.resolve(
-                type.copy(acceptedContracts = type.acceptedContracts + request.sourceContract,
-                    matcherPoint = null, hooksPoint = null),
+                type.copy(acceptedContracts = type.acceptedContracts + request.sourceContract),
                 request.sourceContract,
             )
         }.getOrElse { return ResourceMutationResult.UnsupportedContract(request.sourceContract) }
@@ -425,17 +409,9 @@ internal class FileResourceLibrary(
         val decoded = runCatching { resolved.codec.decode(request.targetContract, converted.copyOf()) }.getOrElse {
             return ResourceMutationResult.DecodeFailed("RESOURCE_DECODE_FAILED")
         }
-        val normalized = normalize(resolved, ResourceCommitRequest(type, decoded, null, request.origin))
-            ?: return ResourceMutationResult.ValidationFailed("RESOURCE_HOOK_REJECTED")
-        if (resolved.matcher?.matches(normalized) == false) {
-            return ResourceMutationResult.ValidationFailed("RESOURCE_MATCH_REJECTED")
-        }
-        val content = if (resolved.hooks == null) converted else
-            encode(resolved.codec, request.targetContract, normalized)
-                ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
         return publish(
-            type, request.targetContract, UUID.randomUUID().toString(), 1, content, request.origin,
-            request.origin.mediaType, request.display, resolved.hooks, normalized,
+            type, request.targetContract, UUID.randomUUID().toString(), 1, converted, request.origin,
+            request.origin.mediaType, request.display, decoded,
             sourceBytes = originalBytes,
             sourceContract = request.sourceContract,
         )
@@ -624,15 +600,11 @@ internal class FileResourceLibrary(
         val resolved = runCatching { bindings.resolve(type, source.contract) }.getOrElse {
             return ResourceMutationResult.UnsupportedContract(source.contract)
         }
-        val normalized = normalize(
-            resolved,
-            ResourceCommitRequest(type, value, current.toApi(), ResourceOrigin.Derived(source, null)),
-        ) ?: return ResourceMutationResult.ValidationFailed("RESOURCE_HOOK_REJECTED")
-        val bytes = encode(resolved.codec, source.contract, normalized)
+        val bytes = encode(resolved.codec, source.contract, value)
             ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
         return publish(
             type, source.contract, UUID.randomUUID().toString(), 1, bytes, ResourceOrigin.Derived(source, null),
-            current.mediaType, display ?: current.display.toApi(), resolved.hooks, normalized,
+            current.mediaType, display ?: current.display.toApi(), value,
             inheritedFrom = current,
         )
     }
@@ -683,161 +655,6 @@ internal class FileResourceLibrary(
         }
     }
 
-    internal fun migrationAuthority(descriptor: PluginMigrationDescriptor): PluginMigrationAuthority {
-        require(descriptor.owner == owner && descriptor.scopeKind == PluginMigrationScopeKind.RESOURCE) {
-            "resource migration descriptor does not belong to this library"
-        }
-        return ResourceMigrationAuthority(descriptor)
-    }
-
-    internal fun migrationRecoveryAuthority(): PluginMigrationRecoveryAuthority =
-        object : PluginMigrationRecoveryAuthority {
-            override fun committed(idempotencyKey: String): MigrationCommitFact? =
-                migrationCommitted(idempotencyKey)
-
-            override fun recoverOutputs(referenced: Set<HostObjectRef>): HostObjectRecovery =
-                recoverMigrationOutputs(referenced)
-        }
-
-    private fun migrationCommitted(idempotencyKey: String): MigrationCommitFact? = runBlocking {
-        migrationFact(idempotencyKey)
-    }
-
-    private suspend fun migrationFact(key: String): MigrationCommitFact? {
-        val commit = dao.migration(key) ?: return null
-        return MigrationCommitFact(key, commit.selectionIdentity, commit.generation, dao.migrationOutputs(key).map {
-            MigrationPreparedObject(it.id, it.mediaType, HostObjectRef(it.objectKey, it.length, it.digest),
-                it.contractId?.let(::ResourceContractId))
-        })
-    }
-
-    private fun recoverMigrationOutputs(referenced: Set<HostObjectRef>): HostObjectRecovery = runBlocking {
-        recoverContents(referenced)
-    }
-
-    private inner class ResourceMigrationAuthority(
-        private val descriptor: PluginMigrationDescriptor,
-    ) : PluginMigrationAuthority {
-        override fun committed(idempotencyKey: String): MigrationCommitFact? = migrationCommitted(idempotencyKey)
-
-        override fun freeze(descriptor: PluginMigrationDescriptor): FrozenMigrationAuthority = runBlocking {
-            require(descriptor == this@ResourceMigrationAuthority.descriptor)
-            val holds = ArrayList<DataContentRetention>()
-            try {
-                database.withWriteTransaction {
-                    require((dao.schemaVersion(descriptor.scopeId) ?: 0L) == descriptor.fromVersion) {
-                        "resource migration source schema does not match the active authority"
-                    }
-                    val records = dao.currentRecords(descriptor.scopeId).filter { it.origin.kind != "package" }
-                    require(records.all { ResourceContractId(it.contractId) == descriptor.sourceContract }) {
-                        "resource migration input contract differs from descriptor"
-                    }
-                    val inputs = records.map { record ->
-                        val held = record.objectRefs().associateWith { retain(it).also(holds::add) }
-                        PluginMigrationInput(record.id, record.revision, record.mediaType,
-                            requireNotNull(held[record.objectRef()]).payload, ResourceContractId(record.contractId))
-                    }
-                    FrozenResourceMigrationAuthority(
-                        listOf(descriptor.implementation.module.plugin.feature.toString(),
-                            descriptor.implementation.module.plugin.archiveSha256, descriptor.implementation.module.artifact.toString(),
-                            descriptor.implementation.module.contentSha256).joinToString("|"),
-                        dao.authority().generation, inputs, records.map { MigrationInputRevision(it.id, it.revision) },
-                        records, holds,
-                    )
-                }
-            } catch (error: Throwable) {
-                withContext(NonCancellable) {
-                    holds.asReversed().forEach { runCatching { release(it) }.onFailure(error::addSuppressed) }
-                }
-                throw error
-            }
-        }
-
-        override fun prepareOutput(
-            id: String,
-            mediaType: String,
-            payload: ReadablePayload,
-            maximumLength: Long,
-        ): Pair<MigrationPreparedObject, PreparedHostObject> = prepareOutput(
-            id,
-            mediaType,
-            payload,
-            maximumLength,
-            descriptor.targetContract,
-        )
-
-        override fun prepareOutput(
-            id: String,
-            mediaType: String,
-            payload: ReadablePayload,
-            maximumLength: Long,
-            contract: ResourceContractId?,
-        ): Pair<MigrationPreparedObject, PreparedHostObject> = runBlocking {
-            val target = requireNotNull(contract).also {
-                require(it == descriptor.targetContract) {
-                    "resource migration output contract differs from descriptor"
-                }
-            }
-            val prepared = payload.open().use { reader ->
-                val input = object : java.io.InputStream() {
-                    override fun read(): Int {
-                        val one = ByteArray(1)
-                        return if (reader.read(one, 0, 1) < 0) -1 else one[0].toInt() and 255
-                    }
-                    override fun read(bytes: ByteArray, offset: Int, length: Int) = reader.read(bytes, offset, length)
-                }
-                prepareContent(MIGRATION_OUTPUT_OWNER, input, minOf(maximumLength, MAX_RESOURCE_BYTES), payload as? MigrationByteArrayPayload)
-            }
-            MigrationPreparedObject(id, mediaType, prepared.ref, target) to prepared
-        }
-
-        override fun recoverOutputs(referenced: Set<HostObjectRef>): HostObjectRecovery =
-            recoverMigrationOutputs(referenced)
-
-        override fun commit(
-            descriptor: PluginMigrationDescriptor,
-            expected: FrozenMigrationAuthority,
-            outputs: List<MigrationPreparedObject>,
-        ): MigrationAuthorityCommitResult = runBlocking<MigrationAuthorityCommitResult> {
-            require(descriptor == this@ResourceMigrationAuthority.descriptor)
-            val frozen = expected as? FrozenResourceMigrationAuthority
-                ?: return@runBlocking MigrationAuthorityCommitResult.Stale("resource freeze owner is missing")
-            database.withWriteTransaction<MigrationAuthorityCommitResult> {
-                migrationFact(descriptor.idempotencyKey)?.let { return@withWriteTransaction MigrationAuthorityCommitResult.Committed(it) }
-                val current = dao.currentRecords(descriptor.scopeId).filter { it.origin.kind != "package" }
-                if (dao.authority().generation != frozen.generation ||
-                    (dao.schemaVersion(descriptor.scopeId) ?: 0L) != descriptor.fromVersion || current != frozen.records
-                ) return@withWriteTransaction MigrationAuthorityCommitResult.Stale("resource authority changed")
-                if (outputs.map { it.id }.toSet() != current.map { it.id }.toSet() || outputs.size != current.size ||
-                    outputs.any { it.contract != descriptor.targetContract }
-                ) return@withWriteTransaction MigrationAuthorityCommitResult.Stale("resource migration outputs changed")
-                val byId = outputs.associateBy { it.id }
-                current.forEach { previous ->
-                    val output = requireNotNull(byId[previous.id])
-                    val content = requireNotNull(dao.objectRow(output.ref.key))
-                    require(content.ref() == output.ref) { "Migration prepared object identity changed" }
-                    val hadDocument = dao.exactDocument(previous.id, previous.revision, previous.typeId) != null
-                    require(!hadDocument || content.schemaJson != null && content.bodyJson != null) {
-                        "Typed migration output has no prepared logical document"
-                    }
-                    if (content.schemaJson != null && content.bodyJson != null) dao.document(ResourceDocumentRow(
-                        previous.id, previous.revision + 1, previous.typeId, content.schemaJson, content.bodyJson))
-                    publishRecord(previous.copy(revision = previous.revision + 1, objectKey = output.ref.key,
-                        length = output.ref.length, digest = output.ref.sha256, mediaType = output.mediaType,
-                        contractId = requireNotNull(output.contract).value))
-                }
-                val generation = frozen.generation + 1
-                dao.generation(generation)
-                dao.schema(ResourceSchemaRow(descriptor.scopeId, descriptor.toVersion))
-                dao.migration(ResourceMigrationCommitRow(descriptor.idempotencyKey, frozen.selectionIdentity, generation))
-                dao.migrationOutputs(outputs.map { ResourceMigrationOutputRow(descriptor.idempotencyKey, it.id,
-                    it.mediaType, it.ref.key, it.ref.length, it.ref.sha256, it.contract?.value) })
-                MigrationAuthorityCommitResult.Committed(MigrationCommitFact(descriptor.idempotencyKey,
-                    frozen.selectionIdentity, generation, outputs))
-            }
-        }
-    }
-
     private suspend fun <T : Any> publish(
         type: ResourceType<T>,
         contract: ResourceContractId,
@@ -847,7 +664,6 @@ internal class FileResourceLibrary(
         origin: ResourceOrigin,
         mediaType: String,
         display: ResourceDisplayMetadata,
-        hooks: ResourceCrudHooks<T>?,
         value: T,
         expectedPrevious: StoredResourceRecord? = null,
         inheritedFrom: StoredResourceRecord? = null,
@@ -867,7 +683,6 @@ internal class FileResourceLibrary(
         @Suppress("UNCHECKED_CAST")
         val result = storage<ResourceMutationResult<T>>("publish", type.id, contract, id, revision,
             contentBytes, origin, mediaType, display, document, expectedPrevious, inheritedFrom, originalBytes, sourceContract)
-        (result as? ResourceMutationResult.Committed)?.let { runCatching { hooks?.afterCommit(it.record) } }
         return result
     }
 
@@ -934,8 +749,8 @@ internal class FileResourceLibrary(
         try { prepared.commit() } catch (_: Throwable) { prepared.deferToRecovery() }
     }
 
-    private suspend fun prepareContent(objectOwner: String, input: java.io.InputStream, maximumLength: Long, document: MigrationByteArrayPayload? = null): PreparedHostObject =
-        prepareDataContent(database, objects, objectOwner, maximumLength, document) { it.writeFrom(input) }
+    private suspend fun prepareContent(objectOwner: String, input: java.io.InputStream, maximumLength: Long): PreparedHostObject =
+        prepareDataContent(database, objects, objectOwner, maximumLength) { it.writeFrom(input) }
 
     private suspend fun requireAvailable(ref: HostObjectRef) = requireDataContent(database, ref)
 
@@ -964,18 +779,9 @@ internal class FileResourceLibrary(
 
     private suspend fun collectDeleting() = collectDataContents(database, objects)
 
-    private suspend fun recoverContents(externalMigrationReferences: Set<HostObjectRef> = emptySet()): HostObjectRecovery {
-        collectDataContents(database, objects, externalMigrationReferences, recoverPreparing = true)
+    private suspend fun recoverContents(): HostObjectRecovery {
+        collectDataContents(database, objects, recoverPreparing = true)
         return HostObjectRecovery(emptyList(), emptyList(), emptyList())
-    }
-
-    private fun <T : Any> normalize(
-        resolved: ResolvedResourceBindings<T>,
-        request: ResourceCommitRequest<T>,
-    ): T? = when (val result = resolved.hooks?.beforeCommit(request)) {
-        null -> request.value
-        is ResourceHookResult.Accept -> result.value
-        is ResourceHookResult.Reject -> null
     }
 
     private fun <T : Any> encode(
@@ -983,23 +789,14 @@ internal class FileResourceLibrary(
         contract: ResourceContractId,
         value: T,
     ): ByteArray? = runCatching {
-        require(contract in codec.supportedContracts || codec.supportedContracts.isEmpty()) {
-            "codec does not support $contract"
-        }
         codec.encode(contract, value)
     }.getOrNull()
 
     private companion object {
         const val OBJECT_OWNER = "resources"
-        const val MIGRATION_OUTPUT_OWNER = "resource-migration-outputs"
         const val MAX_RESOURCE_BYTES = 64L * 1024L * 1024L
     }
 }
-
-private fun <T : Any> ResourceCodec<T>.supports(
-    type: ResourceType<T>,
-    contract: ResourceContractId,
-): Boolean = contract in supportedContracts || (supportedContracts.isEmpty() && contract == type.defaultContract)
 
 internal class LeasedResourceExportSource(
     override val ref: ResourceRef<*>,
@@ -1014,21 +811,6 @@ internal class LeasedResourceExportSource(
     private val metadata: StoredResourceRecord,
 ) : FrozenExportSource.Resource {
     override fun close() = lease.close()
-}
-
-private class FrozenResourceMigrationAuthority(
-    override val selectionIdentity: String,
-    override val generation: Long,
-    override val inputs: List<PluginMigrationInput>,
-    override val revisions: List<MigrationInputRevision>,
-    val records: List<StoredResourceRecord>,
-    private val leases: List<AutoCloseable>,
-) : FrozenMigrationAuthority {
-    override fun close() {
-        val failures = ArrayList<Throwable>()
-        leases.asReversed().forEach { lease -> runCatching { lease.close() }.onFailure(failures::add) }
-        if (failures.isNotEmpty()) throw PluginRuntimeCloseException("resource migration input leases failed to close", failures)
-    }
 }
 
 @Entity(tableName = "resource_revisions", primaryKeys = ["id", "revision", "typeId"])

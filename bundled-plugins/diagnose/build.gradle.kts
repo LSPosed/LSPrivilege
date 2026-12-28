@@ -56,24 +56,9 @@ androidPlugin {
             "Bundled plan", "application/json")
         canonicalCodec("org.lsposed.lsprivilege.firstparty.diagnose.plan",
             "org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanCodec")
-        resourceMigration("diagnose.package-copy", "diagnose.packaged-plan", 0, 1, "diagnose.migration",
-            "org.lsposed.lsprivilege.firstparty.diagnose.plan", "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
         artifact("diagnose.fixture", "diagnose.fixture", "diagnose.packaged", "Bundled Diagnose fixture", "text/plain")
         canonicalCodec("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
             "org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanCodec")
-        resourceMigration("diagnose.plan-to-legacy", "org.lsposed.lsprivilege.firstparty.diagnose.plan", 0, 1,
-            "diagnose.migration", "org.lsposed.lsprivilege.firstparty.diagnose.plan",
-            "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
-        resourceMigration("diagnose.plan-stale", "org.lsposed.lsprivilege.firstparty.diagnose.plan", 1, 3,
-            "diagnose.migration", "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
-            "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
-        resourceMigration("diagnose.plan-rejected", "org.lsposed.lsprivilege.firstparty.diagnose.plan", 1, 2,
-            "diagnose.migration", "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
-            "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
-        settingsMigration("diagnose.settings-v0-v1", 0, 1, "diagnose.settings-migration")
-        settingsMigration("diagnose.settings-empty", 0, 1, "diagnose.empty-settings-migration")
-        storageMigration("diagnose.storage-v0-v1", 0, 1, "diagnose.storage-migration")
-        storageMigration("diagnose.storage-rejected", 1, 2, "diagnose.storage-migration")
     }
     content {
         file("diagnose.packaged-plan", "diagnose-package-plan.json", "application/json")

@@ -8,7 +8,6 @@ import org.lsposed.lsprivilege.plugin.api.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.AttackSession
 import org.lsposed.lsprivilege.plugin.api.AttackInputException
 import org.lsposed.lsprivilege.plugin.api.Container
-import org.lsposed.lsprivilege.plugin.api.OperationOutcome
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.api.ResourceType
@@ -25,14 +24,14 @@ internal val planType = ResourceType.of("org.lsposed.lsprivilege.firstparty.diag
 
 @Contribution
 class DiagnoseAttackDefinition(@Suppress("unused") private val pluginContext: PluginContext) :
-    AttackDefinition<OperationOutcome<DiagnoseReport>> {
+    AttackDefinition<DiagnoseReport> {
     override val id: String = "org.lsposed.lsprivilege.firstparty.diagnose"
     @Suppress("UNCHECKED_CAST")
     override val providerPoints = listOf(
         ExtensionPointName("diagnose.planProviders", org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)
             as ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<*>>,
     )
-    override fun open(context: PluginContext): AttackSession<OperationOutcome<DiagnoseReport>> {
+    override fun open(context: PluginContext): AttackSession<DiagnoseReport> {
         nextOpenFailure.getAndSet(null)?.let { throw it }
         return DiagnoseSession(context)
     }
@@ -44,7 +43,7 @@ class DiagnoseAttackDefinition(@Suppress("unused") private val pluginContext: Pl
 
 class DiagnoseSession(
     private val context: PluginContext,
-) : AttackSession<OperationOutcome<DiagnoseReport>>, AutoCloseable {
+) : AttackSession<DiagnoseReport>, AutoCloseable {
     var nextCloseFailure: RuntimeException? = null
     var closeCalls: Int = 0
         private set
@@ -86,14 +85,14 @@ class DiagnoseSession(
             .also { if (it.label.isBlank()) throw AttackInputException("Enter a report label") }
     }
 
-    override suspend fun execute(container: Container): OperationOutcome<DiagnoseReport> {
+    override suspend fun execute(container: Container): DiagnoseReport {
         DiagnoseContextServices.prepareApp(context)
         val request = buildRequest()
         return container.execute { context.operations.resolve<DiagnoseOperation>().run(request) }
     }
 
-    override fun onResult(outcome: OperationOutcome<DiagnoseReport>) {
-        report.value = (outcome as? OperationOutcome.Completed)?.value
+    override fun onResult(outcome: DiagnoseReport) {
+        report.value = outcome
     }
 
     override fun close() {
@@ -106,13 +105,13 @@ class DiagnoseSession(
 
 @Contribution
 class DiagnoseUiProfile(@Suppress("unused") private val pluginContext: PluginContext) :
-    AttackUiProfile<OperationOutcome<DiagnoseReport>> {
+    AttackUiProfile<DiagnoseReport> {
     override val attackId: String get() = attackIdOverride ?: "org.lsposed.lsprivilege.firstparty.diagnose"
 
     companion object {
         @JvmField var attackIdOverride: String? = null
     }
-    @Composable override fun Preparation(scope: AttackUiScope<OperationOutcome<DiagnoseReport>>) {
+    @Composable override fun Preparation(scope: AttackUiScope<DiagnoseReport>) {
         val session = scope.session as DiagnoseSession
         val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
         androidx.compose.material3.OutlinedTextField(
@@ -132,11 +131,11 @@ class DiagnoseUiProfile(@Suppress("unused") private val pluginContext: PluginCon
         androidx.compose.material3.Text(session.plan.value.displayName, modifier = androidx.compose.ui.Modifier.testTag("diagnose.plan-name"))
     }
 
-    @Composable override fun Runtime(scope: AttackUiScope<OperationOutcome<DiagnoseReport>>) {
+    @Composable override fun Runtime(scope: AttackUiScope<DiagnoseReport>) {
         val outcome = scope.outcomeState.value
         val failure = scope.infrastructureFailureState.value
         val inputFailure = scope.inputFailureState.value
-        val report = (outcome as? OperationOutcome.Completed)?.value
+        val report = outcome
         androidx.compose.material3.Text(
             outcome?.toString() ?: failure?.message ?: inputFailure?.message ?: "Waiting",
             modifier = androidx.compose.ui.Modifier.testTag("diagnose.runtime-result"),
@@ -162,7 +161,7 @@ object DiagnosePlanCodec : DiagnosePlanCodecContract {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = false }
     val currentContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan")
     val legacyContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
-    override val supportedContracts = setOf(currentContract, legacyContract)
+    private val supportedContracts = setOf(currentContract, legacyContract)
     @JvmField val pauseNextEncoding = java.util.concurrent.atomic.AtomicBoolean()
     @JvmField val encodingEntered = java.util.concurrent.CountDownLatch(1)
     @JvmField val releaseEncoding = java.util.concurrent.CountDownLatch(1)

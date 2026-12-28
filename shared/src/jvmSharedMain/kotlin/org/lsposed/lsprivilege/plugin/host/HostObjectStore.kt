@@ -191,7 +191,7 @@ internal class HostObjectStore(root: Path, sharedDatabase: DataDatabaseHandle? =
         // Never hold the file lock while waiting for Room: reservation takes locks in the opposite order.
         runBlocking {
             database.withWriteTransaction {
-                check(database.resources().completeObject(key, length, sha256, null, null) == 1) { "content preparation changed" }
+                check(database.resources().completeObject(key, length, sha256) == 1) { "content preparation changed" }
             }
         }
         return PreparedHostObject(this, transactionId, owner, ref)

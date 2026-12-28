@@ -43,8 +43,6 @@ data class ResourceType<T : Any>(
     val acceptedContracts: Set<ResourceContractId> = setOf(defaultContract),
     val codec: ResourceCodec<T>? = null,
     val codecPoint: ExtensionPointName<ResourceCodec<T>>? = null,
-    val matcherPoint: ExtensionPointName<ResourceMatcher<T>>? = null,
-    val hooksPoint: ExtensionPointName<ResourceCrudHooks<T>>? = null,
 ) {
     init {
         require(id.isNotBlank()) { "resource type id must not be blank" }
@@ -61,10 +59,8 @@ data class ResourceType<T : Any>(
             acceptedContracts: Set<ResourceContractId> = setOf(defaultContract),
             codec: ResourceCodec<T>? = null,
             codecPoint: ExtensionPointName<ResourceCodec<T>>? = null,
-            matcherPoint: ExtensionPointName<ResourceMatcher<T>>? = null,
-            hooksPoint: ExtensionPointName<ResourceCrudHooks<T>>? = null,
         ): ResourceType<T> = ResourceType(id, typeOf<T>(), defaultContract, acceptedContracts,
-            codec, codecPoint, matcherPoint, hooksPoint)
+            codec, codecPoint)
 
         inline fun <reified T : Any> of(id: String, codec: ResourceCodec<T>?): ResourceType<T> =
             ResourceType(id, typeOf<T>(), codec = codec)
@@ -72,7 +68,6 @@ data class ResourceType<T : Any>(
 }
 
 interface ResourceCodec<T : Any> {
-    val supportedContracts: Set<ResourceContractId> get() = emptySet()
     fun encode(value: T): ByteArray = error("codec must implement contract-aware encode")
     fun decode(bytes: ByteArray): T = error("codec must implement contract-aware decode")
     fun encode(contract: ResourceContractId, value: T): ByteArray = encode(value)
@@ -83,31 +78,6 @@ interface ResourceContractConverter {
     val sourceContract: ResourceContractId
     val targetContract: ResourceContractId
     fun convert(bytes: ByteArray): ByteArray
-}
-
-interface ResourceMatcher<T : Any> {
-    fun matches(value: T): Boolean
-}
-
-interface ResourceCrudHooks<T : Any> {
-    fun beforeCommit(request: ResourceCommitRequest<T>): ResourceHookResult<T> =
-        ResourceHookResult.Accept(request.value)
-
-    fun afterCommit(record: ResourceRecord<T>) {}
-}
-
-data class ResourceCommitRequest<T : Any>(
-    val type: ResourceType<T>,
-    val value: T,
-    val previous: ResourceRecord<T>?,
-    val origin: ResourceOrigin,
-)
-
-sealed interface ResourceHookResult<out T : Any> {
-    data class Accept<T : Any>(val value: T) : ResourceHookResult<T>
-    data class Reject(val code: String) : ResourceHookResult<Nothing> {
-        init { ApiValidation.stableCode(code, "resource hook rejection code") }
-    }
 }
 
 @Serializable

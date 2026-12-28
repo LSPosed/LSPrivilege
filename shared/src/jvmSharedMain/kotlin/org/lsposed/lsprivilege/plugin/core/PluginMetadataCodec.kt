@@ -181,7 +181,7 @@ private object ManifestParser {
             "resources",
             "i18n",
         )
-        val reader = value.reader(label, required, required + setOf("target", "settings", "migrations"))
+        val reader = value.reader(label, required, required + setOf("target"))
         return ModuleModel(
             id = reader.id("id"),
             loading = reader.enum("loading"),
@@ -193,62 +193,7 @@ private object ManifestParser {
             nativeLibraries = reader.array("nativeLibraries").objects("$label.nativeLibraries").map(::nativeLibrary),
             resources = reader.array("resources").objects("$label.resources").map(::resource),
             i18n = reader.array("i18n").objects("$label.i18n").map(::i18n),
-            settings = reader.optionalObj("settings")?.let { settings(it, "$label.settings") },
-            migrations = reader.optionalArray("migrations")?.objects("$label.migrations")?.mapIndexed { index, entry ->
-                val migration = entry.reader(
-                    "$label.migrations[$index]",
-                    setOf(
-                        "scope", "scopeId", "fromVersion", "toVersion", "idempotencyKey",
-                        "implementationPoint", "implementationId",
-                    ),
-                    setOf(
-                        "scope", "scopeId", "fromVersion", "toVersion", "idempotencyKey",
-                        "implementationPoint", "implementationId", "sourceContract", "targetContract",
-                        "targetCodecGroupId", "targetCodecPluginId", "targetCodecModuleId",
-                        "targetCodecPoint", "targetCodecId",
-                    ),
-                )
-                DataMigrationModel(
-                    migration.enum("scope"),
-                    migration.stableCode("scopeId"),
-                    migration.long("fromVersion"),
-                    migration.long("toVersion", minimum = 1),
-                    migration.stableCode("idempotencyKey"),
-                    migration.id("implementationPoint"),
-                    migration.id("implementationId"),
-                    migration.optionalString("sourceContract")?.let(::requireStableCode),
-                    migration.optionalString("targetContract")?.let(::requireStableCode),
-                    migration.optionalString("targetCodecGroupId")?.let(::requireId),
-                    migration.optionalString("targetCodecPluginId")?.let(::requireId),
-                    migration.optionalString("targetCodecModuleId")?.let(::requireId),
-                    migration.optionalString("targetCodecPoint")?.let(::requireId),
-                    migration.optionalString("targetCodecId")?.let(::requireId),
-                )
-            }.orEmpty(),
-        )
-    }
 
-    private fun settings(value: JsonObject, label: String): SettingsModel {
-        val reader = value.reader(
-            label,
-            setOf("schemaVersion", "defaultPolicy", "migrations"),
-        )
-        return SettingsModel(
-            schemaVersion = reader.long("schemaVersion", minimum = 1),
-            defaultPolicy = reader.enum("defaultPolicy"),
-            migrations = reader.array("migrations").objects("$label.migrations").mapIndexed { index, entry ->
-                val migration = entry.reader(
-                    "$label.migrations[$index]",
-                    setOf("fromVersion", "toVersion", "idempotencyKey", "implementationPoint", "implementationId"),
-                )
-                SettingsMigrationModel(
-                    fromVersion = migration.long("fromVersion"),
-                    toVersion = migration.long("toVersion", minimum = 1),
-                    idempotencyKey = migration.stableCode("idempotencyKey"),
-                    implementationPoint = migration.id("implementationPoint"),
-                    implementationId = migration.id("implementationId"),
-                )
-            },
         )
     }
 

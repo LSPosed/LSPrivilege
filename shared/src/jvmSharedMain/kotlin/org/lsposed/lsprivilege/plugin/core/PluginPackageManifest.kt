@@ -76,43 +76,6 @@ data class ModuleModel(
     val nativeLibraries: List<NativeLibraryModel>,
     val resources: List<ResourceModel>,
     val i18n: List<I18nBundleModel>,
-    val settings: SettingsModel?,
-    val migrations: List<DataMigrationModel> = emptyList(),
-)
-
-enum class DataMigrationScopeModel { RESOURCE, SETTINGS, STORAGE }
-
-data class DataMigrationModel(
-    val scope: DataMigrationScopeModel,
-    val scopeId: String,
-    val fromVersion: Long,
-    val toVersion: Long,
-    val idempotencyKey: String,
-    val implementationPoint: String,
-    val implementationId: String,
-    val sourceContract: String?,
-    val targetContract: String?,
-    val targetCodecGroupId: String?,
-    val targetCodecPluginId: String?,
-    val targetCodecModuleId: String?,
-    val targetCodecPoint: String?,
-    val targetCodecId: String?,
-)
-
-enum class SettingsDefaultPolicyModel { FAIL_CLOSED, USE_DEFAULTS }
-
-data class SettingsMigrationModel(
-    val fromVersion: Long,
-    val toVersion: Long,
-    val idempotencyKey: String,
-    val implementationPoint: String,
-    val implementationId: String,
-)
-
-data class SettingsModel(
-    val schemaVersion: Long,
-    val defaultPolicy: SettingsDefaultPolicyModel,
-    val migrations: List<SettingsMigrationModel>,
 )
 
 enum class ExtensionPointCardinalityModel { ONE, ZERO_OR_ONE, MANY }

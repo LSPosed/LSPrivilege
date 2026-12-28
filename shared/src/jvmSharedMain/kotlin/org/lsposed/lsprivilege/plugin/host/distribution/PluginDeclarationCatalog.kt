@@ -20,14 +20,8 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
     val displayNameKey: String?, val domains: List<String>, val cardinality: String?, val contract: DeclarationContract?,
     val shape: DeclarationShape, val publication: DeclarationPublication?, val callables: List<DeclarationCallable>,
     val resourceReader: DeclarationResourceReader? = null,
-    val resourceCodec: ResourceDataSchema? = null,
-    val dataMigration: Boolean = false,
-    val settingsMigration: Boolean = false)
+    val resourceCodec: ResourceDataSchema? = null)
 @Serializable internal data class ResourceCodecDeclaration(val contract: String, val contribution: String)
-@Serializable internal data class ResourceMigrationDeclaration(val id: String, val scope: String, val from: Long, val to: Long,
-    val implementation: String, val sourceContract: String, val targetContract: String)
-@Serializable internal data class SettingsMigrationDeclaration(val id: String, val from: Long, val to: Long, val implementation: String)
-@Serializable internal data class StorageMigrationDeclaration(val id: String, val from: Long, val to: Long, val implementation: String)
 @Serializable internal data class PackagedResourceDeclaration(val id: String, val resource: String, val contract: String,
     val displayName: String, val mediaType: String)
 @Serializable internal data class PackagedArtifactDeclaration(val id: String, val resource: String, val kind: String,
@@ -35,9 +29,6 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
 @Serializable internal data class PackageDataDeclarations(val schemaVersion: Long = 1,
     val canonicalCodecs: List<ResourceCodecDeclaration> = emptyList(),
     val codecs: List<ResourceCodecDeclaration> = emptyList(),
-    val resourceMigrations: List<ResourceMigrationDeclaration> = emptyList(),
-    val settingsMigrations: List<SettingsMigrationDeclaration> = emptyList(),
-    val storageMigrations: List<StorageMigrationDeclaration> = emptyList(),
     val artifacts: List<PackagedArtifactDeclaration> = emptyList(),
     val resources: List<PackagedResourceDeclaration> = emptyList())
 @Serializable private data class BundleDeclarationProjection(val schemaVersion: Long, val declarations: List<StaticPluginDeclaration>,
@@ -125,9 +116,6 @@ internal object PluginDeclarationCatalog {
     private fun validateData(data: PackageDataDeclarations, declarations: List<StaticPluginDeclaration>) {
         require(data.schemaVersion == 1L) { "Unsupported package data schema: ${data.schemaVersion}" }
         require(data.canonicalCodecs.map { it.contract }.distinct().size == data.canonicalCodecs.size) { "Duplicate canonical contract" }
-        require(data.resourceMigrations.map { it.id }.distinct().size == data.resourceMigrations.size) { "Duplicate migration id" }
-        require(data.settingsMigrations.map { it.id }.distinct().size == data.settingsMigrations.size) { "Duplicate settings migration id" }
-        require(data.storageMigrations.map { it.id }.distinct().size == data.storageMigrations.size) { "Duplicate storage migration id" }
         require(data.artifacts.map { it.id }.distinct().size == data.artifacts.size) { "Duplicate packaged Artifact id" }
         data.artifacts.forEach {
             require(listOf(it.id, it.resource, it.kind, it.displayName, it.mediaType).all(String::isNotBlank)) {
@@ -149,24 +137,7 @@ internal object PluginDeclarationCatalog {
             val codec = publication(it.contribution)
             require(codec.kind == "contribution" && codec.resourceCodec != null) { "Codec lacks typed contribution facts" }
         }
-        data.resourceMigrations.forEach {
-            require(listOf(it.id, it.scope, it.sourceContract, it.targetContract).all(String::isNotBlank) && it.from >= 0 && it.to > it.from) {
-                "Invalid resource migration: ${it.id}"
-            }
-            require(publication(it.implementation).dataMigration) { "Migration publication lacks implementation facts: ${it.id}" }
-        }
-        data.settingsMigrations.forEach {
-            require(it.id.isNotBlank() && it.implementation.isNotBlank() && it.from >= 0 && it.to > it.from) {
-                "Invalid settings migration: ${it.id}"
-            }
-            require(publication(it.implementation).settingsMigration) { "Settings migration publication lacks implementation facts: ${it.id}" }
-        }
-        data.storageMigrations.forEach {
-            require(it.id.isNotBlank() && it.implementation.isNotBlank() && it.from >= 0 && it.to > it.from) {
-                "Invalid storage migration: ${it.id}"
-            }
-            require(publication(it.implementation).dataMigration) { "Storage migration publication lacks implementation facts: ${it.id}" }
-        }
+
     }
 
     private fun version(value: JsonElement): Long {

@@ -18,7 +18,7 @@ internal fun standardIdCopy(id: ID): ID = standardId(id.toString())
 internal fun org.lsposed.lsprivilege.plugin.api.PluginIdentity.toFeatureInstallation(): InstalledFeatureIdentity =
     InstalledFeatureIdentity(archiveSha256, standardIdCopy(feature))
 
-/** Version-independent bundle family used by both ordinary Context storage and explicit migration. */
+/** Version-independent bundle family used by ordinary Context storage across plugin updates. */
 internal fun standardModuleScope(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): String =
     dataSha256(listOf(module.artifact.groupId, module.artifact.artifactId,
         module.artifact.type, module.artifact.classifier).joinToString("|").encodeToByteArray())
@@ -111,9 +111,6 @@ private fun catalogStateCopy(state: DeclarationCatalogState): DeclarationCatalog
     is DeclarationCatalogState.Available -> DeclarationCatalogState.Available(Collections.unmodifiableList(state.declarations.map(::declarationCopy)),
         state.data.copy(canonicalCodecs = Collections.unmodifiableList(state.data.canonicalCodecs.toList()),
             codecs = Collections.unmodifiableList(state.data.codecs.toList()),
-            resourceMigrations = Collections.unmodifiableList(state.data.resourceMigrations.toList()),
-            settingsMigrations = Collections.unmodifiableList(state.data.settingsMigrations.toList()),
-            storageMigrations = Collections.unmodifiableList(state.data.storageMigrations.toList()),
             artifacts = Collections.unmodifiableList(state.data.artifacts.toList()),
             resources = Collections.unmodifiableList(state.data.resources.toList())))
     is DeclarationCatalogState.MissingProjection -> state.copy(actual = state.actual?.let { Json.parseToJsonElement(it.toString()) })

@@ -11,8 +11,6 @@ import org.lsposed.lsprivilege.plugin.api.PluginIdentity
 import org.lsposed.lsprivilege.plugin.api.PluginFiles
 import org.lsposed.lsprivilege.plugin.api.PluginLocalization
 import org.lsposed.lsprivilege.plugin.api.PluginStorage
-import org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration
-import org.lsposed.lsprivilege.plugin.core.SettingsMigrationModel
 import org.lsposed.lsprivilege.plugin.api.PluginArchitecture
 import org.lsposed.lsprivilege.plugin.api.PluginPlatform
 import org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget
@@ -39,12 +37,8 @@ import org.lsposed.lsprivilege.plugin.api.ResourceReadResult
 import org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult
 import org.lsposed.lsprivilege.plugin.api.ResourceRecord
 import org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata
-import org.lsposed.lsprivilege.plugin.api.ResourceCrudHooks
-import org.lsposed.lsprivilege.plugin.api.ResourceMatcher
 import org.lsposed.lsprivilege.plugin.api.ResourceCodec
 import org.lsposed.lsprivilege.plugin.api.ResourceContractId
-import org.lsposed.lsprivilege.plugin.api.ResourceCommitRequest
-import org.lsposed.lsprivilege.plugin.api.ResourceHookResult
 import org.lsposed.lsprivilege.plugin.api.ResourceOrigin
 import java.nio.file.Path
 import kotlinx.coroutines.CoroutineScope
@@ -61,7 +55,6 @@ data class PluginRuntimeEnvironment(
     val preferencesStoreFactory: (Path, CoroutineScope) -> DataStore<Preferences> = { path, scope ->
         androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(scope = scope) { path.toFile() }
     },
-    val settingsMigrationTimeoutMillis: Long = 60_000,
     val resourceLibraryFactory: (PluginIdentity, ModuleIdentity) -> ResourceLibrary = { _, _ ->
         throw IllegalStateException("ResourceLibrary factory is unavailable")
     },
@@ -179,15 +172,7 @@ internal class ScopedPluginContext(
             resourceLibraryDelegate,
             extensionDelegate,
             scope,
-        ) { typeId, error ->
-            runCatching {
-                loggerProvider("resource-hooks").warn(
-                    "RESOURCE_AFTER_COMMIT_FAILED type={} detail={}",
-                    typeId,
-                    error.message ?: error::class.java.name,
-                )
-            }
-        })
+        ))
     }
     override val resourceLibrary: ResourceLibrary
         get() {
@@ -236,7 +221,6 @@ private class ScopedResourceLibrary(
     private val delegate: ResourceLibrary,
     private val extensions: ExtensionArea,
     private val scope: PluginContextScope,
-    private val reportAfterCommitFailure: (String, Throwable) -> Unit,
 ) : HostManagedResourceLibrary, HostResourceExportSnapshots {
     internal fun storageAuthority(): FileResourceLibrary = resourceStorageAuthority(delegate)
     override suspend fun <T : Any> capture(
@@ -291,33 +275,16 @@ private class ScopedResourceLibrary(
         scope.requireOpen()
         if (contract !in type.acceptedContracts) return ResourceMutationResult.UnsupportedContract(contract)
         val resolved = resolve(type, contract)
-        val processedValue = when (val hook = resolved.hooks?.beforeCommit(
-            ResourceCommitRequest(type, value, null, origin),
-        )) {
-            null -> value
-            is ResourceHookResult.Accept -> hook.value
-            is ResourceHookResult.Reject -> return ResourceMutationResult.ValidationFailed(hook.code)
-        }
-        if (resolved.matcher?.matches(processedValue) == false) {
-            return ResourceMutationResult.ValidationFailed("RESOURCE_MATCH_REJECTED")
-        }
         val hostDelegate = delegate as? HostManagedResourceLibrary
             ?: return ResourceMutationResult.ValidationFailed("RESOURCE_LIBRARY_NOT_HOST_OWNED")
         return hostDelegate.createFromHost(
-            resolved.type,
-            processedValue,
+            resolved,
+            value,
             contract,
             origin,
             mediaType,
             display,
-        ).also { result ->
-            scope.requireOpen()
-            (result as? ResourceMutationResult.Committed)?.record?.let { record ->
-                runCatching { resolved.hooks?.afterCommit(record) }.onFailure { error ->
-                    reportAfterCommitFailure(type.id, error)
-                }
-            }
-        }
+        ).also { scope.requireOpen() }
     }
 
     override suspend fun <T : Any> update(
@@ -329,25 +296,7 @@ private class ScopedResourceLibrary(
             return ResourceMutationResult.UnsupportedContract(request.ref.contract)
         }
         val resolved = resolve(type, request.ref.contract)
-        val previous = delegate.query(resolved.type).singleOrNull { it.ref.id == request.ref.id }
-        val value = when (val hook = resolved.hooks?.beforeCommit(
-            ResourceCommitRequest(type, request.value, previous, previous?.origin ?: ResourceOrigin.UserCreated),
-        )) {
-            null -> request.value
-            is ResourceHookResult.Accept -> hook.value
-            is ResourceHookResult.Reject -> return ResourceMutationResult.ValidationFailed(hook.code)
-        }
-        if (resolved.matcher?.matches(value) == false) {
-            return ResourceMutationResult.ValidationFailed("RESOURCE_MATCH_REJECTED")
-        }
-        return delegate.update(resolved.type, request.copy(value = value)).also { result ->
-            scope.requireOpen()
-            (result as? ResourceMutationResult.Committed)?.record?.let { record ->
-                runCatching { resolved.hooks?.afterCommit(record) }.onFailure { error ->
-                    reportAfterCommitFailure(type.id, error)
-                }
-            }
-        }
+        return delegate.update(resolved, request).also { scope.requireOpen() }
     }
 
     override suspend fun <T : Any> importEncodedFromHost(
@@ -365,17 +314,7 @@ private class ScopedResourceLibrary(
             ): ResolvedResourceBindings<V> {
                 scope.requireOpen()
                 val resolved = this@ScopedResourceLibrary.resolve(type, contract)
-                val hooks = resolved.hooks?.let { delegateHooks ->
-                    object : ResourceCrudHooks<V> {
-                        override fun beforeCommit(request: ResourceCommitRequest<V>) = delegateHooks.beforeCommit(request)
-                        override fun afterCommit(record: ResourceRecord<V>) {
-                            runCatching { delegateHooks.afterCommit(record) }.onFailure {
-                                reportAfterCommitFailure(type.id, it)
-                            }
-                        }
-                    }
-                }
-                return ResolvedResourceBindings(contract, requireNotNull(resolved.type.codec), resolved.matcher, hooks)
+                return ResolvedResourceBindings(contract, requireNotNull(resolved.codec))
             }
         }
         return hostDelegate.importEncodedFromHost(type, request, resolver).also { scope.requireOpen() }
@@ -390,7 +329,7 @@ private class ScopedResourceLibrary(
         if (ref.contract !in type.acceptedContracts) {
             return ResourceReadResult.UnsupportedContract(ref.id, ref.contract)
         }
-        return delegate.read(resolve(type, ref.contract).type, ref, expectedRevision).also { scope.requireOpen() }
+        return delegate.read(resolve(type, ref.contract), ref, expectedRevision).also { scope.requireOpen() }
     }
 
     override suspend fun delete(ref: ResourceRef<*>, expectedRevision: Long): ResourceDeleteResult {
@@ -409,26 +348,7 @@ private class ScopedResourceLibrary(
             return ResourceMutationResult.UnsupportedContract(source.contract)
         }
         val resolved = resolve(type, source.contract)
-        val previous = delegate.query(resolved.type).singleOrNull { it.ref == source }
-            ?: return ResourceMutationResult.Missing(source.id)
-        val normalized = when (val hook = resolved.hooks?.beforeCommit(
-            ResourceCommitRequest(type, value, previous, ResourceOrigin.Derived(source, null)),
-        )) {
-            null -> value
-            is ResourceHookResult.Accept -> hook.value
-            is ResourceHookResult.Reject -> return ResourceMutationResult.ValidationFailed(hook.code)
-        }
-        if (resolved.matcher?.matches(normalized) == false) {
-            return ResourceMutationResult.ValidationFailed("RESOURCE_MATCH_REJECTED")
-        }
-        return delegate.copyAndUpdate(resolved.type, source, normalized, display).also { result ->
-            scope.requireOpen()
-            (result as? ResourceMutationResult.Committed)?.record?.let { record ->
-                runCatching { resolved.hooks?.afterCommit(record) }.onFailure { error ->
-                    reportAfterCommitFailure(type.id, error)
-                }
-            }
-        }
+        return delegate.copyAndUpdate(resolved, source, value, display).also { scope.requireOpen() }
     }
 
     override suspend fun freeze(ref: ResourceRef<*>): org.lsposed.lsprivilege.plugin.api.FrozenResourceSnapshot {
@@ -457,7 +377,7 @@ private class ScopedResourceLibrary(
     private fun <T : Any> resolve(
         type: ResourceType<T>,
         contract: ResourceContractId,
-    ): ScopedResourceBindings<T> {
+    ): ResourceType<T> {
         require(contract in type.acceptedContracts) { "resource type ${type.id} does not accept $contract" }
         val codec = type.codecPoint?.let { point ->
             single(
@@ -466,34 +386,14 @@ private class ScopedResourceLibrary(
                     ?: error("resource codec static admission is unavailable"))
                     .resourceCodecs(point, contract),
             )
-        } ?: requireNotNull(type.codec) { "resource type ${type.id} has no codec" }.also {
-            require(contract in it.supportedContracts ||
-                (it.supportedContracts.isEmpty() && contract == type.defaultContract)
-            ) { "resource codec does not support $contract" }
-        }
-        val matcher = type.matcherPoint?.let { point -> optionalSingle(point.name, extensions.extensions(point)) }
-        val hooks = type.hooksPoint?.let { point -> optionalSingle(point.name, extensions.extensions(point)) }
-        return ScopedResourceBindings(
-            type.copy(codec = codec, codecPoint = null, matcherPoint = null, hooksPoint = null),
-            matcher,
-            hooks,
-        )
+        } ?: requireNotNull(type.codec) { "resource type ${type.id} has no codec" }
+        return type.copy(codec = codec, codecPoint = null)
     }
 
     private fun <T : Any> single(point: String, values: List<T>): T =
         values.singleOrNull() ?: error("resource binding for $point must resolve exactly one contribution")
 
-    private fun <T : Any> optionalSingle(point: String, values: List<T>): T? {
-        require(values.size <= 1) { "resource binding conflict for $point" }
-        return values.singleOrNull()
-    }
 }
-
-private data class ScopedResourceBindings<T : Any>(
-    val type: ResourceType<T>,
-    val matcher: ResourceMatcher<T>?,
-    val hooks: ResourceCrudHooks<T>?,
-)
 
 private class ScopedArtifactStore(
     private val delegate: ArtifactStore,

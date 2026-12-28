@@ -29,8 +29,8 @@
 > **2026-12-28 传输中硬死亡**：原 Diagnose 在首块被Host接收后使worker实际SIGKILL，核基础设施失败、未调用source.close、无Artifact发布及PID退出；同Container下一worker成功导入/删除，1/0。生产代码未改，不外推全部临时内容的物理回收。
 > **2026-12-28 旧层清退**：已删除无调用者的OperationValue matcher残留（原OperationRegistryImpl.kt早已没有Registry类）；普通Container继续使用原对象图链。独立runtime捕获组合仍未接通，旧公开类型及旧测试消费者也未全部迁移，不将同图多版本或Android主源码编译等同全部收口。
 > **2026-12-28 独立准备图组合**：Container 已原位改为 run 内稳定 graphId + 每图原管理事实、类型来源和材料；实际 loader/SDK服务持有原 runtime，Context UUID代替局部计数，原弱对象服务索引及发布回调已删除。worker逐图复用 prepareAndroidCaller，原 storage wire 携带 graphId/Context身份。真实Diagnose同版本两次prepare、迁移/撤出/关闭后保持原Class及数据代，并返回Host各自原Class；另一个Host lambda仅捕获第二图SDK服务亦通过（Host13943，worker13977/14011）。Host KType来源发现初次失败于createType声明解析，改用Kotlin编译器同源Reflection.typeOf入口后仅重跑该项通过（14364/14392）。不据此宣称所有反射声明、非SDK预编译来源或步骤8整体完成。
-> **2026-12-28 SDK旧载荷退役**：GeneratedOperationRoute、OperationRef、OperationValue与对应API快照已删除，Operations.resolve/resolveOrNull及普通类/函数使用保持；OperationOutcome作为KernelSnitch业务返回保留。原AppUid launcher单测已迁到通用图和结果，2/0；Host单测classpath通过AGP公开callback补回原app Kotlin/AIDL产物，不改正式APK。其余旧fixture仍待迁移。
-> **2026-12-28 Settings 旧支路退役**：生产只保留按隔离域/数据代的standardBinding与captured path恢复；无生产消费者的scoped自动schema迁移协调器及配套缓存/关闭包装已删除，显式迁移和崩溃恢复入口保持。Context服务测试改用当前接口，旧activation/runtime fixture退役；不恢复普通对象随管理close失效的规则。
+> **2026-12-28 SDK旧载荷退役**：GeneratedOperationRoute、OperationRef、OperationValue与对应API快照已删除，Operations.resolve/resolveOrNull及普通类/函数使用保持；OperationOutcome随后退出SDK，KernelSnitch使用自身业务结果DTO。原AppUid launcher单测已迁到通用图和结果，2/0；Host单测classpath通过AGP公开callback补回原app Kotlin/AIDL产物，不改正式APK。其余旧fixture仍待迁移。
+> **2026-12-28 Settings 旧支路退役**：生产只保留按隔离域及稳定插件family的standardBinding与captured path恢复；同域新旧版本共享数据，Host升级迁移协议及数据代切换均已删除。Context服务测试改用当前接口，旧activation/runtime fixture退役；不恢复普通对象随管理close失效的规则。
 > **2026-12-28 旧 wire 残留清退**：SDK 已删除无生产消费者的 OperationFact/序号/终态枚举及 OperationCallResult，metadata 删除未调用的 OperationRefModel/parser；旧专用 wire 测试随已废弃协议清退。生产 Container 仍使用原普通对象图与通用结果，Android 主源码编译通过；其余旧公开类型和测试迁移尚未完成。
 > **2026-12-28 第三方预编译函数**：真实 Diagnose 私有引入未使用本 SDK 编译的 Commons Lang3 3.18.0 原 JAR，原 D8/Container 链执行其组合函数，并在 worker 退出后于 Host 再调用返回函数。既有字段恢复路径使用 Objenesis 避免重放业务构造，集合专用 serializer 不变；唯一新增用例失败修正后1/0，Host15651/worker15684，原对象和返回副本状态独立。不外推所有第三方格式或标准 JVM hidden lambda。
 > **2026-12-28 worker晚native证据**：真实Diagnose两版本在Host撤出并关闭runtime后，经原Container在worker首次JNI/JNA加载；各自精确路径的maps前后检查、交错计数隔离及共享/私有JNA归属通过，1/0（14895/14926）。生产加载器/native未改；不外推其他ABI或完整native回收资格。
@@ -260,7 +260,7 @@ stateDiagram-v2
     LOADING --> UNAVAILABLE: index / install / activation failure
     UNAVAILABLE --> [*]: no execution action; report reason
     READY --> RUNNING: Host Run action
-    RUNNING --> OUTCOME: OperationOutcome delivered
+    RUNNING --> OUTCOME: business result R delivered
     RUNNING --> RUN_FAILURE: RunInfrastructureFailure or input failure
     OUTCOME --> [*]: runtime UI presents result
     RUN_FAILURE --> [*]: runtime UI presents failure
@@ -2738,7 +2738,7 @@ flowchart LR
   FACTORY --> FUNCBIND[生成bindName / bindNameOrNull<br/>持有receiver的函数值或typed callable]
   FUNCBIND --> CALLER
   FUNCBIND -->|省略参数| DEFAULT_CALL[冻结target内部桥<br/>所选provider原生default stub计算并执行]
-  FACTORY --> CONTEXT[原ScopedPluginContext / Settings / Storage / Files / Locale / Data<br/>Settings/Storage按持久域及family隔离并捕获数据代<br/>普通对象持有服务；管理close不强制失效]
+  FACTORY --> CONTEXT[原ScopedPluginContext / Settings / Storage / Files / Locale / Data<br/>Settings/Storage按持久域及family共享稳定路径<br/>普通对象持有服务；管理close不强制失效]
   CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>resolveOrNull核验冻结缺失Class / 完整集合]
   QUERIES --> FACTORY
   FACTORY --> EXPORTER[Exporter普通MULTIPLE贡献 / 精确ref选择]
@@ -2752,14 +2752,11 @@ flowchart LR
   CODEC_BINDING --> FACTORY
   IMPORT_RESOURCE[PluginDataRuntime.importResource<br/>显式converter引用 / 实际source-target核验<br/>无调用者手填facts / 核验后才打开平台流] --> FACTORY
   IMPORT_RESOURCE --> RESOURCE_SOURCE
-  CONTEXT --> RESOURCE_SOURCE[原FileResourceLibrary + Room / BundledSQLiteDriver<br/>条目-current、不可变revision、引用与迁移事实<br/>短写事务 / TRUNCATE-FULL持久删除决定]
-  FEATURE_DECL --> MIGRATE[PluginManager.migrateResources<br/>精确目标Feature和迁移id / 原factory图]
-  MIGRATE --> MIGRATE_CAS[原Freeze-Prepare-Commit<br/>管理revision与撤出重核 / 取消提交前检查]
-  MIGRATE_CAS --> RESOURCE_SOURCE
+  CONTEXT --> RESOURCE_SOURCE[原FileResourceLibrary + Room / BundledSQLiteDriver<br/>条目-current、不可变revision与引用<br/>短写事务 / TRUNCATE-FULL持久删除决定]
   SDK --> PACKAGE_DATA[原data.resource声明 / 同bundle文件 / 精确Feature canonical codec]
   PACKAGE_DATA --> PACKAGE_VIEW[Context精确包视图 / 首次使用才decode与取得retention]
   PACKAGE_VIEW --> RESOURCE_SOURCE
-  RESOURCE_SOURCE --> DATA_STATE[原位扩展DataDatabase / Room状态与引用<br/>Resource / Artifact / 导入固定输入 / Settings与Storage迁移材料<br/>同一schema协议，各authority保持独立物理库]
+  RESOURCE_SOURCE --> DATA_STATE[原位扩展DataDatabase / Room状态与引用<br/>Resource / Artifact / 导入固定输入<br/>同一schema协议，各authority保持独立物理库]
   CONTEXT --> DATA_STATE
   DATA_STATE --> RESOURCE_CONTENT[原HostObjectStore / Writer流式文件准备与读取<br/>先提交内容身份再创建文件<br/>旧Catalog、文件ledger与deletion intent已删除]
   RESOURCE_SOURCE --> EXPORT_VIEW[CURRENT_CONTENT / ORIGINAL_SOURCE<br/>同事务固定revision与DB retention<br/>snapshot和reader各自持有 / GC释放Host句柄]
@@ -2796,7 +2793,7 @@ Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 +
 
 2026-12-27 包内结构化 Resource 已接入原 Host（`db28c353`）：SDK data.resource 复用原文件与 canonical codec，Context 捕获精确包视图；各读写入口拒绝视图外包 ref，user/derived 共享规则保持。package 历史记录不再充当永久文件根，现有 retention 持有活跃视图/快照；正文与摘要持久保存，文件回收后可从精确材料恢复而不重解码。业务迁移排除只读包记录。物理 Mondrian API36/R8 原 Diagnose 新增方法最终 09:40:25 为1/0，覆盖拒绝零发布、自动选源/歧义、双版本、撤出后读取、copy/migration、实际文件回收和禁用decoder重建；不承诺GC即时性或data-only完成。详见[原接线设计与证据](../../tools/engineering/openspec/changes/complete-plugin-host-non-ui/design.md#packaged-typed-resource)。
 
-标准 Resource 迁移现沿唯一 SDK 的 data 配置合并最终声明，由 Android Host 的 `migrateResources(targetInstallation, migrationId)` 解析并执行。作者仍发布普通 Operation/contribution；canonical codec 引用与实际 T 属于 Host 内部解析事实，公开 `PluginMigrationDescriptor` 不再要求 codec ref。迁移的逻辑正文与 prepared object 同属原 Room 状态，Commit 同事务发布新 revision、正文和 marker；已替换手工拼装 descriptor/authority/runtime 的 Manager 入口与旧按全局坐标选择的 CAS 中转。迁移当前仅使用目标 Feature 明确携带的 bundle 集合，未声明的外部依赖/配置不从任意 domain 或最高版本补齐。该 Resource 批次当时未迁移共享 Artifact/fixed-input 存储；后续五类内容存储收缩已统一其状态协议，Settings/Storage 业务 authority 仍保留原职责。
+2026-12-28：Host 插件升级迁移协议已按用户决定删除，包括 SDK 声明、Manager/Bootstrap 命令、协调器、状态表与恢复入口。Room 自身 schema 升级和 Resource／Artifact 原子发布、引用与冻结职责保留；插件兼容处理由作者在自身服务中完成。
 
 Resource 启动恢复现由原 PluginManager.buildRuntime 在 caller 准入前调用；扫描依据当前 Room 数据库，已删除对旧 JSON 索引存在性的依赖。Diagnose 复用实际发布事务失败形成的遗留对象，核对普通运行准备清除 Room 准备行及物理内容，并保留尚有 FrozenExport lease 的已删除资源供晚读取。该场景没有杀死进程，不作为进程死亡或断电恢复的替代证据。
 
@@ -2804,9 +2801,9 @@ Resource 启动恢复现由原 PluginManager.buildRuntime 在 caller 准入前�
 
 2026-12-27 已绑定函数 Operation（`cc3f2a7b`）：生成 bindName/bindNameOrNull 替换逐调用 resolve；简单签名交付函数值，泛型/重载等交付工具生成的 typed callable。原 API 投影纳入 Operation 接口及公开 DTO/callback 闭包。Diagnose 同 bundle A/B 的 v1/v2 在撤出、删原归档及 runtime.close 后验证绑定状态复用、独立根、suspend、T/T?、重载、DTO callback；随后定点验证 context 和 Int/String vararg。API31 AVD 分别为 2/0 和新增形态 1/0；KernelSnitch object 函数编译通过。默认参数省略、inline/reified、完整外部类型闭包和物理真机未据此关闭。
 
-Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigration 声明进入原生成目录与 Manager 命令，Android bootstrap 使用真实 hostDomainId 和目标安装，复用原 Freeze/Prepare/Commit 协调器。普通 Context、迁移和恢复共用 plugin-context/domains 下的域摘要＋Feature/bundle family 目录；Settings 按 authority 的实际代文件取得 DataStore，Storage 在对象创建时捕获 activeRoot。捕获后的旧写入留在旧代，Commit 只检查该类迁移的 authority/generation 与目标可用性；Resource 的 revision/CAS 不变。旧固定 Settings 打开路径、Storage 每次读取 live activeRoot 及 Settings/Storage 的 Commit 内容摘要冲突检查已被原位替换。
+Settings／Storage 当前接线：普通 Context 与 Container 捕获隔离域＋稳定插件 family 路径，同域同插件的新旧版本读写同一份数据，域间隔离；不再读取 authority 或切换数据代。捕获固定服务归属与路径，不冻结可变文件内容。Resource 的 revision/CAS 与快照规则不变。
 
-2026-12-27 API31 AVD 的真实 Diagnose settingsAndStorageMigrationsKeepDomainAndCapturedGenerations 通过（1 test / 0 failures/errors/skips，03:26:46）：覆盖双域、未启用且域外目标、捕获后旧写入、幂等、失败不切代、新 Host 读取新代及旧对象保持旧代。原 Resource 进程恢复用例因域路径变化调整等待点定位，定点复验通过（1/0，03:27:34）。这些证据不代表 Settings/Storage 提交窗口进程死亡、断电或物理真机通过；捕获异常准备对象清理由代码审查核对，未故障注入。
+历史已取消合同的证据（不再作为当前门禁）：2026-12-27 API31 AVD 的真实 Diagnose settingsAndStorageMigrationsKeepDomainAndCapturedGenerations 通过（1 test / 0 failures/errors/skips，03:26:46）：覆盖双域、未启用且域外目标、捕获后旧写入、幂等、失败不切代、新 Host 读取新代及旧对象保持旧代。原 Resource 进程恢复用例因域路径变化调整等待点定位，定点复验通过（1/0，03:27:34）。这些证据不代表 Settings/Storage 提交窗口进程死亡、断电或物理真机通过；捕获异常准备对象清理由代码审查核对，未故障注入。
 
 2026-12-27 函数默认参数（`c004f170`；类型来源修复 `163bad40`）：原 FunctionOperationRenderer 与唯一 SDK compiler plugin 已接通 typed callable 的 Kotlin 默认 mask 转发。生成 invoke$default → 已绑定 contract 内部桥 → 所选 provider 原生 $default；ClassGeneratorExtension 在 class 输出前完成转换，普通完整实参 invoke 路径保持直调。原 shape 携带并冻结 defaultArguments，原绑定器识别可省略集合冲突；suspend 来自声明事实。API31 AVD 原两条 Diagnose 用例通过（03:55:54，2/0），覆盖默认参数主要形态及撤出后晚调用；兼容负例为真实捕获目录副本的事实故障注入。继承/外部声明/value-class mangling/inline-reified、具体类直接默认调用及物理真机未据此关闭。已公开的 Feature ID 同批加入 Host 精确类型来源。
 
@@ -2846,7 +2843,7 @@ Settings／Storage 当前接线：唯一 SDK 的 settingsMigration/storageMigrat
 
 2026-12-27 公开 nested DTO 已沿原 shared API 闭包保留共同身份，OperationClassProjection 不再按外层Operation前缀把它私有改名；canonical保留对应InnerClasses元数据。真实Diagnose PublicValue<T>双版本互传、default参数及declaredClasses通过，private Peer仍留私有实现（API31 ARM64 AVD06:20:23，1/0）。不外推捕获outer的inner类或任意DTO行为。
 
-2026-12-27 无消费者的 OperationDescriptor/OperationSurfaceDescriptor/OperationCall 及 OperationRuntime.kt 退出；仍被物理运行链使用的 OperationCallResult alias 原样归入 OperationOutcomes.kt。生产类调用仍走 ScopedOperations/factory；旧 GeneratedOperationRoute 测试迁移及物理边界消费者未由本批关闭。API实际dump与baseline一致、shared Android主源码编译通过，无设备重测。
+2026-12-27 无消费者的 OperationDescriptor/OperationSurfaceDescriptor/OperationCall 及 OperationRuntime.kt 退出；当时的 OperationCallResult alias 曾归入 OperationOutcomes.kt，现已随旧协议退出SDK。生产类调用仍走 ScopedOperations/factory；旧 GeneratedOperationRoute 测试迁移及物理边界消费者未由本批关闭。API实际dump与baseline一致、shared Android主源码编译通过，无设备重测。
 
 2026-12-27 反射缓存兼容修复：SDK现有构建逻辑为Android运行工件定点替换kotlin-reflect2.5的强缓存fallback，使用弱Class key与弱value，计算在缓存锁外；不改作者接口或用close强制失效。API31 ARM64 AVD的普通Operation（06:49:44）与真实Resource/Jackson泛型私有DTO（06:52:47）各1/0：撤出close后持有仍可调用，释放后loader入队、材料删除。正式应用与设备测试APK的实际DEX均已核查补丁；API34+、物理真机及完整运行链回收不能据此宣称完成。详细初始失败与泛型可空替换修复见活跃设计。后续已原位补齐标准List/Set→Collection/Iterable、Collection→Iterable的覆盖，保留元素检查；API31 AVD06:59:20真实List→Iterable读取成功、List→Set在构造前拒绝，释放后回收仍通过（1/0），不代表任意自定义集合已覆盖。
 

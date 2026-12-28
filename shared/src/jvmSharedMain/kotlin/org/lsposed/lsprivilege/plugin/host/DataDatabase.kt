@@ -53,8 +53,6 @@ internal data class ResourceObjectRow(
     val digest: String,
     val owner: String,
     val state: String,
-    val schemaJson: String? = null,
-    val bodyJson: String? = null,
 ) {
     fun ref() = HostObjectRef(key, length, digest)
     fun preparedRef(): HostObjectRef? = if (length < 0) null else ref()
@@ -72,23 +70,6 @@ internal data class ResourceAuthorityRow(
     val ownerGroup: String,
     val ownerPlugin: String,
     val generation: Long = 0,
-)
-
-@Entity(tableName = "resource_schemas")
-internal data class ResourceSchemaRow(@PrimaryKey val scopeId: String, val version: Long)
-
-@Entity(tableName = "resource_migration_commits")
-internal data class ResourceMigrationCommitRow(@PrimaryKey val key: String, val selectionIdentity: String, val generation: Long)
-
-@Entity(tableName = "resource_migration_outputs", primaryKeys = ["commitKey", "id"])
-internal data class ResourceMigrationOutputRow(
-    val commitKey: String,
-    val id: String,
-    val mediaType: String,
-    val objectKey: String,
-    val length: Long,
-    val digest: String,
-    val contractId: String?,
 )
 
 private const val VISIBLE_REVISIONS = "SELECT r.* FROM resource_revisions r JOIN resource_entries e ON e.id = r.id AND e.typeId = r.typeId WHERE e.deleted = 0"
@@ -146,16 +127,16 @@ internal interface ResourceDao {
     @Query("SELECT * FROM resource_objects")
     suspend fun objects(): List<ResourceObjectRow>
 
-    @Query("UPDATE resource_objects SET state = :state, schemaJson = CASE WHEN :state = 'READY' THEN NULL ELSE schemaJson END, bodyJson = CASE WHEN :state = 'READY' THEN NULL ELSE bodyJson END WHERE `key` = :key")
+    @Query("UPDATE resource_objects SET state = :state WHERE `key` = :key")
     suspend fun objectState(key: String, state: String)
 
-    @Query("UPDATE resource_objects SET length = :length, digest = :digest, schemaJson = :schemaJson, bodyJson = :bodyJson WHERE `key` = :key AND state = 'PREPARING'")
-    suspend fun completeObject(key: String, length: Long, digest: String, schemaJson: String?, bodyJson: String?): Int
+    @Query("UPDATE resource_objects SET length = :length, digest = :digest WHERE `key` = :key AND state = 'PREPARING'")
+    suspend fun completeObject(key: String, length: Long, digest: String): Int
 
     @Query("DELETE FROM resource_objects WHERE `key` = :key AND state = 'DELETING'")
     suspend fun removeDeletedObject(key: String)
 
-    @Query("SELECT (SELECT COUNT(*) FROM resource_revisions r JOIN resource_entries e ON e.id = r.id AND e.typeId = r.typeId WHERE e.deleted = 0 AND r.origin_kind != 'package' AND (r.objectKey = :key OR r.source_objectKey = :key)) + (SELECT COUNT(*) FROM resource_retentions WHERE objectKey = :key) + (SELECT COUNT(*) FROM resource_migration_outputs WHERE objectKey = :key) + (SELECT COUNT(*) FROM artifacts WHERE objectKey = :key AND deleted = 0) + (SELECT COUNT(*) FROM content_owners WHERE objectKey = :key)")
+    @Query("SELECT (SELECT COUNT(*) FROM resource_revisions r JOIN resource_entries e ON e.id = r.id AND e.typeId = r.typeId WHERE e.deleted = 0 AND r.origin_kind != 'package' AND (r.objectKey = :key OR r.source_objectKey = :key)) + (SELECT COUNT(*) FROM resource_retentions WHERE objectKey = :key) + (SELECT COUNT(*) FROM artifacts WHERE objectKey = :key AND deleted = 0) + (SELECT COUNT(*) FROM content_owners WHERE objectKey = :key)")
     suspend fun referenceCount(key: String): Long
 
     @Insert
@@ -182,26 +163,7 @@ internal interface ResourceDao {
     @Query("UPDATE resource_authority SET generation = :generation WHERE id = 1")
     suspend fun generation(generation: Long)
 
-    @Query("SELECT version FROM resource_schemas WHERE scopeId = :scopeId")
-    suspend fun schemaVersion(scopeId: String): Long?
 
-    @Upsert
-    suspend fun schema(value: ResourceSchemaRow)
-
-    @Query("SELECT * FROM resource_migration_commits WHERE `key` = :key")
-    suspend fun migration(key: String): ResourceMigrationCommitRow?
-
-    @Insert
-    suspend fun migration(value: ResourceMigrationCommitRow)
-
-    @Insert
-    suspend fun migrationOutputs(values: List<ResourceMigrationOutputRow>)
-
-    @Query("SELECT * FROM resource_migration_outputs WHERE commitKey = :key ORDER BY id")
-    suspend fun migrationOutputs(key: String): List<ResourceMigrationOutputRow>
-
-    @Query("SELECT * FROM resource_migration_outputs")
-    suspend fun allMigrationOutputs(): List<ResourceMigrationOutputRow>
 }
 
 @Dao
@@ -221,9 +183,8 @@ internal interface ArtifactDao {
 
 @Database(
     entities = [StoredResourceRecord::class, ResourceEntryRow::class, ResourceDocumentRow::class, ResourceObjectRow::class,
-        ResourceRetentionRow::class, ResourceAuthorityRow::class, ResourceSchemaRow::class,
-        ResourceMigrationCommitRow::class, ResourceMigrationOutputRow::class, StoredArtifact::class, ContentOwnerReference::class],
-    version = 4,
+        ResourceRetentionRow::class, ResourceAuthorityRow::class, StoredArtifact::class, ContentOwnerReference::class],
+    version = 5,
     exportSchema = false,
 )
 internal abstract class DataDatabase : RoomDatabase() {
@@ -249,6 +210,16 @@ internal abstract class DataDatabase : RoomDatabase() {
                 override suspend fun migrate(connection: SQLiteConnection) {
                     connection.prepare("CREATE TABLE IF NOT EXISTS artifacts (artifactId TEXT NOT NULL, kind TEXT NOT NULL, payloadDigest TEXT NOT NULL, displayName TEXT NOT NULL, mediaType TEXT NOT NULL, originKind TEXT NOT NULL, originExtension TEXT, originResource TEXT, originArtifactId TEXT, objectKey TEXT, payloadSize INTEGER NOT NULL, ownerGroupId TEXT, ownerPluginId TEXT, retention TEXT NOT NULL, deleted INTEGER NOT NULL, PRIMARY KEY(artifactId))").use { it.step() }
                     connection.prepare("CREATE TABLE IF NOT EXISTS content_owners (owner TEXT NOT NULL, objectKey TEXT NOT NULL, PRIMARY KEY(owner, objectKey))").use { it.step() }
+                }
+            })
+            .addMigrations(object : Migration(4, 5) {
+                override suspend fun migrate(connection: SQLiteConnection) {
+                    connection.prepare("DELETE FROM content_owners WHERE owner = 'resource-migration-outputs'").use { it.step() }
+                    listOf("resource_schemas", "resource_migration_outputs", "resource_migration_commits").forEach { table ->
+                        connection.prepare("DROP TABLE IF EXISTS $table").use { it.step() }
+                    }
+                    connection.prepare("ALTER TABLE resource_objects DROP COLUMN schemaJson").use { it.step() }
+                    connection.prepare("ALTER TABLE resource_objects DROP COLUMN bodyJson").use { it.step() }
                 }
             })
             // Room configures every rollback-journal connection with FULL synchronous durability.
@@ -488,16 +459,12 @@ internal suspend fun prepareDataContent(
     objects: HostObjectStore,
     owner: String,
     maximumLength: Long,
-    document: MigrationByteArrayPayload? = null,
     write: (HostObjectWriter) -> Unit,
 ): PreparedHostObject {
     check(database === objects.database) { "content and metadata authorities differ" }
     var prepared: PreparedHostObject? = null
     try {
         val completed = objects.begin(owner, maximumLength).use { write(it); it.finish() }.also { prepared = it }
-        if (document != null) database.withWriteTransaction {
-            check(database.resources().completeObject(completed.ref.key, completed.ref.length, completed.ref.sha256, document.schemaJson, document.bodyJson) == 1)
-        }
         return completed
     } catch (error: Throwable) {
         prepared?.deferToRecovery()
