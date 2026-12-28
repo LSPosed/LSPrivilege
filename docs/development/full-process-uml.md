@@ -21,6 +21,8 @@
 > **2026-12-28 Exporter消费者证据**：Host原ExportCoordinator产生的Resource两视图、Artifact与RunResult source，已通过真实Diagnose Exporter contribution在Container worker消费，并返回可在worker死亡后首次打开的source。原source在捕获后/物理准备前关闭，1/0。本批无生产改动；目标sink为内存，不代表SAF或自动跨进程Exporter。
 > **2026-12-28 Host-only入口**：PluginRunCoordinator的无插件入口与原带图入口共用execute；格式6独立执行域，Host-only无caller/Feature输入，worker仅跳过插件准备。同一真实Diagnose链验证Host APK callable及插件绑定suspend方法引用2/0；缺失插件图的KType在启动前准确拒绝1/0，未按名字误绑。
 >
+> **2026-12-28 同图多版本**：原物理准备的描述符改用带长度/摘要的只读 PFD，worker 核验后仍交原 session；Binder 限制不变。真实 Diagnose 同一次 Container 执行两个同名不同来源的版本 callable 和独立 provider callable，逻辑撤出后晚读各自资源，1/0（Host7876/worker7917）。不外推任意第三方编译形态或 minified 资格。
+>
 > **本页优先级**：§0 是当前全局 authority。后续 A0–A6、旧 D7 及历次局部图继续保留沿革和子系统细节；旧内容不得覆盖本节当前状态。
 
 <a id="run-current-views"></a>
@@ -89,7 +91,7 @@ flowchart TB
     RUNCOORD["PluginRunCoordinator\nshared Container.execute(block)\nHost-only or frozen plugin graph + exact type sources"]
     RUNSNAP["FrozenRunSnapshot\none-shot split"]
     RUNPARTS["FrozenRunParts\nstandard physical preparation + callable graph"]
-    RUNMAT["explicit PluginRunLauncher\nJVM: LocalPluginRunLauncher\nAndroid: AppUidPluginRunLauncher"]
+    RUNMAT["explicit PluginRunLauncher\nJVM: LocalPluginRunLauncher\nAndroid: AppUidPluginRunLauncher (descriptor + inputs via read-only PFDs)"]
     PREPARED["PreparedPluginRun\nphysical descriptor + keyed inputs including frozen payloads\ncallable graph stays separate"]
     RUNRUNTIME["PluginRunRuntime lifecycle owner\nexplicit execution callback; old registry reconstruction removed"]
     RUNREG["prepareAndroidContainerExecution\nshared prepareAndroidCaller + fresh coroutine\ncaptured Context + original data generations"]

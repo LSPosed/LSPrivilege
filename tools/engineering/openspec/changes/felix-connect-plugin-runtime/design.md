@@ -572,6 +572,16 @@ Mondrian b4541958/API36 Debug，hostCallableExecutesWithoutPluginIdentityOrInput
 
 此处实现原步骤8的无插件身份入口，未承诺未提供材料的任意ClassLoader类型自动可达；第三方预编译函数来源、同图同名多版本以及完整取消/死亡/minified等剩余资格仍按原任务继续，gl-luo.5不关单。
 
+**同图多版本与独立编译函数值（2026-12-28）。** 真实 Diagnose 的两个既有版本各自从精确 publication 创建 DiagnoseVersionCallable，导出已编译的 suspend 函数值；独立 diagnose-plan-provider 产物的普通 Operation 再导出第三个函数值。原 Host factory 创建实例后把三个值交给同一个 Container.execute，不新增 Container 编译插件、Serializable 要求、包装分发器或全局 Class 查找。新增测试只使用现有两个 bundled 项目；v2 archive 通过 AndroidTest 专用 assets 与现有打包任务交付，不进入产品默认安装清单。
+
+新增实际链暴露冻结 PhysicalRunDescriptor 压缩后仍超 Binder parcel 的问题：原 AIDL byte[] descriptor 已原位替换为现成 RunExecutionInputParcel，只读 PFD 携带长度及摘要；Host 原 staging 写入并关闭，worker 原 endpoint 复制能力、核验 regular/read-only、长度、EOF、SHA-256，然后把核验后的字节交原 RunHostSession/PhysicalRunCarrierCodec。描述符和其他输入由同一 finally owner 关闭；只有实际进入 session.prepareExecution 才结束其借用计数。保留原 Binder 限制及材料输入全集核验，没有另建传输或加载链。既有 AIDL fixtures 机械适配字段类型，未把旧物理格式 fixture 标为重新通过。
+
+Mondrian b4541958/API36 Debug，independentlyCompiledCallablesKeepBothVersionsAfterWithdrawal，XML2026-12-28T03:19:56，1/0/0/0；Host7876、worker7917。撤出可见 Feature 后，Host/worker 都确认两个 callable 同类名而不同 Class；图中保留两个精确来源，worker 分别晚读 one/two 资源并核验对应模块版本、不同内容摘要、私有捕获值的 alias/cycle；第三份 callable 来源为独立 provider 产物并在同一 worker 执行。日志 shared/build/diagnose-container-versioned-callables-descriptor-pfd.log（SUCCESS14s），原始结果 build/androidApp/outputs/container-qualification/versioned-independent-callables-success。此前夹具 catalog 错误及真实 descriptor-limit 失败均保留原日志/XML；只修正具名原因后重跑新增场景，未重复旧成功例。每次验证 finally 恢复 iCloud 同步，末次 S/Ss。
+
+代码提交512ff45b。作者自检沿descriptor创建、只读PFD、worker复制核验、session借用及失败finally推演；非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）对基线6838dd8e的限定差异审查，无本批阻断，确认PFD owner及预校验失败的借用关闭边界。
+
+这证明当前 Kotlin/D8 的已存在 callable 类可跨独立编译产物与同图同名双版本执行；两份 Diagnose 版本复用同一编译输出并拥有不同资源/工件身份，不作为任意第三方编译器、混淆或不同字节码形态的普遍证明。Host 本例直接取精确 publication，不代替已有 caller A/B 选择资格。完整在途取消、worker 死亡、其他预编译形态以及 minified/API31/37 等原步骤8剩余门继续保留，gl-luo.5仍 in_progress。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
