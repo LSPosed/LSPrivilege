@@ -45,9 +45,9 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  CT[generated contract classes] --> PROXY[typed Operation proxy]
-  BIND[implementation binding<br/>static/object/companion/manual instance/factory] --> DISPATCH[generated dispatcher]
-  PROXY --> DISPATCH[generated dispatcher<br/>ordinary in-process proxy call]
+  CT[Operation declarations] --> PROXY[caller-bound Operation object or function]
+  BIND[generated factory and exact binding] --> PROXY
+  PROXY --> DISPATCH[ordinary Kotlin call]
   DISPATCH --> IMPL[bound plugin implementation]
 
   EP[ExtensionPoint = ordinary interface] --> CONTRIB[uniform Contribution implementation]
@@ -63,11 +63,12 @@ flowchart TB
   RUNUI --> OVERLAY
   BUTTON -->|Host calls execute with bound Container| SESSION
   SESSION -->|core orchestrates| CORE[Attack core]
-  CORE -->|Container.execute(OperationRef,Q)| CONTAINER[Host-bound Container<br/>App UID or Shizuku]
-  CONTAINER -->|dispatch in worker| DISPATCH
+  CORE -->|Container.execute lambda<br/>explicit run bootstrap| CONTAINER[Host-bound Container<br/>App UID or Shizuku]
+  CONTAINER --> WORKEROPS[worker restores frozen callable and captures]
+  WORKEROPS -->|ordinary local call| DISPATCH
 ```
 
-Host运行按钮是唯一普通攻击入口，exact Attack/domain/bindings 是产品唯一运行权威。run state 只有 `NoAttackSelected`、`Loading`、`Ready(exactAttackRef, domainId)`、`Unavailable(reason)`；只有 Ready 可以创建 session 并进入 Container，其余状态不调起任何攻击实现。Attack 可提供多个 UI profile，或明确选择 Host 最简日志终端模板；SDK 不强制每个插件实现专属 UI。普通 Operation proxy 直达已绑定 dispatcher，不经过 Container。只有 AttackSession 的攻击路径经过 Host 提供的 Container：Host只调用一次`AttackSession.execute(bound Container)`，core再调用`Container.execute(OperationRef,Q)`。Container成功交付OperationOutcome<R>，或抛RunInfrastructureFailure；session透传，Host在execute边界捕获、释放run占用并由当前AttackUiScope显示。`onResult`只接收真实OperationOutcome。Operation保留函数或类合同，普通与suspend签名原样代理；不设OperationClient、OperationExecutor或OperationCatalog。PluginContext提供插件身份、logger、文件/存储/资源、typed proxy与contribution访问，但不暴露Container。公共ServiceContainer、ProviderSlot、PluginStateComponent/PersistentStateStore、RunCleanupFact、semanticContentRoot和强制interaction lane均不属于目标。
+Host运行按钮是唯一普通攻击入口，exact Attack/domain/bindings 是产品唯一运行权威。run state 只有 `NoAttackSelected`、`Loading`、`Ready(exactAttackRef, domainId)`、`Unavailable(reason)`；只有 Ready 可以创建 session 并进入 Container，其余状态不调起任何攻击实现。Attack 可提供多个 UI profile，或明确选择 Host 最简日志终端模板；SDK 不强制每个插件实现专属 UI。普通 Operation 类、object或函数先绑定后作本地Kotlin调用，不经过Container，也不自动创建physical run。只有 AttackSession 的攻击路径经过 Host 提供的 Container：Host只调用一次`AttackSession.execute(bound Container)`，core再用`Container.execute { operation.method(q) }`显式启动物理run；worker恢复冻结的callable与捕获值后执行普通Kotlin调用。Container交付lambda原返回值R，保留业务异常与RunInfrastructureFailure的区分；Attack可自行选择OperationOutcome作为业务返回类型；session透传，Host在execute边界捕获、释放run占用并由当前AttackUiScope显示。`onResult`只接收真实OperationOutcome。Operation保留函数或类合同，普通与suspend签名直接使用；不设OperationClient、OperationExecutor或OperationCatalog。PluginContext提供插件身份、logger、文件/存储/资源、typed proxy与contribution访问，但不暴露Container。公共ServiceContainer、ProviderSlot、PluginStateComponent/PersistentStateStore、RunCleanupFact、semanticContentRoot和强制interaction lane均不属于目标。
 
 ## 3. Bundled Diagnose 产品纵向调用链
 
@@ -101,13 +102,14 @@ sequenceDiagram
     Core-->>Host: first-loop Q with ResourceRef
     Host->>Host: bind App UID Container
     Host->>Core: execute(bound Container)
-    Core->>Container: execute(root OperationRef, Q)
+    Core->>Container: execute lambda capturing operation and Q
     Container->>Worker: materialize and dispatch
     alt OperationOutcome delivered
-      Worker->>Operation: invoke(Q)
+      Worker->>Worker: restore captured callable and bound objects
+      Worker->>Operation: ordinary local method call(Q)
       Operation-->>Worker: OperationOutcome<DiagnoseReport>
       Worker-->>Container: one final outcome
-      Container-->>Core: OperationOutcome<R>
+      Container-->>Core: original lambda result R (business outcome here)
       Host->>Core: onResult(actual OperationOutcome)
       Host-->>User: AttackUiScope renders final R
     else worker panic/death or transport interruption
