@@ -37,6 +37,11 @@ dependencies {
 val diagnoseDistributionTestResources = layout.buildDirectory.dir("generated/diagnose-distribution-test/resources")
 val stageDiagnoseDistributionTestResources = tasks.register<Sync>("stageDiagnoseDistributionTestResources") {
     from(diagnoseDataOnlyDistribution, diagnosePluginDistribution, diagnoseVersionTwoDistribution, diagnoseProviderDistribution, diagnoseProviderVersionTwoDistribution)
+    if (providers.gradleProperty("diagnoseExternalProvider").getOrElse("false").toBoolean()) {
+        val external = rootProject.layout.projectDirectory.file("bundled-plugins/diagnose-plan-provider/build/standalone/outputs/android-plugin/diagnose-plan-provider-1.0.0-android.zip")
+        inputs.file(external)
+        from(external) { rename { "diagnose-plan-provider-external-1.0.0-android.zip" } }
+    }
     into(diagnoseDistributionTestResources.map { it.dir("diagnose-distributions") })
 }
 val diagnoseRepositoryTestResources = layout.buildDirectory.dir("generated/diagnose-repository-test/resources")
@@ -77,6 +82,8 @@ kotlin {
         }
         withDeviceTest {
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+            instrumentationRunnerArguments["diagnoseExternalProvider"] =
+                providers.gradleProperty("diagnoseExternalProvider").getOrElse("false")
         }
         optimization {
             minify = providers.gradleProperty("minifyPluginRuntimeTests")

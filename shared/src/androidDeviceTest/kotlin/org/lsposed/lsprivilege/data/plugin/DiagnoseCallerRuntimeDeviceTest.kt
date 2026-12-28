@@ -1087,7 +1087,9 @@ class DiagnoseCallerRuntimeDeviceTest {
         val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
         val runtimes = mutableListOf<PluginRuntimeSet>()
         try {
-            val distributions = listOf("diagnose-1.0.0", "diagnose-2.0.0", "diagnose-plan-provider-1.0.0").map { name ->
+            val providerArchive = if (InstrumentationRegistry.getArguments().getString("diagnoseExternalProvider") == "true")
+                "diagnose-plan-provider-external-1.0.0" else "diagnose-plan-provider-1.0.0"
+            val distributions = listOf("diagnose-1.0.0", "diagnose-2.0.0", providerArchive).map { name ->
                 val archive = root.resolve("$name.zip")
                 requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/$name-android.zip"))
                     .use { input -> archive.outputStream().use(input::copyTo) }

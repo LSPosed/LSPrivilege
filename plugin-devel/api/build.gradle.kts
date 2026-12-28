@@ -120,7 +120,7 @@ tasks.check {
 }
 
 val pluginSdkGroupId = providers.gradleProperty("pluginSdkGroup")
-    .orElse(project.group.toString()).get()
+    .orElse("org.lsposed.lsprivilege").get()
 val pluginSdkVersion = providers.gradleProperty("pluginSdkVersion")
     .orElse(project.version.toString()).get()
 val verifyPluginSdkPublicationCoordinates = tasks.register<VerifyPluginSdkPublicationCoordinatesTask>(

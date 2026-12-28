@@ -7,6 +7,9 @@ plugins {
 group = "org.lsposed.lsprivilege.firstparty"
 version = "1.0.0"
 
+// Standalone publication consumption builds the same source, without overwriting root-build outputs.
+if (rootProject == project) layout.buildDirectory.set(layout.projectDirectory.dir("build/standalone"))
+
 val precompiledFunctions = configurations.create("precompiledFunctions") {
     isCanBeConsumed = false
     isTransitive = false
@@ -71,15 +74,15 @@ dependencies {
     add(precompiledFunctions.name, "org.apache.commons:commons-lang3:3.18.0")
     compileOnly(files(precompiledFunctions))
     add(privateJna.name, "net.java.dev.jna:jna:5.19.1@aar")
-    implementation(project(":plugin-devel:api"))
-    compileOnly(project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginJvmApiElements")))
+    compileOnly(rootProject.findProject(":bundled-plugins:diagnose")?.let {
+        project(mapOf("path" to it.path, "configuration" to "androidPluginJvmApiElements"))
+    } ?: "org.lsposed.lsprivilege.firstparty:diagnose:1.0.0:jvm@jar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     add(
         "androidPluginBundles",
-        project(mapOf(
-            "path" to ":bundled-plugins:diagnose",
-            "configuration" to "androidPluginBundleElements",
-        )),
+        rootProject.findProject(":bundled-plugins:diagnose")?.let {
+            project(mapOf("path" to it.path, "configuration" to "androidPluginBundleElements"))
+        } ?: "org.lsposed.lsprivilege.firstparty:diagnose:1.0.0:android@jar",
     )
 }
 

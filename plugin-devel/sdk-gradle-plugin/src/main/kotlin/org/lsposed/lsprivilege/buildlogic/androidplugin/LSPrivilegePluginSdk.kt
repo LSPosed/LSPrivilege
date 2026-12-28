@@ -47,11 +47,11 @@ class LSPrivilegePluginSdk : Plugin<Project> {
         val factoryCompilerPluginSources = factoryCompilerPluginSources()
         val factoryCompilerPluginPath = layout.buildDirectory.file(
             "generated/lsprivilege/compiler-plugin/lsprivilege-default-factory-compiler-plugin.jar",
-        ).get().asFile
+        )
         val factoryCompilerPlugin = tasks.register("packageLSPrivilegeFactoryCompilerPlugin", Jar::class.java) {
             archiveBaseName.set("lsprivilege-default-factory-compiler-plugin")
             archiveVersion.set("")
-            destinationDirectory.set(factoryCompilerPluginPath.parentFile)
+            destinationDirectory.set(layout.buildDirectory.dir("generated/lsprivilege/compiler-plugin"))
             from(factoryCompilerPluginSources)
             include("org/lsposed/lsprivilege/buildlogic/factory/**")
             include("META-INF/services/org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar")
@@ -61,7 +61,13 @@ class LSPrivilegePluginSdk : Plugin<Project> {
             dependsOn(factoryCompilerPlugin)
             inputs.file(factoryCompilerPluginPath).withPropertyName("lsprivilegeFactoryCompilerPlugin")
                 .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.NONE)
-            compilerOptions.freeCompilerArgs.add("-Xplugin=${factoryCompilerPluginPath.absolutePath}")
+            compilerOptions.freeCompilerArgs.add(factoryCompilerPluginPath.map { "-Xplugin=${it.asFile.absolutePath}" })
+        }
+        providers.gradleProperty("pluginSdkPublishRepository").orNull?.let { destination ->
+            extensions.getByType(PublishingExtension::class.java).repositories.maven {
+                name = "pluginSdkRepository"
+                url = uri(destination)
+            }
         }
         val publication = extensions.getByType(PublishingExtension::class.java).publications.create("androidPlugin", MavenPublication::class.java) {
             if (!androidLibrary) from(components.getByName("java"))
@@ -97,9 +103,18 @@ class LSPrivilegePluginSdk : Plugin<Project> {
             isCanBeResolved = true
             description = "SDK declaration processor used by the standard Android plugin producer."
         }
-        rootProject.findProject(":plugin-devel:operation-ksp")?.let {
-            dependencies.add(processor.name, dependencies.project(mapOf("path" to it.path)))
+        val sdkCoordinates = Properties().apply {
+            requireNotNull(LSPrivilegePluginSdk::class.java.getResourceAsStream("/META-INF/lsprivilege-sdk.properties")) {
+                "SDK publication coordinates are missing"
+            }.use(::load)
         }
+        fun sdkDependency(projectPath: String, artifact: String): Any =
+            rootProject.findProject(projectPath)?.let { dependencies.project(mapOf("path" to it.path)) }
+                ?: "${sdkCoordinates.getProperty("group")}:$artifact:${sdkCoordinates.getProperty("version")}".also {
+                    require(sdkCoordinates.getProperty("version") != "unspecified") { "External SDK must have a published version" }
+                }
+        dependencies.add(processor.name, sdkDependency(":plugin-devel:operation-ksp", "lsprivilege-operation-ksp"))
+        dependencies.add("compileOnly", sdkDependency(":plugin-devel:api", "lsprivilege-plugin-api"))
         configurations.named("ksp") { extendsFrom(processor) }
         // D8 consumes dependency artifacts, not Java's compile-time classes-directory
         // secondary variant (whose Java output may legitimately be NO-SOURCE).

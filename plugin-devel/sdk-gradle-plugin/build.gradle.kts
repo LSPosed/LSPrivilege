@@ -1,9 +1,29 @@
 plugins {
     `kotlin-dsl`
     `java-gradle-plugin`
+    `maven-publish`
 }
 
-group = "org.lsposed.lsprivilege.buildlogic"
+group = providers.gradleProperty("pluginSdkGroup").getOrElse("org.lsposed.lsprivilege")
+version = providers.gradleProperty("pluginSdkVersion").getOrElse("unspecified")
+
+val sdkCoordinates = tasks.register<WriteProperties>("writeSdkCoordinates") {
+    destinationFile = layout.buildDirectory.file("generated/sdk-coordinates/META-INF/lsprivilege-sdk.properties").get().asFile
+    property("group", project.group.toString())
+    property("version", project.version.toString())
+}
+tasks.processResources { from(sdkCoordinates) { into("META-INF") } }
+
+publishing {
+    providers.gradleProperty("pluginSdkPublishRepository").orNull?.let { destination ->
+        repositories { maven { name = "pluginSdkRepository"; url = uri(destination) } }
+    }
+}
+val sdkPublicationVersion = version.toString()
+tasks.withType<org.gradle.api.publish.maven.tasks.AbstractPublishToMaven>().configureEach {
+    val versionToPublish = sdkPublicationVersion
+    doFirst { require(versionToPublish != "unspecified") { "Set pluginSdkVersion before publishing the SDK" } }
+}
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(21))
