@@ -538,7 +538,11 @@ Extractor 不新增 Host registry 或专用接口；提取能力以普通 Operat
 
 #### Platform payload与KMP边界
 
-manifest/file table显式标记code payload kind和target。Android ClassLoader只接收验证过的DEX/Android-compatiblepayload，Desktop未来接收JAR/classes；native按platform/architecture验证格式。incompatible package仍可安装/列出，但不能进入该Host activation/ClassLoader。
+现有 `code-space.json` 投影显式记录 `target.platform=android` 与 SDK `minSdk` 对应的 `target.minimumApi`；不新增载荷目录／管理服务。Android preparation 在创建任何 loader 前核对整个固定输入集合的 target（含纯数据节点），原 materializer 继续拒绝未经 DEX 转换的 JVM class 根。Desktop actual 留待步骤13，不从 classifier 名字推断可运行平台。
+
+native 构建复用既有 NDK llvm-readelf，同时读取实际 ELF header 与动态段；校验库文件与 `jni/<abi>` 的 class、machine、endianness 和 shared-object 类型一致。运行时在原物化拷贝处核实选中 ELF 头，不能仅信目录或投影摘要。Host 与原 worker 共用进程位数对应的 ABI 选择，不用设备首选 ABI 代替当前进程。原 native 固定依赖、冻结材料、JNI/JNA 和晚加载持有路径不变，不新增 native registry、格式兼容层或独立运行时。无 target 的旧开发期投影需要以当前 SDK 重建，不从旧坐标猜测平台；不兼容工件仍可安装并查询声明，但 runtime preparation 必须拒绝。
+
+本批实现 `5924c940`，作者自检及独立代码审查无剩余阻断。必要验证仅运行真实 Diagnose 的 `platformPayloadAdmissionUsesRealDiagnoseDistribution`：修改原 bundled distribution 的 target 为 JVM、最低API为当前设备+1，或将当前ABI JNI库的实际ELF machine改为不匹配值；同步原Repository摘要/大小及native投影摘要，先通过安装完整性，再确认runtime准备在具名平台/native边界失败。正常同包经原Operation/factory/loader调用JNI得到 `one:1`。API36/arm64 2026-12-28 22:03:07，1/0/0/0，`shared/build/outputs/android-runtime-qualification/platform-native/junit.xml`；命令 `:shared:connectedAndroidDeviceTest -Pandroid.testInstrumentationRunnerArguments.class=org.lsposed.lsprivilege.data.plugin.DiagnoseCallerRuntimeDeviceTest#platformPayloadAdmissionUsesRealDiagnoseDistribution`，日志 `shared/build/diagnose-platform-native-final.log`，12s。首轮测试重打包未兼容Repository大写摘要，停在安装校验；只修测试摘要替换并复验该方法，首轮保留 `platform-native-initial/junit.xml`。未重跑既有双版本、冻结、JNI/JNA晚加载矩阵；当前正例不是32位进程、其他ABI执行或步骤11全部native收口的证据。
 
 management/package/registry/activation/resource/artifact/Operation core保持`jvmSharedMain`且architecture gate禁止Android import。Android adapters只实现content URI、private dirs、DataStore路径、ClassLoader、process/KRPC、MediaStore/SAF和Android logger。JVM headless fixture以Desktop target执行compatibility/package/data-only逻辑，证明共享core不依赖Android；不实现Desktop product actual，不把fixture命名为Desktop支持。
 

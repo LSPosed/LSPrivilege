@@ -219,7 +219,7 @@ flowchart TD
   DIST --> STORE[Host信任 / 原子store / 精确材料]
   SELECT --> GRAPH[同次capture生成核验依赖与类型闭包图]
   STORE --> GRAPH
-  GRAPH --> ANDROID[Android固定图loader / class-resource-native]
+  GRAPH --> ANDROID[Android平台/API准入与实际ELF架构 / 固定图loader]
   GRAPH --> TYPE[实际Class来源与可赋值性 / 具体类双版本仍UNKNOWN]
   ANDROID --> META[精确节点加载definitionProvider / 完整目录核验]
   TYPE --> META

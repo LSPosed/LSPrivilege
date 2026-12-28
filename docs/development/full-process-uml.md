@@ -67,7 +67,7 @@ flowchart TB
     DIAGNOSEPKG[":bundled-plugins:diagnose<br/>direct concrete Operation + extension point/contributions<br/>Attack / AttackUiProfile"]
     PLANPROVIDERPKG["independent plan Provider package<br/>pluginId=diagnose-plan-provider"]
     KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter<br/>ARM64 DSO · one exported exact-size primitive"]
-    PACKAGE["standard bundle → D8<br/>Feature + Repository → distribution ZIP<br/>generated declarations/content + native resources"]
+    PACKAGE["standard bundle → D8<br/>Feature + Repository → distribution ZIP<br/>generated declarations/content + native resources<br/>Android target/minAPI + actual ELF ABI"]
     APKASSET["androidApp generated assets<br/>lsprivilege-plugins/index.json<br/>numbered standard distribution ZIPs"]
     UIAPI[":plugin-devel:ui-api jvmSharedMain\nAndroid + Desktop Compose ABI\nplugin UI contribution contracts"]
     TESTKIT[":tools:tests:testkit jvmSharedMain\nmetadata/archive / lifecycle / fake RUN_SESSION / classloader / Compose fixtures\nSDK contract tests only; no production Host"]
