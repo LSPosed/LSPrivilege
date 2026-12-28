@@ -25,8 +25,9 @@ class PluginRuntimeSet private constructor(
     internal val environment: PluginRuntimeEnvironment,
     private val compatibility: HostCompatibility,
     private val contextFactory: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
-        org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
+        org.lsposed.lsprivilege.plugin.api.ExtensionArea, ContainerGraphServiceBinding?) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
 ) : AutoCloseable {
+    internal var containerStorage: (suspend (Int, String, List<Any?>) -> Any?)? = null
     internal val content = content.toMap()
     internal var containerSources: Map<String, Path> = emptyMap()
         private set
@@ -40,6 +41,57 @@ class PluginRuntimeSet private constructor(
     private val hostApiMajor = compatibility.hostApiMajor
     private val hostApiMinor = compatibility.hostApiMinor
     private val artifactStore = java.util.concurrent.atomic.AtomicReference<PluginDataRuntime?>()
+    private val containerServiceIdentities = ContainerServiceIdentityIndex()
+
+    internal fun captureContainerService(value: Any): ContainerGraphServiceBinding? =
+        containerServiceIdentities.lookup(value)
+
+    internal fun resolveContainerService(
+        binding: ContainerGraphServiceBinding,
+        contexts: MutableMap<Int, ScopedPluginContext>,
+    ): Any {
+        require(binding.contextId > 0 && binding.id > 0) { "Invalid Container service identity" }
+        val route = plan.providers.singleOrNull { it.exactKey == binding.exactKey }
+            ?: error("Container service provider is absent from the frozen graph: ${binding.exactKey}")
+        val identity = FrozenContextServiceIdentity(binding.contextId, binding.exactKey,
+            FrozenContextServicePaths(binding.settingsFile, binding.dataRoot, binding.cacheRoot,
+                binding.temporaryRoot, binding.resourceRoot))
+        val context = contexts.getOrPut(binding.contextId) {
+            val roots = PluginStorageRoots(
+                Paths.get(binding.dataRoot).toAbsolutePath().normalize(),
+                Paths.get(binding.cacheRoot).toAbsolutePath().normalize(),
+                Paths.get(binding.temporaryRoot).toAbsolutePath().normalize(),
+            )
+            val restored = plan.contextFor(route, definitions) { selected, operations, extensions ->
+                contextFactory(selected, operations, extensions, binding.copy(
+                    settingsFile = Paths.get(binding.settingsFile).toAbsolutePath().normalize().toString(),
+                    dataRoot = roots.dataRoot.toString(), cacheRoot = roots.cacheRoot.toString(),
+                    temporaryRoot = roots.temporaryRoot.toString(),
+                ))
+            } as ScopedPluginContext
+            restored.also { containerServiceIdentities.registerRestoredContext(identity, it) }
+        }
+        return containerContextService(context, binding)
+    }
+
+    internal fun containerContextService(context: ScopedPluginContext, binding: ContainerGraphServiceBinding): Any = when (binding.kind) {
+            "context" -> context
+            "operations" -> context.operations
+            "extensions" -> context.extensions
+            "localization" -> context.localization
+            "storage" -> context.storage
+            "files" -> context.files
+            "settings" -> context.settings
+            "resourceAuthority" -> resourceStorageAuthority(context.resourceLibrary)
+            "resource" -> context.resourceLibrary
+            "artifacts" -> context.artifacts
+            "logger" -> context.logger(requireNotNull(binding.argument) { "Container logger name is missing" })
+            else -> error("Unknown Container service kind: ${binding.kind}")
+        }
+
+    private fun registerContainerContext(exactKey: String, context: ScopedPluginContext) {
+        containerServiceIdentities.registerContext(exactKey, context)
+    }
 
     internal fun provider(publication: StandardPublicationRef): StandardProviderRoutes =
         plan.providers.single { it.publication == publication }
@@ -195,7 +247,9 @@ class PluginRuntimeSet private constructor(
     ): ScopedPluginContext {
         synchronized(this) { requireOpen("open an Attack context") }
         val routes = plan.providers.single { it.exactReference == reference }
-        return plan.contextFor(routes, definitions, contextFactory) as ScopedPluginContext
+        return plan.contextFor(routes, definitions) { selected, operations, extensions ->
+            contextFactory(selected, operations, extensions, null)
+        }.let { context -> (context as ScopedPluginContext).also { registerContainerContext(routes.exactKey, it) } }
     }
 
     /** The migration coordinator supplies an already admitted descriptor; discovery is not preparation. */
@@ -435,14 +489,43 @@ class PluginRuntimeSet private constructor(
                         .artifactsFor(org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.feature.groupId, plugin.feature.artifactId))
                 },
             )
+            val contextFactory: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
+                org.lsposed.lsprivilege.plugin.api.ExtensionArea, ContainerGraphServiceBinding?) -> org.lsposed.lsprivilege.plugin.api.PluginContext =
+                { routes, operations, extensions, frozen ->
+                    val settingsBinding = if (frozen == null) {
+                        settings.standardBinding(routes.moduleIdentity, input.domain.record.hostDomainId)
+                    } else {
+                        settings.standardBindingAtCapturedPath(routes.moduleIdentity, input.domain.record.hostDomainId,
+                            Paths.get(frozen.settingsFile))
+                    }
+                    val storageRoots = frozen?.let { binding ->
+                        PluginStorageRoots(Paths.get(binding.dataRoot), Paths.get(binding.cacheRoot), Paths.get(binding.temporaryRoot))
+                    }
+                    val contextServices = frozen?.let { binding -> services.copy(
+                        resourceLibraryFactory = { _, module ->
+                            if (runtime.containerStorage == null) runtime.resourceLibrary(Paths.get(binding.resourceRoot), module)
+                            else FileResourceLibrary(Paths.get(binding.resourceRoot),
+                                org.lsposed.lsprivilege.plugin.api.PluginCoordinate(module.plugin.feature.groupId, module.plugin.feature.artifactId),
+                                remoteStorage = { operation, args ->
+                                    requireNotNull(runtime.containerStorage) { "Container Resource storage transport is unavailable" }
+                                        .invoke(binding.contextId, operation, args)
+                                })
+                        },
+                    ) } ?: services
+                    ScopedPluginContext.fromCaptured(routes, input.domain.record.hostDomainId, operations, extensions,
+                        content.getValue(routes.metadata.location), contextServices, compatibility,
+                        settingsBinding.store, settingsBinding.dataFile, storageRoots,
+                        frozen?.let { Paths.get(it.resourceRoot).toAbsolutePath().normalize() })
+                }
             val context: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
-                org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext = { routes, operations, extensions ->
-                ScopedPluginContext.fromCaptured(routes, input.domain.record.hostDomainId, operations, extensions,
-                    content.getValue(routes.metadata.location), services, compatibility,
-                    settings.standard(routes.moduleIdentity, input.domain.record.hostDomainId))
-            }
+                org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext =
+                { routes, operations, extensions ->
+                    (contextFactory(routes, operations, extensions, null) as ScopedPluginContext).also {
+                        runtime.registerContainerContext(routes.exactKey, it)
+                    }
+                }
             runtime = PluginRuntimeSet(input, modules, plan, plan.definitions(context), content,
-                classLoaders, services, compatibility, context)
+                classLoaders, services, compatibility, contextFactory)
             input.features.filter { it.installation in input.eligibleFeatures }.forEach { feature ->
                 runtime.packagedResources(org.lsposed.lsprivilege.plugin.api.PluginIdentity(
                     feature.installation.featureId, feature.installation.archiveSha256))

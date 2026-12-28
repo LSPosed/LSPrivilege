@@ -75,7 +75,12 @@ internal fun prepareAndroidContainerExecution(
 ): PluginRunRuntime {
     val prepared = workspace.prepareAndroidCaller(abi, environment, compatibility)
     val runtime = prepared.runtime
-    val codec = ContainerGraphCodec(runtime.modules)
+    runtime.containerStorage = { contextId, operation, args ->
+        val wire = ContainerGraphCodec(runtime)
+        wire.decode(requireNotNull(invocation.resourceStorage) { "Resource storage connector is unavailable" }
+            .invoke(contextId, operation, wire.encode(args)))
+    }
+    val codec = ContainerGraphCodec(runtime)
     val block = try {
         @Suppress("UNCHECKED_CAST")
         (codec.decode(invocation.graph) as? (suspend () -> Any?))

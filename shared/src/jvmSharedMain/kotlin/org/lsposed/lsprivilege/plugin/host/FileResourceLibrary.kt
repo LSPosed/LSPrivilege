@@ -82,29 +82,31 @@ internal class FileResourceLibrary(
     root: Path,
     private val owner: PluginCoordinate,
     private val bindings: ResourceBindingResolver = DefaultResourceBindingResolver,
+    private val remoteStorage: (suspend (String, List<Any?>) -> Any?)? = null,
 ) : HostManagedResourceLibrary, HostResourceExportSnapshots {
     private val base = root.toAbsolutePath().normalize()
     private val catalogDirectory = base.resolve("catalog")
-    private val objects: HostObjectStore
-    private val database: DataDatabase
-    private val dao: ResourceDao
     private val packageView = LinkedHashMap<String, DataContentRetention>()
-    private val databaseHandle: DataDatabaseHandle
+    private data class LocalStore(val databaseHandle: DataDatabaseHandle, val objects: HostObjectStore) {
+        val database get() = databaseHandle.database
+        val dao get() = database.resources()
+    }
+    private val localStore = lazy {
+        check(remoteStorage == null) { "Worker Resource must use its captured Host storage authority" }
 
-    init {
         createNoFollowDirectories(requireNotNull(base.parent), Paths.get(base.fileName.toString()))
         createNoFollowDirectories(base, Paths.get("catalog"))
         val legacy = catalogDirectory.resolve("resources.json")
         require(Files.notExists(legacy, LinkOption.NOFOLLOW_LINKS) ||
             (Files.isRegularFile(legacy, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(legacy) && Files.size(legacy) == 0L)
         ) { "legacy resource JSON catalog is present; its data requires explicit user handling before opening Room storage" }
-        databaseHandle = DataDatabaseHandle.acquire(catalogDirectory.resolve("resources.db"))
-        database = databaseHandle.database
-        objects = try { HostObjectStore(base.resolve("object-store"), databaseHandle) } catch (error: Throwable) {
+        val databaseHandle = DataDatabaseHandle.acquire(catalogDirectory.resolve("resources.db"))
+        val database = databaseHandle.database
+        val objects = try { HostObjectStore(base.resolve("object-store"), databaseHandle) } catch (error: Throwable) {
             runCatching(databaseHandle::release).onFailure(error::addSuppressed)
             throw error
         }
-        dao = database.resources()
+        val dao = database.resources()
         try {
             runBlocking {
                 database.withWriteTransaction {
@@ -116,7 +118,7 @@ internal class FileResourceLibrary(
                     // HostObjectStore's authority lock excludes another process using this physical store.
                     dao.releasePreviousProcess(DataDatabaseLifetime.process)
                 }
-                recoverContents()
+                collectDataContents(database, objects, recoverPreparing = true)
             }
         } catch (error: Throwable) {
             runCatching(databaseHandle::release).onFailure(error::addSuppressed)
@@ -124,6 +126,72 @@ internal class FileResourceLibrary(
         }
         val handle = databaseHandle
         DataDatabaseLifetime.attach(this) { handle.release() }
+
+        LocalStore(databaseHandle, objects)
+    }
+    private val databaseHandle get() = localStore.value.databaseHandle
+    private val database get() = localStore.value.database
+    private val objects get() = localStore.value.objects
+    private val dao get() = localStore.value.dao
+    init { if (remoteStorage == null) localStore.value }
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T> storage(operation: String, vararg arguments: Any?): T =
+        (remoteStorage?.invoke(operation, arguments.toList()) ?: if (remoteStorage == null)
+            storageRequest(operation, arguments.toList()) else null) as T
+
+    /** Only storage facts cross this boundary; no plugin Class, codec, reader or hook is accepted. */
+    @Suppress("UNCHECKED_CAST")
+    internal suspend fun storageRequest(operation: String, args: List<Any?>): Any? = when (operation) {
+        "query" -> dao.query(args[0] as String, args[1] as List<String>).filter(::visible)
+        "current" -> dao.currentRecord(args[0] as String, args[1] as String)?.takeIf(::visible)
+        "exact" -> dao.exactRecord(args[0] as String, args[1] as Long, args[2] as String)?.takeIf(::visible)
+        "delete" -> delete(args[0] as ResourceRef<*>, args[1] as Long)
+        "freeze" -> freeze(args[0] as ResourceRef<*>)
+        "documents" -> database.withWriteTransaction {
+            val exact = args[0] as ResourceRef<*>?
+            val typeId = args[1] as String?
+            val documents = if (exact == null) dao.documentCandidates(null).filter { typeId == null || it.record.typeId == typeId }
+                else listOfNotNull(dao.exactDocument(exact.id, exact.revision, exact.typeId))
+                    .filter { it.record.contractId == exact.contract.value }
+            documents.filter { visible(it.record) }.map { document ->
+                StoredProjectedDocument(document.record, document.schemaJson,
+                    if (ResourceDataMapping().coverage(Json.decodeFromString<ResourceDataSchema>(document.schemaJson),
+                        Json.decodeFromString<ResourceDataSchema>(args[3] as String)).isNotEmpty()) "" else requireNotNull(dao.projectDocument(RoomRawQuery(
+                        "SELECT ${args[2] as String} FROM resource_documents d WHERE d.id = ? AND d.revision = ? AND d.typeId = ?",
+                    ) { statement ->
+                        statement.bindText(1, document.record.id)
+                        statement.bindLong(2, document.record.revision)
+                        statement.bindText(3, document.record.typeId)
+                    })))
+            }
+        }
+        "publish" -> publishDocument(args[0] as String, args[1] as ResourceContractId,
+            args[2] as String, args[3] as Long, args[4] as ByteArray, args[5] as ResourceOrigin,
+            args[6] as String, args[7] as ResourceDisplayMetadata, args[8] as ResourceDocumentRow,
+            args[9] as StoredResourceRecord?, args[10] as StoredResourceRecord?, args[11] as ByteArray?,
+            args[12] as ResourceContractId?)
+        else -> error("Unknown Resource storage operation: $operation")
+    }
+
+    internal suspend fun captureContainerReference(ref: ResourceRef<*>): ContainerResourceRevision? = database.withWriteTransaction {
+        val record = dao.exactRecord(ref.id, ref.revision, ref.typeId)
+            ?.takeIf { visible(it) && it.contractId == ref.contract.value } ?: return@withWriteTransaction null
+        val document = dao.exactDocument(ref.id, ref.revision, ref.typeId) ?: error("Resource document is missing")
+        val body = requireNotNull(dao.projectDocument(RoomRawQuery(
+            "SELECT bodyJson FROM resource_documents WHERE id = ? AND revision = ? AND typeId = ?",
+        ) { statement -> statement.bindText(1, ref.id); statement.bindLong(2, ref.revision); statement.bindText(3, ref.typeId) }))
+        val bytes = objects.open(record.objectRef()).use { it.readBytes() }
+        ContainerResourceRevision(record, document.schemaJson, body, FrozenResourceSnapshot(ref, bytes, record.digest, record.mediaType))
+    }
+
+    internal suspend fun projectContainerReference(value: ContainerResourceRevision, projection: String, requestedSchema: String): StoredProjectedDocument {
+        val covered = ResourceDataMapping().coverage(Json.decodeFromString<ResourceDataSchema>(value.schema),
+            Json.decodeFromString<ResourceDataSchema>(requestedSchema)).isEmpty()
+        val logical = if (!covered) "" else requireNotNull(dao.projectDocument(RoomRawQuery(
+            "SELECT $projection FROM (SELECT ? AS bodyJson) d",
+        ) { statement -> statement.bindText(1, value.document) }))
+        return StoredProjectedDocument(value.record, value.schema, logical)
     }
 
     /** A captured view owns files; the immutable logical document survives file reclamation. */
@@ -226,7 +294,7 @@ internal class FileResourceLibrary(
     private fun visible(record: StoredResourceRecord): Boolean = record.origin.kind != "package" || record.id in packageView
 
     override suspend fun <T : Any> query(type: ResourceType<T>): List<ResourceRecord<T>> =
-        dao.query(type.id, type.acceptedContracts.map { it.value }).filter(::visible).map { it.toApi<T>() }
+        storage<List<StoredResourceRecord>>("query", type.id, type.acceptedContracts.map { it.value }).map { it.toApi<T>() }
 
     override suspend fun <T : Any> create(
         type: ResourceType<T>,
@@ -273,7 +341,7 @@ internal class FileResourceLibrary(
         if (request.ref.contract !in type.acceptedContracts) {
             return ResourceMutationResult.UnsupportedContract(request.ref.contract)
         }
-        val previous = dao.currentRecord(request.ref.id, type.id)?.takeIf(::visible)
+        val previous = storage<StoredResourceRecord?>("current", request.ref.id, type.id)
             ?: return ResourceMutationResult.Missing(request.ref.id)
         if (ResourceContractId(previous.contractId) != request.ref.contract) {
             return ResourceMutationResult.Missing(request.ref.id)
@@ -422,17 +490,12 @@ internal class FileResourceLibrary(
         var chosen: ResourceSourceRef? = null
         var logical: String? = null
         val failure: ResourceReadResult<Nothing>? = try {
-            database.withWriteTransaction {
-                val documents = when {
-                    source is ResourceReaderCandidate -> emptyList()
-                    exact != null -> listOfNotNull(dao.exactDocument(exact.id, exact.revision, exact.typeId))
-                        .filter { it.record.contractId == exact.contract.value }
-                    else -> dao.documentCandidates(null).filter {
-                        source !is DocumentSource || it.record.typeId == source.record.ref.typeId
-                    }
-                }
+            run {
+                val documents = if (source is ResourceReaderCandidate) emptyList() else
+                    storage<List<StoredProjectedDocument>>("documents", exact,
+                        (source as? DocumentSource)?.record?.ref?.typeId, projection, Json.encodeToString(requestedSchema))
                 var coveredHost = false
-                val hosts = documents.filter { visible(it.record) }.filter { document ->
+                val hosts = documents.filter { document ->
                     val coverage = mapping.coverage(Json.decodeFromString<ResourceDataSchema>(document.schemaJson), requestedSchema)
                     coverageProblems += coverage
                     if (coverage.isNotEmpty()) false else {
@@ -457,13 +520,8 @@ internal class FileResourceLibrary(
                         chosen = candidates.single()
                         if (chosen is DocumentSource) {
                             val record = hosts.single().record
-                            logical = dao.projectDocument(RoomRawQuery(
-                                "SELECT $projection FROM resource_documents d WHERE d.id = ? AND d.revision = ? AND d.typeId = ?",
-                            ) { statement ->
-                                statement.bindText(1, record.id)
-                                statement.bindLong(2, record.revision)
-                                statement.bindText(3, record.typeId)
-                            }) ?: error("Selected resource revision disappeared inside its transaction")
+                            logical = hosts.single().logical
+
                         }
                         null
                     }
@@ -489,11 +547,7 @@ internal class FileResourceLibrary(
         try { mapping.validate(frozen, requested) }
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (error: Exception) { return ResourceReadResult.ProjectionFailed(selected, error.message.orEmpty()) }
-        val snapshot = object : ResourceSnapshot<T> {
-            override val source = selected
-            @Suppress("UNCHECKED_CAST")
-            override fun read(): T = requireNotNull(mapping.construct(frozen, requested)) as T
-        }
+        val snapshot = MaterializedResourceSnapshot<T>(frozen, requested, selected)
         return ResourceReadResult.Value(snapshot, selected)
     }
 
@@ -506,7 +560,7 @@ internal class FileResourceLibrary(
         if (ref.contract !in type.acceptedContracts) {
             return ResourceReadResult.UnsupportedContract(ref.id, ref.contract)
         }
-        val stored = dao.exactRecord(ref.id, ref.revision, type.id)?.takeIf(::visible)
+        val stored = storage<StoredResourceRecord?>("exact", ref.id, ref.revision, type.id)
             ?: return ResourceReadResult.Missing(ref.id)
         if (ResourceContractId(stored.contractId) != ref.contract) {
             return ResourceReadResult.Missing(ref.id)
@@ -528,6 +582,7 @@ internal class FileResourceLibrary(
     }
 
     override suspend fun delete(ref: ResourceRef<*>, expectedRevision: Long): ResourceDeleteResult {
+        if (remoteStorage != null) return storage("delete", ref, expectedRevision)
         val result = database.withWriteTransaction {
             val current = dao.currentRecord(ref.id, ref.typeId)?.takeIf(::visible)
                 ?: return@withWriteTransaction ResourceDeleteResult.Missing(ref.id)
@@ -551,7 +606,7 @@ internal class FileResourceLibrary(
         value: T,
         display: ResourceDisplayMetadata?,
     ): ResourceMutationResult<T> {
-        val current = dao.exactRecord(source.id, source.revision, type.id)?.takeIf(::visible)
+        val current = storage<StoredResourceRecord?>("exact", source.id, source.revision, type.id)
             ?: return ResourceMutationResult.Missing(source.id)
         if (ResourceContractId(current.contractId) != source.contract) {
             return ResourceMutationResult.Missing(source.id)
@@ -576,6 +631,7 @@ internal class FileResourceLibrary(
     }
 
     override suspend fun freeze(ref: ResourceRef<*>): FrozenResourceSnapshot {
+        if (remoteStorage != null) return storage("freeze", ref)
         return freezeForExport(ref, ref.id, ResourceExportView.CURRENT_CONTENT).use { source ->
             val bytes = source.payload.open().use { reader ->
                 val output = java.io.ByteArrayOutputStream()
@@ -801,6 +857,19 @@ internal class FileResourceLibrary(
             ResourceDocumentRow(id, revision, type.id, Json.encodeToString(schema), mapping.encode(value, type.dataType))
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { return ResourceMutationResult.ValidationFailed("RESOURCE_DOCUMENT_ENCODING_FAILED") }
+        @Suppress("UNCHECKED_CAST")
+        val result = storage<ResourceMutationResult<T>>("publish", type.id, contract, id, revision,
+            contentBytes, origin, mediaType, display, document, expectedPrevious, inheritedFrom, originalBytes, sourceContract)
+        (result as? ResourceMutationResult.Committed)?.let { runCatching { hooks?.afterCommit(it.record) } }
+        return result
+    }
+
+    private suspend fun publishDocument(
+        typeId: String, contract: ResourceContractId, id: String, revision: Long, contentBytes: ByteArray,
+        origin: ResourceOrigin, mediaType: String, display: ResourceDisplayMetadata, document: ResourceDocumentRow,
+        expectedPrevious: StoredResourceRecord?, inheritedFrom: StoredResourceRecord?, originalBytes: ByteArray?,
+        sourceContract: ResourceContractId?,
+    ): ResourceMutationResult<Any> {
         val prepared = prepareContent(OBJECT_OWNER, ByteArrayInputStream(contentBytes), MAX_RESOURCE_BYTES)
         var preparedSource: PreparedHostObject? = null
         val originalSource = try {
@@ -819,14 +888,14 @@ internal class FileResourceLibrary(
             throw error
         }
         val stored = StoredResourceRecord(
-            id, revision, type.id, contract.value, owner.groupId, owner.pluginId, StoredResourceOrigin.from(origin),
+            id, revision, typeId, contract.value, owner.groupId, owner.pluginId, StoredResourceOrigin.from(origin),
             prepared.ref.key, prepared.ref.length, prepared.ref.sha256, mediaType,
             StoredResourceDisplay.from(display),
             originalSource = originalSource,
         )
         val conflict = try {
             database.withWriteTransaction<Long?> {
-                val current = dao.currentRecord(id, type.id)
+                val current = dao.currentRecord(id, typeId)
                 if (expectedPrevious == null) check(current == null) { "new resource identity collided" }
                 else if (current != expectedPrevious) return@withWriteTransaction current?.revision ?: 0L
                 if (inheritedFrom != null &&
@@ -850,8 +919,7 @@ internal class FileResourceLibrary(
         }
         finishPrepared(prepared)
         preparedSource?.let(::finishPrepared)
-        val record = stored.toApi<T>()
-        runCatching { hooks?.afterCommit(record) }
+        val record = stored.toApi<Any>()
         return ResourceMutationResult.Committed(record)
     }
 
@@ -1087,3 +1155,17 @@ internal fun <T : Any> materializeResourceRead(result: ResourceReadResult<Resour
         catch (error: Exception) { ResourceReadResult.ProjectionFailed(result.source, error.message.orEmpty()) }
         else -> result as ResourceReadResult<T>
     }
+
+internal data class StoredProjectedDocument(val record: StoredResourceRecord, val schemaJson: String, val logical: String)
+
+/** Carries the already selected document, never a recipe for a later live lookup. */
+internal class MaterializedResourceSnapshot<T : Any>(
+    val logical: String, val requested: KType, override val source: ResourceSourceRef,
+) : ResourceSnapshot<T> {
+    @Suppress("UNCHECKED_CAST")
+    override fun read(): T = requireNotNull(ResourceDataMapping().construct(logical, requested)) as T
+}
+
+internal data class ContainerResourceRevision(
+    val record: StoredResourceRecord, val schema: String, val document: String, val frozen: FrozenResourceSnapshot,
+)

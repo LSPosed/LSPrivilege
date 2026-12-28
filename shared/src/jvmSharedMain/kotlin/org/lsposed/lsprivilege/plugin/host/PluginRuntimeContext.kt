@@ -70,6 +70,12 @@ data class PluginRuntimeEnvironment(
     },
 )
 
+internal data class ContainerContextServicePaths(
+    val settingsFile: Path,
+    val storage: PluginStorageRoots,
+    val resourceRoot: Path,
+)
+
 internal class ScopedPluginContext(
     override val plugin: PluginIdentity,
     override val module: ModuleIdentity,
@@ -85,6 +91,9 @@ internal class ScopedPluginContext(
     private val scope: PluginContextScope,
     private val loggerScope: HostLoggerScope,
     private val onClose: (ScopedPluginContext) -> Unit,
+    internal val containerExactKey: String,
+    internal val containerSettingsFile: Path,
+    internal val containerResourceRoot: Path,
     configuration: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
 ) : PluginContext, AutoCloseable {
     companion object {
@@ -97,6 +106,10 @@ internal class ScopedPluginContext(
             environment: PluginRuntimeEnvironment,
             compatibility: HostCompatibility,
             settings: DataStore<Preferences>,
+            settingsFile: Path,
+            capturedStorageRoots: PluginStorageRoots? = null,
+            capturedResourceRoot: Path? = null,
+            onContainerServicePublished: (String, Any, String?) -> Unit = { _, _, _ -> },
         ): ScopedPluginContext {
             val module = routes.moduleIdentity
             val plugin = module.plugin
@@ -113,13 +126,19 @@ internal class ScopedPluginContext(
                         compatibility, scope, content.retention),
                     scope.own(PluginStorageImpl(coordinate, moduleScope, module.contentSha256,
                         storageRoot, scope,
-                        java.nio.file.Files.createTempDirectory(content.root.parent, "context-temporary-").toRealPath(), content.retention)),
+                        capturedStorageRoots?.temporaryRoot
+                            ?: java.nio.file.Files.createTempDirectory(content.root.parent, "context-temporary-").toRealPath(),
+                        content.retention, capturedStorageRoots)),
                     PluginFilesImpl(content.root, content.files, content.resources, compatibility, scope, content.retention),
                     settings,
                     { environment.resourceLibraryFactory(plugin, module) },
                     { environment.artifactStoreFactory(plugin, module) },
                     { name -> loggerScope.logger(module, domainId, name, environment.loggerProvider(name)) },
-                    scope, loggerScope, {}, routes.configuration,
+                    scope, loggerScope, {}, routes.exactKey, settingsFile,
+                    capturedResourceRoot?.toAbsolutePath()?.normalize()
+                        ?: requireNotNull(environment.contextRoot).resolveSibling("plugin-resources")
+                            .resolve(plugin.feature.groupId).resolve(plugin.feature.artifactId).toAbsolutePath().normalize(),
+                    routes.configuration,
                 )
             } catch (error: Throwable) {
                 runCatching(scope::close).onFailure(error::addSuppressed)
@@ -140,34 +159,47 @@ internal class ScopedPluginContext(
         }
     }
     private val resourceLibraryDelegate: ResourceLibrary by lazy(resourceLibraryProvider)
+    private val resourceLibraryView: ResourceLibrary by lazy {
+        ScopedResourceLibrary(
+            resourceLibraryDelegate,
+            extensionDelegate,
+            scope,
+        ) { typeId, error ->
+            runCatching {
+                loggerProvider("resource-hooks").warn(
+                    "RESOURCE_AFTER_COMMIT_FAILED type={} detail={}",
+                    typeId,
+                    error.message ?: error::class.java.name,
+                )
+            }
+        }
+    }
     override val resourceLibrary: ResourceLibrary
         get() {
             scope.requireOpen()
-            return ScopedResourceLibrary(
-                resourceLibraryDelegate,
-                extensionDelegate,
-                scope,
-            ) { typeId, error ->
-                runCatching {
-                    loggerProvider("resource-hooks").warn(
-                        "RESOURCE_AFTER_COMMIT_FAILED type={} detail={}",
-                        typeId,
-                        error.message ?: error::class.java.name,
-                    )
-                }
-            }
+            onContainerServicePublished("resourceAuthority", resourceLibraryDelegate, null)
+            return resourceLibraryView.also { onContainerServicePublished("resource", it, null) }
         }
     private val artifactStoreDelegate: ArtifactStore by lazy(artifactStoreProvider)
+    private val artifactStoreView: ArtifactStore by lazy { ScopedArtifactStore(artifactStoreDelegate, scope) }
     override val artifacts: ArtifactStore
         get() {
             scope.requireOpen()
-            return ScopedArtifactStore(artifactStoreDelegate, scope)
+            return artifactStoreView.also { onContainerServicePublished("artifacts", it, null) }
         }
+
+    internal var onContainerServicePublished: (String, Any, String?) -> Unit = { _, _, _ -> }
+    internal val containerServicePaths: ContainerContextServicePaths
+        get() = ContainerContextServicePaths(
+            containerSettingsFile,
+            (storage as PluginStorageImpl).containerRoots(),
+            containerResourceRoot,
+        )
 
     override fun logger(name: String): Logger {
         scope.requireOpen()
         require(name.isNotBlank()) { "logger name must not be blank" }
-        return loggerProvider(name)
+        return loggerProvider(name).also { onContainerServicePublished("logger", it, name) }
     }
 
     fun stopAccepting() = scope.stopAccepting()
@@ -193,6 +225,7 @@ private class ScopedResourceLibrary(
     private val scope: PluginContextScope,
     private val reportAfterCommitFailure: (String, Throwable) -> Unit,
 ) : HostManagedResourceLibrary, HostResourceExportSnapshots {
+    internal fun storageAuthority(): FileResourceLibrary = resourceStorageAuthority(delegate)
     override suspend fun <T : Any> capture(
         requested: kotlin.reflect.KType, key: Any?, source: org.lsposed.lsprivilege.plugin.api.ResourceSourceRef?,
         readers: List<ResourceReaderCandidate>, exact: ResourceRef<*>?,
@@ -489,4 +522,10 @@ private class ScopedArtifactStore(
         scope.requireOpen()
         return delegate.pin(ref, pinned).also { scope.requireOpen() }
     }
+}
+
+internal fun resourceStorageAuthority(library: ResourceLibrary): FileResourceLibrary = when (library) {
+    is FileResourceLibrary -> library
+    is ScopedResourceLibrary -> library.storageAuthority()
+    else -> error("Resource service does not have a Host storage authority")
 }

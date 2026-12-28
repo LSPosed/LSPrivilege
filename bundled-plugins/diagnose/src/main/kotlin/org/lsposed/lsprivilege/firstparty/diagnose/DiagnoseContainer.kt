@@ -1,13 +1,106 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
 import android.os.Process
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.first
+import java.nio.file.Files
+import kotlin.reflect.typeOf
+import org.lsposed.lsprivilege.plugin.api.*
 import kotlinx.coroutines.delay
 import org.lsposed.lsprivilege.plugin.api.Container
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.container", domains = [ExecutionDomain.APP_UID])
-class DiagnoseContainer {
+class DiagnoseContainer(private val context: PluginContext) {
+    class Codec(private val expectedPid: Int = Process.myPid()) : ResourceCodec<DiagnoseContainerDocument> {
+        override fun encode(value: DiagnoseContainerDocument): ByteArray {
+            check(Process.myPid() == expectedPid)
+            return "${value.containerStamp}|${value.workerPid}".encodeToByteArray()
+        }
+        override fun decode(bytes: ByteArray): DiagnoseContainerDocument {
+            check(Process.myPid() == expectedPid)
+            val parts = bytes.decodeToString().split('|')
+            return DiagnoseContainerDocument(parts[0], parts[1].toInt())
+        }
+    }
+    private var capturedReference: ResourceRef<DiagnoseContainerDocument>? = null
+    private var frozenDocument: ResourceSnapshot<DiagnoseContainerDocument>? = null
+
+    suspend fun prepareFrozenServices(): String {
+        context.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "old" }
+        Files.write(context.storage.resolveData("domain-marker.txt"), "old".encodeToByteArray())
+        val type = ResourceType("diagnose.container.document", typeOf<DiagnoseContainerDocument>(), codec = Codec())
+        val value = DiagnoseContainerDocument("before-delete", Process.myPid())
+        check(requireNotNull(type.codec).encode(type.defaultContract, value).isNotEmpty())
+        val created = context.resourceLibrary.create(type, ResourceCreateRequest(value))
+        check(created is ResourceMutationResult.Committed) { "Resource preparation failed: $created" }
+        val record = created.record
+        frozenDocument = (context.resourceLibrary.snapshot<DiagnoseContainerDocument>(typeOf<DiagnoseContainerDocument>(), record.ref) as ResourceReadResult.Value).value
+        check(context.resourceLibrary.delete(record.ref, record.ref.revision) == ResourceDeleteResult.Deleted)
+        capturedReference = (context.resourceLibrary.create(type,
+            ResourceCreateRequest(DiagnoseContainerDocument("captured-reference", Process.myPid()))) as ResourceMutationResult.Committed).record.ref
+        return context.storage.dataRoot.toString()
+    }
+
+    suspend fun deleteCapturedResource() {
+        val ref = requireNotNull(capturedReference)
+        check(context.resourceLibrary.delete(ref, ref.revision) == ResourceDeleteResult.Deleted)
+    }
+
+    suspend fun checkNewGeneration() {
+        check(context.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "migrated:old")
+        check(Files.readAllBytes(context.storage.resolveData("domain-marker.txt")).decodeToString() == "migrated:old")
+    }
+
+    suspend fun verifyFrozenServices(container: Container): List<Int> {
+        val capturedContext = context
+        val settings = context.settings
+        val storage = context.storage
+        val resources = context.resourceLibrary
+        val snapshot = requireNotNull(frozenDocument)
+        val reference = requireNotNull(capturedReference)
+        val host = Process.myPid()
+        val worker = container.execute {
+            val pid = Process.myPid()
+            check(pid != host)
+            val key = stringPreferencesKey("diagnose.domain.marker")
+            check(settings === capturedContext.settings)
+            check(storage === capturedContext.storage)
+            check(settings.data.first()[key] == "old")
+            check(Files.readAllBytes(storage.resolveData("domain-marker.txt")).decodeToString() == "old")
+            settings.edit { it[key] = "old-written-by-worker" }
+            Files.write(storage.resolveData("domain-marker.txt"), "old-written-by-worker".encodeToByteArray())
+            check(snapshot.read().containerStamp == "before-delete")
+            check((resources.read<DiagnoseContainerDocument>(typeOf<DiagnoseContainerDocument>(), reference)
+                as ResourceReadResult.Value).value.containerStamp == "captured-reference")
+            check(resources.freeze(reference).bytes.decodeToString().startsWith("captured-reference|"))
+            val type = ResourceType("diagnose.container.document", typeOf<DiagnoseContainerDocument>(), codec = Codec(pid))
+            val created = (resources.create(type, ResourceCreateRequest(DiagnoseContainerDocument("worker-created", pid))) as ResourceMutationResult.Committed).record
+            check((resources.read(type, created.ref, created.ref.revision) as ResourceReadResult.Value).value.workerPid == pid)
+            val updated = (resources.update(type, ResourceUpdateRequest(created.ref, created.ref.revision,
+                DiagnoseContainerDocument("worker-updated", pid))) as ResourceMutationResult.Committed).record
+            check((resources.read<DiagnoseContainerDocument>(typeOf<DiagnoseContainerDocument>(), updated.ref) as ResourceReadResult.Value).value.containerStamp == "worker-updated")
+            val fromReader = (resources.read<DiagnoseContainerDocument>(typeOf<DiagnoseContainerDocument>(), 42) as ResourceReadResult.Value).value
+            check(fromReader.containerStamp == "reader:42" && fromReader.workerPid == pid)
+            check(resources.delete(updated.ref, updated.ref.revision) == ResourceDeleteResult.Deleted)
+            pid
+        }
+        check(context.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "old-written-by-worker")
+        check(Files.readAllBytes(context.storage.resolveData("domain-marker.txt")).decodeToString() == "old-written-by-worker")
+        check(snapshot.read().containerStamp == "before-delete")
+        return listOf(host, worker)
+    }
+
+    suspend fun verifyCapturedContext(container: Container): List<Int> {
+        val captured = context
+        return container.execute {
+            captured.settings.data.first()
+            listOf(Process.myPid())
+        }
+    }
+
     class Node(val text: String, var next: Node? = null)
     data class Reply(val pid: Int, val first: Node, val alias: Node, val optional: String?)
 

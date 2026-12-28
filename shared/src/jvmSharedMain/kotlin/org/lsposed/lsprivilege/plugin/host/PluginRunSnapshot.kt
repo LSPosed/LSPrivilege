@@ -26,8 +26,13 @@ class FrozenRunSnapshot internal constructor(
     @Synchronized
     override fun close() {
         if (!available) return
-        preparation.close()
+        var failure: Throwable? = null
+        try { preparation.close() } catch (error: Throwable) { failure = error }
+        try { invocation.serviceOwner?.close() } catch (error: Throwable) {
+            if (failure == null) failure = error else failure!!.addSuppressed(error)
+        }
         available = false
+        failure?.let { throw it }
     }
 }
 
@@ -46,6 +51,8 @@ internal data class FrozenRunParts(
 
 internal data class FrozenContainerInvocation(
     val graph: ContainerObjectGraph,
+    val serviceOwner: ContainerCapturedServiceOwner? = null,
+    val resourceStorage: (suspend (Int, String, ContainerObjectGraph) -> ContainerObjectGraph)? = null,
 )
 
 internal class FrozenPhysicalRunPreparation(
@@ -142,20 +149,28 @@ class PluginRunCoordinator internal constructor(
     internal fun attackContainer(runtime: PluginRuntimeSet): org.lsposed.lsprivilege.plugin.api.Container =
         object : org.lsposed.lsprivilege.plugin.api.Container {
             override suspend fun <R> execute(block: suspend () -> R): R {
-                val codec = ContainerGraphCodec(runtime.modules)
+                val codec = ContainerGraphCodec(runtime)
                 val graph = try { codec.encode(block) } catch (failure: Throwable) {
                     throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container capture failed", failure)
                 }
-                val descriptor = PhysicalRunCarrierCodec.capture(runtime.input, runtime.environment.locale.first())
-                val sources = runtime.containerSources
-                val owner = object : AutoCloseable {
-                    var retained: PluginRuntimeSet? = runtime
-                    override fun close() { retained = null }
+                val serviceOwner = try { codec.transferCapturedServiceOwner() } catch (failure: Throwable) {
+                    throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container source Resource view capture failed", failure)
                 }
-                val runId = java.util.UUID.randomUUID().toString().replace("-", "")
-                val snapshot = FrozenRunSnapshot(runId,
-                    FrozenPhysicalRunPreparation(runId, descriptor.locale, descriptor, sources, owner),
-                    FrozenContainerInvocation(graph))
+                val snapshot = try {
+                    val descriptor = PhysicalRunCarrierCodec.capture(runtime.input, runtime.environment.locale.first())
+                    val sources = runtime.containerSources
+                    val owner = object : AutoCloseable {
+                        var retained: PluginRuntimeSet? = runtime
+                        override fun close() { retained = null }
+                    }
+                    val runId = java.util.UUID.randomUUID().toString().replace("-", "")
+                    FrozenRunSnapshot(runId,
+                        FrozenPhysicalRunPreparation(runId, descriptor.locale, descriptor, sources, owner),
+                        FrozenContainerInvocation(graph, serviceOwner))
+                } catch (failure: Throwable) {
+                    runCatching(serviceOwner::close).onFailure(failure::addSuppressed)
+                    throw failure
+                }
                 val handle = try { runLauncher.start(snapshot) } catch (failure: Throwable) {
                     runCatching(snapshot::close).onFailure(failure::addSuppressed)
                     throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container launch failed", failure)

@@ -62,6 +62,11 @@ internal fun interface AppUidRunHostBinding {
     suspend fun bind(): BoundAppUidRunHost
 }
 
+internal data class QuarantinedRunOwner(
+    val binder: IBinder,
+    val services: AutoCloseable?,
+)
+
 /** Host-owned Android launcher for a frozen run in a fresh App UID RunHost process. */
 class AppUidPluginRunLauncher internal constructor(
     context: Context,
@@ -80,7 +85,7 @@ class AppUidPluginRunLauncher internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val singleRun = Mutex()
     private val closed = AtomicBoolean(false)
-    private val quarantinedBinder = AtomicReference<IBinder?>(null)
+    private val quarantinedBinder = AtomicReference<QuarantinedRunOwner?>(null)
 
     override fun start(snapshot: FrozenRunSnapshot): PluginRunHandle {
         check(!closed.get()) { "App UID plugin run launcher is closed" }
@@ -153,7 +158,7 @@ internal class AppUidPluginRunHandle(
     private val context: Context,
     parentScope: CoroutineScope,
     private val singleRun: Mutex,
-    private val quarantinedBinder: AtomicReference<IBinder?>,
+    private val quarantinedBinder: AtomicReference<QuarantinedRunOwner?>,
     private val hostBinding: AppUidRunHostBinding,
     private val sessionOwnerFactory: AppUidRunSessionOwnerFactory,
     private val prepared: PreparedPluginRun,
@@ -164,7 +169,16 @@ internal class AppUidPluginRunHandle(
     private val terminal = CompletableDeferred<PluginRunTerminal>()
     private val stopSent = AtomicBoolean(false)
     private val runScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
-    private val job = runScope.launch { execute() }
+    private val job = runScope.launch { execute() }.also { execution ->
+        // A cancelled parent can prevent the body (and its cleanup) from starting at all.
+        execution.invokeOnCompletion { cause ->
+            if (!terminal.isCompleted) {
+                val failure = cause ?: IllegalStateException("Container execution ended without a terminal")
+                runCatching { prepared.close() }.onFailure(failure::addSuppressed)
+                terminal.complete(PluginRunTerminal(prepared.runId, null, failureMessage(failure)))
+            }
+        }
+    }
 
     override suspend fun await(): PluginRunTerminal = terminal.await()
 
@@ -203,9 +217,11 @@ internal class AppUidPluginRunHandle(
         var inputDirectory: File? = null
         var unbindHost: (() -> Unit)? = null
         try {
-            quarantinedBinder.get()?.let { binder ->
-                if (binder.isBinderAlive) error("previous App UID RunHost is still alive after an incomplete close")
-                quarantinedBinder.compareAndSet(binder, null)
+            quarantinedBinder.get()?.let { quarantined ->
+                if (quarantined.binder.isBinderAlive) error("previous App UID RunHost is still alive after an incomplete close")
+                if (quarantinedBinder.compareAndSet(quarantined, null)) {
+                    quarantined.services?.close()
+                }
             }
             val bound = hostBinding.bind()
             host = bound.host
@@ -247,7 +263,7 @@ internal class AppUidPluginRunHandle(
             check(prepareCode == RunHostCode.OK || prepareCode == RunHostCode.ALREADY_APPLIED) {
                 "RunHost rejected physical preparation: $prepareCode"
             }
-            runCatching { prepared.close() }
+            runCatching { prepared.closePhysical() }
                 .onFailure { logger.warn("Could not release prepared run owners after physical preparation runId={}", prepared.runId, it) }
             val stagedInputs = requireNotNull(inputDirectory)
             runCatching {
@@ -286,8 +302,8 @@ internal class AppUidPluginRunHandle(
                     runCatching { directory.deleteRecursively() }
                         .onFailure { recordCloseFailure("could not remove staged run inputs", it) }
                 }
-                runCatching { prepared.close() }.exceptionOrNull()?.let { cleanup ->
-                    recordCloseFailure("could not close prepared run", cleanup)
+                runCatching { prepared.closePhysical() }.exceptionOrNull()?.let { cleanup ->
+                    recordCloseFailure("could not close prepared physical run", cleanup)
                 }
 
                 val activeHost = host
@@ -330,13 +346,29 @@ internal class AppUidPluginRunHandle(
                         true
                     } == true
                     if (!died) {
-                        quarantinedBinder.set(activeHost.asBinder())
+                        val quarantine = quarantinedBinder
+                        val held = QuarantinedRunOwner(activeHost.asBinder(), prepared.detachExecutionServiceOwner())
+                        quarantine.set(held)
+                        val release = IBinder.DeathRecipient {
+                            if (quarantine.compareAndSet(held, null)) held.services?.close()
+                        }
+                        try { held.binder.linkToDeath(release, 0) }
+                        catch (_: android.os.RemoteException) {
+                            if (quarantine.compareAndSet(held, null)) held.services?.close()
+                        }
                         recordCloseFailure("RunHost process did not exit and was quarantined", IllegalStateException("process death timed out"))
+                    } else {
+                        runCatching { prepared.closeExecutionServices() }.exceptionOrNull()?.let { cleanup ->
+                            recordCloseFailure("could not close Container service owners", cleanup)
+                        }
                     }
                     deathRecipient?.let { recipient ->
                         runCatching { activeHost.asBinder().unlinkToDeath(recipient, 0) }
                     }
                 } else {
+                    runCatching { prepared.closeExecutionServices() }.exceptionOrNull()?.let { cleanup ->
+                        recordCloseFailure("could not close Container service owners", cleanup)
+                    }
                     runCatching { loggingOwner?.close() }
                         .onFailure { recordCloseFailure("RunHost logging transport close failed", it) }
                     runCatching { unbindHost?.invoke() }

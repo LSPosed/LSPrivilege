@@ -15,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.lsposed.lsprivilege.data.plugin.AndroidPluginHostBootstrap
 import org.lsposed.lsprivilege.data.plugin.androidPluginHostCompatibility
-import org.lsposed.lsprivilege.data.runhost.client.AppUidPluginRunLauncher
+import org.lsposed.lsprivilege.data.runhost.client.*
 import org.lsposed.lsprivilege.plugin.api.Container
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.host.*
@@ -29,7 +29,13 @@ class DiagnoseContainerDeviceTest {
     @Test
     fun bodyFailureKeepsTypeAndRemoteStack() = verify("verifyFailure")
 
-    private fun verify(method: String) = runBlocking<Unit> {
+    @Test
+    fun capturedServicesKeepOriginalGenerationsAndResourceSnapshot() = verify("verifyFrozenServices")
+
+    @Test
+    fun cancelledBeforeWorkerStartTerminatesCapturedServices() = verify("verifyCapturedContext", cancelBeforeStart = true)
+
+    private fun verify(method: String, cancelBeforeStart: Boolean = false) = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-container-").toFile()
         val context = object : ContextWrapper(application) {
@@ -38,6 +44,7 @@ class DiagnoseContainerDeviceTest {
         }
         val launcher = AppUidPluginRunLauncher(application)
         var runtime: PluginRuntimeSet? = null
+        var newRuntime: PluginRuntimeSet? = null
         try {
             val bootstrap = AndroidPluginHostBootstrap(context, launcher)
             bootstrap.importBundled()
@@ -61,9 +68,39 @@ class DiagnoseContainerDeviceTest {
             val prepared = bootstrap.prepareCaller("diagnose-container")
             runtime = prepared.runtime
             val instance = prepared.create(prepared.plan.caller.metadata.serviceType)
-            val container = PluginRunCoordinator(store.resolve("runs"), launcher).attackContainer(prepared.runtime)
+            var newInstance: Any? = null
+            suspend fun invokeNoArgs(target: Any, name: String): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
+                try { target.javaClass.getMethod(name, Continuation::class.java).invoke(target, continuation) }
+                catch (failure: InvocationTargetException) { throw failure.targetException }
+            }
+            if (method == "verifyFrozenServices") {
+                val oldRoot = java.nio.file.Paths.get(invokeNoArgs(instance, "prepareFrozenServices") as String)
+                Files.write(oldRoot.resolve("settings-migration-release"), byteArrayOf(1))
+                check(bootstrap.migrateSettings(caller.installation, "diagnose-container", "diagnose.settings-v0-v1").status == PluginMigrationTerminalStatus.COMMITTED)
+                Files.write(oldRoot.resolve("storage-migration-release"), byteArrayOf(1))
+                check(bootstrap.migrateStorage(caller.installation, "diagnose-container", "diagnose.storage-v0-v1").status == PluginMigrationTerminalStatus.COMMITTED)
+                val reopened = bootstrap.prepareCaller("diagnose-container")
+                newRuntime = reopened.runtime
+                newInstance = reopened.create(reopened.plan.caller.metadata.serviceType)
+                invokeNoArgs(newInstance, "checkNewGeneration")
+            }
+            var cancelledPreparation: PreparedPluginRun? = null
+            var workerBindingAttempted = false
+            val capturedLauncher = if (cancelBeforeStart) PluginRunLauncher { snapshot ->
+                val physical = snapshot.prepareForPhysicalRun().also { cancelledPreparation = it }
+                AppUidPluginRunHandle(application,
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() }),
+                    kotlinx.coroutines.sync.Mutex(), java.util.concurrent.atomic.AtomicReference(null),
+                    AppUidRunHostBinding { workerBindingAttempted = true; error("Cancelled run must not bind a worker") },
+                    AppUidRunSessionOwnerFactory { _, _, _, _ -> error("Cancelled run must not open transport") },
+                    physical)
+            } else if (method == "verifyFrozenServices") PluginRunLauncher { snapshot ->
+                runBlocking { invokeNoArgs(instance, "deleteCapturedResource") }
+                launcher.start(snapshot)
+            } else launcher
+            val container = PluginRunCoordinator(store.resolve("runs"), capturedLauncher).attackContainer(prepared.runtime)
             manager.requestFeatureUninstall(caller.installation)
-            val pids = withTimeout(60_000) {
+            val pids = try { withTimeout(60_000) {
                 suspendCoroutineUninterceptedOrReturn<List<Int>> { continuation ->
                     try {
                         instance.javaClass.getMethod(method, Container::class.java, Continuation::class.java)
@@ -71,9 +108,22 @@ class DiagnoseContainerDeviceTest {
                     } catch (failure: InvocationTargetException) { throw failure.targetException }
                 }
             }
+            } catch (failure: org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure) {
+                if (!cancelBeforeStart) throw failure
+                val physical = requireNotNull(cancelledPreparation) { "Failure occurred before the cancelled launcher" }
+                check(!workerBindingAttempted)
+                val inputFailure = runCatching { physical.inputs.first().payload.open().close() }.exceptionOrNull()
+                check(inputFailure is IllegalStateException && inputFailure.message == "prepared plugin run is closed")
+                return@runBlocking
+            }
+            check(!cancelBeforeStart) { "Cancelled run unexpectedly executed its body" }
+            if (newInstance != null) {
+                invokeNoArgs(newInstance, "checkNewGeneration")
+            }
             assertNotEquals(pids[0], pids[1])
             android.util.Log.i("DiagnoseContainer", "Function graph returned from actual worker: host=${pids[0]}, worker=${pids[1]}")
         } finally {
+            newRuntime?.close()
             runtime?.close()
             launcher.close()
             directory.deleteRecursively()

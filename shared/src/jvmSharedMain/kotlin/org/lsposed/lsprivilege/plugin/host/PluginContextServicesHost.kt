@@ -171,7 +171,13 @@ internal class PluginSettingsOwner(
     }
 
     /** Process infrastructure only: cached stores retain paths and scopes, never a caller graph. */
-    fun standard(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity, hostDomainId: String): DataStore<Preferences> {
+    fun standard(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity, hostDomainId: String): DataStore<Preferences> =
+        standardBinding(module, hostDomainId).store
+
+    internal fun standardBinding(
+        module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
+        hostDomainId: String,
+    ): PluginSettingsBinding {
         val scopeId = PluginDataDomainPaths.scopeId(hostDomainId, module)
         val directory = PluginDataDomainPaths.settingsDirectory(root, scopeId)
         createNoFollowDirectories(root, root.relativize(directory))
@@ -185,13 +191,41 @@ internal class PluginSettingsOwner(
                 if (dataFile != LEGACY_SETTINGS_FILE || Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
                     requireNoFollowFile(directory, path)
                 }
-            }
-            standardStores.computeIfAbsent(path) {
+            }.let { selected -> selected.parent.toRealPath().resolve(selected.fileName) }
+            val store = standardStores.computeIfAbsent(path) {
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
                 try { StoreEntry(storeFactory(path, scope), scope) }
                 catch (error: Throwable) { scope.cancel(); throw error }
             }.store
+            PluginSettingsBinding(store, path)
         }
+    }
+
+    internal fun standardBindingAtCapturedPath(
+        module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
+        hostDomainId: String,
+        capturedPath: Path,
+    ): PluginSettingsBinding {
+        val scopeId = PluginDataDomainPaths.scopeId(hostDomainId, module)
+        val path = capturedPath.toAbsolutePath().normalize()
+        val directory = requireNotNull(path.parent) { "captured settings file has no parent" }
+        val (domainHash, featureFamily, bundleFamily) = PluginDataDomainPaths.parseScopeId(scopeId)
+        require(directory.fileName.toString() == bundleFamily && directory.parent.fileName.toString() == featureFamily &&
+            directory.parent.parent.fileName.toString() == "standard" && directory.parent.parent.parent.fileName.toString() == domainHash) {
+            "captured settings file belongs to a different module scope"
+        }
+        requireDirectoryChain(directory)
+        require(path.fileName.toString() == LEGACY_SETTINGS_FILE || SETTINGS_DATA_FILE.matches(path.fileName.toString())) {
+            "captured settings file is not an admitted data generation"
+        }
+        require(!Files.isSymbolicLink(path)) { "captured settings file is a symbolic link" }
+        if (path.fileName.toString() != LEGACY_SETTINGS_FILE) requireNoFollowFile(directory, path)
+        val store = standardStores.computeIfAbsent(path) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try { StoreEntry(storeFactory(path, scope), scope) }
+            catch (error: Throwable) { scope.cancel(); throw error }
+        }.store
+        return PluginSettingsBinding(store, path)
     }
 
     companion object {
@@ -266,6 +300,8 @@ internal class PluginSettingsOwner(
 
     private data class SettingsScopeKey(val groupId: String, val pluginId: String, val moduleId: String)
 }
+
+internal data class PluginSettingsBinding(val store: DataStore<Preferences>, val dataFile: Path)
 
 private class ScopedPreferencesDataStore(
     private val delegate: () -> DataStore<Preferences>,
@@ -1234,6 +1270,7 @@ internal class PluginStorageImpl(
     private val scope: PluginContextScope,
     private val capturedTemporaryRoot: Path? = null,
     @field:androidx.annotation.Keep private val retainedContent: Any? = null,
+    private val frozenRoots: PluginStorageRoots? = null,
 ) : PluginStorage, AutoCloseable {
     private val relativeData = Paths.get("data", coordinate.groupId, coordinate.pluginId, moduleId)
     private val relativeCache = Paths.get(
@@ -1251,23 +1288,33 @@ internal class PluginStorageImpl(
         moduleId,
         UUID.randomUUID().toString(),
     )
-    private val authorityRoot = root.toAbsolutePath().normalize().let { requested ->
+    private val authorityRoot = if (frozenRoots == null) root.toAbsolutePath().normalize().let { requested ->
         createNoFollowDirectories(requireNotNull(requested.parent), Paths.get(requested.fileName.toString()))
         requested.toRealPath()
-    }
-    private val dataLayout = PluginStorageAuthorityLayout(
-        authorityRoot,
-        coordinate,
-        moduleId,
-        contentIdentity,
+    } else null
+    private val dataLayout = authorityRoot?.let { PluginStorageAuthorityLayout(it, coordinate, moduleId, contentIdentity) }
+    private val capturedDataRoot = frozenRoots?.dataRoot?.toAbsolutePath()?.normalize()
+        ?: requireNotNull(dataLayout).activeRoot()
+
+    internal fun containerRoots(): PluginStorageRoots = PluginStorageRoots(
+        capturedDataRoot,
+        frozenRoots?.cacheRoot?.toAbsolutePath()?.normalize()
+            ?: requireNotNull(authorityRoot).resolve(relativeCache).normalize(),
+        temporaryRoot,
     )
-    private val capturedDataRoot = dataLayout.activeRoot()
 
     init {
-        createNoFollowDirectories(authorityRoot, relativeData)
-        createNoFollowDirectories(authorityRoot, relativeCache)
-        if (capturedTemporaryRoot == null) createNoFollowDirectories(authorityRoot, relativeTemporary)
-        else requireDirectoryChain(capturedTemporaryRoot)
+        if (frozenRoots == null) {
+            val authority = requireNotNull(authorityRoot)
+            createNoFollowDirectories(authority, relativeData)
+            createNoFollowDirectories(authority, relativeCache)
+            if (capturedTemporaryRoot == null) createNoFollowDirectories(authority, relativeTemporary)
+            else requireDirectoryChain(capturedTemporaryRoot)
+        } else {
+            val roots = listOf(capturedDataRoot, frozenRoots.cacheRoot, frozenRoots.temporaryRoot)
+                .map { it.toAbsolutePath().normalize() }
+            roots.forEach(::requireDirectoryChain)
+        }
     }
 
     override val dataRoot: Path
@@ -1277,22 +1324,27 @@ internal class PluginStorageImpl(
             return capturedDataRoot
         }
     override val cacheRoot: Path
-        get() = root(relativeCache)
+        get() = frozenRoots?.cacheRoot?.toAbsolutePath()?.normalize()?.also {
+            scope.requireOpen()
+            requireDirectoryChain(it)
+        } ?: root(relativeCache)
     override val temporaryRoot: Path
         get() {
             scope.requireOpen()
-            return capturedTemporaryRoot?.also(::requireDirectoryChain) ?: root(relativeTemporary)
+            return (frozenRoots?.temporaryRoot ?: capturedTemporaryRoot)?.also(::requireDirectoryChain) ?: root(relativeTemporary)
         }
 
     override fun resolveData(relative: String): Path = resolveFromRoot(dataRoot, relative)
 
-    override fun resolveCache(relative: String): Path = resolve(relativeCache, relative)
+    override fun resolveCache(relative: String): Path = resolveFromRoot(cacheRoot, relative)
 
     override fun resolveTemporary(relative: String): Path = resolveFromRoot(temporaryRoot, relative)
 
     override fun close() {
-        val temporary = capturedTemporaryRoot ?: authorityRoot.resolve(relativeTemporary).normalize()
-        require(capturedTemporaryRoot != null || temporary.startsWith(authorityRoot.resolve("temporary"))) {
+        if (frozenRoots != null) return
+        val authority = requireNotNull(authorityRoot) { "captured storage has no live authority root" }
+        val temporary = capturedTemporaryRoot ?: authority.resolve(relativeTemporary).normalize()
+        require(capturedTemporaryRoot != null || temporary.startsWith(authority.resolve("temporary"))) {
             "plugin temporary root escapes its authority"
         }
         requireDirectoryChain(temporary.parent)
@@ -1309,8 +1361,9 @@ internal class PluginStorageImpl(
 
     private fun root(relative: Path): Path {
         scope.requireOpen()
-        requireDirectoryChain(authorityRoot)
-        return authorityRoot.resolve(relative).also(::requireDirectoryChain)
+        val authority = requireNotNull(authorityRoot) { "captured storage has no live authority root" }
+        requireDirectoryChain(authority)
+        return authority.resolve(relative).also(::requireDirectoryChain)
     }
 
     private fun resolve(rootRelative: Path, relative: String): Path {
@@ -1342,6 +1395,8 @@ internal class PluginStorageImpl(
         return resolved
     }
 }
+
+internal data class PluginStorageRoots(val dataRoot: Path, val cacheRoot: Path, val temporaryRoot: Path)
 
 private fun requireDirectoryChain(path: Path) {
     val absolute = path.toAbsolutePath().normalize()

@@ -38,7 +38,17 @@ internal class RunExecutionSessionService(
         request: RunExecuteRequest,
         hostCommands: Flow<RunHostCommand>,
     ): Flow<WorkerEvent> = channelFlow {
-        val runSession = openSession(request)
+        val pending = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>>()
+        val nextId = java.util.concurrent.atomic.AtomicLong()
+        val runSession = openSession(request) { contextId, operation, arguments ->
+            val id = nextId.incrementAndGet()
+            val response = kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>()
+            pending[id] = response
+            try {
+                send(WorkerEvent.StorageRequest(id, contextId, operation, arguments))
+                response.await()
+            } finally { pending.remove(id) }
+        }
         var commandJob: Job? = null
         try {
             testHooks.afterSessionOpenedBeforeStarted?.invoke(runSession)
@@ -48,14 +58,21 @@ internal class RunExecutionSessionService(
                     hostCommands.collect { command ->
                         when (command) {
                             RunHostCommand.Cancel -> runSession.requestStop()
+                            is RunHostCommand.StorageReply -> pending[command.id]?.let { response ->
+                                if (command.failure != null) response.completeExceptionally(
+                                    org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(command.failure))
+                                else response.complete(requireNotNull(command.value))
+                            }
                         }
                     }
                 } finally {
+                    pending.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Resource transport ended")) }
                     runSession.requestStop()
                 }
             }
             send(WorkerEvent.Terminal(RunExecutionWireCodec.terminal(runSession.await())))
         } finally {
+            pending.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Container execution ended")) }
             runSession.requestStop()
             withContext(NonCancellable) {
                 commandJob?.cancelAndJoin()
@@ -63,7 +80,9 @@ internal class RunExecutionSessionService(
         }
     }
 
-    private fun openSession(request: RunExecuteRequest): PluginRunSession {
+    private fun openSession(request: RunExecuteRequest,
+        storage: suspend (Int, String, org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph) -> org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph,
+    ): PluginRunSession {
         val openingCompletion = synchronized(this) {
             check(!closed) { "run execution service is closed" }
             check(!executeClaimed) { "run execution service accepts exactly one execute call" }
@@ -72,7 +91,7 @@ internal class RunExecutionSessionService(
         }
         val opened = try {
             require(request.runId == workspace.runId) { "run execution RPC runId mismatch" }
-            val invocation = FrozenContainerInvocation(request.graph)
+            val invocation = FrozenContainerInvocation(request.graph, resourceStorage = storage)
             val runtime = prepareExecution(workspace, invocation)
             require(runtime.workspace === workspace) { "Prepared execution owns a different workspace" }
             if (

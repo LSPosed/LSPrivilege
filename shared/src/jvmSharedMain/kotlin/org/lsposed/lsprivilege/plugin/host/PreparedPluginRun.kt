@@ -30,12 +30,13 @@ class PreparedPluginRun private constructor(
     invocation: PreparedPluginRunInvocation,
     inputs: List<PreparedPluginRunInput>,
     private val physicalOwners: AutoCloseable,
+    private var executionServiceOwner: ContainerCapturedServiceOwner?,
 ) : AutoCloseable {
     private val encodedDescriptor = descriptorBytes.copyOf()
     private val frozenInvocation = invocation.snapshot()
     val invocation: PreparedPluginRunInvocation get() = frozenInvocation.snapshot()
 
-    private var closed = false
+    private var physicalClosed = false
 
     val descriptorBytes: ByteArray
         get() = encodedDescriptor.copyOf()
@@ -48,16 +49,39 @@ class PreparedPluginRun private constructor(
 
     private fun guardedPayload(delegate: ReadablePayload): ReadablePayload = object : ReadablePayload {
         override fun open(): ArtifactReader {
-            synchronized(this@PreparedPluginRun) { check(!closed) { "prepared plugin run is closed" } }
+            synchronized(this@PreparedPluginRun) { check(!physicalClosed) { "prepared plugin run is closed" } }
             return delegate.open()
         }
     }
 
+    internal suspend fun resourceStorage(contextId: Int, operation: String, arguments: ContainerObjectGraph): ContainerObjectGraph =
+        requireNotNull(executionServiceOwner) { "Container service owner has ended" }.storage(contextId, operation, arguments)
+
     @Synchronized
-    override fun close() {
-        if (closed) return
-        closed = true
+    fun closePhysical() {
+        if (physicalClosed) return
+        physicalClosed = true
         physicalOwners.close()
+    }
+
+    @Synchronized
+    fun closeExecutionServices() {
+        val owner = executionServiceOwner ?: return
+        executionServiceOwner = null
+        owner.close()
+    }
+
+    @Synchronized
+    fun detachExecutionServiceOwner(): AutoCloseable? =
+        executionServiceOwner.also { executionServiceOwner = null }
+
+    override fun close() {
+        var failure: Throwable? = null
+        try { closePhysical() } catch (error: Throwable) { failure = error }
+        try { closeExecutionServices() } catch (error: Throwable) {
+            if (failure == null) failure = error else failure!!.addSuppressed(error)
+        }
+        failure?.let { throw it }
     }
 
     internal companion object {
@@ -67,7 +91,8 @@ class PreparedPluginRun private constructor(
             invocation: PreparedPluginRunInvocation,
             inputs: List<PreparedPluginRunInput>,
             physicalOwners: AutoCloseable,
-        ): PreparedPluginRun = PreparedPluginRun(runId, descriptorBytes, invocation, inputs, physicalOwners)
+            executionServiceOwner: ContainerCapturedServiceOwner?,
+        ): PreparedPluginRun = PreparedPluginRun(runId, descriptorBytes, invocation, inputs, physicalOwners, executionServiceOwner)
     }
 }
 
@@ -94,11 +119,15 @@ internal fun preparePluginRun(snapshot: FrozenRunSnapshot): PreparedPluginRun {
         val invocation = PreparedPluginRunInvocation(
             parts.invocation.graph,
         )
-        return PreparedPluginRun.create(preparation.runId, descriptorBytes, invocation, inputs, preparation)
+        return PreparedPluginRun.create(preparation.runId, descriptorBytes, invocation, inputs, preparation,
+            parts.invocation.serviceOwner)
     } catch (failure: Throwable) {
         try {
             parts.physical.close()
         } catch (cleanup: Throwable) {
+            failure.addSuppressed(cleanup)
+        }
+        try { parts.invocation.serviceOwner?.close() } catch (cleanup: Throwable) {
             failure.addSuppressed(cleanup)
         }
         throw failure
@@ -116,4 +145,4 @@ private fun pathPayload(path: Path): ReadablePayload = object : ReadablePayload 
     }
 }
 
-private fun PreparedPluginRunInvocation.snapshot() = copy(graph = graph.copy(types = graph.types.toList(), bytes = graph.bytes.copyOf()))
+private fun PreparedPluginRunInvocation.snapshot() = copy(graph = graph.copy(types = graph.types.toList(), bytes = graph.bytes.copyOf(), services = graph.services.toList()))
