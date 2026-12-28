@@ -29,6 +29,8 @@
 > **2026-12-28 传输中硬死亡**：原 Diagnose 在首块被Host接收后使worker实际SIGKILL，核基础设施失败、未调用source.close、无Artifact发布及PID退出；同Container下一worker成功导入/删除，1/0。生产代码未改，不外推全部临时内容的物理回收。
 > **2026-12-28 旧层清退**：已删除无调用者的OperationValue matcher残留（原OperationRegistryImpl.kt早已没有Registry类）；普通Container继续使用原对象图链。独立runtime捕获组合仍未接通，旧公开类型及旧测试消费者也未全部迁移，不将同图多版本或Android主源码编译等同全部收口。
 > **2026-12-28 独立准备图组合**：Container 已原位改为 run 内稳定 graphId + 每图原管理事实、类型来源和材料；实际 loader/SDK服务持有原 runtime，Context UUID代替局部计数，原弱对象服务索引及发布回调已删除。worker逐图复用 prepareAndroidCaller，原 storage wire 携带 graphId/Context身份。真实Diagnose同版本两次prepare、迁移/撤出/关闭后保持原Class及数据代，并返回Host各自原Class；另一个Host lambda仅捕获第二图SDK服务亦通过（Host13943，worker13977/14011）。Host KType来源发现初次失败于createType声明解析，改用Kotlin编译器同源Reflection.typeOf入口后仅重跑该项通过（14364/14392）。不据此宣称所有反射声明、非SDK预编译来源或步骤8整体完成。
+> **2026-12-28 worker晚native证据**：真实Diagnose两版本在Host撤出并关闭runtime后，经原Container在worker首次JNI/JNA加载；各自精确路径的maps前后检查、交错计数隔离及共享/私有JNA归属通过，1/0（14895/14926）。生产加载器/native未改；不外推其他ABI或完整native回收资格。
+
 
 >
 > **2026-12-28 在途终结证据**：原生产链经真实Diagnose新增2/0，合作取消等待worker finally中的Host Artifact请求和清理后退出；真实worker自终止报告基础设施失败、未执行finally，同一launcher随后可再执行。未外推全部传输/提交中死亡时点。

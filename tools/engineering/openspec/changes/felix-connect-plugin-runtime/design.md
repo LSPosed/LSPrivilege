@@ -483,7 +483,7 @@ val result = container.execute {
 | 业务/基础设施/取消、源失败与中途死亡 | body-failure、result-failure-boundaries、cancelled-start、termination-cancellation-death、artifact-source-failures、artifact-terminal-cleanup、partial-upload-cancellation/death；每项仅证明其实际时点，不补造无限故障矩阵 |
 | 混淆 | release-host-types-services三例已过；这是带测试入口的minified Host与原D8插件，不冒称所有第三方混淆产物 |
 | **已接通：来自独立准备图的捕获组合** | graphId贯穿原类型/KType、描述符与storage，服务自身保留来源；真实Diagnose两次同版本prepare的原Class、数据代和仅SDK服务捕获均已验证，见下文独立准备图证据；代码8ce2c7a1；非作者定点审查无新增阻断 |
-| **尚需资格：非SDK构建函数值及worker晚native消费者** | 独立provider仍经过现有SDK构建；尚无未使用本SDK的预编译函数值实证。原Host native资格不能直接外推worker首次晚加载；沿原bundled产物与Container消费者补证，不建独立工程 |
+| **尚需资格：非SDK构建函数值** | 独立provider仍经过现有SDK构建；尚无未使用本SDK的预编译函数值实证。worker首次晚JNI/JNA加载已由下文真实双版本消费者补证；其他ABI/native完整审计仍在原步骤11，不建独立工程 |
 | **尚需清退：旧公开类型及旧测试消费者** | GeneratedOperationRoute/OperationRef/OperationValue等仍有旧测试或旧模型引用；旧JVM物理/数据断言未全部迁到现行入口，不可删除有效断言或声称整套已过。当前生产通用载体已经不使用它们，清退须按实际消费者分别处理 |
 | **缺设备：API31/37** | adb/getprop当前只有API35/36；已向用户询问其他设备，现有结果不替代原平台门，任务保持in_progress |
 
@@ -516,6 +516,10 @@ val result = container.execute {
 KType运输已保存精确Class、投影参数和nullable；恢复改用当前Kotlin2.5.0编译器生成typeOf同源的Reflection.typeOf/nullableTypeOf入口，避免额外声明枚举，不自造KType实现。查本机2.5.0 kotlin-reflect源码确认其getOrCreateKType→createTypeImpl路径；此修复只覆盖传输重建，不宣称修复投影类所有KClass成员反射。只重跑该失败项，2026-12-28T04:38:56为1/0/0/0，Host14364/worker14392，日志diagnose-container-origin-ktype-fileprovider.log（SUCCESS27s），原始结果independent-origin-ktype-success/junit.xml。末次构建同时编译最终Context跨消息身份一致性与所选执行域保留修改；未重复已通过多图用例及历史单图用例。
 
 环境阻塞单列：中间重跑diagnose-container-origin-ktype.log未进入设备，Gradle线程停在FileInputStream.readBytes，lsof定位shared/build/kotlin/compileAndroidMain/cacheable/last-build 8.bin，ls -lO显示compressed,dataless、18bytes；此前只暂停bird/CloudDocs插件未涵盖fileproviderd。停止该次构建并立即恢复同步后，按用户临时授权同时暂停本机三进程、运行既有数字后缀清理脚本，后续构建完成且finally恢复三者；最终ps状态R/R/Ss。保留中断日志，不当产品失败或测试通过，不改变iCloud账号/设置。
+
+**worker晚native消费者已补证（2026-12-28，代码c41ad7b4）。** 原DiagnoseVersionCallable增加captureNative，复用既有两版本diagnose_counter→DT_NEEDED diagnose_state及共享/私有JNA产物；Host请求撤出后关闭runtime，再由原Container执行两版本已捕获函数。worker每版本首次调用前用各自loader资源的canonical路径核/proc/self/maps尚未映射，实际JNI/System.loadLibrary和JNA后核两条精确路径均映射；两轮交错调用，首次JNI值1、各版后续增量连续且互不推进，JNA共享或独立namespace对应本次测得的增量1/3均可，不把一种链接器选择当产品要求。另核one/two版本、不同物理路径、JNA实际ClassLoader共享/私有归属及不同Host/worker PID。仅fixture和Instrumentation改动，无生产加载器/native/Gradle改动。
+
+Mondrian API36 Debug，workerFirstLoadsBothNativeVersionsAfterWithdrawalAndClose：2026-12-28T04:53:24为1/0/0/0，Host14895/worker14926；shared/build/diagnose-container-worker-late-native.log SUCCESS23s，原始XML build/androidApp/outputs/container-qualification/worker-late-native-success/junit.xml。只跑该新增项，未重复旧Host native或Container门；finally恢复bird/fileproviderd/CloudDocs。作者已沿原准备/撤出/关闭/首次执行自检；非作者runtime_artifact_review定点审查三文件无新增阻断。此证据限本次设备ABI及既有两版本布局，不替代其他ABI、显式System.load、同版本独立准备图native、原native回收/真实终结完整审计；非SDK预编译函数值仍是独立缺口。
 
 **第8步原位接线细化（2026-12-27，独立审查无阻断，按原依赖顺序实施）。** 本节细化既定通用Container合同，不改变作者入口。当前实查：PluginRunCoordinator.attackContainer.execute直接抛未接通；RunExecutionSessionService.openSession默认prepareExecution为空，仅测试可注入；FrozenRunSnapshot/PreparedPluginRun/RunExecuteRequest仍要求OperationRef＋OperationValue；PhysicalRunCarrier从旧plugin.conf重建ModuleModel。已有普通caller链已经使用StandardPreparationInput、标准工件复制、固定图loader及PluginRuntimeSet.prepareCaller。故不能把旧OperationRef字段简单改成bytes就宣称通用执行已接通，也不能删除真实AppUid载体/日志/死亡清理职责。
 
