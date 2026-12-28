@@ -22,6 +22,8 @@ interface LSPrivilegeRepository {
 
     fun setShizukuEnabled(enabled: Boolean)
 
+    fun setZygoteEnabled(enabled: Boolean)
+
     /** Selected strategy id, or null for automatic probe queue. */
     fun selectedStrategyId(): String? = null
 

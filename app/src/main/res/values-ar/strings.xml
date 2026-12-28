@@ -85,6 +85,10 @@
     <string name="shizuku_label">التشغيل عبر Shizuku</string>
     <string name="shizuku_summary">تخطي الـ Seccomp</string>
     <string name="shizuku_recommended_hint">يوصى بتشغيل هذه الكيرنل عبر Shizuku</string>
+    <string name="zygote_label">تسليم Zygote</string>
+    <string name="zygote_summary">تخطي تجاوز Seccomp في W3 عبر تشغيل سكربت root من عملية zygote64 فرعية</string>
+    <string name="zygote_status_enabled">مفعّل لهذه الجلسة</string>
+    <string name="zygote_recommended_hint">توصي هذه الكيرنل بتسليم Zygote</string>
     <string name="shizuku_status_not_running">شغّل Shizuku ثم عُد إلى هنا</string>
     <string name="shizuku_status_permission_required">امنح Shizuku إذن الوصول عند طلبه</string>
     <string name="shizuku_status_ready">Shizuku جاهز</string>

@@ -858,6 +858,7 @@ internal class AndroidProfileConfigController(
         val leaves = mutableListOf<ProfileFieldNode>()
         for ((key, value) in node) {
             val path = if (prefix.isEmpty()) key else "$prefix.$key"
+            if (isHiddenProfileMetadata(path)) continue
             when {
                 value is Map<*, *> -> {
                     /* Execution tuning is edited on the general page
@@ -874,9 +875,7 @@ internal class AndroidProfileConfigController(
                     }
                 }
 
-                value is Number -> if (path != "schema_version" && path != "release" &&
-                    path != "recommend_shizuku"
-                ) {
+                value is Number -> {
                     val overrideValue = override.getLongAt(path)
                     val longVal = value.toLong()
                     leaves += ProfileFieldNode(
@@ -911,9 +910,7 @@ internal class AndroidProfileConfigController(
                     )
                 }
 
-                value == null -> if (path != "schema_version" && path != "release" &&
-                    path != "recommend_shizuku"
-                ) {
+                value == null -> {
                     leaves += ProfileFieldNode(
                         path = path,
                         name = key,
@@ -926,6 +923,14 @@ internal class AndroidProfileConfigController(
         }
         return groups.sortedBy { it.name } + leaves.sortedBy { it.name }
     }
+
+    private fun isHiddenProfileMetadata(path: String): Boolean =
+        path == "schema_version" ||
+            path == "release" ||
+            path == "recommend_shizuku" ||
+            path == "recommend_zygote" ||
+            path == "strategy.recommend_shizuku" ||
+            path == "strategy.recommend_zygote"
 
     // ---- persistence ----
 
