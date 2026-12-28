@@ -49,6 +49,100 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun dataCoordinatorsRetainPendingWorkAndRejectAfterExplicitClose() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-data-owner-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        var runtime: PluginRuntimeSet? = null
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-data-owner"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Data admission must stay local") })
+                .prepareCaller(domain)
+            runtime = captured.runtime
+            val operation = captured.create(captured.plan.caller.metadata.serviceType)
+            @Suppress("UNCHECKED_CAST")
+            val type = operation.javaClass.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
+            val library = operation.javaClass.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
+            val value = requireNotNull(type.codec).decode(
+                """{"schemaRevision":1,"displayName":"pending export","checkIds":["app-uid"],"notes":""}""".encodeToByteArray())
+            val record = (library.create(type, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value))
+                as ResourceMutationResult.Committed).record
+            val importEntered = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val exportEntered = kotlinx.coroutines.CompletableDeferred<Unit>()
+            var importCalls = 0
+            var exportCalls = 0
+            val io = object : PluginDataIo {
+                override suspend fun openImport(request: PluginDataImportRequest): ArtifactReader? {
+                    importCalls++
+                    importEntered.complete(Unit)
+                    kotlinx.coroutines.awaitCancellation()
+                }
+                override suspend fun openExport(request: PluginDataExportRequest): PluginDataExportTarget? {
+                    exportCalls++
+                    exportEntered.complete(Unit)
+                    kotlinx.coroutines.awaitCancellation()
+                }
+            }
+            captured.runtime.openDataRuntime(io).use { data ->
+                val imports = data.imports
+                val exports = data.exports
+                val pendingImport = async {
+                    imports.import(PluginDataImportRequest("diagnose.pending", null), "pending.bin", "application/octet-stream")
+                }
+                try {
+                    withTimeout(10_000) { importEntered.await() }
+                    assertThrows(PluginDataBusyException::class.java) { data.close() }
+                } finally {
+                    pendingImport.cancel()
+                    pendingImport.join()
+                }
+                val pendingExport = async { exports.exportResource(library, record.ref) }
+                try {
+                    withTimeout(10_000) { exportEntered.await() }
+                    assertThrows(PluginDataBusyException::class.java) { data.close() }
+                } finally {
+                    pendingExport.cancel()
+                    pendingExport.join()
+                }
+                assertTrue(library.read(type, record.ref, record.ref.revision) is ResourceReadResult.Value)
+                data.close()
+                val lateImport = runCatching {
+                    imports.import(PluginDataImportRequest("diagnose.pending", null), "late.bin", "application/octet-stream")
+                }.exceptionOrNull()
+                val lateExport = runCatching { exports.exportResource(library, record.ref) }.exceptionOrNull()
+                val lateArtifactExport = runCatching {
+                    exports.exportArtifact(org.lsposed.lsprivilege.plugin.api.ArtifactRef("missing", "diagnose.pending", "0".repeat(64)))
+                }.exceptionOrNull()
+                assertTrue(lateImport is IllegalStateException)
+                assertTrue(lateExport is IllegalStateException)
+                assertTrue(lateArtifactExport is IllegalStateException)
+                assertEquals(1, importCalls)
+                assertEquals(1, exportCalls)
+            }
+        } finally {
+            runtime?.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun resourceViewsShareRevisionsAndPreserveExactContractIdentity() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-resource-reopen-").toFile()
