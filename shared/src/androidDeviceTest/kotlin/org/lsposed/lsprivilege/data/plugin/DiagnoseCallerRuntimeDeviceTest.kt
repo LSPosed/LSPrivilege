@@ -50,6 +50,101 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun storageLayoutRecoveryPreservesPublishedDataThroughOriginalHost() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-storage-recovery-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-storage-recovery"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Storage recovery must stay local") })
+            suspend fun reopen(): Any {
+                val prepared = bootstrap.prepareCaller(domain)
+                runtimes += prepared.runtime
+                val route = prepared.plan.providers.single { it.publication.declarationId == "diagnose.version" }
+                return prepared.runtime.create(route.publication, route.metadata.serviceType)
+            }
+            fun path(operation: Any, relative: String): File =
+                File(operation.javaClass.getMethod("storagePath", String::class.java).invoke(operation, relative) as String)
+            suspend fun marker(operation: Any): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
+                try { operation.javaClass.getMethod("domainStorage", Continuation::class.java).invoke(operation, continuation) }
+                catch (failure: InvocationTargetException) { throw failure.targetException }
+            }
+            val original = reopen()
+            val active = path(original, "domain-marker.txt").parentFile
+            val generations = active.parentFile
+            val storage = generateSequence(generations) { it.parentFile }.first { it.name == "data-generations" }.parentFile
+            val relative = generations.relativeTo(storage.resolve("data-generations"))
+            val authority = storage.resolve("authorities").resolve(relative)
+            val legacy = storage.resolve("data").resolve(relative)
+            val authorityFile = authority.resolve("storage-authority.json")
+            check(authorityFile.isFile)
+            // Reconstruct an interrupted initial move in this real domain, with entries on both sides.
+            active.resolve("already-moved.txt").writeText("first")
+            legacy.mkdirs()
+            legacy.resolve("domain-marker.txt").writeText("second")
+            authority.resolve("storage-layout-preparing").writeText(active.name)
+            check(authorityFile.delete())
+            val resumed = reopen()
+            assertEquals(active, path(resumed, "domain-marker.txt").parentFile)
+            assertEquals("second", marker(resumed))
+            assertEquals("first", path(resumed, "already-moved.txt").readText())
+            assertTrue(!legacy.resolve("domain-marker.txt").exists())
+            assertTrue(!authority.resolve("storage-layout-preparing").exists())
+
+            val before = authorityFile.readText()
+            val next = "generation-${org.json.JSONObject(before).getLong("generation") + 1}"
+            val unpublished = generations.resolve(next).apply { mkdirs() }
+            unpublished.resolve("partial.txt").writeText("partial")
+            val ledger = authority.resolve("storage-migration-preparing")
+            ledger.writeText(next)
+            val recovered = reopen()
+            assertEquals("second", marker(recovered))
+            assertEquals(before, authorityFile.readText())
+            assertTrue(!unpublished.exists())
+            assertTrue(!ledger.exists())
+
+            path(recovered, "storage-migration-release").writeBytes(byteArrayOf(1))
+            val migrated = bootstrap.migrateStorage(installation, domain, "diagnose.storage-v0-v1")
+            assertEquals(PluginMigrationTerminalStatus.COMMITTED, migrated.status)
+            assertTrue(migrated.cleanupFailures.isEmpty())
+            val publishedAuthority = authorityFile.readText()
+            val published = generations.resolve(org.json.JSONObject(publishedAuthority).getString("activeDirectory"))
+            check(published != active && published.isDirectory)
+            // The authority was committed by the real migration; only its unfinished cleanup is injected.
+            ledger.writeText(published.name)
+            val afterCommit = reopen()
+            assertEquals(published, path(afterCommit, "domain-marker.txt").parentFile)
+            assertEquals("migrated:second", marker(afterCommit))
+            assertEquals("first", path(afterCommit, "already-moved.txt").readText())
+            assertEquals(publishedAuthority, authorityFile.readText())
+            assertTrue(!ledger.exists())
+            assertEquals("second", marker(resumed))
+        } finally {
+            runtimes.asReversed().forEach { it.close() }
+            root.deleteRecursively()
+        }
+    }
+
+
+    @Test
     fun settingsMigrationRejectsCorruptStagingAndRetriesThroughOriginalHost() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-settings-validation-").toFile()
