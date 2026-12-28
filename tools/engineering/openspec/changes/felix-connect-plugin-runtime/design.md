@@ -2,6 +2,10 @@
 
 > 最新用户裁定（2026-12-28，已授权实施）：删除 Host 插件升级迁移协议，插件作者自行负责兼容性。用户进一步确认“同域同插件共用数据，作者负责兼容”，取代新旧 Settings／Storage 数据代隔离与 Host 迁移要求。以下旧迁移实施记录仅为历史证据，不再构成产品能力、验收门或剩余任务。
 
+### API31／37 验收环境修订（用户批准）
+
+用户明确“没有实体设备，拿avd代替”。步骤8的 Android API31／37 平台差异验证使用现有 arm64 AVD，经原 Diagnose 安装、真实不同 PID 的 App UID worker、原传输与 Host 服务执行；功能断言和所需场景不变。已有 API35／36 实体设备及 minified Host 证据继续保留。AVD 结果仅证明对应系统镜像上的平台行为，不外推实体硬件、厂商内核、native 攻击效果或后续步骤11的硬件验收。镜像实际 API、ABI 与平台版本按 getprop 记录，不仅凭 AVD 名称认定。该替换解除“必须等待API31／37实体设备”的阻塞，实际用例通过前不关闭步骤8。
+
 ### 插件更新的数据责任
 
 - Settings／Storage 按 Host 隔离域及既有插件／模块稳定身份定位；版本或工件摘要不参与持久 data 路径，新旧版本使用同一份数据。Host 不决定业务 schema、不自动复制或转换数据、不创建升级数据代、不回滚插件升级。作者可用普通 Operation 和既有存储 API 自行处理兼容及并发写入。
@@ -506,7 +510,7 @@ val result = container.execute {
 | **已接通：来自独立准备图的捕获组合** | graphId贯穿原类型/KType、描述符与storage，服务自身保留来源；真实Diagnose两次同版本prepare的原Class、不同隔离域服务及仅SDK服务捕获均已验证，见下文独立准备图证据；代码8ce2c7a1；非作者定点审查无新增阻断 |
 | **已补证：非SDK预编译函数值** | Commons Lang3 3.18.0 原始 JAR 的 FailableFunction.andThen/identity 在真实 Diagnose 私有依赖中经正常 D8 执行并返回，见下文；仅覆盖该上游 invokedynamic→D8 形态，不外推全部第三方或标准 JVM hidden lambda。其他 ABI/native 完整审计仍在原步骤11 |
 | **旧载荷与已取消升级协议已退出** | `2e27e2f8` 删除 OperationOutcome/ExternalEffectState、ConfigurationDocument、Resource matcher/hooks、codec 重复 getter，以及 Host 升级迁移协议和专属测试。真实 Diagnose 直接返回报告；KernelSnitch 使用自己的 DTO。旧 AppUid/RunHost、Context、PhysicalRunCarrier、Attack/Provider、Data/Resource 的仍有效合同由原真实链承接；不再继续迁移已取消的账本、数据代切换或 hooks 测试。API/UI API 快照检查通过，未声称历史 JVM 全套通过 |
-| **缺设备：API31/37** | adb/getprop当前只有API35/36；已向用户询问其他设备，现有结果不替代原平台门，任务保持in_progress |
+| **API31／37 AVD 验证进行中** | 用户已批准用 AVD 替代这两个平台的实体设备要求，见顶部环境修订；复用现有镜像与原 Diagnose 调用链。已有 API35／36 实体证据保留，实际平台用例通过前任务保持 in_progress |
 
 **作者职责收缩后的压缩链收口（2026-12-28）。** 实现 `2e27e2f8` 后仅验证受影响的 `capturedServicesKeepSharedDomainAndResourceSnapshot` 与 `attackProfileChangesPreserveSessionAndRespectExecutionAdmission`，沿原 `:androidApp:connectedReleaseAndroidTest -PandroidTestBuildType=release` 和两个 class/method 过滤运行；无生产或测试源码修改。物理 Mondrian/API36，XML 2026-12-28T09:54:37，2/0/0/0，4.994s；原始结果 `build/androidApp/outputs/container-qualification/author-release-services-result/junit.xml`，日志 `shared/build/diagnose-author-release-services-result.log`，Gradle退出0。mapping核验 Host callable→o71、PluginSettingsOwner→vm4，未通过关闭混淆获得成功；受测Host包含既有测试入口，插件仍为原D8发行物。复用未受影响证据，不重跑Host-only、双版本或失败矩阵；iCloud已finally恢复。当前adb/getprop仍只有实体API35/36，API31/37原门保持未通过，步骤8不关闭、不越过步骤9的依赖。
 
