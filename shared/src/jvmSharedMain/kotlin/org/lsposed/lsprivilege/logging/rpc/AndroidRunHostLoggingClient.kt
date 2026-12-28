@@ -45,7 +45,7 @@ class AndroidRunHostLoggingClient(
             }
         }
         val inputJob = launch { graphs.send(0L, run.invocation.graph) }
-        val storageJobs = arrayListOf<kotlinx.coroutines.Job>()
+        val storageJobs = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
         try {
             client.execution.execute(RunExecuteRequest(run.runId), outbound.receiveAsFlow()).collect { event ->
                 when (event) {
@@ -53,16 +53,20 @@ class AndroidRunHostLoggingClient(
                     is WorkerEvent.GraphAcknowledgement -> graphs.acknowledge(event.id, event.sequence)
                     is WorkerEvent.StorageRequest -> {
                         val arguments = graphs.take(event.id)
-                        storageJobs += launch {
+                        val job = launch(kotlinx.coroutines.Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             val reply = try {
-                                val result = run.resourceStorage(event.contextId, event.operation, arguments)
+                                val result = run.resourceStorage(event.contextId, event.operation, arguments, this@channelFlow)
                                 graphs.send(event.id, result)
                                 RunHostCommand.StorageReply(event.id, null)
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                             catch (failure: Throwable) { RunHostCommand.StorageReply(event.id, failure.stackTraceToString()) }
                             outbound.send(reply)
                         }
+                        storageJobs[event.id] = job
+                        job.invokeOnCompletion { storageJobs.remove(event.id, job) }
+                        job.start()
                     }
+                    is WorkerEvent.StorageCancel -> { storageJobs.remove(event.id)?.cancel(); graphs.discard(event.id) }
                     is WorkerEvent.Started -> send(PluginRunRemoteEvent.Started(event.runId))
                     is WorkerEvent.Terminal -> {
                         val graph = if (event.terminal.result?.hasValue == true) graphs.take(0L) else null
@@ -73,7 +77,8 @@ class AndroidRunHostLoggingClient(
         } finally {
             commandJob.cancel()
             inputJob.cancel()
-            storageJobs.forEach { it.cancel() }
+            run.cancelStorageWork()
+            storageJobs.values.forEach { it.cancel() }
             outbound.close()
             graphs.close()
         }

@@ -19,6 +19,32 @@ class MaterializedRunWorkspace internal constructor(
 
     internal fun preparationInput(): StandardPreparationInput = descriptor.preparationInput(sources)
 
+    internal suspend fun materializePayload(fact: PhysicalPayloadDescriptor,
+        read: suspend () -> ByteArray?): ContainerFrozenPayload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val target = synchronized(this@MaterializedRunWorkspace) {
+            check(!closed) { "run workspace is closed" }
+            Files.createTempFile(root, "payload-", ".content")
+        }
+        try {
+            var length = 0L
+            Files.newOutputStream(target).use { output ->
+                while (true) {
+                    val chunk = read() ?: break
+                    require(chunk.size <= DEFAULT_BUFFER_SIZE && chunk.size <= fact.size - length) { "Invalid frozen content length" }
+                    output.write(chunk)
+                    length += chunk.size
+                }
+            }
+            require(length == fact.size) { "Incomplete frozen content" }
+            verifyPreparationFile(target, fact.size, fact.sha256)
+            check(target.toFile().setReadOnly()) { "Cannot seal frozen content" }
+            MaterializedContainerPayload(fact.id, target, fact.size, fact.sha256, this@MaterializedRunWorkspace)
+        } catch (failure: Throwable) {
+            runCatching { Files.deleteIfExists(target) }.onFailure(failure::addSuppressed)
+            throw failure
+        }
+    }
+
     @Synchronized
     override fun close() {
         if (closed) return

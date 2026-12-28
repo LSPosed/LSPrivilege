@@ -75,6 +75,7 @@ internal fun prepareAndroidContainerExecution(
 ): PluginRunRuntime {
     val prepared = workspace.prepareAndroidCaller(abi, environment, compatibility)
     val runtime = prepared.runtime
+    runtime.containerMaterializePayload = workspace::materializePayload
     workspace.descriptor.payloads.forEach { payload ->
         runtime.containerPayloads[payload.id] = MaterializedContainerPayload(payload.id,
             workspace.sources.getValue(payload.id), payload.size, payload.sha256, workspace)

@@ -11,6 +11,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.channels.Channel
 import org.lsposed.lsprivilege.plugin.api.Container
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
@@ -128,6 +132,128 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     data class PayloadReply(val pid: Int, val artifact: ArtifactSnapshot, val packaged: ArtifactSnapshot)
+
+    suspend fun verifyArtifactTerminalCleanup(container: Container): List<Int> {
+        val store = context.artifacts
+        val caller = Process.myPid()
+        val worker = container.execute {
+            val observed = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val detached = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+            detached.launch {
+                store.observe("diagnose.container.detached").collect { observed.complete(Unit) }
+            }
+            observed.await()
+            // Deliberately leave the run's subscription active at normal body return.
+            Process.myPid()
+        }
+        val gone = runCatching { android.system.Os.kill(worker, 0) }.exceptionOrNull()
+        check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+        return listOf(caller, worker)
+    }
+
+    suspend fun verifyArtifactSourceFailures(container: Container): List<Int> {
+        val store = context.artifacts
+        val caller = Process.myPid()
+        val worker = container.execute {
+            val pid = Process.myPid()
+            check(pid != caller)
+            for (failOnClose in listOf(false, true)) {
+                var reads = 0
+                var closes = 0
+                val payload = object : ReadablePayload {
+                    override fun open(): ArtifactReader = object : ArtifactReader {
+                        override val size = 8192L
+                        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                            check(Process.myPid() == pid)
+                            if (reads++ == 0) { buffer.fill(7, offset, offset + length); return length }
+                            if (!failOnClose) error("diagnose source read failure")
+                            return -1
+                        }
+                        override fun close() {
+                            check(Process.myPid() == pid)
+                            closes++
+                            if (failOnClose) error("diagnose source close failure")
+                        }
+                    }
+                }
+                val result = store.ingest("diagnose.container.failed", "Failed source", "application/octet-stream", payload)
+                check(result is ArtifactIngestResult.Failed)
+                check(reads == 2 && closes == 1)
+                check(store.observe("diagnose.container.failed").first().isEmpty())
+            }
+            pid
+        }
+        check(store.observe("diagnose.container.failed").first().isEmpty())
+        return listOf(caller, worker)
+    }
+
+    suspend fun verifyRuntimeArtifacts(container: Container): List<Int> {
+        val store = context.artifacts
+        val caller = Process.myPid()
+        val reply = container.execute {
+            coroutineScope {
+                val pid = Process.myPid()
+                check(pid != caller)
+                val changes = Channel<List<ArtifactRecord>>(1)
+                val observer = launch { store.observe("diagnose.container.dynamic").collect { changes.send(it) } }
+                try {
+                    check(changes.receive().isEmpty())
+                    var opened = 0
+                    var reads = 0
+                    var closed = 0
+                    val payload = object : ReadablePayload {
+                        override fun open(): ArtifactReader {
+                            check(Process.myPid() == pid)
+                            opened++
+                            return object : ArtifactReader {
+                                override val size = 24L * 1024
+                                private var position = 0
+                                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                                    check(Process.myPid() == pid)
+                                    reads++
+                                    if (position == size.toInt()) return -1
+                                    val count = minOf(length, size.toInt() - position)
+                                    repeat(count) { buffer[offset + it] = ((position + it) % 251).toByte() }
+                                    position += count
+                                    return count
+                                }
+                                override fun close() { check(Process.myPid() == pid); closed++ }
+                            }
+                        }
+                    }
+                    val ref = (store.ingest("diagnose.container.dynamic", "Worker content", "application/octet-stream", payload)
+                        as ArtifactIngestResult.Committed).ref
+                    check(opened == 1 && reads > 1 && closed == 1)
+                    check(changes.receive().single().ref == ref)
+                    check(store.pin(ref, true) is ArtifactPinResult.Updated)
+                    check(changes.receive().single().retention == ArtifactRetention.PINNED)
+                    check(store.pin(ref, false) is ArtifactPinResult.Updated)
+                    check(changes.receive().single().retention == ArtifactRetention.PERSISTENT)
+                    val snapshot = store.snapshot(ref)
+                    check(store.delete(ref) == ArtifactDeleteResult.Deleted)
+                    check(changes.receive().isEmpty())
+                    val packaged = store.observe("diagnose.packaged").first().single()
+                    PayloadReply(pid, snapshot, store.snapshot(packaged.ref))
+                } finally { observer.cancelAndJoin(); changes.close() }
+            }
+        }
+        val gone = runCatching { android.system.Os.kill(reply.pid, 0) }.exceptionOrNull()
+        check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+        check(store.observe("diagnose.container.dynamic").first().isEmpty())
+        reply.artifact.use { snapshot -> snapshot.source.open().use { input ->
+            var position = 0
+            val bytes = ByteArray(8192)
+            while (true) {
+                val count = input.read(bytes, 0, bytes.size)
+                if (count < 0) break
+                repeat(count) { check(bytes[it] == ((position + it) % 251).toByte()) }
+                position += count
+            }
+            check(position == 24 * 1024)
+        } }
+        reply.packaged.use { it.source.open().use { reader -> check(reader.read(ByteArray(1), 0, 1) == 1) } }
+        return listOf(caller, reply.pid)
+    }
 
     suspend fun verifyFrozenPayloads(container: Container): List<Int> {
         val original = requireNotNull(capturedArtifact)

@@ -45,6 +45,7 @@ internal class RunExecutionSessionService(
         }
         val pending = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>>()
         val nextId = java.util.concurrent.atomic.AtomicLong()
+        val transportEnded = java.util.concurrent.atomic.AtomicBoolean()
         val initialGraph = kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>()
         val graphs = ContainerGraphTransfer(
             sendPart = { id, part -> send(WorkerEvent.GraphPart(id, part)) },
@@ -65,6 +66,11 @@ internal class RunExecutionSessionService(
                         }
                         is RunHostCommand.GraphPart -> {
                             if (command.id == 0L && cancelledBeforeStart) return@collect
+                            if (command.id != 0L && !pending.containsKey(command.id)) {
+                                graphs.discard(command.id)
+                                send(WorkerEvent.GraphAcknowledgement(command.id, command.part.sequence))
+                                return@collect
+                            }
                             graphs.receive(command.id, command.part)
                             if (command.id == 0L && command.part.last) {
                                 check(initialGraph.complete(graphs.take(0L))) { "Duplicate initial graph" }
@@ -80,6 +86,7 @@ internal class RunExecutionSessionService(
                     }
                 }
             } finally {
+                transportEnded.set(true)
                 initialGraph.cancel()
                 pending.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Resource transport ended")) }
                 requestStop()
@@ -88,14 +95,22 @@ internal class RunExecutionSessionService(
         var runSession: PluginRunSession? = null
         try {
             runSession = openSession(request, initialGraph.await()) { contextId, operation, arguments ->
+                check(!transportEnded.get()) { "Container storage transport ended" }
                 val id = nextId.incrementAndGet()
                 val response = kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>()
                 pending[id] = response
                 try {
+                    check(!transportEnded.get()) { "Container storage transport ended" }
                     graphs.send(id, arguments)
                     send(WorkerEvent.StorageRequest(id, contextId, operation))
                     response.await()
-                } finally { pending.remove(id) }
+                } finally {
+                    pending.remove(id)
+                    if (!response.isCompleted && !transportEnded.get()) withContext(NonCancellable) {
+                        // Cancellation must wait for transport capacity; trySend can silently lose it.
+                        runCatching { send(WorkerEvent.StorageCancel(id)) }
+                    }
+                }
             }
             testHooks.afterSessionOpenedBeforeStarted?.invoke(runSession)
             send(WorkerEvent.Started(workspace.runId))
@@ -108,6 +123,7 @@ internal class RunExecutionSessionService(
                 ContainerResultWire(org.lsposed.lsprivilege.plugin.host.ContainerExecutionResult.Kind.CANCELLED,
                     false, "Container cancelled before graph admission", emptyList()), null)))
         } finally {
+            transportEnded.set(true)
             pending.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Container execution ended")) }
             runSession?.requestStop()
             withContext(NonCancellable) { commandJob.cancelAndJoin() }

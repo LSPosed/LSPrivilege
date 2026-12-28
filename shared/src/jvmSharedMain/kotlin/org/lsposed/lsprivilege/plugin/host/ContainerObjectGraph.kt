@@ -59,6 +59,7 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet) : Auto
     private var capturedReferences = arrayListOf<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>()
     private var nextServiceId = 1
     private val capturedPayloads = java.util.IdentityHashMap<ContainerFrozenPayload, CapturedContainerPayload>()
+    private val dynamicPayloads = java.util.concurrent.ConcurrentHashMap<String, ContainerFrozenPayload>()
 
     internal fun physicalPayloads(): List<CapturedContainerPayload> = capturedPayloads.values.toList()
 
@@ -77,6 +78,8 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet) : Auto
         val failure = arrayListOf<Throwable>()
         capturedPayloads.values.forEach { runCatching(it.payload::close).onFailure(failure::add) }
         capturedPayloads.clear()
+        dynamicPayloads.values.forEach { runCatching(it::close).onFailure(failure::add) }
+        dynamicPayloads.clear()
         if (failure.isNotEmpty()) throw PluginRuntimeCloseException("Container payload owners failed to close", failure)
     }
 
@@ -86,7 +89,9 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet) : Auto
         val retained = writingServices?.entries?.associate { it.value.id to it.key }.orEmpty()
         originalServices = writingServices?.entries?.map { it.value to it.key }.orEmpty()
         writingServices = null
-        return ContainerCapturedServiceOwner(runtime, retained, writtenServiceBindings.orEmpty().toMap(), capturedReferences.toList())
+        return ContainerCapturedServiceOwner(runtime, retained, writtenServiceBindings.orEmpty().toMap(), capturedReferences.toList()) {
+                id, payload -> dynamicPayloads[id] = payload.retainForContainer()
+        }
     }
 
     fun encode(value: Any?): ContainerObjectGraph {
@@ -185,7 +190,8 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet) : Auto
             override fun read(kryo: Kryo, input: Input, type: Class<out ContainerFrozenPayload>): ContainerFrozenPayload {
                 val id = input.readString()
                 val payload = capturedPayloads.values.singleOrNull { it.id == id }?.payload
-                    ?: runtime.containerPayloads[id] ?: error("Frozen Container payload was not delivered: $id")
+                    ?: runtime.containerPayloads[id] ?: dynamicPayloads[id]
+                    ?: error("Frozen Container payload was not delivered: $id")
                 return payload.retainForContainer()
             }
         })

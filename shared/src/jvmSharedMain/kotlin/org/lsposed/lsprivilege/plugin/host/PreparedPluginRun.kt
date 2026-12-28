@@ -54,8 +54,11 @@ class PreparedPluginRun private constructor(
         }
     }
 
-    internal suspend fun resourceStorage(contextId: Int, operation: String, arguments: ContainerObjectGraph): ContainerObjectGraph =
-        requireNotNull(executionServiceOwner) { "Container service owner has ended" }.storage(contextId, operation, arguments)
+    internal suspend fun resourceStorage(contextId: Int, operation: String, arguments: ContainerObjectGraph,
+        scope: kotlinx.coroutines.CoroutineScope): ContainerObjectGraph =
+        requireNotNull(executionServiceOwner) { "Container service owner has ended" }.storage(contextId, operation, arguments, scope)
+
+    internal fun cancelStorageWork() { executionServiceOwner?.cancelStorageWork() }
 
     @Synchronized
     fun closePhysical() {

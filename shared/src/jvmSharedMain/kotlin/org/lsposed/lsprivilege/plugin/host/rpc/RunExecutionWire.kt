@@ -20,6 +20,7 @@ internal data class RunExecuteRequest(val runId: String) {
     @Serializable data class GraphPart(val id: Long, val part: ContainerGraphPart) : WorkerEvent
     @Serializable data class GraphAcknowledgement(val id: Long, val sequence: Int) : WorkerEvent
     @Serializable data class StorageRequest(val id: Long, val contextId: Int, val operation: String) : WorkerEvent
+    @Serializable data class StorageCancel(val id: Long) : WorkerEvent
     @Serializable data class Started(val runId: String) : WorkerEvent
     @Serializable data class Terminal(val terminal: PluginRunTerminalWire) : WorkerEvent
 }

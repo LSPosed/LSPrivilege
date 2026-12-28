@@ -28,6 +28,7 @@ class PluginRuntimeSet private constructor(
         org.lsposed.lsprivilege.plugin.api.ExtensionArea, ContainerGraphServiceBinding?) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
 ) : AutoCloseable {
     internal var containerStorage: (suspend (Int, String, List<Any?>) -> Any?)? = null
+    internal var containerMaterializePayload: (suspend (PhysicalPayloadDescriptor, suspend () -> ByteArray?) -> ContainerFrozenPayload)? = null
     internal val containerPayloads = java.util.concurrent.ConcurrentHashMap<String, ContainerFrozenPayload>()
     internal val content = content.toMap()
     internal var containerSources: Map<String, Path> = emptyMap()
@@ -503,6 +504,13 @@ class PluginRuntimeSet private constructor(
                         PluginStorageRoots(Paths.get(binding.dataRoot), Paths.get(binding.cacheRoot), Paths.get(binding.temporaryRoot))
                     }
                     val contextServices = frozen?.let { binding -> services.copy(
+                        artifactStoreFactory = { plugin, module ->
+                            if (runtime.containerStorage == null) requireNotNull(services.artifactStoreFactory).invoke(plugin, module)
+                            else ContainerArtifactStore(
+                                request = { operation, args -> requireNotNull(runtime.containerStorage).invoke(binding.contextId, operation, args) },
+                                materialize = { fact, read -> requireNotNull(runtime.containerMaterializePayload).invoke(fact, read) },
+                            )
+                        },
                         resourceLibraryFactory = { _, module ->
                             if (runtime.containerStorage == null) runtime.resourceLibrary(Paths.get(binding.resourceRoot), module)
                             else FileResourceLibrary(Paths.get(binding.resourceRoot),

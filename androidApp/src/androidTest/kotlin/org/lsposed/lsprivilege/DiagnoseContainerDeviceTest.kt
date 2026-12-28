@@ -36,6 +36,15 @@ class DiagnoseContainerDeviceTest {
     fun frozenPayloadsSurviveSourceCloseAndWorkerExit() = verify("verifyFrozenPayloads")
 
     @Test
+    fun runtimeArtifactsUseCapturedHostStoreAndOutliveWorker() = verify("verifyRuntimeArtifacts")
+
+    @Test
+    fun artifactSourceReadAndCloseFailuresDoNotPublish() = verify("verifyArtifactSourceFailures")
+
+    @Test
+    fun normalTerminalStopsOutstandingArtifactObservation() = verify("verifyArtifactTerminalCleanup")
+
+    @Test
     fun graphsAndResourcePayloadCrossBinderParcelLimit() = verify("verifyLargeGraph")
 
     @Test
@@ -73,7 +82,8 @@ class DiagnoseContainerDeviceTest {
                 setOf(caller.installation), caller), 0)
             val prepared = bootstrap.prepareCaller("diagnose-container")
             runtime = prepared.runtime
-            if (method == "verifyFrozenPayloads") prepared.runtime.openDataRuntime(
+            if (method in setOf("verifyFrozenPayloads", "verifyRuntimeArtifacts", "verifyArtifactSourceFailures",
+                    "verifyArtifactTerminalCleanup")) prepared.runtime.openDataRuntime(
                 org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver))
             val instance = prepared.create(prepared.plan.caller.metadata.serviceType)
             var newInstance: Any? = null
