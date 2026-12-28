@@ -7,6 +7,18 @@ plugins {
 group = "org.lsposed.lsprivilege.firstparty"
 version = "1.0.0"
 
+val precompiledFunctions = configurations.create("precompiledFunctions") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val preparePrecompiledFunctions by tasks.registering(Sync::class) {
+    from(precompiledFunctions) { rename { "commons-lang3.jar" }; into("libs") }
+    into(layout.buildDirectory.dir("generated/precompiled-functions"))
+}
+val precompiledFunctionDirectory = objects.directoryProperty().apply {
+    set(layout.dir(preparePrecompiledFunctions.map { it.destinationDir }))
+}
+
 val privateJna = configurations.create("privateJna") { isTransitive = false }
 val preparePrivateJna by tasks.registering(Sync::class) {
     val archive = zipTree(privateJna.elements.map { it.single().asFile })
@@ -50,11 +62,14 @@ android {
 }
 
 androidComponents.onVariants { variant ->
+    variant.sources.resources?.addGeneratedSourceDirectory(preparePrecompiledFunctions) { precompiledFunctionDirectory }
     variant.sources.resources?.addGeneratedSourceDirectory(preparePrivateJna) { privateJnaDirectory }
     variant.sources.jniLibs?.addGeneratedSourceDirectory(preparePrivateJna) { privateJnaNativeDirectory }
 }
 
 dependencies {
+    add(precompiledFunctions.name, "org.apache.commons:commons-lang3:3.18.0")
+    compileOnly(files(precompiledFunctions))
     add(privateJna.name, "net.java.dev.jna:jna:5.19.1@aar")
     implementation(project(":plugin-devel:api"))
     compileOnly(project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginJvmApiElements")))

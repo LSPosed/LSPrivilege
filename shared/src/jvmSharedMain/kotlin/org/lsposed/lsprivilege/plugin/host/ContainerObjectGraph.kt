@@ -205,8 +205,14 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
         instantiatorStrategy = DefaultInstantiatorStrategy(StdInstantiatorStrategy())
         val fields = object : com.esotericsoftware.kryo.SerializerFactory<Serializer<Any>> {
             override fun isSupported(type: Class<*>) = true
-            override fun newSerializer(kryo: Kryo, type: Class<*>): Serializer<Any> =
-                FieldSerializer(kryo, type, FieldSerializer.FieldSerializerConfig().apply { ignoreSyntheticFields = false })
+            override fun newSerializer(kryo: Kryo, type: Class<*>): Serializer<Any> {
+                val allocation = StdInstantiatorStrategy().newInstantiatorOf(type)
+                return object : FieldSerializer<Any>(kryo, type,
+                    FieldSerializer.FieldSerializerConfig().apply { ignoreSyntheticFields = false }) {
+                    // A captured value already ran its constructor. Restore fields without replaying business initialization.
+                    override fun create(kryo: Kryo, input: Input, type: Class<out Any>): Any = allocation.newInstance()
+                }
+            }
         }
         setDefaultSerializer(fields)
         // Existing DEX function classes use ordinary fields, not Java SerializedLambda.

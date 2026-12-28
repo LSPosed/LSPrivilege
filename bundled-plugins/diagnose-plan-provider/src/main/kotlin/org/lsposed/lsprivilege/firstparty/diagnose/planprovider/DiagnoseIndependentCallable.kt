@@ -8,6 +8,33 @@ import org.lsposed.lsprivilege.plugin.api.PluginContext
 
 @Operation(id = "diagnose.independentCallable", domains = [ExecutionDomain.APP_UID])
 class DiagnoseIndependentCallable(private val context: PluginContext) {
+    private object Constructions { var count = 0 }
+    private class PlainState(var calls: Int = 0) {
+        init { Constructions.count++ }
+    }
+
+    fun capturePrecompiled(): () -> List<String> {
+        val owner = context
+        val state = PlainState()
+        val host = Process.myPid()
+        val constructions = Constructions.count
+        val producer = org.apache.commons.lang3.function.FailableFunction<String, List<String>, RuntimeException> { input ->
+            check(Constructions.count == if (Process.myPid() == host) constructions else 0) {
+                "Captured object construction was replayed"
+            }
+            state.calls++
+            listOf(input, owner.module.artifact.toString(), owner.module.contentSha256,
+                Process.myPid().toString(), state.calls.toString())
+        }
+        val identity = org.apache.commons.lang3.function.FailableFunction.identity<List<String>, RuntimeException>()
+        val composed = producer.andThen(identity)
+        check(!java.io.Serializable::class.java.isInstance(state))
+        check(!java.io.Serializable::class.java.isInstance(composed))
+        check(composed.javaClass.name.startsWith("org.apache.commons.lang3.function.FailableFunction"))
+        check(composed.javaClass.classLoader === javaClass.classLoader)
+        return { composed.apply("precompiled-library").plus(composed.javaClass.name) }
+    }
+
     fun captureOrdinary(): () -> List<String> {
         val owner = context
         val values = arrayListOf("independently-compiled-ordinary")

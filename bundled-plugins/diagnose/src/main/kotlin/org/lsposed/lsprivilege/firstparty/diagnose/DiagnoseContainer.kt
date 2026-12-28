@@ -51,6 +51,30 @@ class DiagnoseContainer(private val context: PluginContext) {
         return listOf(caller, worker, externalWorker)
     }
 
+    suspend fun verifyPrecompiledCallable(container: Container, callables: List<() -> List<String>>): List<Int> {
+        val host = Process.myPid()
+        val callable = callables.single()
+        val result = container.execute { listOf(callable(), callable) }
+        @Suppress("UNCHECKED_CAST")
+        val workerValue = result[0] as List<String>
+        check(workerValue[0] == "precompiled-library" && workerValue[1].contains(":diagnose-plan-provider:"))
+        check(workerValue[2].length == 64 && workerValue[4] == "1")
+        check(workerValue[5].startsWith("org.apache.commons.lang3.function.FailableFunction"))
+        val worker = workerValue[3].toInt()
+        check(worker != host)
+        val gone = runCatching { android.system.Os.kill(worker, 0) }.exceptionOrNull()
+        check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+        @Suppress("UNCHECKED_CAST")
+        val returned = result[1] as () -> List<String>
+        check(returned.javaClass === callable.javaClass && returned !== callable)
+        val returnedValue = returned()
+        check(returnedValue[3].toInt() == host && returnedValue[4] == "2" && returnedValue[5] == workerValue[5])
+        val originalValue = callable()
+        check(originalValue[3].toInt() == host && originalValue[4] == "1")
+        context.logger("container-precompiled").info("Precompiled function worker={} class={}", worker, workerValue[5])
+        return listOf(host, worker)
+    }
+
     suspend fun verifyLateNative(container: Container, callables: List<() -> List<String>>): List<Int> {
         val host = Process.myPid()
         check(callables.size == 2)

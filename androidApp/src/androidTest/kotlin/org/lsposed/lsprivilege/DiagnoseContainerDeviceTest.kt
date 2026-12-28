@@ -37,6 +37,9 @@ class DiagnoseContainerDeviceTest {
     fun boundSuspendMethodReferenceUsesFrozenPluginGraph() = verify("verifyBoundMethod")
 
     @Test
+    fun precompiledLibraryLambdaExecutesAndReturnsWithoutSerializable() = verify("verifyPrecompiledCallable")
+
+    @Test
     fun workerFirstLoadsBothNativeVersionsAfterWithdrawalAndClose() = verify("verifyLateNative")
 
     @Test
@@ -132,7 +135,7 @@ class DiagnoseContainerDeviceTest {
                 publications.single { it.declarationId == "diagnose.versionCallable" && it.installation == caller.installation },
                 publications.single { it.declarationId == "diagnose.versionCallable" && it.installation.featureId.toString().endsWith(":2.0.0") },
                 publications.single { it.declarationId == "diagnose.independentCallable" },
-            ).let { if (method == "verifyLateNative") it.take(2) else it } else if (method == "verifyOrdinaryCallable") listOf(
+            ).let { if (method == "verifyLateNative") it.take(2) else it } else if (method == "verifyOrdinaryCallable" || method == "verifyPrecompiledCallable") listOf(
                 publications.single { it.declarationId == "diagnose.independentCallable" },
             ) else emptyList()
             val visible = (callablePublications.map { it.installation } + caller.installation).toSet()
@@ -149,7 +152,7 @@ class DiagnoseContainerDeviceTest {
             val callables = callablePublications.map { publication ->
                 val route = prepared.plan.providers.single { it.publication == publication }
                 val owner = prepared.runtime.create(publication, route.metadata.serviceType)
-                owner.javaClass.getMethod(when (method) { "verifyOrdinaryCallable" -> "captureOrdinary"; "verifyLateNative" -> "captureNative"; else -> "capture" }).invoke(owner)
+                owner.javaClass.getMethod(when (method) { "verifyOrdinaryCallable" -> "captureOrdinary"; "verifyLateNative" -> "captureNative"; "verifyPrecompiledCallable" -> "capturePrecompiled"; else -> "capture" }).invoke(owner)
             }
             var newInstance: Any? = null
             suspend fun invokeNoArgs(target: Any, name: String): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
@@ -196,6 +199,12 @@ class DiagnoseContainerDeviceTest {
                 val types = snapshot.invocation.graph.types.filter { it.name.contains("DiagnoseContainer") }
                 check(types.groupBy { it.name }.values.any { group -> group.map { it.graphId }.distinct().size == 2 })
                 runBlocking { invokeNoArgs(instance, "deleteCapturedResource") }
+                launcher.start(snapshot)
+            } else if (method == "verifyPrecompiledCallable") PluginRunLauncher { snapshot ->
+                val libraryTypes = snapshot.invocation.graph.types.filter { it.name.startsWith("org.apache.commons.lang3.function.FailableFunction") }
+                check(libraryTypes.isNotEmpty() && libraryTypes.all { it.source != "host" })
+                check(libraryTypes.any { it.name != "org.apache.commons.lang3.function.FailableFunction" })
+                android.util.Log.i("DiagnoseContainer", "Precompiled library graph types: $libraryTypes")
                 launcher.start(snapshot)
             } else if (method == "verifyVersionedCallables") PluginRunLauncher { snapshot ->
                 val types = snapshot.invocation.graph.types
@@ -255,7 +264,7 @@ class DiagnoseContainerDeviceTest {
                             val callable = org.lsposed.lsprivilege.diagnose.host.DiagnoseHostCallable.capture(foreignType)
                             instance.javaClass.getMethod("verifyHostOnly", Container::class.java, kotlin.jvm.functions.Function1::class.java, Continuation::class.java)
                                 .invoke(instance, container, callable, continuation)
-                        } else if (method == "verifyVersionedCallables" || method == "verifyOrdinaryCallable" || method == "verifyLateNative") {
+                        } else if (method == "verifyVersionedCallables" || method == "verifyOrdinaryCallable" || method == "verifyLateNative" || method == "verifyPrecompiledCallable") {
                             instance.javaClass.getMethod(method, Container::class.java, List::class.java, Continuation::class.java)
                                 .invoke(instance, container, callables, continuation)
                         } else instance.javaClass.getMethod(method, Container::class.java, Continuation::class.java)
