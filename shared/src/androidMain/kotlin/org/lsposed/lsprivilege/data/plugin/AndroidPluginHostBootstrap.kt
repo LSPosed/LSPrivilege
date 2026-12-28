@@ -185,7 +185,7 @@ internal class AndroidPluginHostBootstrap(
             val copies = arrayListOf<org.lsposed.lsprivilege.plugin.host.StandardBundleCopy>()
             manager.copyStandardPreparation(input, directory, copies::add)
             return prepareAndroidCaller(input, copies, directory.resolve("archives"), retention,
-                context.codeCacheDir.toPath().resolve("plugin-dex"), Build.SUPPORTED_ABIS.first(), environment, compatibility())
+                context.codeCacheDir.toPath().resolve("plugin-dex"), androidPluginHostAbi(), environment, compatibility())
         } catch (failure: Throwable) {
             runCatching(retention::close).onFailure(failure::addSuppressed)
             throw failure
@@ -199,14 +199,19 @@ internal class AndroidPluginHostBootstrap(
 
 internal fun androidPluginHostCompatibility(): HostCompatibility = HostCompatibility(
     PlatformModel.ANDROID,
-    when {
-        Build.SUPPORTED_ABIS.any { it == "arm64-v8a" } -> ArchitectureModel.ARM64
-        Build.SUPPORTED_ABIS.any { it == "x86_64" } -> ArchitectureModel.X86_64
-        Build.SUPPORTED_ABIS.any { it == "armeabi-v7a" } -> ArchitectureModel.ARMV7
-        Build.SUPPORTED_ABIS.any { it == "x86" } -> ArchitectureModel.X86
+    when (androidPluginHostAbi()) {
+        "arm64-v8a" -> ArchitectureModel.ARM64
+        "x86_64" -> ArchitectureModel.X86_64
+        "armeabi-v7a" -> ArchitectureModel.ARMV7
+        "x86" -> ArchitectureModel.X86
         else -> error("Android runtime exposes no supported plugin architecture")
     },
     Build.VERSION.SDK_INT,
     PluginApi.MAJOR,
     PluginApi.MINOR,
 )
+
+/** Native selection follows this process, not the device's preferred 64-bit ABI. */
+internal fun androidPluginHostAbi(): String =
+    (if (android.os.Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS)
+        .firstOrNull() ?: error("Android process exposes no supported plugin ABI")

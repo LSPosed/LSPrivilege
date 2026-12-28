@@ -440,7 +440,7 @@ private class AndroidRunHostSession(
                 claim.owner.workspace,
                 prepareExecution = { workspace, invocation ->
                     org.lsposed.lsprivilege.plugin.host.prepareAndroidContainerExecution(workspace, invocation,
-                        android.os.Build.SUPPORTED_ABIS.first(), PluginRuntimeEnvironment(locale, claim.connector::logger,
+                        org.lsposed.lsprivilege.data.plugin.androidPluginHostAbi(), PluginRuntimeEnvironment(locale, claim.connector::logger,
                             contextRoot = appContext.noBackupFilesDir.toPath().resolve("plugin-runtime/plugin-context"),
                             runIdentity = claim.owner.identity.runId to claim.owner.identity.generation,
                             preferencesStoreFactory = ::androidPluginPreferencesStore), androidPluginHostCompatibility())

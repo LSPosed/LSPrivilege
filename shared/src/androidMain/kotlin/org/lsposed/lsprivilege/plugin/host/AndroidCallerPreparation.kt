@@ -3,6 +3,9 @@ package org.lsposed.lsprivilege.plugin.host
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import java.nio.file.Path
 import java.util.jar.JarFile
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.int
 
 /** Loads already copied inputs; management selection and input ownership remain with the caller. */
 internal fun prepareAndroidCaller(
@@ -19,6 +22,23 @@ internal fun prepareAndroidCaller(
     val platform = requireNotNull(PluginContext::class.java.classLoader)
     var modules: PluginModuleRuntime? = null
     try {
+        // Reject incompatible inputs before creating any loader, including dependency-only/data nodes.
+        copies.forEach { copy ->
+            JarFile(copy.source.toFile()).use { archive ->
+                val entry = requireNotNull(archive.getJarEntry("META-INF/lsprivilege/code-space.json"))
+                val target = archive.getInputStream(entry).bufferedReader().use {
+                    kotlinx.serialization.json.Json.parseToJsonElement(it.readText()).jsonObject
+                }.getValue("target").jsonObject
+                require(target.keys == setOf("platform", "minimumApi") &&
+                    target.getValue("platform").jsonPrimitive.content == "android") {
+                    "IncompatiblePlatformPayload: ${copy.location} is not Android"
+                }
+                val minimum = target.getValue("minimumApi").jsonPrimitive.int
+                require(minimum > 0 && minimum <= android.os.Build.VERSION.SDK_INT) {
+                    "IncompatiblePlatformPayload: ${copy.location} requires Android API $minimum"
+                }
+            }
+        }
         modules = PluginModuleRuntime.openCaptured(copies) { copy, dependencies ->
             val native = JarFile(copy.source.toFile()).use { archive ->
                 archive.entries().asSequence().filter {

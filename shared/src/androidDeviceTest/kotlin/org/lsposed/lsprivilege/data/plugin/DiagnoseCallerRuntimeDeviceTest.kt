@@ -48,6 +48,93 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 
 @RunWith(AndroidJUnit4::class)
 class DiagnoseCallerRuntimeDeviceTest {
+    @Test
+    fun platformPayloadAdmissionUsesRealDiagnoseDistribution() {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-platform-").toFile()
+        fun unpack(bytes: ByteArray): LinkedHashMap<String, ByteArray> = linkedMapOf<String, ByteArray>().also { files ->
+            java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (!entry.isDirectory) files[entry.name] = zip.readBytes()
+                }
+            }
+        }
+        fun pack(files: Map<String, ByteArray>): ByteArray = java.io.ByteArrayOutputStream().also { bytes ->
+            java.util.zip.ZipOutputStream(bytes).use { zip ->
+                files.forEach { (name, content) ->
+                    zip.putNextEntry(java.util.zip.ZipEntry(name)); zip.write(content); zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+        val original = requireNotNull(javaClass.classLoader!!.getResourceAsStream(
+            "diagnose-distributions/diagnose-1.0.0-android.zip")).use { it.readBytes() }
+        try {
+            for (variant in listOf("foreign-platform", "future-api", "wrong-native", "valid")) {
+                val folder = root.resolve(variant).apply { mkdirs() }
+                val context = object : ContextWrapper(application) {
+                    override fun getNoBackupFilesDir() = folder.resolve("no-backup").apply { mkdirs() }
+                    override fun getCodeCacheDir() = folder.resolve("code-cache").apply { mkdirs() }
+                }
+                val distribution = unpack(original)
+                val bundlePath = distribution.keys.single { it.endsWith("-android.jar") }
+                val old = distribution.getValue(bundlePath)
+                val bundle = unpack(old)
+                val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+                if (variant == "foreign-platform" || variant == "future-api") {
+                    val graph = mapper.readTree(bundle.getValue("META-INF/lsprivilege/code-space.json"))
+                    val target = graph.get("target") as com.fasterxml.jackson.databind.node.ObjectNode
+                    if (variant == "foreign-platform") target.put("platform", "jvm")
+                    else target.put("minimumApi", android.os.Build.VERSION.SDK_INT + 1)
+                    bundle["META-INF/lsprivilege/code-space.json"] = mapper.writeValueAsBytes(graph)
+                } else if (variant == "wrong-native") {
+                    val path = "jni/${androidPluginHostAbi()}/libdiagnose_counter.so"
+                    val bytes = bundle.getValue(path).copyOf()
+                    bytes[18] = 0; bytes[19] = 0
+                    bundle[path] = bytes
+                    val projection = mapper.readTree(bundle.getValue("META-INF/lsprivilege/native-libraries.json"))
+                    val fact = projection.get("libraries").single { it.get("path").asText() == path }
+                    (fact as com.fasterxml.jackson.databind.node.ObjectNode).put("sha256", dataSha256(bytes))
+                    bundle["META-INF/lsprivilege/native-libraries.json"] = mapper.writeValueAsBytes(projection)
+                }
+                val changed = pack(bundle)
+                distribution[bundlePath] = changed
+                // Keep ordinary installation integrity valid so the runtime platform gate is exercised.
+                distribution["repository.xml"] = distribution.getValue("repository.xml").decodeToString()
+                    .replace(dataSha256(old), dataSha256(changed), ignoreCase = true)
+                    .replace("value=\"${old.size}\"", "value=\"${changed.size}\"").encodeToByteArray()
+                val archive = folder.resolve("diagnose.zip").apply { writeBytes(pack(distribution)) }
+                val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+                val installed = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+                val identity = InstalledFeatureIdentity(installed.archiveSha256, installed.features.single().id)
+                val catalog = installed.declarationCatalog.single().bundles.single()
+                val declaration = (catalog.state as DeclarationCatalogState.Available).declarations.single {
+                    it.kind == "operation" && it.id == "diagnose.version"
+                }
+                val caller = StandardPublicationRef(identity, standardId(catalog.bundleId), catalog.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+                manager.setFeatureGloballyEnabled(identity, true)
+                manager.putStandardDomain(StandardDomainRecord("platform", ExecutionDomain.APP_UID, setOf(identity), caller), 0)
+                val result = runCatching { AndroidPluginHostBootstrap(context,
+                    PluginRunLauncher { error("Platform admission must not start Container") }).prepareCaller("platform") }
+                if (variant == "valid") {
+                    val prepared = result.getOrThrow()
+                    prepared.runtime.use {
+                        val operation = prepared.create(prepared.plan.caller.metadata.serviceType)
+                        assertEquals("one:1", operation.javaClass.getMethod("nativeSnapshot").invoke(operation))
+                    }
+                } else {
+                    val failure = requireNotNull(result.exceptionOrNull()) { "$variant reached a caller" }
+                    val messages = generateSequence(failure) { it.cause }.joinToString { it.message.orEmpty() }
+                    val expected = if (variant == "wrong-native") "IncompatibleNativePayload" else "IncompatiblePlatformPayload"
+                    assertTrue("$variant failed at the wrong boundary: $messages", messages.contains(expected))
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+
 
     @Test
     fun dataImportAndExporterFailuresPreserveSourcesAndReportExactFacts() = runBlocking<Unit> {

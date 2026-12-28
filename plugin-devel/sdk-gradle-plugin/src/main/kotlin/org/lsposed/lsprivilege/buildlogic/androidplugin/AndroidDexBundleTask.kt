@@ -96,6 +96,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         val roots = androidCodeRoots(entries) + listOfNotNull(apiRoot)
         val graph = mapper.createObjectNode().put("schemaVersion", 1)
             .put("sourceSha256", digest(jvmBundle.get().asFile.readBytes()))
+        graph.putObject("target").put("platform", "android").put("minimumApi", minSdk.get())
         val ownClasses = roots.flatMap { it.classes.keys }.map { it.removeSuffix(".class").replace('/', '.') }
         require(ownClasses.distinct().size == ownClasses.size) { "Duplicate classes across Android code roots" }
         val finalClasses = linkedSetOf<String>()

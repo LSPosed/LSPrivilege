@@ -22,10 +22,20 @@ internal object AndroidNativeProjection {
             val library = temporaryDirectory.resolve("native-inspect/$path").apply { parentFile.mkdirs(); writeBytes(bytes) }
             val output = ByteArrayOutputStream()
             exec.exec {
-                commandLine(tool, "--elf-output-style=JSON", "--dynamic-table", library)
+                commandLine(tool, "--elf-output-style=JSON", "--file-header", "--dynamic-table", library)
                 standardOutput = output
             }.assertNormalExitValue()
-            val dynamic = mapper.readTree(output.toByteArray()).single().path("DynamicSection")
+            val inspection = mapper.readTree(output.toByteArray()).single()
+            val expected = mapOf("armeabi-v7a" to (1 to 40), "arm64-v8a" to (2 to 183),
+                "x86" to (1 to 3), "x86_64" to (2 to 62)).getValue(parts[1])
+            val header = inspection.path("ElfHeader")
+            require(header.path("Ident").path("Class").path("Value").asInt() == expected.first &&
+                header.path("Ident").path("DataEncoding").path("Value").asInt() == 1 &&
+                header.path("Machine").path("Value").asInt() == expected.second &&
+                header.path("Type").asText() == "SharedObject (0x3)") {
+                "Native payload does not match Android ABI ${parts[1]}: $path"
+            }
+            val dynamic = inspection.path("DynamicSection")
             check(dynamic.isArray) { "ELF inspector did not return a dynamic section for $path" }
             val fact = facts.addObject().put("path", path).put("abi", parts[1])
                 .put("sha256", MessageDigest.getInstance("SHA-256").digest(bytes)

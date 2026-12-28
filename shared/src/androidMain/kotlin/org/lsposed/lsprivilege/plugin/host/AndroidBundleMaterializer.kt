@@ -191,11 +191,11 @@ internal object AndroidBundleMaterializer {
             val parent = requireNotNull(destination.parentFile)
             Files.createDirectories(parent.toPath())
             if (library.archiveEntry == null) {
-                library.source.inputStream().use { copyNative(it, destination) }
+                library.source.inputStream().use { copyNative(it, destination, abi) }
             } else {
                 ZipFile(library.source).use { archive ->
                     val entry = requireNotNull(archive.getEntry(library.archiveEntry)) { "Missing selected native entry: ${library.archiveEntry}" }
-                    archive.getInputStream(entry).use { copyNative(it, destination) }
+                    archive.getInputStream(entry).use { copyNative(it, destination, abi) }
                 }
             }
             directories += parent
@@ -203,8 +203,25 @@ internal object AndroidBundleMaterializer {
         return directories.toList()
     }
 
-    private fun copyNative(input: InputStream, destination: File) {
-        destination.outputStream().use(input::copyTo)
+    private fun copyNative(input: InputStream, destination: File, abi: String) {
+        // Directory names are selection hints; the loaded bytes must match the process architecture.
+        val header = ByteArray(20)
+        java.io.DataInputStream(input).readFully(header)
+        val expected = when (abi) {
+            "armeabi-v7a" -> 1 to 40
+            "arm64-v8a" -> 2 to 183
+            "x86" -> 1 to 3
+            "x86_64" -> 2 to 62
+            else -> error("Unsupported Android native ABI: $abi")
+        }
+        val machine = (header[18].toInt() and 255) or ((header[19].toInt() and 255) shl 8)
+        require(header.take(4) == listOf<Byte>(127, 69, 76, 70) &&
+            header[4].toInt() == expected.first && header[5].toInt() == 1 &&
+            header[6].toInt() == 1 && header[16].toInt() == 3 && header[17].toInt() == 0 &&
+            machine == expected.second) {
+            "IncompatibleNativePayload: ${destination.name} does not contain an Android $abi shared library"
+        }
+        destination.outputStream().use { output -> output.write(header); input.copyTo(output) }
         makeReadOnly(destination)
     }
 

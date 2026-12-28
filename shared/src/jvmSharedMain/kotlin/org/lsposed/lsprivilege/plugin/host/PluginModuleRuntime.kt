@@ -115,7 +115,7 @@ class PluginModuleRuntime private constructor(
                         "Missing code-space projection: ${copy.location}"
                     }
                     val value = archive.getInputStream(entry).bufferedReader().use { json.parseToJsonElement(it.readText()) } as kotlinx.serialization.json.JsonObject
-                    require(value.keys == setOf("schemaVersion", "sourceSha256", "classes", "dependencies", "api")) { "Unexpected code-space fields" }
+                    require(value.keys == setOf("schemaVersion", "sourceSha256", "classes", "dependencies", "api", "target")) { "Unexpected code-space fields" }
                     require(value.getValue("schemaVersion").toString() == "1") { "Unsupported code-space version" }
                     val source = value.getValue("sourceSha256").text()
                     val classes = value.getValue("classes").strings()
