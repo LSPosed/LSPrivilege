@@ -717,6 +717,8 @@ def cmd_userspace(args: argparse.Namespace) -> None:
     native_out = BUILD_DIR / "native"
     objs: list[Path] = []
     compile_jobs: list[tuple[str, Path, list[str]]] = []
+    zygote_helper_src = USERSPACE_DIR / "core/session/ptrace_zygote_exec.c"
+    zygote_helper_out = native_out / "libzygote_exec.so"
 
     for rel in sources:
         src_path = USERSPACE_DIR / rel
@@ -764,6 +766,29 @@ def cmd_userspace(args: argparse.Namespace) -> None:
         if failed:
             sys.exit(1)
 
+    if not zygote_helper_out.is_file() or zygote_helper_out.stat().st_mtime < max(
+        zygote_helper_src.stat().st_mtime,
+        makefile_mtime,
+    ):
+        zygote_helper_out.parent.mkdir(parents=True, exist_ok=True)
+        run(
+            [
+                cc,
+                target_flag,
+                "-O2",
+                "-Wall",
+                "-Wextra",
+                "-Wconversion",
+                "-Wsign-conversion",
+                "-fPIE",
+                "-pie",
+                "core/session/ptrace_zygote_exec.c",
+                "-o",
+                str(zygote_helper_out),
+            ],
+            cwd=USERSPACE_DIR,
+        )
+
     built = native_out / "lsprivilege"
     newest_obj = max((o.stat().st_mtime for o in objs), default=0.0)
     if not built.is_file() or built.stat().st_mtime < max(newest_obj, makefile_mtime):
@@ -776,9 +801,12 @@ def cmd_userspace(args: argparse.Namespace) -> None:
     if not args.no_stage:
         JNILIBS_ARM64.mkdir(parents=True, exist_ok=True)
         staged = JNILIBS_ARM64 / "liblsprivilege.so"
+        staged_zygote = JNILIBS_ARM64 / "libzygote_exec.so"
         shutil.copy2(built, staged)
+        shutil.copy2(zygote_helper_out, staged_zygote)
         strip = ndk_tool(ndk, "llvm-strip")
         run([str(strip), "--strip-all", str(staged)])
+        run([str(strip), "--strip-all", str(staged_zygote)])
 
 
 def cmd_extract(args: argparse.Namespace) -> None:

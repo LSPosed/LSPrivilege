@@ -8,6 +8,7 @@
 
 #include "attack/ops.hpp"
 #include "session/runtime_config.h"
+#include "session/zygote_handoff.h"
 #include "support/native_resource.hpp"
 
 #include <array>
@@ -154,6 +155,12 @@ namespace lsprivilege::session::victim {
         std::array < char, 320 > script_path{};
         snprintf(script_path.data(), script_path.size(), "%s",
                  config::runtime_config_snapshot().root_script_path.c_str());
+        std::array < char, 320 > helper_path{};
+        if (session::zygote::selected() &&
+            !config::runtime_config_snapshot().zygote_exec_path(
+                    helper_path.data(), helper_path.size())) {
+            helper_path[0] = '\0';
+        }
         pid_t worker = fork();
         if (worker == 0) {
             /* Detach into a brand-new session: the independent root shell owns the
@@ -164,6 +171,14 @@ namespace lsprivilege::session::victim {
             support::UniqueFd probe(open(script_path.data(), O_RDONLY | O_CLOEXEC));
             pr_info("handoff: script open fd=%d errno=%d path=%s\n", probe.get(), errno,
                     script_path.data());
+            if (helper_path[0]) {
+                pr_info("handoff: zygote helper path=%s\n", helper_path.data());
+                execl(helper_path.data(), "libzygote_exec.so", "0", "/system/bin/sh",
+                      script_path.data(), static_cast<char *>(nullptr));
+                pr_warning("execl zygote helper failed path=%s errno=%d\n",
+                           helper_path.data(), errno);
+                _exit(1);
+            }
             execl("/system/bin/sh", "sh", script_path.data(),
                   static_cast<char *>(nullptr));
             pr_warning("execl root script failed path=%s errno=%d\n",
