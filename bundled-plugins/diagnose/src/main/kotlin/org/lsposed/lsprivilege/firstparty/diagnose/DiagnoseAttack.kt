@@ -107,7 +107,11 @@ class DiagnoseSession(
 @Contribution
 class DiagnoseUiProfile(@Suppress("unused") private val pluginContext: PluginContext) :
     AttackUiProfile<OperationOutcome<DiagnoseReport>> {
-    override val attackId: String = "org.lsposed.lsprivilege.firstparty.diagnose"
+    override val attackId: String get() = attackIdOverride ?: "org.lsposed.lsprivilege.firstparty.diagnose"
+
+    companion object {
+        @JvmField var attackIdOverride: String? = null
+    }
     @Composable override fun Preparation(scope: AttackUiScope<OperationOutcome<DiagnoseReport>>) {
         val session = scope.session as DiagnoseSession
         val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()

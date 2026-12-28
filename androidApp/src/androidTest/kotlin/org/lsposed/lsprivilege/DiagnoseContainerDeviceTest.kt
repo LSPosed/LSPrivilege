@@ -9,6 +9,7 @@ import java.nio.file.Files
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -24,6 +25,131 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 
 @RunWith(AndroidJUnit4::class)
 class DiagnoseContainerDeviceTest {
+
+    @Test
+    fun attackProfileChangesPreserveSessionAndRespectExecutionAdmission() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-attack-profiles-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = directory.resolve("data").apply { mkdirs() }
+            override fun getCodeCacheDir() = directory.resolve("code").apply { mkdirs() }
+        }
+        val launcher = AppUidPluginRunLauncher(application)
+        val terminalReady = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val deliverTerminal = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var starts = 0
+        val gatedLauncher = PluginRunLauncher { snapshot ->
+            starts++
+            val actual = launcher.start(snapshot)
+            object : PluginRunHandle by actual {
+                override suspend fun await(): PluginRunTerminal {
+                    val terminal = actual.await()
+                    // Hold delivery of the real worker terminal while checking Host admission.
+                    terminalReady.complete(Unit)
+                    deliverTerminal.await()
+                    return terminal
+                }
+            }
+        }
+        try {
+            val bootstrap = AndroidPluginHostBootstrap(context, gatedLauncher)
+            bootstrap.importBundled()
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val inventory = manager.distributionInventory()
+            val callerDistribution = inventory.single { it.features.single().id.artifactId == "diagnose" }
+            val providerDistribution = inventory.single { it.features.single().id.artifactId == "diagnose-plan-provider" }
+            fun installation(distribution: InstalledPluginDistribution) =
+                InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            fun publication(distribution: InstalledPluginDistribution, kind: String, id: String): StandardPublicationRef {
+                val (bundle, declaration) = distribution.declarationCatalog.single().bundles.flatMap { bundle ->
+                    (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
+                }.single { (_, declaration) -> declaration.kind == kind &&
+                    (if (kind == "contribution") declaration.contract?.id == id else declaration.id == id) }
+                return StandardPublicationRef(installation(distribution), standardId(bundle.bundleId), bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            }
+            val attack = publication(callerDistribution, "contribution", "lsprivilege.attack")
+            val operation = publication(callerDistribution, "operation", "diagnose.run.v1")
+            val provider = publication(providerDistribution, "contribution", "diagnose.planProviders")
+            val codec = publication(callerDistribution, "contribution", "diagnose.planCodec")
+            val visible = setOf(installation(callerDistribution), installation(providerDistribution))
+            visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
+            val domain = "diagnose-attack-profiles"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible, attack,
+                selections = listOf(
+                    StandardCallerSelection(attack, "operation", "diagnose.run.v1", operation),
+                    StandardCallerSelection(attack, "extension-point", "diagnose.planProviders", provider),
+                    StandardCallerSelection(operation, "extension-point", "diagnose.planCodec", codec),
+                )), 0)
+            val captured = bootstrap.prepareCaller(domain)
+            captured.runtime.use { runtime ->
+                runtime.openDataRuntime(org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver)).use { data ->
+                    runtime.openAttackHost(data, runtime.runCoordinator(data, directory.toPath().resolve("runs"), gatedLauncher),
+                        domain, ExecutionDomain.APP_UID).use { host ->
+                        val handle = host.open(captured.plan.caller.exactReference)
+                        try {
+                            val profiles = handle.uiProfiles
+                            org.junit.Assert.assertEquals(2, profiles.size)
+                            org.junit.Assert.assertEquals(captured.plan.providers.filter {
+                                it.metadata.extensionPointId == "lsprivilege.attackUiProfile"
+                            }.map { it.exactReference }.toSet(), profiles.map { it.exactRef }.toSet())
+                            org.junit.Assert.assertNull(handle.selectedProfile)
+                            org.junit.Assert.assertTrue(runCatching { handle.execute() }.exceptionOrNull() is IllegalStateException)
+                            org.junit.Assert.assertEquals(0, starts)
+                            val session = handle.session
+                            handle.selectProfile(profiles.last().exactRef)
+                            org.junit.Assert.assertSame(session, handle.session)
+                            org.junit.Assert.assertSame(profiles.last(), handle.selectedProfile)
+                            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                                handle.selectProfile(handle.entry.exactRef)
+                            }
+                            handle.prepareProvider("diagnose.planProviders")
+                            val execution = async { handle.execute() }
+                            try {
+                                withTimeout(60_000) { terminalReady.await() }
+                                org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                                    handle.selectProfile(profiles.first().exactRef)
+                                }
+                                org.junit.Assert.assertTrue(runCatching { handle.prepareProvider("diagnose.planProviders") }
+                                    .exceptionOrNull() is IllegalStateException)
+                                deliverTerminal.complete(Unit)
+                                withTimeout(10_000) { execution.await() }
+                            } finally {
+                                deliverTerminal.complete(Unit)
+                                execution.cancel()
+                                execution.join()
+                            }
+                            handle.infrastructureFailure?.let { throw it }
+                            val delivered = handle.outcome as? OperationOutcome.Completed<*>
+                                ?: error("Expected the real Diagnose result: ${handle.outcome}")
+                            val report = session.javaClass.getMethod("getReport").invoke(session) as androidx.compose.runtime.State<*>
+                            org.junit.Assert.assertSame(delivered.value, report.value)
+                            handle.selectProfile(profiles.first().exactRef)
+                            org.junit.Assert.assertSame(session, handle.session)
+                            org.junit.Assert.assertSame(delivered, handle.outcome)
+                            org.junit.Assert.assertEquals(1, starts)
+                            handle.close()
+                            org.junit.Assert.assertTrue(runCatching { handle.prepareProvider("diagnose.planProviders") }
+                                .exceptionOrNull() is IllegalStateException)
+                            org.junit.Assert.assertTrue(runCatching { handle.execute() }.exceptionOrNull() is IllegalStateException)
+                            val override = profiles.first().profile.javaClass.getField("attackIdOverride")
+                            override.set(null, "diagnose.mismatched-attack")
+                            try {
+                                org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                                    host.open(captured.plan.caller.exactReference)
+                                }
+                            } finally { override.set(null, null) }
+                        } finally { handle.close() }
+                    }
+                }
+            }
+        } finally {
+            deliverTerminal.complete(Unit)
+            launcher.close()
+            directory.deleteRecursively()
+        }
+    }
+
     @Test
     fun capturedFunctionAndObjectGraphExecuteInOriginalAppUidWorker() = verify("verify")
 
