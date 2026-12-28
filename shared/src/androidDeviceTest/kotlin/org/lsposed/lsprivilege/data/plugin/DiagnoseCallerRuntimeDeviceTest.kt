@@ -50,6 +50,101 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun resourceRecoveryRejectsMismatchedMetadataAndKeepsCommittedBytes() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-recovery-output-facts-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        var runtime: PluginRuntimeSet? = null
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-recovery-output-facts"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Data admission must stay local") })
+                .prepareCaller(domain)
+            runtime = captured.runtime
+
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Resource migration must stay local") })
+            val operation = captured.create(captured.plan.caller.metadata.serviceType)
+            @Suppress("UNCHECKED_CAST")
+            val type = operation.javaClass.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
+            val library = operation.javaClass.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
+            fun value(name: String): Any = requireNotNull(type.codec).decode(
+                """{"schemaRevision":1,"displayName":"$name","checkIds":["app-uid"],"notes":""}""".encodeToByteArray())
+            val original = (library.create(type, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value("before migration")))
+                as ResourceMutationResult.Committed).record
+            val committed = bootstrap.migrateResources(installation, "diagnose.plan-to-legacy")
+            assertEquals(PluginMigrationTerminalStatus.COMMITTED, committed.status)
+            val contract = ResourceContractId("${type.id}.legacy")
+            val compatible = type.copy(defaultContract = contract, acceptedContracts = type.acceptedContracts + contract)
+            val published = library.query(compatible).single { it.ref.id == original.ref.id }
+            val ledger = context.noBackupFilesDir.resolve("plugin-runtime/plugin-state/plugin-migrations")
+                .walkTopDown().filter { it.isFile && it.extension == "json" }.single()
+            val committedLedger = ledger.readText()
+            val exactOutput = org.json.JSONObject(committedLedger).getJSONArray("outputs").getJSONObject(0)
+            assertEquals(original.ref.id, exactOutput.getString("id"))
+            assertEquals(contract.value, exactOutput.getString("contract"))
+            val database = root.walkTopDown().single { it.isFile && it.name == "resources.db" }
+            val content = database.parentFile.parentFile.resolve("object-store/objects/${exactOutput.getString("key")}.object")
+            assertTrue(content.toString(), content.isFile)
+            val committedBytes = content.readBytes()
+            assertEquals(exactOutput.getLong("length"), committedBytes.size.toLong())
+            assertEquals(exactOutput.getString("digest"), java.security.MessageDigest.getInstance("SHA-256")
+                .digest(committedBytes).joinToString("") { "%02x".format(it) })
+            manager.setFeatureGloballyEnabled(installation, false)
+            for ((field, mismatch) in listOf("contract" to "diagnose.mismatched.contract",
+                "mediaType" to "application/x-diagnose-mismatched")) {
+                // Reconstruct one pending ledger with only this output fact changed; authority and bytes stay real.
+                val interrupted = org.json.JSONObject(committedLedger).put("state", "PREPARED")
+                    .put("failureCode", org.json.JSONObject.NULL).put("cleanupFailures", org.json.JSONArray())
+                val output = interrupted.getJSONArray("outputs").getJSONObject(0)
+                check(output.getString(field) != mismatch)
+                output.put(field, mismatch)
+                assertEquals(exactOutput.getString("key"), output.getString("key"))
+                assertEquals(exactOutput.getString("digest"), output.getString("digest"))
+                assertEquals(exactOutput.getLong("length"), output.getLong("length"))
+                ledger.writeText(interrupted.toString())
+                // Original Host recovery precedes caller capture; a missing domain cannot load migration code.
+                val failure = runCatching { bootstrap.prepareCaller("diagnose-recovery-missing-domain") }.exceptionOrNull()
+                assertTrue(failure.toString(), failure is StandardPreparationException)
+                assertEquals(StandardPreparationFailureCode.DOMAIN_MISSING, (failure as StandardPreparationException).code)
+                val recovered = org.json.JSONObject(ledger.readText())
+                assertEquals("FAILED", recovered.getString("state"))
+                assertEquals("MIGRATION_PROCESS_DIED", recovered.getString("failureCode"))
+                assertEquals(0, recovered.getJSONArray("cleanupFailures").length())
+                assertEquals(mismatch, recovered.getJSONArray("outputs").getJSONObject(0).getString(field))
+                assertArrayEquals(committedBytes, content.readBytes())
+                assertEquals(published, library.query(compatible).single { it.ref.id == original.ref.id })
+                assertEquals("before migration", (library.read<PlanHeading>(published.ref) as ResourceReadResult.Value).value.displayName)
+                assertEquals("before migration", (library.read<PlanHeading>(original.ref) as ResourceReadResult.Value).value.displayName)
+            }
+            val repeated = bootstrap.migrateResources(installation, "diagnose.plan-to-legacy")
+            assertEquals(PluginMigrationTerminalStatus.ALREADY_COMMITTED, repeated.status)
+            assertEquals(committed.idempotencyKey, repeated.idempotencyKey)
+            assertEquals(committed.outputs, repeated.outputs)
+            assertEquals(published, library.query(compatible).single { it.ref.id == original.ref.id })
+        } finally {
+            runtime?.close()
+            root.deleteRecursively()
+        }
+    }
+
+
+    @Test
     fun migrationCleanupFailuresPreserveCommittedResourceAndRecoverThroughOriginalHost() = runBlocking<Unit> {
         suspend fun scenario(terminalWriteFailure: Boolean) {
             val application = InstrumentationRegistry.getInstrumentation().targetContext
