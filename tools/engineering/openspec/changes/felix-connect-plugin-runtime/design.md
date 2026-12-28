@@ -490,6 +490,20 @@ Mondrian API36 Debug，真实bundled Diagnose、原Host→AppUid worker链：cap
 
 本段不关闭gl-luo.5。仅按service key再次contextFor会读当前Settings/Storage authority，不能证明原数据代冻结，故未交付该不完整实现；SDK Container/Context/operations/extensions/files/localization/storage/settings/logger/ResourceLibrary/ArtifactStore的跨进程重绑定仍给具名能力缺口，不递归复制Host服务图。普通本地引用及方法不受影响，也不把拒绝算任意lambda支持。后续沿同一链解决已交付服务的精确身份、实际数据代/Resource与Artifact保留、方法引用/第三方预编译函数来源、同图多版本、取消和返回编码失败、minified/API31/37门。Host-only无插件身份入口与大规模元数据超Binder限制的PFD化仍待实际覆盖；不伪造Operation根、不另起执行器。旧JVM载体fixture中仍绑定已删除旧模型的断言需要按实际owner语义迁入当前链；本批没有运行或宣称这些历史fixture通过。
 
+**步骤8冻结服务接线（2026-12-28，取代上一段的对应未实现状态）。** 原 ContainerGraphCodec 用弱身份索引识别实际交付的 SDK 服务，消息携带同次捕获的 Context identity、精确 publication key 与实际 Settings 文件、Storage data/cache/temp 根；worker 按这些事实恢复，不读取当前数据代 authority。绑定表属于消息，Context 缓存属于本次解码，捕获 owner 强持有原服务与材料，弱索引不持有业务对象。原 PreparedPluginRun 区分物理输入复制与执行服务保留；复制完成只释放物理输入，原服务保留到 worker 实际死亡，未确认退出则随原 quarantine 保留并由 Binder death 释放。普通对象不因逻辑撤出而强制失效。
+
+Resource 原位拆分现有 FileResourceLibrary 的业务处理与存储原语，没有第二套 CRUD：worker 继续同一实现的类型构造、reader 选择/执行及 codec/hooks；Host 仅通过原 RunHost 双向执行流处理原 authority 的 Room、内容与 revision 操作。StorageRequest/StorageReply 使用本次执行相关 ID，取消与断流结束等待，不自动重试。remote 模式不打开 worker 自己的数据库。已物化 ResourceSnapshot 携带 logical 内容与精确 KType；可见的直接捕获 ResourceRef 在 capture 时固定 record、正文和 bytes，之后 explicit read/freeze 不回读当前 revision；缺失 ref 仍可作为普通值，不因仅被捕获而拒绝。未指定 ref 的普通新查询仍遵循原冻结来源视图的正常 Resource 规则，不把整个用户资源库静态复制。
+
+capture 会初始化**实际捕获 Context 的原 ResourceLibrary 视图**，以便后续 Host 存储请求不触发业务准备。这可能将包内 Resource canonical decode 从首次访问提前到 execute 捕获，并在 body 未用 Resource 时也暴露该准备失败；它不是纯元数据扫描。不提前运行 reader、matcher、导入 hooks 或 body codec。独立设计审查 container_service_design_review 的 CONTAINER-RESOURCE-EXECUTION-01（整体 Host 代理导致业务错进程）已按此拆分关闭；上述源视图准备细化无新增阻断，未另增公开 API 或降低验收。
+
+新增真实 Diagnose 用例 capturedServicesKeepOriginalGenerationsAndResourceSnapshot：先实际迁移 Settings/Storage 到新代，再捕获旧实例；实际启动前删除捕获 ref 的原记录，并逻辑撤出插件。worker 读写旧代，新 Context 的新代保持 migrated:old；已物化快照及直接 ref 的正文/bytes 仍可读，Resource 新建/更新/删除正常，codec 与 contribution reader 核验 worker PID。普通文档无 Serializable。Mondrian b4541958/API36 Debug，2026-12-28T01:33:51 XML：1 test/0 failures/0 errors/0 skipped，Host/worker 31036/31067。命令仅选择上述方法，日志 shared/build/diagnose-container-frozen-services-reference-fixed.log；原始 XML/logcat 位于 build/androidApp/outputs/container-qualification/frozen-services-success。此前两个成功用例未重跑。排障中单独暴露嵌套在 Operation 实现内的 Resource DTO 投影/反射元数据缺口，新用例采用独立普通 DTO，不声称该 SDK 缺口已解决；失败原日志保留。
+
+独立代码审查另定位 launcher close 与 start 的预启动竞态：父 Job 已取消时协程 body 可能根本不进入，原 execute 清理不会运行。现有 handle 的 job completion 在无 terminal 时释放 PreparedPluginRun 并交付基础设施失败，正常路径仍按原 worker 退出顺序结束。新增 Diagnose cancelledBeforeWorkerStartTerminatesCapturedServices 经真实插件 Context 捕获、原物理准备和真实 AppUidPluginRunHandle，核对取消前准备已到达、未调用 worker binding、prepared 输入已关闭且等待结束。Mondrian API36 Debug，2026-12-28T01:45:09，1/0/0/0，构建9s；shared/build/diagnose-container-cancelled-start-ownership.log 与 build/androidApp/outputs/container-qualification/cancelled-start-success 保留原始证据。首版仅接受基础设施失败的断言过宽，已修正后只重跑该新增失败分支；冻结服务成功例及两个旧例未重跑。这不是在途取消或死亡矩阵的完整证明。
+
+作者自检已修正准备失败释放、服务绑定表防御复制及测试清理。非作者 frozen_service_code_review（gpt-6-luna/xhigh）按实际 diff 审查，预启动取消与断言漏口修复后无剩余阻断；包内 Resource 疑点按实际 remote 分支核对撤回。
+
+本批仍不关闭 gl-luo.5：Artifact 与流式导出适配、第三方预编译 lambda/方法引用、同图同名多版本、取消/异常终结矩阵及 minified/API31/37 等剩余门保持待实现或待验证。只证明实际捕获服务的旧数据代和本用例 Resource 保留，不能外推所有未来新构造服务、任意外部资源或全部 Container 合同已经通过。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。

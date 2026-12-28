@@ -14,7 +14,7 @@
 >
 > `GhostLock_6_6`（API 35 / Android 15）上的 `DiagnoseHostVerticalTest` 在清除数据后的首次唯一 Attack 自动激活、以及保留 activation 的第二次恢复各运行 1/1，instrumentation exit 均为 0。main/flowhost PID 分别为 4276/4349 与 4447/4501，UID 均为 10209；两个 flowhost 均正常退出。第二轮验证 activation 恢复但仍新建 Resource，因此冷启动后选择已有 Resource 仍为 `NOT_RUN`。该设备证据仅证明 Diagnose/AppUid Host vertical，不证明真实攻击、Shizuku、Desktop 或任意第三方 Android 插件。
 >
-> **2026-12-27 Container 增量**：原载体已移除强制 OperationRef/OperationValue 和 plugin.conf 重建；共享标准准备函数接入 worker。Mondrian API36 Debug 的真实 Diagnose 已验证保存的挂起函数值、无注解对象图的 alias/cycle、原返回类型和远端具体异常/堆栈；首例 Host/worker PID 为 26127/26155。SDK 服务的冻结重绑定、实际数据代与资源保留、第三方函数来源、取消及 minified 资格仍未完成，不将旧基线或这两例当作步骤8整体通过。
+> **2026-12-27 Container 增量**：原载体已移除强制 OperationRef/OperationValue 和 plugin.conf 重建；共享标准准备函数接入 worker。Mondrian API36 Debug 的真实 Diagnose 已验证保存的挂起函数值、无注解对象图的 alias/cycle、原返回类型和远端具体异常/堆栈；首例 Host/worker PID 为 26127/26155。2026-12-28 原链另已接通捕获 Context/Settings/Storage 的原数据代，以及 Resource 原 Host 存储 authority / worker 业务处理；真实 Diagnose 新增一例验证迁移后旧代写入不影响新代、删除后的已物化快照和捕获 ref、worker codec/reader（Host/worker 31036/31067，1/0）。Artifact/流式导出、第三方函数来源、完整取消及 minified 资格仍未完成，不当作步骤8整体通过。
 >
 > **本页优先级**：§0 是当前全局 authority。后续 A0–A6、旧 D7 及历次局部图继续保留沿革和子系统细节；旧内容不得覆盖本节当前状态。
 
@@ -87,7 +87,10 @@ flowchart TB
     RUNMAT["explicit PluginRunLauncher\nJVM: LocalPluginRunLauncher\nAndroid: AppUidPluginRunLauncher"]
     PREPARED["PreparedPluginRun\nphysical descriptor + keyed inputs\ncallable graph stays separate"]
     RUNRUNTIME["PluginRunRuntime lifecycle owner\nexplicit execution callback; old registry reconstruction removed"]
-    RUNREG["prepareAndroidContainerExecution\nshared prepareAndroidCaller + fresh coroutine\nSDK service rebinding pending"]
+    RUNREG["prepareAndroidContainerExecution\nshared prepareAndroidCaller + fresh coroutine\ncaptured Context + original data generations"]
+    RUNRESOURCE["original FileResourceLibrary storage authority\nRoom/content/revision retention in Host"]
+    RUNREG -->|storage requests over existing KRPC| RUNRESOURCE
+    RUNRESOURCE -->|correlated storage facts| RUNREG
     RUNTERM["PluginRunSession\noriginal result / body exception / runtime terminal\ncleanup facts are not public"]
     RUNKRPC["RunHostKrpc shared connector\none transport/client/server; registers logging + execution"]
     RUNRPC["RunExecutionRpc JVM slice\none execute + Cancel + Started/Terminal"]
