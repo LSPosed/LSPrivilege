@@ -19,7 +19,14 @@ class DiagnosePlanProviderDefinition(
 ) : DiagnosePlanProviderContract {
     override val resourceType: ResourceType<DiagnosePlanDocument> = planType
 
-    override fun open(context: PluginContext): ResourceProvider<DiagnosePlanDocument> = DefaultDiagnosePlanProvider()
+    override fun open(context: PluginContext): ResourceProvider<DiagnosePlanDocument> {
+        nextOpenFailure.getAndSet(null)?.let { throw it }
+        return DefaultDiagnosePlanProvider()
+    }
+
+    companion object {
+        @JvmField val nextOpenFailure = java.util.concurrent.atomic.AtomicReference<RuntimeException>()
+    }
 }
 
 @Contribution

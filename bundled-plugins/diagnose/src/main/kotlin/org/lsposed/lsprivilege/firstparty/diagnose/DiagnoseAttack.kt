@@ -32,8 +32,14 @@ class DiagnoseAttackDefinition(@Suppress("unused") private val pluginContext: Pl
         ExtensionPointName("diagnose.planProviders", org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)
             as ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<*>>,
     )
-    override fun open(context: PluginContext): AttackSession<OperationOutcome<DiagnoseReport>> =
-        DiagnoseSession(context)
+    override fun open(context: PluginContext): AttackSession<OperationOutcome<DiagnoseReport>> {
+        nextOpenFailure.getAndSet(null)?.let { throw it }
+        return DiagnoseSession(context)
+    }
+
+    companion object {
+        @JvmField val nextOpenFailure = java.util.concurrent.atomic.AtomicReference<RuntimeException>()
+    }
 }
 
 class DiagnoseSession(

@@ -831,6 +831,70 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
+    fun attackAndProviderOpenKeepOriginalFailuresAndAllowRetry() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-close-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose-provider.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream(
+                "diagnose-distributions/diagnose-plan-provider-1.0.0-android.zip",
+            )).use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val (bundle, declaration) = distribution.declarationCatalog.single().bundles.flatMap { bundle ->
+                (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
+            }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == "diagnose.run.v1" }
+            val entry = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            manager.putStandardDomain(StandardDomainRecord("diagnose-provider-close", ExecutionDomain.APP_UID,
+                setOf(installation), entry), 0)
+            val noContainer = PluginRunLauncher { error("Provider preparation must not launch a Container") }
+            val captured = AndroidPluginHostBootstrap(context, noContainer).prepareCaller("diagnose-provider-close")
+            captured.runtime.use { runtime ->
+                fun arm(definition: Any, failure: RuntimeException) {
+                    @Suppress("UNCHECKED_CAST")
+                    val pending = definition.javaClass.getDeclaredField("nextOpenFailure").apply { isAccessible = true }
+                        .get(null) as java.util.concurrent.atomic.AtomicReference<RuntimeException>
+                    pending.set(failure)
+                }
+                val attackRoute = captured.plan.providers.single { it.metadata.extensionPointId == "lsprivilege.attack" }
+                val attackDefinition = runtime.contribution(attackRoute.exactReference,
+                    org.lsposed.lsprivilege.plugin.api.AttackDefinition::class.java)
+                val providerRoute = captured.plan.providers.single { it.metadata.extensionPointId == "diagnose.planProviders" }
+                val providerDefinition = runtime.contribution(providerRoute.exactReference,
+                    org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)
+                runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver)).use { data ->
+                    val coordinator = runtime.runCoordinator(data, root.toPath().resolve("runs"), noContainer)
+                    runtime.openAttackHost(data, coordinator, "diagnose-provider-close", ExecutionDomain.APP_UID).use { host ->
+                        val attack = host.entries().single().exactRef
+                        val attackFailure = IllegalStateException("Diagnose intentional Attack open failure")
+                        arm(attackDefinition, attackFailure)
+                        assertSame(attackFailure, runCatching { host.open(attack) }.exceptionOrNull())
+                        host.open(attack).use { handle ->
+                            val selected = handle.session.javaClass.getDeclaredField("selected").apply { isAccessible = true }
+                            val providerFailure = IllegalArgumentException("Diagnose intentional Provider open failure")
+                            arm(providerDefinition, providerFailure)
+                            val failure = runCatching { handle.prepareProvider("diagnose.planProviders") }.exceptionOrNull()
+                            assertSame(providerFailure, failure)
+                            assertEquals(null, selected.get(handle.session))
+                            handle.prepareProvider("diagnose.planProviders")
+                            assertTrue(selected.get(handle.session) is ResourceRef<*>)
+                            assertEquals(null, handle.infrastructureFailure)
+                        }
+                    }
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
     fun independentContributionsAggregateThroughOrdinaryOperation() = runBlocking {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-contributions-").toFile()
