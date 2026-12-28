@@ -96,6 +96,70 @@ class DiagnoseContainerDeviceTest {
     @Test
     fun cancelledBeforeWorkerStartTerminatesCapturedServices() = verify("verifyCapturedContext", cancelBeforeStart = true)
 
+    @Test
+    fun attackSessionCloseFailureKeepsDeliveredContainerResult() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-attack-close-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir(): File = directory.resolve("data").apply { mkdirs() }
+            override fun getCodeCacheDir(): File = directory.resolve("code").apply { mkdirs() }
+        }
+        val launcher = AppUidPluginRunLauncher(application)
+        try {
+            val bootstrap = AndroidPluginHostBootstrap(context, launcher)
+            bootstrap.importBundled()
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val distribution = manager.distributionInventory().single {
+                it.features.single().id.artifactId == "diagnose-plan-provider"
+            }
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val (bundle, declaration) = distribution.declarationCatalog.single().bundles.flatMap { bundle ->
+                (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
+            }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == "diagnose.run.v1" }
+            val entry = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            manager.putStandardDomain(StandardDomainRecord("diagnose-attack-close", ExecutionDomain.APP_UID,
+                setOf(installation), entry), 0)
+            val captured = bootstrap.prepareCaller("diagnose-attack-close")
+            captured.runtime.use { runtime ->
+                runtime.openDataRuntime(org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver)).use { data ->
+                    val coordinator = runtime.runCoordinator(data, directory.toPath().resolve("runs"), launcher)
+                    runtime.openAttackHost(data, coordinator, "diagnose-attack-close", ExecutionDomain.APP_UID).use { host ->
+                        val handle = host.open(host.entries().single().exactRef)
+                        try {
+                            handle.prepareProvider("diagnose.planProviders")
+                            withTimeout(60_000) { handle.execute() }
+                            check(handle.infrastructureFailure == null) { "${handle.infrastructureFailure}" }
+                            val delivered = handle.outcome as? OperationOutcome.Completed<*>
+                                ?: error("Diagnose must deliver its real business result: ${handle.outcome}")
+                            val session = handle.session
+                            val report = session.javaClass.getMethod("getReport").invoke(session) as androidx.compose.runtime.State<*>
+                            org.junit.Assert.assertSame(delivered.value, report.value)
+                            val closeCalls = session.javaClass.getMethod("getCloseCalls")
+                            org.junit.Assert.assertEquals(0, closeCalls.invoke(session))
+                            val original = IllegalStateException("Diagnose intentional session close failure")
+                            session.javaClass.getMethod("setNextCloseFailure", RuntimeException::class.java).invoke(session, original)
+                            val close = runCatching { handle.close() }.exceptionOrNull() as? PluginRuntimeCloseException
+                                ?: error("Expected an attributed session close failure")
+                            val failure = close.failures.single() as PluginFailure
+                            org.junit.Assert.assertEquals(PluginFailurePhase.CLOSE, failure.phase)
+                            check(failure.subject.endsWith("/session"))
+                            org.junit.Assert.assertSame(original, failure.cause)
+                            org.junit.Assert.assertSame(delivered, handle.outcome)
+                            org.junit.Assert.assertSame(delivered.value, report.value)
+                            handle.close()
+                            org.junit.Assert.assertEquals(1, closeCalls.invoke(session))
+                        } finally { handle.close() }
+                    }
+                }
+            }
+        } finally {
+            launcher.close()
+            directory.deleteRecursively()
+        }
+    }
+
     private fun verify(method: String, cancelBeforeStart: Boolean = false) = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-container-").toFile()

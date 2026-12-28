@@ -44,7 +44,10 @@ class DiagnoseAttackDefinition(@Suppress("unused") private val pluginContext: Pl
 
 class DiagnoseSession(
     private val context: PluginContext,
-) : AttackSession<OperationOutcome<DiagnoseReport>> {
+) : AttackSession<OperationOutcome<DiagnoseReport>>, AutoCloseable {
+    var nextCloseFailure: RuntimeException? = null
+    var closeCalls: Int = 0
+        private set
     private var selected: ResourceRef<DiagnosePlanDocument>? = null
     var label = mutableStateOf("Diagnose")
     var plan = mutableStateOf(DiagnosePlanDocument.defaultPlan())
@@ -91,6 +94,13 @@ class DiagnoseSession(
 
     override fun onResult(outcome: OperationOutcome<DiagnoseReport>) {
         report.value = (outcome as? OperationOutcome.Completed)?.value
+    }
+
+    override fun close() {
+        closeCalls++
+        val failure = nextCloseFailure
+        nextCloseFailure = null
+        failure?.let { throw it }
     }
 }
 
