@@ -1008,14 +1008,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             val first = capture(0)
             val second = capture(1)
-            first.allowDecode(false)
-            assertThrows(InvocationTargetException::class.java) { first.library() }
-            val rejectedDatabase = root.walkTopDown().single { it.isFile && it.name == "resources.db" }
-            val rejectedHandle = DataDatabaseHandle.acquire(rejectedDatabase.toPath())
-            try {
-                assertTrue(rejectedHandle.database.withWriteTransaction { rejectedHandle.database.resources().visibleRevisions().isEmpty() })
-            } finally { rejectedHandle.release() }
-            first.allowDecode(true)
+            first.allowDecode(false) // Framework JSON must not invoke the plugin codec.
             manager.requestFeatureUninstall(identities[0])
             assertTrue(installed[0].directory.toFile().deleteRecursively())
             first.runtime!!.close()
@@ -1031,6 +1024,8 @@ class DiagnoseCallerRuntimeDeviceTest {
                 return record.ref
             }
             val firstRef = inspect(first, "package-one")
+            assertEquals(0, first.decodeCalls())
+            first.allowDecode(true) // Explicit custom-format reads below still belong to the plugin.
             val secondRef = inspect(second, "package-two")
             assertTrue(firstRef != secondRef)
             assertTrue(second.library().read<PlanHeading>(firstRef) is ResourceReadResult.Missing)
@@ -1062,7 +1057,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             val reclaimedFile = objectPath(secondRef)
             assertTrue(reclaimedFile.isFile)
-            assertEquals(1, second.decodeCalls())
+            assertEquals(0, second.decodeCalls())
             second.release()
             withTimeout(15_000) {
                 while (reclaimedFile.exists()) { System.gc(); kotlinx.coroutines.delay(50) }
@@ -1128,8 +1123,20 @@ class DiagnoseCallerRuntimeDeviceTest {
                     val snapshot = kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
                         operation.javaClass.getMethod("dataOnlyArtifact", Continuation::class.java).invoke(operation, continuation)
                     } as org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot
+                    val structured = kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+                        operation.javaClass.getMethod("dataOnlyResource", Continuation::class.java).invoke(operation, continuation)
+                    } as org.lsposed.lsprivilege.plugin.api.ResourceSnapshot<*>
                     manager.requestFeatureUninstall(dataIdentity)
                     runtime.close()
+                    run {
+                        val heading = structured.read()!!
+                        assertEquals("framework-json", heading.javaClass.getMethod("getDataOnlyName").invoke(heading))
+                        assertEquals(7, heading.javaClass.getMethod("getCount").invoke(heading))
+                        assertEquals(1.25f, heading.javaClass.getMethod("getRatio").invoke(heading))
+                        assertEquals("0.12345678901234567890123456789", heading.javaClass.getMethod("getExactNumber").invoke(heading).toString())
+                        val detail = heading.javaClass.getMethod("getDetail").invoke(heading)
+                        assertEquals("kept", detail.javaClass.getMethod("getLabel").invoke(detail))
+                    }
                     snapshot.use {
                         snapshot.source.open().use { reader ->
                             snapshot.close()

@@ -222,6 +222,12 @@ internal class ResourceDataMapping {
         visit(type)
     }
 
+    fun structuredDocument(bytes: ByteArray): String = guarded("RESOURCE_DOCUMENT_INVALID") {
+        val tree = mapper.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(bytes)
+        require(tree != null && tree.isObject) { "Structured Resource must be a JSON object" }
+        mapper.writeValueAsString(tree)
+    }
+
     fun encode(value: Any?, declaredKType: KType): String = guarded("RESOURCE_ENCODING_FAILED") {
         captureTree(value, declaredKType, declaredKType, IdentityHashMap()).toString()
     }
@@ -467,7 +473,25 @@ internal class ResourceDataMapping {
                 String::class -> scalar.isString
                 Char::class -> scalar.isString && scalar.content.length == 1
                 Boolean::class -> !scalar.isString && scalar.booleanOrNull != null
-                else -> if (cls.java.isEnum) scalar.isString else !scalar.isString && scalar.content.toBigDecimalOrNull() != null
+                else -> if (cls.java.isEnum) scalar.isString && cls.java.enumConstants.any { (it as Enum<*>).name == scalar.content }
+                else !scalar.isString && when (cls) {
+                    Byte::class -> scalar.content.toByteOrNull() != null
+                    Short::class -> scalar.content.toShortOrNull() != null
+                    Int::class -> scalar.content.toIntOrNull() != null
+                    Long::class -> scalar.content.toLongOrNull() != null
+                    UByte::class -> scalar.content.toUByteOrNull() != null
+                    UShort::class -> scalar.content.toUShortOrNull() != null
+                    UInt::class -> scalar.content.toUIntOrNull() != null
+                    ULong::class -> scalar.content.toULongOrNull() != null
+                    BigInteger::class -> scalar.content.toBigIntegerOrNull() != null
+                    Float::class -> scalar.content.toFloatOrNull()?.let {
+                        it.isFinite() && scalar.content.toBigDecimalOrNull()?.compareTo(it.toString().toBigDecimal()) == 0
+                    } == true
+                    Double::class -> scalar.content.toDoubleOrNull()?.let {
+                        it.isFinite() && scalar.content.toBigDecimalOrNull()?.compareTo(it.toString().toBigDecimal()) == 0
+                    } == true
+                    else -> scalar.content.toBigDecimalOrNull() != null
+                }
             }
             if (!good) fail("RESOURCE_VALUE_TYPE_MISMATCH", "$path: $type")
             return

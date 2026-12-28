@@ -159,7 +159,7 @@ internal class FileResourceLibrary(
                     .filter { it.record.contractId == exact.contract.value }
             documents.filter { visible(it.record) }.map { document ->
                 StoredProjectedDocument(document.record, document.schemaJson,
-                    if (ResourceDataMapping().coverage(Json.decodeFromString<ResourceDataSchema>(document.schemaJson),
+                    if (document.schemaJson != "null" && ResourceDataMapping().coverage(Json.decodeFromString<ResourceDataSchema>(document.schemaJson),
                         Json.decodeFromString<ResourceDataSchema>(args[3] as String)).isNotEmpty()) "" else requireNotNull(dao.projectDocument(RoomRawQuery(
                         "SELECT ${args[2] as String} FROM resource_documents d WHERE d.id = ? AND d.revision = ? AND d.typeId = ?",
                     ) { statement ->
@@ -189,7 +189,7 @@ internal class FileResourceLibrary(
     }
 
     internal suspend fun projectContainerReference(value: ContainerResourceRevision, projection: String, requestedSchema: String): StoredProjectedDocument {
-        val covered = ResourceDataMapping().coverage(Json.decodeFromString<ResourceDataSchema>(value.schema),
+        val covered = value.schema == "null" || ResourceDataMapping().coverage(Json.decodeFromString<ResourceDataSchema>(value.schema),
             Json.decodeFromString<ResourceDataSchema>(requestedSchema)).isEmpty()
         val logical = if (!covered) "" else requireNotNull(dao.projectDocument(RoomRawQuery(
             "SELECT $projection FROM (SELECT ? AS bodyJson) d",
@@ -200,10 +200,10 @@ internal class FileResourceLibrary(
     /** A captured view owns files; the immutable logical document survives file reclamation. */
     internal fun projectPackageResource(
         resource: PluginResourceRef, typeId: String, path: Path, mediaType: String,
-        contract: ResourceContractId, dataType: KType, displayName: String,
-        decode: (ByteArray) -> Any,
+        contract: ResourceContractId, displayName: String,
     ): ResourceRecord<Any> = runBlocking {
-        val id = "pkg-${dataSha256(listOf(resource.module.plugin.feature.toString(),
+        // Framework JSON records must not reuse historical plugin-decoded documents.
+        val id = "pkg-json-${dataSha256(listOf(resource.module.plugin.feature.toString(),
             resource.module.plugin.archiveSha256, resource.module.artifact.toString(),
             resource.module.contentSha256, resource.resourceId, typeId, contract.value)
             .joinToString(":").encodeToByteArray()).take(32)}"
@@ -236,11 +236,7 @@ internal class FileResourceLibrary(
                 }
                 null
             } else {
-                val value = decode(bytes.copyOf())
-                val mapping = ResourceDataMapping()
-                val schema = mapping.schema(dataType)
-                require(schema.gaps.isEmpty()) { schema.gaps.joinToString() }
-                ResourceDocumentRow(id, 1, typeId, Json.encodeToString(schema), mapping.encode(value, dataType))
+                ResourceDocumentRow(id, 1, typeId, "null", ResourceDataMapping().structuredDocument(bytes))
             }
             val content = prepareContent(OBJECT_OWNER, ByteArrayInputStream(bytes), MAX_RESOURCE_BYTES).also { prepared = it }
             var usedPrepared = false
@@ -479,7 +475,10 @@ internal class FileResourceLibrary(
                         (source as? DocumentSource)?.record?.ref?.typeId, projection, Json.encodeToString(requestedSchema))
                 var coveredHost = false
                 val hosts = documents.filter { document ->
-                    val coverage = mapping.coverage(Json.decodeFromString<ResourceDataSchema>(document.schemaJson), requestedSchema)
+                    val coverage = if (document.schemaJson == "null") {
+                        try { mapping.validate(document.logical, requested); emptyList() }
+                        catch (failure: ResourceMappingException) { listOf(failure.message.orEmpty()) }
+                    } else mapping.coverage(Json.decodeFromString<ResourceDataSchema>(document.schemaJson), requestedSchema)
                     coverageProblems += coverage
                     if (coverage.isNotEmpty()) false else {
                         coveredHost = true

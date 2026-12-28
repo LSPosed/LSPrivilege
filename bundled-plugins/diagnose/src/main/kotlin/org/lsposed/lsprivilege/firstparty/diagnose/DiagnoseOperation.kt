@@ -66,6 +66,12 @@ class DiagnoseOperation(
     }
 
     fun planResourceType() = planType.copy(codec = codec)
+    suspend fun dataOnlyResource(): ResourceSnapshot<DiagnoseDataOnlyHeading> {
+        val result = context.resourceLibrary.snapshot<DiagnoseDataOnlyHeading>()
+        check(result is ResourceReadResult.Value) { result.toString() }
+        return result.value
+    }
+
     suspend fun dataOnlyArtifact(): org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot {
         val record = context.artifacts.observe("diagnose.data-only").first().single()
         check(record.owner == org.lsposed.lsprivilege.plugin.api.PluginCoordinate("org.lsposed.lsprivilege.firstparty", "diagnose-data"))

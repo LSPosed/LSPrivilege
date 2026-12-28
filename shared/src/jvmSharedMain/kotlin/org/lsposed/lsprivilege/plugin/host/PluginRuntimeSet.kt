@@ -124,9 +124,9 @@ class PluginRuntimeSet private constructor(
         return content.getValue("bundle:${bundle.id}:${bundle.sha256}")
     }
 
-    private fun packagedResources(plugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity): List<Triple<
+    private fun packagedResources(plugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity): List<Pair<
         org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
-        org.lsposed.lsprivilege.plugin.host.distribution.PackagedResourceDeclaration, StandardProviderRoutes>> {
+        org.lsposed.lsprivilege.plugin.host.distribution.PackagedResourceDeclaration>> {
         val feature = input.features.single { it.installation == plugin.toFeatureInstallation() }
         require(feature.installation in input.eligibleFeatures)
         val facts = feature.bundles.map { bundle -> bundle to
@@ -136,39 +136,33 @@ class PluginRuntimeSet private constructor(
                 val module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(plugin, bundle.id, bundle.sha256)
                 val file = contentFor(module).resources.single { it.id == resource.resource }
                 require(contentFor(module).files.single { it.path == file.path }.kind == org.lsposed.lsprivilege.plugin.core.FileKindModel.FILE) { "Packaged Resource must reference a declared file" }
-                val (codecBundle, codec) = facts.flatMap { (candidate, declarations) ->
-                    declarations?.data?.canonicalCodecs.orEmpty().filter { it.contract == resource.contract }
-                        .map { candidate to it }
-                }.singleOrNull() ?: error("Missing or ambiguous packaged Resource canonical codec: ${resource.contract}")
-                val route = plan.providers.single { it.publication.installation == feature.installation &&
-                    it.publication.bundleId == codecBundle.id && it.publication.bundleSha256 == codecBundle.sha256 &&
-                    it.publication.declarationId == codec.contribution }
-                require(route.metadata.resourceCodecType != null) { "Package codec lacks its exact value type" }
-                Triple(module, resource, route)
+                module to resource
             }
         }
     }
 
     private fun resourceLibrary(root: Path, module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): FileResourceLibrary {
         contentFor(module) // Validate the actual Context's exact module, not merely its owner family.
-        val inputs = packagedResources(module.plugin)
+        val owners = listOf(module.plugin) + input.features.filter { feature ->
+            feature.installation in input.eligibleFeatures && feature.installation != module.plugin.toFeatureInstallation() &&
+                feature.bundles.all { bundle ->
+                    val state = bundle.declarationState as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available
+                    state != null && state.declarations.isEmpty() &&
+                        !modules.hasLoader("bundle:${bundle.id}:${bundle.sha256}")
+                }
+        }.map { org.lsposed.lsprivilege.plugin.api.PluginIdentity(it.installation.featureId, it.installation.archiveSha256) }
+        val inputs = owners.flatMap(::packagedResources)
         val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(module.plugin.feature.groupId, module.plugin.feature.artifactId)
         val library = FileResourceLibrary(root, owner)
         try {
-            inputs.forEach { (sourceModule, declaration, route) ->
+            inputs.forEach { (sourceModule, declaration) ->
                 val source = contentFor(sourceModule)
                 val file = source.resources.single { it.id == declaration.resource }
                 val path = source.root.resolve(file.path)
                 requireNoFollowFile(source.root, path)
                 val contract = org.lsposed.lsprivilege.plugin.api.ResourceContractId(declaration.contract)
                 library.projectPackageResource(org.lsposed.lsprivilege.plugin.api.PluginResourceRef(sourceModule, declaration.resource),
-                    declaration.id, path, declaration.mediaType, contract, requireNotNull(route.metadata.resourceCodecType),
-                    declaration.displayName) { bytes ->
-                    @Suppress("UNCHECKED_CAST")
-                    val codec = create(route.publication, org.lsposed.lsprivilege.plugin.api.ResourceCodec::class.java)
-                        as org.lsposed.lsprivilege.plugin.api.ResourceCodec<Any>
-                    codec.decode(contract, bytes)
-                }
+                    declaration.id, path, declaration.mediaType, contract, declaration.displayName)
             }
             return library
         } catch (error: Throwable) {

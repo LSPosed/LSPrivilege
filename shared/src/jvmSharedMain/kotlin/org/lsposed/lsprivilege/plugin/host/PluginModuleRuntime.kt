@@ -52,6 +52,8 @@ class PluginModuleRuntime private constructor(
         }
     }
 
+    internal fun hasLoader(location: String): Boolean = location in runtimeLoaders
+
     internal fun loader(location: String): ClassLoader = runtimeLoaders.getValue(location).classLoader
 
     internal fun requireOwnedClass(location: String, name: String): Class<*> {

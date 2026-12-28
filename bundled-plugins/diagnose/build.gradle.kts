@@ -146,13 +146,14 @@ configurations.create("diagnoseVersionTwoDistributionElements") {
 
 // A resource-only member exercises the same SDK producer without KSP output or D8 inputs.
 val dataOnlyContent = tasks.register<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidContentTask>("diagnoseDataOnlyContent") {
-    filesJson.set(listOf("""{"id":"diagnose.data-only","kind":"file","path":"data/diagnose-fixture.txt","mediaType":"text/plain"}"""))
+    filesJson.set(listOf("""{"id":"diagnose.data-only","kind":"file","path":"data/diagnose-fixture.txt","mediaType":"text/plain"}""", """{"id":"data-json","kind":"file","path":"data/diagnose-data-only.json","mediaType":"application/json"}""", """{"id":"unrelated-json","kind":"file","path":"data/diagnose-data-unrelated.json","mediaType":"application/json"}""", """{"id":"rounded-json","kind":"file","path":"data/diagnose-data-rounded.json","mediaType":"application/json"}"""))
     localizationJson.set(emptyList())
     outputDirectory.set(layout.buildDirectory.dir("generated/diagnose-data-only-content"))
 }
 val dataOnlyJar = tasks.register<Jar>("diagnoseDataOnlyJar") {
     from(dataOnlyContent.flatMap { it.outputDirectory })
     from(layout.projectDirectory.file("src/main/pluginResources/diagnose-fixture.txt")) { into("data") }
+    from(layout.projectDirectory.dir("src/main/pluginResources")) { include("diagnose-data-*.json"); into("data") }
     archiveBaseName.set("diagnose-data")
     archiveVersion.set("1.0.0")
     manifest.attributes("Bundle-ManifestVersion" to "2", "Bundle-SymbolicName" to "org.lsposed.lsprivilege.firstparty.diagnose.data",
@@ -162,7 +163,7 @@ val dataOnlyJar = tasks.register<Jar>("diagnoseDataOnlyJar") {
 }
 val dataOnlyAndroid = tasks.register<AndroidDexBundleTask>("diagnoseDataOnlyBundle") {
     jvmBundle.set(dataOnlyJar.flatMap { it.archiveFile })
-    dataJson.set("""{"schemaVersion":1,"artifacts":[{"id":"diagnose.data-only","resource":"diagnose.data-only","kind":"diagnose.data-only","displayName":"Data-only Diagnose","mediaType":"text/plain"}],"resources":[],"codecs":[],"canonicalCodecs":[]}""")
+    dataJson.set("""{"schemaVersion":1,"artifacts":[{"id":"diagnose.data-only","resource":"diagnose.data-only","kind":"diagnose.data-only","displayName":"Data-only Diagnose","mediaType":"text/plain"}],"resources":[{"id":"data-json","resource":"data-json","contract":"diagnose.data.json","displayName":"JSON data","mediaType":"application/json"},{"id":"unrelated-json","resource":"unrelated-json","contract":"diagnose.data.unrelated","displayName":"Unrelated JSON","mediaType":"application/json"},{"id":"rounded-json","resource":"rounded-json","contract":"diagnose.data.rounded","displayName":"Rounded JSON","mediaType":"application/json"}],"codecs":[],"canonicalCodecs":[]}""")
     javaExecutable.set(primaryAndroid.flatMap { it.javaExecutable })
     minSdk.set(31)
     androidBundle.set(layout.buildDirectory.file("diagnose-data-only/diagnose-data-1.0.0-android.jar"))
