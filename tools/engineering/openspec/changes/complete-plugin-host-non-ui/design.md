@@ -518,26 +518,23 @@ Extractor 不新增 Host registry 或专用接口；提取能力以普通 Operat
 
 本段取代旧 PluginInstallationRef／PluginProxy 动态中立值分发要求，与 felix-connect-plugin-runtime 的已批准普通 Operation 语义一致，不恢复已删除 API。尚未选择的 Lua/JS/WebUI 引擎及其动态语言适配不在本批，也不以本地 Kotlin 对象调用证明这些引擎已经可用。
 
-**步骤9实际接线与验收（dc0f526c）。** 使用真实 Diagnose 的普通具体类 Extractor Operation，以及现有独立 diagnose-plan-provider 产物中的 Custom Operation 调用者；Custom 构造参数直接注入 Extractor。原 SDK、精确图、生成 factory、Host binding 已承担此路径，只有实际用例暴露缺口才修改对应原层。一个新增 Diagnose 设备方法验证两个域选择不同 Extractor 版本，管理撤出／runtime close 后仍直接调用，caller/Extractor PID 与测试进程相同；launcher 若被调用立即失败，并核对原业务异常而非专用结果包装。不得为了“有 Host 改动”再创建一个专用适配层。API36 实际新增方法于2026-12-28 21:39:06通过，1/0/0/0；原始结果 shared/build/outputs/android-runtime-qualification/custom-local-extractor/junit.xml，日志 shared/build/diagnose-custom-extractor-local-catalog.log。首轮仅因测试假定 Feature 单 bundle 而失败，已按真实目录定位 publication 后复验同一方法；未重复旧多版本／Container测试。原 Host/factory/binding 无需新增生产适配层；删除全库无源码消费者的旧 OperationType／BuiltinOperationType 有限类型树，删除后 :plugin-devel:api:compileKotlin 通过（1s）；按现有 updatePluginApiDump 同步公开快照，再独立运行 checkPluginApiDump 通过（1s），对应审查阻断按原条件关闭。只补必要 API 删除检查，不重跑设备用例。
+**普通 Operation 既有能力验证记录（dc0f526c，不计作新增 Extractor／Custom 功能）。** 使用真实 Diagnose 的普通具体类 Extractor Operation，以及现有独立 diagnose-plan-provider 产物中的 Custom Operation 调用者；Custom 构造参数直接注入 Extractor。原 SDK、精确图、生成 factory、Host binding 已承担此路径，只有实际用例暴露缺口才修改对应原层。一个新增 Diagnose 设备方法验证两个域选择不同 Extractor 版本，管理撤出／runtime close 后仍直接调用，caller/Extractor PID 与测试进程相同；launcher 若被调用立即失败，并核对原业务异常而非专用结果包装。不得为了“有 Host 改动”再创建一个专用适配层。API36 实际新增方法于2026-12-28 21:39:06通过，1/0/0/0；原始结果 shared/build/outputs/android-runtime-qualification/custom-local-extractor/junit.xml，日志 shared/build/diagnose-custom-extractor-local-catalog.log。首轮仅因测试假定 Feature 单 bundle 而失败，已按真实目录定位 publication 后复验同一方法；未重复旧多版本／Container测试。原 Host/factory/binding 无需新增生产适配层；删除全库无源码消费者的旧 OperationType／BuiltinOperationType 有限类型树，删除后 :plugin-devel:api:compileKotlin 通过（1s）；按现有 updatePluginApiDump 同步公开快照，再独立运行 checkPluginApiDump 通过（1s），对应审查阻断按原条件关闭。只补必要 API 删除检查，不重跑设备用例。
 
 
 #### Tool capability
 
-toolchain由`ToolCapabilityDescriptor`表达：tool ID/version、supported host/target、input/output kinds、executable/artifact ref。`ToolBindingStore`按caller/domain/target保存exact选择；零候选返回missing，多候选无选择返回conflict。共享core只计算target compatibility、exact binding和provenance plan；Android执行器用显式working directory和argv，不从PATH首项或插件名猜测，并记录tool、输入/输出digest、exit/timeout。JVM headless fixture可以计算Desktop Linux x64 plan但不得启动进程或宣称Desktop tool支持；Desktop process adapter继续`NOT_RUN`。D8作为SDK build tool走Gradle provider，不伪装运行期plugin tool；外部Extractor/profile工具可复用同一artifact/provenance语义。
+按2026-12-28用户纠正，不新建 ToolBindingStore、ToolCapabilityDescriptor、全局工具注册或独立管理机制。构建工具（Kotlin、KSP、D8、NDK）由原 Gradle／SDK 配置和任务输入确定；插件需要运行外部工具时，由插件自己选择程序与参数、处理输出和业务兼容，必要的插件选择复用现有 Operation／contribution binding，跨进程使用原 Container。Host 不因“toolchain”名称重复实现进程或版本管理，也不把普通进程调用包装成新能力。具体工具消费者尚未给出时不创建虚构业务；外部 SDK 本批验证实际编译、处理器、DEX／native 构建和发布工具链。
 
 #### SDK与contract发布
 
-发布集合至少包括：
+唯一入口为 `org.lsposed.lsprivilege.plugin-sdk`；实际发布包括此 marker／implementation、`lsprivilege-plugin-api` 与 `lsprivilege-operation-ksp`。使用原 `pluginSdkGroup`、`pluginSdkVersion`、`pluginSdkPublishRepository` 发布设置。SDK 工件内携带自身发布坐标，外部项目自动使用同一版本的 API 与处理器；仓库内构建继续绑定原 project 依赖。不要求作者再应用第二个 SDK 插件、手工填写 processor 版本或找到未发布的 JAR。原 Gradle 插件 DSL、Maven publication 和 repository 负责解析／发布，不新增下载器或依赖管理器。
 
-- `lsprivilege-plugin-api`；
-- `lsprivilege-operation-ksp`及KSP provider metadata；
-- `org.lsposed.lsprivilege.plugin-package` Gradle plugin marker/implementation；
-- schema/manifest tooling所需artifact；
-- 每个跨插件Operation合同的独立contract artifact。
+编译合同复用现有插件 `jvm` classifier 工件；Android 安装使用同一发布的 `android` 工件与 Feature／distribution。普通具体类 Operation 不强制拆接口或另建合同项目；Class 身份仍由现有精确图和 API 投影保证，不能靠复制多份 SDK／合同类绕过。
 
-它们使用非`unspecified` group/version和一个可配置repository，POM/Gradle metadata声明Java 17/Kotlin兼容性。API dump继续是ABI门；processor/package plugin也有版本一致性测试。`tools/tests`新增真正external fixture：独立settings/build，不引用`:plugin-devel:*` project path或本地未发布JAR，只指向本轮临时Maven repository；生成Provider package和caller package，Host fixture安装后在同一runtime执行跨插件本地Operation，并另以Container root证明worker内冻结闭包的本地调用。fixture不得把Host透明跨进程Operation当成SDK能力。
+外部消费验证直接使用现有 `bundled-plugins/diagnose-plan-provider` 的同一源码／build 脚本，独立 settings 仅从本次 Maven repository 解析唯一 SDK marker、API、处理器及 Diagnose 的 jvm/android 发布工件，不 includeBuild SDK、不引用未发布 SDK JAR、不建 tools/tests 外部示例工程。独立构建产物保存在该真实插件的 build/standalone，避免与主构建产物争写；只将此产物经已有 Diagnose 安装／调用链核验，不重复证明普通 Operation 的既有能力。2026-12-28实际本地Maven发布成功（SDK版本0.1.0-step9，未远程发布）；不传pluginSdkGroup时marker、implementation、API与KSP默认坐标一致。真实provider独立构建7s／40tasks成功；API36外部ZIP经原Host用例1/0/0/0（21:56:01）。日志：shared/build/diagnose-external-sdk-publish-final.log、diagnose-external-sdk-consumer-final.log、diagnose-external-sdk-device.log；原始结果shared/build/outputs/android-runtime-qualification/external-sdk/junit.xml。外部ZIP与测试staging逐字节一致，SHA256 fd8810340131d3ec023c7c2f373e01679197180d2b290c0160865071b5c9d321。审查发现的默认group差异、runner参数与staging不一致、编译器插件提前解析输出目录均已原位修复，独立代码审查无剩余阻断。此门证明外部发布产物进入Host；不证明新增Operation能力、真实Extractor算法或所有native ABI执行。
 
-“同一contract artifact”同时包含编译期和运行期约束：合同由一个manifest exact module拥有并随该owner payload安装；Provider/caller的其他module以compile-only/external方式消费发布artifact，并在manifest依赖owner module。package verifier拒绝非owner payload重复嵌入这些contract classes。ModuleClassLoader沿已解析exact dependency只加载owner的类，因此caller、proxy和contribution看到同一`Class`；仅仅把相同JAR各复制一份不能通过external fixture。
+
+本批实现提交 `01cb84d5`。外部构建复现：在仓库根执行 `ANDROID_HOME=/Users/nickji/Library/Android/sdk ./gradlew -p bundled-plugins/diagnose-plan-provider androidPluginDistribution -PpluginSdkVersion=0.1.0-step9 -PpluginSdkPublishRepository="$PWD/build/plugin-sdk-repository"`；仓库须先发布该版本 SDK marker／implementation、API、KSP 及 Diagnose 1.0.0。唯一受影响设备门为 `:shared:connectedAndroidDeviceTest -PdiagnoseExternalProvider=true -Pandroid.testInstrumentationRunnerArguments.class=org.lsposed.lsprivilege.data.plugin.DiagnoseCallerRuntimeDeviceTest#customCallerUsesExactLocalExtractorWithoutStartingContainer`，同一 property 同时控制外部 ZIP staging 与 instrumentation 选择。独立构建设置仅在以该插件为根执行时生效，正常 bundled 构建仍使用原 project 依赖。
 
 #### Platform payload与KMP边界
 
@@ -606,7 +603,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 3. **Repository/update/trust**：repository config/catalog/Ed25519 verification/download/update policy与active-object保护；退出条件是verified catalog原子替换、失败保留LKG catalog、本地导入不受签名限制。
 4. **Context services**：公开API和`PluginRuntimeEnvironment/ContextFactory`补locale/bundle、files/storage/DataStore/logger/lifecycle，删除固定en-US占位；Diagnose逐项真实消费。
 5. **Resource/Artifact/Exporter**：object store、完整ResourceLibrary、import/hooks/copy-on-edit、ArtifactStore、ExportCoordinator与migration；退出条件是事务崩溃恢复和source/output failure不改变现有refs/outcome。
-6. **Runtime kinds/toolchain/contracts**：删除普通Operation透明transport面与`NESTED_OPERATION`自动physical run，保留当前runtime内local proxy/dispatcher；完成data-only、Extractor普通binding、Custom普通本地调用、tool binding、published SDK/contract external fixture和platform payload validation；Desktop actual保持NOT_RUN。
+6. **Runtime kinds/toolchain/contracts**：删除普通Operation透明transport面与`NESTED_OPERATION`自动physical run，保留当前runtime内local proxy/dispatcher；完成data-only、复用既有普通Operation承载Extractor／Custom、原Gradle工具链、published SDK/contract真实bundled插件独立消费和platform payload validation；Desktop actual保持NOT_RUN。
 7. **Worker services/tooling与双域**：把Container root bootstrap metadata从普通Operation transport中分离，完成容器内Operation闭包实例化/local dispatch、optional decision、bounded log writer、单一terminal集成、D8/package publish，以及APP_UID/Shizuku真实identity、PFD/workspace、stop/death/close parity；退出条件是真实Android独立进程覆盖两个域在pending decision/log drain时death/stop、`gl-bvj`原Shizuku PID-absence条件关闭，以及external SDK clean build。
 8. **Completion audit**：逐条映射六份spec、既有deferred Beads和真实代码/测试/设备证据；只有所有Android Host非UI要求有直接证据、无UI依赖和无残留占位/假adapter时，才解除UI暂停。
 
@@ -621,7 +618,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 | object/resource/artifact/export | public ports在`plugin-devel/api`；Host实现于`shared/.../plugin/host/value/` |
 | runtime kinds/Custom/tool binding | 普通 Operations API；精确 binding 于`plugin/host`，KSP/package plugin负责生成和artifact |
 | decision/log/terminal | wire/共享状态机在`jvmSharedMain`; Android carrier/进程adapter在`androidMain`; 复用现有RunHost终结owner |
-| SDK publication/D8/package | `plugin-devel/api`, `operation-ksp`, `package-gradle-plugin`, `tools/tests` external fixtures |
+| SDK publication/D8/package | `plugin-devel/api`, `operation-ksp`, `sdk-gradle-plugin`, 真实 `bundled-plugins/diagnose-plan-provider` 独立消费 |
 
 ## Verification and authorization
 
