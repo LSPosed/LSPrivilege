@@ -18,7 +18,7 @@
 
 - 删除 ResourceType 的 matcherPoint/hooksPoint、ResourceMatcher、ResourceCrudHooks、ResourceCommitRequest/ResourceHookResult 及 Host 前后回调调度。作者在普通服务／contribution 中处理校验、归一化后调用基础 Resource API。显式 converter、原始导入 bytes、current/original 导出、revision、copy-on-edit 和冻结保留继续由原数据服务承接；删除 hooks 不意味着可丢弃原始内容或改为单一最终 bytes。
 - ResourceCodec 不再要求 supportedContracts getter。参与 Host 自动选择的 codec 以现有 data.codec/canonicalCodec 声明为唯一支持范围输入，SDK 打包输出原静态投影，Host 构造前沿冻结计划筛选；构造后只核实际 Class/合同类型，不重复读取另一份支持列表。显式传入 codec 由调用者与 codec 自己按 contract 编解码，失败沿原错误路径报告，不自动猜另一 codec。包内 Resource 保留 canonical 选择；无需新增注解、第二注册表或DI能力。
-- ConfigurationDocument 空标记删除，业务 DTO 是普通类型。OperationOutcome 作为用户指出的旧协议残留退出通用 SDK；实际 Diagnose/KernelSnitch 消费者由其业务结果模型接续，通用 Container 仍返回任意 R，保留业务抛错、取消、运输失败的区别。ExternalEffectState 按真实使用者收回业务边界，不将该清理扩成攻击算法或资源终结行为修改。
+- ConfigurationDocument 空标记删除，业务 DTO 是普通类型。OperationOutcome 作为用户指出的旧协议残留退出通用 SDK；实际 Diagnose/KernelSnitch 消费者由其业务结果模型接续，通用 Container 仍返回任意 R，保留业务抛错、取消、运输失败的区别。ExternalEffectState 按真实使用者收回业务边界，不将该清理扩成攻击算法或资源终结行为修改。 KernelSnitch 保留自身结果分支与 effect 一致性；旧通用 Outcome 对 code/message 的格式、单行及长度约束不移植为插件 DTO 的强制规则，现有 Operation 实际返回值不变。
 - 现有 Context／明确依赖／扩展点集合的生成 factory 能力保留，不新增自动DI或强制作者内部对象进入 Host。
 
 > 最新用户裁定（2026-12-23）：普通业务实例归调用者持有，框架只负责代理、注入和实例化；对象图不可达后按JVM/ART GC回收。撤销普通Operation逐方法关闭准入及缓存对象关闭失效要求，不采用调用块API。不能为保留旧选型而让全局registry强持有业务实例；高级DS方向由下条最新范围取代。运行任务与外部资源的确定终结仍独立管理。
