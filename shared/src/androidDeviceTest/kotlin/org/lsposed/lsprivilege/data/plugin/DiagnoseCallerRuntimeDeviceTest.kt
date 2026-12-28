@@ -2266,11 +2266,18 @@ class DiagnoseCallerRuntimeDeviceTest {
         assertKilledMigrationRecovery(committedStorage = false, unpublishedStorage = true, preparedStorage = true)
     }
 
+    @Test
+    fun killedFrozenStorageInputsRecoverBeforeFirstLedger() = runBlocking {
+        assertKilledMigrationRecovery(committedStorage = false, unpublishedStorage = true, beforeLedger = true)
+    }
+
     private suspend fun assertKilledMigrationRecovery(
         committedStorage: Boolean, unpublishedStorage: Boolean = false, preparedStorage: Boolean = false,
+        beforeLedger: Boolean = false,
     ) {
         check(!committedStorage || !unpublishedStorage)
         check(!preparedStorage || unpublishedStorage)
+        check(!beforeLedger || (unpublishedStorage && !preparedStorage))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val application = instrumentation.targetContext
         val testContext = instrumentation.context
@@ -2280,6 +2287,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             .putExtra("committedStorage", committedStorage)
             .putExtra("unpublishedStorage", unpublishedStorage)
             .putExtra("preparedStorage", preparedStorage)
+            .putExtra("beforeLedger", beforeLedger)
         val connected = kotlinx.coroutines.CompletableDeferred<android.os.IBinder>()
         val died = kotlinx.coroutines.CompletableDeferred<Unit>()
         val connection = object : android.content.ServiceConnection {
@@ -2333,14 +2341,66 @@ class DiagnoseCallerRuntimeDeviceTest {
                 }
             }
             val ledgers = root.resolve("no-backup/plugin-runtime/plugin-state/plugin-migrations")
-            val pending = if (committedStorage) null else ledgers.walkTopDown().filter { it.isFile }.single {
+            if (beforeLedger) {
+                root.resolve("freeze-release").writeText("continue")
+                // Wait for actual input capture, so initial recovery has already released Manager.
+                // A second real Storage file keeps freeze busy while the controller acquires its lock.
+                withTimeout(10_000) {
+                    while (root.walkTopDown().none { it.isFile && it.extension == "object" }) {
+                        check(!root.resolve("process-error").exists()) { root.resolve("process-error").readText() }
+                        kotlinx.coroutines.delay(1)
+                    }
+                }
+                java.nio.channels.FileChannel.open(
+                    root.resolve("no-backup/plugin-runtime/plugin-store.lock").toPath(),
+                    java.nio.file.StandardOpenOption.WRITE,
+                ).use { channel -> channel.lock().use {
+                    val database = withTimeout(10_000) {
+                        var frozen: File? = null
+                        while (frozen == null) {
+                            check(!root.resolve("process-error").exists()) { root.resolve("process-error").readText() }
+                            val candidate = root.walkTopDown().singleOrNull {
+                                it.isFile && it.name == "content.db" && it.parentFile?.name == "migration-objects"
+                            }
+                            if (candidate != null && candidate.parentFile.resolve("objects").listFiles()?.isNotEmpty() == true) {
+                                val complete = BundledSQLiteDriver().open(candidate.absolutePath).use { db ->
+                                    db.prepare("PRAGMA busy_timeout = 1000").use { it.step() }
+                                    db.prepare("SELECT `key`, length FROM resource_objects WHERE owner = 'storage-migration-inputs' AND length >= 0").use { query ->
+                                        var marker = false
+                                        var large = false
+                                        while (query.step()) {
+                                            val file = candidate.parentFile.resolve("objects/${query.getText(0)}.object")
+                                            if (query.getLong(1) == 32L * 1024 * 1024) large = file.length() == query.getLong(1)
+                                            else marker = file.readText() == "before process death"
+                                        }
+                                        marker && large
+                                    }
+                                }
+                                if (complete) frozen = candidate
+                            }
+                            if (frozen == null) kotlinx.coroutines.delay(20)
+                        }
+                        frozen
+                    }
+                    assertTrue(ledgers.walkTopDown().none { it.isFile && it.extension == "json" })
+                    assertTrue(root.walkTopDown().none { it.isFile && it.name == "storage-migration-gate" })
+                    ready.put("database", database.absolutePath)
+                    testContext.unbindService(connection)
+                    bound = false
+                    android.os.Process.killProcess(requireNotNull(childPid))
+                    withTimeout(10_000) { died.await() }
+                } }
+            }
+            val pending = if (committedStorage || beforeLedger) null else ledgers.walkTopDown().filter { it.isFile }.single {
                 it.extension == "json" && org.json.JSONObject(it.readText()).getString("state") ==
                     if (preparedStorage) "PREPARED" else "PREPARING"
             }
-            testContext.unbindService(connection)
-            bound = false
-            android.os.Process.killProcess(requireNotNull(childPid))
-            withTimeout(10_000) { died.await() }
+            if (!beforeLedger) {
+                testContext.unbindService(connection)
+                bound = false
+                android.os.Process.killProcess(requireNotNull(childPid))
+                withTimeout(10_000) { died.await() }
+            }
 
             if (!committedStorage && !unpublishedStorage) {
                 val resourceDatabase = root.walkTopDown().single { it.isFile && it.name == "resources.db" }
@@ -2362,15 +2422,20 @@ class DiagnoseCallerRuntimeDeviceTest {
                 val installation = InstalledFeatureIdentity(ready.getString("archive"), standardId(ready.getString("feature")))
                 manager.setFeatureGloballyEnabled(installation, false)
                 val database = File(ready.getString("database"))
-                assertTrue(database.parentFile.resolve("objects/${ready.getString("completedOutput")}.object").isFile)
-                if (!preparedStorage) assertTrue(database.parentFile.resolve("staging").listFiles()?.isNotEmpty() == true)
+                if (!beforeLedger) assertTrue(database.parentFile.resolve("objects/${ready.getString("completedOutput")}.object").isFile)
+                if (!preparedStorage && !beforeLedger) assertTrue(database.parentFile.resolve("staging").listFiles()?.isNotEmpty() == true)
                 val failure = runCatching { bootstrap.prepareCaller("diagnose-process-recovery-absent") }.exceptionOrNull()
                 assertTrue(failure.toString(), failure is StandardPreparationException)
                 assertEquals(StandardPreparationFailureCode.DOMAIN_MISSING, (failure as StandardPreparationException).code)
-                val terminal = org.json.JSONObject(requireNotNull(pending).readText())
-                assertEquals("FAILED", terminal.getString("state"))
-                assertEquals("MIGRATION_PROCESS_DIED", terminal.getString("failureCode"))
-                assertEquals(0, terminal.getJSONArray("cleanupFailures").length())
+                if (beforeLedger) {
+                    assertTrue(ledgers.walkTopDown().none { it.isFile && it.extension == "json" })
+                    assertTrue(root.walkTopDown().none { it.isFile && it.name == "storage-migration-gate" })
+                } else {
+                    val terminal = org.json.JSONObject(requireNotNull(pending).readText())
+                    assertEquals("FAILED", terminal.getString("state"))
+                    assertEquals("MIGRATION_PROCESS_DIED", terminal.getString("failureCode"))
+                    assertEquals(0, terminal.getJSONArray("cleanupFailures").length())
+                }
                 assertEquals(ready.getString("authorityBytes"), File(ready.getString("authority")).readText())
                 assertTrue(database.parentFile.resolve("objects").listFiles()?.isEmpty() == true)
                 assertTrue(database.parentFile.resolve("staging").listFiles()?.isEmpty() == true)

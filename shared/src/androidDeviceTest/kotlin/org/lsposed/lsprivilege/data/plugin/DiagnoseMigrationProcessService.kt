@@ -40,7 +40,8 @@ class DiagnoseMigrationProcessService : Service() {
             work.launch {
                 try {
                     if (intent.getBooleanExtra("unpublishedStorage", false))
-                        prepareStorage(root, true, intent.getBooleanExtra("preparedStorage", false))
+                        prepareStorage(root, true, intent.getBooleanExtra("preparedStorage", false),
+                            intent.getBooleanExtra("beforeLedger", false))
                     else if (intent.getBooleanExtra("committedStorage", false)) prepareStorage(root, false)
                     else prepare(root)
                 }
@@ -94,7 +95,7 @@ class DiagnoseMigrationProcessService : Service() {
         }
     }
 
-    private suspend fun prepareStorage(root: File, stopDuringOutput: Boolean, stopBeforeCommit: Boolean = false) {
+    private suspend fun prepareStorage(root: File, stopDuringOutput: Boolean, stopBeforeCommit: Boolean = false, beforeLedger: Boolean = false) {
         val context = object : ContextWrapper(applicationContext) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
@@ -122,7 +123,15 @@ class DiagnoseMigrationProcessService : Service() {
         } == Unit)
         val release = operation.javaClass.getMethod("storagePath", String::class.java)
             .invoke(operation, "storage-migration-release") as String
-        java.nio.file.Files.write(java.nio.file.Paths.get(release), byteArrayOf(1))
+        if (!beforeLedger) java.nio.file.Files.write(java.nio.file.Paths.get(release), byteArrayOf(1))
+        if (beforeLedger) {
+            val input = operation.javaClass.getMethod("storagePath", String::class.java)
+                .invoke(operation, "z-freeze-window.bin") as String
+            File(input).outputStream().use { output ->
+                val chunk = ByteArray(1024 * 1024)
+                repeat(32) { output.write(chunk) }
+            }
+        }
         if (stopDuringOutput) {
             val environment = PluginRuntimeEnvironment(kotlinx.coroutines.flow.MutableStateFlow("en"),
                 { name -> org.apache.logging.log4j.LogManager.getLogger(name) },
@@ -141,6 +150,14 @@ class DiagnoseMigrationProcessService : Service() {
                     { input ->
                         val prepared = prepare.invoke(bootstrap, manager, input, environment) as PluginRuntimeSet.Companion.PreparedCaller
                         prepared.runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver)).also { data = it }
+                        if (beforeLedger) {
+                            atomicWrite(root.toPath().resolve("process-ready.json"), JSONObject()
+                                .put("authority", authority.absolutePath).put("authorityBytes", authorityBefore)
+                                .put("archive", installation.archiveSha256).put("feature", installation.featureId.toString())
+                                .toString().encodeToByteArray())
+                            while (!root.resolve("freeze-release").exists()) Thread.sleep(20)
+                            return@migrateStorage prepared.runtime
+                        }
                         val stop: (Int) -> Unit = { index ->
                             if (stopBeforeCommit && index == 0) {
                                 permissions = java.nio.file.Files.getPosixFilePermissions(authority.parentFile.toPath())
