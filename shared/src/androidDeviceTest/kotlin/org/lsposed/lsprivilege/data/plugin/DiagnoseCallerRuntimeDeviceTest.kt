@@ -1077,6 +1077,62 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
+    fun customCallerUsesExactLocalExtractorWithoutStartingContainer() {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-custom-local-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        try {
+            val distributions = listOf("diagnose-1.0.0", "diagnose-2.0.0", "diagnose-plan-provider-1.0.0").map { name ->
+                val archive = root.resolve("$name.zip")
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/$name-android.zip"))
+                    .use { input -> archive.outputStream().use(input::copyTo) }
+                manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            }
+            fun identity(distribution: InstalledPluginDistribution) =
+                InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            fun publication(distribution: InstalledPluginDistribution, id: String): StandardPublicationRef {
+                val (bundle, declaration) = distribution.declarationCatalog.single().bundles.flatMap { bundle ->
+                    (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
+                }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == id }
+                return StandardPublicationRef(identity(distribution), standardId(bundle.bundleId), bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            }
+            val visible = distributions.map(::identity).toSet()
+            visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
+            val caller = publication(distributions.last(), "diagnose.custom-local")
+            val calls = distributions.take(2).mapIndexed { index, distribution ->
+                val domain = "custom-local-$index"
+                manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible, caller,
+                    selections = listOf(StandardCallerSelection(caller, "operation", "diagnose.extractor",
+                        publication(distribution, "diagnose.extractor")))), 0)
+                val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Local Operation started a Container") })
+                    .prepareCaller(domain)
+                runtimes += captured.runtime
+                captured.create(captured.plan.caller.metadata.serviceType)
+            }
+            visible.forEach { manager.requestFeatureUninstall(it) }
+            runtimes.forEach(PluginRuntimeSet::close)
+            val pid = android.os.Process.myPid()
+            calls.forEachIndexed { index, call ->
+                val method = call.javaClass.getMethod("run", String::class.java)
+                assertEquals("$pid|${index + 1}.0.0|$pid|probe", method.invoke(call, "  probe  "))
+                val failure = assertThrows(InvocationTargetException::class.java) { method.invoke(call, " ") }
+                assertTrue(failure.cause is IllegalArgumentException)
+                assertEquals("empty extraction input", failure.cause!!.message)
+            }
+        } finally {
+            runtimes.forEach(PluginRuntimeSet::close)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun dataOnlyFeaturePublishesArtifactsWithoutCreatingClassLoader() = runBlocking {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-data-only-").toFile()
