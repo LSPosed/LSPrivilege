@@ -49,6 +49,130 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun resourceViewsShareRevisionsAndPreserveExactContractIdentity() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-resource-reopen-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        try {
+            val manager = PluginManager(store, androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-resource-reopen"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            fun open(): Pair<ResourceLibrary, ResourceType<Any>> {
+                val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Resource CRUD must stay local") })
+                    .prepareCaller(domain)
+                runtimes += captured.runtime
+                val operation = captured.create(captured.plan.caller.metadata.serviceType)
+                @Suppress("UNCHECKED_CAST")
+                val type = operation.javaClass.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
+                return (operation.javaClass.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary) to type
+            }
+            fun value(type: ResourceType<Any>, name: String): Any = requireNotNull(type.codec).decode(
+                """{"schemaRevision":1,"displayName":"$name","checkIds":["app-uid"],"notes":""}""".encodeToByteArray())
+            fun name(value: Any) = value.javaClass.getMethod("getDisplayName").invoke(value) as String
+            val (first, firstType) = open()
+            val original = (first.create(firstType, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value(firstType, "first")))
+                as ResourceMutationResult.Committed).record
+            val resourceRoot = store.resolve("plugin-resources")
+                .resolve(installation.featureId.groupId).resolve(installation.featureId.artifactId)
+            val database = DataDatabaseHandle.acquire(resourceRoot.resolve("catalog/resources.db"))
+            val objects = try { HostObjectStore(resourceRoot.resolve("object-store"), database) } finally { database.release() }
+            val inFlight = objects.ingest("diagnose-in-flight", "in-flight".byteInputStream(), 1024)
+            val (second, secondType) = try {
+                open().also {
+                    objects.open(inFlight.ref).use { input ->
+                        assertArrayEquals("in-flight".encodeToByteArray(), input.readBytes())
+                    }
+                }
+            } finally { inFlight.close() }
+            val another = (second.create(secondType, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value(secondType, "another")))
+                as ResourceMutationResult.Committed).record
+            val expectedIds = setOf(original.ref.id, another.ref.id)
+            listOf(first to firstType, second to secondType).forEach { (library, type) ->
+                assertTrue(library.query(type).map { it.ref.id }.containsAll(expectedIds))
+            }
+            val updated = (first.update(firstType, ResourceUpdateRequest(original.ref, original.ref.revision,
+                value(firstType, "updated"))) as ResourceMutationResult.Committed).record
+            assertEquals(2L, updated.ref.revision)
+            assertTrue(first.update(firstType, ResourceUpdateRequest(updated.ref, 3, value(firstType, "lost")))
+                is ResourceMutationResult.Conflict)
+            val (reopened, reopenedType) = open()
+            assertEquals("first", name((reopened.read(reopenedType, original.ref, original.ref.revision) as ResourceReadResult.Value).value))
+            assertEquals("updated", name((reopened.read(reopenedType, updated.ref, updated.ref.revision) as ResourceReadResult.Value).value))
+            val alternate = ResourceContractId("${firstType.id}.legacy")
+            val compatible = firstType.copy(acceptedContracts = firstType.acceptedContracts + alternate)
+            val unsupported = ResourceContractId("diagnose.unsupported")
+            val ignored = value(firstType, "must-not-publish")
+            val codec = requireNotNull(firstType.codec)
+            val invocations = codec.javaClass.getMethod("getCodecInvocations").invoke(codec) as java.util.concurrent.atomic.AtomicInteger
+            val beforeCalls = invocations.get()
+            val beforeRecords = first.query(compatible)
+            assertEquals(ResourceMutationResult.UnsupportedContract(unsupported),
+                first.create(compatible, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(ignored, contract = unsupported)))
+            assertEquals(beforeCalls, invocations.get())
+            assertEquals(beforeRecords, first.query(compatible))
+            val legacy = (first.create(compatible, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(
+                value(firstType, "legacy"), contract = alternate)) as ResourceMutationResult.Committed).record
+            assertEquals(alternate, legacy.ref.contract)
+            assertTrue(first.freeze(legacy.ref).bytes.decodeToString().startsWith("legacy:"))
+            assertEquals("legacy", name((reopened.read(compatible, legacy.ref, legacy.ref.revision) as ResourceReadResult.Value).value))
+            val forged = updated.ref.copy(contract = alternate)
+            assertTrue(first.read(compatible, forged, forged.revision) is ResourceReadResult.Missing)
+            assertTrue(first.update(compatible, ResourceUpdateRequest(forged, forged.revision, value(firstType, "forged")))
+                is ResourceMutationResult.Missing)
+            assertTrue(first.copyAndUpdate(compatible, forged, value(firstType, "forged-copy")) is ResourceMutationResult.Missing)
+            assertTrue(first.delete(forged, forged.revision) is ResourceDeleteResult.Missing)
+            assertTrue(runCatching { first.freeze(forged) }.exceptionOrNull() is IllegalArgumentException)
+            assertEquals("updated", name((first.read(firstType, updated.ref, updated.ref.revision) as ResourceReadResult.Value).value))
+            val copied = (second.copyAndUpdate(secondType, updated.ref, value(secondType, "copy"))
+                as ResourceMutationResult.Committed).record
+            assertTrue(copied.ref.id != updated.ref.id)
+            assertEquals(org.lsposed.lsprivilege.plugin.api.ResourceOrigin.Derived(updated.ref, null), copied.origin)
+            val frozen = (first as HostResourceExportSnapshots).freezeForExport(original.ref, "original.json")
+            try {
+                assertEquals(ResourceDeleteResult.Deleted, second.delete(updated.ref, updated.ref.revision))
+                assertTrue(first.read(firstType, original.ref, original.ref.revision) is ResourceReadResult.Missing)
+                assertTrue(first.read(firstType, updated.ref, updated.ref.revision) is ResourceReadResult.Missing)
+                frozen.payload.open().use { reader ->
+                    frozen.close()
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(1024)
+                    while (true) {
+                        val count = reader.read(buffer, 0, buffer.size)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    assertEquals("first", name(requireNotNull(firstType.codec).decode(output.toByteArray())))
+                }
+                assertEquals("copy", name((reopened.read(reopenedType, copied.ref, copied.ref.revision) as ResourceReadResult.Value).value))
+                val ids = reopened.query(reopenedType).map { it.ref.id }.toSet()
+                assertTrue(original.ref.id !in ids)
+                assertTrue(ids.containsAll(setOf(another.ref.id, copied.ref.id)))
+            } finally { frozen.close() }
+        } finally {
+            runtimes.asReversed().forEach { runCatching(it::close) }
+            root.deleteRecursively()
+        }
+    }
+
+
+    @Test
     fun providerDomainsRestoreExactInstallationsAndNeverFallback() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-domains-").toFile()

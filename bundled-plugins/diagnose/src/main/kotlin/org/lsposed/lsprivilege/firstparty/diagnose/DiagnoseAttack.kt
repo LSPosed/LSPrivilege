@@ -158,6 +158,7 @@ private val DiagnoseSession.providerPointId: String
 object DiagnosePlanCodec : DiagnosePlanCodecContract {
     var decodingAllowed = true
     val decodeCalls = java.util.concurrent.atomic.AtomicInteger()
+    val codecInvocations = java.util.concurrent.atomic.AtomicInteger()
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = false }
     val currentContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan")
     val legacyContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
@@ -166,18 +167,27 @@ object DiagnosePlanCodec : DiagnosePlanCodecContract {
     @JvmField val encodingEntered = java.util.concurrent.CountDownLatch(1)
     @JvmField val releaseEncoding = java.util.concurrent.CountDownLatch(1)
     override fun encode(value: DiagnosePlanDocument): ByteArray {
+        codecInvocations.incrementAndGet()
         if (pauseNextEncoding.compareAndSet(true, false)) {
             encodingEntered.countDown()
             check(releaseEncoding.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "Diagnose encoding was not released" }
         }
         return json.encodeToString(DiagnosePlanDocument.serializer(), value).encodeToByteArray()
     }
+    override fun encode(contract: org.lsposed.lsprivilege.plugin.api.ResourceContractId, value: DiagnosePlanDocument): ByteArray {
+        codecInvocations.incrementAndGet()
+        require(contract in supportedContracts)
+        val bytes = encode(value)
+        return if (contract == currentContract) bytes else "legacy:".encodeToByteArray() + bytes
+    }
     override fun decode(bytes: ByteArray): DiagnosePlanDocument {
+        codecInvocations.incrementAndGet()
         decodeCalls.incrementAndGet()
         check(decodingAllowed) { "Diagnose intentional codec rejection" }
         return json.decodeFromString(DiagnosePlanDocument.serializer(), bytes.decodeToString())
     }
     override fun decode(contract: org.lsposed.lsprivilege.plugin.api.ResourceContractId, bytes: ByteArray): DiagnosePlanDocument {
+        codecInvocations.incrementAndGet()
         require(contract in supportedContracts)
         if (contract == currentContract) return decode(bytes)
         val text = bytes.decodeToString()
