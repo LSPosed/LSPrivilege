@@ -397,7 +397,7 @@ androidPlugin {
 }
 ```
 
-`codec(contract, contribution)` 指向同 bundle 已生成的 typed ResourceCodec contribution，允许多个 publication 支持同一 contract，禁止同一 publication/contract 对重复或字段损坏；一个实现支持多个 contract 时分别声明。`canonicalCodec` 已同时提供该对的支持事实，不要求作者重复填写 codec。canonical 仍只决定迁移及不可变包内容的解释，不成为普通读写的默认优先级；上述两个实现都符合普通调用条件且未精确选择时，结果仍为冲突。直接使用 `ResourceType(codec = instance)` 的原路径不增加声明要求。
+`codec(contract, contribution)` 指向同 bundle 已生成的 typed ResourceCodec contribution，允许多个 publication 支持同一 contract，禁止同一 publication/contract 对重复或字段损坏；一个实现支持多个 contract 时分别声明。`canonicalCodec` 已同时提供该对的支持事实，不要求作者重复填写 codec。canonical 静态声明仍按现有普通 codec 支持事实处理，不为框架 JSON 包资源选择解释器，也不恢复已删除的迁移协议；上述两个实现都符合普通调用条件且未精确选择时，结果仍为冲突。直接使用 `ResourceType(codec = instance)` 的原路径不增加声明要求。
 
 数据事实仍合入最终 bundle 的同一 declarations 目录，由原打包校验、Host catalog 和 StandardPreparationInput 捕获；不增加注解、注册器、容器或另一套发现目录。普通 codec 的支持声明与 canonical 指定分别表达“能处理”和“迁移/包解释选谁”，Host 规范化为同一 publication 的支持集合。运行期 getter 保留：只有唯一选中后才构造原 factory，并核验请求 contract 的实际支持；不要求 getter 的全部集合与静态集合逐字相等，也不把运行期额外能力自动加入静态发现集合。缺少相应静态事实的旧普通 codec publication 需要补声明才能走自动选择路径，不能把未知支持集合默认为不支持并伪造唯一候选。
 
@@ -416,11 +416,11 @@ androidPlugin {
 
 **包内结构化 Resource：已批准并接通。** 接线前 `FileResourceLibrary.projectPackageResource` 只有旧单元测试调用，且只保存 bytes；本批已原位替换该路径，独立于此前包 Artifact 的证据。本段细化已定的包 Resource 只读、copy-on-edit 和字段子集读取目标；作者自检及非作者 operation_binding_design_review 定点审查完成，阻断0。用户已明确“批准并实施”审查版 `bfdfc516`，授权新增声明形式、捕获视图可见性及正文/文件分开回收规则；实施证据另记，不以批准代替通过。
 
-唯一 SDK 的 `data` 块提供 `resource(id, resource, contract, displayName = id, mediaType = "application/octet-stream")`，引用原 `content.file` 和所属精确 Feature 内已声明的唯一 `canonicalCodec(contract, contribution)`。不增加 ResourceSource 注解、注册器或作者工厂；codec 的实际 T 与 schema 来自现有生成 publication。作者只为已存在文件增加一行 `resource("default-plan", "plan-file", "diagnose.plan.v1")`；调用者仍用原 `resourceLibrary.read<Heading>(key)`，需要修改时用原 copy/update API，不要求先找来源实例。常规用户资源的 codec binding 仍按原 caller/domain 规则；这里的 canonical codec 仅确定不可变包内容初次转为结构化正文的解释，不能被普通域选择静默改写。
+唯一 SDK 的 `data` 块提供 `resource(id, resource, contract, displayName = id, mediaType = "application/octet-stream")`，引用原 `content.file` 中的 UTF-8 JSON 对象文件；按下方步骤9用户纠正，由框架直接读取，不需要 canonical codec。不增加 ResourceSource 注解、注册器或作者工厂；调用者请求的字段类型仍来自其实际 Kotlin 类型。作者只为已存在文件增加一行 `resource("default-plan", "plan-file", "diagnose.plan.v1")`；调用者仍用原 `resourceLibrary.read<Heading>(key)`，需要修改时用原 copy/update API，不要求先找来源实例。插件自定义格式的显式 codec binding 仍按原 caller/domain 规则；包内结构化正文不参与 codec 选择。
 
-捕获目录核实同 bundle 文件、唯一资源声明及所属 Feature 内 canonical codec 的实际 publication；静态捕获不执行业务 factory。普通 Context 首次取得 ResourceLibrary 时，才在冻结图中解析所需 codec，读取捕获材料、decode/validate，并在原 Room 库发布 bytes、结构化正文与精确包来源。失败不发布声称可子集读取的记录，不自动换 codec。metadata/factory/codec 均不占用数据库事务；准备结果再按原短事务发布。ID 包含精确 Feature 安装、bundle 内容、声明 id/contract；schema 和正文不可跨版本按名称复用。不新增独立 package store，原 `projectPackageResource` 被此完整路径替换。
+捕获目录核实同 bundle 文件、唯一资源声明及 JSON 资源声明；静态捕获不执行业务 factory。普通 Context 首次取得 ResourceLibrary 时，才读取捕获材料、由框架解析 JSON，并在原 Room 库发布 bytes、结构化正文与精确包来源。JSON解析失败不发布声称可子集读取的记录；解析与映射不占用数据库事务，准备结果再按原短事务发布。ID 包含精确 Feature 安装、bundle 内容、声明 id/contract；schema 和正文不可跨版本按名称复用。不新增独立 package store，原 `projectPackageResource` 被此完整路径替换。
 
-**可见性与保留。** 同 owner 的多个冻结图共用物理库，因此不能把所有曾投影的包版本都当作当前调用者候选，也不能靠打开 v2 删除 v1 记录。包视图由真实 Context 的精确 module/Feature 身份及其冻结声明形成，只纳入该精确 Feature 的实际包资源，不把同 owner 的其他版本或全部 eligible Feature 混入。包记录默认不进入共享用户目录，仅由该视图的精确记录集合参与 query、字段匹配、旧 bytes read、显式 ref、copy/update 和导出；新视图拿旧 ref 也不能绕过可见范围。旧 source/snapshot 持有原视图，仍沿原范围使用。普通 user/derived 记录保持原规则。
+**可见性与保留。** 同 owner 的多个冻结图共用物理库，因此不能把所有曾投影的包版本都当作当前调用者候选，也不能靠打开 v2 删除 v1 记录。包视图由真实 Context 的精确 module/Feature 身份及其冻结声明形成，纳入该精确 Feature 的实际包资源，并按下方用户纠正加入本次 eligible 纯数据 Feature 的显式 Resource；不把同 owner 的其他版本或其他代码 Feature 的私有资源混入。包记录默认不进入共享用户目录，仅由该视图的精确记录集合参与 query、字段匹配、旧 bytes read、显式 ref、copy/update 和导出；新视图拿旧 ref 也不能绕过可见范围。旧 source/snapshot 持有原视图，仍沿原范围使用。普通 user/derived 记录保持原规则。
 
 每个实际持有包视图的 library 使用现有 Room retention 保留精确内容，snapshot/reader 继续独立保留，不增加第二套计数器。原引用计数查询须区分：package 的历史 entry/revision 本身不是永久物理文件根；user/derived 持久引用照旧。发布或复用具体内容、核验非 DELETING、取得 view retention 在同一短事务原子衔接，业务 decode/validate 仍在事务外。管理禁用/撤出不改变已交付视图，新捕获图没有该包便不再列出。
 
@@ -430,16 +430,13 @@ androidPlugin {
 
 必要验证只扩展真实 Diagnose：同包 v1/v2 提供不同正文；新旧捕获图各只匹配自身包记录，已有用户副本仍可见；撤出并删除原安装后旧对象可首次读取、copy-on-edit 和快照晚读，包原文不被更改；无保留文件内容按原回收路径处理，保留正文后重新捕获能重建精确内容；新视图不能靠显式旧 ref 绕过范围，迁移只更新用户副本。codec 首次拒绝时无可见成功记录。复用最近已通过的 Room 升级与通用迁移恢复证据，不新建资格工程，也不把“schema 存入了数据库”算作上述完整链通过。
 
-**步骤9差异草案：独立纯数据 Feature（待用户批准，未实施）。** 本段拟扩展前述“所属 Feature 内 canonical／只纳入该 Feature 资源”的边界；批准前原规则继续有效，原代码 Feature 的包资源视图即使批准也不改变。目标是独立数据包无需业务类或注册实例，作者继续使用现有 `content.file`、`data.resource`，通过普通 Gradle 依赖指定合同／canonical codec 所在工件；不新增注解、注册表、ResourceSource 或每项资源的 codec 引用。
+**步骤9用户纠正（2026-12-28，已批准实施，代码 e097e42c）。** 撤回 c177d774 的跨 Feature canonical 选择、解释身份／configuration 指纹草案；相关审查只属于已撤回方案，不作新方案门禁。结构化 Resource 直接由框架处理，自定义格式由插件自己的 Operation／contribution 负责转换，不为纯数据包要求业务类、codec 依赖或注册实例。`data.resource` 引用 UTF-8 JSON 对象文件和原 contract，框架使用现有 Jackson 解析，将正文交原 Room 存储，原 bytes/包身份/revision/retention/copy-on-edit 规则保持。删除包资源路径的 canonical 查找、实际 codec 类型核验及 factory/decode 回调；普通显式 codec 在仍有真实消费者的自定义格式路径保留，不因本项全局禁用。
 
-- **公开与捕获。** 只有本次冻结输入中 eligible、所有 bundle 均有可读目录、无业务声明且经原加载器判定无 bytecode/native 的 Feature，才作为纯数据 Feature 将显式 `data.resource` 纳入当前 Context 的包视图。普通文件不自动发布，缺失／未知投影不当作空目录；未启用、域外或已撤出的包不进入新视图。普通代码 Feature 的私有包资源不因同处域内而公开。来源始终保留数据包自己的精确 Feature/bundle/id，不能冒充消费方来源。
-- **解释器选择。** 使用原 PluginModuleRuntime 已解析的固定依赖边，从资源所属数据 bundle 的自身依赖闭包定位唯一 contract canonical publication，并绑定实际 Class 与精确安装身份。不能用全部 eligible Feature 代替依赖闭包，也不采用普通 caller codec 选择、发现顺序或 live 最新版本。缺失、歧义、依赖未捕获、类型不符在准备时具名失败；静态阶段不运行 factory。若相同 canonical 被多条边到达，按同一精确 publication 去重。仅有 domain 可见但未声明为数据包依赖的 codec 不参与解释。
-- **解释身份与正文。** 对新增的跨 Feature 纯数据资源，把精确 canonical publication、其实际固定代码图和用于构造／调用该 codec 的冻结 publication 绑定及 configuration 纳入内部解释身份，并与原数据包身份一起构成包记录身份。不同解释身份形成不同包记录（各自 revision 1），不能命中另一解释的持久正文；同一解释恢复材料时继续复用正文，不重新 decode。复用原 Room 表、package view 与 retention，不新增迁移协议、第二套对象库或单独解释缓存。记录仍保留原 ResourceOrigin.Package 来源；不同解释不自动覆盖或迁移用户副本，旧快照继续持有旧结果。
-- **作者责任。** 此身份固定 Host 实际选择的代码和静态配置，不尝试跟踪任意文件、网络、时钟或可变 Settings／Storage。canonical codec 对相同合同、bytes 和上述固定输入给出一致正文是作者责任；若解码依赖作者可变数据，作者须将所需解释版本纳入包／配置或使用普通实时 reader。框架不新增全局副作用禁令、自动兼容推断或业务迁移。普通 caller codec 仍可自由处理实时数据。
-- **原位接线。** 在原解析位置保留已核验的固定图事实供 Resource 使用，避免二次解析或新 Resolver；原 packagedResources 生成冻结来源和解释元数据，原 factory 在事务外创建 codec 并 decode，原 projectPackageResource 发布正文和文件引用。Context 的集合为自身原私有包视图加本次捕获的公开纯数据视图；Container 继续使用已捕获服务视图，不在 worker 重选。具体实现不得把所有 eligible 代码包均加入 Resource 候选。
-- **必要验证。** 扩展现有 Diagnose data-only 产物，使用真实 SDK classpath 依赖和现有 canonical codec，普通 Operation 通过 ResourceLibrary 只申请字段子集；同时验证域内无依赖关系的同 contract codec 不替代解释器、两个解释版本不串用正文（至少一对保持同一精确数据 Feature/bundle、bytes、canonical publication 和固定代码图，仅改变用于 codec 的冻结 configuration 或构造依赖 binding，使预期正文不同；须形成不同包记录且旧 snapshot 仍读旧正文，不依赖打开顺序），以及旧快照在撤出／runtime 关闭后仍读取原内容。只在受影响的实际 Diagnose 调用链执行，不另建资格工程，不重跑已通过的 Artifact／Container 矩阵。数据-only Artifact 已有证据不替代本项。
+无声明源 Kotlin 类型的 JSON 正文在现有 schemaJson 列保存 JSON null，表示没有源 KType，不推造 Kotlin 类或新增 schema 管理层。每个候选先经原 SQL 请求字段投影，再用原 ResourceDataMapping 按请求 KType 验证（包含整数范围、小数／整数及 enum 成员），覆盖者才参与自动来源选择／歧义判断；未申请字段裁剪，缺失字段失败，显式 null 只覆盖 nullable 请求，不隐式填默认值。Container 沿原捕获正文及投影链使用同一规则，不在 worker 重新选择包。
 
-**本差异审查（2026-12-28）。** 非作者设计审查的 DATA-RESOURCE-INTERPRETATION-01 要求使用相同数据／代码身份、仅改变冻结 configuration 或 binding 的反例；已按原关闭条件补入上述必要验证，由 Lead 核对关闭。没有剩余设计阻断；仍待用户批准，不表示实现或设备验证通过。
+普通代码 Feature 的私有包视图保持；本次捕获中 eligible 且全部 bundle 已知无业务声明、bytecode/native 的纯数据 Feature，其显式 Resource 纳入捕获域视图。未知目录不视为空，普通文件不自动发布。来源保留精确数据 Feature/bundle/id，禁用／撤出只影响新视图，旧快照和已开流继续持有原材料。没有 canonical 选择，因此不增加解释指纹、配置跟踪、依赖解析器或迁移协议。框架 JSON 包记录使用固定 pkg-json 格式前缀，避免复用旧 pkg 记录中插件解码的正文；不重写旧记录／用户副本，旧快照保留。这个固定表示格式不随 caller 配置变化。
+
+必要验证只改真实 Diagnose：纯数据 JSON 经普通 Operation 申请字段子集，不覆盖请求的其他 JSON 不制造歧义；现有包资源用例保持精确双版本视图、旧 ref 拒绝、原 bytes、copy 与晚读取，codec 调用期望改为零。2026-12-28 原 Diagnose 两项受影响用例在 API36 通过（2/0/0/0，21:21:25），原始结果 shared/build/outputs/android-runtime-qualification/data-only-json/junit.xml，日志 shared/build/diagnose-data-only-json-snapshot.log。随后仅复验新增纯数据方法，验证高精度十进制不截断、嵌套未知字段裁剪及原晚读取，最终1/0/0/0；结果 shared/build/outputs/android-runtime-qualification/data-only-json-precision/junit.xml，日志 shared/build/diagnose-data-only-json-precision-reader.log。随后补齐动态 JSON 候选的实际标量兼容检查，同一方法加入字段齐全但 Int 越界的竞争文档；最终单项1/0/0/0，结果 shared/build/outputs/android-runtime-qualification/data-only-json-candidate-types/junit.xml，日志 shared/build/diagnose-data-only-json-candidate-types.log。最终补齐浮点保值与 construct 的一致性，同一场景同时排除 Int 越界和 Float 无法保值的竞争源，API36 21:29:13 单项1/0/0/0，最终结果 shared/build/outputs/android-runtime-qualification/data-only-json-scalar-match/junit.xml，日志 shared/build/diagnose-data-only-json-scalar-match.log。所有复验均由本批实际修正触发；未重跑已通过的旧包资源方法或 Container 矩阵，不宣称步骤9整体完成。
 
 **实施证据（2026-12-27，`db28c353`）。** SDK 声明经最终 bundle 和原目录/capture 接到真实 Context；使用精确 Feature 的 canonical codec 类型与原 factory。原 FileResourceLibrary 的首次投影在事务外 decode，事务内发布正文、内容和 view retention；各读写入口按同一视图过滤，用户副本共享的原件由自己的持久引用持有，迁移输入/提交均排除 package。原 DataDatabase 只扩 DAO 查询，不新增数据库或 schema；正文保留、文件引用及重建沿原表和 DataContentRetention。没有第二套包仓库或通用引用计数。
 

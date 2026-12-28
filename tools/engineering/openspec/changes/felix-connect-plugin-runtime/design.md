@@ -974,7 +974,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 真实 bundled Diagnose 内构建一个独立纯数据 Feature，原 PluginManager → AndroidPluginHostBootstrap → PluginDataRuntime → 普通 DiagnoseOperation 读取其 Artifact；验证空业务目录、无 ClassLoader，以及撤出 Feature／关闭运行时之后快照晚打开、关闭快照后已开流仍能读完并核对摘要。Mondrian API36 的同一新增用例最终 1/0/0/0；原始结果在 `shared/build/outputs/android-runtime-qualification/data-only-artifact-directory-root/junit.xml`，构建日志 `shared/build/diagnose-data-only-artifact-directory-root.log`。首轮默认 class-path 已通过，随后只对审查修正的目录根重跑该用例；旧 Container／Data 用例未重跑。工具 Provider 已改为配置路径输入，不在 Gradle 依赖图或配置缓存阶段读取待生产 JAR；空 NDK Provider 保留空平台表 fallback，最终 dry-run 配置缓存通过，但未装 NDK 的独立环境未验证。
 
-本段不证明纯数据 Feature 的结构化 Resource／跨 Feature canonical codec 已接通；当前 Resource 仍按同 Feature 查找 codec，这一限制是后续待替换的实现边界，不是产品要求。Extractor 普通 binding、Custom 本地调用、toolchain、SDK／contract 对外发布与独立作者体验仍属于步骤9剩余交付，不以前述 Artifact 用例替代。
+后续用户已纠正为框架直接处理结构化 JSON，自定义格式交插件；c177d774 的跨 Feature codec／解释身份草案已撤回。包资源的 canonical 查找、KType／decode 回调已原位删除，原 Jackson／Room／SQL 字段投影接通纯数据 Feature，API36 实际 Diagnose 两项受影响用例 2/0/0/0；详细合同及证据仍以 complete-plugin-host-non-ui/design.md#packaged-typed-resource 为准。Extractor 普通 binding、Custom 本地调用、toolchain、SDK／contract 对外发布与独立作者体验仍属于步骤9剩余交付，本任务保持进行中。
 
 **主线顺序。** SDK/Android产物与图投影→Android固定图loader（内含首个具体类具名未知的真实接线）→组件/扩展调用→管理分发→冻结生命周期→Context服务→数据/Provider→通用Container→其他插件类型/外部SDK→双域worker→native/非UI收口→Android UI/完整产品→Desktop actual。默认按此顺序交付，避免把功能都放进一个“Host接入”大箱子。成熟工具选择和无依赖的技术资格可以提前并行，但共享SDK/Gradle单writer、任务完成仍须满足表中消费者依赖，不靠资格demo越过后续产品接入。
 
