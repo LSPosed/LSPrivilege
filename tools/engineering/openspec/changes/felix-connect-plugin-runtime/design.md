@@ -483,11 +483,15 @@ val result = container.execute {
 | 业务/基础设施/取消、源失败与中途死亡 | body-failure、result-failure-boundaries、cancelled-start、termination-cancellation-death、artifact-source-failures、artifact-terminal-cleanup、partial-upload-cancellation/death；每项仅证明其实际时点，不补造无限故障矩阵 |
 | 混淆 | release-host-types-services三例已过；这是带测试入口的minified Host与原D8插件，不冒称所有第三方混淆产物 |
 | **已接通：来自独立准备图的捕获组合** | graphId贯穿原类型/KType、描述符与storage，服务自身保留来源；真实Diagnose两次同版本prepare的原Class、数据代和仅SDK服务捕获均已验证，见下文独立准备图证据；代码8ce2c7a1；非作者定点审查无新增阻断 |
-| **尚需资格：非SDK构建函数值** | 独立provider仍经过现有SDK构建；尚无未使用本SDK的预编译函数值实证。worker首次晚JNI/JNA加载已由下文真实双版本消费者补证；其他ABI/native完整审计仍在原步骤11，不建独立工程 |
+| **已补证：非SDK预编译函数值** | Commons Lang3 3.18.0 原始 JAR 的 FailableFunction.andThen/identity 在真实 Diagnose 私有依赖中经正常 D8 执行并返回，见下文；仅覆盖该上游 invokedynamic→D8 形态，不外推全部第三方或标准 JVM hidden lambda。其他 ABI/native 完整审计仍在原步骤11 |
 | **尚需清退：旧公开类型及旧测试消费者** | GeneratedOperationRoute/OperationRef/OperationValue等仍有旧测试或旧模型引用；旧JVM物理/数据断言未全部迁到现行入口，不可删除有效断言或声称整套已过。当前生产通用载体已经不使用它们，清退须按实际消费者分别处理 |
 | **缺设备：API31/37** | adb/getprop当前只有API35/36；已向用户询问其他设备，现有结果不替代原平台门，任务保持in_progress |
 
 本次同时删除已无消费者的旧OperationValue matcher：OperationRegistryImpl.kt基线已无Registry类，只剩internal operationValueMatches及递归helper，精确源码检索无外部调用；原ContainerGraphCodec承担普通对象图传递，不新增替代层。旧AttackRuntimeHostTest引用的是早已不存在的Registry类，此次没有把它当作matcher调用者，也没有删该旧测试或宣称其编译通过。代码提交c7f6c854删除62行残留及current inventory对应一行；inventory单权威file_action_rows计算确认不再生成该路径，未修改校验规则/批量重生成。仅运行:shared:compileAndroidMain，日志shared/build/diagnose-container-retired-value-checker-compile.log，SUCCESS2s；无设备重测，iCloud finally恢复。作者自检完成，非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）删除审查无阻断。
+
+**非 SDK 预编译函数值证据（2026-12-28）。** 代码 c2ec0d76：真实 diagnose-plan-provider 私有携带 Commons Lang3 3.18.0，原 Maven JAR 与 bundle 内 libs/commons-lang3.jar 字节相同（702952 bytes，SHA256 4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720）。上游 FailableFunction.identity/andThen 的 invokedynamic 经原 D8 生成实际 ExternalSyntheticLambda；设备捕获图中 Lambda2/3 来自精确 provider 工件，非 Host 类型。原 Container 调用返回执行结果和函数，worker 退出后 Host 再调用返回函数；非 Serializable 状态、原 Class 身份、返回副本计数2与原对象计数1均有断言，不新增执行器或资格工程。
+
+首次真机失败于 PlainState 恢复构造；保留原私有默认构造形态，在既有 FieldSerializer.create 使用已有 Objenesis 分配并恢复字段，避免重放业务初始化；Kryo 集合/map 的专用 serializer 策略不变。构造计数分别核 worker 为0、Host 保持原基线。失败 XML 留在 build/androidApp/outputs/container-qualification/precompiled-library-construction-failure/junit.xml；仅重跑该失败项，成功 XML 为同级 precompiled-library-success/junit.xml（2026-12-28T05:03:27，1/0/0/0，Mondrian API36，Host15651/worker15684），日志 shared/build/diagnose-container-precompiled-library-allocation.log，BUILD SUCCESSFUL 29s。作者自检完成，非作者 runtime_artifact_review 定点代码审查未见新增阻断；静态审查与设备证据分别记录。iCloud 三个暂停进程已 finally 恢复并确认不在停止态。这里不宣称所有第三方函数形态或步骤8整体验收。
 
 **独立准备图捕获组合（CDA EVOLUTION，2026-12-28；内部接线细化，独立审查阻断0）。** 细化本节既定的“捕获原provider/配置/材料身份、多个来源不得静默改绑”及普通对象可达期合同，调用者仍直接execute(lambda)，不新增公开引用、注解或入口。本段为设计细化，不单独代表实现/真机PASS。设计时基线VERIFIED：ContainerGraphCodec、coordinator descriptor/sources及CapturedServiceOwner均只有一个runtime；相同工件在两次prepare中的ClassLoader仍不同，现有service contextId也各自从1开始。因此单纯并集bundle摘要或按contextId分发会错误合并真实身份。
 
