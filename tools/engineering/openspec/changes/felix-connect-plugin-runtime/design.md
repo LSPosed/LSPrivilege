@@ -484,10 +484,14 @@ val result = container.execute {
 | 混淆 | release-host-types-services三例已过；这是带测试入口的minified Host与原D8插件，不冒称所有第三方混淆产物 |
 | **已接通：来自独立准备图的捕获组合** | graphId贯穿原类型/KType、描述符与storage，服务自身保留来源；真实Diagnose两次同版本prepare的原Class、数据代和仅SDK服务捕获均已验证，见下文独立准备图证据；代码8ce2c7a1；非作者定点审查无新增阻断 |
 | **已补证：非SDK预编译函数值** | Commons Lang3 3.18.0 原始 JAR 的 FailableFunction.andThen/identity 在真实 Diagnose 私有依赖中经正常 D8 执行并返回，见下文；仅覆盖该上游 invokedynamic→D8 形态，不外推全部第三方或标准 JVM hidden lambda。其他 ABI/native 完整审计仍在原步骤11 |
-| **SDK旧载荷已删；旧测试迁移未完** | GeneratedOperationRoute/OperationRef/OperationValue及旧fact类型已删，API快照一致；OperationOutcome是KernelSnitch实际业务返回类型，保留。AppUid/RunHost、Context及PhysicalRunCarrier测试已迁到现行入口；AttackRuntimeHost与未提交Data/Resource旧fixture仍待处理，不声称旧JVM suite通过 |
+| **SDK旧载荷已删；旧测试迁移未完** | GeneratedOperationRoute/OperationRef/OperationValue及旧fact类型已删，API快照一致；OperationOutcome是KernelSnitch实际业务返回类型，保留。AppUid/RunHost、Context及PhysicalRunCarrier测试已迁到现行入口；AttackRuntimeHost的Provider关闭用例已迁到真实Diagnose，其余断言及未提交Data/Resource旧fixture仍待处理，不声称旧JVM suite通过 |
 | **缺设备：API31/37** | adb/getprop当前只有API35/36；已向用户询问其他设备，现有结果不替代原平台门，任务保持in_progress |
 
 本次同时删除已无消费者的旧OperationValue matcher：OperationRegistryImpl.kt基线已无Registry类，只剩internal operationValueMatches及递归helper，精确源码检索无外部调用；原ContainerGraphCodec承担普通对象图传递，不新增替代层。旧AttackRuntimeHostTest引用的是早已不存在的Registry类，此次没有把它当作matcher调用者，也没有删该旧测试或宣称其编译通过。代码提交c7f6c854删除62行残留及current inventory对应一行；inventory单权威file_action_rows计算确认不再生成该路径，未修改校验规则/批量重生成。仅运行:shared:compileAndroidMain，日志shared/build/diagnose-container-retired-value-checker-compile.log，SUCCESS2s；无设备重测，iCloud finally恢复。作者自检完成，非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）删除审查无阻断。
+
+**真实 Provider 关闭生命周期（2026-12-28）。** DiagnoseCallerRuntimeDeviceTest新增closingAttackCancelsRealProviderAndNextHandleReusesItsOwnInstance，沿正常SDK产物安装、原AndroidPluginHostBootstrap、精确caller准备、Data与AttackRuntimeHost调用独立bundled plan-provider。Provider默认行为不变，诊断控制只在用例开启时挂起prepare，记录构造/prepare/close与取消信号。检查打开Attack不提前构造Provider，关闭handle取消已挂起prepare且无Resource选择回调，Provider关闭一次、关闭后prepare拒绝；同Host的新handle正常准备两次，复用自己的Provider实例，提交Resource后新session有选择而旧session仍为空。删除旧AttackRuntimeHostTest中已被替代的closingAttackCancelsProviderThatWouldOtherwiseRemainSuspended方法；commit期间关闭、失败归因等其他旧断言暂留，未用此结果关掉全部Host测试。
+
+仅运行上述新增device方法，Mondrian b4541958/API36，XML2026-12-28T05:46:23，1/0/0/0，用例1.791s，Gradle SUCCESS36s；原始XML/logcat在shared/build/outputs/android-runtime-qualification/provider-close-lifecycle，日志shared/build/diagnose-provider-close-lifecycle.log。没有修改Host生命周期实现或新建资格工程，无旧通过用例重测，iCloud在finally恢复。代码99141d96。作者自检完成；非作者runtime_artifact_review按实际安装/准备/关闭/下一handle路径定点复核，未见本批确定缺陷，未另跑测试。此用例验证Host进程中的Provider取消/发布/实例复用，不宣称跨worker运行、任意提交中断时机或完整步骤8。
 
 **物理载荷测试迁移（2026-12-28）。** 原PhysicalRunCarrierTest从jvmTest移入已有androidHostTest，原位改用格式7冻结图和ContainerObjectGraph，不恢复旧OperationRef/Value、manifest/module或Artifact位置编号协议。保留locale失败/取消先于快照、输入集合/长度/digest、snapshot单次转移、owner关闭一次与关闭后拒绝打开输入、精确caller→provider版本选择及管理revision、缺失/重复输入拒绝；原空插件图禁止已被Host lambda支持取代，现明确验证Host-only图可materialize并释放owner。增加invocation与descriptor返回副本不可反向改写的断言。旧Resource contract字段不再属于physical descriptor，其运行合同沿已有Diagnose frozen-services/frozen-payloads证据保留，本单测不替代它。
 
