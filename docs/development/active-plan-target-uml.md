@@ -231,7 +231,9 @@ flowchart TD
   ANDROID --> TOKEN[材料token / transfer互斥 / 引用队列与实际资源owner]
   CALL --> TOKEN
   CALL --> LAMBDA[后续通用Container.execute lambda / 原R映射]
-  LAMBDA --> WORKER[显式UID-PID与冻结交付 / 实际物理终结]
+  LAMBDA --> ORIGINS[按实际loader与服务origin捕获独立准备图 / run内稳定graphId]
+  ORIGINS --> WORKER[原worker逐图prepare / 原Class与Context数据代 / 实际物理终结]
+  WORKER --> RETURN_ORIGINS[按graphId返回Host原Class / 原storage通道定位authority]
   WORKER --> TOKEN
   AGG --> DATA[Resource-Artifact事务 / 数据与native owner]
   CALL --> REQUEST[调用者申请typed数据contract子集]
