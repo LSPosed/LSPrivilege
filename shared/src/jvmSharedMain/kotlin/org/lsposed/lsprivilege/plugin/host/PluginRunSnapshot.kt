@@ -215,7 +215,11 @@ class PluginRunCoordinator internal constructor(
                         }
                         when (result.kind) {
                             ContainerExecutionResult.Kind.CANCELLED -> throw kotlinx.coroutines.CancellationException(result.detail)
-                            ContainerExecutionResult.Kind.THREW -> throw (result.value?.let { decode(it) as? Throwable }
+                            // The worker already classified this as a body failure. Failure to restore
+                            // its concrete Throwable must use the remote fallback, not change that origin.
+                            ContainerExecutionResult.Kind.THREW -> throw (result.value?.let { graph ->
+                                runCatching { codec.decode(graph) as? Throwable }.getOrNull()
+                            }
                                 ?: org.lsposed.lsprivilege.plugin.api.RemoteExecutionException(result.detail ?: "Remote body failed")).also { failure ->
                                     failure.stackTrace = result.remoteStack.map { StackTraceElement(it.className, it.methodName, it.fileName, it.line) }.toTypedArray()
                                 }

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.first
 import java.nio.file.Files
 import kotlin.reflect.typeOf
+import kotlin.reflect.full.createType
 import org.lsposed.lsprivilege.plugin.api.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
@@ -527,6 +528,76 @@ class DiagnoseContainer(private val context: PluginContext) {
     data class Reply(val pid: Int, val first: Node, val alias: Node, val optional: String?)
 
     class Failure(val pid: Int) : IllegalArgumentException("diagnose-remote-failure")
+
+    class RuntimeValueFailure(val value: Any) : IllegalStateException("diagnose-runtime-value-failure")
+
+    suspend fun verifyResultEncodingFailure(container: Container): List<Int> {
+        val storage = context.storage
+        val caller = Process.myPid()
+        val marker = storage.resolveData("container-result-encoding-effect")
+        val failure = runCatching {
+            container.execute {
+                val worker = Process.myPid()
+                check(worker != caller)
+                // The body commits its effect before returning a type with no captured code provenance.
+                Files.writeString(storage.resolveData("container-result-encoding-effect"), "$worker\n",
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+                val dynamicValue = java.lang.reflect.Proxy.newProxyInstance(
+                    object : ClassLoader(Runnable::class.java.classLoader) {}, arrayOf(Runnable::class.java),
+                ) { _, _, _ -> null }
+                dynamicValue.javaClass.kotlin.createType()
+            }
+        }.exceptionOrNull()
+        check(failure is RunInfrastructureFailure) { "Result encoding failure was not infrastructure failure: $failure" }
+        check(failure.message?.contains("Type is outside the captured code graph:") == true) { failure.stackTraceToString() }
+        val effects = Files.readAllLines(marker)
+        check(effects.size == 1) { "Body was retried after its result failed to encode" }
+        val worker = effects.single().toInt()
+        check(worker != caller)
+        val gone = runCatching { android.system.Os.kill(worker, 0) }.exceptionOrNull()
+        check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+        val nextWorker = container.execute {
+            check(Files.readAllLines(storage.resolveData("container-result-encoding-effect")).size == 1)
+            Process.myPid()
+        }
+        check(nextWorker != caller && nextWorker != worker)
+        return listOf(caller, worker, nextWorker)
+    }
+
+    suspend fun verifyBodyFailureBoundaries(container: Container): List<Int> {
+        val storage = context.storage
+        val caller = Process.myPid()
+        val namedFailure = runCatching {
+            container.execute {
+                check(Process.myPid() != caller)
+                Files.writeString(storage.resolveData("container-body-failure-worker"), Process.myPid().toString())
+                throw RunInfrastructureFailure("diagnose-body-named-infrastructure")
+            }
+        }.exceptionOrNull()
+        check(namedFailure is RunInfrastructureFailure)
+        check(namedFailure.message == "diagnose-body-named-infrastructure")
+        check(namedFailure.cause == null)
+        check(namedFailure.stackTrace.any { it.className.contains("DiagnoseContainer") })
+        val namedWorker = Files.readString(storage.resolveData("container-body-failure-worker")).toInt()
+        val fallbackWorkers = listOf(false, true).map { failDuringEncoding ->
+            val fallback = runCatching { container.execute {
+                check(Process.myPid() != caller)
+                Files.writeString(storage.resolveData("container-fallback-worker-$failDuringEncoding"), Process.myPid().toString())
+                val dynamicValue = java.lang.reflect.Proxy.newProxyInstance(
+                    object : ClassLoader(Runnable::class.java.classLoader) {}, arrayOf(Runnable::class.java),
+                ) { _, _, _ -> null }
+                throw RuntimeValueFailure(if (failDuringEncoding) dynamicValue.javaClass.kotlin.createType() else dynamicValue)
+            } }.exceptionOrNull()
+            check(fallback is RemoteExecutionException) { "Body failure lost its remote fallback: $fallback" }
+            check(fallback.message?.contains("RuntimeValueFailure") == true)
+            check(fallback.message?.contains("diagnose-runtime-value-failure") == true)
+            check(fallback.stackTrace.any { it.className.contains("DiagnoseContainer") })
+            Files.readString(storage.resolveData("container-fallback-worker-$failDuringEncoding")).toInt()
+        }
+        val workers = listOf(namedWorker) + fallbackWorkers
+        check(caller !in workers && workers.distinct().size == workers.size)
+        return listOf(caller) + workers
+    }
 
     suspend fun verifyFailure(container: Container): List<Int> {
         val caller = Process.myPid()

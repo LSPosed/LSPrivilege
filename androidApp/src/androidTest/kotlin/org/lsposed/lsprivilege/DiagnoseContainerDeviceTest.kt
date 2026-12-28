@@ -49,6 +49,12 @@ class DiagnoseContainerDeviceTest {
     fun bodyFailureKeepsTypeAndRemoteStack() = verify("verifyFailure")
 
     @Test
+    fun resultEncodingFailureKeepsSideEffectsAndReleasesRunSlot() = verify("verifyResultEncodingFailure")
+
+    @Test
+    fun bodyFailureKeepsOriginAndFallsBackWhenItsFieldsCannotTransfer() = verify("verifyBodyFailureBoundaries")
+
+    @Test
     fun capturedServicesKeepOriginalGenerationsAndResourceSnapshot() = verify("verifyFrozenServices")
 
     @Test

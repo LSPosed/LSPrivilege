@@ -35,6 +35,7 @@ android {
 }
 
 dependencies {
+    compileOnly(kotlin("reflect"))
     implementation(project(":plugin-devel:api"))
     implementation(project(":plugin-devel:ui-api"))
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
