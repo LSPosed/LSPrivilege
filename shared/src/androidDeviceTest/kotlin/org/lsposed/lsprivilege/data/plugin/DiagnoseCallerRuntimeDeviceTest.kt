@@ -50,6 +50,142 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun resourceMigrationRejectsInvalidOutputsAndSkipsRepeatedBusinessConstruction() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-resource-migration-validation-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        var runtime: PluginRuntimeSet? = null
+        val migrationRuntimes = mutableListOf<PluginRuntimeSet>()
+        val dataOwners = mutableListOf<PluginDataRuntime>()
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-resource-migration-validation"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Data admission must stay local") })
+                .prepareCaller(domain)
+            runtime = captured.runtime
+
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Resource migration must stay local") })
+            val operation = captured.create(captured.plan.caller.metadata.serviceType)
+            @Suppress("UNCHECKED_CAST")
+            val type = operation.javaClass.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
+            val library = operation.javaClass.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
+            fun value(name: String): Any = requireNotNull(type.codec).decode(
+                """{"schemaRevision":1,"displayName":"$name","checkIds":["app-uid"],"notes":""}""".encodeToByteArray())
+            val original = (library.create(type, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value("before migration")))
+                as ResourceMutationResult.Committed).record
+            val databaseFile = root.walkTopDown().single { it.isFile && it.name == "resources.db" }
+            fun storedFacts(): Pair<Long, Set<String>> = BundledSQLiteDriver().open(databaseFile.absolutePath).use { database ->
+                val generation = database.prepare("SELECT generation FROM resource_authority WHERE id = 1").use {
+                    check(it.step()); it.getLong(0)
+                }
+                val objects = database.prepare("SELECT `key` FROM resource_objects").use { query ->
+                    buildSet { while (query.step()) add(query.getText(0)) }
+                }
+                generation to objects
+            }
+            val before = storedFacts()
+            val environment = PluginRuntimeEnvironment(kotlinx.coroutines.flow.MutableStateFlow("en"),
+                { name -> org.apache.logging.log4j.LogManager.getLogger(name) },
+                contextRoot = context.noBackupFilesDir.toPath().resolve("plugin-runtime/plugin-context"),
+                preferencesStoreFactory = ::androidPluginPreferencesStore)
+            val prepare = bootstrap.javaClass.getDeclaredMethod("prepareCaptured",
+                PluginManager::class.java, StandardPreparationInput::class.java, PluginRuntimeEnvironment::class.java)
+                .apply { isAccessible = true }
+            suspend fun migrate(wrongContract: Boolean, rejectCodec: Boolean, expectedCounts: List<Int>): PluginMigrationResult {
+                var implementation: Class<*>? = null
+                var codec: Any? = null
+                var initial = emptyList<Int>()
+                var previousWrong = false
+                var previousDecoding = true
+                var wrongConfigured = false
+                var codecConfigured = false
+                fun counts(): List<Int> = listOf("instances", "prepares", "payloadOpens", "closes").map {
+                    (requireNotNull(implementation).getField(it).get(null) as java.util.concurrent.atomic.AtomicInteger).get()
+                } + (requireNotNull(codec).javaClass.getMethod("getDecodeCalls").invoke(codec)
+                    as java.util.concurrent.atomic.AtomicInteger).get()
+                try {
+                    val result = manager.migrateResources(installation, "diagnose.plan-to-legacy") { input ->
+                        val prepared = try { prepare.invoke(bootstrap, manager, input, environment) }
+                            catch (failure: InvocationTargetException) { throw failure.targetException }
+                        val selected = (prepared as PluginRuntimeSet.Companion.PreparedCaller).runtime
+                        migrationRuntimes += selected
+                        dataOwners += selected.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
+                        val implementationType = selected.plan.caller.metadata.declaredProductType
+                        implementation = implementationType
+                        previousWrong = implementationType.getField("wrongContract").getBoolean(null)
+                        implementationType.getField("wrongContract").setBoolean(null, wrongContract)
+                        wrongConfigured = true
+                        val codecType = selected.plan.providers.single {
+                            it.publication.declarationId == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanCodec"
+                        }.metadata.declaredProductType
+                        val selectedCodec = codecType.getField("INSTANCE").get(null)
+                        codec = selectedCodec
+                        previousDecoding = codecType.getMethod("getDecodingAllowed").invoke(selectedCodec) as Boolean
+                        codecType.getMethod("setDecodingAllowed", Boolean::class.javaPrimitiveType)
+                            .invoke(selectedCodec, !rejectCodec)
+                        codecConfigured = true
+                        initial = counts()
+                        selected
+                    }
+                    assertEquals(expectedCounts, counts().zip(initial) { after, before -> after - before })
+                    assertTrue(result.cleanupFailures.toString(), result.cleanupFailures.isEmpty())
+                    return result
+                } finally {
+                    if (wrongConfigured) implementation?.getField("wrongContract")?.setBoolean(null, previousWrong)
+                    if (codecConfigured) codec?.let { it.javaClass.getMethod("setDecodingAllowed", Boolean::class.javaPrimitiveType)
+                        .invoke(it, previousDecoding) }
+                }
+            }
+            for ((wrongContract, rejectCodec) in listOf(true to false, false to true)) {
+                val rejected = migrate(wrongContract, rejectCodec,
+                    if (wrongContract) listOf(1, 1, 0, 1, 0) else listOf(1, 1, 1, 1, 1))
+                assertEquals(rejected.toString(), PluginMigrationTerminalStatus.FAILED, rejected.status)
+                assertEquals("MIGRATION_PREPARE_FAILED", rejected.failureCode)
+                assertEquals(before, storedFacts())
+                assertEquals(original, library.query(type).single { it.ref.id == original.ref.id })
+                assertEquals("before migration", (library.read<PlanHeading>(original.ref) as ResourceReadResult.Value).value.displayName)
+            }
+            val committed = migrate(false, false, listOf(1, 1, 1, 1, 1))
+            assertEquals(PluginMigrationTerminalStatus.COMMITTED, committed.status)
+            val contract = ResourceContractId("${type.id}.legacy")
+            val compatible = type.copy(defaultContract = contract, acceptedContracts = type.acceptedContracts + contract)
+            val published = library.query(compatible).single { it.ref.id == original.ref.id }
+            assertEquals(original.ref.revision + 1, published.ref.revision)
+            assertEquals(contract, published.ref.contract)
+            val committedFacts = storedFacts()
+            val repeated = migrate(false, true, listOf(0, 0, 0, 0, 0))
+            assertEquals(PluginMigrationTerminalStatus.ALREADY_COMMITTED, repeated.status)
+            assertEquals(committed.idempotencyKey, repeated.idempotencyKey)
+            assertEquals(committed.outputs, repeated.outputs)
+            assertEquals(committedFacts, storedFacts())
+            assertEquals(published, library.query(compatible).single { it.ref.id == original.ref.id })
+            assertEquals("before migration", (library.read<PlanHeading>(published.ref) as ResourceReadResult.Value).value.displayName)
+        } finally {
+            dataOwners.asReversed().forEach { it.close() }
+            migrationRuntimes.asReversed().forEach { it.close() }
+            runtime?.close()
+            root.deleteRecursively()
+        }
+    }
+
+
+    @Test
     fun settingsOutputValidationReleasesManagerLockAndTimesOutWithoutPublishing() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-settings-deadline-").toFile()
