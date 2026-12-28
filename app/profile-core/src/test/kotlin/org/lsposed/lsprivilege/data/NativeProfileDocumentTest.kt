@@ -196,6 +196,33 @@ class NativeProfileDocumentTest {
     }
 
     @Test
+    fun `zygote recommendation and runtime switch round trip through meta`() {
+        val bytes = doc(
+            "select_stack",
+            mapOf("recommend_shizuku" to 1L, "recommend_zygote" to 1L),
+        ).toBinary()
+        val meta = entriesOf(bytes, "meta").toMap()
+        assertEquals(1L, meta["recommend_zygote"])
+        assertEquals(0L, meta["zygote_enabled"])
+
+        val decoded = NativeProfileDocument.fromBinary(bytes)!!
+        assertEquals(1u, decoded.recommendShizuku)
+        assertEquals(1u, decoded.recommendZygote)
+        assertEquals(0u, decoded.zygoteEnabled)
+
+        val enabled = NativeProfileDocument.patchZygoteEnabled(bytes, true)!!
+        assertEquals(1L, entriesOf(enabled, "meta").toMap()["zygote_enabled"])
+        assertEquals(1u, NativeProfileDocument.fromBinary(enabled)!!.zygoteEnabled)
+        val disabled = NativeProfileDocument.patchZygoteEnabled(enabled, false)!!
+        assertEquals(0L, entriesOf(disabled, "meta").toMap()["zygote_enabled"])
+        assertEquals(0u, NativeProfileDocument.fromBinary(disabled)!!.zygoteEnabled)
+
+        /* Original input is untouched. */
+        assertEquals(0L, entriesOf(bytes, "meta").toMap()["zygote_enabled"])
+        assertNull(NativeProfileDocument.patchZygoteEnabled(ByteArray(8), true))
+    }
+
+    @Test
     fun `decoder rejects a wrong version or magic`() {
         val bytes = doc("select_stack").toBinary()
         val badVersion = bytes.copyOf().also { it[4] = 9 }

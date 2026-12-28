@@ -132,6 +132,8 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     /** True once the user flipped the toggle; only then does it override the
      * profile suggestion (PROFILE-SUGGEST-01). */
     private var shizukuPreferenceSet = false
+    private var zygoteEnabled = false
+    private var zygotePreferenceSet = false
     private var pendingParsedDocument: PendingParsedDocument? = null
     private val shizukuRunner = ShizukuExploitRunner(appContext)
 
@@ -139,6 +141,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         buildCpuPairs()
         restoreCpuPair()
         restoreShizukuPreference()
+        restoreZygotePreference()
         restoreForceAttackTest()
         dropLegacyOffsetsCache()
         migrateLegacyOffsetsStore()
@@ -221,6 +224,13 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             importedOffsetsRecommendShizuku(release) ||
             queue.firstOrNull()?.descriptor?.recommendShizuku == true
         val shizukuActive = if (shizukuPreferenceSet) shizukuEnabled else recommendShizuku
+        /* recommend_zygote is independent from recommend_shizuku; either or both
+         * may seed their own switch. Any matched strategy counts even when it is
+         * not the currently selected one. */
+        val recommendZygote = release in builtinProfiles.recommendZygote ||
+            importedOffsetsRecommendZygote(release) ||
+            evaluated.any { it.isMatched && it.descriptor.recommendZygote }
+        val zygoteActive = if (zygotePreferenceSet) zygoteEnabled else recommendZygote
         return KernelSnapshot(
             deviceName = resolveDeviceName(),
             kernelRelease = release,
@@ -235,6 +245,8 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             shizukuEnabled = shizukuActive,
             shizukuStatus = if (shizukuActive) shizukuRunner.status()
             else org.lsposed.lsprivilege.domain.model.ShizukuStatus.NOT_REQUIRED,
+            recommendZygote = recommendZygote,
+            zygoteEnabled = zygoteActive,
             supportState = supportState,
             strategies = summaries,
             probeQueue = queueSummaries,
@@ -363,6 +375,16 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 putBoolean("shizuku_explicit", true)
             }
         if (enabled) shizukuRunner.requestPermission()
+    }
+
+    override fun setZygoteEnabled(enabled: Boolean) {
+        zygoteEnabled = enabled
+        zygotePreferenceSet = true
+        appContext.getSharedPreferences("lsprivilege_prefs", Context.MODE_PRIVATE)
+            .edit {
+                putBoolean("zygote_enabled", enabled)
+                putBoolean("zygote_explicit", true)
+            }
     }
 
     override fun selectedManagerPackage(): String? =
@@ -730,17 +752,13 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             }
 
             else -> {
-                val runtimeBlob = if (safeModeEnabled) {
-                    NativeProfileDocument.patchSafeMode(profileBlob) ?: profileBlob
-                } else {
-                    profileBlob
-                }
+                val runtimeBlob = effectiveRuntimeBlob(profileBlob)
                 dumpRuntimeProfile(archivedLog, writeSidecar, release, pair, runtimeBlob)
                 archivedLog("<b> starting UserService")
                 resetRunState(backendSpec.runSteps, backendSpec.kind.token, strategyId)
                 shizukuRunner.run(
                     pair, safeModeEnabled,
-                    forceAttackTest, profileBlob, debugDir,
+                    forceAttackTest, runtimeBlob, debugDir,
                     selectedManagerPackage(), archivedLog,
                 ) { step, status ->
                     if (status == "disabled") clearRunState() else applyRunStatus(step, status)
@@ -937,11 +955,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             }
             var resolvedBlob = profileBlob
                 ?: error("profile is unavailable for $release")
-            // v2: safe_mode lives in the meta section; there is no fixed slot
-            // offset, so the blob is rescanned and rewritten.
-            if (safeModeEnabled) {
-                resolvedBlob = NativeProfileDocument.patchSafeMode(resolvedBlob) ?: resolvedBlob
-            }
+            resolvedBlob = effectiveRuntimeBlob(resolvedBlob)
             dumpRuntimeProfile(onLog, writeSidecar, release, pair, resolvedBlob)
             try {
                 if (dirtyWrapArtifactStager.stageIfNeeded(workDir, backendKind, resolvedBlob)) {
@@ -1267,6 +1281,22 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
     private fun importedOffsetsRecommendShizuku(version: String): Boolean =
         userProfileStore.recommendsShizuku(version)
 
+    private fun importedOffsetsRecommendZygote(version: String): Boolean =
+        userProfileStore.recommendsZygote(version)
+
+    /**
+     * Applies the UI switches to the resolved PRIV1 document. Each patch
+     * rescans the object-section blob, so the original profile bytes are never
+     * mutated.
+     */
+    private fun effectiveRuntimeBlob(profileBlob: ByteArray): ByteArray {
+        var blob = profileBlob
+        if (safeModeEnabled) {
+            blob = NativeProfileDocument.patchSafeMode(blob) ?: blob
+        }
+        return NativeProfileDocument.patchZygoteEnabled(blob, zygoteEnabled) ?: blob
+    }
+
     private fun buildCpuPairs() {
         cpuPairs.clear()
         cpuPairLabels.clear()
@@ -1294,6 +1324,12 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         val prefs = appContext.getSharedPreferences("lsprivilege_prefs", Context.MODE_PRIVATE)
         shizukuPreferenceSet = prefs.getBoolean("shizuku_explicit", false)
         shizukuEnabled = prefs.getBoolean("shizuku_enabled", false)
+    }
+
+    private fun restoreZygotePreference() {
+        val prefs = appContext.getSharedPreferences("lsprivilege_prefs", Context.MODE_PRIVATE)
+        zygotePreferenceSet = prefs.getBoolean("zygote_explicit", false)
+        zygoteEnabled = prefs.getBoolean("zygote_enabled", false)
     }
 
     private fun restoreForceAttackTest() {

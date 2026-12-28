@@ -85,6 +85,10 @@
     <string name="shizuku_label">Ejecutar mediante Shizuku</string>
     <string name="shizuku_summary">Omitir el bypass de seccomp</string>
     <string name="shizuku_recommended_hint">Para este kernel se recomienda ejecutar mediante Shizuku</string>
+    <string name="zygote_label">Entrega mediante zygote</string>
+    <string name="zygote_summary">Omite el bypass de seccomp de W3 ejecutando el script raíz desde un proceso hijo de zygote64</string>
+    <string name="zygote_status_enabled">Activado para esta sesión</string>
+    <string name="zygote_recommended_hint">Para este kernel se recomienda la entrega mediante zygote</string>
     <string name="shizuku_status_not_running">Inicia Shizuku y vuelve aquí</string>
     <string name="shizuku_status_permission_required">Concede acceso a Shizuku cuando se te pida</string>
     <string name="shizuku_status_ready">Shizuku listo</string>

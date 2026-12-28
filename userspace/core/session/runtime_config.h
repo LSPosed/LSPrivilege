@@ -23,6 +23,10 @@ namespace lsprivilege::config {
         /* ksud/apd binary from LSPRIVILEGE_KSUD, shell-escaped for the root
          * script; empty keeps the script's own search order. */
         std::string ksud_path;
+        /* Generic zygote handoff helper availability. Resolution stays
+         * out-of-line so ExploitSession's fixed layout does not change. */
+        [[nodiscard]] bool zygote_exec_available() const noexcept;
+        [[nodiscard]] bool zygote_exec_path(char *out, size_t capacity) const noexcept;
         /* True when ksud_path resolves to APatch's apd (libapd.so / apd). */
         [[nodiscard]] bool is_apatch() const noexcept {
             return ksud_path.ends_with("libapd.so") || ksud_path.ends_with("/apd");

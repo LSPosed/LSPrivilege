@@ -2,7 +2,10 @@ package org.lsposed.lsprivilege.data
 
 import android.app.Application
 import androidx.core.content.edit
+import org.lsposed.lsprivilege.data.profile.SchemaNormalizer
+import org.lsposed.lsprivilege.data.profile.StrategySource
 import org.lsposed.lsprivilege.domain.model.CpuPair
+import org.lsposed.lsprivilege.domain.model.ProfileFieldNode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -21,6 +24,53 @@ import java.nio.file.Files
 class ControllerOverrideTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private val release = "6.1.118-android14-11-ga3b9c44908dd-ab13320413"
+
+    private fun leafPaths(nodes: List<ProfileFieldNode>): List<String> =
+        nodes.flatMap { node ->
+            if (node.isGroup) leafPaths(node.children) else listOf(node.path)
+        }
+
+    @Test
+    fun `advanced editor hides both recommendation fields from schema v2 metadata`() = runBlocking {
+        val raw = requireNotNull(
+            HoconSupport.parseValue(
+                AssetConfigLoader(context).load("kernel_profiles/dirtywrap-default.conf"),
+            ).asValueMap(),
+        )
+        val strategy = requireNotNull(raw["strategy"].asValueMap())
+        strategy["recommend_shizuku"] = true
+        strategy["recommend_zygote"] = true
+        val descriptor = requireNotNull(
+            SchemaNormalizer.parse(raw, StrategySource.BUILTIN_EXACT, "dirtywrap-default.conf"),
+        )
+        val root = Files.createTempDirectory("controller-v2-recommendations").toFile()
+        try {
+            val controller = AndroidProfileConfigController(
+                context = context,
+                filesDir = root,
+                userProfiles = UserProfileStore(
+                    directory = root.resolve("user_profiles"),
+                    assetLoader = AssetConfigLoader(context),
+                ),
+                preferences = context.getSharedPreferences("controller-v2-recommendations", 0)
+                    .also { it.edit().clear().commit() },
+            )
+            val config = controller.loadStrategy(descriptor, release, pair = null)
+            assertTrue("schema v2 strategy did not resolve", config.hasProfile)
+            val paths = leafPaths(config.roots)
+            assertTrue(
+                "recommendation leaked into advanced tree: $paths",
+                paths.none {
+                    it == "recommend_shizuku" ||
+                        it == "recommend_zygote" ||
+                        it == "strategy.recommend_shizuku" ||
+                        it == "strategy.recommend_zygote"
+                },
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 
     @Test
     fun `edits persist in preferences and leave stored documents untouched`() = runBlocking {

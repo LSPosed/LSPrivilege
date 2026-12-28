@@ -145,6 +145,10 @@ class BuiltinProfilesTest {
                 /* Execution tuning belongs to the general page, never here. */
                 assertTrue("${entry.release}: execution leaked into advanced tree",
                     paths.none { it.startsWith("execution") })
+                assertTrue(
+                    "${entry.release}: recommendation leaked into advanced tree",
+                    paths.none { it == "recommend_shizuku" || it == "recommend_zygote" },
+                )
             }
         } finally {
             root.deleteRecursively()

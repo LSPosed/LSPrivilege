@@ -8,6 +8,7 @@
  * (tests/runtime_paths_test.cpp). */
 
 #include <cstddef>
+#include <cstring>
 
 #include <string>
 #include <string_view>
@@ -39,6 +40,22 @@ namespace lsprivilege::config {
             result.resize(kRootScriptPathCapacity - 1);
         }
         return result;
+    }
+
+    /* Sibling helper resolved from /proc/self/exe, written into caller-owned
+     * stack storage. Returns false for a slashless path or a short buffer. */
+    [[nodiscard]] inline bool zygote_helper_for_executable(
+        std::string_view executable, char *out, size_t capacity) noexcept {
+        if (out == nullptr || capacity == 0) return false;
+        const size_t slash = executable.rfind('/');
+        if (slash == std::string_view::npos) return false;
+        constexpr std::string_view name = "libzygote_exec.so";
+        const size_t prefix = slash + 1;
+        if (prefix + name.size() + 1 > capacity) return false;
+        std::memcpy(out, executable.data(), prefix);
+        std::memcpy(out + prefix, name.data(), name.size());
+        out[prefix + name.size()] = '\0';
+        return true;
     }
 } // namespace lsprivilege::config
 

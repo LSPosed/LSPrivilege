@@ -6,8 +6,11 @@
 #include "session/runtime_paths.h"
 #include "support/logging.h"
 
+#include <array>
+#include <cstring>
 #include <cstdlib>
 #include <sched.h>
+#include <unistd.h>
 
 using namespace lsprivilege;
 
@@ -119,4 +122,37 @@ void lsprivilege::config::RuntimeConfig::log() const {
     pr_info("cpu pair: main=%d consumer=%d\n", main_cpu, consumer_cpu);
     pr_info("runtime home=%s script=%s\n", home_dir.c_str(),
             root_script_path.c_str());
+    std::array<char, 512> helper{};
+    const bool available = zygote_exec_path(helper.data(), helper.size());
+    pr_info("runtime zygote helper=%s\n",
+            available ? helper.data() : "(unavailable)");
+}
+
+bool lsprivilege::config::RuntimeConfig::zygote_exec_path(
+        char *out, size_t capacity) const noexcept {
+    if (out == nullptr || capacity == 0) return false;
+    std::array<char, 4096> executable{};
+    const ssize_t length =
+            readlink("/proc/self/exe", executable.data(), executable.size() - 1);
+    if (length > 0) {
+        const std::string_view executable_view(
+                executable.data(), static_cast<size_t>(length));
+        if (zygote_helper_for_executable(executable_view, out, capacity) &&
+            access(out, X_OK) == 0) {
+            return true;
+        }
+    }
+    constexpr std::string_view legacy = "/data/local/tmp/ptrace-zygote-exec";
+    if (legacy.size() + 1 <= capacity) {
+        std::memcpy(out, legacy.data(), legacy.size());
+        out[legacy.size()] = '\0';
+        if (access(out, X_OK) == 0) return true;
+    }
+    out[0] = '\0';
+    return false;
+}
+
+bool lsprivilege::config::RuntimeConfig::zygote_exec_available() const noexcept {
+    std::array<char, 512> path{};
+    return zygote_exec_path(path.data(), path.size());
 }

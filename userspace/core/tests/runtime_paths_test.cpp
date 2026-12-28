@@ -23,6 +23,22 @@ int32_t main(void) {
            "/data/local/tmp/.lsprivilege_root.sh");
     assert(config::root_script_file("") == "/.lsprivilege_root.sh");
 
+    char zygote_path[256] = {};
+    assert(config::zygote_helper_for_executable(
+               "/data/app/~~abc/org.lsposed.lsprivilege/lib/arm64/liblsprivilege.so",
+               zygote_path, sizeof(zygote_path)));
+    assert(std::string(zygote_path) ==
+           "/data/app/~~abc/org.lsposed.lsprivilege/lib/arm64/libzygote_exec.so");
+    assert(config::zygote_helper_for_executable(
+               "/system/bin/lsprivilege", zygote_path, sizeof(zygote_path)));
+    assert(std::string(zygote_path) == "/system/bin/libzygote_exec.so");
+    assert(!config::zygote_helper_for_executable(
+               "lsprivilege", zygote_path, sizeof(zygote_path)));
+    assert(!config::zygote_helper_for_executable("", zygote_path, sizeof(zygote_path)));
+    char short_path[8] = {};
+    assert(!config::zygote_helper_for_executable(
+               "/system/bin/lsprivilege", short_path, sizeof(short_path)));
+
     const std::string long_home(config::kHomeDirCapacity + 200, 'a');
     const std::string normalized = config::normalize_home_dir(long_home);
     assert(normalized.size() == config::kHomeDirCapacity - 1);

@@ -88,6 +88,10 @@ data class KernelSnapshot(
     /** User-selected Shizuku path for kernels that do not require it. */
     val shizukuEnabled: Boolean = false,
     val shizukuStatus: ShizukuStatus,
+    /** Profile/imported strategies recommend the zygote handoff. */
+    val recommendZygote: Boolean = false,
+    /** User-selected zygote handoff for the current session. */
+    val zygoteEnabled: Boolean = false,
     val supportState: SupportState = if (kernelSupported) SupportState.EXACT_MATCH else SupportState.UNSUPPORTED,
     /** All evaluated strategies for this device (matched + unmatched for diagnostics). */
     val strategies: List<StrategySummary> = emptyList(),

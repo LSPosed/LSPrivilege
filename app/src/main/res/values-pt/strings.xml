@@ -226,6 +226,10 @@ Substituí-los pelos novos valores?"</string>
 <string name="safe_mode_summary">Desative todos os módulos</string>
 <string name="shizuku_label">Executar via Shizuku</string>
 <string name="shizuku_recommended_hint">Este kernel recomenda rodar via Shizuku</string>
+<string name="zygote_label">Entrega via Zygote</string>
+<string name="zygote_recommended_hint">Este kernel recomenda a entrega via Zygote</string>
+<string name="zygote_status_enabled">Ativado para esta sessão</string>
+<string name="zygote_summary">Ignore o desvio de Seccomp do W3 executando o script root a partir de um processo filho do zygote64</string>
 <string name="shizuku_status_checking">Verificando o status da Shizuku</string>
 <string name="shizuku_status_not_running">Inicie Shizuku e depois volte aqui</string>
 <string name="shizuku_status_permission_required">Conceda acesso a Shizuku quando solicitado</string>

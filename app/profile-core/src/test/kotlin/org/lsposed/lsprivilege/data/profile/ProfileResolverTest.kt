@@ -72,6 +72,20 @@ class ProfileResolverTest {
     }
 
     @Test
+    fun `Shizuku and zygote recommendations may coexist in schema v1`() {
+        val profile = validProfile().apply {
+            this["recommend_shizuku"] = 1L
+            this["recommend_zygote"] = 1L
+        }.asValueMap()!!
+        assertEquals(emptyList<ConfigError>(), ProfileResolver.validateMerged(profile, "select_stack", "none"))
+        val descriptor = requireNotNull(
+            SchemaNormalizer.parse(profile, StrategySource.BUILTIN_EXACT, "test.conf"),
+        )
+        assertTrue(descriptor.recommendShizuku)
+        assertTrue(descriptor.recommendZygote)
+    }
+
+    @Test
     fun `executionFromMerged flattens nested values`() {
         val profile = valueMapOf(
             "execution" to valueMapOf(

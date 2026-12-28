@@ -90,6 +90,8 @@ class SchemaV2AndOrchestratorTest {
               priority = 60
               auto_probe = true
               stop_chain_on_dirty = true
+              recommend_shizuku = true
+              recommend_zygote = true
             }
             config {
               max_attempts = 4
@@ -111,6 +113,8 @@ class SchemaV2AndOrchestratorTest {
         assertEquals(60, desc.priority)
         assertTrue(desc.autoProbe)
         assertTrue(desc.stopChainOnDirty)
+        assertTrue(desc.recommendShizuku)
+        assertTrue(desc.recommendZygote)
         assertEquals(
             listOf(
                 KernelRange("android14-6.1", "6.1.0", "6.1.194"),
@@ -150,6 +154,8 @@ class SchemaV2AndOrchestratorTest {
         assertEquals(goodDevice.unameRelease, decoded.release)
         assertEquals(FrontendKind.UmhForward.wire.toUShort(), decoded.frontendKind)
         assertEquals(BackendKind.Cve2026_64560.wire.toUShort(), decoded.backendKind)
+        assertEquals(1u, decoded.recommendShizuku)
+        assertEquals(1u, decoded.recommendZygote)
         val backendSec = decoded.extraSections.firstOrNull { it.name == "backend.cve_2026_64560" }
         assertNotNull(backendSec)
         assertEquals(4uL, backendSec!!.entries.toMap()["max_attempts"])

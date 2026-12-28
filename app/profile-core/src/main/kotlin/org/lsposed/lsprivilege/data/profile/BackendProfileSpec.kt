@@ -75,7 +75,7 @@ object BackendRegistry {
     val CommonV2TopLevelKeys: Set<String> = setOf(
         "schema_version", "id", "title", "release", "kernel_major",
         "frontend", "backend", "pipeline", "match", "strategy",
-        "recommend_shizuku", "route", "fallback", "config", "execution",
+        "recommend_shizuku", "recommend_zygote", "route", "fallback", "config", "execution",
         "requires",
     )
 

@@ -55,6 +55,9 @@ namespace lsprivilege::host {
         /* Handoff probe result. */
         bool handoff_ready = true;
 
+        /* Whether RuntimeConfig exposes an executable zygote helper. */
+        bool zygote_helper_available = false;
+
         /* KernelSU/APatch already owns root (drives the root preflight). */
         bool root_owned = false;
 
