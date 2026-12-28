@@ -142,7 +142,16 @@ object DiagnosePlanCodec : DiagnosePlanCodecContract {
     val currentContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan")
     val legacyContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
     override val supportedContracts = setOf(currentContract, legacyContract)
-    override fun encode(value: DiagnosePlanDocument): ByteArray = json.encodeToString(DiagnosePlanDocument.serializer(), value).encodeToByteArray()
+    @JvmField val pauseNextEncoding = java.util.concurrent.atomic.AtomicBoolean()
+    @JvmField val encodingEntered = java.util.concurrent.CountDownLatch(1)
+    @JvmField val releaseEncoding = java.util.concurrent.CountDownLatch(1)
+    override fun encode(value: DiagnosePlanDocument): ByteArray {
+        if (pauseNextEncoding.compareAndSet(true, false)) {
+            encodingEntered.countDown()
+            check(releaseEncoding.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "Diagnose encoding was not released" }
+        }
+        return json.encodeToString(DiagnosePlanDocument.serializer(), value).encodeToByteArray()
+    }
     override fun decode(bytes: ByteArray): DiagnosePlanDocument {
         decodeCalls.incrementAndGet()
         check(decodingAllowed) { "Diagnose intentional codec rejection" }

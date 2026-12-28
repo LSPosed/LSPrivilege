@@ -743,6 +743,94 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
+    fun closingAttackWaitsForRealProviderEncodingAndPreventsLateCallback() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-close-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose-provider.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream(
+                "diagnose-distributions/diagnose-plan-provider-1.0.0-android.zip",
+            )).use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val (bundle, declaration) = distribution.declarationCatalog.single().bundles.flatMap { bundle ->
+                (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
+            }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == "diagnose.run.v1" }
+            val entry = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            manager.putStandardDomain(StandardDomainRecord("diagnose-provider-close", ExecutionDomain.APP_UID,
+                setOf(installation), entry), 0)
+            val noContainer = PluginRunLauncher { error("Provider preparation must not launch a Container") }
+            val captured = AndroidPluginHostBootstrap(context, noContainer).prepareCaller("diagnose-provider-close")
+            captured.runtime.use { runtime ->
+                val route = captured.plan.providers.single { it.metadata.extensionPointId == "diagnose.planProviders" }
+                val definition = runtime.contribution(route.exactReference, org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)
+                val codec = requireNotNull(definition.resourceType.codec)
+                fun field(name: String): Any = codec.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(null)!!
+                val pause = field("pauseNextEncoding") as java.util.concurrent.atomic.AtomicBoolean
+                val entered = field("encodingEntered") as java.util.concurrent.CountDownLatch
+                val release = field("releaseEncoding") as java.util.concurrent.CountDownLatch
+                runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver)).use { data ->
+                    val coordinator = runtime.runCoordinator(data, root.toPath().resolve("runs"), noContainer)
+                    runtime.openAttackHost(data, coordinator, "diagnose-provider-close", ExecutionDomain.APP_UID).use { host ->
+                        val handle = host.open(host.entries().single().exactRef)
+                        pause.set(true)
+                        val preparing = async(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { handle.prepareProvider("diagnose.planProviders") }
+                        }
+                        var closing: kotlinx.coroutines.Deferred<Unit>? = null
+                        try {
+                            assertTrue("Host must reach the real resource codec", entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                            val closedField = handle.javaClass.getDeclaredField("closed").apply { isAccessible = true }
+                            val lock = handle.javaClass.getDeclaredField("lifecycleLock").apply { isAccessible = true }
+                                .get(handle) as java.util.concurrent.locks.ReentrantLock
+                            val closeTask = async(kotlinx.coroutines.Dispatchers.IO) { handle.close() }
+                            closing = closeTask
+                            withTimeout(5_000) {
+                                while (true) {
+                                    lock.lock()
+                                    val closed = try { closedField.getBoolean(handle) } finally { lock.unlock() }
+                                    if (closed) break
+                                    kotlinx.coroutines.yield()
+                                }
+                            }
+                            val prematureClose = kotlinx.coroutines.withTimeoutOrNull(250) {
+                                closeTask.await()
+                                true
+                            }
+                            assertEquals("close must remain pending while the codec is blocked", null, prematureClose)
+                            release.countDown()
+                            val preparation = withTimeout(5_000) { preparing.await() }
+                            withTimeout(5_000) { closeTask.await() }
+                            assertTrue(preparation.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+                            val selected = handle.session.javaClass.getDeclaredField("selected").apply { isAccessible = true }
+                            assertEquals(null, selected.get(handle.session))
+                            host.open(host.entries().single().exactRef).use { next ->
+                                next.prepareProvider("diagnose.planProviders")
+                                assertTrue(selected.get(next.session) is ResourceRef<*>)
+                                assertEquals(null, selected.get(handle.session))
+                            }
+                        } finally {
+                            release.countDown()
+                            pause.set(false)
+                            preparing.cancel()
+                            closing?.await()
+                            handle.close()
+                        }
+                    }
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
     fun independentContributionsAggregateThroughOrdinaryOperation() = runBlocking {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-contributions-").toFile()
