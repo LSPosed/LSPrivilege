@@ -94,7 +94,9 @@ int32_t main(void) {
     values.route = lsprivilege::profile::kRouteMulticastWaiter;
     values.meta.kernel_major = 6;
     values.meta.recommend_shizuku = 1;
+    values.meta.recommend_zygote = 1;
     values.meta.fallback_route = lsprivilege::profile::kRouteSelectStack;
+    values.meta.zygote_enabled = 1;
     values.task.prio = 132;
     values.task.real_cred = 0x12345678;
     values.credential.copy_size = 0x88;
@@ -115,6 +117,8 @@ int32_t main(void) {
     assert(strcmp(parsed.uname_r, values.uname_r) == 0);
     assert(parsed.meta.kernel_major == 6);
     assert(parsed.meta.recommend_shizuku == 1);
+    assert(parsed.meta.recommend_zygote == 1);
+    assert(parsed.meta.zygote_enabled == 1);
     assert(parsed.route == lsprivilege::profile::kRouteMulticastWaiter);
     assert(parsed.meta.fallback_route == lsprivilege::profile::kRouteSelectStack);
     assert(parsed.task.prio == 132);

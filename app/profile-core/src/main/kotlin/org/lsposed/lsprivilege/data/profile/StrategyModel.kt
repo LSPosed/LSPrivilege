@@ -180,6 +180,7 @@ data class StrategyDescriptor(
     val autoProbe: Boolean,
     val stopChainOnDirty: Boolean,
     val recommendShizuku: Boolean,
+    val recommendZygote: Boolean = false,
     val source: StrategySource,
     val sourceFile: String? = null,
     val rawProfile: ValueMap? = null,

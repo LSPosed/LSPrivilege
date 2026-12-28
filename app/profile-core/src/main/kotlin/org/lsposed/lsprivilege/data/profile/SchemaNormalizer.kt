@@ -61,6 +61,7 @@ object SchemaNormalizer {
             autoProbe = true,
             stopChainOnDirty = true,
             recommendShizuku = (entry["recommend_shizuku"] as? Number)?.toLong() == 1L,
+            recommendZygote = (entry["recommend_zygote"] as? Number)?.toLong() == 1L,
             source = source,
             sourceFile = sourceFile,
             rawProfile = entry,
@@ -122,6 +123,11 @@ object SchemaNormalizer {
             is Number -> rec.toLong() == 1L
             else -> false
         }
+        val recommendZygote = when (val rec = strategyNode?.get("recommend_zygote") ?: entry["recommend_zygote"]) {
+            is Boolean -> rec
+            is Number -> rec.toLong() == 1L
+            else -> false
+        }
         val requirements = entry["requires"].asValueList().orEmpty()
             .mapNotNull { StrategyRequirement.fromToken(it as? String) }
             .toSet()
@@ -140,6 +146,7 @@ object SchemaNormalizer {
             autoProbe = autoProbe,
             stopChainOnDirty = stopChainOnDirty,
             recommendShizuku = recommendShizuku,
+            recommendZygote = recommendZygote,
             source = source,
             sourceFile = sourceFile,
             rawProfile = entry,

@@ -176,6 +176,7 @@ route { multicast_waiter { waiter_off = 96, buffer_size = 264 } }
 | `kernel_phys_load` | 内核物理加载地址（0 时按 SoC 公式回退） |
 | `kernel_phys_offset` | DRAM 基址 / linear-map `PHYS_OFFSET`，用于 image→direct-map 换算（缺省用编译期 `P0_PHYS_OFFSET = 0x80000000`）。DRAM 基址不同的设备需填写（如 MTK `0x40000000`）。仅凭 `boot.img` 无法取得，取自 `/proc/iomem`（提取器可用 `--iomem`，或 MediaTek 的 `vendor_boot.img`） |
 | `recommend_shizuku` | 该内核是否建议走 Shizuku（0/1，省略时为 0；仅提示不强制）。不在任何编辑器中显示：推荐内核在**每次启动时自动打开**主页“Run via Shizuku”开关，会话内可手动关闭，关闭后本次会话不再要求 Shizuku |
+| `recommend_zygote` | 该内核是否建议使用 Zygote 交接（0/1，省略时为 0；仅提示不强制）。可以和 `recommend_shizuku` 同时为 1，两者没有优先级。不在任何编辑器中显示：推荐内核在**每次启动时自动打开**主页“Zygote 交接”开关，会话内可手动关闭。该字段只负责推荐，当前开关值通过运行时 `meta.zygote_enabled` 传给 native |
 
 ### 4.4 select_stack / tcp 路由字段
 
@@ -360,7 +361,7 @@ v2（见第 9 节），v1 路径仅在 Kotlin 侧且自包含。
   会拒绝匹配；设备安全补丁为空仍不拒绝。
 - **策略元数据（`strategy`）**：声明 `tier`（`exact_verified` / `generic` /
   `experimental`）、`priority`、`auto_probe`、`stop_chain_on_dirty` 与
-  `recommend_shizuku`。未固定策略的自动队列中，`auto_probe = true` 是唯一执行开关
+  `recommend_shizuku` / `recommend_zygote`。未固定策略的自动队列中，`auto_probe = true` 是唯一执行开关
   （不按 tier 排除）；`auto_probe = false` 仅在手动固定时运行，固定策略可运行时单独执行。
 - **后端私有区（`config`）**：存放后端自有配置项，不要求提供 `task_struct`、`cred`
   或 `offset` 块；非 `cve_2026_43499` 后端的数值/布尔配置会编码到 PRIV1 v2 的
