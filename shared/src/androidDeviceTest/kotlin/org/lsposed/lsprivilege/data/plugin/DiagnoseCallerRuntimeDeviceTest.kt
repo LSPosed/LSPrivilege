@@ -50,6 +50,97 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun resourceBindingsUseExactMatcherAndPreserveCommitsAfterHookFailure() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-resource-bindings-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.codecBinding" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-resource-bindings"
+
+            fun publication(id: String): StandardPublicationRef {
+                val item = (bundle.state as DeclarationCatalogState.Available).declarations.single { it.id == id && it.publication != null }
+                return StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                    item.kind, item.id, requireNotNull(item.publication).publicationId)
+            }
+            fun open(suffix: String, matcher: String? = null): Any {
+                val id = "$domain-$suffix"
+                val selections = matcher?.let {
+                    listOf(StandardCallerSelection(caller, "extension-point", "diagnose.boundMatcher", publication(it)))
+                }.orEmpty()
+                manager.putStandardDomain(StandardDomainRecord(id, ExecutionDomain.APP_UID, setOf(installation), caller,
+                    selections = selections), 0)
+                val prepared = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Resource bindings must stay local") })
+                    .prepareCaller(id)
+                runtimes += prepared.runtime
+                return prepared.create(prepared.plan.caller.metadata.serviceType)
+            }
+            suspend fun invoke(operation: Any, method: String, parameter: Any): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
+                val type = if (parameter is Boolean) Boolean::class.javaPrimitiveType else String::class.java
+                try { operation.javaClass.getMethod(method, type, Continuation::class.java).invoke(operation, parameter, continuation) }
+                catch (failure: InvocationTargetException) { throw failure.targetException }
+            }
+            suspend fun records(operation: Any): Int = suspendCoroutineUninterceptedOrReturn { continuation ->
+                try { operation.javaClass.getMethod("boundRecordCount", Continuation::class.java).invoke(operation, continuation) }
+                catch (failure: InvocationTargetException) { throw failure.targetException }
+            }
+            @Suppress("UNCHECKED_CAST")
+            fun counts(operation: Any) = operation.javaClass.getMethod("bindingCounts").invoke(operation) as List<Int>
+            val ambiguous = open("ambiguous")
+            val before = records(ambiguous)
+            val failure = runCatching { invoke(ambiguous, "roundTripWithHooks", false) }.exceptionOrNull()
+            assertTrue("Expected exact matcher selection failure: $failure", failure != null &&
+                generateSequence(failure) { it.cause }.any { it.message.orEmpty().contains("AmbiguousExtensionSelection") })
+            assertEquals(List(6) { 0 }, counts(ambiguous))
+            assertEquals(before, records(ambiguous))
+            val accepted = open("accepted", "diagnose.matcher.accept")
+            for (failAfterCommit in listOf(false, true)) {
+                val previous = records(accepted)
+                val result = invoke(accepted, "roundTripWithHooks", failAfterCommit) as List<*>
+                assertTrue((result[0] as String).startsWith("normalized:"))
+                assertTrue((result[1] as String).startsWith("primary:"))
+                assertEquals(previous + 1, records(accepted))
+            }
+            val acceptedCounts = counts(accepted)
+            assertTrue(acceptedCounts[0] > 0)
+            assertEquals(0, acceptedCounts[1])
+            assertEquals(2, acceptedCounts[2])
+            assertEquals(0, acceptedCounts[3])
+            assertEquals(2, acceptedCounts[4])
+            assertEquals(2, acceptedCounts[5])
+            val rejected = open("rejected", "diagnose.matcher.reject")
+            val existing = records(rejected)
+            assertEquals(listOf("RESOURCE_MATCH_REJECTED"), invoke(rejected, "roundTripWithHooks", false))
+            assertEquals(existing, records(rejected))
+            assertEquals(listOf(0, 1, 0, 1, 1, 0), counts(rejected))
+            val undeclared = open("undeclared")
+            val unsupported = runCatching { invoke(undeclared, "roundTrip", "diagnose.bound.undeclared") }.exceptionOrNull()
+            assertTrue("Runtime support must not bypass static admission: $unsupported", unsupported != null &&
+                generateSequence(unsupported) { it.cause }.any { it.message.orEmpty().contains("UnsupportedResourceContract") })
+            assertEquals(listOf(0, 0, 0, 0, 0), undeclared.javaClass.getMethod("counts").invoke(undeclared))
+        } finally {
+            runtimes.asReversed().forEach { it.close() }
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun dataImportAndExporterFailuresPreserveSourcesAndReportExactFacts() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-data-failures-").toFile()
