@@ -72,3 +72,9 @@ class DiagnoseStorageMigration(private val context: PluginContext) : PluginDataM
         }
     }
 }
+
+@Operation(id = "diagnose.empty-settings-migration", domains = [ExecutionDomain.APP_UID])
+object DiagnoseEmptySettingsMigration : PluginSettingsMigration {
+    override suspend fun migrate(current: Preferences): Preferences =
+        androidx.datastore.preferences.core.emptyPreferences()
+}

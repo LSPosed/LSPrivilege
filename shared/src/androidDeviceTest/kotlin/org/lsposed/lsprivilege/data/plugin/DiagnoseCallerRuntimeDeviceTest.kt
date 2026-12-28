@@ -50,6 +50,120 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun settingsMigrationRejectsCorruptStagingAndRetriesThroughOriginalHost() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-settings-validation-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        val dataOwners = mutableListOf<PluginDataRuntime>()
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-settings-validation"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Data admission must stay local") })
+                .prepareCaller(domain)
+            runtimes += captured.runtime
+
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Settings migration must stay local") })
+            fun versionOperation(runtime: PluginRuntimeSet): Any {
+                val route = runtime.plan.providers.single { it.publication.declarationId == "diagnose.version" }
+                return runtime.create(route.publication, route.metadata.serviceType)
+            }
+            suspend fun invoke(operation: Any, method: String, vararg arguments: Any?): Any? =
+                suspendCoroutineUninterceptedOrReturn { continuation ->
+                    try {
+                        operation.javaClass.methods.single { it.name == method && it.parameterCount == arguments.size + 1 }
+                            .invoke(operation, *(arguments.toList() + continuation).toTypedArray())
+                    } catch (failure: InvocationTargetException) { throw failure.targetException }
+                }
+            val original = versionOperation(captured.runtime)
+            invoke(original, "setDomainMarker", "before")
+            val release = java.nio.file.Paths.get(original.javaClass.getMethod("storagePath", String::class.java)
+                .invoke(original, "settings-migration-release") as String)
+            Files.write(release, byteArrayOf(1))
+            fun authorities(): Map<String, String> = root.walkTopDown()
+                .filter { it.isFile && it.name == "settings-authority.json" }
+                .associate { it.relativeTo(root).path to it.readText() }
+            val before = authorities()
+            val environment = PluginRuntimeEnvironment(kotlinx.coroutines.flow.MutableStateFlow("en"),
+                { name -> org.apache.logging.log4j.LogManager.getLogger(name) },
+                contextRoot = context.noBackupFilesDir.toPath().resolve("plugin-runtime/plugin-context"),
+                preferencesStoreFactory = ::androidPluginPreferencesStore)
+            val prepare = bootstrap.javaClass.getDeclaredMethod("prepareCaptured",
+                PluginManager::class.java, StandardPreparationInput::class.java, PluginRuntimeEnvironment::class.java)
+                .apply { isAccessible = true }
+            var validations = 0
+            var damagedPath: java.nio.file.Path? = null
+            val failed = manager.migrateSettings(installation, domain, "diagnose.settings-v0-v1",
+                { path, scope ->
+                    check(path.fileName.toString().startsWith(".migration-")) { "Unexpected validation path: $path" }
+                    validations++
+                    damagedPath = path
+                    // Corrupt only the authority's staged file; the real plugin still returns typed Preferences.
+                    Files.write(path, "not-preferences-protobuf".encodeToByteArray())
+                    androidPluginPreferencesStore(path, scope)
+                }, environment.settingsMigrationTimeoutMillis,
+                { input ->
+                    val prepared = try { prepare.invoke(bootstrap, manager, input, environment) }
+                        catch (failure: InvocationTargetException) { throw failure.targetException }
+                    val runtime = (prepared as PluginRuntimeSet.Companion.PreparedCaller).runtime
+                    runtimes += runtime
+                    dataOwners += runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
+                    runtime
+                })
+            assertEquals(failed.toString(), PluginMigrationTerminalStatus.FAILED, failed.status)
+            assertEquals("MIGRATION_OUTPUT_VALIDATION_FAILED", failed.failureCode)
+            assertTrue(failed.cleanupFailures.toString(), failed.cleanupFailures.isEmpty())
+            assertEquals(1, validations)
+            assertTrue(Files.notExists(requireNotNull(damagedPath)))
+            assertEquals(before, authorities())
+            assertEquals("before", invoke(original, "domainSettings"))
+            val afterFailure = bootstrap.prepareCaller(domain).also { runtimes += it.runtime }
+            assertEquals("before", invoke(versionOperation(afterFailure.runtime), "domainSettings"))
+            val retry = bootstrap.migrateSettings(installation, domain, "diagnose.settings-v0-v1")
+            assertEquals(retry.toString(), PluginMigrationTerminalStatus.COMMITTED, retry.status)
+            assertEquals(failed.idempotencyKey, retry.idempotencyKey)
+            val afterCommit = bootstrap.prepareCaller(domain).also { runtimes += it.runtime }
+            assertEquals("migrated:before", invoke(versionOperation(afterCommit.runtime), "domainSettings"))
+            assertEquals("before", invoke(original, "domainSettings"))
+            assertEquals(PluginMigrationTerminalStatus.ALREADY_COMMITTED,
+                bootstrap.migrateSettings(installation, domain, "diagnose.settings-v0-v1").status)
+            val emptyDomain = "$domain-empty"
+            manager.putStandardDomain(StandardDomainRecord(emptyDomain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val empty = bootstrap.migrateSettings(installation, emptyDomain, "diagnose.settings-empty")
+            assertEquals(empty.toString(), PluginMigrationTerminalStatus.COMMITTED, empty.status)
+            assertTrue(empty.cleanupFailures.toString(), empty.cleanupFailures.isEmpty())
+            val emptyAuthority = root.walkTopDown().filter { it.isFile && it.name == "settings-authority.json" }
+                .single { org.json.JSONObject(it.readText()).optString("dataMigrationKey") == empty.idempotencyKey }
+            val emptyData = emptyAuthority.parentFile.resolve(org.json.JSONObject(emptyAuthority.readText()).getString("dataFile"))
+            assertEquals(0L, emptyData.length())
+            assertTrue(emptyData.isFile)
+            val emptyContext = bootstrap.prepareCaller(emptyDomain).also { runtimes += it.runtime }
+            assertEquals(null, invoke(versionOperation(emptyContext.runtime), "domainSettings"))
+
+        } finally {
+            dataOwners.asReversed().forEach { it.close() }
+            runtimes.asReversed().forEach { it.close() }
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun resourceMigrationRejectsConcurrentRevisionWithoutReplacingCapturedValues() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-resource-migration-cas-").toFile()

@@ -71,6 +71,7 @@ androidPlugin {
             "diagnose.migration", "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
             "org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
         settingsMigration("diagnose.settings-v0-v1", 0, 1, "diagnose.settings-migration")
+        settingsMigration("diagnose.settings-empty", 0, 1, "diagnose.empty-settings-migration")
         storageMigration("diagnose.storage-v0-v1", 0, 1, "diagnose.storage-migration")
         storageMigration("diagnose.storage-rejected", 1, 2, "diagnose.storage-migration")
     }
