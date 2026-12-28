@@ -51,6 +51,34 @@ class DiagnoseContainer(private val context: PluginContext) {
         return listOf(caller, worker, externalWorker)
     }
 
+    suspend fun verifyLateNative(container: Container, callables: List<() -> List<String>>): List<Int> {
+        val host = Process.myPid()
+        check(callables.size == 2)
+        val result = container.execute {
+            val first = callables.map { it() }
+            val second = callables.map { it() }
+            first.zip(second).forEach { (before, after) ->
+                fun count(value: String) = value.substringAfter(':').toInt()
+                check(count(before[0]) == 1) { "JNI state was initialized or shared before first use: $before" }
+                check(count(before[2]) == count(before[1]) + 1)
+                val ownDelta = count(before[3]) - count(before[0])
+                check(ownDelta == 1 || ownDelta == 3)
+                check(count(after[0]) == count(before[3]) + 1) { "Another version changed JNI state" }
+                check(count(after[1]) == count(before[2]) + ownDelta) { "Another version changed JNA state" }
+                check(count(after[2]) == count(after[1]) + 1)
+                check(after.drop(4) == before.drop(4))
+            }
+            check(first.map { it[0].substringBefore(':') } == listOf("one", "two"))
+            check(first.map { it[6] } == listOf("shared", "private"))
+            check(first.map { it[4] }.distinct().size == 2 && first.map { it[5] }.distinct().size == 2)
+            first + second
+        }
+        val worker = result.map { it[7].toInt() }.distinct().single()
+        check(worker != host)
+        context.logger("container-native").info("Worker native versions and paths: {}", result)
+        return listOf(host, worker)
+    }
+
     suspend fun verifyVersionedCallables(container: Container, callables: List<suspend () -> List<String>>): List<Int> {
         val callerPid = Process.myPid()
         check(callables.size == 3)

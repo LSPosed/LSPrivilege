@@ -37,6 +37,9 @@ class DiagnoseContainerDeviceTest {
     fun boundSuspendMethodReferenceUsesFrozenPluginGraph() = verify("verifyBoundMethod")
 
     @Test
+    fun workerFirstLoadsBothNativeVersionsAfterWithdrawalAndClose() = verify("verifyLateNative")
+
+    @Test
     fun independentlyCompiledCallablesKeepBothVersionsAfterWithdrawal() = verify("verifyVersionedCallables")
 
     @Test
@@ -105,7 +108,7 @@ class DiagnoseContainerDeviceTest {
             bootstrap.importBundled()
             val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
             val manager = PluginManager(store, androidPluginHostCompatibility())
-            if (method == "verifyVersionedCallables") {
+            if (method == "verifyVersionedCallables" || method == "verifyLateNative") {
                 val archive = directory.resolve("diagnose-2.0.0-android.zip")
                 InstrumentationRegistry.getInstrumentation().context.assets.open("lsprivilege-plugins/archives/0000.zip").use { input ->
                     archive.outputStream().use(input::copyTo)
@@ -125,11 +128,11 @@ class DiagnoseContainerDeviceTest {
             }
             val caller = publications.single { it.declarationId == "diagnose.container" && it.installation.featureId == standardId(
                 "org.lsposed.lsprivilege.firstparty:diagnose:osgifeature:android:1.0.0") }
-            val callablePublications = if (method == "verifyVersionedCallables") listOf(
+            val callablePublications = if (method == "verifyVersionedCallables" || method == "verifyLateNative") listOf(
                 publications.single { it.declarationId == "diagnose.versionCallable" && it.installation == caller.installation },
                 publications.single { it.declarationId == "diagnose.versionCallable" && it.installation.featureId.toString().endsWith(":2.0.0") },
                 publications.single { it.declarationId == "diagnose.independentCallable" },
-            ) else if (method == "verifyOrdinaryCallable") listOf(
+            ).let { if (method == "verifyLateNative") it.take(2) else it } else if (method == "verifyOrdinaryCallable") listOf(
                 publications.single { it.declarationId == "diagnose.independentCallable" },
             ) else emptyList()
             val visible = (callablePublications.map { it.installation } + caller.installation).toSet()
@@ -146,7 +149,7 @@ class DiagnoseContainerDeviceTest {
             val callables = callablePublications.map { publication ->
                 val route = prepared.plan.providers.single { it.publication == publication }
                 val owner = prepared.runtime.create(publication, route.metadata.serviceType)
-                owner.javaClass.getMethod(if (method == "verifyOrdinaryCallable") "captureOrdinary" else "capture").invoke(owner)
+                owner.javaClass.getMethod(when (method) { "verifyOrdinaryCallable" -> "captureOrdinary"; "verifyLateNative" -> "captureNative"; else -> "capture" }).invoke(owner)
             }
             var newInstance: Any? = null
             suspend fun invokeNoArgs(target: Any, name: String): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
@@ -206,6 +209,7 @@ class DiagnoseContainerDeviceTest {
             val container = if (method == "verifyHostOnly" || method == "verifyHostOnlyForeignType") coordinator.hostContainer("en")
                 else coordinator.attackContainer(prepared.runtime)
             visible.forEach { manager.requestFeatureUninstall(it) }
+            if (method == "verifyLateNative") prepared.runtime.close()
             if (method == "verifyIndependentGraphs") {
                 val second = requireNotNull(newInstance)
                 @Suppress("UNCHECKED_CAST")
@@ -251,7 +255,7 @@ class DiagnoseContainerDeviceTest {
                             val callable = org.lsposed.lsprivilege.diagnose.host.DiagnoseHostCallable.capture(foreignType)
                             instance.javaClass.getMethod("verifyHostOnly", Container::class.java, kotlin.jvm.functions.Function1::class.java, Continuation::class.java)
                                 .invoke(instance, container, callable, continuation)
-                        } else if (method == "verifyVersionedCallables" || method == "verifyOrdinaryCallable") {
+                        } else if (method == "verifyVersionedCallables" || method == "verifyOrdinaryCallable" || method == "verifyLateNative") {
                             instance.javaClass.getMethod(method, Container::class.java, List::class.java, Continuation::class.java)
                                 .invoke(instance, container, callables, continuation)
                         } else instance.javaClass.getMethod(method, Container::class.java, Continuation::class.java)

@@ -10,6 +10,30 @@ import org.lsposed.lsprivilege.plugin.api.PluginContext
 class DiagnoseVersionCallable(private val context: PluginContext) {
     private class State(val label: String) {
         var self: State? = null
+        var invocations = 0
+    }
+
+    fun captureNative(): () -> List<String> {
+        val state = State("late-native")
+        val host = Process.myPid()
+        return {
+            check(Process.myPid() != host)
+            val loader = state.javaClass.classLoader
+            val paths = listOf("libdiagnose_counter.so", "libdiagnose_state.so").map { name ->
+                java.io.File(requireNotNull(loader.getResource(name)).toURI()).canonicalPath
+            }
+            val before = java.io.File("/proc/self/maps").readText()
+            if (state.invocations++ == 0) check(paths.none(before::contains)) { "Native input was loaded before first use" }
+            val first = DiagnoseNativeVersion.read()
+            val jnaFirst = DiagnoseNativeVersion.jnaRead()
+            val jnaSecond = DiagnoseNativeVersion.jnaRead()
+            val last = DiagnoseNativeVersion.read()
+            val maps = java.io.File("/proc/self/maps").readText()
+            check(paths.all(maps::contains)) { "Worker mapped a different native input" }
+            val jna = Class.forName("com.sun.jna.NativeLibrary", false, loader)
+            listOf(first, jnaFirst, jnaSecond, last, paths[0], paths[1],
+                if (jna.classLoader === loader) "private" else "shared", Process.myPid().toString())
+        }
     }
 
     fun capture(): suspend () -> List<String> {
