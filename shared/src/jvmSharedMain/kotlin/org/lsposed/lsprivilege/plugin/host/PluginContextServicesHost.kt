@@ -9,7 +9,6 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.StandardOpenOption
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
@@ -22,13 +21,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
@@ -45,15 +41,12 @@ import org.lsposed.lsprivilege.plugin.api.PluginLocalization
 import org.lsposed.lsprivilege.plugin.api.PluginReadableSource
 import org.lsposed.lsprivilege.plugin.api.PluginStorage
 import org.lsposed.lsprivilege.plugin.api.ResourceContractId
-import org.lsposed.lsprivilege.plugin.api.PluginSettingsMigration
 import org.lsposed.lsprivilege.plugin.api.PluginMigrationDescriptor
 import org.lsposed.lsprivilege.plugin.api.PluginMigrationInput
 import org.lsposed.lsprivilege.plugin.api.PluginMigrationScopeKind
 import org.lsposed.lsprivilege.plugin.api.ReadablePayload
 import org.lsposed.lsprivilege.plugin.core.I18nBundleModel
 import org.lsposed.lsprivilege.plugin.core.FileKindModel
-import org.lsposed.lsprivilege.plugin.core.SettingsDefaultPolicyModel
-import org.lsposed.lsprivilege.plugin.core.SettingsMigrationModel
 
 internal object PluginDataDomainPaths {
     private val digest = Regex("[0-9a-f]{64}")
@@ -158,17 +151,7 @@ internal class PluginContextScope(private val closeWithOwner: Boolean = true) : 
 internal class PluginSettingsOwner(
     private val root: Path,
     private val storeFactory: (Path, CoroutineScope) -> DataStore<Preferences>,
-    private val migrationFactory: (LoadedPluginModule, SettingsMigrationModel) -> PluginSettingsMigration = { _, migration ->
-        error("settings migration implementation is unavailable: ${migration.implementationPoint}/${migration.implementationId}")
-    },
-    private val migrationTimeoutMillis: Long = 60_000,
-) : AutoCloseable {
-    private val stores = LinkedHashMap<SettingsScopeKey, StoreEntry>()
-    private var closed = false
-
-    init {
-        require(migrationTimeoutMillis > 0) { "settings migration timeout must be positive" }
-    }
+) {
 
     /** Process infrastructure only: cached stores retain paths and scopes, never a caller graph. */
     fun standard(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity, hostDomainId: String): DataStore<Preferences> =
@@ -239,464 +222,13 @@ internal class PluginSettingsOwner(
 
     }
 
-    @Synchronized
-    fun scoped(module: LoadedPluginModule, scope: PluginContextScope): DataStore<Preferences> {
-        check(!closed) { "plugin settings owner is closed" }
-        return ScopedPreferencesDataStore({ store(module) }, scope)
-    }
-
-    @Synchronized
-    private fun store(module: LoadedPluginModule): DataStore<Preferences> {
-        check(!closed) { "plugin settings owner is closed" }
-        val key = SettingsScopeKey(
-            module.plugin.identity.coordinate.groupId,
-            module.plugin.identity.coordinate.pluginId,
-            module.module.id,
-        )
-        val entry = stores[key]
-        if (entry != null) return entry.store
-        val opened = open(module)
-        stores[key] = opened
-        return opened.store
-    }
-
-    private fun open(module: LoadedPluginModule): StoreEntry {
-        val declaration = module.module.settings ?: throw PluginSettingsFailure(
-            PluginSettingsFailureCode.UNDECLARED,
-            module.settingsScopeLabel(),
-            "module does not declare a settings schema",
-        )
-        val coordinate = module.plugin.identity.coordinate
-        val relative = Paths.get(coordinate.groupId, coordinate.pluginId, module.module.id)
-        createNoFollowDirectories(root, relative)
-        val directory = root.resolve(relative)
-        val dataPath = SettingsAuthorityCoordinator(
-            directory = directory,
-            storeFactory = storeFactory,
-            migrationFactory = migrationFactory,
-            migrationTimeoutMillis = migrationTimeoutMillis,
-        ).prepare(module, declaration)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        return try {
-            StoreEntry(storeFactory(dataPath, scope), scope)
-        } catch (error: Throwable) {
-            scope.cancel()
-            throw error
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        if (closed) return
-        closed = true
-        stores.values.forEach { it.scope.cancel() }
-        stores.clear()
-    }
-
     private data class StoreEntry(
         val store: DataStore<Preferences>,
         val scope: CoroutineScope,
     )
-
-    private data class SettingsScopeKey(val groupId: String, val pluginId: String, val moduleId: String)
 }
 
 internal data class PluginSettingsBinding(val store: DataStore<Preferences>, val dataFile: Path)
-
-private class ScopedPreferencesDataStore(
-    private val delegate: () -> DataStore<Preferences>,
-    private val scope: PluginContextScope,
-) : DataStore<Preferences> {
-    override val data: Flow<Preferences>
-        get() {
-            scope.requireOpen()
-            return delegate().data
-                .onStart { scope.requireOpen() }
-                .onEach { scope.requireOpen() }
-        }
-
-    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
-        scope.requireOpen()
-        return delegate().updateData { current ->
-            scope.requireOpen()
-            transform(current).also { scope.requireOpen() }
-        }
-    }
-}
-
-internal enum class PluginSettingsFailureCode {
-    UNDECLARED,
-    CORRUPT_AUTHORITY,
-    CORRUPT_DATA,
-    MISSING_MIGRATION,
-    DOWNGRADE,
-    MIGRATION_FAILED,
-    STALE_AUTHORITY,
-}
-
-internal class PluginSettingsFailure(
-    val code: PluginSettingsFailureCode,
-    val settingsScope: String,
-    detail: String,
-    cause: Throwable? = null,
-) : IllegalStateException("plugin settings $settingsScope failed [$code]: $detail", cause)
-
-private class SettingsAuthorityCoordinator(
-    private val directory: Path,
-    private val storeFactory: (Path, CoroutineScope) -> DataStore<Preferences>,
-    private val migrationFactory: (LoadedPluginModule, SettingsMigrationModel) -> PluginSettingsMigration,
-    private val migrationTimeoutMillis: Long,
-) {
-    fun prepare(
-        module: LoadedPluginModule,
-        declaration: org.lsposed.lsprivilege.plugin.core.SettingsModel,
-    ): Path {
-        val frozen = PluginStoreTransactionLock.withLock(directory) {
-            recoverInterruptedPrepare()
-            freeze(module, declaration)
-        }
-        if (frozen is FrozenSettings.Ready) return directory.resolve(frozen.dataFile)
-        frozen as FrozenSettings.Prepare
-        var commitPlan = frozen
-        var recoveredFailure: Throwable? = null
-        try {
-            prepareBytes(module, frozen)
-        } catch (error: Throwable) {
-            if (frozen.defaultPolicy == SettingsDefaultPolicyModel.USE_DEFAULTS) {
-                Files.deleteIfExists(directory.resolve(frozen.preparedDataFile))
-                commitPlan = frozen.copy(sourceDataFile = null, chain = emptyList())
-                try {
-                    prepareBytes(module, commitPlan)
-                    recoveredFailure = error
-                } catch (fallbackError: Throwable) {
-                    fallbackError.addSuppressed(error)
-                    failPrepare(module, frozen, fallbackError)
-                }
-            } else {
-                failPrepare(module, frozen, error)
-            }
-        }
-        return try {
-            PluginStoreTransactionLock.withLock(directory) { commit(module, commitPlan, recoveredFailure) }
-        } catch (error: Throwable) {
-            failPrepare(module, commitPlan, error)
-        }
-    }
-
-    private fun freeze(
-        module: LoadedPluginModule,
-        declaration: org.lsposed.lsprivilege.plugin.core.SettingsModel,
-    ): FrozenSettings {
-        val authorityPath = directory.resolve(SETTINGS_AUTHORITY)
-        val authorityBytes = if (Files.exists(authorityPath, LinkOption.NOFOLLOW_LINKS)) {
-            requireNoFollowFile(directory, authorityPath)
-            Files.readAllBytes(authorityPath)
-        } else {
-            null
-        }
-        val decoded = authorityBytes?.let { bytes ->
-            runCatching { decodeSettingsAuthority(bytes) }.getOrElse { error ->
-                if (declaration.defaultPolicy == SettingsDefaultPolicyModel.FAIL_CLOSED) {
-                    val failure = PluginSettingsFailure(
-                        PluginSettingsFailureCode.CORRUPT_AUTHORITY,
-                        module.settingsScopeLabel(),
-                        error.message ?: "settings authority is corrupt",
-                        error,
-                    )
-                    recordFailure(module, null, declaration.schemaVersion, failure)
-                    throw failure
-                }
-                null
-            }
-        }
-        if (authorityBytes != null && decoded == null) {
-            return preparePlan(
-                expectedAuthority = authorityBytes,
-                sourceDataFile = null,
-                generation = freshGeneration(),
-                fromVersion = null,
-                toVersion = declaration.schemaVersion,
-                chain = emptyList(),
-                defaultPolicy = declaration.defaultPolicy,
-            )
-        }
-        val legacy = directory.resolve(LEGACY_SETTINGS_FILE)
-        val legacyExists = authorityBytes == null && Files.exists(legacy, LinkOption.NOFOLLOW_LINKS)
-        val currentVersion = decoded?.schemaVersion ?: if (legacyExists) 0L else null
-        val currentDataFile = decoded?.dataFile ?: if (currentVersion == 0L) LEGACY_SETTINGS_FILE else null
-        if (currentVersion == null) {
-            return preparePlan(
-                expectedAuthority = authorityBytes,
-                sourceDataFile = null,
-                generation = freshGeneration(),
-                fromVersion = null,
-                toVersion = declaration.schemaVersion,
-                chain = emptyList(),
-                defaultPolicy = declaration.defaultPolicy,
-            )
-        }
-        val activeDataError = runCatching {
-            validateDataFile(requireNotNull(currentDataFile))
-        }.exceptionOrNull()
-        if (activeDataError != null) {
-            val failure = PluginSettingsFailure(
-                PluginSettingsFailureCode.CORRUPT_DATA,
-                module.settingsScopeLabel(),
-                activeDataError.message ?: "active settings data is missing or corrupt",
-                activeDataError,
-            )
-            if (declaration.defaultPolicy == SettingsDefaultPolicyModel.FAIL_CLOSED) {
-                recordFailure(module, currentVersion, declaration.schemaVersion, failure)
-                throw failure
-            }
-            return preparePlan(
-                expectedAuthority = authorityBytes,
-                sourceDataFile = null,
-                generation = freshGeneration(decoded?.generation),
-                fromVersion = currentVersion,
-                toVersion = declaration.schemaVersion,
-                chain = emptyList(),
-                defaultPolicy = declaration.defaultPolicy,
-            )
-        }
-        if (currentVersion == declaration.schemaVersion) {
-            val active = requireNotNull(currentDataFile)
-            if (decoded?.packageIdentity != module.plugin.identity.directoryName) {
-                val next = requireNotNull(decoded).copy(
-                    generation = decoded.generation + 1,
-                    packageIdentity = module.plugin.identity.directoryName,
-                )
-                atomicWrite(authorityPath, encodeSettingsAuthority(next))
-            }
-            Files.deleteIfExists(directory.resolve(SETTINGS_FAILURE))
-            return FrozenSettings.Ready(active)
-        }
-        if (currentVersion > declaration.schemaVersion) {
-            val failure = PluginSettingsFailure(
-                PluginSettingsFailureCode.DOWNGRADE,
-                module.settingsScopeLabel(),
-                "authority schema $currentVersion is newer than requested ${declaration.schemaVersion}",
-            )
-            recordFailure(module, currentVersion, declaration.schemaVersion, failure)
-            throw failure
-        }
-        val chain = migrationChain(currentVersion, declaration.schemaVersion, declaration.migrations)
-        if (chain == null && declaration.defaultPolicy == SettingsDefaultPolicyModel.FAIL_CLOSED) {
-            val failure = PluginSettingsFailure(
-                PluginSettingsFailureCode.MISSING_MIGRATION,
-                module.settingsScopeLabel(),
-                "no contiguous migration from $currentVersion to ${declaration.schemaVersion}",
-            )
-            recordFailure(module, currentVersion, declaration.schemaVersion, failure)
-            throw failure
-        }
-        return preparePlan(
-            expectedAuthority = authorityBytes,
-            sourceDataFile = currentDataFile.takeIf { chain != null },
-            generation = freshGeneration(decoded?.generation),
-            fromVersion = currentVersion,
-            toVersion = declaration.schemaVersion,
-            chain = chain.orEmpty(),
-            defaultPolicy = declaration.defaultPolicy,
-        )
-    }
-
-    private fun preparePlan(
-        expectedAuthority: ByteArray?,
-        sourceDataFile: String?,
-        generation: Long,
-        fromVersion: Long?,
-        toVersion: Long,
-        chain: List<SettingsMigrationModel>,
-        defaultPolicy: SettingsDefaultPolicyModel,
-    ): FrozenSettings.Prepare {
-        val prepared = ".preparing-${UUID.randomUUID()}.preferences_pb"
-        atomicWrite(
-            directory.resolve(SETTINGS_PREPARE_LEDGER),
-            JsonObject(
-                mapOf(
-                    "preparedDataFile" to JsonPrimitive(prepared),
-                    "publishedDataFile" to JsonPrimitive(dataFile(generation)),
-                ),
-            ).toString().encodeToByteArray(),
-        )
-        return FrozenSettings.Prepare(
-            expectedAuthority = expectedAuthority,
-            sourceDataFile = sourceDataFile,
-            preparedDataFile = prepared,
-            publishedDataFile = dataFile(generation),
-            generation = generation,
-            fromVersion = fromVersion,
-            toVersion = toVersion,
-            chain = chain,
-            defaultPolicy = defaultPolicy,
-        )
-    }
-
-    private fun prepareBytes(module: LoadedPluginModule, frozen: FrozenSettings.Prepare) {
-        val prepared = directory.resolve(frozen.preparedDataFile)
-        frozen.sourceDataFile?.let { name ->
-            val source = directory.resolve(name)
-            requireNoFollowFile(directory, source)
-            Files.copy(source, prepared, StandardCopyOption.COPY_ATTRIBUTES)
-        }
-        if (frozen.sourceDataFile == null) {
-            Files.createFile(prepared)
-        }
-        if (frozen.sourceDataFile == null && frozen.chain.isEmpty()) {
-            requireNoFollowFile(directory, prepared)
-            return
-        }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val store = storeFactory(prepared, scope)
-            if (frozen.chain.isNotEmpty()) {
-                frozen.chain.forEach { step ->
-                    val migration = migrationFactory(module, step)
-                    runBlocking {
-                        withTimeout(migrationTimeoutMillis) {
-                            store.updateData(migration::migrate)
-                        }
-                    }
-                }
-            }
-            runBlocking { withTimeout(migrationTimeoutMillis) { store.data.first() } }
-        } finally {
-            scope.cancel()
-        }
-        requireNoFollowFile(directory, prepared)
-    }
-
-    private fun validateDataFile(name: String) {
-        validatePreferencesDataFile(directory, name, storeFactory, migrationTimeoutMillis)
-    }
-
-    private fun freshGeneration(minimum: Long? = null): Long {
-        val existing = Files.list(directory).use { paths ->
-            paths.map { it.fileName.toString() }
-                .filter(SETTINGS_DATA_FILE::matches)
-                .mapToLong { name -> name.removePrefix("preferences-").removeSuffix(".preferences_pb").toLong() }
-                .max().orElse(0L)
-        }
-        return maxOf(existing, minimum ?: 0L) + 1
-    }
-
-    private fun failPrepare(
-        module: LoadedPluginModule,
-        frozen: FrozenSettings.Prepare,
-        error: Throwable,
-    ): Nothing {
-        PluginStoreTransactionLock.withLock(directory) {
-            Files.deleteIfExists(directory.resolve(frozen.preparedDataFile))
-            val activeDataFile = runCatching {
-                decodeSettingsAuthority(Files.readAllBytes(directory.resolve(SETTINGS_AUTHORITY))).dataFile
-            }.getOrNull()
-            if (activeDataFile != frozen.publishedDataFile) {
-                Files.deleteIfExists(directory.resolve(frozen.publishedDataFile))
-            }
-            Files.deleteIfExists(directory.resolve(SETTINGS_PREPARE_LEDGER))
-            recordFailure(module, frozen.fromVersion, frozen.toVersion, error)
-        }
-        if (error is PluginSettingsFailure) throw error
-        throw PluginSettingsFailure(
-            PluginSettingsFailureCode.MIGRATION_FAILED,
-            module.settingsScopeLabel(),
-            error.message ?: error::class.java.name,
-            error,
-        )
-    }
-
-    private fun commit(
-        module: LoadedPluginModule,
-        frozen: FrozenSettings.Prepare,
-        recoveredFailure: Throwable?,
-    ): Path {
-        val authorityPath = directory.resolve(SETTINGS_AUTHORITY)
-        val current = if (Files.exists(authorityPath, LinkOption.NOFOLLOW_LINKS)) Files.readAllBytes(authorityPath) else null
-        if (!sameBytes(current, frozen.expectedAuthority)) {
-            throw PluginSettingsFailure(
-                PluginSettingsFailureCode.STALE_AUTHORITY,
-                module.settingsScopeLabel(),
-                "settings authority changed while migration was preparing",
-            )
-        }
-        val prepared = directory.resolve(frozen.preparedDataFile)
-        val published = directory.resolve(frozen.publishedDataFile)
-        if (Files.exists(prepared, LinkOption.NOFOLLOW_LINKS)) {
-            Files.move(prepared, published, StandardCopyOption.ATOMIC_MOVE)
-        }
-        val authority = SettingsAuthority(
-            frozen.toVersion,
-            frozen.generation,
-            frozen.publishedDataFile,
-            module.plugin.identity.directoryName,
-            frozen.chain.lastOrNull()?.idempotencyKey.takeIf { recoveredFailure == null },
-        )
-        atomicWrite(authorityPath, encodeSettingsAuthority(authority))
-        Files.deleteIfExists(directory.resolve(SETTINGS_PREPARE_LEDGER))
-        if (recoveredFailure == null) {
-            Files.deleteIfExists(directory.resolve(SETTINGS_FAILURE))
-        } else {
-            recordFailure(module, frozen.fromVersion, frozen.toVersion, recoveredFailure)
-        }
-        return published
-    }
-
-    private fun recoverInterruptedPrepare() {
-        val ledger = directory.resolve(SETTINGS_PREPARE_LEDGER)
-        if (!Files.exists(ledger, LinkOption.NOFOLLOW_LINKS)) return
-        val ledgerValue = runCatching {
-            kotlinx.serialization.json.Json.parseToJsonElement(Files.readAllBytes(ledger).toString(Charsets.UTF_8)).jsonObject
-        }.getOrNull()
-        val preparedName = ledgerValue?.get("preparedDataFile")?.jsonPrimitive?.content
-        val publishedName = ledgerValue?.get("publishedDataFile")?.jsonPrimitive?.content
-        val activeName = runCatching {
-            decodeSettingsAuthority(Files.readAllBytes(directory.resolve(SETTINGS_AUTHORITY))).dataFile
-        }.getOrNull()
-        if (preparedName != null && preparedName != activeName && SETTINGS_PREPARED_FILE.matches(preparedName)) {
-            Files.deleteIfExists(directory.resolve(preparedName))
-        }
-        if (publishedName != null && publishedName != activeName && SETTINGS_DATA_FILE.matches(publishedName)) {
-            Files.deleteIfExists(directory.resolve(publishedName))
-        }
-        Files.deleteIfExists(ledger)
-    }
-
-    private fun recordFailure(
-        module: LoadedPluginModule,
-        fromVersion: Long?,
-        toVersion: Long,
-        error: Throwable,
-    ) {
-        atomicWrite(
-            directory.resolve(SETTINGS_FAILURE),
-            JsonObject(
-                mapOf(
-                    "scope" to JsonPrimitive(module.settingsScopeLabel()),
-                    "fromVersion" to JsonPrimitive(fromVersion ?: -1),
-                    "toVersion" to JsonPrimitive(toVersion),
-                    "code" to JsonPrimitive((error as? PluginSettingsFailure)?.code?.name ?: PluginSettingsFailureCode.MIGRATION_FAILED.name),
-                    "detail" to JsonPrimitive(error.message ?: error::class.java.name),
-                ),
-            ).toString().encodeToByteArray(),
-        )
-    }
-}
-
-private sealed interface FrozenSettings {
-    data class Ready(val dataFile: String) : FrozenSettings
-    data class Prepare(
-        val expectedAuthority: ByteArray?,
-        val sourceDataFile: String?,
-        val preparedDataFile: String,
-        val publishedDataFile: String,
-        val generation: Long,
-        val fromVersion: Long?,
-        val toVersion: Long,
-        val chain: List<SettingsMigrationModel>,
-        val defaultPolicy: SettingsDefaultPolicyModel,
-    ) : FrozenSettings
-}
 
 private data class SettingsAuthority(
     val schemaVersion: Long,
@@ -716,23 +248,6 @@ private data class SettingsMigrationOutputFact(
     val digest: String,
 ) {
     fun prepared() = MigrationPreparedObject(id, mediaType, HostObjectRef(key, length, digest))
-}
-
-private fun migrationChain(
-    fromVersion: Long,
-    toVersion: Long,
-    declarations: List<SettingsMigrationModel>,
-): List<SettingsMigrationModel>? {
-    val byFrom = declarations.associateBy(SettingsMigrationModel::fromVersion)
-    val result = ArrayList<SettingsMigrationModel>()
-    var current = fromVersion
-    while (current < toVersion) {
-        val step = byFrom[current] ?: return null
-        if (step.toVersion > toVersion) return null
-        result += step
-        current = step.toVersion
-    }
-    return result.takeIf { current == toVersion }
 }
 
 private fun encodeSettingsAuthority(value: SettingsAuthority): ByteArray = JsonObject(
@@ -1145,9 +660,6 @@ private class FrozenSettingsDataMigrationAuthority(
 
 private data class MigrationFileIdentity(val length: Long, val sha256: String)
 
-private fun LoadedPluginModule.settingsScopeLabel(): String =
-    "${plugin.identity.coordinate.groupId}:${plugin.identity.coordinate.pluginId}/${module.id}"
-
 private fun dataFile(generation: Long) = "preferences-$generation.preferences_pb"
 
 private fun sameBytes(first: ByteArray?, second: ByteArray?): Boolean = when {
@@ -1505,8 +1017,5 @@ internal fun canonicalPluginLocale(value: String): String {
 
 private const val LEGACY_SETTINGS_FILE = "preferences.preferences_pb"
 private const val SETTINGS_AUTHORITY = "settings-authority.json"
-private const val SETTINGS_FAILURE = "settings-failure.json"
-private const val SETTINGS_PREPARE_LEDGER = "settings-migration-preparing.json"
 private const val SETTINGS_DATA_MIGRATION_PREPARE_LEDGER = "settings-data-migration-preparing"
 private val SETTINGS_DATA_FILE = Regex("preferences-[1-9][0-9]*\\.preferences_pb")
-private val SETTINGS_PREPARED_FILE = Regex("\\.preparing-[0-9a-f-]+\\.preferences_pb")
