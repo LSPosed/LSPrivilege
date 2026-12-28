@@ -2795,6 +2795,8 @@ Resource 持久化当前实现：原 FileResourceLibrary 已切至 Room3 3.0.3 +
 
 2026-12-28 上述包资源 codec 路径已被用户批准的框架 JSON 路径原位替换：包数据不构造 codec、不要求源 Kotlin 类；原 Jackson 解析对象正文，原 SQL 投影后逐候选验证请求字段，再执行来源选择。纯数据 Feature 的显式 Resource 加入捕获域视图，普通代码 Feature 的私有包视图保留；不增加解释指纹、配置管理或迁移协议。API36 原 Diagnose 两项受影响用例2/0/0/0，细节见同一设计入口。
 
+2026-12-28 Extractor／Custom 本地消费接线：DiagnoseExtractor 是普通具体类 Operation，独立 bundled DiagnoseCustomCaller 通过原 generated factory 构造注入后直接调用；Host继续使用原StandardBindingPlan／ScopedOperations，不增加proxy或transport。双域所选版本、Host同PID、撤出与runtime close后持有对象及原异常已在API36新单项1/0验证。旧无消费者OperationType有限分类树已删除；不表示Lua/JS引擎或实际提取算法完成。
+
 2026-12-28：Host 插件升级迁移协议已按用户决定删除，包括 SDK 声明、Manager/Bootstrap 命令、协调器、状态表与恢复入口。Room 自身 schema 升级和 Resource／Artifact 原子发布、引用与冻结职责保留；插件兼容处理由作者在自身服务中完成。
 
 Resource 启动恢复现由原 PluginManager.buildRuntime 在 caller 准入前调用；扫描依据当前 Room 数据库，已删除对旧 JSON 索引存在性的依赖。Diagnose 复用实际发布事务失败形成的遗留对象，核对普通运行准备清除 Room 准备行及物理内容，并保留尚有 FrozenExport lease 的已删除资源供晚读取。该场景没有杀死进程，不作为进程死亡或断电恢复的替代证据。

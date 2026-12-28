@@ -30,7 +30,7 @@
 3. bundled Diagnose 及后续真实插件从 `PluginContext` 获取 locale、package files、persistent data/cache、DataStore、Resource/Artifact 与 contextual logger。
 4. Operation-only Provider 安装后保持被动，直到另一 exact caller 在 domain activation 中解析并调用它。
 5. data-only/profile package 不含代码，仍能成为 Resource/Artifact 输入。
-6. Custom 只通过公开 Operation 元数据和 exact `PluginProxy` 调用已发布能力。
+6. Custom 在捕获域内使用普通 Operation 的精确绑定和本地对象调用；不恢复已退役的 PluginProxy／OperationValue 分发。
 7. 本次 selected exact Operation contribution 声明 decision capability 时，该 physical run 的 worker 可请求 Host 决策；Attack/AttackSession 只负责调用、不声明此能力。同一 Attack 调用未声明的 contribution 时，对应 physical run 不创建该 lane。
 8. 外部独立 Gradle fixture 只通过发布坐标消费 API、KSP、package plugin 和共享 contract artifact，并生成 Host 可装载 package。
 
@@ -510,11 +510,16 @@ manifest module必须显式区分是否含JVM/code registration。仅含`data/re
 
 #### Extractor
 
-Extractor不新增Host registry。它实现公开Operation、ResourceCodec/Matcher或普通Extension Point；caller/domain activation保存exact selection。文件类型/ResourceType只能筛选候选，不能在多个实现中按加载顺序决定。真正Extractor算法和设备证据由后续插件任务拥有；本批用外部fixture及Diagnose测试普通Host承载。
+Extractor 不新增 Host registry 或专用接口；提取能力以普通 Operation 发布，统一服务聚合可用原 contribution／extension point。调用者使用原构造注入或 `operations.resolve<T>()`，精确选择仍由既有 caller/domain binding 决定；文件类型不能替代有歧义时的精确选择。真正 Extractor 算法及其设备证据属于具体插件任务，本步骤仅闭合普通 Host 承载。
 
 #### Custom
 
-公开`PluginInstallationRef`和`PluginProxy`只允许枚举该exact installation发布的Operation descriptor，并在当前process/runtime把动态调用者的中立结构值投影为本地合同参数后调用dispatcher；当前名为`OperationValue`的树不得因此被解释为Operation transport。Host仍检查installation在Custom caller domain启用和contract shape；它不检查或推断普通Operation的transportability，不自动启动另一个physical run，也不反射implementation或公开ClassLoader/Host internal context。若目标能力必须跨进程，该contract owner需发布一个显式local forwarding implementation；Custom只看见同一Operation合同。中立结构值及Resource contract子集/超集投影由同一批后续差异细化，Resource API不得依赖Operation命名。Custom engine（Lua/JS/WebUI）以后只需适配此port；具体引擎不在本批。
+按现行“先绑定普通对象再使用、Operation 只做本地调用”的已批准合同，Custom 调用者也使用同一注入／resolve 路径，直接调用普通方法并接收原返回值／异常。域内选定的具体版本随捕获图固定；禁用、撤出或 runtime close 不撤销已被调用者持有的普通对象。不额外套 PluginProxy、OperationValue、dispatcher、调用关闭门或自动 Container；调用者明确需要跨进程时使用独立 Container 能力。
+
+本段取代旧 PluginInstallationRef／PluginProxy 动态中立值分发要求，与 felix-connect-plugin-runtime 的已批准普通 Operation 语义一致，不恢复已删除 API。尚未选择的 Lua/JS/WebUI 引擎及其动态语言适配不在本批，也不以本地 Kotlin 对象调用证明这些引擎已经可用。
+
+**步骤9实际接线与验收（dc0f526c）。** 使用真实 Diagnose 的普通具体类 Extractor Operation，以及现有独立 diagnose-plan-provider 产物中的 Custom Operation 调用者；Custom 构造参数直接注入 Extractor。原 SDK、精确图、生成 factory、Host binding 已承担此路径，只有实际用例暴露缺口才修改对应原层。一个新增 Diagnose 设备方法验证两个域选择不同 Extractor 版本，管理撤出／runtime close 后仍直接调用，caller/Extractor PID 与测试进程相同；launcher 若被调用立即失败，并核对原业务异常而非专用结果包装。不得为了“有 Host 改动”再创建一个专用适配层。API36 实际新增方法于2026-12-28 21:39:06通过，1/0/0/0；原始结果 shared/build/outputs/android-runtime-qualification/custom-local-extractor/junit.xml，日志 shared/build/diagnose-custom-extractor-local-catalog.log。首轮仅因测试假定 Feature 单 bundle 而失败，已按真实目录定位 publication 后复验同一方法；未重复旧多版本／Container测试。原 Host/factory/binding 无需新增生产适配层；删除全库无源码消费者的旧 OperationType／BuiltinOperationType 有限类型树，删除后 :plugin-devel:api:compileKotlin 通过（1s）；按现有 updatePluginApiDump 同步公开快照，再独立运行 checkPluginApiDump 通过（1s），对应审查阻断按原条件关闭。只补必要 API 删除检查，不重跑设备用例。
+
 
 #### Tool capability
 
@@ -601,7 +606,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 3. **Repository/update/trust**：repository config/catalog/Ed25519 verification/download/update policy与active-object保护；退出条件是verified catalog原子替换、失败保留LKG catalog、本地导入不受签名限制。
 4. **Context services**：公开API和`PluginRuntimeEnvironment/ContextFactory`补locale/bundle、files/storage/DataStore/logger/lifecycle，删除固定en-US占位；Diagnose逐项真实消费。
 5. **Resource/Artifact/Exporter**：object store、完整ResourceLibrary、import/hooks/copy-on-edit、ArtifactStore、ExportCoordinator与migration；退出条件是事务崩溃恢复和source/output failure不改变现有refs/outcome。
-6. **Runtime kinds/toolchain/contracts**：删除普通Operation透明transport面与`NESTED_OPERATION`自动physical run，保留当前runtime内local proxy/dispatcher；完成data-only、Extractor普通binding、Custom local PluginProxy、tool binding、published SDK/contract external fixture和platform payload validation；Desktop actual保持NOT_RUN。
+6. **Runtime kinds/toolchain/contracts**：删除普通Operation透明transport面与`NESTED_OPERATION`自动physical run，保留当前runtime内local proxy/dispatcher；完成data-only、Extractor普通binding、Custom普通本地调用、tool binding、published SDK/contract external fixture和platform payload validation；Desktop actual保持NOT_RUN。
 7. **Worker services/tooling与双域**：把Container root bootstrap metadata从普通Operation transport中分离，完成容器内Operation闭包实例化/local dispatch、optional decision、bounded log writer、单一terminal集成、D8/package publish，以及APP_UID/Shizuku真实identity、PFD/workspace、stop/death/close parity；退出条件是真实Android独立进程覆盖两个域在pending decision/log drain时death/stop、`gl-bvj`原Shizuku PID-absence条件关闭，以及external SDK clean build。
 8. **Completion audit**：逐条映射六份spec、既有deferred Beads和真实代码/测试/设备证据；只有所有Android Host非UI要求有直接证据、无UI依赖和无残留占位/假adapter时，才解除UI暂停。
 
@@ -614,7 +619,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 | staging/provenance/repository/update | `shared/.../plugin/host/distribution/`；Android URI/HTTP adapter在`androidMain` |
 | Context/files/storage/localization/settings | public types在`plugin-devel/api`；Host实现于`shared/.../plugin/host/context/` |
 | object/resource/artifact/export | public ports在`plugin-devel/api`；Host实现于`shared/.../plugin/host/value/` |
-| runtime kinds/Custom/tool binding | public descriptor/proxy在API；resolution于`plugin/host`，KSP/package plugin负责生成和artifact |
+| runtime kinds/Custom/tool binding | 普通 Operations API；精确 binding 于`plugin/host`，KSP/package plugin负责生成和artifact |
 | decision/log/terminal | wire/共享状态机在`jvmSharedMain`; Android carrier/进程adapter在`androidMain`; 复用现有RunHost终结owner |
 | SDK publication/D8/package | `plugin-devel/api`, `operation-ksp`, `package-gradle-plugin`, `tools/tests` external fixtures |
 
@@ -633,7 +638,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 | repository/update |签名向量、catalog atomic LKG、digest mismatch、downgrade/update policy、active lease | Android网络下载取消/重启恢复；可用本地受控HTTP fixture | 不证明线上服务端SLA |
 | context | locale fallback locator、path/symlink、DataStore migration、closed scope/logger identity | Diagnose App process与独立worker读取真实files/storage/settings/log | 不证明插件必须使用Fluent |
 | resource/artifact/export | contract-aware CRUD/import、original source object保留、显式一步converter、target parser、migration CAS、transaction interruption、revision conflict、copy-on-edit、stream budget、sink partial failure | Android URI/MediaStore或SAF adapter；大文件不整块载入 | 不证明具体Extractor/profile正确 |
-| runtime kinds/contracts | data-only无ClassLoader、Custom exact local proxy、tool conflict、external Maven fixture、本地调用不创建physical run | 外部fixture root由Android Host App UID Container bootstrap后在worker内调用本地provider Operation | 不证明透明跨进程Operation、Shizuku/Desktop支持 |
+| runtime kinds/contracts | data-only无ClassLoader、Custom精确绑定后的本地调用、tool conflict、external Maven fixture、本地调用不创建physical run | 外部fixture root由Android Host App UID Container bootstrap后在worker内调用本地provider Operation | 不证明透明跨进程Operation、Shizuku/Desktop支持 |
 | worker/tooling | decision状态交错、bounded queue、terminal single-publication、D8/package negative cases |真实APP_UID与Shizuku独立worker在pending decision/log drain时stop/death，归档PID/UID/PFD/workspace/终态/cleanup；Shizuku须关闭`gl-bvj`原PID-absence门 | 不证明攻击成功或external effect NONE |
 
 每批运行定点测试后，适用全量入口至少包括：
