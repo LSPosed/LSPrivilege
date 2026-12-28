@@ -16,6 +16,7 @@
 >
 > **2026-12-27 Container 增量**：原载体已移除强制 OperationRef/OperationValue 和 plugin.conf 重建；共享标准准备函数接入 worker。Mondrian API36 Debug 的真实 Diagnose 已验证保存的挂起函数值、无注解对象图的 alias/cycle、原返回类型和远端具体异常/堆栈；首例 Host/worker PID 为 26127/26155。2026-12-28 原链另已接通捕获 Context/Settings/Storage 的原数据代，以及 Resource 原 Host 存储 authority / worker 业务处理；真实 Diagnose 新增一例验证迁移后旧代写入不影响新代、删除后的已物化快照和捕获 ref、worker codec/reader（Host/worker 31036/31067，1/0）。Artifact/流式导出、第三方函数来源、完整取消及 minified 资格仍未完成，不当作步骤8整体通过。
 > **2026-12-28 大图增量**：初始图、Resource存储参数/回复及结果图沿原RunHost命令/事件流分片并逐片确认，启动/Terminal分别等待图完整；原Binder parcel检查保留。真实Diagnose以4倍实际parcel大小及两条并发Resource链取得1/0（Host/worker32117/32147）。接收端仍组装普通对象图；Artifact流式内容、独立结果内容owner及完整取消/断链矩阵仍未完成。
+> **2026-12-28 既有冻结内容增量**：捕获的 SDK ArtifactSnapshot/冻结payload加入原PFD输入及精确全集校验，输入与返回各有独立保留；原DataContentRetention/包材料owner继续负责内容寿命。真实Diagnose验证删除原记录、准备前关闭源对象、多次open与旧reader继续，以及worker退出后返回内容首次读取，1/0（Host/worker1186/1246）。这里只接通预先持有内容；动态Artifact authority/observe/ingest和新worker内容接管仍未完成。
 >
 > **本页优先级**：§0 是当前全局 authority。后续 A0–A6、旧 D7 及历次局部图继续保留沿革和子系统细节；旧内容不得覆盖本节当前状态。
 
@@ -86,7 +87,7 @@ flowchart TB
     RUNSNAP["FrozenRunSnapshot\none-shot split"]
     RUNPARTS["FrozenRunParts\nstandard physical preparation + callable graph"]
     RUNMAT["explicit PluginRunLauncher\nJVM: LocalPluginRunLauncher\nAndroid: AppUidPluginRunLauncher"]
-    PREPARED["PreparedPluginRun\nphysical descriptor + keyed inputs\ncallable graph stays separate"]
+    PREPARED["PreparedPluginRun\nphysical descriptor + keyed inputs including frozen payloads\ncallable graph stays separate"]
     RUNRUNTIME["PluginRunRuntime lifecycle owner\nexplicit execution callback; old registry reconstruction removed"]
     RUNREG["prepareAndroidContainerExecution\nshared prepareAndroidCaller + fresh coroutine\ncaptured Context + original data generations"]
     RUNRESOURCE["original FileResourceLibrary storage authority\nRoom/content/revision retention in Host"]

@@ -530,6 +530,16 @@ ArtifactStore在原PluginDataRuntime.ArtifactManagerImpl执行observe/ingest/sna
 
 前序构建被再次生成的数字后缀.kt/.class/.dex阻断，未进入设备：shared/build/diagnose-container-large-graphs.log、diagnose-container-large-graphs-clean.log、diagnose-container-large-graphs-materialized.log保留原失败/取消事实。jcmd与lsof定位Gradle读取重复dex；brctl status直接显示CloudDocs Needs Apply Changes正在回灌本工程.gradle/build产物。用户明确批准短暂暂停本机iCloud Drive后清理并验证，监督进程finally恢复原bird与CloudDocs进程，验证结束ps状态S/Ss；未修改账号或云同步配置，不把同步进程常驻暂停当修复。本轮未解决同步队列持续污染的长期原因。
 
+**已持有冻结内容的捕获与返回增量（2026-12-28）。** 本段先落实上文允许的启动输入扩展：SDK snapshot/source 的 open/read 是同步接口，启动前已有不可变内容可经原 PFD 完整交付，使图解码后直接取得本地可读材料，不在同步解码中等待网络。PhysicalRunDescriptor 格式升为5，payload 的 ID、长度、digest 进入原 inputFacts 精确全集验证；PreparedPluginRun/LocalRunMaterializer 复用原流式复制、密封和校验，不建立新对象仓库或动态结果 PFD。此实施次序只完成预先持有内容，不替代运行期 Artifact authority/observe/ingest。
+
+ContainerGraphCodec 只适配 SDK 的冻结 payload、RuntimeArtifactSnapshot 及三类既有 FrozenExportSource；插件自定义 ReadablePayload 仍按普通业务图处理，不在 Host 提前 open。捕获直接 fork 原 DataContentRetention 或包材料 owner，不按已可能删除的 ArtifactRef 再查询。物理输入副本随原准备 owner 关闭/转移；codec 另持结果解码副本，返回对象再取得独立保留后 codec 关闭。既有 reader 保持独立游标与保留。worker 返回已交付内容时仅返回原内容身份，Host 无需复制第二份 bytes，返回对象不依赖 worker/workspace 存活。已关闭的 worker payload 不允许借身份编码重新获得可用对象。
+
+真实 Diagnose 新增 frozenPayloadsSurviveSourceCloseAndWorkerExit：原 Artifact 删除后捕获旧 snapshot，图捕获完成但 PFD 准备前关闭源对象；worker 验证 source 别名、两次 open 独立游标、关闭 snapshot 后旧 reader 读完128KiB；同时携带包内 Artifact。Container 返回后先确认 worker PID 已不存在，再首次打开返回的用户及包内 snapshot。Mondrian b4541958/API36 Debug 首次 XML2026-12-28T02:27:01，1/0/0/0，Host/worker32654/32685；审查提出输入 retention 显式释放边界后修正，针对受影响的同一场景验证 XML2026-12-28T02:34:22，1/0/0/0，Host/worker1186/1246，构建23s。原始结果分别为 build/androidApp/outputs/container-qualification/frozen-payloads-success 与 frozen-payloads-ownership-success；日志 shared/build/diagnose-container-frozen-payloads.log 与 diagnose-container-frozen-payloads-ownership.log。验证临时暂停同步均由 finally 恢复，末次 ps 为S/Ss；未重跑旧成功用例。
+
+作者自检沿已删除记录→捕获→源关闭→输入复制→worker关闭snapshot但reader继续→worker死亡→Host晚读取核对原链。非作者 container_frozen_payload_review（gpt-6-luna/xhigh，只读）定点确认 FCP-1 输入 retention 显式释放遗漏已关闭，无本批剩余阻断；没有另跑测试。
+
+此证据不覆盖 worker 新产生内容的回传、运行期 ArtifactStore 工厂/observe/ingest、全部 FrozenExportSource 导出消费、失败/取消矩阵；这些仍按上文原目标接线，gl-luo.5 保持 in_progress。首轮 compileAndroidMain 的递归类型推断错误已以明确 payload 类型修正，原失败日志 container-frozen-payload-input-compile.log 保留，不改写为通过。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
