@@ -237,6 +237,87 @@ class DiagnoseContainer(private val context: PluginContext) {
         return listOf(caller, reply.pid, reply.bytes)
     }
 
+    suspend fun verifyInFlightCancellation(container: Container): List<Int> = coroutineScope {
+        val storage = context.storage
+        val store = context.artifacts
+        val caller = Process.myPid()
+        val started = storage.resolveData("container-cancellation-started")
+        val cleaned = storage.resolveData("container-cancellation-cleaned")
+        val execution = launch {
+            container.execute {
+                coroutineScope {
+                    val observed = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    launch { store.observe("diagnose.container.cancellation").collect { observed.complete(Unit) } }
+                    observed.await()
+                    try {
+                        Files.writeString(storage.resolveData("container-cancellation-started"), "${Process.myPid()}\n")
+                        kotlinx.coroutines.awaitCancellation()
+                    } finally {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            // Cleanup still needs the captured Host service after cancellation reaches the body.
+                            check(store.observe("diagnose.container.cancellation").first().isEmpty())
+                            Files.writeString(storage.resolveData("container-cancellation-cleaned"), Process.myPid().toString())
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            var readyPid: Int? = null
+            while (execution.isActive && readyPid == null) {
+                readyPid = runCatching {
+                    Files.readString(started).takeIf { it.endsWith('\n') }?.removeSuffix("\n")?.toIntOrNull()
+                }.getOrNull()
+                if (readyPid == null) delay(10)
+            }
+            check(execution.isActive) { "Worker did not reach cancellation readiness" }
+            val worker = requireNotNull(readyPid)
+            check(worker != caller)
+            execution.cancelAndJoin()
+            check(execution.isCancelled)
+            check(Files.readString(cleaned).toInt() == worker)
+            val gone = runCatching { android.system.Os.kill(worker, 0) }.exceptionOrNull()
+            check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+            check(store.observe("diagnose.container.cancellation").first().isEmpty())
+            listOf(caller, worker)
+        } finally { execution.cancelAndJoin() }
+    }
+
+    suspend fun verifyWorkerDeath(container: Container): List<Int> {
+        val storage = context.storage
+        val store = context.artifacts
+        val caller = Process.myPid()
+        var infrastructureFailure = false
+        try {
+            container.execute {
+                check(Process.myPid() != caller) { "Worker death scenario must never execute in the Host" }
+                check(store.observe("diagnose.container.death").first().isEmpty())
+                Files.writeString(storage.resolveData("container-dead-worker"), Process.myPid().toString())
+                try {
+                    Process.killProcess(Process.myPid())
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    Files.writeString(storage.resolveData("container-death-finally"), "unexpected")
+                }
+            }
+        } catch (_: RunInfrastructureFailure) {
+            infrastructureFailure = true
+        }
+        check(infrastructureFailure) { "Worker death was not reported as infrastructure failure" }
+        val worker = Files.readString(storage.resolveData("container-dead-worker")).toInt()
+        check(worker != caller)
+        check(!Files.exists(storage.resolveData("container-death-finally")))
+        val gone = runCatching { android.system.Os.kill(worker, 0) }.exceptionOrNull()
+        check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+        // The same launcher must release its run slot and accept the next execution after Binder death.
+        val nextWorker = container.execute {
+            check(store.observe("diagnose.container.death").first().isEmpty())
+            Process.myPid()
+        }
+        check(nextWorker != caller && nextWorker != worker)
+        return listOf(caller, worker, nextWorker)
+    }
+
     suspend fun verifyArtifactTerminalCleanup(container: Container): List<Int> {
         val store = context.artifacts
         val caller = Process.myPid()

@@ -40,6 +40,12 @@ class DiagnoseContainerDeviceTest {
     fun independentlyCompiledCallablesKeepBothVersionsAfterWithdrawal() = verify("verifyVersionedCallables")
 
     @Test
+    fun inFlightCancellationFinishesWorkerCleanupBeforeReturning() = verify("verifyInFlightCancellation")
+
+    @Test
+    fun workerDeathReportsInfrastructureFailureAndReleasesRunSlot() = verify("verifyWorkerDeath")
+
+    @Test
     fun bodyFailureKeepsTypeAndRemoteStack() = verify("verifyFailure")
 
     @Test
@@ -113,7 +119,7 @@ class DiagnoseContainerDeviceTest {
             val prepared = bootstrap.prepareCaller("diagnose-container")
             runtime = prepared.runtime
             if (method in setOf("verifyFrozenPayloads", "verifyRuntimeArtifacts", "verifyArtifactSourceFailures",
-                    "verifyArtifactTerminalCleanup", "verifyFrozenExports")) prepared.runtime.openDataRuntime(
+                    "verifyArtifactTerminalCleanup", "verifyFrozenExports", "verifyInFlightCancellation", "verifyWorkerDeath")) prepared.runtime.openDataRuntime(
                 org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver))
             val instance = prepared.create(prepared.plan.caller.metadata.serviceType)
             val callables = callablePublications.map { publication ->
@@ -218,6 +224,7 @@ class DiagnoseContainerDeviceTest {
             }
             assertNotEquals(pids[0], pids[1])
             android.util.Log.i("DiagnoseContainer", "Function graph returned from actual worker: host=${pids[0]}, worker=${pids[1]}")
+            if (method == "verifyWorkerDeath") android.util.Log.i("DiagnoseContainer", "Execution after worker death: nextWorker=${pids[2]}")
         } finally {
             newRuntime?.close()
             runtime?.close()
