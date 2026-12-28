@@ -482,14 +482,14 @@ val result = container.execute {
 | 大图、Artifact/Exporter输入与返回内容 | large-graphs、frozen-payloads、runtime-artifacts、export-sources；内容返回后可跨worker退出晚打开；既有视图fixture相同bytes的限制仍保留 |
 | 业务/基础设施/取消、源失败与中途死亡 | body-failure、result-failure-boundaries、cancelled-start、termination-cancellation-death、artifact-source-failures、artifact-terminal-cleanup、partial-upload-cancellation/death；每项仅证明其实际时点，不补造无限故障矩阵 |
 | 混淆 | release-host-types-services三例已过；这是带测试入口的minified Host与原D8插件，不冒称所有第三方混淆产物 |
-| **尚需接通：来自独立准备图的捕获组合** | ContainerGraphCodec只接单个PluginRuntimeSet，classSource与service identity只查其modules/index；coordinator descriptor/sources只取该runtime.input/containerSources。独立runtime的类型/Context无法自动进入本次图。当前失败并未静默改绑，但不等于组合能力完成；已有“同图双版本”不能关闭此项 |
+| **已接通：来自独立准备图的捕获组合** | graphId贯穿原类型/KType、描述符与storage，服务自身保留来源；真实Diagnose两次同版本prepare的原Class、数据代和仅SDK服务捕获均已验证，见下文独立准备图证据；代码8ce2c7a1；非作者定点审查无新增阻断 |
 | **尚需资格：非SDK构建函数值及worker晚native消费者** | 独立provider仍经过现有SDK构建；尚无未使用本SDK的预编译函数值实证。原Host native资格不能直接外推worker首次晚加载；沿原bundled产物与Container消费者补证，不建独立工程 |
 | **尚需清退：旧公开类型及旧测试消费者** | GeneratedOperationRoute/OperationRef/OperationValue等仍有旧测试或旧模型引用；旧JVM物理/数据断言未全部迁到现行入口，不可删除有效断言或声称整套已过。当前生产通用载体已经不使用它们，清退须按实际消费者分别处理 |
 | **缺设备：API31/37** | adb/getprop当前只有API35/36；已向用户询问其他设备，现有结果不替代原平台门，任务保持in_progress |
 
 本次同时删除已无消费者的旧OperationValue matcher：OperationRegistryImpl.kt基线已无Registry类，只剩internal operationValueMatches及递归helper，精确源码检索无外部调用；原ContainerGraphCodec承担普通对象图传递，不新增替代层。旧AttackRuntimeHostTest引用的是早已不存在的Registry类，此次没有把它当作matcher调用者，也没有删该旧测试或宣称其编译通过。代码提交c7f6c854删除62行残留及current inventory对应一行；inventory单权威file_action_rows计算确认不再生成该路径，未修改校验规则/批量重生成。仅运行:shared:compileAndroidMain，日志shared/build/diagnose-container-retired-value-checker-compile.log，SUCCESS2s；无设备重测，iCloud finally恢复。作者自检完成，非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）删除审查无阻断。
 
-**独立准备图捕获组合（CDA EVOLUTION，2026-12-28；内部接线细化，独立审查阻断0）。** 细化本节既定的“捕获原provider/配置/材料身份、多个来源不得静默改绑”及普通对象可达期合同，调用者仍直接execute(lambda)，不新增公开引用、注解或入口。本段不是实现/真机PASS。VERIFIED：ContainerGraphCodec、coordinator descriptor/sources及CapturedServiceOwner目前均只有一个runtime；相同工件在两次prepare中的ClassLoader仍不同，现有service contextId也各自从1开始。因此单纯并集bundle摘要或按contextId分发会错误合并真实身份。
+**独立准备图捕获组合（CDA EVOLUTION，2026-12-28；内部接线细化，独立审查阻断0）。** 细化本节既定的“捕获原provider/配置/材料身份、多个来源不得静默改绑”及普通对象可达期合同，调用者仍直接execute(lambda)，不新增公开引用、注解或入口。本段为设计细化，不单独代表实现/真机PASS。设计时基线VERIFIED：ContainerGraphCodec、coordinator descriptor/sources及CapturedServiceOwner均只有一个runtime；相同工件在两次prepare中的ClassLoader仍不同，现有service contextId也各自从1开始。因此单纯并集bundle摘要或按contextId分发会错误合并真实身份。
 
 **来源与持有。** 直接由现有PluginRuntimeSet充当原准备图owner，不另建runtime容器或全局强索引。每个受Host创建的固定图loader关联其原runtime；普通插件对象由真实defining loader找到来源，核其sourceOf返回的精确来源，不能按FQN、文件名、class shape或包摘要猜来源。loader→runtime→modules的环不增加全局根，随普通对象/Class/服务的实际可达性按原JVM/ART规则回收。图内不缓存普通业务实例，prepare仍不提前执行业务factory。runtime管理close不抹去已有对象所需的不可变图/材料，不恢复“会话关闭使普通对象失效”。
 
@@ -508,6 +508,14 @@ val result = container.execute {
 **最小真实判据。** Diagnose使用原两次prepare，在同一个已安装版本上得到不同ClassLoader、相同publication/exactKey但不同原数据代的两个来源。捕获后发生迁移/逻辑撤出并关闭管理handle，两个普通函数及单独提取的Storage/Settings/Resource仍使用各自原身份，worker保持同FQN不同Class，返回值还原为Host各自原Class。另一个Host声明lambda仅捕获第二图的SDK服务而不捕获该图插件类，验证来源不会依赖碰巧先遇到插件对象。失败/返回/取消/worker死亡原owner机制不重建；只对新增多图路径补必要验证，旧单图成功不重复跑。若实作不能保留独立服务寿命、原Class身份或原绑定，本细化即未完成，不以“来源不可用”作为支持成功。
 
 非作者container_payload_design_review于2026-12-28T04:24:48Z仅审本细化，阻断0，确认未改变公开合同或已批准生命周期，不需新增用户批准；实施核对graphId跨消息稳定、委托解包和逐图失败清理。该结论不代表实现或真机通过。
+
+**独立准备图组合已接通（2026-12-28；本批证据，不代表步骤8全部完成）。** 代码提交8ce2c7a1。作者自检沿普通对象、SDK服务、Resource source及逐图失败路径完成；非作者runtime_artifact_review定点核对graph/Class/KType/Context与原storage链，后补核实LocalRunMaterializer/PreparedPluginRun的transfer/close未改变且多图失败进入原清理，撤回该未定疑点；loader marker及Resource管理/导出委托无新增阻断。不将定点代码复核写成完整步骤8 PASS。 原PhysicalRunDescriptor格式7承接graph集合并保留所选Container的executionDomain；各来源图domain仅用于各自原绑定。ContainerGraphCodec在同run稳定使用graphId，将type/KType、Context UUID、ResourceReaderCandidate和storage路由定位回原图；返回恢复Host原Class。loader和交付服务直接保持原runtime，删除ContainerServiceIdentityIndex弱扫描、局部Context计数及onContainerServicePublished注册链。FileResourceLibrary的源引用保持真实Context；接口委托保留HostManagedResourceLibrary和HostResourceExportSnapshots接点。worker仍逐图调用原prepareAndroidCaller，部分失败和正常终结逐项清理并聚合错误，不另建加载器/后端。
+
+真实bundled Diagnose、原Host→AppUid worker、Mondrian API36 Debug：independentlyPreparedGraphsKeepClassesAndFrozenServices在2026-12-28T04:34:26通过，Host13943/multi worker13977/services-only worker14011；同一版本两次prepare得到相同exactKey但不同Class/数据代，迁移后撤出且关闭管理handle仍读旧/新数据、原Resource快照和捕获后删除的ref，worker返回分别还原Host原Class；独立Host lambda仅捕获第二图Settings/Storage/Resource及SDK ref时无插件类型表，仍发现来源并读取捕获后删除的内容。原日志shared/build/diagnose-container-independent-origins.log；原始混合结果build/androidApp/outputs/container-qualification/independent-origins-first-attempt/junit.xml保留2tests/1failure，其中另一hostCallableDiscoversCapturedPluginKType因KClass.createType解析SDK投影嵌套类声明失败，不能把该首轮写成全PASS。
+
+KType运输已保存精确Class、投影参数和nullable；恢复改用当前Kotlin2.5.0编译器生成typeOf同源的Reflection.typeOf/nullableTypeOf入口，避免额外声明枚举，不自造KType实现。查本机2.5.0 kotlin-reflect源码确认其getOrCreateKType→createTypeImpl路径；此修复只覆盖传输重建，不宣称修复投影类所有KClass成员反射。只重跑该失败项，2026-12-28T04:38:56为1/0/0/0，Host14364/worker14392，日志diagnose-container-origin-ktype-fileprovider.log（SUCCESS27s），原始结果independent-origin-ktype-success/junit.xml。末次构建同时编译最终Context跨消息身份一致性与所选执行域保留修改；未重复已通过多图用例及历史单图用例。
+
+环境阻塞单列：中间重跑diagnose-container-origin-ktype.log未进入设备，Gradle线程停在FileInputStream.readBytes，lsof定位shared/build/kotlin/compileAndroidMain/cacheable/last-build 8.bin，ls -lO显示compressed,dataless、18bytes；此前只暂停bird/CloudDocs插件未涵盖fileproviderd。停止该次构建并立即恢复同步后，按用户临时授权同时暂停本机三进程、运行既有数字后缀清理脚本，后续构建完成且finally恢复三者；最终ps状态R/R/Ss。保留中断日志，不当产品失败或测试通过，不改变iCloud账号/设置。
 
 **第8步原位接线细化（2026-12-27，独立审查无阻断，按原依赖顺序实施）。** 本节细化既定通用Container合同，不改变作者入口。当前实查：PluginRunCoordinator.attackContainer.execute直接抛未接通；RunExecutionSessionService.openSession默认prepareExecution为空，仅测试可注入；FrozenRunSnapshot/PreparedPluginRun/RunExecuteRequest仍要求OperationRef＋OperationValue；PhysicalRunCarrier从旧plugin.conf重建ModuleModel。已有普通caller链已经使用StandardPreparationInput、标准工件复制、固定图loader及PluginRuntimeSet.prepareCaller。故不能把旧OperationRef字段简单改成bytes就宣称通用执行已接通，也不能删除真实AppUid载体/日志/死亡清理职责。
 

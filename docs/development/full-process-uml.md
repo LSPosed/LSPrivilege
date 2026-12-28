@@ -28,6 +28,8 @@
 > **2026-12-28 传输中取消**：原 Diagnose 在 Host 接受首块 Artifact 后取消，核源只关闭一次、无发布、worker退出，并用同Container完成后续导入/删除，1/0。生产终结链未改；仅覆盖该协作reader，不外推阻塞native或传输中硬死亡。
 > **2026-12-28 传输中硬死亡**：原 Diagnose 在首块被Host接收后使worker实际SIGKILL，核基础设施失败、未调用source.close、无Artifact发布及PID退出；同Container下一worker成功导入/删除，1/0。生产代码未改，不外推全部临时内容的物理回收。
 > **2026-12-28 旧层清退**：已删除无调用者的OperationValue matcher残留（原OperationRegistryImpl.kt早已没有Registry类）；普通Container继续使用原对象图链。独立runtime捕获组合仍未接通，旧公开类型及旧测试消费者也未全部迁移，不将同图多版本或Android主源码编译等同全部收口。
+> **2026-12-28 独立准备图组合**：Container 已原位改为 run 内稳定 graphId + 每图原管理事实、类型来源和材料；实际 loader/SDK服务持有原 runtime，Context UUID代替局部计数，原弱对象服务索引及发布回调已删除。worker逐图复用 prepareAndroidCaller，原 storage wire 携带 graphId/Context身份。真实Diagnose同版本两次prepare、迁移/撤出/关闭后保持原Class及数据代，并返回Host各自原Class；另一个Host lambda仅捕获第二图SDK服务亦通过（Host13943，worker13977/14011）。Host KType来源发现初次失败于createType声明解析，改用Kotlin编译器同源Reflection.typeOf入口后仅重跑该项通过（14364/14392）。不据此宣称所有反射声明、非SDK预编译来源或步骤8整体完成。
+
 >
 > **2026-12-28 在途终结证据**：原生产链经真实Diagnose新增2/0，合作取消等待worker finally中的Host Artifact请求和清理后退出；真实worker自终止报告基础设施失败、未执行finally，同一launcher随后可再执行。未外推全部传输/提交中死亡时点。
 >
@@ -96,13 +98,13 @@ flowchart TB
   subgraph H5LOCAL["SDK Host/runtime；JVM fixture 与 Android App 共用"]
     direction LR
     ACTIVATE["StandardPreparationInput\ncaptured Feature/domain membership\ncaller configuration and exact selections"]
-    RUNCOORD["PluginRunCoordinator\nshared Container.execute(block)\nHost-only or frozen plugin graph + exact type sources"]
+    RUNCOORD["PluginRunCoordinator\nshared Container.execute(block)\nHost code + independent frozen graphs / exact type sources"]
     RUNSNAP["FrozenRunSnapshot\none-shot split"]
     RUNPARTS["FrozenRunParts\nstandard physical preparation + callable graph"]
     RUNMAT["explicit PluginRunLauncher\nJVM: LocalPluginRunLauncher\nAndroid: AppUidPluginRunLauncher (descriptor + inputs via read-only PFDs)"]
     PREPARED["PreparedPluginRun\nphysical descriptor + keyed inputs including frozen payloads\ncallable graph stays separate"]
     RUNRUNTIME["PluginRunRuntime lifecycle owner\nexplicit execution callback; old registry reconstruction removed"]
-    RUNREG["prepareAndroidContainerExecution\nshared prepareAndroidCaller + fresh coroutine\ncaptured Context + original data generations"]
+    RUNREG["prepareAndroidContainerExecution\nper-graph shared prepareAndroidCaller + fresh coroutine\ngraphId / Context UUID / original data generations"]
     RUNRESOURCE["original FileResourceLibrary storage authority\nRoom/content/revision retention in Host"]
     RUNARTIFACT["original ArtifactStore in Host\nobserve + bounded worker ingest\nindependent snapshot/result retention"]
     RUNREG -->|existing storage requests and bounded chunks| RUNARTIFACT
