@@ -143,3 +143,67 @@ configurations.create("diagnoseVersionTwoDistributionElements") {
     attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "lsprivilege-distribution"))
     outgoing.artifact(versionTwoDistribution.flatMap { it.archiveFile })
 }
+
+// A resource-only member exercises the same SDK producer without KSP output or D8 inputs.
+val dataOnlyContent = tasks.register<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidContentTask>("diagnoseDataOnlyContent") {
+    filesJson.set(listOf("""{"id":"diagnose.data-only","kind":"file","path":"data/diagnose-fixture.txt","mediaType":"text/plain"}"""))
+    localizationJson.set(emptyList())
+    outputDirectory.set(layout.buildDirectory.dir("generated/diagnose-data-only-content"))
+}
+val dataOnlyJar = tasks.register<Jar>("diagnoseDataOnlyJar") {
+    from(dataOnlyContent.flatMap { it.outputDirectory })
+    from(layout.projectDirectory.file("src/main/pluginResources/diagnose-fixture.txt")) { into("data") }
+    archiveBaseName.set("diagnose-data")
+    archiveVersion.set("1.0.0")
+    manifest.attributes("Bundle-ManifestVersion" to "2", "Bundle-SymbolicName" to "org.lsposed.lsprivilege.firstparty.diagnose.data",
+        "Bundle-Version" to "1.0.0", "Bundle-ClassPath" to "data/")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+val dataOnlyAndroid = tasks.register<AndroidDexBundleTask>("diagnoseDataOnlyBundle") {
+    jvmBundle.set(dataOnlyJar.flatMap { it.archiveFile })
+    dataJson.set("""{"schemaVersion":1,"artifacts":[{"id":"diagnose.data-only","resource":"diagnose.data-only","kind":"diagnose.data-only","displayName":"Data-only Diagnose","mediaType":"text/plain"}],"resources":[],"codecs":[],"canonicalCodecs":[]}""")
+    javaExecutable.set(primaryAndroid.flatMap { it.javaExecutable })
+    minSdk.set(31)
+    androidBundle.set(layout.buildDirectory.file("diagnose-data-only/diagnose-data-1.0.0-android.jar"))
+}
+val dataOnlyFeature = tasks.register<AndroidPluginFeatureTask>("diagnoseDataOnlyFeature") {
+    dependsOn(dataOnlyAndroid)
+    groupId.set("org.lsposed.lsprivilege.firstparty")
+    artifactId.set("diagnose-data")
+    artifactVersion.set("1.0.0")
+    bundles.set(dataOnlyAndroid.flatMap { it.androidBundle }.map {
+        listOf(AndroidFeatureBundleInput("org.lsposed.lsprivilege.firstparty:diagnose-data:jar:android:1.0.0", it.asFile))
+    })
+    featureFile.set(layout.buildDirectory.file("diagnose-data-only/diagnose-data-1.0.0-android.osgifeature"))
+}
+val dataOnlyRepository = layout.buildDirectory.dir("diagnose-data-only/repository")
+val stageDataOnly = tasks.register<Sync>("stageDiagnoseDataOnly") {
+    from(dataOnlyAndroid.flatMap { it.androidBundle })
+    from(dataOnlyFeature.flatMap { it.featureFile })
+    into(dataOnlyRepository.map { it.dir("org/lsposed/lsprivilege/firstparty/diagnose-data/1.0.0") })
+}
+val dataOnlyIndex = tasks.register<Index>("indexDiagnoseDataOnly") {
+    dependsOn(stageDataOnly)
+    bundles.from(fileTree(dataOnlyRepository).matching { include("**/*.jar") })
+    destinationDirectory.set(layout.buildDirectory.dir("diagnose-data-only/index"))
+    indexName.set("repository.xml")
+    repositoryName.set("diagnose-data-only")
+    base.set(dataOnlyRepository.map { it.asFile.toURI() })
+}
+val dataOnlyDistribution = tasks.register<Zip>("diagnoseDataOnlyDistribution") {
+    dependsOn(dataOnlyIndex)
+    from(dataOnlyRepository)
+    from(dataOnlyIndex.flatMap { it.indexUncompressed })
+    destinationDirectory.set(layout.buildDirectory.dir("outputs/android-plugin"))
+    archiveFileName.set("diagnose-data-1.0.0-android.zip")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+configurations.create("diagnoseDataOnlyDistributionElements") {
+    isCanBeResolved = false
+    isCanBeConsumed = true
+    attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "lsprivilege-distribution"))
+    outgoing.capability("org.lsposed.lsprivilege.firstparty:diagnose-data:1.0.0")
+    outgoing.artifact(dataOnlyDistribution.flatMap { it.archiveFile })
+}

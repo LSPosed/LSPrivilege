@@ -1082,6 +1082,74 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
+    fun dataOnlyFeaturePublishesArtifactsWithoutCreatingClassLoader() = runBlocking {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-data-only-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
+        try {
+            val manager = PluginManager(store, androidPluginHostCompatibility())
+            fun install(name: String): InstalledPluginDistribution {
+                val archive = root.resolve(name)
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/$name")).use { input ->
+                    archive.outputStream().use(input::copyTo)
+                }
+                return manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            }
+            val code = install("diagnose-1.0.0-android.zip")
+            val data = install("diagnose-data-1.0.0-android.zip")
+            fun identity(distribution: InstalledPluginDistribution) =
+                InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val codeIdentity = identity(code)
+            val dataIdentity = identity(data)
+            val bundle = code.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(codeIdentity, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            val dataBundle = data.declarationCatalog.single().bundles.single()
+            val dataState = dataBundle.state as DeclarationCatalogState.Available
+            assertTrue(dataState.declarations.isEmpty())
+            assertEquals("diagnose.data-only", dataState.data.artifacts.single().id)
+            listOf(codeIdentity, dataIdentity).forEach { manager.setFeatureGloballyEnabled(it, true) }
+            manager.putStandardDomain(StandardDomainRecord("data-only", ExecutionDomain.APP_UID,
+                setOf(codeIdentity, dataIdentity), caller), 0)
+            val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Data-only access stays local") })
+                .prepareCaller("data-only")
+            captured.runtime.use { runtime ->
+                val dataLocation = "bundle:${dataBundle.bundleId}:${dataBundle.bundle.sha256}"
+                assertTrue(runCatching { runtime.modules.loader(dataLocation) }.exceptionOrNull() is NoSuchElementException)
+                runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver)).use {
+                    val operation = captured.create(captured.plan.caller.metadata.serviceType)
+                    val snapshot = kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
+                        operation.javaClass.getMethod("dataOnlyArtifact", Continuation::class.java).invoke(operation, continuation)
+                    } as org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot
+                    manager.requestFeatureUninstall(dataIdentity)
+                    runtime.close()
+                    snapshot.use {
+                        snapshot.source.open().use { reader ->
+                            snapshot.close()
+                            val bytes = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(256)
+                            while (true) {
+                                val count = reader.read(buffer, 0, buffer.size)
+                                if (count < 0) break
+                                bytes.write(buffer, 0, count)
+                            }
+                            assertEquals("diagnose-context-services", bytes.toString("UTF-8").trim())
+                            assertEquals(snapshot.ref.digest, dataSha256(bytes.toByteArray()))
+                        }
+                    }
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
     fun packagedArtifactSurvivesWithdrawalAndSnapshotClose() = runBlocking {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-package-artifact-").toFile()

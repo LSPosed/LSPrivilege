@@ -165,7 +165,39 @@ class PluginModuleRuntime private constructor(
                 inputs[location] = copy to api.classes
                 edges[location] = parents.single().toList()
             }
-            return open(edges) { location, parents ->
+            val codeLocations = inputs.filter { (_, input) ->
+                val (copy, classes) = input
+                if (classes.isNotEmpty()) true else java.util.jar.JarFile(copy.source.toFile()).use { archive ->
+                    val native = archive.entries().asSequence().any { !it.isDirectory && it.name.startsWith("jni/") && it.name.endsWith(".so") }
+                    if (!native) {
+                        // A code-free projection must agree with every declared class-path root.
+                        val roots = org.apache.felix.utils.manifest.Parser.parseHeader(
+                            archive.manifest?.mainAttributes?.getValue("Bundle-ClassPath") ?: ".")
+                        fun bytecode(name: String) = name.endsWith(".class") || name.matches(Regex("(?:.*/)?classes[0-9]*\\.dex"))
+                        roots.forEach { clause ->
+                            val root = clause.name
+                            val entry = archive.getJarEntry(root)
+                            val prefix = if (root == ".") "" else root.trimEnd('/') + "/"
+                            if (root == "." || entry?.isDirectory == true ||
+                                archive.entries().asSequence().any { it.name.startsWith(prefix) }) {
+                                require(archive.entries().asSequence().none { !it.isDirectory && it.name.startsWith(prefix) && bytecode(it.name.removePrefix(prefix)) }) {
+                                    "Code-free module contains bytecode: ${copy.location}/$root"
+                                }
+                            } else {
+                                requireNotNull(entry) { "Missing module class-path root: ${copy.location}/$root" }
+                                java.util.zip.ZipInputStream(archive.getInputStream(entry)).use { nested ->
+                                    while (true) {
+                                        val item = nested.nextEntry ?: break
+                                        require(!bytecode(item.name)) { "Code-free module contains bytecode: ${copy.location}/$root/${item.name}" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    native
+                }
+            }.keys
+            return open(edges, codeLocations) { location, parents ->
                 val (copy, classes) = inputs.getValue(location)
                 val runtime = create(copy, parents)
                 try {
@@ -181,6 +213,7 @@ class PluginModuleRuntime private constructor(
         /** Executes a complete fixed graph; it does not discover dependencies by trying loaders. */
         internal fun open(
             dependencies: Map<String, List<String>>,
+            codeLocations: Set<String> = dependencies.keys,
             create: (String, List<ModuleRuntimeClassLoader>) -> ModuleRuntimeClassLoader,
         ): PluginModuleRuntime {
             val graph = dependencies.mapValues { it.value.toList() }
@@ -199,10 +232,16 @@ class PluginModuleRuntime private constructor(
             }
             graph.keys.forEach(::visit)
             val loaders = linkedMapOf<String, ModuleRuntimeClassLoader>()
+            val inheritedLoaders = linkedMapOf<String, List<ModuleRuntimeClassLoader>>()
             try {
                 order.forEach { location ->
-                    val parents = graph.getValue(location).map(loaders::getValue)
+                    val parents = graph.getValue(location).flatMap(inheritedLoaders::getValue).distinct()
+                    if (location !in codeLocations) {
+                        inheritedLoaders[location] = parents
+                        return@forEach
+                    }
                     val runtime = create(location, parents)
+                    inheritedLoaders[location] = listOf(runtime)
                     loaders[location] = runtime
                     val inherited = parents.flatMapTo(hashSetOf()) { it.visibleClassNames }
                     require(runtime.ownedClassNames.none { it in inherited }) { "Module duplicates a fixed dependency class: $location" }

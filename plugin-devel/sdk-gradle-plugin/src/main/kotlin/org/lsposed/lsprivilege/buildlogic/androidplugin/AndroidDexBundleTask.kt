@@ -21,7 +21,7 @@ import org.gradle.process.ExecOperations
 
 abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val jvmBundle: RegularFileProperty
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val d8Jar: RegularFileProperty
+    @get:Optional @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val d8Jar: RegularFileProperty
     @get:Optional @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val androidJar: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val javaExecutable: RegularFileProperty
     @get:Classpath abstract val libraries: ConfigurableFileCollection
@@ -46,12 +46,9 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val apiPath = "META-INF/lsprivilege/api.jar"
         val declarations = entries["META-INF/lsprivilege/declarations.json"]?.let(mapper::readTree)
+            ?: mapper.createObjectNode().put("schemaVersion", 1).apply { putArray("declarations") }
         val data = mapper.readTree(dataJson.get())
-        if (declarations != null) AndroidDataDeclaration.merge(declarations as com.fasterxml.jackson.databind.node.ObjectNode, data)
-        else require(data.path("codecs").isEmpty && data.path("canonicalCodecs").isEmpty &&
-            data.path("artifacts").isEmpty && data.path("resources").isEmpty) {
-            "Data declarations require a generated publication catalog"
-        }
+        AndroidDataDeclaration.merge(declarations as com.fasterxml.jackson.databind.node.ObjectNode, data)
         val contentFiles = entries["META-INF/lsprivilege/content.json"]?.let(mapper::readTree)?.path("files")
         (data.path("artifacts").toList() + data.path("resources").toList()).forEach { artifact ->
             val resource = contentFiles?.singleOrNull { it.path("id").asText() == artifact.path("resource").asText() }
@@ -61,7 +58,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             }
         }
         var apiClasses: Map<String, ByteArray> = emptyMap()
-        if (declarations != null) {
+        run {
             val owners = linkedMapOf<String, AndroidCodeRoot>()
             val classes = linkedMapOf<String, ByteArray>()
             originalRoots.forEach { root -> root.classes.forEach { (name, bytes) ->
@@ -94,7 +91,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             }
             entries["META-INF/lsprivilege/declarations.json"] = mapper.writeValueAsBytes(declarations)
         }
-        if (declarations != null) entries["META-INF/lsprivilege/declarations.json"] = mapper.writeValueAsBytes(declarations)
+        entries["META-INF/lsprivilege/declarations.json"] = mapper.writeValueAsBytes(declarations)
         val apiRoot = apiClasses.takeIf { it.isNotEmpty() }?.let { AndroidCodeRoot(apiPath, null, LinkedHashMap(it.toSortedMap())) }
         val roots = androidCodeRoots(entries) + listOfNotNull(apiRoot)
         val graph = mapper.createObjectNode().put("schemaVersion", 1)
@@ -116,7 +113,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             work.resolve("program-$index.jar").apply { writeBytes(writeAndroidArchive(root.classes)) }
         }
         val libraryFiles = libraries.files + listOfNotNull(androidJar.orNull?.asFile)
-        check(libraryFiles.isNotEmpty()) { "D8 requires the selected platform library inputs" }
+        check(roots.none { it.classes.isNotEmpty() } || libraryFiles.isNotEmpty()) { "D8 requires the selected platform library inputs" }
         roots.forEachIndexed { index, root ->
             if (root.classes.isEmpty()) return@forEachIndexed
             val dexDirectory = work.resolve("dex-$index").apply { mkdirs() }

@@ -1,5 +1,6 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import kotlinx.coroutines.flow.first
 import java.nio.file.Files
 import org.lsposed.lsprivilege.plugin.api.*
 import org.lsposed.lsprivilege.plugin.api.Contribution
@@ -65,6 +66,12 @@ class DiagnoseOperation(
     }
 
     fun planResourceType() = planType.copy(codec = codec)
+    suspend fun dataOnlyArtifact(): org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot {
+        val record = context.artifacts.observe("diagnose.data-only").first().single()
+        check(record.owner == org.lsposed.lsprivilege.plugin.api.PluginCoordinate("org.lsposed.lsprivilege.firstparty", "diagnose-data"))
+        return context.artifacts.snapshot(record.ref)
+    }
+
     fun resourceLibrary() = context.resourceLibrary
 
     suspend fun checks(): List<DiagnoseCheckResult> = context.extensions.extensions(

@@ -138,8 +138,8 @@ class LSPrivilegePluginSdk : Plugin<Project> {
             description = "Convert this standard bnd bundle to an Android DEX bundle."
             jvmBundle.set(bundleFile)
             dataJson.set(providers.provider { extension.data.json() })
-            d8Jar.set(extension.sdkDirectory.file(extension.buildToolsVersion.map { "build-tools/$it/lib/d8.jar" }))
-            if (!androidLibrary) androidJar.set(extension.sdkDirectory.file(extension.compileSdk.map { "platforms/android-$it/android.jar" }))
+            d8Jar.set(extension.sdkDirectory.file(extension.buildToolsVersion.map { "build-tools/$it/lib/d8.jar" }).filter { it.asFile.isFile })
+            if (!androidLibrary) androidJar.set(extension.sdkDirectory.file(extension.compileSdk.map { "platforms/android-$it/android.jar" }).filter { it.asFile.isFile })
             libraries.from(platformLibraries)
             classpath.from(dependencyJars)
             minSdk.set(extension.minSdk)
@@ -149,25 +149,23 @@ class LSPrivilegePluginSdk : Plugin<Project> {
         val nativeNdk = if (androidLibrary) {
             extensions.getByType(com.android.build.api.variant.LibraryAndroidComponentsExtension::class.java).sdkComponents.ndkDirectory
         } else extension.sdkDirectory.dir(extension.ndkVersion.map { "ndk/$it" })
-        val absentNdk = providers.provider<org.gradle.api.file.Directory> { null }
         tasks.withType(AndroidDexBundleTask::class.java).configureEach {
-            val selectedNdk = jvmBundle.flatMap { bundle ->
-                val hasNative = java.util.zip.ZipFile(bundle.asFile).use { zip ->
-                    zip.entries().asSequence().any { !it.isDirectory && it.name.startsWith("jni/") && it.name.endsWith(".so") }
-                }
-                if (hasNative) nativeNdk else absentNdk
-            }
-            val prebuilt = selectedNdk.map { ndk ->
+            // Discover installed tools independently of bundle contents: task graph and
+            // configuration-cache calculation precede the producing archive task.
+            val prebuilt = nativeNdk.map { ndk ->
                 val roots = ndk.asFile.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty().filter {
                     it.resolve("bin/llvm-readobj").isFile || it.resolve("bin/llvm-readobj.exe").isFile
                 }
-                check(roots.size == 1) { "Expected one LLVM toolchain in selected NDK: ${ndk.asFile}" }
-                ndk.dir(roots.single().relativeTo(ndk.asFile).path)
+                check(roots.size <= 1) { "Expected one LLVM toolchain in selected NDK: ${ndk.asFile}" }
+                roots.map { ndk.dir(it.relativeTo(ndk.asFile).path) }
             }
-            nativeInspector.set(prebuilt.map { root ->
-                root.file(if (root.file("bin/llvm-readobj").asFile.isFile) "bin/llvm-readobj" else "bin/llvm-readobj.exe")
+            nativeInspector.set(prebuilt.map<org.gradle.api.file.RegularFile> { roots ->
+                roots.singleOrNull()?.let { root ->
+                    root.file(if (root.file("bin/llvm-readobj").asFile.isFile) "bin/llvm-readobj" else "bin/llvm-readobj.exe")
+                }
             })
-            nativePlatformLibraries.set(prebuilt.zip(minSdk) { root, api ->
+            nativePlatformLibraries.set(prebuilt.zip(minSdk) { roots, api ->
+                val root = roots.singleOrNull() ?: return@zip emptyMap<String, List<String>>()
                 mapOf("arm64-v8a" to "aarch64-linux-android", "armeabi-v7a" to "arm-linux-androideabi",
                     "x86" to "i686-linux-android", "x86_64" to "x86_64-linux-android").mapValues { (_, triple) ->
                     root.dir("sysroot/usr/lib/$triple/$api").asFile.listFiles().orEmpty()
