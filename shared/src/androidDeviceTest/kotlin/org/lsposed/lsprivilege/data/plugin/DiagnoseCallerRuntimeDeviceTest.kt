@@ -50,6 +50,90 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun resourceMigrationRejectsConcurrentRevisionWithoutReplacingCapturedValues() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-resource-migration-cas-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        var runtime: PluginRuntimeSet? = null
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-resource-migration-cas"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Data admission must stay local") })
+                .prepareCaller(domain)
+            runtime = captured.runtime
+
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Resource migration must stay local") })
+            val operation = captured.create(captured.plan.caller.metadata.serviceType)
+            @Suppress("UNCHECKED_CAST")
+            val type = operation.javaClass.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
+            val library = operation.javaClass.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
+            fun value(name: String): Any = requireNotNull(type.codec).decode(
+                """{"schemaRevision":1,"displayName":"$name","checkIds":["app-uid"],"notes":""}""".encodeToByteArray())
+            val original = (library.create(type, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value("before migration")))
+                as ResourceMutationResult.Committed).record
+            val frozen = (library.snapshot<PlanHeading>(original.ref) as ResourceReadResult.Value).value
+            val migrated = bootstrap.migrateResources(installation, "diagnose.plan-to-legacy")
+            assertEquals(migrated.toString(), PluginMigrationTerminalStatus.COMMITTED, migrated.status)
+            val contract = ResourceContractId("${type.id}.legacy")
+            val migratedRef = original.ref.copy(revision = original.ref.revision + 1, contract = contract)
+            assertEquals("before migration", (library.read<PlanHeading>(migratedRef) as ResourceReadResult.Value).value.displayName)
+            assertEquals(PluginMigrationTerminalStatus.ALREADY_COMMITTED,
+                bootstrap.migrateResources(installation, "diagnose.plan-to-legacy").status)
+            val compatible = type.copy(defaultContract = contract, acceptedContracts = type.acceptedContracts + contract)
+            var release: java.nio.file.Path? = null
+            val racing = async(kotlinx.coroutines.Dispatchers.Default) {
+                bootstrap.migrateResources(installation, "diagnose.plan-stale")
+            }
+            try {
+                val gate = withTimeout(10_000) {
+                    var path: File? = null
+                    while (path == null) {
+                        check(!racing.isCompleted) { "Migration ended before its capture gate: ${racing.await()}" }
+                        path = root.walkTopDown().singleOrNull { it.isFile && it.name == "migration-gate" }
+                        if (path == null) kotlinx.coroutines.delay(10)
+                    }
+                    path.toPath()
+                }
+                release = gate.resolveSibling("migration-release")
+                val updated = (library.update(compatible, ResourceUpdateRequest(migratedRef, migratedRef.revision,
+                    value("concurrent update"))) as ResourceMutationResult.Committed).record
+                Files.write(requireNotNull(release), byteArrayOf(1))
+                val result = withTimeout(10_000) { racing.await() }
+                assertEquals(result.toString(), PluginMigrationTerminalStatus.STALE, result.status)
+                val current = library.query(compatible).single { it.ref.id == original.ref.id }
+                assertEquals(updated.ref, current.ref)
+                assertEquals("concurrent update", (library.read<PlanHeading>(updated.ref) as ResourceReadResult.Value).value.displayName)
+                assertEquals("before migration", frozen.read().displayName)
+                assertEquals("before migration", (library.read<PlanHeading>(original.ref) as ResourceReadResult.Value).value.displayName)
+                assertEquals(updated.digest, current.digest)
+            } finally {
+                release?.let { Files.write(it, byteArrayOf(1)) }
+                racing.cancel()
+                racing.join()
+            }
+        } finally {
+            runtime?.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun resourceBindingsUseExactMatcherAndPreserveCommitsAfterHookFailure() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-resource-bindings-").toFile()
