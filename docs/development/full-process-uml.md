@@ -24,6 +24,7 @@
 > **2026-12-28 同图多版本**：原物理准备的描述符改用带长度/摘要的只读 PFD，worker 核验后仍交原 session；Binder 限制不变。真实 Diagnose 同一次 Container 执行两个同名不同来源的版本 callable 和独立 provider callable，逻辑撤出后晚读各自资源，1/0（Host7876/worker7917）。不外推任意第三方编译形态或 minified 资格。
 > **2026-12-28 minified Host**：原 AndroidTest 增加显式 release 入口，TraceReferences 生成测试根并保留业务混淆；补齐 Kryo 构造、KRPC 生成 stub/Companion 和 Log4j selector 的反射保留。真实 Diagnose 的 Host callable、同图双版本/独立 provider、冻结数据代/Resource 三例 3/0（Host10436，worker10493/10464/10522）。这是带 Host fixture 的 minified 受测 APK；插件仍用原 D8 产物，不等于普通生产 APK或所有步骤8资格通过。
 > **2026-12-28 失败来源增量**：原 Host THREW 分支在具体 Throwable 解码失败时使用既有 RemoteExecutionException，不再误判基础设施失败。真实 Diagnose 两例2/0验证结果编码失败保留已发生副作用且不重试、worker释放后继续执行，以及业务同名异常/worker编码失败/Host解码失败的远端回退。返回值解码失败仍保持基础设施失败。
+> **2026-12-28 普通函数值**：真实 Diagnose 直接传普通 Function0，独立 provider 编译输入为 invokedynamic，经现有 D8 后执行；新增一例1/0验证泛型异构/nullable返回、alias和捕获副本修改不回写Host。未改生产运行链，不外推标准JVM hidden lambda。
 >
 > **2026-12-28 在途终结证据**：原生产链经真实Diagnose新增2/0，合作取消等待worker finally中的Host Artifact请求和清理后退出；真实worker自终止报告基础设施失败、未执行finally，同一launcher随后可再执行。未外推全部传输/提交中死亡时点。
 >

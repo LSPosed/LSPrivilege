@@ -608,6 +608,12 @@ bodyFailureKeepsOriginAndFallsBackWhenItsFieldsCannotTransfer 先由业务主动
 
 Mondrian b4541958/API36 Debug，XML2026-12-28T03:57:21，2/0/0/0，Host11593；结果编码失败worker11634、后续成功11726；业务同名异常11787、解码回退11816、编码回退11843。日志 shared/build/diagnose-container-result-failure-fallback.log（SUCCESS35s），原始结果 build/androidApp/outputs/container-qualification/result-failure-boundaries-success；初次反例保留 result-failure-boundaries-initial。iCloud 在 finally 恢复，末次R/Ss。本批只运行两个新增用例，不重跑先前 release 或其他 Debug 场景；步骤8其余编译形态/API及终结故障时点继续保留，gl-luo.5不关单。
 
+**普通 Function0 与返回值形态（2026-12-28）。** 代码5ec0fc2b在原 Diagnose 与独立 diagnose-plan-provider 中新增 ordinaryFunctionValuesKeepGenericResultsAndIsolateCaptureMutations。调用者直接将已有普通 `() -> R` 变量传给 `Container.execute`，Kotlin 执行现成 suspend conversion，无手工 dispatcher、Serializable、Container 编译插件或强制 `-Xlambdas=class`。Host 先捕获独立 publication 导出的普通函数，再逻辑撤出两个 Feature，后续仍执行被冻结图中的函数与 Context。
+
+真实返回 `Map<String,List<Any?>>` 验证整数/字符串/null/Node 混合、Node alias 与副本身份；worker 修改捕获 Node 后，返回副本反映修改，Host 原对象仍保持自环。独立 provider 函数检查自己的 artifact/内容摘要与 worker PID；普通 nullable 函数在 worker 内核对不同 PID 后返回 null。`javap -p -c` 对 provider compileReleaseKotlin 的 DiagnoseIndependentCallable.class 显示 captureOrdinary 在25字节处为 invokedynamic；现有 D8 roots/dex-0/classes.dex 包含 DiagnoseIndependentCallable__Implementation$$ExternalSyntheticLambda0。此证据限当前 Android Kotlin→D8 形态，不声称标准 JVM 运行时 hidden lambda、所有第三方编译器或所有预编译外部产物均已支持；Container 生产实现本批未改。
+
+Mondrian b4541958/API36 Debug，XML2026-12-28T04:02:25，1/0/0/0，Host12356；本插件普通函数worker12388、独立provider12422、nullable12470。日志 shared/build/diagnose-container-ordinary-callables.log（SUCCESS24s），原始结果 build/androidApp/outputs/container-qualification/ordinary-callables-success。作者自检核对真实 Function0 传入及撤出时点；非作者runtime_artifact_review（gpt-6-luna/xhigh，只读）读取XML并审三文件差异，无阻断。只运行新增一例，iCloud finally恢复，末次R/Ss。原步骤8其余API/编译形态与故障点继续保留，gl-luo.5不关单。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
