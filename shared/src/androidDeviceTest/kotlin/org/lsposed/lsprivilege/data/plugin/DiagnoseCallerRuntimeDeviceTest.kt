@@ -50,6 +50,140 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseCallerRuntimeDeviceTest {
 
     @Test
+    fun migrationCleanupFailuresPreserveCommittedResourceAndRecoverThroughOriginalHost() = runBlocking<Unit> {
+        suspend fun scenario(terminalWriteFailure: Boolean) {
+            val application = InstrumentationRegistry.getInstrumentation().targetContext
+            val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-migration-terminal-").toFile()
+            val context = object : ContextWrapper(application) {
+                override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+                override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+            }
+            var runtime: PluginRuntimeSet? = null
+            val migrationRuntimes = mutableListOf<PluginRuntimeSet>()
+            val dataOwners = mutableListOf<PluginDataRuntime>()
+            var implementation: Class<*>? = null
+            var previousHook: Any? = null
+            var hookConfigured = false
+            var ledgerDirectory: java.nio.file.Path? = null
+            var originalPermissions: Set<java.nio.file.attribute.PosixFilePermission>? = null
+            try {
+                val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+                val archive = root.resolve("diagnose.zip")
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                    .use { input -> archive.outputStream().use(input::copyTo) }
+                val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+                val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+                val bundle = distribution.declarationCatalog.single().bundles.single()
+                val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                    .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+                val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+                manager.setFeatureGloballyEnabled(installation, true)
+                val domain = "diagnose-migration-terminal"
+                manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+                val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Data admission must stay local") })
+                    .prepareCaller(domain)
+                runtime = captured.runtime
+
+                val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Resource migration must stay local") })
+                val operation = captured.create(captured.plan.caller.metadata.serviceType)
+                @Suppress("UNCHECKED_CAST")
+                val type = operation.javaClass.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
+                val library = operation.javaClass.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
+                fun value(name: String): Any = requireNotNull(type.codec).decode(
+                    """{"schemaRevision":1,"displayName":"$name","checkIds":["app-uid"],"notes":""}""".encodeToByteArray())
+                val original = (library.create(type, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value("before migration")))
+                    as ResourceMutationResult.Committed).record
+                val ledgerRoot = context.noBackupFilesDir.resolve("plugin-runtime/plugin-state/plugin-migrations")
+                val environment = PluginRuntimeEnvironment(kotlinx.coroutines.flow.MutableStateFlow("en"),
+                    { name -> org.apache.logging.log4j.LogManager.getLogger(name) },
+                    contextRoot = context.noBackupFilesDir.toPath().resolve("plugin-runtime/plugin-context"),
+                    preferencesStoreFactory = ::androidPluginPreferencesStore)
+                val prepare = bootstrap.javaClass.getDeclaredMethod("prepareCaptured",
+                    PluginManager::class.java, StandardPreparationInput::class.java, PluginRuntimeEnvironment::class.java)
+                    .apply { isAccessible = true }
+                var closesBefore = 0
+                val failed = try {
+                    manager.migrateResources(installation, "diagnose.plan-to-legacy") { input ->
+                        val prepared = try { prepare.invoke(bootstrap, manager, input, environment) }
+                            catch (failure: InvocationTargetException) { throw failure.targetException }
+                        val selected = (prepared as PluginRuntimeSet.Companion.PreparedCaller).runtime
+                        migrationRuntimes += selected
+                        dataOwners += selected.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver))
+                        val actual = selected.plan.caller.metadata.declaredProductType
+                        implementation = actual
+                        previousHook = actual.getField("onClose").get(null)
+                        closesBefore = (actual.getField("closes").get(null) as java.util.concurrent.atomic.AtomicInteger).get()
+                        val closeAction: () -> Unit = {
+                            val ledger = ledgerRoot.walkTopDown().filter { it.isFile && it.extension == "json" }.single()
+                            check(org.json.JSONObject(ledger.readText()).getString("state") == "PREPARED")
+                            if (terminalWriteFailure) {
+                                val directory = ledger.parentFile.toPath()
+                                ledgerDirectory = directory
+                                originalPermissions = Files.getPosixFilePermissions(directory)
+                                Files.setPosixFilePermissions(directory, setOf(
+                                    java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                                    java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE))
+                            } else error("Diagnose intentional migration close failure")
+                        }
+                        actual.getField("onClose").set(null, closeAction)
+                        hookConfigured = true
+                        selected
+                    }
+                } finally {
+                    ledgerDirectory?.let { Files.setPosixFilePermissions(it, requireNotNull(originalPermissions)) }
+                    if (hookConfigured) implementation?.getField("onClose")?.set(null, previousHook)
+                }
+                assertEquals(failed.toString(), PluginMigrationTerminalStatus.FAILED, failed.status)
+                assertEquals(if (terminalWriteFailure) "MIGRATION_TERMINAL_WRITE_FAILED" else "MIGRATION_CLOSE_FAILED", failed.failureCode)
+                assertEquals(listOf(original.ref.id), failed.outputs)
+                assertTrue(failed.cleanupFailures.single().contains(
+                    if (terminalWriteFailure) "MIGRATION_TERMINAL_WRITE_FAILED" else "migration-runtime"))
+                val closeCount = requireNotNull(implementation).getField("closes").get(null) as java.util.concurrent.atomic.AtomicInteger
+                assertEquals(closesBefore + 1, closeCount.get())
+                val contract = ResourceContractId("${type.id}.legacy")
+                val compatible = type.copy(defaultContract = contract, acceptedContracts = type.acceptedContracts + contract)
+                val published = library.query(compatible).single { it.ref.id == original.ref.id }
+                assertEquals(original.ref.revision + 1, published.ref.revision)
+                assertEquals(contract, published.ref.contract)
+                assertEquals("before migration", (library.read<PlanHeading>(published.ref) as ResourceReadResult.Value).value.displayName)
+                assertEquals("before migration", (library.read<PlanHeading>(original.ref) as ResourceReadResult.Value).value.displayName)
+                val ledger = ledgerRoot.walkTopDown().filter { it.isFile && it.extension == "json" }.single()
+                val beforeRecovery = ledger.readText()
+                assertEquals(if (terminalWriteFailure) "PREPARED" else "FAILED", org.json.JSONObject(beforeRecovery).getString("state"))
+                val reopened = bootstrap.prepareCaller(domain)
+                migrationRuntimes += reopened.runtime
+                val recoveredOperation = reopened.create(reopened.plan.caller.metadata.serviceType)
+                val recoveredLibrary = recoveredOperation.javaClass.getMethod("resourceLibrary").invoke(recoveredOperation) as ResourceLibrary
+                assertEquals(published, recoveredLibrary.query(compatible).single { it.ref.id == original.ref.id })
+                assertEquals("before migration", (recoveredLibrary.read<PlanHeading>(published.ref) as ResourceReadResult.Value).value.displayName)
+                if (terminalWriteFailure) {
+                    val recoveredLedger = org.json.JSONObject(ledger.readText())
+                    assertEquals("COMMITTED", recoveredLedger.getString("state"))
+                    assertTrue(recoveredLedger.isNull("failureCode"))
+                } else assertEquals(beforeRecovery, ledger.readText())
+                val repeated = bootstrap.migrateResources(installation, "diagnose.plan-to-legacy")
+                assertEquals(PluginMigrationTerminalStatus.ALREADY_COMMITTED, repeated.status)
+                assertEquals(failed.idempotencyKey, repeated.idempotencyKey)
+                assertEquals(failed.outputs, repeated.outputs)
+                assertTrue(repeated.cleanupFailures.isEmpty())
+                assertEquals(published, recoveredLibrary.query(compatible).single { it.ref.id == original.ref.id })
+            } finally {
+                ledgerDirectory?.let { Files.setPosixFilePermissions(it, requireNotNull(originalPermissions)) }
+                if (hookConfigured) implementation?.getField("onClose")?.set(null, previousHook)
+                dataOwners.asReversed().forEach { it.close() }
+                migrationRuntimes.asReversed().forEach { it.close() }
+                runtime?.close()
+                root.deleteRecursively()
+            }
+        }
+        scenario(terminalWriteFailure = false)
+        scenario(terminalWriteFailure = true)
+    }
+
+
+    @Test
     fun resourceMigrationRejectsInvalidOutputsAndSkipsRepeatedBusinessConstruction() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-resource-migration-validation-").toFile()

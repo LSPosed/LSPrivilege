@@ -10,10 +10,14 @@ import org.lsposed.lsprivilege.plugin.api.PluginMigrationOutput
 class DiagnoseMigration(private val pluginContext: org.lsposed.lsprivilege.plugin.api.PluginContext) : PluginDataMigration, AutoCloseable {
     init { instances.incrementAndGet() }
 
-    override fun close() { closes.incrementAndGet() }
+    override fun close() {
+        closes.incrementAndGet()
+        onClose?.invoke()
+    }
 
     companion object {
         @JvmField var wrongContract = false
+        @JvmField var onClose: (() -> Unit)? = null
         @JvmField val instances = java.util.concurrent.atomic.AtomicInteger()
         @JvmField val prepares = java.util.concurrent.atomic.AtomicInteger()
         @JvmField val payloadOpens = java.util.concurrent.atomic.AtomicInteger()
