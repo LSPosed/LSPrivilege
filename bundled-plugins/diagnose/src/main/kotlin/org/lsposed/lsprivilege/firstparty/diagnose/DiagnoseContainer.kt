@@ -133,6 +133,69 @@ class DiagnoseContainer(private val context: PluginContext) {
 
     data class PayloadReply(val pid: Int, val artifact: ArtifactSnapshot, val packaged: ArtifactSnapshot)
 
+    fun exportInputs(): List<Any> = listOf(context.resourceLibrary,
+        ResourceType("diagnose.container.document", typeOf<DiagnoseContainerDocument>(), codec = Codec()), context.artifacts)
+
+    data class ExportReply(val pid: Int, val source: FrozenExportSource, val bytes: ByteArray)
+
+    class ExportMemorySink : ExportSink {
+        private val output = java.io.ByteArrayOutputStream()
+        override val destinationFact = "diagnose-container-memory"
+        override fun writer(): ArtifactWriter = object : ArtifactWriter {
+            override fun write(buffer: ByteArray, offset: Int, length: Int) = output.write(buffer, offset, length)
+            override fun finish() = output.size().toLong()
+            override fun close() = Unit
+        }
+        fun bytes() = output.toByteArray()
+        override fun close() = Unit
+    }
+
+    class ExportChecks {
+        fun metadata(source: FrozenExportSource): List<Any> = when (source) {
+            is FrozenExportSource.Resource -> listOf(source.ref, source.view, source.contract, source.digest,
+                source.length, source.mediaType, source.suggestedName)
+            is FrozenExportSource.Artifact -> listOf(source.ref, source.mediaType, source.suggestedName)
+            is FrozenExportSource.RunResult -> listOf(source.runId, source.descriptor, source.mediaType, source.suggestedName)
+        }
+        fun bytes(source: FrozenExportSource): ByteArray = source.payload.open().use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer, 0, buffer.size)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+    }
+
+    suspend fun verifyFrozenExport(container: Container, source: FrozenExportSource): List<Any> {
+        val checks = ExportChecks()
+        val expected = checks.bytes(source)
+        val metadata = checks.metadata(source)
+        val extensions = context.extensions
+        val caller = Process.myPid()
+        val reply = container.execute {
+            check(Process.myPid() != caller)
+            check(checks.metadata(source) == metadata)
+            val exporter = extensions.extensions(ExtensionPointName("lsprivilege.exporter", Exporter::class.java)).single()
+            ExportMemorySink().use { sink ->
+                val result = exporter.export(source, sink)
+                val bytes = sink.bytes()
+                check(result is ExportWriteResult.Completed && result.bytesWritten == bytes.size.toLong())
+                check(bytes.contentEquals("Diagnose report\n".encodeToByteArray() + expected))
+                ExportReply(Process.myPid(), source, bytes)
+            }
+        }
+        val gone = runCatching { android.system.Os.kill(reply.pid, 0) }.exceptionOrNull()
+        check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+        reply.source.use {
+            check(checks.metadata(it) == metadata)
+            check(checks.bytes(it).contentEquals(expected))
+        }
+        return listOf(caller, reply.pid, reply.bytes)
+    }
+
     suspend fun verifyArtifactTerminalCleanup(container: Container): List<Int> {
         val store = context.artifacts
         val caller = Process.myPid()

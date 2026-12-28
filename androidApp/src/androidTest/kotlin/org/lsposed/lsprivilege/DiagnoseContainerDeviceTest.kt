@@ -18,6 +18,7 @@ import org.lsposed.lsprivilege.data.plugin.androidPluginHostCompatibility
 import org.lsposed.lsprivilege.data.runhost.client.*
 import org.lsposed.lsprivilege.plugin.api.Container
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
+import org.lsposed.lsprivilege.plugin.api.*
 import org.lsposed.lsprivilege.plugin.host.*
 import org.lsposed.lsprivilege.plugin.host.distribution.*
 
@@ -43,6 +44,9 @@ class DiagnoseContainerDeviceTest {
 
     @Test
     fun normalTerminalStopsOutstandingArtifactObservation() = verify("verifyArtifactTerminalCleanup")
+
+    @Test
+    fun exporterContributionConsumesFrozenSourcesAcrossContainer() = verify("verifyFrozenExports")
 
     @Test
     fun graphsAndResourcePayloadCrossBinderParcelLimit() = verify("verifyLargeGraph")
@@ -83,7 +87,7 @@ class DiagnoseContainerDeviceTest {
             val prepared = bootstrap.prepareCaller("diagnose-container")
             runtime = prepared.runtime
             if (method in setOf("verifyFrozenPayloads", "verifyRuntimeArtifacts", "verifyArtifactSourceFailures",
-                    "verifyArtifactTerminalCleanup")) prepared.runtime.openDataRuntime(
+                    "verifyArtifactTerminalCleanup", "verifyFrozenExports")) prepared.runtime.openDataRuntime(
                 org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver))
             val instance = prepared.create(prepared.plan.caller.metadata.serviceType)
             var newInstance: Any? = null
@@ -122,6 +126,10 @@ class DiagnoseContainerDeviceTest {
             } else launcher
             val container = PluginRunCoordinator(store.resolve("runs"), capturedLauncher).attackContainer(prepared.runtime)
             manager.requestFeatureUninstall(caller.installation)
+            if (method == "verifyFrozenExports") {
+                withTimeout(60_000) { verifyExports(instance, prepared.runtime, launcher, store) }
+                return@runBlocking
+            }
             val pids = try { withTimeout(60_000) {
                 suspendCoroutineUninterceptedOrReturn<List<Int>> { continuation ->
                     try {
@@ -150,5 +158,73 @@ class DiagnoseContainerDeviceTest {
             launcher.close()
             directory.deleteRecursively()
         }
+    }
+
+    private suspend fun verifyExports(instance: Any, runtime: PluginRuntimeSet, launcher: PluginRunLauncher,
+        storeRoot: java.nio.file.Path) {
+        val inputs = instance.javaClass.getMethod("exportInputs").invoke(instance) as List<*>
+        val library = inputs[0] as HostManagedResourceLibrary
+        @Suppress("UNCHECKED_CAST") val type = inputs[1] as ResourceType<Any>
+        val artifacts = inputs[2] as ArtifactStore
+        val bytes = "export-content|${android.os.Process.myPid()}".encodeToByteArray()
+        var output = java.io.ByteArrayOutputStream()
+        val io = object : PluginDataIo {
+            override suspend fun openImport(request: PluginDataImportRequest): ArtifactReader? = error("No import picker in this scenario")
+            override suspend fun openExport(request: PluginDataExportRequest): PluginDataExportTarget {
+                output = java.io.ByteArrayOutputStream()
+                return PluginDataExportTarget("diagnose-container-export", object : ArtifactWriter {
+                    override fun write(buffer: ByteArray, offset: Int, length: Int) = output.write(buffer, offset, length)
+                    override fun finish() = output.size().toLong()
+                    override fun close() = Unit
+                })
+            }
+        }
+        val exporter = runtime.plan.providers.single { it.exactReference.extensionPointId == "lsprivilege.exporter" }.exactReference
+        val coordinator = ExportCoordinator(artifacts, io, resolveExporter = { selected ->
+            check(selected == exporter)
+            object : Exporter {
+                override suspend fun export(source: FrozenExportSource, sink: ExportSink): ExportWriteResult {
+                    val container = PluginRunCoordinator(storeRoot.resolve("runs"), PluginRunLauncher { snapshot ->
+                        source.close()
+                        launcher.start(snapshot)
+                    }).attackContainer(runtime)
+                    val reply = suspendCoroutineUninterceptedOrReturn<List<Any>> { continuation ->
+                        try { instance.javaClass.getMethod("verifyFrozenExport", Container::class.java,
+                            FrozenExportSource::class.java, Continuation::class.java).invoke(instance, container, source, continuation) }
+                        catch (failure: InvocationTargetException) { throw failure.targetException }
+                    }
+                    assertNotEquals(reply[0], reply[1])
+                    android.util.Log.i("DiagnoseContainer", "Frozen exporter ${source.javaClass.simpleName}: host=${reply[0]}, worker=${reply[1]}")
+                    val result = reply[2] as ByteArray
+                    val writer = sink.writer()
+                    writer.write(result, 0, result.size)
+                    return ExportWriteResult.Completed(writer.finish())
+                }
+            }
+        })
+        for (view in ResourceExportView.entries) {
+            val created = library.importEncodedFromHost(type, HostResourceEncodedImportRequest(bytes,
+                type.defaultContract, type.defaultContract, null,
+                ResourceOrigin.ExternalImport("source.txt", "text/plain", runSha256(bytes), null), ResourceDisplayMetadata()))
+                as ResourceMutationResult.Committed
+            val fact = coordinator.exportResource(library, created.record.ref, exporter, "resource.txt", view)
+            check(fact.status == ExportStatus.COMPLETED) { fact.toString() }
+            check(output.toByteArray().contentEquals("Diagnose report\n".encodeToByteArray() + bytes))
+            check(library.delete(created.record.ref, created.record.ref.revision) == ResourceDeleteResult.Deleted)
+        }
+        val ref = (artifacts.ingest("diagnose.container.export", "Export content", "text/plain", object : ReadablePayload {
+            override fun open(): ArtifactReader {
+                val stream = bytes.inputStream()
+                return object : ArtifactReader {
+                    override val size = bytes.size.toLong()
+                    override fun read(buffer: ByteArray, offset: Int, length: Int) = stream.read(buffer, offset, length)
+                    override fun close() = stream.close()
+                }
+            }
+        }) as ArtifactIngestResult.Committed).ref
+        check(coordinator.exportArtifact(ref, exporter, "artifact.txt").status == ExportStatus.COMPLETED)
+        check(output.toByteArray().contentEquals("Diagnose report\n".encodeToByteArray() + bytes))
+        check(coordinator.exportRunResult("diagnose-run", "diagnose-result", ref, exporter, "result.txt").status == ExportStatus.COMPLETED)
+        check(output.toByteArray().contentEquals("Diagnose report\n".encodeToByteArray() + bytes))
     }
 }
