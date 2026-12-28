@@ -31,6 +31,10 @@ class DiagnoseSettingsMigration(private val context: PluginContext) : PluginSett
 
 @Operation(id = "diagnose.storage-migration", domains = [ExecutionDomain.APP_UID])
 class DiagnoseStorageMigration(private val context: PluginContext) : PluginDataMigration, AutoCloseable {
+    companion object {
+        @JvmField var beforeOutputRead: ((Int) -> Unit)? = null
+    }
+
     fun gatePath(): String = context.storage.resolveData("storage-migration-gate").toString()
 
     override fun close() {
@@ -50,7 +54,7 @@ class DiagnoseStorageMigration(private val context: PluginContext) : PluginDataM
                     java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
             }
         }
-        return context.inputs.map { input ->
+        return context.inputs.mapIndexed { index, input ->
             val bytes = input.payload.open().use { reader ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(4096)
@@ -62,16 +66,21 @@ class DiagnoseStorageMigration(private val context: PluginContext) : PluginDataM
                 output.toByteArray()
             }
             val result = if (input.id == "domain-marker.txt") "migrated:${bytes.decodeToString()}".encodeToByteArray() else bytes
-            PluginMigrationOutput(input.id, input.mediaType, Payload(result))
+            PluginMigrationOutput(input.id, input.mediaType, Payload(result, index))
         }
     }
 
-    private class Payload(private val bytes: ByteArray) : ReadablePayload {
+    private class Payload(private val bytes: ByteArray, private val index: Int) : ReadablePayload {
         override fun open(): ArtifactReader = object : ArtifactReader {
             private var offset = 0
+            private var entered = false
             override val size: Long = bytes.size.toLong()
             override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
                 require(offset >= 0 && length >= 0 && offset + length <= buffer.size)
+                if (!entered) {
+                    entered = true
+                    beforeOutputRead?.invoke(index)
+                }
                 if (this.offset == bytes.size) return -1
                 val count = minOf(length, bytes.size - this.offset)
                 bytes.copyInto(buffer, offset, this.offset, this.offset + count)

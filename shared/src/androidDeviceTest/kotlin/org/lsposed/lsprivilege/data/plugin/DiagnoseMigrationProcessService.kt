@@ -39,7 +39,9 @@ class DiagnoseMigrationProcessService : Service() {
             val root = File(requireNotNull(intent?.getStringExtra("root")))
             work.launch {
                 try {
-                    if (intent.getBooleanExtra("committedStorage", false)) prepareCommittedStorage(root)
+                    if (intent.getBooleanExtra("unpublishedStorage", false))
+                        prepareStorage(root, true, intent.getBooleanExtra("preparedStorage", false))
+                    else if (intent.getBooleanExtra("committedStorage", false)) prepareStorage(root, false)
                     else prepare(root)
                 }
                 catch (failure: Throwable) {
@@ -92,7 +94,7 @@ class DiagnoseMigrationProcessService : Service() {
         }
     }
 
-    private suspend fun prepareCommittedStorage(root: File) {
+    private suspend fun prepareStorage(root: File, stopDuringOutput: Boolean, stopBeforeCommit: Boolean = false) {
         val context = object : ContextWrapper(applicationContext) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
@@ -121,6 +123,85 @@ class DiagnoseMigrationProcessService : Service() {
         val release = operation.javaClass.getMethod("storagePath", String::class.java)
             .invoke(operation, "storage-migration-release") as String
         java.nio.file.Files.write(java.nio.file.Paths.get(release), byteArrayOf(1))
+        if (stopDuringOutput) {
+            val environment = PluginRuntimeEnvironment(kotlinx.coroutines.flow.MutableStateFlow("en"),
+                { name -> org.apache.logging.log4j.LogManager.getLogger(name) },
+                contextRoot = context.noBackupFilesDir.toPath().resolve("plugin-runtime/plugin-context"),
+                preferencesStoreFactory = ::androidPluginPreferencesStore)
+            val prepare = bootstrap.javaClass.getDeclaredMethod("prepareCaptured",
+                PluginManager::class.java, StandardPreparationInput::class.java, PluginRuntimeEnvironment::class.java)
+                .apply { isAccessible = true }
+            var data: PluginDataRuntime? = null
+            val authority = root.walkTopDown().single { it.isFile && it.name == "storage-authority.json" }
+            val authorityBefore = authority.readText()
+            var permissions: Set<java.nio.file.attribute.PosixFilePermission>? = null
+            try {
+                val result = manager.migrateStorage(installation, "diagnose-process-recovery", "diagnose.storage-v0-v1",
+                    ::androidPluginPreferencesStore, environment.settingsMigrationTimeoutMillis,
+                    { input ->
+                        val prepared = prepare.invoke(bootstrap, manager, input, environment) as PluginRuntimeSet.Companion.PreparedCaller
+                        prepared.runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver)).also { data = it }
+                        val stop: (Int) -> Unit = { index ->
+                            if (stopBeforeCommit && index == 0) {
+                                permissions = java.nio.file.Files.getPosixFilePermissions(authority.parentFile.toPath())
+                                java.nio.file.Files.setPosixFilePermissions(authority.parentFile.toPath(), setOf(
+                                    java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                                    java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE))
+                            } else if (!stopBeforeCommit && index == 1) {
+                                val database = root.walkTopDown().single {
+                                    it.isFile && it.name == "content.db" && it.parentFile?.name == "migration-objects"
+                                }
+                                val completed = androidx.sqlite.driver.bundled.BundledSQLiteDriver().open(database.absolutePath).use { db ->
+                                    db.prepare("SELECT `key` FROM resource_objects WHERE owner = 'storage-migration-outputs' AND length >= 0").use { query ->
+                                        check(query.step()) { "No complete output exists at the second output read" }
+                                        query.getText(0)
+                                    }
+                                }
+                                check(database.parentFile.resolve("objects/$completed.object").isFile)
+                                val staged = requireNotNull(database.parentFile.resolve("staging").listFiles()).filter { it.isFile }
+                                check(staged.isNotEmpty()) { "The next output must have started its staging writer" }
+                                val authority = root.walkTopDown().single { it.isFile && it.name == "storage-authority.json" }
+                                atomicWrite(root.toPath().resolve("process-ready.json"), JSONObject()
+                                    .put("database", database.absolutePath).put("completedOutput", completed)
+                                    .put("authority", authority.absolutePath).put("authorityBytes", authority.readText())
+                                    .put("archive", installation.archiveSha256).put("feature", installation.featureId.toString())
+                                    .toString().encodeToByteArray())
+                                java.util.concurrent.CountDownLatch(1).await()
+                            }
+                        }
+                        prepared.plan.caller.metadata.declaredProductType.getField("beforeOutputRead").set(null, stop)
+                        prepared.runtime
+                    })
+                check(stopBeforeCommit && result.status == PluginMigrationTerminalStatus.FAILED &&
+                    result.failureCode == "MIGRATION_COMMIT_UNCERTAIN") { "Unexpected migration result: $result" }
+            } finally {
+                permissions?.let { java.nio.file.Files.setPosixFilePermissions(authority.parentFile.toPath(), it) }
+                data?.close()
+                captured.runtime.close()
+            }
+            if (stopBeforeCommit) {
+                check(authority.readText() == authorityBefore)
+                val ledger = root.resolve("no-backup/plugin-runtime/plugin-state/plugin-migrations")
+                    .walkTopDown().filter { it.isFile && it.extension == "json" }.single()
+                val pending = JSONObject(ledger.readText())
+                check(pending.getString("state") == "PREPARED")
+                val outputs = pending.getJSONArray("outputs")
+                check(outputs.length() >= 2)
+                val database = root.walkTopDown().single {
+                    it.isFile && it.name == "content.db" && it.parentFile?.name == "migration-objects"
+                }
+                for (index in 0 until outputs.length()) {
+                    check(database.parentFile.resolve("objects/${outputs.getJSONObject(index).getString("key")}.object").isFile)
+                }
+                atomicWrite(root.toPath().resolve("process-ready.json"), JSONObject()
+                    .put("database", database.absolutePath).put("completedOutput", outputs.getJSONObject(0).getString("key"))
+                    .put("authority", authority.absolutePath).put("authorityBytes", authorityBefore)
+                    .put("archive", installation.archiveSha256).put("feature", installation.featureId.toString())
+                    .toString().encodeToByteArray())
+                kotlinx.coroutines.awaitCancellation()
+            }
+            error("The interrupted Storage migration unexpectedly returned before process termination")
+        }
         check(bootstrap.migrateStorage(installation, "diagnose-process-recovery", "diagnose.storage-v0-v1").status ==
             PluginMigrationTerminalStatus.COMMITTED)
         val database = root.walkTopDown().single {

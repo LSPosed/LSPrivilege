@@ -2256,7 +2256,21 @@ class DiagnoseCallerRuntimeDeviceTest {
         assertKilledMigrationRecovery(committedStorage = true)
     }
 
-    private suspend fun assertKilledMigrationRecovery(committedStorage: Boolean) {
+    @Test
+    fun killedStorageOutputRecoversWithoutSelectedPlugin() = runBlocking {
+        assertKilledMigrationRecovery(committedStorage = false, unpublishedStorage = true)
+    }
+
+    @Test
+    fun killedPreparedStorageOutputsRecoverBeforeAuthorityCommit() = runBlocking {
+        assertKilledMigrationRecovery(committedStorage = false, unpublishedStorage = true, preparedStorage = true)
+    }
+
+    private suspend fun assertKilledMigrationRecovery(
+        committedStorage: Boolean, unpublishedStorage: Boolean = false, preparedStorage: Boolean = false,
+    ) {
+        check(!committedStorage || !unpublishedStorage)
+        check(!preparedStorage || unpublishedStorage)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val application = instrumentation.targetContext
         val testContext = instrumentation.context
@@ -2264,6 +2278,8 @@ class DiagnoseCallerRuntimeDeviceTest {
         val intent = android.content.Intent(testContext, DiagnoseMigrationProcessService::class.java)
             .putExtra("root", root.absolutePath)
             .putExtra("committedStorage", committedStorage)
+            .putExtra("unpublishedStorage", unpublishedStorage)
+            .putExtra("preparedStorage", preparedStorage)
         val connected = kotlinx.coroutines.CompletableDeferred<android.os.IBinder>()
         val died = kotlinx.coroutines.CompletableDeferred<Unit>()
         val connection = object : android.content.ServiceConnection {
@@ -2278,7 +2294,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         var endpoint: android.os.IBinder? = null
         try {
             requireNotNull(javaClass.classLoader!!.getResourceAsStream(
-                if (committedStorage) "diagnose-distributions/diagnose-1.0.0-android.zip"
+                if (committedStorage || unpublishedStorage) "diagnose-distributions/diagnose-1.0.0-android.zip"
                 else "diagnose-distributions/diagnose-plan-provider-1.0.0-android.zip",
             )).use { input -> root.resolve("diagnose.zip").outputStream().use(input::copyTo) }
             testContext.startService(intent)
@@ -2310,7 +2326,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                 }
                 org.json.JSONObject(readyFile.readText())
             }
-            if (!committedStorage) withTimeout(10_000) {
+            if (!committedStorage && !unpublishedStorage) withTimeout(10_000) {
                 while (root.walkTopDown().none { it.isFile && it.name == "migration-gate" }) {
                     check(!root.resolve("process-error").exists()) { root.resolve("process-error").readText() }
                     kotlinx.coroutines.delay(20)
@@ -2318,14 +2334,15 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             val ledgers = root.resolve("no-backup/plugin-runtime/plugin-state/plugin-migrations")
             val pending = if (committedStorage) null else ledgers.walkTopDown().filter { it.isFile }.single {
-                it.extension == "json" && org.json.JSONObject(it.readText()).getString("state") == "PREPARING"
+                it.extension == "json" && org.json.JSONObject(it.readText()).getString("state") ==
+                    if (preparedStorage) "PREPARED" else "PREPARING"
             }
             testContext.unbindService(connection)
             bound = false
             android.os.Process.killProcess(requireNotNull(childPid))
             withTimeout(10_000) { died.await() }
 
-            if (!committedStorage) {
+            if (!committedStorage && !unpublishedStorage) {
                 val resourceDatabase = root.walkTopDown().single { it.isFile && it.name == "resources.db" }
                 BundledSQLiteDriver().open(resourceDatabase.absolutePath).use { database ->
                     database.prepare("DROP TABLE artifacts").use { it.step() }
@@ -2340,15 +2357,40 @@ class DiagnoseCallerRuntimeDeviceTest {
                 override fun getCodeCacheDir() = root.resolve("code-cache")
             }
             val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("No Container expected") })
+            if (unpublishedStorage) {
+                val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+                val installation = InstalledFeatureIdentity(ready.getString("archive"), standardId(ready.getString("feature")))
+                manager.setFeatureGloballyEnabled(installation, false)
+                val database = File(ready.getString("database"))
+                assertTrue(database.parentFile.resolve("objects/${ready.getString("completedOutput")}.object").isFile)
+                if (!preparedStorage) assertTrue(database.parentFile.resolve("staging").listFiles()?.isNotEmpty() == true)
+                val failure = runCatching { bootstrap.prepareCaller("diagnose-process-recovery-absent") }.exceptionOrNull()
+                assertTrue(failure.toString(), failure is StandardPreparationException)
+                assertEquals(StandardPreparationFailureCode.DOMAIN_MISSING, (failure as StandardPreparationException).code)
+                val terminal = org.json.JSONObject(requireNotNull(pending).readText())
+                assertEquals("FAILED", terminal.getString("state"))
+                assertEquals("MIGRATION_PROCESS_DIED", terminal.getString("failureCode"))
+                assertEquals(0, terminal.getJSONArray("cleanupFailures").length())
+                assertEquals(ready.getString("authorityBytes"), File(ready.getString("authority")).readText())
+                assertTrue(database.parentFile.resolve("objects").listFiles()?.isEmpty() == true)
+                assertTrue(database.parentFile.resolve("staging").listFiles()?.isEmpty() == true)
+                BundledSQLiteDriver().open(database.absolutePath).use { db ->
+                    db.prepare("SELECT COUNT(*) FROM resource_objects").use { query ->
+                        check(query.step()); assertEquals(0L, query.getLong(0))
+                    }
+                }
+                manager.setFeatureGloballyEnabled(installation, true)
+            }
             val recovered = bootstrap.prepareCaller("diagnose-process-recovery")
             try {
-                if (committedStorage) {
+                if (committedStorage || unpublishedStorage) {
                     val route = recovered.plan.providers.single { it.publication.declarationId == "diagnose.version" }
                     val operation = recovered.runtime.create(route.publication, route.metadata.serviceType)
                     val marker = suspendCoroutineUninterceptedOrReturn<Any?> { continuation ->
                         operation.javaClass.getMethod("domainStorage", Continuation::class.java).invoke(operation, continuation)
                     }
-                    assertEquals("migrated:before process death", marker)
+                    assertEquals(if (unpublishedStorage) "before process death" else "migrated:before process death", marker)
+                    if (unpublishedStorage) return
                     val databaseFile = File(ready.getString("database"))
                     val keys = ready.getJSONArray("objects")
                     BundledSQLiteDriver().open(databaseFile.absolutePath).use { connection ->
