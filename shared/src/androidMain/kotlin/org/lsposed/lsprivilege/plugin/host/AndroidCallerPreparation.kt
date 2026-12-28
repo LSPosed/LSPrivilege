@@ -75,6 +75,10 @@ internal fun prepareAndroidContainerExecution(
 ): PluginRunRuntime {
     val prepared = workspace.prepareAndroidCaller(abi, environment, compatibility)
     val runtime = prepared.runtime
+    workspace.descriptor.payloads.forEach { payload ->
+        runtime.containerPayloads[payload.id] = MaterializedContainerPayload(payload.id,
+            workspace.sources.getValue(payload.id), payload.size, payload.sha256, workspace)
+    }
     runtime.containerStorage = { contextId, operation, args ->
         val wire = ContainerGraphCodec(runtime)
         wire.decode(requireNotNull(invocation.resourceStorage) { "Resource storage connector is unavailable" }
@@ -86,6 +90,7 @@ internal fun prepareAndroidContainerExecution(
         (codec.decode(invocation.graph) as? (suspend () -> Any?))
             ?: error("Container payload is not a suspend function")
     } catch (failure: Throwable) {
+        runCatching(codec::close).onFailure(failure::addSuppressed)
         runCatching(runtime::close).onFailure(failure::addSuppressed)
         throw failure
     }
@@ -112,7 +117,9 @@ internal fun prepareAndroidContainerExecution(
         stop.set(true)
         active.get()?.cancel(kotlinx.coroutines.CancellationException("Container cancellation requested"))
         emptyList()
-    }, releaseExecution = runtime::close, reportCleanup = { message, failure ->
+    }, releaseExecution = {
+        try { codec.close() } finally { runtime.close() }
+    }, reportCleanup = { message, failure ->
         environment.loggerProvider("lsprivilege.container").warn(message, failure)
     })
 }

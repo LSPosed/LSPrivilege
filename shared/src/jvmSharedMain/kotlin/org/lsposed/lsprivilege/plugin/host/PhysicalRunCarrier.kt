@@ -11,7 +11,7 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 /** Immutable management facts and exact input identities, never a live worker selection. */
 @Serializable
 internal data class PhysicalRunDescriptor(
-    val format: Int = 4,
+    val format: Int = 5,
     val locale: String,
     val domain: PhysicalDomainDescriptor,
     val managementRevision: Long,
@@ -21,7 +21,10 @@ internal data class PhysicalRunDescriptor(
     val excluded: List<PhysicalFeatureExclusionDescriptor>,
     val features: List<PhysicalFeatureDescriptor>,
     val callerDeclaration: StaticPluginDeclaration,
+    val payloads: List<PhysicalPayloadDescriptor> = emptyList(),
 )
+
+@Serializable internal data class PhysicalPayloadDescriptor(val id: String, val size: Long, val sha256: String)
 
 @Serializable internal data class PhysicalFeatureIdentityDescriptor(val feature: String, val archiveSha256: String) {
     fun identity() = InstalledFeatureIdentity(archiveSha256, standardId(feature))
@@ -63,7 +66,7 @@ internal object PhysicalRunCarrierCodec {
     fun decode(bytes: ByteArray): PhysicalRunDescriptor = java.util.zip.GZIPInputStream(bytes.inputStream()).bufferedReader().use {
         json.decodeFromString<PhysicalRunDescriptor>(it.readText())
     }.also {
-        require(it.format == 4) { "Unsupported physical carrier format" }
+        require(it.format == 5) { "Unsupported physical carrier format" }
         requireCanonicalFrozenLocale(it.locale)
         it.inputFacts()
     }
@@ -98,6 +101,11 @@ internal fun PhysicalRunDescriptor.inputFacts(): Map<String, Pair<Long, String>>
         add(feature.inputId, feature.archiveLength, feature.identity.archiveSha256)
         require(feature.bundles.map { it.id }.distinct().size == feature.bundles.size) { "Repeated Feature bundle" }
         feature.bundles.forEach { add(it.inputId, it.size, it.sha256) }
+    }
+    require(payloads.map { it.id }.distinct().size == payloads.size) { "Repeated frozen payload" }
+    payloads.forEach {
+        require(it.id.startsWith("payload:")) { "Invalid frozen payload identity" }
+        add(it.id, it.size, it.sha256)
     }
 }
 

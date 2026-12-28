@@ -33,6 +33,9 @@ class DiagnoseContainerDeviceTest {
     fun capturedServicesKeepOriginalGenerationsAndResourceSnapshot() = verify("verifyFrozenServices")
 
     @Test
+    fun frozenPayloadsSurviveSourceCloseAndWorkerExit() = verify("verifyFrozenPayloads")
+
+    @Test
     fun graphsAndResourcePayloadCrossBinderParcelLimit() = verify("verifyLargeGraph")
 
     @Test
@@ -70,12 +73,15 @@ class DiagnoseContainerDeviceTest {
                 setOf(caller.installation), caller), 0)
             val prepared = bootstrap.prepareCaller("diagnose-container")
             runtime = prepared.runtime
+            if (method == "verifyFrozenPayloads") prepared.runtime.openDataRuntime(
+                org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver))
             val instance = prepared.create(prepared.plan.caller.metadata.serviceType)
             var newInstance: Any? = null
             suspend fun invokeNoArgs(target: Any, name: String): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
                 try { target.javaClass.getMethod(name, Continuation::class.java).invoke(target, continuation) }
                 catch (failure: InvocationTargetException) { throw failure.targetException }
             }
+            if (method == "verifyFrozenPayloads") invokeNoArgs(instance, "prepareFrozenPayloads")
             if (method == "verifyFrozenServices") {
                 val oldRoot = java.nio.file.Paths.get(invokeNoArgs(instance, "prepareFrozenServices") as String)
                 Files.write(oldRoot.resolve("settings-migration-release"), byteArrayOf(1))
@@ -97,6 +103,9 @@ class DiagnoseContainerDeviceTest {
                     AppUidRunHostBinding { workerBindingAttempted = true; error("Cancelled run must not bind a worker") },
                     AppUidRunSessionOwnerFactory { _, _, _, _ -> error("Cancelled run must not open transport") },
                     physical)
+            } else if (method == "verifyFrozenPayloads") PluginRunLauncher { snapshot ->
+                runBlocking { invokeNoArgs(instance, "closeCapturedPayloads") }
+                launcher.start(snapshot)
             } else if (method == "verifyFrozenServices") PluginRunLauncher { snapshot ->
                 runBlocking { invokeNoArgs(instance, "deleteCapturedResource") }
                 launcher.start(snapshot)

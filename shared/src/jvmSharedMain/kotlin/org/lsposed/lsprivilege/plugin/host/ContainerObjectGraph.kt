@@ -47,7 +47,7 @@ data class ContainerExecutionResult(val kind: Kind, val value: ContainerObjectGr
 data class ContainerStackFrame(val className: String, val methodName: String, val fileName: String?, val line: Int)
 
 /** One codec per message; registration identity includes the defining frozen class space. */
-internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet) {
+internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet) : AutoCloseable {
     private val modules get() = runtime.modules
     private val hostLoader = ContainerGraphCodec::class.java.classLoader
     private var writingServices: java.util.IdentityHashMap<Any, ContainerGraphServiceBinding>? = null
@@ -58,6 +58,27 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet) {
     private var originalServices: List<Pair<ContainerGraphServiceBinding, Any>> = emptyList()
     private var capturedReferences = arrayListOf<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>()
     private var nextServiceId = 1
+    private val capturedPayloads = java.util.IdentityHashMap<ContainerFrozenPayload, CapturedContainerPayload>()
+
+    internal fun physicalPayloads(): List<CapturedContainerPayload> = capturedPayloads.values.toList()
+
+    internal fun retainPhysicalPayloads(): Map<String, ContainerFrozenPayload> {
+        val inputs = linkedMapOf<String, ContainerFrozenPayload>()
+        try {
+            capturedPayloads.values.forEach { inputs[it.id] = it.payload.retainForContainer() }
+            return inputs
+        } catch (failure: Throwable) {
+            inputs.values.forEach { runCatching(it::close).onFailure(failure::addSuppressed) }
+            throw failure
+        }
+    }
+
+    override fun close() {
+        val failure = arrayListOf<Throwable>()
+        capturedPayloads.values.forEach { runCatching(it.payload::close).onFailure(failure::add) }
+        capturedPayloads.clear()
+        if (failure.isNotEmpty()) throw PluginRuntimeCloseException("Container payload owners failed to close", failure)
+    }
 
     internal fun transferCapturedServiceOwner(): ContainerCapturedServiceOwner {
         // Freeze the source view now; worker storage requests must not initialize Host plugin codecs.
@@ -152,6 +173,80 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet) {
             override fun write(kryo: Kryo, output: Output, value: Unit) = Unit
             override fun read(kryo: Kryo, input: Input, type: Class<out Unit>): Unit = Unit
         })
+        addDefaultSerializer(ContainerFrozenPayload::class.java, object : Serializer<ContainerFrozenPayload>() {
+            override fun write(kryo: Kryo, output: Output, value: ContainerFrozenPayload) {
+                val id = if (value is MaterializedContainerPayload) value.identityForContainer() else {
+                    capturedPayloads[value]?.id ?: CapturedContainerPayload(
+                        "payload:${java.util.UUID.randomUUID()}", value.retainForContainer(),
+                    ).also { capturedPayloads[value] = it }.id
+                }
+                output.writeString(id)
+            }
+            override fun read(kryo: Kryo, input: Input, type: Class<out ContainerFrozenPayload>): ContainerFrozenPayload {
+                val id = input.readString()
+                val payload = capturedPayloads.values.singleOrNull { it.id == id }?.payload
+                    ?: runtime.containerPayloads[id] ?: error("Frozen Container payload was not delivered: $id")
+                return payload.retainForContainer()
+            }
+        })
+        val artifactSnapshot = object : Serializer<org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot>() {
+            override fun write(kryo: Kryo, output: Output, value: org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot) {
+                kryo.writeClassAndObject(output, value.ref)
+                output.writeString(value.mediaType)
+                kryo.writeClassAndObject(output, value.source)
+            }
+            override fun read(kryo: Kryo, input: Input, type: Class<out org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot>): org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot =
+                ContainerArtifactSnapshot(kryo.readClassAndObject(input) as org.lsposed.lsprivilege.plugin.api.ArtifactRef,
+                    input.readString(), kryo.readClassAndObject(input) as ContainerFrozenPayload)
+        }
+        addDefaultSerializer(RuntimeArtifactSnapshot::class.java, artifactSnapshot)
+        addDefaultSerializer(ContainerArtifactSnapshot::class.java, artifactSnapshot)
+        val exportSource = object : Serializer<org.lsposed.lsprivilege.plugin.api.FrozenExportSource>() {
+            override fun write(kryo: Kryo, output: Output, value: org.lsposed.lsprivilege.plugin.api.FrozenExportSource) {
+                output.writeString(value.mediaType)
+                output.writeString(value.suggestedName)
+                when (value) {
+                    is org.lsposed.lsprivilege.plugin.api.FrozenExportSource.Resource -> {
+                        output.writeInt(0, true)
+                        kryo.writeClassAndObject(output, value.ref)
+                        kryo.writeClassAndObject(output, value.view)
+                        kryo.writeClassAndObject(output, value.contract)
+                    }
+                    is org.lsposed.lsprivilege.plugin.api.FrozenExportSource.Artifact -> {
+                        output.writeInt(1, true)
+                        kryo.writeClassAndObject(output, value.ref)
+                    }
+                    is org.lsposed.lsprivilege.plugin.api.FrozenExportSource.RunResult -> {
+                        output.writeInt(2, true)
+                        output.writeString(value.runId)
+                        output.writeString(value.descriptor)
+                    }
+                }
+                kryo.writeClassAndObject(output, value.payload)
+            }
+            override fun read(kryo: Kryo, input: Input, type: Class<out org.lsposed.lsprivilege.plugin.api.FrozenExportSource>): org.lsposed.lsprivilege.plugin.api.FrozenExportSource {
+                val mediaType = input.readString()
+                val name = input.readString()
+                return when (input.readInt(true)) {
+                    0 -> {
+                        val ref = kryo.readClassAndObject(input) as org.lsposed.lsprivilege.plugin.api.ResourceRef<*>
+                        val view = kryo.readClassAndObject(input) as org.lsposed.lsprivilege.plugin.api.ResourceExportView
+                        val contract = kryo.readClassAndObject(input) as org.lsposed.lsprivilege.plugin.api.ResourceContractId
+                        ContainerResourceExportSource(ref, view, contract, mediaType, name,
+                            kryo.readClassAndObject(input) as ContainerFrozenPayload)
+                    }
+                    1 -> ContainerArtifactExportSource(kryo.readClassAndObject(input) as org.lsposed.lsprivilege.plugin.api.ArtifactRef,
+                        mediaType, name, kryo.readClassAndObject(input) as ContainerFrozenPayload)
+                    2 -> ContainerRunResultExportSource(input.readString(), input.readString(), mediaType, name,
+                        kryo.readClassAndObject(input) as ContainerFrozenPayload)
+                    else -> error("Unknown frozen export source")
+                }
+            }
+        }
+        addDefaultSerializer(LeasedResourceExportSource::class.java, exportSource)
+        addDefaultSerializer(FrozenArtifactExportSource::class.java, exportSource)
+        addDefaultSerializer(FrozenRunResultExportSource::class.java, exportSource)
+        addDefaultSerializer(ContainerFrozenExportSource::class.java, exportSource)
         addDefaultSerializer(org.lsposed.lsprivilege.plugin.api.ResourceRef::class.java,
             object : Serializer<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>() {
                 private val referenceFields = FieldSerializer<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>(this@apply, org.lsposed.lsprivilege.plugin.api.ResourceRef::class.java)

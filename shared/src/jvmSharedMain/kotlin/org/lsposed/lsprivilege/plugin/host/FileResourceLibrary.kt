@@ -994,7 +994,7 @@ private fun <T : Any> ResourceCodec<T>.supports(
     contract: ResourceContractId,
 ): Boolean = contract in supportedContracts || (supportedContracts.isEmpty() && contract == type.defaultContract)
 
-private class LeasedResourceExportSource(
+internal class LeasedResourceExportSource(
     override val ref: ResourceRef<*>,
     override val view: ResourceExportView,
     override val contract: ResourceContractId,

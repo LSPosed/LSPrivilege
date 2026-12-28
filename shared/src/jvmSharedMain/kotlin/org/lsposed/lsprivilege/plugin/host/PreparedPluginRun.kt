@@ -104,7 +104,8 @@ internal fun preparePluginRun(snapshot: FrozenRunSnapshot): PreparedPluginRun {
         val descriptor = PhysicalRunCarrierCodec.decode(descriptorBytes)
         val facts = descriptor.inputFacts()
         val inputs = facts.map { (id, fact) ->
-            PreparedPluginRunInput(id, fact.first, fact.second, pathPayload(preparation.sources.getValue(id)))
+            PreparedPluginRunInput(id, fact.first, fact.second,
+                preparation.payloads[id] ?: pathPayload(preparation.sources.getValue(id)))
         }
         require(inputs.map { it.id }.toSet().size == inputs.size) { "prepared run has duplicate input ids" }
         require(facts.keys == inputs.mapTo(linkedSetOf()) { it.id }) {

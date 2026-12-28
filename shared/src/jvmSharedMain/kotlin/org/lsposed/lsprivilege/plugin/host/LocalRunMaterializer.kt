@@ -45,11 +45,23 @@ class LocalRunMaterializer(private val root: Path) {
             staging = candidate
             require(Files.notExists(destination, LinkOption.NOFOLLOW_LINKS)) { "run workspace already exists" }
             val relative = preparation.descriptor.inputFacts().entries.mapIndexed { index, (id, fact) ->
-                val source = preparation.sources.getValue(id)
-                verifyPreparationFile(source, fact.first, fact.second)
                 val target = candidate.resolve("inputs/$index")
                 Files.createDirectories(target.parent)
-                Files.copy(source, target)
+                val payload = preparation.payloads[id]
+                if (payload == null) {
+                    val source = preparation.sources.getValue(id)
+                    verifyPreparationFile(source, fact.first, fact.second)
+                    Files.copy(source, target)
+                } else payload.open().use { reader ->
+                    Files.newOutputStream(target).use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        while (true) {
+                            val count = reader.read(buffer, 0, buffer.size)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
                 verifyPreparationFile(target, fact.first, fact.second)
                 check(target.toFile().setReadOnly()) { "Cannot seal run input" }
                 id to candidate.relativize(target)

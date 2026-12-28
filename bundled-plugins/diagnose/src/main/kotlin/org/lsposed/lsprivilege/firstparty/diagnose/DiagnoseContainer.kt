@@ -96,6 +96,88 @@ class DiagnoseContainer(private val context: PluginContext) {
         return listOf(host, worker)
     }
 
+    private var capturedArtifact: ArtifactSnapshot? = null
+    private var returnedArtifact: ArtifactSnapshot? = null
+    private var capturedPackage: ArtifactSnapshot? = null
+
+    suspend fun prepareFrozenPayloads() {
+        val bytes = ByteArray(128 * 1024) { (it % 251).toByte() }
+        val input = object : ReadablePayload {
+            override fun open(): ArtifactReader {
+                val stream = bytes.inputStream()
+                return object : ArtifactReader {
+                    override val size = bytes.size.toLong()
+                    override fun read(buffer: ByteArray, offset: Int, length: Int) = stream.read(buffer, offset, length)
+                    override fun close() = stream.close()
+                }
+            }
+        }
+        val ref = (context.artifacts.ingest("diagnose.container.frozen", "Frozen", "application/octet-stream", input)
+            as ArtifactIngestResult.Committed).ref
+        capturedArtifact = context.artifacts.snapshot(ref)
+        returnedArtifact = context.artifacts.snapshot(ref)
+        check(context.artifacts.delete(ref) == ArtifactDeleteResult.Deleted)
+        val packaged = context.artifacts.observe("diagnose.packaged").first().single()
+        capturedPackage = context.artifacts.snapshot(packaged.ref)
+    }
+
+    suspend fun closeCapturedPayloads() {
+        capturedArtifact?.close()
+        returnedArtifact?.close()
+        capturedPackage?.close()
+    }
+
+    data class PayloadReply(val pid: Int, val artifact: ArtifactSnapshot, val packaged: ArtifactSnapshot)
+
+    suspend fun verifyFrozenPayloads(container: Container): List<Int> {
+        val original = requireNotNull(capturedArtifact)
+        val raw = original.source
+        val forReturn = requireNotNull(returnedArtifact)
+        val packaged = requireNotNull(capturedPackage)
+        val caller = Process.myPid()
+        val reply = container.execute {
+            check(Process.myPid() != caller)
+            check(original.source === raw)
+            val first = raw.open()
+            val second = raw.open()
+            try {
+                val a = ByteArray(31)
+                val b = ByteArray(31)
+                check(first.read(a, 0, a.size) == a.size)
+                check(second.read(b, 0, b.size) == b.size && a.contentEquals(b))
+                original.close()
+                var position = a.size
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = first.read(buffer, 0, buffer.size)
+                    if (count < 0) break
+                    repeat(count) { index -> check(buffer[index] == ((position + index) % 251).toByte()) }
+                    position += count
+                }
+                check(position == 128 * 1024)
+            } finally { first.close(); second.close() }
+            packaged.source.open().use { check(it.read(ByteArray(1), 0, 1) == 1) }
+            PayloadReply(Process.myPid(), forReturn, packaged)
+        }
+        val gone = runCatching { android.system.Os.kill(reply.pid, 0) }.exceptionOrNull()
+        check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
+        reply.artifact.use { snapshot ->
+            snapshot.source.open().use { input ->
+                var position = 0
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer, 0, buffer.size)
+                    if (count < 0) break
+                    repeat(count) { index -> check(buffer[index] == ((position + index) % 251).toByte()) }
+                    position += count
+                }
+                check(position.toLong() == snapshot.size)
+            }
+        }
+        reply.packaged.use { snapshot -> snapshot.source.open().use { check(it.read(ByteArray(1), 0, 1) == 1) } }
+        return listOf(caller, reply.pid)
+    }
+
     data class LargeReply(val pid: Int, val bytes: ByteArray)
 
     suspend fun verifyLargeGraph(container: Container): List<Int> {

@@ -332,8 +332,12 @@ internal class DataContentRetention(
 ) : AutoCloseable {
     private var closed = false
     private val cleanup: AutoCloseable
-    val payload = object : ReadablePayload {
+    val payload: ContainerFrozenPayload = object : ContainerFrozenPayload {
+        override val length = lease.ref.length
+        override val digest = lease.ref.sha256
         override fun open(): ArtifactReader = openReader()
+        override fun retainForContainer(): ContainerFrozenPayload = this@DataContentRetention.retain().payload
+        override fun close() = this@DataContentRetention.close()
     }
 
     init {
@@ -349,6 +353,24 @@ internal class DataContentRetention(
                 contentReleased = true
             }
             databaseOwner.release()
+        }
+    }
+
+    @Synchronized
+    internal fun retain(): DataContentRetention = runBlocking {
+        check(!closed) { "resource snapshot is closed" }
+        var acquired: Pair<String, HostObjectLease>? = null
+        try {
+            val retained = handle.database.withWriteTransaction {
+                retainDataContent(handle.database, objects, lease.ref).also { acquired = it }
+            }
+            DataContentRetention(handle, objects, retained.first, retained.second)
+        } catch (failure: Throwable) {
+            acquired?.let { (token, retainedLease) ->
+                runCatching { releaseDataContent(handle.database, objects, token, retainedLease) }
+                    .onFailure(failure::addSuppressed)
+            }
+            throw failure
         }
     }
 

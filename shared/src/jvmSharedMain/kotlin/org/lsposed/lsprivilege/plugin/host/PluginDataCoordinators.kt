@@ -386,7 +386,7 @@ private fun ExportFact.withCleanupFailure(code: String): ExportFact = copy(
     failureCode = failureCode ?: code,
 )
 
-private class FrozenArtifactExportSource(
+internal class FrozenArtifactExportSource(
     private val snapshot: ArtifactSnapshot,
     override val suggestedName: String,
 ) : FrozenExportSource.Artifact {
@@ -396,7 +396,7 @@ private class FrozenArtifactExportSource(
     override fun close() = snapshot.close()
 }
 
-private class FrozenRunResultExportSource(
+internal class FrozenRunResultExportSource(
     private val snapshot: ArtifactSnapshot,
     override val runId: String,
     override val descriptor: String,

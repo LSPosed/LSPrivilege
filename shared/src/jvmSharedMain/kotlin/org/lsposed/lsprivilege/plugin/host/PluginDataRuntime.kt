@@ -310,6 +310,52 @@ class PluginDataRuntime private constructor(
             )
         }
 
+    private fun retainedArtifactSnapshot(
+        stored: StoredArtifact,
+        frozenObject: DataContentRetention?,
+        frozenPackage: Pair<Path, Any>?,
+    ): RuntimeArtifactSnapshot = RuntimeArtifactSnapshot(
+        stored,
+        opener = {
+            acquirePayloadLease()
+            try {
+                if (frozenPackage != null) {
+                    FileArtifactReader(frozenPackage.first, ::releasePayloadLease, frozenPackage.second)
+                } else {
+                    val input = requireNotNull(frozenObject).payload.open()
+                    object : ArtifactReader {
+                        override val size = input.size
+                        override fun read(buffer: ByteArray, offset: Int, length: Int) = input.read(buffer, offset, length)
+                        private var closed = false
+                        @Synchronized override fun close() {
+                            if (closed) return
+                            closed = true
+                            try { input.close() } finally { releasePayloadLease() }
+                        }
+                    }
+                }
+            } catch (error: Throwable) {
+                releasePayloadLease()
+                throw error
+            }
+        },
+        release = {
+            try { frozenObject?.close() } finally { releasePayloadLease() }
+        },
+        retain = {
+            acquirePayloadLease()
+            var copy: DataContentRetention? = null
+            try {
+                copy = frozenObject?.retain()
+                retainedArtifactSnapshot(stored, copy, frozenPackage)
+            } catch (failure: Throwable) {
+                runCatching { copy?.close() }.onFailure(failure::addSuppressed)
+                releasePayloadLease()
+                throw failure
+            }
+        },
+    )
+
     private inner class ArtifactManagerImpl(
         private val scopedOwner: PluginCoordinate?,
         private val ingestOriginKind: String,
@@ -402,39 +448,7 @@ class PluginDataRuntime private constructor(
                     }
                 }
                 val frozenPackage = if (stored.originKind == "package") packageArtifactSource(stored) else null
-                RuntimeArtifactSnapshot(
-                    stored,
-                    opener = {
-                        acquirePayloadLease()
-                        try {
-                            if (frozenPackage != null) {
-                                FileArtifactReader(frozenPackage.first, ::releasePayloadLease, frozenPackage.second)
-                            } else {
-                                val input = requireNotNull(frozenObject).payload.open()
-                                object : ArtifactReader {
-                                    override val size = input.size
-                                    override fun read(buffer: ByteArray, offset: Int, length: Int) = input.read(buffer, offset, length)
-                                    private var closed = false
-                                    @Synchronized override fun close() {
-                                        if (closed) return
-                                        closed = true
-                                        try { input.close() } finally { releasePayloadLease() }
-                                    }
-                                }
-                            }
-                        } catch (error: Throwable) {
-                            releasePayloadLease()
-                            throw error
-                        }
-                    },
-                    release = {
-                        try {
-                            frozenObject?.close()
-                        } finally {
-                            releasePayloadLease()
-                        }
-                    },
-                )
+                retainedArtifactSnapshot(stored, frozenObject, frozenPackage)
             } catch (error: Throwable) {
                 runCatching { frozenObject?.close() }.onFailure(error::addSuppressed)
                 releasePayloadLease()
@@ -515,25 +529,36 @@ private class FileArtifactReader(
     }
 }
 
-private class RuntimeArtifactSnapshot(
+internal class RuntimeArtifactSnapshot(
     record: StoredArtifact,
     private val opener: () -> ArtifactReader,
     private val release: () -> Unit,
+    private val retain: () -> RuntimeArtifactSnapshot,
 ) : ArtifactSnapshot {
     override val ref = record.artifactRef()
     override val mediaType = record.mediaType
     override val size = record.payloadSize
     override val digest = record.payloadDigest
+    private val cleanup = DataDatabaseLifetime.attach(this, release)
     private var closed = false
-    override val source = object : ReadablePayload {
+    override val source: ContainerFrozenPayload = object : ContainerFrozenPayload {
+        override val length get() = size
+        override val digest get() = this@RuntimeArtifactSnapshot.digest
         override fun open(): ArtifactReader = synchronized(this@RuntimeArtifactSnapshot) {
             check(!closed) { "artifact snapshot is closed" }
             opener()
         }
+        override fun retainForContainer(): ContainerFrozenPayload = this@RuntimeArtifactSnapshot.retainForContainer().source
+        override fun close() = this@RuntimeArtifactSnapshot.close()
+    }
+    @Synchronized
+    internal fun retainForContainer(): RuntimeArtifactSnapshot {
+        check(!closed) { "artifact snapshot is closed" }
+        return retain()
     }
     override fun close() {
         val doRelease = synchronized(this) { if (closed) false else { closed = true; true } }
-        if (doRelease) release()
+        if (doRelease) cleanup.close()
     }
 }
 

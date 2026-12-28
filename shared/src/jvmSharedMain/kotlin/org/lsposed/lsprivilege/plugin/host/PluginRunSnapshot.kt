@@ -60,16 +60,34 @@ internal class FrozenPhysicalRunPreparation(
     val locale: String,
     val descriptor: PhysicalRunDescriptor,
     sources: Map<String, Path>,
-    private var owners: AutoCloseable?,
+    owners: AutoCloseable?,
+    payloads: Map<String, ContainerFrozenPayload> = emptyMap(),
 ) : AutoCloseable {
     val sources = sources.toMap()
+    val payloads = payloads.toMap()
+    private var owners: AutoCloseable? = owners?.let { materialOwner ->
+        object : AutoCloseable {
+            private val remaining = mutableListOf<AutoCloseable>(materialOwner).apply {
+                addAll(this@FrozenPhysicalRunPreparation.payloads.values)
+            }
+            @Synchronized override fun close() {
+                val failures = arrayListOf<Throwable>()
+                val entries = remaining.iterator()
+                while (entries.hasNext()) {
+                    try { entries.next().close(); entries.remove() } catch (failure: Throwable) { failures += failure }
+                }
+                if (failures.isNotEmpty()) throw PluginRuntimeCloseException("Frozen input owners failed to close", failures)
+            }
+        }
+    }
 
     init {
         try {
             org.lsposed.lsprivilege.core.runhost.RunHostIdentity(runId, 1L)
             requireCanonicalFrozenLocale(locale)
             require(locale == descriptor.locale)
-            require(this.sources.keys == descriptor.inputFacts().keys) { "Incomplete frozen input set" }
+            require(this.sources.keys.intersect(this.payloads.keys).isEmpty()) { "Repeated frozen input source" }
+            require(this.sources.keys + this.payloads.keys == descriptor.inputFacts().keys) { "Incomplete frozen input set" }
         } catch (failure: Throwable) {
             runCatching { close() }.onFailure(failure::addSuppressed)
             throw failure
@@ -149,55 +167,59 @@ class PluginRunCoordinator internal constructor(
     internal fun attackContainer(runtime: PluginRuntimeSet): org.lsposed.lsprivilege.plugin.api.Container =
         object : org.lsposed.lsprivilege.plugin.api.Container {
             override suspend fun <R> execute(block: suspend () -> R): R {
-                val codec = ContainerGraphCodec(runtime)
-                val graph = try { codec.encode(block) } catch (failure: Throwable) {
-                    throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container capture failed", failure)
-                }
-                val serviceOwner = try { codec.transferCapturedServiceOwner() } catch (failure: Throwable) {
-                    throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container source Resource view capture failed", failure)
-                }
-                val snapshot = try {
-                    val descriptor = PhysicalRunCarrierCodec.capture(runtime.input, runtime.environment.locale.first())
-                    val sources = runtime.containerSources
-                    val owner = object : AutoCloseable {
-                        var retained: PluginRuntimeSet? = runtime
-                        override fun close() { retained = null }
+                ContainerGraphCodec(runtime).use { codec ->
+                    val graph = try { codec.encode(block) } catch (failure: Throwable) {
+                        throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container capture failed", failure)
                     }
-                    val runId = java.util.UUID.randomUUID().toString().replace("-", "")
-                    FrozenRunSnapshot(runId,
-                        FrozenPhysicalRunPreparation(runId, descriptor.locale, descriptor, sources, owner),
-                        FrozenContainerInvocation(graph, serviceOwner))
-                } catch (failure: Throwable) {
-                    runCatching(serviceOwner::close).onFailure(failure::addSuppressed)
-                    throw failure
-                }
-                val handle = try { runLauncher.start(snapshot) } catch (failure: Throwable) {
-                    runCatching(snapshot::close).onFailure(failure::addSuppressed)
-                    throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container launch failed", failure)
-                }
-                try {
-                    val terminal = handle.await()
-                    terminal.runtimeFailure?.let { throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(it) }
-                    val result = terminal.result ?: throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container returned no result")
-                    fun decode(graph: ContainerObjectGraph): Any? = try { codec.decode(graph) } catch (failure: Throwable) {
-                        throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container result decoding failed", failure)
+                    val serviceOwner = try { codec.transferCapturedServiceOwner() } catch (failure: Throwable) {
+                        throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container source Resource view capture failed", failure)
                     }
-                    when (result.kind) {
-                        ContainerExecutionResult.Kind.CANCELLED -> throw kotlinx.coroutines.CancellationException(result.detail)
-                        ContainerExecutionResult.Kind.THREW -> throw (result.value?.let { decode(it) as? Throwable }
-                            ?: org.lsposed.lsprivilege.plugin.api.RemoteExecutionException(result.detail ?: "Remote body failed")).also { failure ->
-                                failure.stackTrace = result.remoteStack.map { StackTraceElement(it.className, it.methodName, it.fileName, it.line) }.toTypedArray()
-                            }
-                        ContainerExecutionResult.Kind.RETURNED -> {
-                            @Suppress("UNCHECKED_CAST")
-                            return decode(requireNotNull(result.value)) as R
+                    val snapshot = try {
+                        val payloads = codec.physicalPayloads()
+                        val descriptor = PhysicalRunCarrierCodec.capture(runtime.input, runtime.environment.locale.first())
+                            .copy(payloads = payloads.map { it.physicalFact() })
+                        val sources = runtime.containerSources
+                        val owner = object : AutoCloseable {
+                            var retained: PluginRuntimeSet? = runtime
+                            override fun close() { retained = null }
                         }
+                        val runId = java.util.UUID.randomUUID().toString().replace("-", "")
+                        FrozenRunSnapshot(runId,
+                            FrozenPhysicalRunPreparation(runId, descriptor.locale, descriptor, sources, owner,
+                                codec.retainPhysicalPayloads()),
+                            FrozenContainerInvocation(graph, serviceOwner))
+                    } catch (failure: Throwable) {
+                        runCatching(serviceOwner::close).onFailure(failure::addSuppressed)
+                        throw failure
                     }
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    handle.requestStop()
-                    throw cancelled
-                } finally {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) { handle.close() }
+                    val handle = try { runLauncher.start(snapshot) } catch (failure: Throwable) {
+                        runCatching(snapshot::close).onFailure(failure::addSuppressed)
+                        throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container launch failed", failure)
+                    }
+                    try {
+                        val terminal = handle.await()
+                        terminal.runtimeFailure?.let { throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(it) }
+                        val result = terminal.result ?: throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container returned no result")
+                        fun decode(graph: ContainerObjectGraph): Any? = try { codec.decode(graph) } catch (failure: Throwable) {
+                            throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container result decoding failed", failure)
+                        }
+                        when (result.kind) {
+                            ContainerExecutionResult.Kind.CANCELLED -> throw kotlinx.coroutines.CancellationException(result.detail)
+                            ContainerExecutionResult.Kind.THREW -> throw (result.value?.let { decode(it) as? Throwable }
+                                ?: org.lsposed.lsprivilege.plugin.api.RemoteExecutionException(result.detail ?: "Remote body failed")).also { failure ->
+                                    failure.stackTrace = result.remoteStack.map { StackTraceElement(it.className, it.methodName, it.fileName, it.line) }.toTypedArray()
+                                }
+                            ContainerExecutionResult.Kind.RETURNED -> {
+                                @Suppress("UNCHECKED_CAST")
+                                return decode(requireNotNull(result.value)) as R
+                            }
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        handle.requestStop()
+                        throw cancelled
+                    } finally {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) { handle.close() }
+                    }
                 }
             }
         }

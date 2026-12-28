@@ -28,6 +28,7 @@ class PluginRuntimeSet private constructor(
         org.lsposed.lsprivilege.plugin.api.ExtensionArea, ContainerGraphServiceBinding?) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
 ) : AutoCloseable {
     internal var containerStorage: (suspend (Int, String, List<Any?>) -> Any?)? = null
+    internal val containerPayloads = java.util.concurrent.ConcurrentHashMap<String, ContainerFrozenPayload>()
     internal val content = content.toMap()
     internal var containerSources: Map<String, Path> = emptyMap()
         private set
