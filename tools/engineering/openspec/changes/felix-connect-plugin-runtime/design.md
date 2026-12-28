@@ -510,7 +510,17 @@ val result = container.execute {
 | **已接通：来自独立准备图的捕获组合** | graphId贯穿原类型/KType、描述符与storage，服务自身保留来源；真实Diagnose两次同版本prepare的原Class、不同隔离域服务及仅SDK服务捕获均已验证，见下文独立准备图证据；代码8ce2c7a1；非作者定点审查无新增阻断 |
 | **已补证：非SDK预编译函数值** | Commons Lang3 3.18.0 原始 JAR 的 FailableFunction.andThen/identity 在真实 Diagnose 私有依赖中经正常 D8 执行并返回，见下文；仅覆盖该上游 invokedynamic→D8 形态，不外推全部第三方或标准 JVM hidden lambda。其他 ABI/native 完整审计仍在原步骤11 |
 | **旧载荷与已取消升级协议已退出** | `2e27e2f8` 删除 OperationOutcome/ExternalEffectState、ConfigurationDocument、Resource matcher/hooks、codec 重复 getter，以及 Host 升级迁移协议和专属测试。真实 Diagnose 直接返回报告；KernelSnitch 使用自己的 DTO。旧 AppUid/RunHost、Context、PhysicalRunCarrier、Attack/Provider、Data/Resource 的仍有效合同由原真实链承接；不再继续迁移已取消的账本、数据代切换或 hooks 测试。API/UI API 快照检查通过，未声称历史 JVM 全套通过 |
-| **API31／37 AVD 验证进行中** | 用户已批准用 AVD 替代这两个平台的实体设备要求，见顶部环境修订；复用现有镜像与原 Diagnose 调用链。已有 API35／36 实体证据保留，实际平台用例通过前任务保持 in_progress |
+| **API31／37 平台门已补齐** | 用户批准的 arm64 AVD 上，以原 release Host／D8 插件执行所需15项场景：API31首次11通过，文件API兼容修复后仅重跑4项并通过；API37一次15通过。详见下节原始XML与范围；不替代步骤11硬件native门 |
+
+**步骤8 API平台门与关闭（2026-12-28）。** 用户已批准 AVD 替代对应实体平台要求，独立环境差异审查阻断0。`GhostLock_Plugin_API31` 使用 android-31/google_apis/arm64-v8a，getprop为API31/Android12；`GhostLock_Plugin_API37` 使用android-37.2/google_apis/arm64-v8a，getprop为API37/Android17；两者qemu=1。均走 `:androidApp:connectedReleaseAndroidTest -PandroidTestBuildType=release`，以 `-Pandroid.injected.device.serial` 和 `ANDROID_SERIAL` 指定唯一AVD，使用现有 `DiagnoseContainerDeviceTest` 逐方法过滤，不新建工程或替代执行链。
+
+本组覆盖：普通捕获图与原R、Host-only、suspend绑定方法、第三方预编译函数、独立编译/同FQN多版本、独立准备图/SDK服务、普通函数泛型/null及capture不回写、在途取消、worker死亡后重用、返回编码失败与副作用、业务异常精确类型及回退、同域共享路径/Resource快照、冻结payload返回后晚读取、运行时Artifact、超Binder大小对象图与Resource。具体方法名保留在以下原始JUnit XML；均含实际跨PID断言，普通nullable/alias/cycle/多态由原场景承接。
+
+- API31首轮：`api31-avd-release-first/junit.xml`，2026-12-28T19:54:26，15项/4失败/0错误/0跳过，10.916s；4项均由Diagnose使用API31没有的Files.writeString/readString引起（其中两项表现为更早NoSuchMethodError改变预期异常）。原位改为UTF-8字节读写，CREATE/APPEND和原断言保持；仅重跑4项：`api31-avd-release-file-api/junit.xml`，19:56:23，4/0/0/0，2.703s。其余11项复用首轮成功结果。
+- API37：`api37-avd-release/junit.xml`，2026-12-28T19:57:29，15/0/0/0，10.466s。以上XML根均为 `build/androidApp/outputs/container-qualification/`；命令日志分别为 `shared/build/diagnose-container-api31-avd-release.log`、`diagnose-container-api31-avd-file-api.log`、`diagnose-container-api37-avd-release.log`。修复后的两次Gradle退出0，首轮失败保留。
+- 代码 `287e7373` 仅改Diagnose文件API；作者自检与非作者代码审查无阻断。该补证不改Host运行机制、native算法或测试判据，不重复已通过的API35/36用例。临时两个AVD已关闭，iCloud已恢复。
+
+本节结合上表已有实际证据关闭步骤8 `gl-luo.5`，解除步骤9前置；不等于整个插件路线图、所有未来第三方函数形态、Desktop或后续native硬件门完成。此前“API31/37缺实体设备”“步骤8未关闭”的段落均为当时历史，不再构成当前阻塞。
 
 **作者职责收缩后的压缩链收口（2026-12-28）。** 实现 `2e27e2f8` 后仅验证受影响的 `capturedServicesKeepSharedDomainAndResourceSnapshot` 与 `attackProfileChangesPreserveSessionAndRespectExecutionAdmission`，沿原 `:androidApp:connectedReleaseAndroidTest -PandroidTestBuildType=release` 和两个 class/method 过滤运行；无生产或测试源码修改。物理 Mondrian/API36，XML 2026-12-28T09:54:37，2/0/0/0，4.994s；原始结果 `build/androidApp/outputs/container-qualification/author-release-services-result/junit.xml`，日志 `shared/build/diagnose-author-release-services-result.log`，Gradle退出0。mapping核验 Host callable→o71、PluginSettingsOwner→vm4，未通过关闭混淆获得成功；受测Host包含既有测试入口，插件仍为原D8发行物。复用未受影响证据，不重跑Host-only、双版本或失败矩阵；iCloud已finally恢复。当前adb/getprop仍只有实体API35/36，API31/37原门保持未通过，步骤8不关闭、不越过步骤9的依赖。
 
