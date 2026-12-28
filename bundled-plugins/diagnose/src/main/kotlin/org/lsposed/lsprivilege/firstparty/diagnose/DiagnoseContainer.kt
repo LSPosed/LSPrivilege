@@ -8,6 +8,9 @@ import java.nio.file.Files
 import kotlin.reflect.typeOf
 import org.lsposed.lsprivilege.plugin.api.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.lsposed.lsprivilege.plugin.api.Container
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
@@ -91,6 +94,32 @@ class DiagnoseContainer(private val context: PluginContext) {
         check(Files.readAllBytes(context.storage.resolveData("domain-marker.txt")).decodeToString() == "old-written-by-worker")
         check(snapshot.read().containerStamp == "before-delete")
         return listOf(host, worker)
+    }
+
+    data class LargeReply(val pid: Int, val bytes: ByteArray)
+
+    suspend fun verifyLargeGraph(container: Container): List<Int> {
+        val input = ByteArray(android.os.IBinder.getSuggestedMaxIpcSizeBytes() * 4) { (it % 256).toByte() }
+        val resources = context.resourceLibrary
+        val host = Process.myPid()
+        val result = container.execute {
+            val pid = Process.myPid()
+            check(pid != host)
+            input.forEachIndexed { index, value -> check(value == (index % 256).toByte()) }
+            coroutineScope {
+                List(2) { index -> async {
+                    val stamp = "x".repeat(input.size) + index
+                    val type = ResourceType("diagnose.container.large-document", typeOf<DiagnoseContainerDocument>(), codec = Codec(pid))
+                    val record = (resources.create(type, ResourceCreateRequest(DiagnoseContainerDocument(stamp, pid)))
+                        as ResourceMutationResult.Committed).record
+                    check(resources.freeze(record.ref).bytes.decodeToString() == "$stamp|$pid")
+                    check(resources.delete(record.ref, record.ref.revision) == ResourceDeleteResult.Deleted)
+                } }.awaitAll()
+            }
+            LargeReply(pid, input.reversedArray())
+        }
+        check(result.bytes.contentEquals(input.reversedArray()))
+        return listOf(host, result.pid)
     }
 
     suspend fun verifyCapturedContext(container: Container): List<Int> {

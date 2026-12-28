@@ -33,6 +33,9 @@ class DiagnoseContainerDeviceTest {
     fun capturedServicesKeepOriginalGenerationsAndResourceSnapshot() = verify("verifyFrozenServices")
 
     @Test
+    fun graphsAndResourcePayloadCrossBinderParcelLimit() = verify("verifyLargeGraph")
+
+    @Test
     fun cancelledBeforeWorkerStartTerminatesCapturedServices() = verify("verifyCapturedContext", cancelBeforeStart = true)
 
     private fun verify(method: String, cancelBeforeStart: Boolean = false) = runBlocking<Unit> {

@@ -34,27 +34,49 @@ class AndroidRunHostLoggingClient(
 
     /** Opens the one Host-owned execution call over the same composite transport as logging. */
     fun execute(run: PreparedPluginRun, commands: Flow<PluginRunRemoteCommand>): Flow<PluginRunRemoteEvent> = channelFlow {
-        val outbound = kotlinx.coroutines.channels.Channel<RunHostCommand>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val outbound = kotlinx.coroutines.channels.Channel<RunHostCommand>(kotlinx.coroutines.channels.Channel.RENDEZVOUS)
+        val graphs = org.lsposed.lsprivilege.plugin.host.rpc.ContainerGraphTransfer(
+            sendPart = { id, part -> outbound.send(RunHostCommand.GraphPart(id, part)) },
+            sendAcknowledgement = { id, sequence -> outbound.send(RunHostCommand.GraphAcknowledgement(id, sequence)) },
+        )
         val commandJob = launch {
             commands.collect { command ->
                 when (command) { PluginRunRemoteCommand.Cancel -> outbound.send(RunHostCommand.Cancel) }
             }
         }
+        val inputJob = launch { graphs.send(0L, run.invocation.graph) }
+        val storageJobs = arrayListOf<kotlinx.coroutines.Job>()
         try {
-            client.execution.execute(RunExecuteRequest(run.runId, run.invocation.graph), outbound.receiveAsFlow()).collect { event ->
+            client.execution.execute(RunExecuteRequest(run.runId), outbound.receiveAsFlow()).collect { event ->
                 when (event) {
-                    is WorkerEvent.StorageRequest -> launch {
-                        val reply = try {
-                            RunHostCommand.StorageReply(event.id, run.resourceStorage(event.contextId, event.operation, event.arguments), null)
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                        catch (failure: Throwable) { RunHostCommand.StorageReply(event.id, null, failure.stackTraceToString()) }
-                        outbound.send(reply)
+                    is WorkerEvent.GraphPart -> graphs.receive(event.id, event.part)
+                    is WorkerEvent.GraphAcknowledgement -> graphs.acknowledge(event.id, event.sequence)
+                    is WorkerEvent.StorageRequest -> {
+                        val arguments = graphs.take(event.id)
+                        storageJobs += launch {
+                            val reply = try {
+                                val result = run.resourceStorage(event.contextId, event.operation, arguments)
+                                graphs.send(event.id, result)
+                                RunHostCommand.StorageReply(event.id, null)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (failure: Throwable) { RunHostCommand.StorageReply(event.id, failure.stackTraceToString()) }
+                            outbound.send(reply)
+                        }
                     }
                     is WorkerEvent.Started -> send(PluginRunRemoteEvent.Started(event.runId))
-                    is WorkerEvent.Terminal -> send(PluginRunRemoteEvent.Terminal(RunExecutionWireCodec.terminal(event.terminal)))
+                    is WorkerEvent.Terminal -> {
+                        val graph = if (event.terminal.result?.hasValue == true) graphs.take(0L) else null
+                        send(PluginRunRemoteEvent.Terminal(RunExecutionWireCodec.terminal(event.terminal, graph)))
+                    }
                 }
             }
-        } finally { commandJob.cancel(); outbound.close() }
+        } finally {
+            commandJob.cancel()
+            inputJob.cancel()
+            storageJobs.forEach { it.cancel() }
+            outbound.close()
+            graphs.close()
+        }
     }
 
     override fun close() {

@@ -38,60 +38,94 @@ internal class RunExecutionSessionService(
         request: RunExecuteRequest,
         hostCommands: Flow<RunHostCommand>,
     ): Flow<WorkerEvent> = channelFlow {
+        synchronized(this@RunExecutionSessionService) {
+            check(!closed) { "run execution service is closed" }
+            check(!executeClaimed) { "run execution service accepts exactly one execute call" }
+            executeClaimed = true
+        }
         val pending = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>>()
         val nextId = java.util.concurrent.atomic.AtomicLong()
-        val runSession = openSession(request) { contextId, operation, arguments ->
-            val id = nextId.incrementAndGet()
-            val response = kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>()
-            pending[id] = response
+        val initialGraph = kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>()
+        val graphs = ContainerGraphTransfer(
+            sendPart = { id, part -> send(WorkerEvent.GraphPart(id, part)) },
+            sendAcknowledgement = { id, sequence -> send(WorkerEvent.GraphAcknowledgement(id, sequence)) },
+        )
+        var cancelledBeforeStart = false
+        val commandJob = launch {
             try {
-                send(WorkerEvent.StorageRequest(id, contextId, operation, arguments))
-                response.await()
-            } finally { pending.remove(id) }
-        }
-        var commandJob: Job? = null
-        try {
-            testHooks.afterSessionOpenedBeforeStarted?.invoke(runSession)
-            send(WorkerEvent.Started(workspace.runId))
-            commandJob = launch {
-                try {
-                    hostCommands.collect { command ->
-                        when (command) {
-                            RunHostCommand.Cancel -> runSession.requestStop()
-                            is RunHostCommand.StorageReply -> pending[command.id]?.let { response ->
-                                if (command.failure != null) response.completeExceptionally(
-                                    org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(command.failure))
-                                else response.complete(requireNotNull(command.value))
+                hostCommands.collect { command ->
+                    when (command) {
+                        RunHostCommand.Cancel -> {
+                            requestStop()
+                            if (!initialGraph.isCompleted) {
+                                cancelledBeforeStart = true
+                                graphs.discard(0L)
+                                initialGraph.cancel()
                             }
                         }
+                        is RunHostCommand.GraphPart -> {
+                            if (command.id == 0L && cancelledBeforeStart) return@collect
+                            graphs.receive(command.id, command.part)
+                            if (command.id == 0L && command.part.last) {
+                                check(initialGraph.complete(graphs.take(0L))) { "Duplicate initial graph" }
+                            }
+                        }
+                        is RunHostCommand.GraphAcknowledgement -> graphs.acknowledge(command.id, command.sequence)
+                        is RunHostCommand.StorageReply -> pending[command.id]?.let { response ->
+                            if (command.failure != null) {
+                                graphs.discard(command.id)
+                                response.completeExceptionally(org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(command.failure))
+                            } else response.complete(graphs.take(command.id))
+                        } ?: graphs.discard(command.id)
                     }
-                } finally {
-                    pending.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Resource transport ended")) }
-                    runSession.requestStop()
                 }
+            } finally {
+                initialGraph.cancel()
+                pending.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Resource transport ended")) }
+                requestStop()
             }
-            send(WorkerEvent.Terminal(RunExecutionWireCodec.terminal(runSession.await())))
+        }
+        var runSession: PluginRunSession? = null
+        try {
+            runSession = openSession(request, initialGraph.await()) { contextId, operation, arguments ->
+                val id = nextId.incrementAndGet()
+                val response = kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>()
+                pending[id] = response
+                try {
+                    graphs.send(id, arguments)
+                    send(WorkerEvent.StorageRequest(id, contextId, operation))
+                    response.await()
+                } finally { pending.remove(id) }
+            }
+            testHooks.afterSessionOpenedBeforeStarted?.invoke(runSession)
+            send(WorkerEvent.Started(workspace.runId))
+            val terminal = runSession.await()
+            terminal.result?.value?.let { graphs.send(0L, it) }
+            send(WorkerEvent.Terminal(RunExecutionWireCodec.terminal(terminal)))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (runSession != null || !cancelledBeforeStart) throw cancelled
+            send(WorkerEvent.Terminal(PluginRunTerminalWire(workspace.runId,
+                ContainerResultWire(org.lsposed.lsprivilege.plugin.host.ContainerExecutionResult.Kind.CANCELLED,
+                    false, "Container cancelled before graph admission", emptyList()), null)))
         } finally {
             pending.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Container execution ended")) }
-            runSession.requestStop()
-            withContext(NonCancellable) {
-                commandJob?.cancelAndJoin()
-            }
+            runSession?.requestStop()
+            withContext(NonCancellable) { commandJob.cancelAndJoin() }
+            graphs.close()
         }
     }
 
     private fun openSession(request: RunExecuteRequest,
+        graph: org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph,
         storage: suspend (Int, String, org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph) -> org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph,
     ): PluginRunSession {
         val openingCompletion = synchronized(this) {
             check(!closed) { "run execution service is closed" }
-            check(!executeClaimed) { "run execution service accepts exactly one execute call" }
-            executeClaimed = true
             CompletableFuture<Unit>().also { openingSettled = it }
         }
         val opened = try {
             require(request.runId == workspace.runId) { "run execution RPC runId mismatch" }
-            val invocation = FrozenContainerInvocation(request.graph, resourceStorage = storage)
+            val invocation = FrozenContainerInvocation(graph, resourceStorage = storage)
             val runtime = prepareExecution(workspace, invocation)
             require(runtime.workspace === workspace) { "Prepared execution owns a different workspace" }
             if (
