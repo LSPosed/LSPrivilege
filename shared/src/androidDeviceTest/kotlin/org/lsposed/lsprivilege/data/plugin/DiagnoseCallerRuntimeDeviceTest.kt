@@ -16,6 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
@@ -47,6 +48,116 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 
 @RunWith(AndroidJUnit4::class)
 class DiagnoseCallerRuntimeDeviceTest {
+
+    @Test
+    fun artifactViewsShareExactRecordsAndPreserveInFlightPublication() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-artifact-views-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        val dataViews = mutableListOf<PluginDataRuntime>()
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+            val archive = root.resolve("diagnose.zip")
+            requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
+                .use { input -> archive.outputStream().use(input::copyTo) }
+            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+            val bundle = distribution.declarationCatalog.single().bundles.single()
+            val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+            val caller = StandardPublicationRef(installation, standardId(bundle.bundleId), bundle.bundle.sha256,
+                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            manager.setFeatureGloballyEnabled(installation, true)
+            val domain = "diagnose-artifact-views"
+            manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(installation), caller), 0)
+            val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Data admission must stay local") })
+                .prepareCaller(domain)
+            runtimes += captured.runtime
+
+            val io = object : PluginDataIo {
+                override suspend fun openImport(request: PluginDataImportRequest): ArtifactReader? = error("Unexpected import UI")
+                override suspend fun openExport(request: PluginDataExportRequest): PluginDataExportTarget? = error("Unexpected export UI")
+            }
+            val first = captured.runtime.openDataRuntime(io).also(dataViews::add)
+            val kind = "diagnose.shared-artifact"
+            val changes = kotlinx.coroutines.channels.Channel<List<org.lsposed.lsprivilege.plugin.api.ArtifactRecord>>(1)
+            val observer = launch {
+                first.artifacts.observe(kind).collect { changes.send(it) }
+            }
+            val releaseRead = java.util.concurrent.CountDownLatch(1)
+            val enteredRead = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val bytes = "publication remains owned while another runtime opens".encodeToByteArray()
+            val ingest = async(kotlinx.coroutines.Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                first.artifacts.ingest(kind, "shared.bin", "application/octet-stream", object : ReadablePayload {
+                    override fun open(): ArtifactReader = object : ArtifactReader {
+                        override val size = bytes.size.toLong()
+                        private var position = 0
+                        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                            enteredRead.complete(Unit)
+                            check(releaseRead.await(10, java.util.concurrent.TimeUnit.SECONDS)) { "Timed out opening second runtime" }
+                            if (position == bytes.size) return -1
+                            val count = minOf(length, bytes.size - position)
+                            bytes.copyInto(buffer, offset, position, position + count)
+                            position += count
+                            return count
+                        }
+                        override fun close() = Unit
+                    }
+                })
+            }
+            try {
+                assertTrue(withTimeout(10_000) { changes.receive() }.isEmpty())
+                ingest.start()
+                withTimeout(10_000) { enteredRead.await() }
+                val secondCapture = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Artifact CRUD must stay local") })
+                    .prepareCaller(domain)
+                runtimes += secondCapture.runtime
+                val second = secondCapture.runtime.openDataRuntime(io).also(dataViews::add)
+                assertTrue(second.artifacts.observe(kind).first().isEmpty())
+                releaseRead.countDown()
+                val ref = (withTimeout(10_000) { ingest.await() } as ArtifactIngestResult.Committed).ref
+                assertEquals(ref, withTimeout(10_000) { changes.receive() }.single().ref)
+                assertEquals(ref, second.artifacts.observe(kind).first().single().ref)
+                val forged = ref.copy(digest = "0".repeat(64))
+                assertTrue(second.artifacts.pin(forged, true) is org.lsposed.lsprivilege.plugin.api.ArtifactPinResult.Conflict)
+                assertTrue(second.artifacts.delete(forged) is org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult.Conflict)
+                assertEquals(org.lsposed.lsprivilege.plugin.api.ArtifactRetention.PERSISTENT,
+                    first.artifacts.observe(kind).first().single().retention)
+                val pinned = second.artifacts.pin(ref, true) as org.lsposed.lsprivilege.plugin.api.ArtifactPinResult.Updated
+                assertEquals(ref, pinned.record.ref)
+                assertEquals(org.lsposed.lsprivilege.plugin.api.ArtifactRetention.PINNED,
+                    withTimeout(10_000) { changes.receive() }.single().retention)
+                second.artifacts.open(ref).use { reader ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(17)
+                    while (true) {
+                        val count = reader.read(buffer, 0, buffer.size)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    assertArrayEquals(bytes, output.toByteArray())
+                }
+                assertEquals(org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult.Deleted, second.artifacts.delete(ref))
+                assertTrue(withTimeout(10_000) { changes.receive() }.isEmpty())
+            } finally {
+                releaseRead.countDown()
+                ingest.cancel()
+                ingest.join()
+                observer.cancel()
+                observer.join()
+                changes.close()
+            }
+        } finally {
+            dataViews.asReversed().forEach { it.close() }
+            runtimes.asReversed().forEach { it.close() }
+            root.deleteRecursively()
+        }
+    }
 
     @Test
     fun dataCoordinatorsRetainPendingWorkAndRejectAfterExplicitClose() = runBlocking<Unit> {
