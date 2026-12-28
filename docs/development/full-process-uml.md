@@ -19,6 +19,7 @@
 > **2026-12-28 既有冻结内容增量**：捕获的 SDK ArtifactSnapshot/冻结payload加入原PFD输入及精确全集校验，输入与返回各有独立保留；原DataContentRetention/包材料owner继续负责内容寿命。真实Diagnose验证删除原记录、准备前关闭源对象、多次open与旧reader继续，以及worker退出后返回内容首次读取，1/0（Host/worker1186/1246）。这里只接通预先持有内容；动态Artifact authority/observe/ingest和新worker内容接管仍未完成。
 > **2026-12-28 运行期Artifact增量**：冻结Context已接Host原ArtifactStore，observe持续订阅、worker payload按块进入Host原ingest；动态snapshot在原workspace密封，返回独立retention跨worker死亡。真实Diagnose的成功链、read/close失败无发布、正常Terminal遗留订阅清理三例各1/0。其他worker冻结source、完整断链/死亡矩阵与完整步骤8仍未验收。
 > **2026-12-28 Exporter消费者证据**：Host原ExportCoordinator产生的Resource两视图、Artifact与RunResult source，已通过真实Diagnose Exporter contribution在Container worker消费，并返回可在worker死亡后首次打开的source。原source在捕获后/物理准备前关闭，1/0。本批无生产改动；目标sink为内存，不代表SAF或自动跨进程Exporter。
+> **2026-12-28 Host-only入口**：PluginRunCoordinator的无插件入口与原带图入口共用execute；格式6独立执行域，Host-only无caller/Feature输入，worker仅跳过插件准备。同一真实Diagnose链验证Host APK callable及插件绑定suspend方法引用2/0；缺失插件图的KType在启动前准确拒绝1/0，未按名字误绑。
 >
 > **本页优先级**：§0 是当前全局 authority。后续 A0–A6、旧 D7 及历次局部图继续保留沿革和子系统细节；旧内容不得覆盖本节当前状态。
 
@@ -85,7 +86,7 @@ flowchart TB
   subgraph H5LOCAL["SDK Host/runtime；JVM fixture 与 Android App 共用"]
     direction LR
     ACTIVATE["StandardPreparationInput\ncaptured Feature/domain membership\ncaller configuration and exact selections"]
-    RUNCOORD["PluginRunCoordinator\nContainer.execute(block)\nKryo object graph + exact type sources"]
+    RUNCOORD["PluginRunCoordinator\nshared Container.execute(block)\nHost-only or frozen plugin graph + exact type sources"]
     RUNSNAP["FrozenRunSnapshot\none-shot split"]
     RUNPARTS["FrozenRunParts\nstandard physical preparation + callable graph"]
     RUNMAT["explicit PluginRunLauncher\nJVM: LocalPluginRunLauncher\nAndroid: AppUidPluginRunLauncher"]
