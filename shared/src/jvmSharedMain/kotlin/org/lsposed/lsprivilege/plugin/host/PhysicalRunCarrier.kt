@@ -11,9 +11,16 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 /** Immutable management facts and exact input identities, never a live worker selection. */
 @Serializable
 internal data class PhysicalRunDescriptor(
-    val format: Int = 6,
+    val format: Int = 7,
     val locale: String,
-    val domain: PhysicalDomainDescriptor? = null,
+    val graphs: List<PhysicalGraphDescriptor> = emptyList(),
+    val payloads: List<PhysicalPayloadDescriptor> = emptyList(),
+    val executionDomain: String = ExecutionDomain.APP_UID.name,
+)
+
+@Serializable internal data class PhysicalGraphDescriptor(
+    val id: Int,
+    val domain: PhysicalDomainDescriptor,
     val managementRevision: Long = 0,
     val enabled: List<PhysicalFeatureIdentityDescriptor> = emptyList(),
     val withdrawn: List<PhysicalFeatureIdentityDescriptor> = emptyList(),
@@ -21,9 +28,7 @@ internal data class PhysicalRunDescriptor(
     val excluded: List<PhysicalFeatureExclusionDescriptor> = emptyList(),
     val features: List<PhysicalFeatureDescriptor> = emptyList(),
     val callerDeclaration: StaticPluginDeclaration? = null,
-    val payloads: List<PhysicalPayloadDescriptor> = emptyList(),
-    val executionDomain: String = ExecutionDomain.APP_UID.name,
-)
+ )
 
 @Serializable internal data class PhysicalPayloadDescriptor(val id: String, val size: Long, val sha256: String)
 
@@ -67,13 +72,13 @@ internal object PhysicalRunCarrierCodec {
     fun decode(bytes: ByteArray): PhysicalRunDescriptor = java.util.zip.GZIPInputStream(bytes.inputStream()).bufferedReader().use {
         json.decodeFromString<PhysicalRunDescriptor>(it.readText())
     }.also {
-        require(it.format == 6) { "Unsupported physical carrier format" }
+        require(it.format == 7) { "Unsupported physical carrier format" }
         requireCanonicalFrozenLocale(it.locale)
         it.inputFacts()
     }
 
-    fun capture(input: StandardPreparationInput, locale: String): PhysicalRunDescriptor = PhysicalRunDescriptor(
-        locale = requireCanonicalFrozenLocale(locale),
+    fun capture(input: StandardPreparationInput, id: Int): PhysicalGraphDescriptor = PhysicalGraphDescriptor(
+        id = id,
         domain = input.domain.let { (record, revision) -> PhysicalDomainDescriptor(record.hostDomainId, revision,
             record.executionDomain.name, record.visibleFeatures.map { it.wire() }, record.caller?.wire(),
             record.configurations.map { PhysicalConfigurationDescriptor(it.key.wire(), it.value) },
@@ -87,27 +92,27 @@ internal object PhysicalRunCarrierCodec {
                 feature.bundles.map { PhysicalBundleDescriptor(it.id.toString(), it.sha256, it.size, it.relativePath, it.declarationState) }, feature.origin)
         },
         callerDeclaration = input.callerDeclaration,
-        executionDomain = input.domain.record.executionDomain.name,
     )
 }
 
 internal fun PhysicalRunDescriptor.inputFacts(): Map<String, Pair<Long, String>> = buildMap {
     ExecutionDomain.valueOf(executionDomain)
-    if (domain == null) {
-        require(callerDeclaration == null && managementRevision == 0L && enabled.isEmpty() && withdrawn.isEmpty() &&
-            eligible.isEmpty() && excluded.isEmpty() && features.isEmpty()) { "Host-only execution contains plugin selection facts" }
-    } else require(callerDeclaration != null && domain.executionDomain == executionDomain) { "Incomplete plugin execution identity" }
-    require(features.map { it.identity }.distinct().size == features.size) { "Repeated frozen Feature" }
-    require(eligible.distinct().size == eligible.size && features.map { it.identity }.toSet() == eligible.toSet()) { "Incomplete eligible Feature set" }
+    require(graphs.map { it.id }.distinct().size == graphs.size && graphs.all { it.id > 0 }) { "Invalid captured graph identities" }
     fun add(id: String, size: Long, digest: String) {
         require(size >= 0 && digest.matches(Regex("[0-9a-f]{64}"))) { "Invalid frozen content identity" }
         val fact = size to digest
         require(put(id, fact)?.let { it == fact } != false) { "Conflicting physical input identity: $id" }
     }
-    features.forEach { feature ->
+    graphs.forEach { graph ->
+        require(graph.callerDeclaration != null) { "Incomplete plugin execution identity" }
+        ExecutionDomain.valueOf(graph.domain.executionDomain)
+        require(graph.features.map { it.identity }.distinct().size == graph.features.size) { "Repeated frozen Feature" }
+        require(graph.eligible.distinct().size == graph.eligible.size && graph.features.map { it.identity }.toSet() == graph.eligible.toSet()) { "Incomplete eligible Feature set" }
+        graph.features.forEach { feature ->
         add(feature.inputId, feature.archiveLength, feature.identity.archiveSha256)
         require(feature.bundles.map { it.id }.distinct().size == feature.bundles.size) { "Repeated Feature bundle" }
         feature.bundles.forEach { add(it.inputId, it.size, it.sha256) }
+    }
     }
     require(payloads.map { it.id }.distinct().size == payloads.size) { "Repeated frozen payload" }
     payloads.forEach {
@@ -116,9 +121,7 @@ internal fun PhysicalRunDescriptor.inputFacts(): Map<String, Pair<Long, String>>
     }
 }
 
-internal fun PhysicalRunDescriptor.preparationInput(sources: Map<String, Path>): StandardPreparationInput {
-    require(sources.keys == inputFacts().keys) { "Frozen source set differs from descriptor" }
-    val domain = requireNotNull(domain) { "Host-only execution has no plugin preparation" }
+internal fun PhysicalGraphDescriptor.preparationInput(sources: Map<String, Path>): StandardPreparationInput {
     fun identities(values: List<PhysicalFeatureIdentityDescriptor>): Set<InstalledFeatureIdentity> {
         require(values.distinct().size == values.size) { "Repeated Feature identity" }
         return values.mapTo(linkedSetOf()) { it.identity() }

@@ -80,7 +80,8 @@ private class AndroidDependencyClassLoader(
     nativeDirectories: List<Path>,
     val nativeScope: AndroidNativeLibraryScope?,
 ) : DexClassLoader(dexPath, optimizedDirectory, nativeLibraryPath, ClassLoader.getSystemClassLoader().parent),
-    ModuleRuntimeClassLoader {
+    ModuleRuntimeClassLoader, CapturedRuntimeClassLoader {
+    override var containerOrigin: PluginRuntimeSet? = null
     private val nativeResources = buildMap<String, URL> {
         nativeDirectories.forEach { directory ->
             Files.list(directory).use { files -> files.filter(Files::isRegularFile).forEach { file ->

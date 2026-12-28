@@ -52,7 +52,7 @@ internal data class FrozenRunParts(
 internal data class FrozenContainerInvocation(
     val graph: ContainerObjectGraph,
     val serviceOwner: ContainerCapturedServiceOwner? = null,
-    val resourceStorage: (suspend (Int, String, ContainerObjectGraph) -> ContainerObjectGraph)? = null,
+    val resourceStorage: (suspend (Int, String, String, ContainerObjectGraph) -> ContainerObjectGraph)? = null,
 )
 
 internal class FrozenPhysicalRunPreparation(
@@ -185,13 +185,17 @@ class PluginRunCoordinator internal constructor(
                     val snapshot = try {
                         val payloads = codec.physicalPayloads()
                         val capturedLocale = locale()
-                        val descriptor = (runtime?.let { PhysicalRunCarrierCodec.capture(it.input, capturedLocale) }
-                            ?: PhysicalRunDescriptor(locale = capturedLocale))
-                            .copy(payloads = payloads.map { it.physicalFact() })
-                        val sources = runtime?.containerSources.orEmpty()
+                        val origins = codec.capturedOrigins()
+                        val descriptor = PhysicalRunDescriptor(locale = capturedLocale,
+                            executionDomain = runtime?.input?.domain?.record?.executionDomain?.name
+                                ?: org.lsposed.lsprivilege.plugin.api.ExecutionDomain.APP_UID.name,
+                            graphs = origins.map { (id, origin) -> PhysicalRunCarrierCodec.capture(origin.input, id) },
+                            payloads = payloads.map { it.physicalFact() })
+                        descriptor.inputFacts()
+                        val sources = origins.values.flatMap { it.containerSources.entries }.associate { it.toPair() }
                         val owner = object : AutoCloseable {
-                            var retained: PluginRuntimeSet? = runtime
-                            override fun close() { retained = null }
+                            var retained: Map<Int, PluginRuntimeSet> = origins
+                            override fun close() { retained = emptyMap() }
                         }
                         val runId = java.util.UUID.randomUUID().toString().replace("-", "")
                         FrozenRunSnapshot(runId,

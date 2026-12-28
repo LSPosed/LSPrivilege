@@ -55,7 +55,7 @@ class AndroidRunHostLoggingClient(
                         val arguments = graphs.take(event.id)
                         val job = launch(kotlinx.coroutines.Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             val reply = try {
-                                val result = run.resourceStorage(event.contextId, event.operation, arguments, this@channelFlow)
+                                val result = run.resourceStorage(event.graphId, event.contextId, event.operation, arguments, this@channelFlow)
                                 graphs.send(event.id, result)
                                 RunHostCommand.StorageReply(event.id, null)
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }

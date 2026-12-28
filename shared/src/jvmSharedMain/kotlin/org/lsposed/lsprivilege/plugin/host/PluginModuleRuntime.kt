@@ -26,6 +26,10 @@ interface ModuleRuntimeClassLoader : AutoCloseable {
     fun classSource(name: String): ClassLoader? = classLoader.takeIf { name in ownedClassNames }
 }
 
+internal interface CapturedRuntimeClassLoader {
+    var containerOrigin: PluginRuntimeSet?
+}
+
 interface ModuleClassLoaderFactory {
     fun open(
         source: ModuleCodeSource,
@@ -38,6 +42,15 @@ class PluginModuleRuntime private constructor(
     private val runtimeLoaders: Map<String, ModuleRuntimeClassLoader>,
 ) : AutoCloseable {
     private var closed = false
+
+    internal fun retainContainerOrigin(origin: PluginRuntimeSet) {
+        runtimeLoaders.values.forEach { loader ->
+            (loader as? CapturedRuntimeClassLoader)?.let {
+                check(it.containerOrigin == null || it.containerOrigin === origin)
+                it.containerOrigin = origin
+            }
+        }
+    }
 
     internal fun loader(location: String): ClassLoader = runtimeLoaders.getValue(location).classLoader
 

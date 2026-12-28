@@ -1,7 +1,5 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import java.lang.ref.ReferenceQueue
-import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -18,13 +16,13 @@ internal data class FrozenContextServicePaths(
 )
 
 internal data class FrozenContextServiceIdentity(
-    val contextId: Int,
+    val contextId: String,
     val exactKey: String,
     val paths: FrozenContextServicePaths,
 )
 
 class ContainerCapturedServiceOwner internal constructor(
-    private var runtime: PluginRuntimeSet?,
+    private var origins: Map<Int, PluginRuntimeSet>,
     servicesById: Map<Int, Any>,
     bindings: Map<Int, ContainerGraphServiceBinding>,
     references: List<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>,
@@ -36,7 +34,7 @@ class ContainerCapturedServiceOwner internal constructor(
             is PluginContext -> ({ value.artifacts })
             is ArtifactStore -> ({ value })
             else -> null
-        }?.let { binding.contextId to it }
+        }?.let { (binding.graphId to binding.contextId) to it }
     }.toMap()
     private val payloads = ConcurrentHashMap<String, ContainerFrozenPayload>()
     private val readers = ConcurrentHashMap<String, ArtifactReader>()
@@ -54,15 +52,15 @@ class ContainerCapturedServiceOwner internal constructor(
         uploads.values.forEach { it.chunks.cancel(); it.result.cancel() }
         uploads.clear()
     }
-    private var authorities: Map<Int, FileResourceLibrary> = bindings.values.mapNotNull { binding ->
+    private var authorities: Map<Pair<Int, String>, FileResourceLibrary> = bindings.values.mapNotNull { binding ->
         val library = when (val value = retained[binding.id]) {
             is org.lsposed.lsprivilege.plugin.api.PluginContext -> value.resourceLibrary
             is org.lsposed.lsprivilege.plugin.api.ResourceLibrary -> value
             else -> null
         }
-        library?.let { binding.contextId to resourceStorageAuthority(it) }
+        library?.let { (binding.graphId to binding.contextId) to resourceStorageAuthority(it) }
     }.toMap()
-    private var revisions: Map<Int, Map<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>, ContainerResourceRevision>> =
+    private var revisions: Map<Pair<Int, String>, Map<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>, ContainerResourceRevision>> =
         kotlinx.coroutines.runBlocking {
             val captured = authorities.mapValues { (_, authority) -> references.distinct().mapNotNull { ref ->
                 authority.captureContainerReference(ref)?.let { ref to it }
@@ -70,17 +68,17 @@ class ContainerCapturedServiceOwner internal constructor(
             captured
         }
 
-    internal suspend fun storage(contextId: Int, operation: String, arguments: ContainerObjectGraph,
+    internal suspend fun storage(graphId: Int, contextId: String, operation: String, arguments: ContainerObjectGraph,
         scope: CoroutineScope): ContainerObjectGraph {
         require(arguments.services.isEmpty() && arguments.types.all { it.source == "host" }) {
             "Container storage requests may contain only storage facts"
         }
-        val codec = ContainerGraphCodec(checkNotNull(runtime) { "Container service owner has ended" })
+        val codec = ContainerGraphCodec(origins = LinkedHashMap(origins))
         @Suppress("UNCHECKED_CAST")
         val args = codec.decode(arguments) as List<Any?>
-        if (operation.startsWith("artifact.")) return codec.encode(artifactRequest(contextId, operation, args, scope))
-        val authority = authorities[contextId] ?: error("Captured Resource authority is missing or closed")
-        val captures = revisions[contextId].orEmpty()
+        if (operation.startsWith("artifact.")) return codec.encode(artifactRequest(graphId to contextId, operation, args, scope))
+        val authority = authorities[graphId to contextId] ?: error("Captured Resource authority is missing or closed")
+        val captures = revisions[graphId to contextId].orEmpty()
         val result = when {
             operation == "exact" -> captures.values.firstOrNull { it.record.id == args[0] &&
                 it.record.revision == args[1] && it.record.typeId == args[2] }?.record
@@ -93,7 +91,7 @@ class ContainerCapturedServiceOwner internal constructor(
         return codec.encode(result)
     }
 
-    private suspend fun artifactRequest(contextId: Int, operation: String, args: List<Any?>,
+    private suspend fun artifactRequest(contextId: Pair<Int, String>, operation: String, args: List<Any?>,
         scope: CoroutineScope): Any? {
         check(!storageEnded.get()) { "Container storage transport ended" }
         val store = artifactAuthorities[contextId]?.invoke() ?: error("Captured Artifact authority is missing or closed")
@@ -202,86 +200,87 @@ class ContainerCapturedServiceOwner internal constructor(
         readers.clear()
         payloads.values.forEach { runCatching(it::close).onFailure(failures::add) }
         payloads.clear()
-        retained = emptyMap(); authorities = emptyMap(); artifactAuthorities = emptyMap(); revisions = emptyMap(); runtime = null
+        retained = emptyMap(); authorities = emptyMap(); artifactAuthorities = emptyMap(); revisions = emptyMap(); origins = emptyMap()
         if (failures.isNotEmpty()) throw PluginRuntimeCloseException("Container content owners failed to close", failures)
     }
 }
 
-/** Weak, identity based lookup. Values contain paths and keys, never plugin objects. */
-internal class ContainerServiceIdentityIndex {
-    private data class Value(val contextId: Int, val kind: String, val argument: String?)
-    private class Key(value: Any, queue: ReferenceQueue<Any>) : WeakReference<Any>(value, queue) {
-        private val hash = System.identityHashCode(value)
-        override fun hashCode() = hash
-        override fun equals(other: Any?): Boolean =
-            this === other || (other is Key && get() != null && get() === other.get())
-    }
+/** The service keeps its original Context alive without a process-wide object registry. */
+internal interface CapturedContextService {
+    val containerContext: ScopedPluginContext
+    val containerServiceKind: String
+    val containerServiceArgument: String? get() = null
 
-    private val queue = ReferenceQueue<Any>()
-    private val values = HashMap<Key, Value>()
-    private val contexts = HashMap<Int, FrozenContextServiceIdentity>()
-    private var nextContextId = 1
-
-    @Synchronized
-    fun registerContext(exactKey: String, context: ScopedPluginContext): FrozenContextServiceIdentity {
-        clean()
+    fun containerBinding(): ContainerGraphServiceBinding {
+        val context = containerContext
         val paths = context.containerServicePaths
-        val identity = FrozenContextServiceIdentity(nextContextId++, exactKey,
-            FrozenContextServicePaths(paths.settingsFile.toString(), paths.storage.dataRoot.toString(),
-                paths.storage.cacheRoot.toString(), paths.storage.temporaryRoot.toString(), paths.resourceRoot.toString()))
-        bindContext(identity, context)
-        return identity
+        return ContainerGraphServiceBinding(0, context.containerContextId, context.containerExactKey,
+            containerServiceKind, containerServiceArgument, paths.settingsFile.toString(), paths.storage.dataRoot.toString(),
+            paths.storage.cacheRoot.toString(), paths.storage.temporaryRoot.toString(), paths.resourceRoot.toString())
     }
+}
 
-    @Synchronized
-    fun registerRestoredContext(identity: FrozenContextServiceIdentity, context: ScopedPluginContext) {
-        clean()
-        val existing = contexts[identity.contextId]
-        require(existing == null || existing == identity) { "Container context id was rebound to different frozen data" }
-        nextContextId = maxOf(nextContextId, identity.contextId + 1)
-        bindContext(identity, context)
-    }
+internal class CapturedOperations(
+    override val containerContext: ScopedPluginContext,
+    internal val delegate: Operations,
+) : Operations by delegate, CapturedContextService {
+    override val containerServiceKind = "operations"
+}
 
-    private fun bindContext(identity: FrozenContextServiceIdentity, context: ScopedPluginContext) {
-        contexts[identity.contextId] = identity
-        put(context, identity.contextId, "context", null)
-        put(context.operations, identity.contextId, "operations", null)
-        put(context.extensions, identity.contextId, "extensions", null)
-        put(context.localization, identity.contextId, "localization", null)
-        put(context.storage, identity.contextId, "storage", null)
-        put(context.files, identity.contextId, "files", null)
-        put(context.settings, identity.contextId, "settings", null)
-        context.onContainerServicePublished = { kind, service, argument ->
-            registerService(identity.contextId, kind, service, argument)
-        }
-    }
+internal class CapturedExtensions(
+    override val containerContext: ScopedPluginContext,
+    internal val delegate: ExtensionArea,
+) : ExtensionArea by delegate, CapturedContextService {
+    override val containerServiceKind = "extensions"
+}
 
-    @Synchronized
-    fun registerService(contextId: Int, kind: String, service: Any, argument: String? = null) {
-        clean()
-        check(contextId in contexts) { "Container service context is not registered" }
-        put(service, contextId, kind, argument)
-    }
+internal class CapturedLocalization(
+    override val containerContext: ScopedPluginContext,
+    internal val delegate: PluginLocalization,
+) : PluginLocalization by delegate, CapturedContextService {
+    override val containerServiceKind = "localization"
+}
 
-    @Synchronized
-    fun lookup(service: Any): ContainerGraphServiceBinding? {
-        clean()
-        val entry = values.entries.firstOrNull { it.key.get() === service }?.value ?: return null
-        val context = contexts[entry.contextId] ?: return null
-        return ContainerGraphServiceBinding(0, context.contextId, context.exactKey, entry.kind, entry.argument,
-            context.paths.settingsFile, context.paths.dataRoot, context.paths.cacheRoot, context.paths.temporaryRoot,
-            context.paths.resourceRoot)
-    }
+internal class CapturedStorage(
+    override val containerContext: ScopedPluginContext,
+    internal val delegate: PluginStorage,
+) : PluginStorage by delegate, CapturedContextService {
+    override val containerServiceKind = "storage"
+}
 
-    private fun put(value: Any, contextId: Int, kind: String, argument: String?) {
-        values[Key(value, queue)] = Value(contextId, kind, argument)
-    }
+internal class CapturedFiles(
+    override val containerContext: ScopedPluginContext,
+    internal val delegate: PluginFiles,
+) : PluginFiles by delegate, CapturedContextService {
+    override val containerServiceKind = "files"
+}
 
-    private fun clean() {
-        while (true) {
-            @Suppress("UNCHECKED_CAST")
-            val key = queue.poll() as? Key ?: break
-            values.remove(key)
-        }
-    }
+internal class CapturedSettings(
+    override val containerContext: ScopedPluginContext,
+    internal val delegate: androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>,
+) : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> by delegate, CapturedContextService {
+    override val containerServiceKind = "settings"
+}
+
+internal class CapturedResource(
+    override val containerContext: ScopedPluginContext,
+    internal val delegate: ResourceLibrary,
+) : HostManagedResourceLibrary by (delegate as HostManagedResourceLibrary),
+    HostResourceExportSnapshots by (delegate as HostResourceExportSnapshots), CapturedContextService {
+    override val containerServiceKind = "resource"
+}
+
+internal class CapturedArtifacts(
+    override val containerContext: ScopedPluginContext,
+    internal val delegate: ArtifactStore,
+) : ArtifactStore by delegate, CapturedContextService {
+    override val containerServiceKind = "artifacts"
+}
+
+internal class CapturedLogger(
+    override val containerContext: ScopedPluginContext,
+    internal val delegate: org.apache.logging.log4j.Logger,
+    override val containerServiceArgument: String,
+) : org.apache.logging.log4j.Logger by delegate, CapturedContextService {
+    override val containerServiceKind = "logger"
 }

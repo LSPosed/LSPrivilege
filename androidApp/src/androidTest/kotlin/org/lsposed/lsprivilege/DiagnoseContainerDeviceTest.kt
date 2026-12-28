@@ -31,13 +31,16 @@ class DiagnoseContainerDeviceTest {
     fun hostCallableExecutesWithoutPluginIdentityOrInputs() = verify("verifyHostOnly")
 
     @Test
-    fun hostOnlyRejectsPluginKTypeBeforeLaunchingWorker() = verify("verifyHostOnlyForeignType")
+    fun hostCallableDiscoversCapturedPluginKType() = verify("verifyHostOnlyForeignType")
 
     @Test
     fun boundSuspendMethodReferenceUsesFrozenPluginGraph() = verify("verifyBoundMethod")
 
     @Test
     fun independentlyCompiledCallablesKeepBothVersionsAfterWithdrawal() = verify("verifyVersionedCallables")
+
+    @Test
+    fun independentlyPreparedGraphsKeepClassesAndFrozenServices() = verify("verifyIndependentGraphs")
 
     @Test
     fun ordinaryFunctionValuesKeepGenericResultsAndIsolateCaptureMutations() = verify("verifyOrdinaryCallable")
@@ -151,7 +154,7 @@ class DiagnoseContainerDeviceTest {
                 catch (failure: InvocationTargetException) { throw failure.targetException }
             }
             if (method == "verifyFrozenPayloads") invokeNoArgs(instance, "prepareFrozenPayloads")
-            if (method == "verifyFrozenServices") {
+            if (method == "verifyFrozenServices" || method == "verifyIndependentGraphs") {
                 val oldRoot = java.nio.file.Paths.get(invokeNoArgs(instance, "prepareFrozenServices") as String)
                 Files.write(oldRoot.resolve("settings-migration-release"), byteArrayOf(1))
                 check(bootstrap.migrateSettings(caller.installation, "diagnose-container", "diagnose.settings-v0-v1").status == PluginMigrationTerminalStatus.COMMITTED)
@@ -161,10 +164,10 @@ class DiagnoseContainerDeviceTest {
                 newRuntime = reopened.runtime
                 newInstance = reopened.create(reopened.plan.caller.metadata.serviceType)
                 invokeNoArgs(newInstance, "checkNewGeneration")
+                if (method == "verifyIndependentGraphs") invokeNoArgs(newInstance, "prepareFrozenResources")
             }
             var cancelledPreparation: PreparedPluginRun? = null
             var workerBindingAttempted = false
-            var hostPreparationStarted = false
             val capturedLauncher = if (cancelBeforeStart) PluginRunLauncher { snapshot ->
                 val physical = snapshot.prepareForPhysicalRun().also { cancelledPreparation = it }
                 AppUidPluginRunHandle(application,
@@ -174,16 +177,21 @@ class DiagnoseContainerDeviceTest {
                     AppUidRunSessionOwnerFactory { _, _, _, _ -> error("Cancelled run must not open transport") },
                     physical)
             } else if (method == "verifyHostOnly" || method == "verifyHostOnlyForeignType") PluginRunLauncher { snapshot ->
-                hostPreparationStarted = true
                 val descriptor = snapshot.preparation.descriptor
-                check(descriptor.domain == null && descriptor.callerDeclaration == null)
-                check(descriptor.features.isEmpty() && descriptor.inputFacts().isEmpty())
+                if (method == "verifyHostOnly") check(descriptor.graphs.isEmpty() && descriptor.inputFacts().isEmpty())
+                else check(descriptor.graphs.size == 1 && descriptor.inputFacts().isNotEmpty())
                 check(snapshot.invocation.graph.services.isEmpty() && snapshot.invocation.graph.types.all { it.source == "host" })
                 launcher.start(snapshot)
             } else if (method == "verifyFrozenPayloads") PluginRunLauncher { snapshot ->
                 runBlocking { invokeNoArgs(instance, "closeCapturedPayloads") }
                 launcher.start(snapshot)
             } else if (method == "verifyFrozenServices") PluginRunLauncher { snapshot ->
+                runBlocking { invokeNoArgs(instance, "deleteCapturedResource") }
+                launcher.start(snapshot)
+            } else if (method == "verifyIndependentGraphs") PluginRunLauncher { snapshot ->
+                check(snapshot.preparation.descriptor.graphs.size == 2)
+                val types = snapshot.invocation.graph.types.filter { it.name.contains("DiagnoseContainer") }
+                check(types.groupBy { it.name }.values.any { group -> group.map { it.graphId }.distinct().size == 2 })
                 runBlocking { invokeNoArgs(instance, "deleteCapturedResource") }
                 launcher.start(snapshot)
             } else if (method == "verifyVersionedCallables") PluginRunLauncher { snapshot ->
@@ -198,6 +206,38 @@ class DiagnoseContainerDeviceTest {
             val container = if (method == "verifyHostOnly" || method == "verifyHostOnlyForeignType") coordinator.hostContainer("en")
                 else coordinator.attackContainer(prepared.runtime)
             visible.forEach { manager.requestFeatureUninstall(it) }
+            if (method == "verifyIndependentGraphs") {
+                val second = requireNotNull(newInstance)
+                @Suppress("UNCHECKED_CAST")
+                val other = second.javaClass.getMethod("captureIndependentGraph").invoke(second) as suspend () -> List<Any>
+                val services = second.javaClass.getMethod("capturedIndependentServices").invoke(second) as List<*>
+                prepared.runtime.close()
+                requireNotNull(newRuntime).close()
+                val result = withTimeout(60_000) {
+                    suspendCoroutineUninterceptedOrReturn<List<Int>> { continuation ->
+                        try {
+                            instance.javaClass.getMethod(method, Container::class.java, kotlin.jvm.functions.Function1::class.java, Continuation::class.java)
+                                .invoke(instance, container, other, continuation)
+                        } catch (failure: InvocationTargetException) { throw failure.targetException }
+                    }
+                }
+                check(result[0] != result[1])
+                @Suppress("UNCHECKED_CAST")
+                val hostOnly = org.lsposed.lsprivilege.diagnose.host.DiagnoseHostCallable.captureServices(
+                    services[0] as androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>,
+                    services[1] as PluginStorage, services[2] as ResourceLibrary, services[3] as ResourceRef<*>)
+                val serviceLauncher = PluginRunLauncher { snapshot ->
+                    check(snapshot.preparation.descriptor.graphs.size == 1)
+                    check(snapshot.invocation.graph.types.all { it.source == "host" })
+                    runBlocking { invokeNoArgs(second, "deleteCapturedResource") }
+                    launcher.start(snapshot)
+                }
+                val servicesResult = withTimeout(60_000) { PluginRunCoordinator(store.resolve("runs"), serviceLauncher)
+                    .hostContainer("en").execute(hostOnly) }
+                check(servicesResult[0] != servicesResult[1])
+                android.util.Log.i("DiagnoseContainer", "Independent graphs: host=${result[0]}, worker=${result[1]}, servicesWorker=${servicesResult[1]}")
+                return@runBlocking
+            }
             if (method == "verifyFrozenExports") {
                 withTimeout(60_000) { verifyExports(instance, prepared.runtime, launcher, store) }
                 return@runBlocking
@@ -220,14 +260,6 @@ class DiagnoseContainerDeviceTest {
                 }
             }
             } catch (failure: org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure) {
-                if (method == "verifyHostOnlyForeignType") {
-                    check(!hostPreparationStarted)
-                    check(generateSequence<Throwable>(failure) { it.cause }.any {
-                        it is IllegalArgumentException && it.message?.contains("Type is outside the captured code graph:") == true &&
-                            it.message?.contains("BoundWork") == true
-                    }) { "Unexpected capture failure: $failure" }
-                    return@runBlocking
-                }
                 if (!cancelBeforeStart) throw failure
                 val physical = requireNotNull(cancelledPreparation) { "Failure occurred before the cancelled launcher" }
                 check(!workerBindingAttempted)
@@ -236,7 +268,6 @@ class DiagnoseContainerDeviceTest {
                 return@runBlocking
             }
             check(!cancelBeforeStart) { "Cancelled run unexpectedly executed its body" }
-            check(method != "verifyHostOnlyForeignType") { "Host-only execution admitted a plugin KType without its code graph" }
             if (newInstance != null) {
                 invokeNoArgs(newInstance, "checkNewGeneration")
             }

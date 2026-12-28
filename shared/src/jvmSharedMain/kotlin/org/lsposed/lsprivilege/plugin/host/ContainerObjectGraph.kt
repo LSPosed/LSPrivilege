@@ -11,7 +11,6 @@ import com.esotericsoftware.kryo.util.DefaultInstantiatorStrategy
 import com.esotericsoftware.kryo.util.MapReferenceResolver
 import kotlinx.serialization.Serializable
 import org.objenesis.strategy.StdInstantiatorStrategy
-import kotlin.reflect.full.createType
 
 @Serializable
 data class ContainerObjectGraph(
@@ -23,7 +22,7 @@ data class ContainerObjectGraph(
 @Serializable
 data class ContainerGraphServiceBinding(
     val id: Int,
-    val contextId: Int,
+    val contextId: String,
     val exactKey: String,
     val kind: String,
     val argument: String? = null,
@@ -32,10 +31,11 @@ data class ContainerGraphServiceBinding(
     val cacheRoot: String,
     val temporaryRoot: String,
     val resourceRoot: String,
+    val graphId: Int = 0,
 )
 
 @Serializable
-data class ContainerGraphType(val id: Int, val source: String, val name: String)
+data class ContainerGraphType(val id: Int, val source: String, val name: String, val graphId: Int = 0)
 
 @Serializable
 data class ContainerExecutionResult(val kind: Kind, val value: ContainerObjectGraph?, val detail: String? = null,
@@ -47,16 +47,26 @@ data class ContainerExecutionResult(val kind: Kind, val value: ContainerObjectGr
 data class ContainerStackFrame(val className: String, val methodName: String, val fileName: String?, val line: Int)
 
 /** One codec per message; registration identity includes the defining frozen class space. */
-internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet? = null,
+internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
     private val deliveredPayloads: Map<String, ContainerFrozenPayload> = runtime?.containerPayloads.orEmpty(),
+    private val origins: LinkedHashMap<Int, PluginRuntimeSet> = linkedMapOf<Int, PluginRuntimeSet>().apply {
+        runtime?.let { put(1, it) }
+    },
 ) : AutoCloseable {
-    private val modules get() = runtime?.modules
+    private var originsSealed = false
+    internal fun capturedOrigins(): Map<Int, PluginRuntimeSet> { originsSealed = true; return origins.toMap() }
+    private fun graphId(runtime: PluginRuntimeSet): Int = origins.entries.firstOrNull { it.value === runtime }?.key
+        ?: run {
+            check(!originsSealed) { "Container result introduced an uncaptured runtime" }
+            (origins.size + 1).also { origins[it] = runtime }
+        }
+    private fun origin(id: Int): PluginRuntimeSet = origins[id] ?: error("Missing captured runtime graph: $id")
     private val hostLoader = ContainerGraphCodec::class.java.classLoader
     private var writingServices: java.util.IdentityHashMap<Any, ContainerGraphServiceBinding>? = null
     private var writtenServiceBindings: LinkedHashMap<Int, ContainerGraphServiceBinding>? = null
     private var readingServiceBindings: Map<Int, ContainerGraphServiceBinding>? = null
-    private var restoredContexts = HashMap<Int, ScopedPluginContext>()
-    private var restoredContextIdentities = HashMap<Int, FrozenContextServiceIdentity>()
+    private val restoredContexts = HashMap<Pair<Int, String>, ScopedPluginContext>()
+    private val restoredContextIdentities = HashMap<Pair<Int, String>, FrozenContextServiceIdentity>()
     private var originalServices: List<Pair<ContainerGraphServiceBinding, Any>> = emptyList()
     private var capturedReferences = arrayListOf<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>()
     private var nextServiceId = 1
@@ -86,13 +96,13 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet? = null
     }
 
     internal fun transferCapturedServiceOwner(): ContainerCapturedServiceOwner? {
-        if (runtime == null) return null
+        if (origins.isEmpty() && writingServices.isNullOrEmpty()) return null
         // Freeze the source view now; worker storage requests must not initialize Host plugin codecs.
         writingServices?.keys?.filterIsInstance<org.lsposed.lsprivilege.plugin.api.PluginContext>()?.forEach { it.resourceLibrary }
         val retained = writingServices?.entries?.associate { it.value.id to it.key }.orEmpty()
         originalServices = writingServices?.entries?.map { it.value to it.key }.orEmpty()
         writingServices = null
-        return ContainerCapturedServiceOwner(runtime, retained, writtenServiceBindings.orEmpty().toMap(), capturedReferences.toList()) {
+        return ContainerCapturedServiceOwner(capturedOrigins(), retained, writtenServiceBindings.orEmpty().toMap(), capturedReferences.toList()) {
                 id, payload -> dynamicPayloads[id] = payload.retainForContainer()
         }
     }
@@ -107,7 +117,7 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet? = null
             override fun registerImplicit(type: Class<*>): Registration {
                 val source = classSource(type)
                 val id = kryo.nextRegistrationId
-                types += ContainerGraphType(id, source, type.name)
+                types += ContainerGraphType(id, source.second, type.name, source.first)
                 return kryo.register(type, kryo.getDefaultSerializer(type), id)
             }
         }
@@ -119,14 +129,11 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet? = null
     fun decode(graph: ContainerObjectGraph): Any? {
         require(graph.services.map { it.id }.distinct().size == graph.services.size) { "Duplicate Container service ID" }
         readingServiceBindings = graph.services.associateBy(ContainerGraphServiceBinding::id)
-        restoredContexts = HashMap()
-        restoredContextIdentities = HashMap()
         val kryo = configured(DefaultClassResolver())
         require(graph.types.map { it.id }.distinct().size == graph.types.size) { "Duplicate Container type ID" }
-        require(graph.types.map { it.source to it.name }.distinct().size == graph.types.size) { "Duplicate Container type identity" }
+        require(graph.types.map { Triple(it.graphId, it.source, it.name) }.distinct().size == graph.types.size) { "Duplicate Container type identity" }
         graph.types.forEach { entry ->
-            val type = if (entry.source == "host") Class.forName(entry.name, false, hostLoader)
-                else requireNotNull(modules) { "Plugin type has no captured code graph: ${entry.name}" }.resolveType(entry.source, entry.name)
+            val type = resolveType(entry.graphId, entry.source, entry.name)
             require(kryo.classResolver.getRegistration(entry.id) == null) { "Container type ID shadows a built-in" }
             kryo.register(type, kryo.getDefaultSerializer(type), entry.id)
         }
@@ -136,16 +143,28 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet? = null
         }
     }
 
-    private fun classSource(type: Class<*>): String = modules?.sourceOf(type) ?: run {
+    private fun classSource(type: Class<*>): Pair<Int, String> {
+        origins.forEach { (id, origin) -> origin.modules.sourceOf(type)?.let { return id to it } }
+        val runtime = (type.classLoader as? CapturedRuntimeClassLoader)?.containerOrigin
+        if (runtime != null) return graphId(runtime) to requireNotNull(runtime.modules.sourceOf(type)) {
+            "Type escaped its captured runtime: ${type.name}"
+        }
         val hostType = try { Class.forName(type.name, false, hostLoader) } catch (_: ClassNotFoundException) { null }
         require(hostType === type) { "Type is outside the captured code graph: ${type.name}" }
-        "host"
+        return 0 to "host"
     }
+
+    private fun resolveType(graphId: Int, source: String, name: String): Class<*> = if (source == "host") {
+        require(graphId == 0) { "Host type has a plugin graph identity" }
+        Class.forName(name, false, hostLoader)
+    } else origin(graphId).modules.resolveType(source, name)
 
     private fun writeType(output: Output, type: kotlin.reflect.KType) {
         val klass = (type.classifier as? kotlin.reflect.KClass<*>)?.javaObjectType
             ?: error("Container type contains an unbound type parameter: $type")
-        output.writeString(classSource(klass))
+        val source = classSource(klass)
+        output.writeInt(source.first, true)
+        output.writeString(source.second)
         output.writeString(klass.name)
         output.writeBoolean(type.isMarkedNullable)
         output.writeInt(type.arguments.size, true)
@@ -156,17 +175,28 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet? = null
     }
 
     private fun readType(input: Input): kotlin.reflect.KType {
+        val graphId = input.readInt(true)
         val source = input.readString()
         val name = input.readString()
-        val klass = if (source == "host") Class.forName(name, false, hostLoader)
-            else requireNotNull(modules) { "Plugin type has no captured code graph: $name" }.resolveType(source, name)
+        val klass = resolveType(graphId, source, name)
         val nullable = input.readBoolean()
         val arguments = List(input.readInt(true)) {
             val variance = input.readInt()
             if (variance == -1) kotlin.reflect.KTypeProjection.STAR
             else kotlin.reflect.KTypeProjection(kotlin.reflect.KVariance.entries[variance], readType(input))
         }
-        return klass.kotlin.createType(arguments, nullable)
+        // Rebuild the transported type through the same runtime entrypoint as Kotlin typeOf.
+        // createType additionally resolves declarations, which projected nested classes need not expose.
+        return if (nullable) kotlin.jvm.internal.Reflection.nullableTypeOf(klass, *arguments.toTypedArray())
+            else kotlin.jvm.internal.Reflection.typeOf(klass, *arguments.toTypedArray())
+    }
+
+    private fun requireContextIdentity(binding: ContainerGraphServiceBinding) {
+        val identity = FrozenContextServiceIdentity(binding.contextId, binding.exactKey,
+            FrozenContextServicePaths(binding.settingsFile, binding.dataRoot, binding.cacheRoot,
+                binding.temporaryRoot, binding.resourceRoot))
+        val prior = restoredContextIdentities.putIfAbsent(binding.graphId to binding.contextId, identity)
+        require(prior == null || prior == identity) { "Container Context identity was rebound to different frozen data" }
     }
 
     private fun configured(resolver: DefaultClassResolver): Kryo = Kryo(resolver, MapReferenceResolver()).apply {
@@ -287,13 +317,16 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet? = null
             override fun read(kryo: Kryo, input: Input, actual: Class<out kotlin.reflect.KType>) = readType(input)
         })
         addDefaultSerializer(ResourceReaderCandidate::class.java, object : Serializer<ResourceReaderCandidate>() {
-            override fun write(kryo: Kryo, output: Output, value: ResourceReaderCandidate) = output.writeString(value.identity)
+            override fun write(kryo: Kryo, output: Output, value: ResourceReaderCandidate) {
+                output.writeInt(graphId(requireNotNull(value.origin) { "Resource reader has no captured origin" }), true)
+                output.writeString(value.identity)
+            }
             override fun read(kryo: Kryo, input: Input, actual: Class<out ResourceReaderCandidate>): ResourceReaderCandidate {
+                val runtime = origin(input.readInt(true))
                 val identity = input.readString()
-                val runtime = requireNotNull(runtime) { "Resource reader has no captured plugin graph" }
                 val route = runtime.plan.providers.single { it.exactKey == identity }
                 return ResourceReaderCandidate(route.exactKey, requireNotNull(route.metadata.resourceReaderTypes),
-                    requireNotNull(route.metadata.resourceReader)) {
+                    requireNotNull(route.metadata.resourceReader), runtime) {
                     @Suppress("UNCHECKED_CAST")
                     (runtime.create(route.publication, route.metadata.serviceType) as org.lsposed.lsprivilege.plugin.api.ResourceReader<Any?, Any>)
                 }
@@ -309,29 +342,27 @@ internal class ContainerGraphCodec(private val runtime: PluginRuntimeSet? = null
         serviceTypes.forEach { type -> addDefaultSerializer(type, object : Serializer<Any>() {
             override fun write(kryo: Kryo, output: Output, value: Any) {
                 val existing = writingServices?.get(value)
-                val binding = existing ?: (runtime?.captureContainerService(value)
-                    ?: error("Container service has no captured owner binding: ${type.name}")).copy(id = nextServiceId++)
+                val captured = value as? CapturedContextService
+                    ?: error("Container service has no captured owner binding: ${type.name}")
+                val binding = existing ?: captured.containerBinding().copy(id = nextServiceId++, graphId = graphId(captured.containerContext.containerOrigin))
                     .also {
                         writingServices?.put(value, it)
                         writtenServiceBindings?.put(it.id, it)
                     }
+                requireContextIdentity(binding)
                 output.writeInt(binding.id, true)
             }
             override fun read(kryo: Kryo, input: Input, actual: Class<out Any>): Any {
                 val binding = readingServiceBindings?.get(input.readInt(true))
                     ?: error("Missing frozen service binding: ${type.name}")
-                val identity = FrozenContextServiceIdentity(binding.contextId, binding.exactKey,
-                    FrozenContextServicePaths(binding.settingsFile, binding.dataRoot, binding.cacheRoot,
-                        binding.temporaryRoot, binding.resourceRoot))
-                val prior = restoredContextIdentities.putIfAbsent(binding.contextId, identity)
-                require(prior == null || prior == identity) { "Container context identity conflicts within one graph" }
+                requireContextIdentity(binding)
                 val original = originalServices.firstOrNull { (fact, _) ->
-                    fact.contextId == binding.contextId && fact.exactKey == binding.exactKey && fact.kind == binding.kind && fact.argument == binding.argument
+                    fact.graphId == binding.graphId && fact.contextId == binding.contextId && fact.exactKey == binding.exactKey && fact.kind == binding.kind && fact.argument == binding.argument
                 }?.second
                 val originalContext = originalServices.firstOrNull { (fact, value) ->
-                    fact.contextId == binding.contextId && fact.exactKey == binding.exactKey && value is ScopedPluginContext
+                    fact.graphId == binding.graphId && fact.contextId == binding.contextId && fact.exactKey == binding.exactKey && value is ScopedPluginContext
                 }?.second as? ScopedPluginContext
-                val runtime = requireNotNull(runtime) { "Plugin service has no captured plugin graph: ${type.name}" }
+                val runtime = origin(binding.graphId)
                 val service = original ?: originalContext?.let { runtime.containerContextService(it, binding) }
                     ?: runtime.resolveContainerService(binding, restoredContexts)
                 require(type.isInstance(service)) { "Restored service differs from its SDK interface: ${type.name}" }

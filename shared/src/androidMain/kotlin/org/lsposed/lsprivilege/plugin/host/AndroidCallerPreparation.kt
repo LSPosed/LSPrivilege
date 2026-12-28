@@ -49,11 +49,12 @@ internal fun prepareAndroidCaller(
 }
 
 internal fun MaterializedRunWorkspace.prepareAndroidCaller(
+    graph: PhysicalGraphDescriptor,
     abi: String,
     environment: PluginRuntimeEnvironment,
     compatibility: HostCompatibility,
 ): PluginRuntimeSet.Companion.PreparedCaller {
-    val input = preparationInput()
+    val input = graph.preparationInput(sources)
     val directory = java.nio.file.Files.createTempDirectory(root.parent, "caller-")
     val retention = AndroidMaterialRetention(directory.toFile())
     try {
@@ -73,27 +74,38 @@ internal fun prepareAndroidContainerExecution(
     environment: PluginRuntimeEnvironment,
     compatibility: HostCompatibility,
 ): PluginRunRuntime {
-    val runtime = if (workspace.descriptor.domain == null) null
-        else workspace.prepareAndroidCaller(abi, environment, compatibility).runtime
-    runtime?.containerMaterializePayload = workspace::materializePayload
-    val payloads = runtime?.containerPayloads ?: linkedMapOf()
-    workspace.descriptor.payloads.forEach { payload ->
-        payloads[payload.id] = MaterializedContainerPayload(payload.id,
-            workspace.sources.getValue(payload.id), payload.size, payload.sha256, workspace)
+    val origins = linkedMapOf<Int, PluginRuntimeSet>()
+    val payloads = linkedMapOf<String, ContainerFrozenPayload>()
+    val codec = ContainerGraphCodec(deliveredPayloads = payloads, origins = origins)
+    fun closeExecution() {
+        val failures = arrayListOf<Throwable>()
+        runCatching(codec::close).onFailure(failures::add)
+        origins.values.toList().asReversed().forEach { runCatching(it::close).onFailure(failures::add) }
+        if (failures.isNotEmpty()) throw PluginRuntimeCloseException("Container captured graphs failed to close", failures)
     }
-    runtime?.containerStorage = { contextId, operation, args ->
-        val wire = ContainerGraphCodec(runtime)
-        wire.decode(requireNotNull(invocation.resourceStorage) { "Resource storage connector is unavailable" }
-            .invoke(contextId, operation, wire.encode(args)))
-    }
-    val codec = ContainerGraphCodec(runtime, payloads)
     val block = try {
+        workspace.descriptor.graphs.forEach { graph ->
+            val runtime = workspace.prepareAndroidCaller(graph, abi, environment, compatibility).runtime
+            origins[graph.id] = runtime
+            runtime.containerMaterializePayload = workspace::materializePayload
+            runtime.containerStorage = { contextId, operation, args ->
+                ContainerGraphCodec(origins = LinkedHashMap(origins)).use { wire ->
+                    wire.decode(requireNotNull(invocation.resourceStorage) { "Resource storage connector is unavailable" }
+                        .invoke(graph.id, contextId, operation, wire.encode(args)))
+                }
+            }
+        }
+        codec.capturedOrigins()
+        workspace.descriptor.payloads.forEach { payload ->
+            payloads[payload.id] = MaterializedContainerPayload(payload.id,
+                workspace.sources.getValue(payload.id), payload.size, payload.sha256, workspace)
+        }
+        origins.values.forEach { it.containerPayloads.putAll(payloads) }
         @Suppress("UNCHECKED_CAST")
         (codec.decode(invocation.graph) as? (suspend () -> Any?))
             ?: error("Container payload is not a suspend function")
     } catch (failure: Throwable) {
-        runCatching(codec::close).onFailure(failure::addSuppressed)
-        runCatching { runtime?.close() }.onFailure(failure::addSuppressed)
+        runCatching(::closeExecution).onFailure(failure::addSuppressed)
         throw failure
     }
     val stop = java.util.concurrent.atomic.AtomicBoolean()
@@ -120,7 +132,7 @@ internal fun prepareAndroidContainerExecution(
         active.get()?.cancel(kotlinx.coroutines.CancellationException("Container cancellation requested"))
         emptyList()
     }, releaseExecution = {
-        try { codec.close() } finally { runtime?.close() }
+        closeExecution()
     }, reportCleanup = { message, failure ->
         environment.loggerProvider("lsprivilege.container").warn(message, failure)
     })

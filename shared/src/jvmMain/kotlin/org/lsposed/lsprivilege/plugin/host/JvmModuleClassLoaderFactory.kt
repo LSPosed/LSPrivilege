@@ -38,7 +38,8 @@ private class JvmDependencyClassLoader(
     private val platformLoader: ClassLoader,
     classNames: Set<String>,
     private val nativeLibrarySearchPath: List<Path>,
-) : URLClassLoader(urls, ClassLoader.getPlatformClassLoader()), ModuleRuntimeClassLoader {
+) : URLClassLoader(urls, ClassLoader.getPlatformClassLoader()), ModuleRuntimeClassLoader, CapturedRuntimeClassLoader {
+    override var containerOrigin: PluginRuntimeSet? = null
     override val classLoader: ClassLoader get() = this
     override val ownedClassNames: Set<String> = Collections.unmodifiableSet(classNames.toSet())
     override val visibleClassNames: Set<String> = Collections.unmodifiableSet(

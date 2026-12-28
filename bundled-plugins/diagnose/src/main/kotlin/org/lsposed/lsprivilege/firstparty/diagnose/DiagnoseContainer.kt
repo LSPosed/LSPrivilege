@@ -109,6 +109,11 @@ class DiagnoseContainer(private val context: PluginContext) {
     suspend fun prepareFrozenServices(): String {
         context.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "old" }
         Files.write(context.storage.resolveData("domain-marker.txt"), "old".encodeToByteArray())
+        prepareFrozenResources()
+        return context.storage.dataRoot.toString()
+    }
+
+    suspend fun prepareFrozenResources() {
         val type = ResourceType("diagnose.container.document", typeOf<DiagnoseContainerDocument>(), codec = Codec())
         val value = DiagnoseContainerDocument("before-delete", Process.myPid())
         check(requireNotNull(type.codec).encode(type.defaultContract, value).isNotEmpty())
@@ -119,7 +124,6 @@ class DiagnoseContainer(private val context: PluginContext) {
         check(context.resourceLibrary.delete(record.ref, record.ref.revision) == ResourceDeleteResult.Deleted)
         capturedReference = (context.resourceLibrary.create(type,
             ResourceCreateRequest(DiagnoseContainerDocument("captured-reference", Process.myPid()))) as ResourceMutationResult.Committed).record.ref
-        return context.storage.dataRoot.toString()
     }
 
     suspend fun deleteCapturedResource() {
@@ -168,6 +172,45 @@ class DiagnoseContainer(private val context: PluginContext) {
         check(context.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "old-written-by-worker")
         check(Files.readAllBytes(context.storage.resolveData("domain-marker.txt")).decodeToString() == "old-written-by-worker")
         check(snapshot.read().containerStamp == "before-delete")
+        return listOf(host, worker)
+    }
+
+    fun capturedIndependentServices(): List<Any> = listOf(context.settings, context.storage, context.resourceLibrary, requireNotNull(capturedReference))
+
+    fun captureIndependentGraph(): suspend () -> List<Any> {
+        val settings = context.settings
+        val storage = context.storage
+        val resources = context.resourceLibrary
+        val reference = requireNotNull(capturedReference)
+        val snapshot = requireNotNull(frozenDocument)
+        return {
+            listOf(settings.data.first()[stringPreferencesKey("diagnose.domain.marker")]!!,
+                Files.readAllBytes(storage.resolveData("domain-marker.txt")).decodeToString(),
+                snapshot.read(), resources.freeze(reference).bytes.decodeToString(), Node("origin"), Process.myPid())
+        }
+    }
+
+    suspend fun verifyIndependentGraphs(container: Container, other: suspend () -> List<Any>): List<Int> {
+        val own = captureIndependentGraph()
+        val firstClass = own()[4].javaClass
+        val secondClass = other()[4].javaClass
+        check(firstClass.name == secondClass.name && firstClass !== secondClass)
+        val host = Process.myPid()
+        val result = container.execute {
+            val first = own()
+            val second = other()
+            check(first[4].javaClass.name == second[4].javaClass.name && first[4].javaClass !== second[4].javaClass)
+            check(first[0] == "old" && first[1] == "old")
+            check(second[0] == "migrated:old" && second[1] == "migrated:old")
+            check((first[3] as String).startsWith("captured-reference|"))
+            check((second[3] as String).startsWith("captured-reference|"))
+            listOf(first, second)
+        }
+        check(result[0][4].javaClass === firstClass && result[1][4].javaClass === secondClass)
+        check((result[0][2] as DiagnoseContainerDocument).containerStamp == "before-delete")
+        check(result[1][2].javaClass.name == result[0][2].javaClass.name && result[1][2].javaClass !== result[0][2].javaClass)
+        val worker = result.map { it[5] as Int }.distinct().single()
+        check(worker != host)
         return listOf(host, worker)
     }
 

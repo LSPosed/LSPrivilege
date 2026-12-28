@@ -94,7 +94,7 @@ internal class RunExecutionSessionService(
         }
         var runSession: PluginRunSession? = null
         try {
-            runSession = openSession(request, initialGraph.await()) { contextId, operation, arguments ->
+            runSession = openSession(request, initialGraph.await()) { graphId, contextId, operation, arguments ->
                 check(!transportEnded.get()) { "Container storage transport ended" }
                 val id = nextId.incrementAndGet()
                 val response = kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>()
@@ -102,7 +102,7 @@ internal class RunExecutionSessionService(
                 try {
                     check(!transportEnded.get()) { "Container storage transport ended" }
                     graphs.send(id, arguments)
-                    send(WorkerEvent.StorageRequest(id, contextId, operation))
+                    send(WorkerEvent.StorageRequest(id, graphId, contextId, operation))
                     response.await()
                 } finally {
                     pending.remove(id)
@@ -133,7 +133,7 @@ internal class RunExecutionSessionService(
 
     private fun openSession(request: RunExecuteRequest,
         graph: org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph,
-        storage: suspend (Int, String, org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph) -> org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph,
+        storage: suspend (Int, String, String, org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph) -> org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph,
     ): PluginRunSession {
         val openingCompletion = synchronized(this) {
             check(!closed) { "run execution service is closed" }

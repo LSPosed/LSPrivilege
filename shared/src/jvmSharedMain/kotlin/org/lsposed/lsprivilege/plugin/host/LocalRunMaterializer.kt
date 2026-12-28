@@ -17,8 +17,6 @@ class MaterializedRunWorkspace internal constructor(
 ) : AutoCloseable {
     private var closed = false
 
-    internal fun preparationInput(): StandardPreparationInput = descriptor.preparationInput(sources)
-
     internal suspend fun materializePayload(fact: PhysicalPayloadDescriptor,
         read: suspend () -> ByteArray?): ContainerFrozenPayload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val target = synchronized(this@MaterializedRunWorkspace) {
@@ -97,7 +95,7 @@ class LocalRunMaterializer(private val root: Path) {
             owners.close()
             val sources = relative.mapValues { destination.resolve(it.value) }
             // Reconstruct from this message only; worker management state cannot change the captured graph.
-            if (preparation.descriptor.domain != null) preparation.descriptor.preparationInput(sources)
+            preparation.descriptor.graphs.forEach { it.preparationInput(sources) }
             return MaterializedRunWorkspace(preparation.runId, preparation.locale, destination,
                 preparation.descriptor, sources)
         } catch (failure: Throwable) {

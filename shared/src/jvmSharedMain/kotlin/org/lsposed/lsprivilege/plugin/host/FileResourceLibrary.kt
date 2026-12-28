@@ -83,7 +83,14 @@ internal class FileResourceLibrary(
     private val owner: PluginCoordinate,
     private val bindings: ResourceBindingResolver = DefaultResourceBindingResolver,
     private val remoteStorage: (suspend (String, List<Any?>) -> Any?)? = null,
-) : HostManagedResourceLibrary, HostResourceExportSnapshots {
+) : HostManagedResourceLibrary, HostResourceExportSnapshots, CapturedContextService {
+    private var capturedContext: ScopedPluginContext? = null
+    override val containerContext get() = checkNotNull(capturedContext) { "Resource authority has no captured Context" }
+    override val containerServiceKind = "resourceAuthority"
+    internal fun bindContainerContext(context: ScopedPluginContext) {
+        check(capturedContext == null || capturedContext === context) { "Resource authority belongs to another Context" }
+        capturedContext = context
+    }
     private val base = root.toAbsolutePath().normalize()
     private val catalogDirectory = base.resolve("catalog")
     private val packageView = LinkedHashMap<String, DataContentRetention>()

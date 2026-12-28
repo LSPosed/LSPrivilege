@@ -123,7 +123,8 @@ internal class StandardBindingPlan private constructor(
                         "ResourceReader Class identity differs: $key"
                     }
                     ResourceReaderCandidate(key, requireNotNull(selected.metadata.resourceReaderTypes),
-                        requireNotNull(selected.metadata.resourceReader)) {
+                        requireNotNull(selected.metadata.resourceReader),
+                        (selected.metadata.serviceType.classLoader as? CapturedRuntimeClassLoader)?.containerOrigin) {
                         @Suppress("UNCHECKED_CAST")
                         (graph.get(key) as org.lsposed.lsprivilege.plugin.api.ResourceReader<Any?, Any>)
                     }
