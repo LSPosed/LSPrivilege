@@ -353,67 +353,6 @@ class AttackRuntimeHostTest {
         }
     }
 
-    @Test
-    fun attackDiscoveryLeavesZeroAndMultipleCandidatesUnselected() = runBlocking {
-        suspend fun entriesFor(attackCount: Int): List<AttackRuntimeEntry> {
-            val root = createTempDirectory("attack-candidates-$attackCount")
-            val manager = PluginManager(root, ANDROID_ARM64_HOST)
-            val installed = manager.installExternalSelected(packageArchive(root.resolve("fixture.glplugin.zip"), attackCount))
-            val runtime = assertNotNull(
-                manager.buildRuntime(
-                    JvmModuleClassLoaderFactory(),
-                    PluginRuntimeEnvironment(
-                        locale = MutableStateFlow("en-CA"),
-                        loggerProvider = org.apache.logging.log4j.LogManager::getLogger,
-                    ),
-                ).runtime,
-            )
-            manager.markReady(runtime.pluginSet)
-            val data = runtime.openDataRuntime(object : PluginDataIo {
-                override suspend fun openImport(request: PluginDataImportRequest) = null
-                override suspend fun openExport(request: PluginDataExportRequest): ArtifactWriter? = null
-            })
-            val coordinator = runtime.runCoordinator(
-                data,
-                root.resolve("runs"),
-                PluginRunLauncher(runtime.localRunLauncher(root.resolve("runs"))::start),
-            )
-            val host = runtime.openAttackHost(
-                data,
-                coordinator,
-                "candidate-domain-$attackCount",
-                ExecutionDomain.APP_UID,
-                OperationBindingPlan(domainEnabledInstallations = setOf(installed.identity)),
-            )
-            return try {
-                host.entries().also { entries ->
-                    assertNull(
-                        PluginActivationStore(root).read("candidate-domain-$attackCount"),
-                        "discovery must not persist an implicit Attack choice",
-                    )
-                    if (attackCount == 1) {
-                        val record = host.defaultActivationRecord(
-                            entries.single().exactRef,
-                            "candidate-domain-$attackCount",
-                            ExecutionDomain.APP_UID,
-                        )
-                        assertEquals(entries.single().exactRef, record.attack)
-                    }
-                }
-            } finally {
-                host.close()
-                data.close()
-                runtime.close()
-            }
-        }
-
-        assertTrue(entriesFor(0).isEmpty(), "zero candidates must not produce a default Attack activation")
-        assertEquals(1, entriesFor(1).size, "a sole candidate can seed its own exact activation")
-        val multiple = entriesFor(2)
-        assertEquals(2, multiple.size)
-        assertEquals(2, multiple.map { it.exactRef }.distinct().size, "multiple candidates remain explicit exact choices")
-    }
-
     private fun activationRecord(
         domain: String,
         core: InstalledPluginPackage,
@@ -449,8 +388,7 @@ class AttackRuntimeHostTest {
         )
     }
 
-    private fun packageArchive(path: Path, attackCount: Int = 1): Path {
-        require(attackCount in 0..2)
+    private fun packageArchive(path: Path): Path {
         val source = Path.of(requireNotNull(System.getProperty("lsprivilege.host.fixture.jar")))
         val codeRoot = path.resolveSibling("fixture-core.jar")
         val codeBytes = writeCoreFixtureJar(source, codeRoot)
@@ -471,10 +409,8 @@ class AttackRuntimeHostTest {
                  {"id":"dev.lsprivilege.hostfixture.provider.primary","interfaceClass":"org.lsposed.lsprivilege.plugin.api.ProviderDefinition","cardinality":"ONE"},
                  {"id":"dev.lsprivilege.hostfixture.provider.unused","interfaceClass":"org.lsposed.lsprivilege.plugin.api.ProviderDefinition","cardinality":"ONE"}],
                "extensions":[
-                 ${if (attackCount >= 1) "{\"point\":\"lsprivilege.attack\",\"id\":\"fixture-attack\",\"implementationClass\":\"dev.lsprivilege.hostfixture.HostFixtureAttackDefinition\",\"properties\":{\"operationContractId\":\"attack\"}}," else ""}
-                 ${if (attackCount >= 1) "{\"point\":\"dev.lsprivilege.hostfixture.attackUiProfile\",\"id\":\"fixture-attack\",\"implementationClass\":\"dev.lsprivilege.hostfixture.HostFixtureAttackUiProfile\",\"properties\":{}}," else ""}
-                 ${if (attackCount >= 2) "{\"point\":\"lsprivilege.attack\",\"id\":\"fixture-attack-2\",\"implementationClass\":\"dev.lsprivilege.hostfixture.HostFixtureSecondAttackDefinition\",\"properties\":{\"operationContractId\":\"attack\"}}," else ""}
-                 ${if (attackCount >= 2) "{\"point\":\"dev.lsprivilege.hostfixture.attackUiProfile\",\"id\":\"fixture-attack-2\",\"implementationClass\":\"dev.lsprivilege.hostfixture.HostFixtureSecondAttackUiProfile\",\"properties\":{}}," else ""}
+                 {"point":"lsprivilege.attack","id":"fixture-attack","implementationClass":"dev.lsprivilege.hostfixture.HostFixtureAttackDefinition","properties":{"operationContractId":"attack"}},
+                 {"point":"dev.lsprivilege.hostfixture.attackUiProfile","id":"fixture-attack","implementationClass":"dev.lsprivilege.hostfixture.HostFixtureAttackUiProfile","properties":{}},
                  {"point":"dev.lsprivilege.hostfixture.provider.primary","id":"primary-provider","implementationClass":"dev.lsprivilege.hostfixture.HostFixturePrimaryProviderDefinition","properties":{}},
                  {"point":"dev.lsprivilege.hostfixture.provider.unused","id":"unused-provider","implementationClass":"dev.lsprivilege.hostfixture.HostFixtureUnusedProviderDefinition","properties":{}},
                  $operationFragment

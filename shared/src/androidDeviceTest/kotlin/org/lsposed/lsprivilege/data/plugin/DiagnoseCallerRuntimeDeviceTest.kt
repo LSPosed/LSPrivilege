@@ -47,6 +47,60 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 
 @RunWith(AndroidJUnit4::class)
 class DiagnoseCallerRuntimeDeviceTest {
+
+    @Test
+    fun attackDiscoveryPreservesExplicitDomainSelection() {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-discovery-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
+            override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"), androidPluginHostCompatibility())
+        val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Discovery must not launch a Container") })
+        val domain = "default-app-uid"
+        val visible = linkedSetOf<InstalledFeatureIdentity>()
+        var revision = manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible), 0).revision
+        try {
+            val unavailable = bootstrap.openPreparedHost() as PluginHostBootstrapState.Unavailable
+            assertTrue(unavailable.reason.startsWith("CALLER_NOT_SELECTED:"))
+            assertEquals(revision, (manager.standardDomain(domain) as StandardDomainDiagnostic.Valid).stored.revision)
+            listOf("1.0.0", "2.0.0").forEachIndexed { index, version ->
+                val archive = root.resolve("diagnose-$version.zip")
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-$version-android.zip"))
+                    .use { input -> archive.outputStream().use(input::copyTo) }
+                val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+                val identity = InstalledFeatureIdentity(distribution.archiveSha256, distribution.features.single().id)
+                visible += identity
+                manager.setFeatureGloballyEnabled(identity, true)
+                val bundle = distribution.declarationCatalog.single().bundles.single()
+                val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                    .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
+                val caller = StandardPublicationRef(identity, standardId(bundle.bundleId), bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+                revision = manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible, caller), revision).revision
+                val opened = bootstrap.openPreparedHost() as PluginHostBootstrapState.NoAttackSelected
+                opened.runtime.use { host ->
+                    val entries = host.attacks.entries()
+                    assertEquals(index + 1, entries.size)
+                    assertEquals(entries.size, entries.map { it.exactRef }.distinct().size)
+                    assertEquals(null, host.activation)
+                    entries.forEach { entry ->
+                        val activation = host.attacks.defaultActivationRecord(entry.exactRef, domain, ExecutionDomain.APP_UID)
+                        assertEquals(entry.exactRef, activation.attack)
+                    }
+                    val stored = (manager.standardDomain(domain) as StandardDomainDiagnostic.Valid).stored
+                    assertEquals(revision, stored.revision)
+                    assertEquals(caller, stored.record.caller)
+                    assertEquals(visible, stored.record.visibleFeatures)
+                }
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private class CancellingDocumentIo(private val delegate: AndroidPluginDocumentIo) : PluginDataIo by delegate {
         var cancelNextImport = false
         var cancelNextExport = false
