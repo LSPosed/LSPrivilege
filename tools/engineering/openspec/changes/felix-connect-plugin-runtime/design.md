@@ -540,6 +540,18 @@ ContainerGraphCodec 只适配 SDK 的冻结 payload、RuntimeArtifactSnapshot �
 
 此证据不覆盖 worker 新产生内容的回传、运行期 ArtifactStore 工厂/observe/ingest、全部 FrozenExportSource 导出消费、失败/取消矩阵；这些仍按上文原目标接线，gl-luo.5 保持 in_progress。首轮 compileAndroidMain 的递归类型推断错误已以明确 payload 类型修正，原失败日志 container-frozen-payload-input-compile.log 保留，不改写为通过。
 
+**运行期 Artifact 原链增量（2026-12-28）。** frozen Context 的 artifactStoreFactory 已替换为 ContainerArtifactStore 薄适配，捕获的 Context/ArtifactStore 在 Host 的 ContainerCapturedServiceOwner 保留原 authority；不在 worker 开第二份 Data runtime。原 RunHost storage 请求承接 observe/next/unsubscribe、ingest/chunk/finish、snapshot/open/read/close、delete/pin，仍复用原图分片、相关ID及实际parcel校验。observe保持原Flow collector，rendezvous Channel按消费者next交付变化；取消订阅、正常Terminal和传输结束关闭工作。后台订阅/上传先以LAZY job登记，再检查终结事实，避免Terminal清理遍历后又注册工作而阻止channelFlow结束。
+
+ingest的插件payload由worker执行open/read/close，至多按DEFAULT_BUFFER_SIZE块发送；Host原ArtifactManagerImpl.ingest通过有界Channel reader消费，原prepareDataContent、事务、提交状态与恢复逻辑不变。reader在既有IO调度运行，不堵唯一回复分发循环。worker关闭原payload成功后才发finish成功；读取/关闭失败使Host原ingest失败，不先提交再报告本地close失败。失败清理若无法获知Host结果则报告基础设施失败，不重试发布或假称未提交。普通图仍可完整组装，文件内容没有整份ByteArray暂存。
+
+snapshot由Host原store取精确内容与metadata，独立retain到服务owner和execute codec；worker通过按块请求将内容放入原MaterializedRunWorkspace，核对长度/digest后密封，取得本地可独立open的payload。包内内容同样从原材料owner读取，不强制入用户库。返回snapshot沿既有SDK adapter只回传内容身份，Host codec的独立副本跨越worker死亡与服务owner关闭；结果再retain后codec关闭，不重读ref或复制第二份Host内容。这覆盖经Host原ingest产生的运行期内容；任意其他尚未接入的worker冻结source仍不能据此宣称已支持。
+
+真实Diagnose新增三例，均在Mondrian b4541958/API36 Debug实际安装与AppUID调用链各执行成功一次，旧成功例未重跑：runtimeArtifactsUseCapturedHostStoreAndOutliveWorker（XML2026-12-28T02:43:38，1/0/0/0，Host/worker1953/2020，29s）验证worker自定义payload的PID与多次read、连续observe的ingest/pin/unpin/delete、动态用户与包snapshot在worker死亡后首次读取；artifactSourceReadAndCloseFailuresDoNotPublish（02:45:33，1/0/0/0，2903/3051，26s）验证read与close抛错后两端均无发布；normalTerminalStopsOutstandingArtifactObservation（02:47:40，1/0/0/0，3831/3955，24s）故意留下订阅，确认正常返回及worker死亡。原始结果在build/androidApp/outputs/container-qualification/{runtime-artifacts-success,artifact-source-failures-success,artifact-terminal-cleanup-success}；日志shared/build/diagnose-container-{runtime-artifacts-key-fixed,artifact-source-failures,artifact-terminal-cleanup}.log。首次编译仅ConcurrentHashMap隐式contains歧义，已改containsKey；失败日志runtime-artifacts.log保留。每次验证后均finally恢复iCloud进程，最后ps为S/Ss。
+
+作者自检按源失败不发布、正常Terminal遗留订阅及返回内容跨服务owner终结三条反例修正原实现。非作者 runtime_artifact_review（gpt-6-luna/xhigh，只读）发现StorageCancel的trySend在通道满时可能丢通知，现改为NonCancellable下send等待容量，实际通道关闭时才容许发送失败并由transport teardown接管。定点复核关闭此finding及后台登记/终结竞态，无剩余已确认阻断。末次仅对此机械修复运行:shared:compileAndroidMain，SUCCESS9s，日志shared/build/container-artifact-cancellation-compile.log；未重跑三例，也不将它们当作饱和取消矩阵。
+
+仍未以本批证明全部断链/进程死亡时机、任意其他worker新冻结source回传、全部Exporter消费或完整步骤8；gl-luo.5继续in_progress。
+
 **捕获与返回值。** 普通业务值按消息对象图传值，成熟库处理字段/集合/多态/引用关系，不要求作者DTO或无参构造。可变数据在execute接纳并编码时形成快照，调用者负责避免编码期间并发写造成不一致；同一消息内的别名/环应保持，跨进程不自动共享堆，也不自动回写captured var或集合。显式return负责把变化带回来。不能为省捕获而把有副作用的getter从目标端偷偷提前到Host执行。
 
 PluginContext、SDK返回的Operation句柄等具有已知执行身份的对象，使用内建适配转为冻结身份并在worker重绑定；不复制Host容器、DS实例或Compose状态。重绑定得到目标环境实例，原对象私有可变状态不随之迁移；若业务要迁移状态，应按普通数据或具名资源合同显式传递。普通嵌套对象里的这些句柄也要由serializer适配识别，不只检查顶层捕获。Host暴露的其他服务采用已知身份适配；任意第三方对象不能仅因是接口就当可重绑定服务。
