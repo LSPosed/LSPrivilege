@@ -216,7 +216,7 @@ flowchart TD
   AUTHOR --> DECL[同源业务声明 / 构造与类型事实]
   DECL --> SDK[唯一SDK构建入口 / Android D8或JVM class投影]
   KMP[标准KMP配置 / Android minSdk与JVM字节码目标] --> SDK
-  NATIVE[作者构建任务 / CMake或Cargo或预编译库] --> AAR[标准Android jniLibs / JVM JAR资源任务输出]
+  NATIVE[作者构建任务 / CMake或Cargo或预编译库] --> AAR[标准Android jniLibs / native产物Provider]
   AAR --> SDK
   SDK --> DIST[统一plugin.conf / 精确模块及API归属 / 实际工件]
   DIST --> FEED[原签名catalog / 精确发布与ZIP摘要]
