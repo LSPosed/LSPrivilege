@@ -432,9 +432,100 @@ Host SHALL handle single-selection ambiguity before constructing or executing th
 - **AND** source/KSP metadata alone, late exceptions, replay after side effects, or blocking all visible plugins MUST NOT be accepted as proof
 - **AND** this design-only change does not authorize removing dynamic lookup or introducing a mandatory annotation/compiler plugin
 
+### Requirement: One generated JVM class API artifact serves compilation and packaging
+
+SDK SHALL generate a JVM class API JAR from original declarations for callers, third-party compatible implementations and the package API root. Authors MUST NOT maintain duplicate interfaces. Android SHALL derive runtime DEX through the existing build-time D8 path; JVM SHALL use class output. Generation SHALL replace the old full-business-JAR API export with canonical contracts and a separate compile-only development view.
+
+#### Scenario: Compile a caller and replacement from the same API
+
+- **WHEN** a caller and a differently packaged compatible provider depend on the generated API
+- **THEN** both compile against the same canonical contracts and origin facts, with DTO and supporting implementation materials supplied only for compilation
+- **AND** the API preserves supported Kotlin metadata, properties, defaults, generics, suspend and generated typed binding semantics, rather than merely compiling as Java
+- **AND** source, caller compilation and packaged class API use one generation authority, not two separately maintained contracts
+
+#### Scenario: Android consumes the common bytecode format
+
+- **WHEN** the JVM class API is packaged for Android
+- **THEN** the unchanged reference artifact remains available and D8 produces a derived runtime root with the required classpath and min API
+- **AND** no device compiler service or per-resolve conversion is introduced, and platform-specific API dependencies do not become portable merely by dexing
+
+### Requirement: Compile-only type materials retain exact runtime ownership
+
+API JARs SHALL contain generated Operation contracts and provenance, not recursively extracted DTO or implementation closures. Consumers SHALL obtain required types through a compile-only development view. Host SHALL reuse exact provider materials at runtime. Local calls SHALL retain actual Class identity without serialization or duplicate DTOs.
+
+#### Scenario: A custom DTO calls implementation helpers
+
+- **WHEN** an Operation signature uses a DTO with constructors, data-class methods, getters, defaults or helpers
+- **THEN** those real types remain in provider materials and are available to consumer compilation without copying their implementation into the API JAR or consumer runtime package
+- **AND** runtime routes preserve their code, dependencies, resources and native behavior rather than replacing them with stubs
+
+#### Scenario: Canonical contracts override original Operation definitions deterministically
+
+- **WHEN** original compilation materials contain a final Operation class with the canonical contract's name
+- **THEN** SDK produces a consistent development view using the generated contract and excluding or replacing the conflicting original definition
+- **AND** Kotlin metadata and binding semantics agree with that view; classpath ordering is not used to choose between duplicate definitions
+
+#### Scenario: A compatible implementation still uses the original provider's DTO
+
+- **WHEN** caller A selects compatible provider C while their signature types belong to B
+- **THEN** the captured graph supplies the same exact B types to A and C without constructing B's original Operation or implicitly enabling its business publications
+- **AND** missing or inaccessible B materials fail only affected preparation; selecting C does not eliminate B's type dependency or widen domain visibility
+
+#### Scenario: External dependencies are compile-only for the consumer
+
+- **WHEN** consumer compilation needs an external library supplied by the referenced plugin
+- **THEN** SDK uses the actual resolved artifact and records its exact runtime source without copying it into the generated API or consumer package
+- **AND** the provider still packages its required runtime materials through the existing model; consumer-owned dependencies keep their ordinary packaging rules
+- **AND** dependency scopes do not replace Host preparation, and no runtime network resolution is introduced
+
+#### Scenario: Public type versions and retained objects
+
+- **WHEN** selected participants require incompatible types across a local object boundary
+- **THEN** Host rejects that binding rather than passing objects between equal-named but incompatible classes
+- **AND** private versions remain independent and captured objects retain exact contracts, DTOs and late class/resource/native materials after update or logical removal
+
+### Requirement: SDK generation and package protocols remain build-system independent
+
+SDK generation and packaging SHALL have one build-neutral core with callable or command-line integration. Host SHALL consume plugin.conf, contract artifacts and exact material facts without requiring Gradle, Maven or Ant project models. Build adapters SHALL supply resolved inputs and compiler wiring rather than duplicate generation rules.
+
+#### Scenario: Gradle remains the current integrated adapter
+
+- **WHEN** a plugin uses the existing Gradle SDK extension
+- **THEN** its single lsprivilegePlugin entry supplies platform-independent declarations and standard KMP targets supply platform facts
+- **AND** current integration does not imply that non-Gradle compiler generation already works
+
+#### Scenario: A non-Gradle build invokes SDK tooling
+
+- **WHEN** equivalent declarations and resolved inputs are supplied outside Gradle
+- **THEN** the target integration supports contract, factory and reference generation plus packaging through the same rules, not merely ZIP assembly
+- **AND** compiler/platform prerequisites remain explicit without guessing Gradle directories or requiring a second handwritten manifest
+- **AND** Maven thin integration remains demand-driven and Ant may invoke the shared tool through standard tasks; this design does not require immediate dedicated Maven and Ant plugins
+
+### Requirement: Reference facts distinguish available contracts from requested bindings
+
+SDK SHALL generate original declaration provenance and caller reference facts from the API artifact and resolved compilation inputs. Host SHALL prepare the requested entry's binding closure, not all contracts present in an imported API JAR. Known typed lookup contracts SHALL NOT be treated as unknowable merely because resolve executes at runtime.
+
+#### Scenario: An unused imported Operation has a conflict
+
+- **WHEN** an API artifact contains Operations A and B but the current entry only requests A and B has multiple implementations
+- **THEN** Host prepares A without requiring B to be selected, while an entry requesting B is intercepted before business effects
+- **AND** type visibility alone does not imply required construction; optional absence and empty all-results retain their existing semantics
+
+#### Scenario: Preserve origin without an artifact self-hash cycle
+
+- **WHEN** SDK generates the reference artifact and a consumer records its dependency
+- **THEN** embedded provenance derives from original declarations/inputs and the consumer records the final resolved artifact identity
+- **AND** re-exports preserve the original declaration, while API generation does not embed its own final checksum as an input to itself
+
+#### Scenario: Entry reference coverage must be demonstrated
+
+- **WHEN** lookup usage or target cannot be mapped to a preparation entry from available build facts
+- **THEN** it remains a named unresolved shape rather than a global required dependency or a silently removed dynamic feature
+- **AND** real typed lookup, generated binding and constructor paths are verified independently of truly runtime-discovered Class targets, without claiming whole-program inference
+
 ### Requirement: Distribute local public types with exact version identity
 
-Operation API distribution SHALL include the transitive public signature type dependencies. Local arguments/results SHALL pass as ordinary objects. Shared contracts and DTOs SHALL have compatible actual Class identities. Shape equality MUST NOT replace assignability. Container mapping MUST remain independent of local type delivery.
+Operation API distribution SHALL identify required public signature type materials without embedding their implementation closure in the contract JAR. SDK SHALL supply those materials for compilation and Host SHALL preserve their exact runtime routes. Local arguments/results SHALL pass as ordinary objects. Shared contracts and DTOs SHALL have compatible actual Class identities. Shape equality MUST NOT replace assignability. Container mapping MUST remain independent of local type delivery.
 
 #### Scenario: Compatible versions and private return subtype
 

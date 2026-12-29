@@ -4,11 +4,19 @@
 
 ### 可访问插件对象与 Host 选择（本轮仅设计）
 
-[Operation 访问与 Host 准备选择](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#operation-access-and-host-choice) 是此差异的唯一合同；不代表已实现，动态 lookup 的准备输入边界仍阻断对应实施。
+[Operation 访问与 Host 准备选择](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#operation-access-and-host-choice) 是此差异的唯一合同；不代表已实现，统一合同 API、仅编译期类型视图、精确材料引用与构建无关核心均待实现；仅未知动态形态的准备输入边界仍待关闭，不将普通 typed resolve 一概视为不可预知。
 
 ```mermaid
 flowchart LR
-  Manifest[唯一 plugin.conf / 原声明目录] --> Host[原 Host 可见性与精确准备]
+  Source[原 Operation 声明] --> API[SDK 生成合同 class / 来源]
+  Source --> Dev[仅编译期类型与实现材料视图]
+  Dev --> Compile
+  Runtime[原提供方精确 DTO / 依赖材料] --> Host
+  API --> Compile[调用者与第三方兼容实现编译引用]
+  API --> Package[包内同源 class API / Android D8 派生根]
+  Compile --> Refs[按入口引用事实 / 精确类型材料来源]
+  Refs --> Host[原 Host 可见性与精确准备]
+  Manifest[唯一 plugin.conf / 原声明目录] --> Host
   Host --> Objects[PluginContext 可访问插件对象列表]
   Objects --> Info[只读 manifest / Operation 描述]
   Host --> Provenance[describe / describeAll 原引用与实际实现来源]
