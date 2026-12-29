@@ -193,7 +193,11 @@ class PluginRunCoordinator internal constructor(
                         val descriptor = PhysicalRunDescriptor(locale = capturedLocale,
                             executionDomain = runtime?.input?.domain?.record?.executionDomain?.name
                                 ?: executionDomain.name,
-                            graphs = origins.map { (id, origin) -> PhysicalRunCarrierCodec.capture(origin.input, id) },
+                            graphs = origins.map { (id, origin) -> PhysicalRunCarrierCodec.capture(origin.input, id).copy(
+                                settingsStorageRoot = requireNotNull(origin.environment.settingsStorageRoot
+                                    ?: origin.environment.contextRoot).toAbsolutePath().normalize().toString(),
+                                temporaryRoot = origin.environment.temporaryRoot?.toAbsolutePath()?.normalize()?.toString(),
+                            ) },
                             payloads = payloads.map { it.physicalFact() })
                         descriptor.inputFacts()
                         val sources = origins.values.flatMap { it.containerSources.entries }.associate { it.toPair() }

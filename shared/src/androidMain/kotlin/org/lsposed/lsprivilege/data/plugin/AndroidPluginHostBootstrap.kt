@@ -161,6 +161,9 @@ internal class AndroidPluginHostBootstrap(
             localeSource.locale, { name -> LogManager.getLogger(name) },
             contextRoot = runtimeRoot().resolve("plugin-context"),
             preferencesStoreFactory = ::androidPluginPreferencesStore,
+            settingsStorageRoot = requireNotNull(context.getExternalFilesDir(null)) {
+                "Plugin Settings/Storage directory is unavailable"
+            }.toPath().resolve("plugin-state"),
         ),
     ): PluginRuntimeSet.Companion.PreparedCaller {
         val manager = PluginManager(runtimeRoot())
@@ -179,10 +182,19 @@ internal class AndroidPluginHostBootstrap(
         val directory = Files.createTempDirectory(parent, "caller-")
         val retention = org.lsposed.lsprivilege.plugin.host.PluginMaterialRetention(directory.toFile())
         try {
+            val temporaryRoot = environment.settingsStorageRoot?.let { root ->
+                val temporary = root.resolve("temporary")
+                org.lsposed.lsprivilege.plugin.host.createNoFollowDirectories(
+                    requireNotNull(root.parent), root.fileName.resolve("temporary"))
+                Files.createDirectory(temporary.resolve(java.util.UUID.randomUUID().toString())).also {
+                    retention.retainDirectory(it.toFile())
+                }
+            }
             val copies = arrayListOf<org.lsposed.lsprivilege.plugin.host.StandardBundleCopy>()
             manager.copyStandardPreparation(input, directory, copies::add)
             return prepareAndroidCaller(input, copies, directory.resolve("archives"), retention,
-                context.codeCacheDir.toPath().resolve("plugin-dex"), androidPluginHostAbi(), environment, compatibility())
+                context.codeCacheDir.toPath().resolve("plugin-dex"), androidPluginHostAbi(),
+                environment.copy(temporaryRoot = temporaryRoot ?: environment.temporaryRoot), compatibility())
         } catch (failure: Throwable) {
             runCatching(retention::close).onFailure(failure::addSuppressed)
             throw failure

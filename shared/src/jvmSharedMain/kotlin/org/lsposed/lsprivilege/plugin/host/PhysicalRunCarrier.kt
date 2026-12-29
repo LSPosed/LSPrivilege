@@ -11,7 +11,7 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 /** Immutable management facts and exact input identities, never a live worker selection. */
 @Serializable
 internal data class PhysicalRunDescriptor(
-    val format: Int = 8,
+    val format: Int = 9,
     val locale: String,
     val graphs: List<PhysicalGraphDescriptor> = emptyList(),
     val payloads: List<PhysicalPayloadDescriptor> = emptyList(),
@@ -28,6 +28,8 @@ internal data class PhysicalRunDescriptor(
     val excluded: List<PhysicalFeatureExclusionDescriptor> = emptyList(),
     val features: List<PhysicalFeatureDescriptor> = emptyList(),
     val callerDeclaration: StaticPluginDeclaration? = null,
+    val settingsStorageRoot: String? = null,
+    val temporaryRoot: String? = null,
  )
 
 @Serializable internal data class PhysicalPayloadDescriptor(val id: String, val size: Long, val sha256: String)
@@ -76,7 +78,7 @@ internal object PhysicalRunCarrierCodec {
     fun decode(bytes: ByteArray): PhysicalRunDescriptor = java.util.zip.GZIPInputStream(bytes.inputStream()).bufferedReader().use {
         json.decodeFromString<PhysicalRunDescriptor>(it.readText())
     }.also {
-        require(it.format == 8) { "Unsupported physical carrier format" }
+        require(it.format == 9) { "Unsupported physical carrier format" }
         requireCanonicalFrozenLocale(it.locale)
         it.inputFacts()
     }

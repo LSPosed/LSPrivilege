@@ -74,6 +74,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                 val folder = root.resolve(variant).apply { mkdirs() }
                 val context = object : ContextWrapper(application) {
                     override fun getNoBackupFilesDir() = folder.resolve("no-backup").apply { mkdirs() }
+                    override fun getExternalFilesDir(type: String?) = folder.resolve("external").apply { mkdirs() }
                     override fun getCodeCacheDir() = folder.resolve("code-cache").apply { mkdirs() }
                 }
                 val distribution = unpack(original)
@@ -143,6 +144,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-data-failures-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         var runtime: PluginRuntimeSet? = null
@@ -362,6 +364,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-artifact-views-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         val runtimes = mutableListOf<PluginRuntimeSet>()
@@ -472,6 +475,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-data-owner-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         var runtime: PluginRuntimeSet? = null
@@ -566,6 +570,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-resource-reopen-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
@@ -719,6 +724,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-domains-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
@@ -830,6 +836,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-discovery-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?): File = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
         }
         val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
@@ -893,6 +900,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-converter-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         var runtime: PluginRuntimeSet? = null
@@ -975,6 +983,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-package-resource-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
@@ -1075,6 +1084,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-custom-local-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
@@ -1133,6 +1143,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-data-only-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
@@ -1298,6 +1309,7 @@ class DiagnoseCallerRuntimeDeviceTest {
     private fun prepareReleasedCaller(application: Context, root: File, openData: Boolean = false): ReleasedCaller {
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?): File = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
         }
         val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
@@ -1340,6 +1352,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-close-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         try {
@@ -1423,6 +1436,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-close-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
         }
         try {
@@ -1487,6 +1501,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-contributions-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?): File = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
         }
         try {
@@ -1752,6 +1767,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-domain-generations-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?): File = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
         }
         val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
@@ -1863,6 +1879,7 @@ class DiagnoseCallerRuntimeDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-callers-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?): File = root.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
         }
         val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")

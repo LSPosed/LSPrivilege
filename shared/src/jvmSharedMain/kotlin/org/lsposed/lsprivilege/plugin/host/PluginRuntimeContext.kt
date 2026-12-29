@@ -60,6 +60,8 @@ data class PluginRuntimeEnvironment(
     val artifactStoreFactory: (PluginIdentity, ModuleIdentity) -> ArtifactStore = { _, _ ->
         throw IllegalStateException("ArtifactStore factory is unavailable")
     },
+    val settingsStorageRoot: Path? = null,
+    val temporaryRoot: Path? = null,
 )
 
 internal data class ContainerContextServicePaths(
@@ -121,7 +123,8 @@ internal class ScopedPluginContext(
             val loggerScope = HostLoggerScope(environment.runIdentity, closeWithOwner = false)
             val coordinate = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.groupId, plugin.release.artifactId)
             val moduleScope = PluginSettingsOwner.standardScope(module)
-            val storageRoot = PluginDataDomainPaths.domainRoot(requireNotNull(environment.contextRoot), domainId).resolve("storage")
+            val storageRoot = PluginDataDomainPaths.domainRoot(
+                requireNotNull(environment.settingsStorageRoot ?: environment.contextRoot), domainId).resolve("storage")
             try {
                 return ScopedPluginContext(
                     plugin, module, operations, extensions,
@@ -130,6 +133,9 @@ internal class ScopedPluginContext(
                     scope.own(PluginStorageImpl(coordinate, moduleScope, module.contentSha256,
                         storageRoot, scope,
                         capturedStorageRoots?.temporaryRoot
+                            ?: environment.temporaryRoot?.let { parent ->
+                                java.nio.file.Files.createDirectory(parent.resolve(java.util.UUID.randomUUID().toString()))
+                            }
                             ?: java.nio.file.Files.createTempDirectory(content.root.parent, "context-temporary-").toRealPath(),
                         content.retention, capturedStorageRoots)),
                     PluginFilesImpl(content.root, content.files, content.resources, compatibility, scope, content.retention),

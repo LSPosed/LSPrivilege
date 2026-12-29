@@ -59,6 +59,7 @@ class AndroidPluginHostBootstrapTest {
     ) : ContextWrapper(base) {
         override fun getCacheDir(): File = File(root, "cache").apply { mkdirs() }
         override fun getNoBackupFilesDir(): File = File(root, "no-backup").apply { mkdirs() }
+        override fun getExternalFilesDir(type: String?): File = File(root, "external").apply { mkdirs() }
         override fun getCodeCacheDir(): File = File(root, "code-cache").apply { mkdirs() }
     }
 }

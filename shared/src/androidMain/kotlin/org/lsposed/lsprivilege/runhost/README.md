@@ -10,7 +10,7 @@ their parcel codecs have been removed.
 one composite KRPC owner for logging and execution; cancellation travels as a cooperative KRPC command.
 Its Shizuku binding uses the standard UserService API and the same preparation/session implementation, with a
 shell-owned materialization root and an explicit UID/domain check. The real Diagnose frozen-payload gate passed on Mondrian at shell UID 2000, including returned snapshots read after worker exit. Captured Settings/Storage retain their original paths and open/check filesystem services on actual use, so merely restoring a logger does not open those directories; capturing an App-private
-path does not grant shell access, and this work does not substitute a new data root or a virtual filesystem.
+path does not grant shell access. Android now places Settings/Storage under its app-specific external `plugin-state` directory and keeps MultiProcessDataStore; Resource and code material roots stay private. Each captured graph carries the exact state root and a shared temporary parent owned by its original Host material retention. Workers borrow this parent for new Contexts and never delete the Host-owned parent at run end.
 If binding throws synchronously, the launcher attempts the public non-removing unbind API and retains cleanup failures
 as suppressed exceptions. Shizuku API 13.1.5 may itself fail before clearing its private connection cache after binder
 death; this branch does not claim guaranteed cache cleanup in that condition.
@@ -29,4 +29,4 @@ continues through `ProductRootScriptPlanMapper` and product-specific plan inputs
 Physical worker caller materials are created inside the existing run workspace and removed with it.
 Mondrian Diagnose also verified cancellation and launcher close while the log consumer stays paused, and client
 process death after the actual terminal arrives but before log drain completes: the shell worker PID disappears
-and the run leaves no new workspace/material directory. These checks do not grant access to captured App-private storage.
+and the run leaves no new workspace/material directory. A separate real Diagnose shared-directory check passed on Mondrian: atomic cross-process settings updates, file locking, mmap/native writes/rename, cache/temporary access, domain isolation, and newly constructed worker Contexts. Its returned temporary path remains readable after worker exit. This does not grant access to arbitrary App-private storage or establish external storage permissions on every device.

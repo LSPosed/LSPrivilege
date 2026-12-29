@@ -87,7 +87,10 @@ internal fun MaterializedRunWorkspace.prepareAndroidCaller(
     try {
         val copies = arrayListOf<StandardBundleCopy>()
         copyCapturedPreparationInputs(input, directory, copies::add)
-        return prepareAndroidCaller(input, copies, directory.resolve("archives"), retention, directory.resolve("dex"), abi, environment, compatibility)
+        return prepareAndroidCaller(input, copies, directory.resolve("archives"), retention, directory.resolve("dex"), abi,
+            environment.copy(settingsStorageRoot = java.nio.file.Paths.get(requireNotNull(graph.settingsStorageRoot) {
+                "Captured Settings/Storage root is missing"
+            }), temporaryRoot = graph.temporaryRoot?.let(java.nio.file.Paths::get)), compatibility)
     } catch (failure: Throwable) {
         runCatching(retention::close).onFailure(failure::addSuppressed)
         throw failure

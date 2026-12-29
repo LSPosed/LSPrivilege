@@ -23,6 +23,87 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.container", domains = [ExecutionDomain.APP_UID])
 class DiagnoseContainer(private val context: PluginContext) {
+    suspend fun checkSharedDirectoryIsolation() {
+        check(context.settings.data.first()[androidx.datastore.preferences.core.intPreferencesKey("shared.count")] == null)
+        check(!Files.exists(context.storage.resolveData("shared-final.bin")))
+    }
+
+    suspend fun checkNewSharedContext(expectedDataRoot: String) {
+        check(context.storage.dataRoot.toString() == expectedDataRoot)
+        context.settings.data.first { it[androidx.datastore.preferences.core.intPreferencesKey("shared.count")] == 80 }
+        check(Files.readAllBytes(context.storage.resolveData("shared-final.bin")).decodeToString() == "SHst")
+        val temporary = context.storage.resolveTemporary("worker-new-context.txt")
+        Files.write(temporary, "new-context".encodeToByteArray())
+        context.settings.edit { it[stringPreferencesKey("shared.workerTemporary")] = temporary.toString() }
+    }
+
+    suspend fun verifySharedDirectory(container: Container): List<Int> = coroutineScope {
+        val settings = context.settings
+        val storage = context.storage
+        val operations = context.operations
+        val count = androidx.datastore.preferences.core.intPreferencesKey("shared.count")
+        val ready = androidx.datastore.preferences.core.booleanPreferencesKey("shared.ready")
+        val start = androidx.datastore.preferences.core.booleanPreferencesKey("shared.start")
+        settings.edit { it[count] = 0; it[ready] = false; it[start] = false }
+        val path = storage.resolveData("shared.bin")
+        Files.write(path, "host".encodeToByteArray())
+        Files.write(storage.resolveCache("shared-cache.txt"), "cache".encodeToByteArray())
+        Files.write(storage.resolveTemporary("shared-temporary.txt"), "temporary".encodeToByteArray())
+        val capturedPath = path.toString()
+        val host = Process.myPid()
+        java.io.RandomAccessFile(path.toFile(), "rw").use { file ->
+            val lock = file.channel.lock()
+            try {
+                val worker = async {
+                    container.execute {
+                        check(Process.myUid() == 2000)
+                        // Preserve the OS errno: Files.isDirectory otherwise collapses denial into false.
+                        android.system.Os.stat(capturedPath)
+                        val current = storage.resolveData("shared.bin")
+                        check(Files.readAllBytes(current).decodeToString() == "host")
+                        check(Files.readAllBytes(storage.resolveCache("shared-cache.txt")).decodeToString() == "cache")
+                        check(Files.readAllBytes(storage.resolveTemporary("shared-temporary.txt")).decodeToString() == "temporary")
+                        java.io.RandomAccessFile(current.toFile(), "rw").use { shared ->
+                            val unexpected = shared.channel.tryLock()
+                            unexpected?.release()
+                            check(unexpected == null) { "App and shell did not share the file lock" }
+                        }
+                        settings.edit { it[ready] = true }
+                        settings.data.first { it[start] == true }
+                        repeat(40) { settings.edit { it[count] = (it[count] ?: 0) + 1 }; delay(1) }
+                        java.io.RandomAccessFile(current.toFile(), "rw").use { shared ->
+                            shared.channel.lock().use {
+                                shared.channel.map(java.nio.channels.FileChannel.MapMode.READ_WRITE, 0, 4).apply {
+                                    put(0, 'S'.code.toByte()); force()
+                                }
+                            }
+                        }
+                        val fd = android.system.Os.open(current.toString(), android.system.OsConstants.O_RDWR, 0)
+                        try {
+                            android.system.Os.lseek(fd, 1, android.system.OsConstants.SEEK_SET)
+                            android.system.Os.write(fd, byteArrayOf('H'.code.toByte()), 0, 1)
+                            android.system.Os.fsync(fd)
+                        } finally { android.system.Os.close(fd) }
+                        Files.move(current, storage.resolveData("shared-final.bin"), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                        operations.resolve<DiagnoseContainer>().checkNewSharedContext(storage.dataRoot.toString())
+                        listOf(Process.myPid(), Process.myUid())
+                    }
+                }
+                settings.data.first { it[ready] == true }
+                lock.release()
+                settings.edit { it[start] = true }
+                repeat(40) { settings.edit { it[count] = (it[count] ?: 0) + 1 }; delay(1) }
+                val identity = worker.await()
+                check(settings.data.first { it[count] == 80 }[count] == 80)
+                check(Files.readAllBytes(storage.resolveData("shared-final.bin")).decodeToString() == "SHst")
+                val workerTemporary = requireNotNull(settings.data.first()[stringPreferencesKey("shared.workerTemporary")])
+                check(Files.readAllBytes(java.nio.file.Paths.get(workerTemporary)).decodeToString() == "new-context")
+                check(identity[0] != host)
+                listOf(host, identity[0], identity[1])
+            } finally { if (lock.isValid) lock.release() }
+        }
+    }
+
     suspend fun verifyKrpcSlowConsumer(container: Container): List<Int> = verifyKrpcConsumer(container, false)
 
     suspend fun verifyKrpcWaitingConsumer(container: Container): List<Int> = verifyKrpcConsumer(container, true)

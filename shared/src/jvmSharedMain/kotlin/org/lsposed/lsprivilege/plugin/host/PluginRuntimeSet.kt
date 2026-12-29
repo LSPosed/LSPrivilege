@@ -355,7 +355,9 @@ class PluginRuntimeSet private constructor(
             lateinit var runtime: PluginRuntimeSet
             val contextRoot = requireNotNull(environment.contextRoot)
             createNoFollowDirectories(requireNotNull(contextRoot.parent), contextRoot.fileName)
-            val settings = PluginSettingsOwner(contextRoot, environment.preferencesStoreFactory)
+            val stateRoot = environment.settingsStorageRoot ?: contextRoot
+            createNoFollowDirectories(requireNotNull(stateRoot.parent), stateRoot.fileName)
+            val settings = PluginSettingsOwner(stateRoot, environment.preferencesStoreFactory)
             val services = environment.copy(
                 resourceLibraryFactory = { plugin, module ->
                     val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.groupId, plugin.release.artifactId)

@@ -33,6 +33,7 @@ class DiagnoseContainerDeviceTest {
         val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-attack-profiles-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = directory.resolve("data").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?): File = directory.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = directory.resolve("code").apply { mkdirs() }
         }
         val launcher = AndroidPluginRunLauncher(application)
@@ -233,6 +234,7 @@ class DiagnoseContainerDeviceTest {
         val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-attack-close-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = directory.resolve("data").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?): File = directory.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir(): File = directory.resolve("code").apply { mkdirs() }
         }
         val launcher = AndroidPluginRunLauncher(application)
@@ -394,6 +396,10 @@ class DiagnoseContainerDeviceTest {
     }
 
     @Test
+    fun shizukuSharesDirectoryAndAtomicSettingsWithApp() =
+        verify("verifySharedDirectory", executionDomain = ExecutionDomain.SHIZUKU_SHELL)
+
+    @Test
     fun shizukuExecutesFrozenPayloadsAndReturnsReadableSnapshots() =
         verify("verifyFrozenPayloads", executionDomain = ExecutionDomain.SHIZUKU_SHELL)
 
@@ -525,9 +531,12 @@ class DiagnoseContainerDeviceTest {
     ) = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-container-").toFile()
+        val sharedRoot = Files.createDirectory(requireNotNull(application.getExternalFilesDir(null)).toPath()
+            .resolve("diagnose-shared-${java.util.UUID.randomUUID()}"))
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = directory.resolve("data").apply { mkdirs() }
             override fun getCodeCacheDir(): File = directory.resolve("code").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?): File = sharedRoot.toFile()
         }
         val actualLauncher = if (sessionOwnerFactory == null) AndroidPluginRunLauncher(application)
             else AndroidPluginRunLauncher(application, AppUidRunHostBinding { bindAndroidRunHost(application) }, sessionOwnerFactory,
@@ -624,6 +633,10 @@ class DiagnoseContainerDeviceTest {
                 return@runBlocking
             }
             val prepared = bootstrap.prepareCaller("diagnose-container")
+            if (method == "verifySharedDirectory") {
+                check(prepared.runtime.environment.settingsStorageRoot == sharedRoot.resolve("plugin-state"))
+                check(requireNotNull(prepared.runtime.environment.contextRoot).startsWith(directory.toPath()))
+            }
             runtime = prepared.runtime
             if (method in setOf("verifyFrozenPayloads", "verifyRuntimeArtifacts", "verifyArtifactSourceFailures",
                     "verifyArtifactTerminalCleanup", "verifyFrozenExports", "verifyInFlightCancellation", "verifyWorkerDeath",
@@ -639,6 +652,13 @@ class DiagnoseContainerDeviceTest {
             suspend fun invokeNoArgs(target: Any, name: String): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
                 try { target.javaClass.getMethod(name, Continuation::class.java).invoke(target, continuation) }
                 catch (failure: InvocationTargetException) { throw failure.targetException }
+            }
+            if (method == "verifySharedDirectory") {
+                manager.putStandardDomain(StandardDomainRecord("diagnose-shared-other", ExecutionDomain.APP_UID, visible, caller), 0)
+                val other = bootstrap.prepareCaller("diagnose-shared-other")
+                newRuntime = other.runtime
+                newInstance = other.create(other.plan.caller.metadata.serviceType)
+                invokeNoArgs(newInstance, "checkSharedDirectoryIsolation")
             }
             if (method == "verifyFrozenPayloads") invokeNoArgs(instance, "prepareFrozenPayloads")
             if (method == "verifyFrozenServices" || method == "verifyIndependentGraphs") {
@@ -764,6 +784,10 @@ class DiagnoseContainerDeviceTest {
             if (method == "verifyFrozenServices") {
                 invokeNoArgs(requireNotNull(newInstance), "checkSharedWorkerWrite")
             }
+            if (method == "verifySharedDirectory") {
+                invokeNoArgs(requireNotNull(newInstance), "checkSharedDirectoryIsolation")
+                android.util.Log.i("DiagnoseContainer", "Shared directory verified: root=$sharedRoot host=${pids[0]} worker=${pids[1]} uid=${pids[2]} count=80 lock/mmap/native/rename=passed")
+            }
             assertNotEquals(pids[0], pids[1])
             if (executionDomain == ExecutionDomain.SHIZUKU_SHELL) check(pids[2] == 2000) {
                 "Shizuku ran with the wrong UID: ${pids[2]}"
@@ -771,6 +795,9 @@ class DiagnoseContainerDeviceTest {
             android.util.Log.i("DiagnoseContainer", "Function graph returned from actual worker: host=${pids[0]}, worker=${pids[1]}")
             if (method == "verifyWorkerDeath") android.util.Log.i("DiagnoseContainer", "Execution after worker death: nextWorker=${pids[2]}")
         } finally {
+            runCatching { check(sharedRoot.toFile().deleteRecursively()) }.onFailure {
+                    android.util.Log.w("DiagnoseContainer", "Could not remove shared-directory test inputs", it)
+            }
             newRuntime?.close()
             runtime?.close()
             launcher.close()
