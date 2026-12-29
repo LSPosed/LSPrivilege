@@ -433,7 +433,12 @@ class PluginRuntimeSet private constructor(
                 val source = contentFor(publication)
                 return PluginLocalizationImpl(locale, source.root, source.files, source.localization, compatibility, scope, source.retention)
             }
-            fun <T : Any> create(type: Class<T>): T {
+            fun prepareEntry(name: String, descriptor: String): StandardEntryPreparation =
+                plan.prepareEntry(plan.caller.publication, name, descriptor)
+
+            fun <T : Any> create(type: Class<T>, entryName: String? = null, descriptor: String? = null): T {
+                val prepared = plan.prepareEntry(plan.caller.publication, entryName, descriptor)
+                if (prepared != StandardEntryPreparation.Ready) throw StandardEntryPreparationException(prepared)
                 require(type.isAssignableFrom(plan.caller.metadata.serviceType)) { "Caller Class differs from its frozen entry" }
                 return runtime.create(plan.caller.publication, type)
             }

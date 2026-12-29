@@ -14,11 +14,16 @@ import org.lsposed.lsprivilege.plugin.api.internal.ResourceDataSchema
     val definitionProvider: String, val publicationId: String)
 @Serializable internal data class DeclarationCallable(val name: String, val signature: String, val displayNameKey: String, val domains: List<String>)
 @Serializable internal data class DeclarationResourceReader(val key: ResourceDataSchema, val value: ResourceDataSchema)
+@Serializable internal data class OperationBindingReference(val type: String, val optional: Boolean,
+    val method: String? = null, val descriptor: String? = null, val origin: JsonObject? = null, val dependency: Boolean = false, val conditional: Boolean = false)
+@Serializable internal data class OperationEntryReferences(val name: String, val descriptor: String,
+    val requests: List<OperationBindingReference>, val unknown: List<String>)
 @Serializable internal data class StaticPluginDeclaration(val kind: String, val id: String, val type: String,
     val displayNameKey: String?, val domains: List<String>, val cardinality: String?, val contract: DeclarationContract?,
     val shape: DeclarationShape, val publication: DeclarationPublication?, val callables: List<DeclarationCallable>,
     val resourceReader: DeclarationResourceReader? = null,
-    val moduleId: String = "main")
+    val moduleId: String = "main",
+    val operationEntries: List<OperationEntryReferences> = emptyList())
 @Serializable internal data class PackagedResourceDeclaration(val id: String, val resource: String, val contract: String,
     val displayName: String, val mediaType: String, val moduleId: String = "main")
 @Serializable internal data class PackagedArtifactDeclaration(val id: String, val resource: String, val kind: String,
@@ -133,6 +138,21 @@ internal object PluginDeclarationCatalog {
             }
             require(it.key.root.classifier.isNotBlank() && it.value.root.classifier.isNotBlank() && !it.value.root.nullable) {
                 "Resource reader key/value type facts are invalid"
+            }
+        }
+        require(declaration.operationEntries.map { it.name to it.descriptor }.distinct().size == declaration.operationEntries.size) {
+            "Duplicate Operation entry facts"
+        }
+        declaration.operationEntries.forEach { entry ->
+            require(declaration.publication != null && entry.name.isNotBlank() &&
+                (entry.name == "<construction>" && entry.descriptor.isEmpty() || entry.descriptor.startsWith("("))) {
+                "Invalid Operation entry identity"
+            }
+            entry.requests.forEach { request ->
+                require(request.type.isNotBlank() && (request.method == null) == (request.descriptor == null) &&
+                    (request.method == null || request.method.isNotBlank() && request.descriptor!!.startsWith("("))) {
+                    "Invalid Operation entry reference"
+                }
             }
         }
         declaration.callables.forEach {

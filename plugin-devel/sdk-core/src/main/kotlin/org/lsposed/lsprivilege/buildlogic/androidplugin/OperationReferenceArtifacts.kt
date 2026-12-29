@@ -59,6 +59,7 @@ object OperationReferenceArtifacts {
         val contractClasses = readAndroidArchive(api).filterKeys { it.endsWith(".class") }
         val compile = LinkedHashMap(classes).apply { putAll(contractClasses) }
         compile.putAll(metadata)
+        compile["META-INF/lsprivilege/operation-origins.json"] = readAndroidArchive(api).getValue("META-INF/lsprivilege/operation-origins.json")
         producer.put("sourceArtifactSha256", digest(original))
         producer.put("operationApiSha256", digest(api))
         compile[PRODUCER_PATH] = mapper.writeValueAsBytes(producer)
@@ -77,14 +78,17 @@ object OperationReferenceArtifacts {
         declarations.filter { it.path("kind").asText() == "operation" }.forEach { declaration ->
             val name = declaration.path("type").asText().replace('.', '/') + ".class"
             entries[name] = requireNotNull(projection.api[name]) { "Operation contract was not projected: $name" }
-            records.addObject().put("id", declaration.path("id").asText()).put("type", declaration.path("type").asText())
-                .put("group", producer.path("group").asText()).put("artifact", producer.path("artifact").asText())
-                .put("version", producer.path("version").asText()).put("module", classModuleOwners.getValue(name.removeSuffix(".class")))
-                .put("publication", declaration.path("publication").path("publicationId").asText())
+            records.add(origin(declaration, producer, classModuleOwners.getValue(name.removeSuffix(".class"))))
         }
         entries["META-INF/lsprivilege/operation-origins.json"] = mapper.writeValueAsBytes(origins)
         return writeAndroidArchive(entries.toSortedMap())
     }
+
+    internal fun origin(declaration: JsonNode, producer: JsonNode, module: String): ObjectNode =
+        ObjectMapper().createObjectNode().put("id", declaration.path("id").asText()).put("type", declaration.path("type").asText())
+            .put("group", producer.path("group").asText()).put("artifact", producer.path("artifact").asText())
+            .put("version", producer.path("version").asText()).put("module", module)
+            .put("publication", declaration.path("publication").path("publicationId").asText())
 
     private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }

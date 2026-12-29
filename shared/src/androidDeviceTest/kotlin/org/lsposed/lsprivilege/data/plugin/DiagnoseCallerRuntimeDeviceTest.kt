@@ -1102,6 +1102,103 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
+    fun hostPreparesOnlyRequestedOperationEntryBeforeEffects() {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.canonicalFile.toPath(), "diagnose-entry-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
+        val effects = "lsprivilege.diagnose.entry.effects"
+        val previous = System.getProperty(effects)
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        try {
+            System.setProperty(effects, "0")
+            val distributions = listOf("1.0.0", "2.0.0").map { version ->
+                val archive = root.resolve("$version.zip")
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-$version-android.zip"))
+                    .use { input -> archive.outputStream().use(input::copyTo) }
+                manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            }
+            fun identity(index: Int) = distributions[index].let { InstalledFeatureIdentity(it.archiveSha256, it.releases.single().identity) }
+            fun publication(index: Int, id: String): StandardPublicationRef {
+                val (module, declaration) = distributions[index].declarationCatalog.single().modules.flatMap { module ->
+                    (module.state as DeclarationCatalogState.Available).declarations.map { module to it }
+                }.single { it.second.kind == "operation" && it.second.id == id }
+                return StandardPublicationRef(identity(index), module.moduleId, module.bundle.sha256, declaration.kind,
+                    declaration.id, requireNotNull(declaration.publication).publicationId)
+            }
+            val visible = setOf(identity(0), identity(1))
+            visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
+            manager.putStandardDomain(StandardDomainRecord("entry", ExecutionDomain.APP_UID, visible, publication(0, "diagnose.entry")), 0)
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Entry preparation does not execute a Container") })
+            val caller = bootstrap.prepareCaller("entry").also { runtimes += it.runtime }
+            val ready = org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.Ready
+            assertEquals(ready, caller.prepareEntry("independent", "()Ljava/lang/String;"))
+            assertEquals(ready, caller.prepareEntry("typeOnly", "()Ljava/lang/String;"))
+            assertEquals(ready, caller.prepareEntry("optionalMissing", "()Z"))
+            val missing = caller.prepareEntry("requiredMissing", "()Lorg/lsposed/lsprivilege/firstparty/diagnose/DiagnoseMissingOperation;") as
+                org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.Unavailable
+            assertTrue(missing.diagnostics.any { it.code == "MissingOperation" })
+            val need = caller.prepareEntry("selectedVersion", "()Ljava/lang/String;") as
+                org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection
+            assertEquals(listOf("diagnose.version"), need.choices.map { it.contractId })
+            assertEquals(2, need.choices.single().candidates.size)
+            val optional = caller.prepareEntry("optionalVersion", "()Ljava/lang/String;") as
+                org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection
+            assertEquals(need.choices, optional.choices)
+            assertThrows(org.lsposed.lsprivilege.plugin.host.StandardEntryPreparationException::class.java) {
+                caller.create(caller.plan.caller.metadata.serviceType, "selectedVersion", "()Ljava/lang/String;")
+            }
+            assertEquals("0", System.getProperty(effects))
+            val bound = caller.prepareEntry("boundFunction", "()Ljava/lang/String;") as
+                org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection
+            assertEquals(listOf("diagnose.bound.functions"), bound.choices.map { it.contractId })
+            val dynamic = caller.prepareEntry("conditional", "(Z)Ljava/lang/String;") as
+                org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.Unavailable
+            assertTrue(dynamic.diagnostics.any { it.code == "UnknownOperationRequirement" })
+            // Cancelling preparation leaves the domain untouched and executes no factory.
+            caller.runtime.close()
+            assertEquals(need.revision, (manager.standardDomain("entry") as StandardDomainDiagnostic.Valid).stored.revision)
+            assertEquals("0", System.getProperty(effects))
+            manager.setFeatureGloballyEnabled(identity(1), false)
+            val choice = StandardCallerSelection(need.choices.single().caller, "operation", "diagnose.version", publication(1, "diagnose.version"))
+            assertThrows(IllegalArgumentException::class.java) { manager.selectEntryImplementations(need, listOf(choice)) }
+            manager.setFeatureGloballyEnabled(identity(1), true)
+            manager.selectEntryImplementations(need, listOf(choice))
+            val selected = bootstrap.prepareCaller("entry").also { runtimes += it.runtime }
+            assertEquals(ready, selected.prepareEntry("selectedVersion", "()Ljava/lang/String;"))
+            assertEquals(ready, selected.prepareEntry("optionalVersion", "()Ljava/lang/String;"))
+            val instance = selected.create(selected.plan.caller.metadata.serviceType, "selectedVersion", "()Ljava/lang/String;")
+            assertEquals(identity(1).release.toString(),
+                (instance.javaClass.getMethod("selectedVersion").invoke(instance) as String).substringBefore("|"))
+            assertEquals("2", System.getProperty(effects))
+            assertEquals("independent", instance.javaClass.getMethod("independent").invoke(instance))
+            assertEquals(true, instance.javaClass.getMethod("optionalMissing").invoke(instance))
+            manager.putStandardDomain(StandardDomainRecord("entry-constructor", ExecutionDomain.APP_UID, visible,
+                publication(0, "diagnose.entry.constructor")), 0)
+            val constructed = bootstrap.prepareCaller("entry-constructor").also { runtimes += it.runtime }
+            val dependency = constructed.prepareEntry("selectedVersion", "()Ljava/lang/String;")
+            assertTrue(dependency.toString(), dependency is org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection)
+            manager.putStandardDomain(StandardDomainRecord("entry-dynamic", ExecutionDomain.APP_UID, visible,
+                publication(0, "diagnose.entry.dynamic")), 0)
+            val dynamicConstructor = bootstrap.prepareCaller("entry-dynamic").also { runtimes += it.runtime }
+            val failure = assertThrows(org.lsposed.lsprivilege.plugin.host.StandardEntryPreparationException::class.java) {
+                dynamicConstructor.create(dynamicConstructor.plan.caller.metadata.serviceType)
+            }
+            val unavailable = failure.preparation as org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.Unavailable
+            assertTrue(unavailable.diagnostics.any { it.code == "UnknownOperationRequirement" })
+            assertEquals("2", System.getProperty(effects))
+        } finally {
+            runtimes.asReversed().forEach(PluginRuntimeSet::close)
+            if (previous == null) System.clearProperty(effects) else System.setProperty(effects, previous)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun customCallerUsesExactLocalExtractorWithoutStartingContainer() {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.canonicalFile.toPath(), "diagnose-custom-local-").toFile()
@@ -2007,7 +2104,6 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
             val type = frozen.plan.caller.metadata.serviceType
             val caller = frozen.create(type)
-            assertTrue(type.getMethod("optionalAmbiguity").invoke(caller).toString().contains("AmbiguousOperation"))
             val another = frozen.create(type)
             assertNotSame(caller, another)
             val singletons = type.getMethod("singletons").invoke(caller) as List<*>

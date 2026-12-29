@@ -14,6 +14,7 @@ dependencies {
     implementation("org.smali:dexlib2:2.5.2")
     implementation("org.ow2.asm:asm-commons:9.9")
     implementation("org.ow2.asm:asm-tree:9.9")
+    implementation("org.ow2.asm:asm-analysis:9.9")
     implementation("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
     compileOnly("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.5.0")
 }

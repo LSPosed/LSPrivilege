@@ -135,6 +135,44 @@ class PluginManager(
         activations.writeStandard(record, expectedRevision)
     }
 
+    /** Commit a Host choice only while the displayed caller and candidate set are still current. */
+    internal fun selectEntryImplementations(request: StandardEntryPreparation.NeedsSelection,
+        selected: List<StandardCallerSelection>): StoredStandardDomain = mutateState {
+        val input = captureStandardPreparationLocked(request.hostDomainId, request.revision)
+        val keys = request.choices.map { Triple(it.caller, it.contractKind, it.contractId) }.toSet()
+        require(selected.map { Triple(it.caller, it.contractKind, it.contractId) }.toSet() == keys && selected.size == keys.size) {
+            "Select one exact implementation for each requested conflict"
+        }
+        val facts = input.features.filter { it.installation in input.eligibleFeatures }.flatMap { feature ->
+            feature.bundles.flatMap { bundle ->
+                val declarations = (bundle.declarationState as? DeclarationCatalogState.Available)?.declarations
+                    ?: error("Entry candidate catalog changed; prepare again")
+                declarations.mapNotNull { declaration -> declaration.publication?.let {
+                    declaration to StandardPublicationRef(feature.installation, bundle.id, bundle.sha256,
+                        declaration.kind, declaration.id, it.publicationId)
+                } }
+            }
+        }
+        require(facts.any { it.second == request.publication }) { "Entry caller changed; prepare again" }
+        request.choices.forEach { choice ->
+            require(facts.any { it.second == choice.caller }) { "Dependent caller changed; prepare again" }
+            val current = facts.filter { (declaration, _) ->
+                val kind = declaration.contract?.kind ?: declaration.kind
+                val id = declaration.contract?.id ?: declaration.id
+                kind == choice.contractKind && id == choice.contractId &&
+                    (kind == "extension-point" || input.domain.record.executionDomain.name in declaration.domains ||
+                        declaration.callables.any { input.domain.record.executionDomain.name in it.domains })
+            }.map { it.second }.toSet()
+            require(current == choice.candidates.toSet()) { "Entry candidates changed; prepare again" }
+            require(selected.single { it.caller == choice.caller && it.contractKind == choice.contractKind && it.contractId == choice.contractId }
+                .implementation in current) { "Implementation was not offered by this preparation" }
+        }
+        val previous = input.domain.record
+        val retained = previous.selections.filter { Triple(it.caller, it.contractKind, it.contractId) !in keys }
+        activations.writeStandard(StandardDomainRecord(previous.hostDomainId, previous.executionDomain, previous.visibleFeatures,
+            previous.caller, previous.configurations, retained + selected), request.revision)
+    }
+
     internal fun standardDomain(hostDomainId: String): StandardDomainDiagnostic =
         PluginStoreTransactionLock.withLock(root) { activations.readStandard(hostDomainId) }
 
@@ -143,6 +181,10 @@ class PluginManager(
     }
 
     internal fun captureStandardPreparation(hostDomainId: String, expectedRevision: Long? = null): StandardPreparationInput = mutateState {
+        captureStandardPreparationLocked(hostDomainId, expectedRevision)
+    }
+
+    private fun captureStandardPreparationLocked(hostDomainId: String, expectedRevision: Long?): StandardPreparationInput {
         val stored = when (val diagnostic = activations.readStandard(hostDomainId)) {
             StandardDomainDiagnostic.Missing -> throw StandardPreparationException(StandardPreparationFailureCode.DOMAIN_MISSING, "standard domain is missing: $hostDomainId")
             is StandardDomainDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_DOMAIN, diagnostic.reason)
@@ -155,7 +197,7 @@ class PluginManager(
             is FeatureManagementDiagnostic.Valid -> diagnostic.state
             is FeatureManagementDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_FEATURE_STATE, diagnostic.reason)
         }
-        standardPreparation(stored, management)
+        return standardPreparation(stored, management)
     }
 
     private fun standardPreparation(stored: StoredStandardDomain, management: FeatureManagementState,

@@ -167,6 +167,13 @@ class PluginBundleBuilder(
                 require(owners.put("$internalName.class", selected) == null) { "Duplicate class across Android code roots: $internalName" }
                 classes["$internalName.class"] = bytes
             } }
+            val businessTypes = declarations.path("declarations").flatMap { declaration -> listOf(
+                declaration.path("publication").path("declaredProductType").asText().replace('.', '/'),
+                declaration.path("publication").path("definitionProvider").asText().replace('.', '/')) }.toSet()
+            val analysisClasses = originalRoots.filter { selected -> selected.root.classes.values.any {
+                org.objectweb.asm.ClassReader(it).className in businessTypes
+            } }.flatMap { it.root.classes.values }.map { org.objectweb.asm.ClassReader(it).className }.toSet()
+            OperationEntryReferences.write(classes, declarations.path("declarations"), resolvedCompileArtifacts, analysisClasses, mapper.readTree(releaseJson), classModuleOwners)
             val projection = OperationClassProjection.project(classes, declarations.path("declarations"))
             val producer = entries["META-INF/lsprivilege/plugin-producer.json"]?.let(mapper::readTree)
                 ?: mapper.readTree(releaseJson)
