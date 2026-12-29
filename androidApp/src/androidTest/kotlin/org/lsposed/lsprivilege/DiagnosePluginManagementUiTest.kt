@@ -47,6 +47,78 @@ class DiagnosePluginManagementUiTest {
     @Test
     fun upstreamWideRailNavigatesWithHostState() = navigatePages(wide = true)
 
+    @Test
+    fun materialSettingsAndThemeKeepHostPreferences() = settingsAndThemeKeepHostPreferences(UiMode.Material)
+
+    @Test
+    fun miuixSettingsAndThemeKeepHostPreferences() = settingsAndThemeKeepHostPreferences(UiMode.Miuix)
+
+    private fun settingsAndThemeKeepHostPreferences(mode: UiMode) {
+        val app = compose.activity.application as LSPrivilegeApp
+        runBlocking { app.container.initialize() }
+        val provider = androidx.lifecycle.ViewModelProvider(compose.activity, app.viewModelFactory)
+        val settings = provider[org.lsposed.lsprivilege.ui.viewmodel.SettingsViewModel::class.java]
+        val main = provider[org.lsposed.lsprivilege.ui.viewmodel.MainScreenViewModel::class.java]
+        val original = settings.uiState.value
+        val originalOrientation = compose.activity.requestedOrientation
+        val renderer = mutableStateOf(UiMode.Material)
+        try {
+            compose.activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT }
+            compose.runOnIdle {
+                settings.setUiMode(UiMode.Material.value)
+                settings.setColorMode(org.lsposed.lsprivilege.ui.theme.ColorMode.LIGHT)
+                main.setSelectedMainPage(3)
+            }
+            compose.setContent {
+                androidx.compose.runtime.key(renderer.value) {
+                    org.lsposed.lsprivilege.ui.LSPrivilegeAppRoot(app, app.buildInfo, main)
+                }
+            }
+            run {
+                compose.runOnIdle {
+                    settings.setUiMode(mode.value)
+                    settings.setColorMode(org.lsposed.lsprivilege.ui.theme.ColorMode.LIGHT)
+                    renderer.value = mode
+                }
+                compose.waitUntil(10_000) { main.uiState.value.uiMode == mode && settings.uiState.value.themeMode == 1 }
+                compose.onNode(hasText("Theme") or hasText("主题设置")).performClick()
+                if (mode == UiMode.Material) {
+                    compose.onAllNodes(hasContentDescription("Dark") or hasContentDescription("深色"))[0].performClick()
+                } else {
+                    compose.onNode(hasText("Dark") or hasText("深色")).performClick()
+                }
+                compose.waitUntil(10_000) {
+                    org.lsposed.lsprivilege.ui.theme.ColorMode.fromValue(settings.uiState.value.themeMode).isDark
+                }
+                if (mode == UiMode.Miuix) {
+                    compose.waitUntil(10_000) {
+                        compose.onAllNodes(
+                            androidx.compose.ui.test.isSelected() and ((hasText("Dark") or hasText("深色")) or androidx.compose.ui.test.hasAnyDescendant(hasText("Dark") or hasText("深色")))
+                        ).fetchSemanticsNodes().isNotEmpty()
+                    }
+                }
+                compose.waitForIdle()
+                val screenshot = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                requireNotNull(screenshot).let { bitmap ->
+                    File(app.cacheDir, "logs/theme-${mode.value}.png").apply { requireNotNull(parentFile).mkdirs() }.outputStream().use {
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    bitmap.recycle()
+                }
+            }
+        } finally {
+            compose.runOnIdle {
+                settings.setUiMode(original.uiMode)
+                settings.setColorMode(org.lsposed.lsprivilege.ui.theme.ColorMode.fromValue(original.themeMode))
+            }
+            compose.waitUntil(10_000) {
+                settings.uiState.value.uiMode == original.uiMode && settings.uiState.value.themeMode == original.themeMode
+            }
+            compose.activity.requestedOrientation = originalOrientation
+        }
+    }
+
     private fun navigatePages(wide: Boolean) {
         val app = compose.activity.application as LSPrivilegeApp
         val previousOrientation = compose.activity.requestedOrientation

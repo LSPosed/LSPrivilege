@@ -249,7 +249,7 @@ fun PluginPageMiuix(
                 val innerPadding = scaffoldPadding.verticalOnly()
                 val contentPadding = innerPadding.withContentPadding(
                     extraTop = 6.dp,
-                    bottom = bottomInnerPadding + GlassFloatingActionButtonDefaults.Size + 32.dp,
+                    bottom = bottomInnerPadding + GlassFloatingActionButtonDefaults.Size + 20.dp + 12.dp,
                 )
                 PullToRefresh(
                 modifier = Modifier

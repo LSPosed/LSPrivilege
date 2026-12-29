@@ -50,6 +50,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -124,13 +130,7 @@ fun ColorPaletteScreenMaterial(
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             item {
-                ThemePreviewCard(
-                    keyColor = currentKeyColor,
-                    isDark = isDark,
-                    isAmoled = isAmoled,
-                    paletteStyle = colorStyle,
-                    colorSpec = colorSpec,
-                )
+                ThemePreviewCard()
             }
 
             item {
@@ -380,23 +380,10 @@ fun ColorPaletteScreenMaterial(
 }
 
 @Composable
-private fun ThemePreviewCard(
-    keyColor: Int,
-    isDark: Boolean,
-    isAmoled: Boolean = false,
-    paletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
-    colorSpec: ColorSpec.SpecVersion = ColorSpec.SpecVersion.SPEC_2025,
-) {
+private fun ThemePreviewCard() {
     val screenRatio = currentWindowAspectRatio()
     val useRail = useNavigationRail(enableFloatingBottomBar = false)
-
-    val colorScheme = rememberLSPrivilegeColorScheme(
-        seedColor = if (keyColor == 0) Color.Unspecified else Color(keyColor),
-        isDark = isDark,
-        isAmoled = isAmoled,
-        paletteStyle = paletteStyle,
-        colorSpec = colorSpec,
-    )
+    val colorScheme = MaterialTheme.colorScheme
 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Surface(
@@ -523,79 +510,94 @@ private fun ColorButtonMaterial(
         colorSpec = colorSpec,
     )
 
-    Surface(
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-            onClick()
-        },
-        shape = RoundedCornerShape(20.dp),
-        color = colorScheme.surfaceContainer,
-        modifier = Modifier.size(72.dp)
+    val containerColor = colorScheme.surfaceContainer
+    val contentAlphaState = animateFloatAsState(targetValue = 1f)
+    val selectedProgressState = animateFloatAsState(targetValue = if (isSelected) 1f else 0f)
+    val showCheck by remember { derivedStateOf { selectedProgressState.value > 0f } }
+
+    Box(
+        modifier = Modifier
+            .size(72.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(containerColor)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.size(48.dp)) {
-                drawArc(
-                    color = colorScheme.primaryContainer,
-                    startAngle = 180f,
-                    sweepAngle = 180f,
-                    useCenter = true
-                )
-                drawArc(
-                    color = colorScheme.tertiaryContainer,
-                    startAngle = 0f,
-                    sweepAngle = 180f,
-                    useCenter = true
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val colors = colorScheme
+            val alpha = contentAlphaState.value
+            if (alpha <= 0f) return@Canvas
+
+            val arcSize = 48.dp.toPx()
+            val arcOffset = Offset((size.width - arcSize) / 2f, (size.height - arcSize) / 2f)
+            val arcDim = Size(arcSize, arcSize)
+            drawArc(
+                color = colors.primaryContainer,
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = arcOffset,
+                size = arcDim,
+                alpha = alpha,
+            )
+            drawArc(
+                color = colors.tertiaryContainer,
+                startAngle = 0f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = arcOffset,
+                size = arcDim,
+                alpha = alpha,
+            )
+
+            val progress = selectedProgressState.value.coerceIn(0f, 1f)
+            val outerScale = 1f + 0.1f * progress
+
+            val unselectedAlpha = (1f - progress) * alpha
+            if (unselectedAlpha > 0f) {
+                val unselectedScale = outerScale * (0.8f + 0.2f * (1f - progress))
+                drawCircle(
+                    color = colors.primary,
+                    radius = 10.dp.toPx() * unselectedScale,
+                    alpha = unselectedAlpha,
                 )
             }
 
-            val scale by animateFloatAsState(targetValue = if (isSelected) 1.1f else 1.0f)
-            Box(
-                modifier = Modifier.graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                },
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedVisibility(
-                    visible = isSelected,
-                    enter = fadeIn() + scaleIn(initialScale = 0.8f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.8f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .border(2.dp, colorScheme.primary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(colorScheme.primary, CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = ProjectIcons.Rounded.Check.material,
-                                contentDescription = null,
-                                tint = colorScheme.onPrimary,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(16.dp)
-                            )
-                        }
-                    }
-                }
-                AnimatedVisibility(
-                    visible = !isSelected,
-                    enter = fadeIn() + scaleIn(initialScale = 0.8f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.8f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .background(colorScheme.primary, CircleShape)
-                    )
-                }
+            val selectedAlpha = progress * alpha
+            if (selectedAlpha > 0f) {
+                val selectedScale = outerScale * (0.8f + 0.2f * progress)
+                drawCircle(
+                    color = colors.primary,
+                    radius = 27.dp.toPx() * selectedScale,
+                    style = Stroke(width = 2.dp.toPx() * selectedScale),
+                    alpha = selectedAlpha,
+                )
+                drawCircle(
+                    color = colors.primary,
+                    radius = 12.dp.toPx() * selectedScale,
+                    alpha = selectedAlpha,
+                )
             }
+        }
+
+        if (showCheck) {
+            Icon(
+                imageVector = ProjectIcons.Rounded.Check.material,
+                contentDescription = null,
+                tint = colorScheme.onPrimary,
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer {
+                        val progress = selectedProgressState.value.coerceIn(0f, 1f)
+                        val s = (1f + 0.1f * progress) * (0.8f + 0.2f * progress)
+                        scaleX = s
+                        scaleY = s
+                        alpha = progress * contentAlphaState.value
+                    }
+            )
         }
     }
 }

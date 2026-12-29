@@ -1,15 +1,12 @@
 package org.lsposed.lsprivilege.ui.screen.colorpalette
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
-
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +18,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -29,9 +25,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,45 +35,58 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.StringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
-import com.materialkolor.material3.rememberDynamicColorScheme
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.component.bottombar.useNavigationRail
-import org.lsposed.lsprivilege.ui.component.miuix.ScaleDialog
 import org.lsposed.lsprivilege.ui.platform.PlatformUiCapabilities
+import org.lsposed.lsprivilege.ui.component.miuix.ScaleDialog
+import org.lsposed.lsprivilege.ui.theme.AppSettings
+import org.lsposed.lsprivilege.ui.theme.ColorMode
 import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
+import com.materialkolor.PaletteStyle
 import org.lsposed.lsprivilege.ui.theme.keyColorOptions
+import org.lsposed.lsprivilege.ui.theme.createMiuixThemeController
+import org.lsposed.lsprivilege.ui.util.overScrollTopAppBar
 import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
-import org.lsposed.lsprivilege.ui.util.currentWindowAspectRatio
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import org.lsposed.lsprivilege.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -88,35 +97,33 @@ fun ColorPaletteScreenMiuix(
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlurState = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlurState)
-    val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else colorScheme.surface
     val uiState = state.uiState
-    val currentColorMode = state.currentColorMode
-    val isDark = currentColorMode.isDark || currentColorMode.isSystem && isSystemInDarkTheme()
+    val wide = shouldShowSplitPane()
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                    modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier,
-                    color = barColor,
-                    title = stringResource(Res.string.settings_theme),
-                    navigationIcon = {
-                        IconButton(
-                            onClick = actions.onBack
-                        ) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                imageVector = ProjectIcons.AutoMirrored.Filled.ArrowBack.miuix,
-                                contentDescription = null,
-                                tint = colorScheme.onBackground
-                            )
-                        }
-                    },
-                    scrollBehavior = scrollBehavior,
-                )
+            GlassTopAppBar(
+                backdrop = backdrop,
+                progressiveBlur = true,
+                expandable = !wide,
+                title = stringResource(Res.string.settings_theme),
+                navigationIcon = {
+                    GlassIconButton(
+                        onClick = actions.onBack
+                    ) {
+                        val layoutDirection = LocalLayoutDirection.current
+                        Icon(
+                            modifier = Modifier.size(28.dp).graphicsLayer {
+                                if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
+                            },
+                            imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
+                            contentDescription = null,
+                            tint = colorScheme.onBackground
+                        )
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
@@ -128,53 +135,23 @@ fun ColorPaletteScreenMiuix(
                 modifier = Modifier
                     .fillMaxHeight()
                     .scrollEndHaptic()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .padding(horizontal = 12.dp),
+                    .overScrollTopAppBar(scrollBehavior)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = innerPadding,
                 overscrollEffect = null,
             ) {
-                item {
-                    Spacer(modifier = Modifier.height(32.dp))
-                    ThemePreviewCardMiuix(
-                        keyColor = uiState.keyColor,
-                        isDark = isDark,
-                        miuixMonet = uiState.miuixMonet,
-                        enableFloatingBottomBar = uiState.enableFloatingBottomBar,
-                        enableFloatingBottomBarBlur = uiState.enableFloatingBottomBarBlur,
-                        paletteStyle = state.currentPaletteStyle,
-                        colorSpec = state.currentColorSpec,
-                    )
-                    Spacer(modifier = Modifier.height(72.dp))
-
-                    val themeItems = listOf(
-                        stringResource(resource = Res.string.settings_theme_mode_system),
-                        stringResource(resource = Res.string.settings_theme_mode_light),
-                        stringResource(resource = Res.string.settings_theme_mode_dark),
-                    )
-                    TabRow(
-                        tabs = themeItems,
-                        selectedTabIndex = (if (uiState.themeMode >= 3) uiState.themeMode - 3 else uiState.themeMode).coerceIn(0, 2),
-                        onTabSelected = { index ->
-                            actions.onSetThemeMode(index)
-                        },
-                    )
-
+                item(key = "themePreviews") {
+                    ThemeModePreviews(state, wide, actions.onSetThemeMode)
+                }
+                item(key = "themePreferences") {
                     Card(
                         modifier = Modifier
-                            .padding(top = 12.dp)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                     ) {
+                        FollowSystemSetting(state.currentColorMode, actions.onSetThemeMode)
                         SwitchPreference(
                             title = stringResource(resource = Res.string.settings_monet),
-                            startAction = {
-                                Icon(
-                                    ProjectIcons.Rounded.Wallpaper.material,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(resource = Res.string.settings_monet),
-                                    tint = colorScheme.onBackground
-                                )
-                            },
                             checked = uiState.miuixMonet,
                             onCheckedChange = {
                                 actions.onSetMiuixMonet(it)
@@ -204,227 +181,71 @@ fun ColorPaletteScreenMiuix(
                                     stringResource(resource = Res.string.color_sakura),
                                 )
                                 val colorValues = listOf(0) + keyColorOptions
-                                OverlayDropdownPreference(
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
                                     title = stringResource(resource = Res.string.settings_key_color),
                                     items = colorItems,
-                                    startAction = {
-                                        Icon(
-                                            ProjectIcons.Rounded.Colorize.material,
-                                            modifier = Modifier.padding(end = 6.dp),
-                                            contentDescription = stringResource(resource = Res.string.settings_key_color),
-                                            tint = colorScheme.onBackground
-                                        )
-                                    },
                                     selectedIndex = colorValues.indexOf(uiState.keyColor).takeIf { it >= 0 } ?: 0,
                                     onSelectedIndexChange = { index ->
                                         actions.onSetKeyColor(colorValues[index])
                                     }
                                 )
 
-                                AnimatedVisibility(
-                                    visible = uiState.keyColor != 0
-                                ) {
-                                    Column {
-                                        val styles = PaletteStyle.KnownStyles
-                                        OverlayDropdownPreference(
-                                            title = stringResource(Res.string.settings_color_style),
-                                            startAction = {
-                                                Icon(
-                                                    ProjectIcons.Rounded.Style.material,
-                                                    modifier = Modifier.padding(end = 6.dp),
-                                                    contentDescription = stringResource(resource = Res.string.settings_color_style),
-                                                    tint = colorScheme.onBackground
-                                                )
-                                            },
-                                            items = styles.map { it.name },
-                                            selectedIndex = styles.indexOfFirst { it.name == uiState.colorStyle }.coerceAtLeast(0),
-                                            onSelectedIndexChange = { index ->
-                                                actions.onSetColorStyle(styles[index].name)
-                                            }
-                                        )
+                                val styles = PaletteStyle.KnownStyles
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
+                                    title = stringResource(Res.string.settings_color_style),
+                                    items = styles.map { it.name },
+                                    selectedIndex = styles.indexOf(state.currentPaletteStyle).coerceAtLeast(0),
+                                    onSelectedIndexChange = { index ->
+                                        actions.onSetColorStyle(styles[index].name)
+                                    },
+                                )
 
-                                        val specs = ColorSpec.SpecVersion.entries
-                                        OverlayDropdownPreference(
-                                            title = stringResource(Res.string.settings_color_spec),
-                                            startAction = {
-                                                Icon(
-                                                    ProjectIcons.Rounded.DesignServices.material,
-                                                    modifier = Modifier.padding(end = 6.dp),
-                                                    contentDescription = stringResource(resource = Res.string.settings_color_spec),
-                                                    tint = colorScheme.onBackground
-                                                )
-                                            },
-                                            items = specs.map { it.name },
-                                            selectedIndex = specs.indexOfFirst { it.name == uiState.colorSpec }.coerceAtLeast(0),
-                                            onSelectedIndexChange = { index ->
-                                                actions.onSetColorSpec(specs[index].name)
-                                            }
-                                        )
-                                    }
-                                }
+                                val specs = ColorSpec.SpecVersion.entries
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
+                                    title = stringResource(Res.string.settings_color_spec),
+                                    items = specs.map { it.name },
+                                    selectedIndex = specs.indexOf(state.currentColorSpec).coerceAtLeast(0),
+                                    onSelectedIndexChange = { index ->
+                                        actions.onSetColorSpec(specs[index].name)
+                                    },
+                                )
                             }
                         }
                     }
-
-                    Card(
-                        modifier = Modifier
-                            .padding(top = 12.dp)
-                            .fillMaxWidth(),
-                    ) {
+                }
+                item(key = "interface") {
+                    ThemeSettingsGroup(Res.string.settings_theme_group_interface) {
                         if (PlatformUiCapabilities.supportsBlurEffects) {
                             SwitchPreference(
                                 title = stringResource(resource = Res.string.settings_enable_blur),
                                 summary = stringResource(resource = Res.string.settings_enable_blur_summary),
-                                startAction = {
-                                    Icon(
-                                        ProjectIcons.Rounded.BlurOn.material,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(resource = Res.string.settings_enable_blur),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
                                 checked = uiState.enableBlur,
                                 onCheckedChange = {
                                     actions.onSetEnableBlur(it)
                                 }
                             )
                         }
-                        SwitchPreference(
-                            title = stringResource(resource = Res.string.settings_floating_bottom_bar),
-                            summary = stringResource(resource = Res.string.settings_floating_bottom_bar_summary),
-                            startAction = {
-                                Icon(
-                                    ProjectIcons.Rounded.CallToAction.material,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(resource = Res.string.settings_floating_bottom_bar),
-                                    tint = colorScheme.onBackground
-                                )
-                            },
-                            checked = uiState.enableFloatingBottomBar,
-                            onCheckedChange = {
-                                actions.onSetEnableFloatingBottomBar(it)
-                            }
-                        )
-                        AnimatedVisibility(visible = uiState.enableFloatingBottomBar && PlatformUiCapabilities.supportsBlurEffects) {
-                            SwitchPreference(
-                                title = stringResource(resource = Res.string.settings_enable_glass),
-                                summary = stringResource(resource = Res.string.settings_enable_glass_summary),
-                                startAction = {
-                                    Icon(
-                                        ProjectIcons.Rounded.WaterDrop.material,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(resource = Res.string.settings_enable_glass),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                checked = uiState.enableFloatingBottomBarBlur,
-                                onCheckedChange = {
-                                    actions.onSetEnableFloatingBottomBarBlur(it)
-                                }
-                            )
-                        }
-                        SwitchPreference(
-                            title = stringResource(resource = Res.string.settings_navigation_badge),
-                            summary = stringResource(resource = Res.string.settings_navigation_badge_summary),
-                            startAction = {
-                                Icon(
-                                    ProjectIcons.Rounded.Pin.material,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(resource = Res.string.settings_navigation_badge),
-                                    tint = colorScheme.onBackground
-                                )
-                            },
-                            checked = uiState.enableNavigationBadge,
-                            onCheckedChange = {
-                                actions.onSetEnableNavigationBadge(it)
-                            }
-                        )
-                    }
-
-                    Card(
-                        modifier = Modifier
-                            .padding(top = 12.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        if (PlatformUiCapabilities.supportsPredictiveBack) {
-                            SwitchPreference(
-                                title = stringResource(resource = Res.string.settings_enable_predictive_back),
-                                summary = stringResource(resource = Res.string.settings_enable_predictive_back_summary),
-                                startAction = {
-                                    Icon(
-                                        ProjectIcons.AutoMirrored.Rounded.MenuOpen.material,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(resource = Res.string.settings_enable_predictive_back),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                checked = uiState.enablePredictiveBack,
-                                onCheckedChange = {
-                                    actions.onSetEnablePredictiveBack(it)
-                                }
-                            )
-                        }
-                        SwitchPreference(
-                            title = stringResource(resource = Res.string.settings_enable_swipe_dismiss),
-                            summary = stringResource(resource = Res.string.settings_enable_swipe_dismiss_summary),
-                            startAction = {
-                                Icon(
-                                    ProjectIcons.Rounded.Swipe.material,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(resource = Res.string.settings_enable_swipe_dismiss),
-                                    tint = colorScheme.onBackground,
-                                )
-                            },
-                            checked = uiState.enableSwipeDismiss,
-                            onCheckedChange = actions.onSetEnableSwipeDismiss,
-                        )
-                        OverlayDropdownPreference(
-                            title = stringResource(resource = Res.string.settings_pager_gesture_mode),
-                            items = listOf(
-                                stringResource(resource = Res.string.settings_pager_gesture_native),
-                                stringResource(resource = Res.string.settings_pager_gesture_cross_axis),
-                            ),
-                            startAction = {
-                                Icon(
-                                    ProjectIcons.Rounded.ViewCarousel.material,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(resource = Res.string.settings_pager_gesture_mode),
-                                    tint = colorScheme.onBackground,
-                                )
-                            },
-                            selectedIndex = uiState.pagerInterceptionMode.coerceIn(0, 1),
-                            onSelectedIndexChange = actions.onSetPagerInterceptionMode,
-                        )
-
                         var sliderValue by remember(uiState.pageScale) { mutableFloatStateOf(uiState.pageScale) }
                         ArrowPreference(
                             title = stringResource(resource = Res.string.settings_page_scale),
                             summary = stringResource(resource = Res.string.settings_page_scale_summary),
-                            startAction = {
-                                Icon(
-                                    ProjectIcons.Rounded.AspectRatio.material,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(resource = Res.string.settings_page_scale),
-                                    tint = colorScheme.onBackground
-                                )
-                            },
                             endActions = {
                                 Text(
                                     text = "${(sliderValue * 100).toInt()}%",
                                     color = colorScheme.onSurfaceVariantActions,
+                                    fontSize = textStyles.body2.fontSize,
                                 )
                             },
-                            onClick = { showScaleDialog.value = !showScaleDialog.value },
+                            onClick = { showScaleDialog.value = true },
                             holdDownState = showScaleDialog.value,
                             bottomAction = {
                                 Slider(
                                     value = sliderValue,
-                                    onValueChange = {
-                                        sliderValue = it
-                                    },
-                                    onValueChangeFinished = {
-                                        actions.onSetPageScale(sliderValue)
-                                    },
+                                    onValueChange = { sliderValue = it },
+                                    onValueChangeFinished = { actions.onSetPageScale(sliderValue) },
                                     valueRange = 0.8f..1.1f,
                                     showKeyPoints = true,
                                     keyPoints = listOf(0.8f, 0.9f, 1f, 1.1f),
@@ -433,16 +254,60 @@ fun ColorPaletteScreenMiuix(
                                 )
                             },
                         )
-                        ScaleDialog(
-                            show = showScaleDialog.value,
-                            onDismissRequest = { showScaleDialog.value = false },
-                            volumeState = { uiState.pageScale },
-                            onVolumeChange = {
-                                actions.onSetPageScale(it)
-                            }
+                    }
+                }
+                item(key = "navigation") {
+                    ThemeSettingsGroup(Res.string.settings_theme_group_navigation) {
+                        val bottomBarStyles = listOf(stringResource(Res.string.settings_pager_gesture_native), "iOS")
+                        val bottomBarStyle = if (uiState.enableFloatingBottomBar) 1 else 0
+                        GlassDropdownPreference(
+                            backdrop = backdrop,
+                            title = stringResource(Res.string.settings_floating_bottom_bar),
+                            items = bottomBarStyles,
+                            selectedIndex = bottomBarStyle,
+                            onSelectedIndexChange = { actions.onSetEnableFloatingBottomBar(it == 1) },
+                        )
+                        AnimatedVisibility(visible = uiState.enableFloatingBottomBar && PlatformUiCapabilities.supportsBlurEffects) {
+                            SwitchPreference(
+                                title = stringResource(Res.string.settings_enable_glass),
+                                summary = stringResource(Res.string.settings_enable_glass_summary),
+                                checked = uiState.enableFloatingBottomBarBlur,
+                                onCheckedChange = actions.onSetEnableFloatingBottomBarBlur,
+                            )
+                        }
+                        SwitchPreference(
+                            title = stringResource(resource = Res.string.settings_navigation_badge),
+                            summary = stringResource(resource = Res.string.settings_navigation_badge_summary),
+                            checked = uiState.enableNavigationBadge,
+                            onCheckedChange = actions.onSetEnableNavigationBadge,
+                        )
+                        if (PlatformUiCapabilities.supportsPredictiveBack) {
+                            SwitchPreference(
+                                title = stringResource(resource = Res.string.settings_enable_predictive_back),
+                                summary = stringResource(resource = Res.string.settings_enable_predictive_back_summary),
+                                checked = uiState.enablePredictiveBack,
+                                onCheckedChange = actions.onSetEnablePredictiveBack,
+                            )
+                        }
+                        SwitchPreference(
+                            title = stringResource(resource = Res.string.settings_enable_swipe_dismiss),
+                            summary = stringResource(resource = Res.string.settings_enable_swipe_dismiss_summary),
+                            checked = uiState.enableSwipeDismiss,
+                            onCheckedChange = actions.onSetEnableSwipeDismiss,
+                        )
+                        GlassDropdownPreference(
+                            backdrop = backdrop,
+                            title = stringResource(resource = Res.string.settings_pager_gesture_mode),
+                            items = listOf(
+                                stringResource(resource = Res.string.settings_pager_gesture_native),
+                                stringResource(resource = Res.string.settings_pager_gesture_cross_axis),
+                            ),
+                            selectedIndex = uiState.pagerInterceptionMode,
+                            onSelectedIndexChange = actions.onSetPagerInterceptionMode,
                         )
                     }
                 }
+
                 item {
                     Spacer(
                         Modifier.height(
@@ -454,210 +319,165 @@ fun ColorPaletteScreenMiuix(
                 }
             }
         }
+        ScaleDialog(
+            show = showScaleDialog.value,
+            onDismissRequest = { showScaleDialog.value = false },
+            volumeState = { uiState.pageScale },
+            onVolumeChange = actions.onSetPageScale,
+        )
     }
 }
 
 @Composable
-private fun ThemePreviewCardMiuix(
-    keyColor: Int,
-    isDark: Boolean,
-    miuixMonet: Boolean,
-    enableFloatingBottomBar: Boolean = false,
-    enableFloatingBottomBarBlur: Boolean = false,
-    paletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
-    colorSpec: ColorSpec.SpecVersion = ColorSpec.SpecVersion.SPEC_2021,
-) {
-    val screenRatio = currentWindowAspectRatio()
-    val useRail = useNavigationRail(enableFloatingBottomBar)
-
-    val seedColor = if (keyColor == 0) colorScheme.primary else Color(keyColor)
-    val effectiveStyle = if (keyColor == 0) PaletteStyle.TonalSpot else paletteStyle
-    val effectiveSpec = if (keyColor == 0) ColorSpec.SpecVersion.Default else colorSpec
-    val dynamicCs = rememberDynamicColorScheme(
-        seedColor = seedColor,
-        isDark = isDark,
-        style = effectiveStyle,
-        specVersion = effectiveSpec,
-    )
-
-    val bgColor = if (miuixMonet) dynamicCs.background else colorScheme.surface
-    val textColor = if (miuixMonet) dynamicCs.onSurface else colorScheme.onBackground
-    val accentCardColor = when {
-        miuixMonet -> dynamicCs.secondaryContainer
-        isDark -> Color(0xFF1A3825)
-        else -> Color(0xFFDFFAE4)
-    }
-    val cardColor = if (miuixMonet) dynamicCs.surfaceContainerHighest else colorScheme.surfaceVariant
-    val navBarColor = if (miuixMonet) dynamicCs.surfaceContainer else colorScheme.surface
-    val iconColor = if (miuixMonet) dynamicCs.primary else colorScheme.primary
-    val navSelectedColor = colorScheme.onSurfaceContainer
-    val navUnselectedColor = colorScheme.onSurfaceContainer.copy(alpha = 0.5f)
-
-    Box(
+private fun ThemeModePreviews(state: ColorPaletteUiState, wide: Boolean, onSetThemeMode: (Int) -> Unit) {
+    val isDark = state.currentColorMode.usesDarkColors()
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp),
-        contentAlignment = Alignment.TopCenter
+            .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 12.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(
+        ThemeModePreview(
+            title = stringResource(Res.string.settings_theme_mode_light),
+            dark = false,
+            wide = wide,
+            colors = previewMonetColors(state, dark = false),
+            selected = !isDark,
+            onClick = { onSetThemeMode(ColorMode.LIGHT.value) },
+            modifier = Modifier.weight(1f),
+        )
+        ThemeModePreview(
+            title = stringResource(Res.string.settings_theme_mode_dark),
+            dark = true,
+            wide = wide,
+            colors = previewMonetColors(state, dark = true),
+            selected = isDark,
+            onClick = { onSetThemeMode(ColorMode.DARK.value) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun FollowSystemSetting(mode: ColorMode, onSetThemeMode: (Int) -> Unit) {
+    val isDark = mode.usesDarkColors()
+    SwitchPreference(
+        title = stringResource(Res.string.settings_theme_mode_system),
+        checked = mode.isSystem,
+        onCheckedChange = { followSystem ->
+            val nextMode = if (followSystem) ColorMode.SYSTEM else if (isDark) ColorMode.DARK else ColorMode.LIGHT
+            onSetThemeMode(nextMode.value)
+        },
+    )
+}
+
+@Composable
+private fun ColorMode.usesDarkColors(): Boolean = isDark || (isSystem && isSystemInDarkTheme())
+
+@Composable
+private fun previewMonetColors(state: ColorPaletteUiState, dark: Boolean): Colors? {
+    if (!state.uiState.miuixMonet) return null
+    val settings = AppSettings(
+        colorMode = if (dark) ColorMode.MONET_DARK else ColorMode.MONET_LIGHT,
+        keyColor = state.uiState.keyColor,
+        paletteStyle = state.currentPaletteStyle,
+        colorSpec = state.currentColorSpec,
+    )
+    return createMiuixThemeController(settings, darkTheme = dark).currentColors()
+}
+
+@Composable
+private fun ThemeModePreview(
+    title: String,
+    dark: Boolean,
+    wide: Boolean,
+    colors: Colors?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = colorScheme.primary
+    Card(
+        modifier = modifier.selectable(
+            selected = selected,
+            interactionSource = null,
+            indication = null,
+            role = Role.RadioButton,
+            onClick = onClick,
+        ),
+        cornerRadius = 26.dp,
+        insideMargin = PaddingValues(bottom = 6.dp),
+        colors = CardDefaults.defaultColors(color = Color.Transparent),
+    ) {
+        ThemeModeIllustration(
+            dark = dark,
+            wide = wide,
+            colors = colors,
             modifier = Modifier
-                .fillMaxWidth(0.4f)
-                .aspectRatio(screenRatio)
-                .clip(RoundedCornerShape(20.dp))
-                .background(bgColor)
-                .border(1.dp, colorScheme.outline, RoundedCornerShape(20.dp))
-        ) {
-            val content = @Composable {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .height(if (useRail) 36.dp else 48.dp)
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, top = if (useRail) 12.dp else 24.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(resource = Res.string.app_name),
-                            fontSize = 12.sp,
-                            color = textColor
-                        )
-                    }
+                .fillMaxWidth()
+                .squircleBorder(3.dp, if (selected) accent else Color.Transparent, 26.dp)
+                .padding(6.dp),
+        )
+        Text(
+            text = title,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            color = if (selected) accent else colorScheme.onSurfaceSecondary,
+            style = textStyles.body2,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(45.dp)
-                            .padding(horizontal = 8.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(accentCardColor)
-                    )
+@Composable
+private fun ThemeModeIllustration(dark: Boolean, wide: Boolean, colors: Colors?, modifier: Modifier = Modifier) {
+    val gradient = remember { Brush.verticalGradient(listOf(Color(0xFF406EFF), Color(0xFF55B9FA))) }
+    val panelColor = if (dark) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.2f)
+    val lineColor = if (dark) Color.White.copy(alpha = 0.35f) else Color(0xFF285ABC).copy(alpha = 0.6f)
+    Canvas(
+        modifier = modifier
+            .aspectRatio(if (wide) 2f else 1f)
+            .squircleClip(20.dp),
+    ) {
+        if (colors == null) drawRect(brush = gradient) else drawRect(color = colors.background)
 
-                    BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                        val smallCardHeight = 12.dp
-                        val smallCardCount = when {
-                            maxHeight >= 96.dp -> 2
-                            maxHeight >= 72.dp -> 1
-                            else -> 0
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(cardColor)
-                            )
-                            repeat(smallCardCount) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(smallCardHeight)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(cardColor)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (useRail) {
-                Row {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(30.dp)
-                            .background(navBarColor),
-                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        repeat(4) {
-                            Box(
-                                modifier = Modifier
-                                    .size(13.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(if (it == 0) navSelectedColor else navUnselectedColor)
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(0.5.dp)
-                            .background(textColor.copy(alpha = 0.1f))
-                    )
-                    Box(modifier = Modifier.weight(1f)) { content() }
-                }
-            } else {
-                content()
-            }
-
-            if (!useRail && enableFloatingBottomBar) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (enableFloatingBottomBarBlur) navBarColor.copy(alpha = 0.5f)
-                                else navBarColor
-                            )
-                            .border(0.5.dp, textColor.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        repeat(4) {
-                            Box(
-                                modifier = Modifier
-                                    .size(13.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(if (it == 0) iconColor else textColor)
-                            )
-                        }
-                    }
-                }
-            } else if (!useRail) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(0.5.dp)
-                            .background(textColor.copy(alpha = 0.1f))
-                    )
-                    Row(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .fillMaxWidth()
-                            .background(navBarColor)
-                            .padding(top = 2.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        repeat(4) {
-                            Box(
-                                modifier = Modifier
-                                    .size(15.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(if (it == 0) navSelectedColor else navUnselectedColor)
-                            )
-                        }
-                    }
-                }
+        val illustrationWidth = size.width * if (wide) 0.7f else 1f
+        val start = (size.width - illustrationWidth) / 2f
+        val unitX = illustrationWidth / 680f
+        val unitY = size.height / 680f
+        val cornerUnit = minOf(unitX, unitY)
+        repeat(2) { panel ->
+            val top = 148f + 208f * panel
+            val containerColor = if (panel == 0) colors?.secondaryContainerVariant else colors?.surfaceContainer
+            val contentColor = if (panel == 0) colors?.onSecondaryContainerVariant else colors?.onSurfaceContainer
+            drawRoundRect(
+                color = containerColor ?: panelColor,
+                topLeft = Offset(start + 48f * unitX, top * unitY),
+                size = Size(584f * unitX, 176f * unitY),
+                cornerRadius = CornerRadius(44f * cornerUnit),
+            )
+            repeat(2) { line ->
+                drawRoundRect(
+                    color = contentColor ?: lineColor,
+                    topLeft = Offset(start + 112f * unitX, (top + 52f + 48f * line) * unitY),
+                    size = Size((if (line == 0) 460f else 312f) * unitX, 24f * unitY),
+                    cornerRadius = CornerRadius(12f * cornerUnit),
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun ThemeSettingsGroup(title: StringResource, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        SmallTitle(text = stringResource(title))
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+            content = content,
+        )
     }
 }

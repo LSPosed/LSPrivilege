@@ -17,8 +17,27 @@ fun MiuixLSPrivilegeTheme(
     appSettings: AppSettings,
     content: @Composable () -> Unit
 ) {
-    val systemDarkTheme = isSystemInDarkTheme()
-    val darkTheme = appSettings.colorMode.isDark || (appSettings.colorMode.isSystem && systemDarkTheme)
+    val darkTheme = appSettings.colorMode.isDark ||
+        (appSettings.colorMode.isSystem && isSystemInDarkTheme())
+    val controller = createMiuixThemeController(appSettings, darkTheme)
+
+    MiuixTheme(
+        controller = controller,
+        content = {
+            PlatformSystemBarAppearance(darkTheme)
+            /* MonetColorsProvider（WebUI 配色桥）随 WebUI 屏裁剪移除（2026-10-18 恢复移植）。 */
+            CompositionLocalProvider(
+                LocalContentColor provides MiuixTheme.colorScheme.onBackground,
+            ) {
+                content()
+            }
+        }
+    )
+}
+
+/** Uses the same palette mapping for the application and its theme previews. */
+@Composable
+internal fun createMiuixThemeController(appSettings: AppSettings, darkTheme: Boolean): ThemeController {
     val colorStyle = appSettings.paletteStyle
     val colorSpec = appSettings.colorSpec
 
@@ -41,7 +60,7 @@ fun MiuixLSPrivilegeTheme(
         else -> null
     }
 
-    val controller = ThemeController(
+    return ThemeController(
         when (appSettings.colorMode) {
             ColorMode.SYSTEM -> ColorSchemeMode.System
             ColorMode.LIGHT -> ColorSchemeMode.Light
@@ -56,16 +75,4 @@ fun MiuixLSPrivilegeTheme(
         colorSpec = miuixColorSpec,
     )
 
-    MiuixTheme(
-        controller = controller,
-        content = {
-            PlatformSystemBarAppearance(darkTheme)
-            /* MonetColorsProvider（WebUI 配色桥）随 WebUI 屏裁剪移除（2026-10-18 恢复移植）。 */
-            CompositionLocalProvider(
-                LocalContentColor provides MiuixTheme.colorScheme.onBackground,
-            ) {
-                content()
-            }
-        }
-    )
 }

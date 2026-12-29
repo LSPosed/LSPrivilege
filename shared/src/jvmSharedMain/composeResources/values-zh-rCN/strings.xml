@@ -421,4 +421,6 @@
     <string name="plugin_command_failed">插件操作失败</string>
     <string name="plugin_uninstall_message">将此插件从后续选择中移除？正在使用的对象仍保留原版本，插件共享数据会保留。</string>
     <string name="plugin_withdrawn">已从后续选择中移除，重新安装后可再次启用。</string>
+    <string name="settings_theme_group_interface">界面</string>
+    <string name="settings_theme_group_navigation">导航</string>
 </resources>

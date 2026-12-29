@@ -282,7 +282,7 @@ private fun PluginMaterialList(
         state = listState,
         modifier = modifier.fillMaxSize().testTag("plugin.list"),
         verticalArrangement = Arrangement.spacedBy(13.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp + bottomPadding),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + bottomPadding + 56.dp + 16.dp),
     ) {
         when (content) {
             PluginPageContent.Loading -> item("loading") { PluginMaterialStatusCard("…") }
@@ -357,7 +357,6 @@ private fun PluginMaterialCard(
                 )
             }
 
-            Row(Modifier.padding(vertical = 4.dp)) {}
             HorizontalDivider(thickness = Dp.Hairline)
             Spacer(Modifier.size(4.dp))
 

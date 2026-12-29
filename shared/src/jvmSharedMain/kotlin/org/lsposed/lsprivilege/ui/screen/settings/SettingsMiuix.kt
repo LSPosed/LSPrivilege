@@ -13,6 +13,17 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import org.lsposed.lsprivilege.ui.component.bottombar.LocalRailTitleAlpha
+import org.lsposed.lsprivilege.ui.component.bottombar.LocalRailCenterObstructionStart
+import org.lsposed.lsprivilege.ui.component.bottombar.miuixPageHorizontalInsets
+import org.lsposed.lsprivilege.ui.component.bottombar.miuixPageTopBarInsets
+import org.lsposed.lsprivilege.ui.util.shouldShowSplitPane
+import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
+import org.lsposed.lsprivilege.ui.util.overScrollTopAppBar
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,9 +44,10 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -45,25 +57,38 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 @Composable
 fun SettingPagerMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, bottomInnerPadding: Dp) {
     val scrollBehavior = MiuixScrollBehavior()
+    val backdrop = rememberBlurBackdrop(LocalEnableBlur.current)
     val loadingDialog = rememberLoadingDialog()
     var showSendLog by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
+                expandable = !shouldShowSplitPane(),
+                titleAlpha = LocalRailTitleAlpha.current,
+                centerObstructionStart = LocalRailCenterObstructionStart.current(),
+                contentModifier = Modifier.miuixPageTopBarInsets(),
+                defaultWindowInsetsPadding = false,
+                backdrop = backdrop,
+                progressiveBlur = true,
                 title = stringResource(Res.string.settings),
                 scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
+        popupHost = {},
+        contentWindowInsets = miuixPageHorizontalInsets(),
     ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding)) {
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             LazyColumn(
                 modifier = Modifier
+                    .focusRestorer()
                     .fillMaxHeight()
-                    .overScrollVertical()
+                    .overScrollTopAppBar(scrollBehavior)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .scrollEndHaptic()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 12.dp),
+                contentPadding = innerPadding,
+                overscrollEffect = null,
             ) {
                 item {
                     Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
@@ -78,7 +103,8 @@ fun SettingPagerMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, 
                 }
                 item {
                     Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = backdrop,
                             startAction = { MiuixLeading(ProjectIcons.Filled.DisplaySettings.material) },
                             title = stringResource(Res.string.settings_ui_mode),
                             summary = stringResource(Res.string.settings_ui_mode_summary),
@@ -94,8 +120,8 @@ fun SettingPagerMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, 
                         )
                     }
                 }
-                item { LogPreferencesCardMiuix(uiState, actions) }
-                item { RunPreferencesCardMiuix(uiState, actions) }
+                item { LogPreferencesCardMiuix(uiState, actions, backdrop) }
+                item { RunPreferencesCardMiuix(uiState, actions, backdrop) }
                 item {
                     Card(modifier = Modifier.padding(top = 12.dp, bottom = 12.dp).fillMaxWidth()) {
                         ArrowPreference(
@@ -123,7 +149,7 @@ fun SettingPagerMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, 
 }
 
 @Composable
-fun LogPreferencesCardMiuix(uiState: SettingsUiState, actions: SettingsScreenActions) {
+fun LogPreferencesCardMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, backdrop: LayerBackdrop? = null) {
     val invalidLocation = stringResource(Res.string.settings_log_export_location_invalid)
     val showPlatformMessage = rememberPlatformMessage()
     val fontPicker = rememberDocumentPicker(
@@ -144,7 +170,8 @@ fun LogPreferencesCardMiuix(uiState: SettingsUiState, actions: SettingsScreenAct
     val fontSummary = uiState.terminalFontName
         ?: stringResource(Res.string.settings_log_font_default)
     Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
-        OverlayDropdownPreference(
+        GlassDropdownPreference(
+            backdrop = backdrop,
             startAction = { MiuixLeading(ProjectIcons.AutoMirrored.Filled.Article.material) },
             title = stringResource(Res.string.settings_log_level),
             summary = stringResource(Res.string.settings_log_level_summary),
@@ -182,7 +209,7 @@ fun LogPreferencesCardMiuix(uiState: SettingsUiState, actions: SettingsScreenAct
 }
 
 @Composable
-fun RunPreferencesCardMiuix(uiState: SettingsUiState, actions: SettingsScreenActions) {
+fun RunPreferencesCardMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, backdrop: LayerBackdrop? = null) {
     Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
         SwitchPreference(
             startAction = { MiuixLeading(ProjectIcons.Rounded.Security.material) },
@@ -198,7 +225,8 @@ fun RunPreferencesCardMiuix(uiState: SettingsUiState, actions: SettingsScreenAct
             checked = uiState.autoAttackOnBoot,
             onCheckedChange = actions.onSetAutoAttackOnBoot,
         )
-        OverlayDropdownPreference(
+        GlassDropdownPreference(
+            backdrop = backdrop,
             startAction = { MiuixLeading(ProjectIcons.Rounded.RestartAlt.material) },
             title = stringResource(Res.string.settings_boot_retry),
             summary = stringResource(Res.string.settings_boot_retry_summary),
