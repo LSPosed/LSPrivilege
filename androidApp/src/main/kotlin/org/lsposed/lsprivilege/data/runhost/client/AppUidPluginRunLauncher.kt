@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
-import org.apache.logging.log4j.LogManager
+import org.lsposed.lsprivilege.logging.runtime.Log4jRuntime
 import org.lsposed.lsprivilege.core.runhost.RunHostCode
 import org.lsposed.lsprivilege.core.runhost.RunHostIdentity
 import org.lsposed.lsprivilege.logging.rpc.PluginRunRemoteCommand
@@ -238,7 +238,7 @@ internal class AppUidPluginRunHandle(
                 identity = identity,
                 scope = logScope,
                 onIncomplete = { reason ->
-                    logger.warn("RunHost logging incomplete: {}", reason)
+                    logger.warn("RunHost logging incomplete runId={}: {}", identity.runId, reason)
                 },
             )
 
@@ -457,7 +457,7 @@ internal class AppUidPluginRunHandle(
     private companion object {
         const val PROCESS_DEATH_TIMEOUT_MILLIS = 10_000L
         const val LOGGING_CLOSE_TIMEOUT_MILLIS = 10_000L
-        val logger = LogManager.getLogger("lsprivilege.plugin.host.appuid")
+        val logger = Log4jRuntime.getLogger("lsprivilege.plugin.host.appuid")
 
         fun mergeFailure(existing: Throwable?, next: Throwable): Throwable = existing?.also { it.addSuppressed(next) } ?: next
         fun failureMessage(failure: Throwable): String = failure.message ?: failure::class.java.simpleName

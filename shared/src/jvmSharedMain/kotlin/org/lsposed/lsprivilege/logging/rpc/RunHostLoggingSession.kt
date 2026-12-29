@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.MarkerManager
 import org.apache.logging.log4j.ThreadContext
@@ -46,11 +48,13 @@ internal suspend fun awaitFinalLogBarrier(
     val notice = attempt() ?: return false
     return !notice.complete && "worker-log-loss" in notice.failedSinks
 }
-/** Worker side of one run-local logging call. Its queues grow with accepted log traffic. */
+/** Worker side of one run-local logging call; excess records mark the final barrier incomplete. */
 internal class RunHostLoggingSession(
     private val identity: RunLoggingIdentity,
 ) : AutoCloseable {
-    private val outbound = Channel<WorkerLogItem>(Channel.UNLIMITED)
+    // Records are capped at 8 KiB by LogRecord; the queue retains at most 2 MiB of record text.
+    private val outbound = Channel<WorkerLogItem>(256)
+    private val barrierLock = Mutex()
     private val barrierIds = AtomicLong()
     private val waiters = ConcurrentHashMap<Long, CompletableDeferred<BarrierResult>>()
     private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -82,13 +86,13 @@ internal class RunHostLoggingSession(
         }
     }
 
-    suspend fun awaitFlushed(): BarrierResult {
+    suspend fun awaitFlushed(): BarrierResult = barrierLock.withLock {
         check(!closed.get()) { "logging session is closed" }
         val id = barrierIds.incrementAndGet()
         val waiter = CompletableDeferred<BarrierResult>()
         waiters[id] = waiter
-        outbound.send(WorkerLogItem.Barrier(BarrierRequest(id, workerLogIncomplete = localLoss.get())))
-        return try {
+        try {
+            outbound.send(WorkerLogItem.Barrier(BarrierRequest(id, workerLogIncomplete = localLoss.get())))
             val host = waiter.await()
             if (localLoss.get()) host.copy(complete = false, failedSinks = (host.failedSinks + "worker-log-loss").distinct())
             else host
@@ -150,7 +154,7 @@ class RunHostLoggingReader(
                     }
                     is WorkerLogItem.Barrier -> {
                         val drain = enqueueProductBarrier(identity)
-                        launch {
+                        run {
                             val drained = drain.await()
                             val failures = buildList {
                                 addAll(drained.failedSinks)

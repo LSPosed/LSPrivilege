@@ -23,6 +23,17 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.container", domains = [ExecutionDomain.APP_UID])
 class DiagnoseContainer(private val context: PluginContext) {
+    suspend fun verifyLogBurst(container: Container): List<Int> {
+        val host = Process.myPid()
+        val worker = container.execute {
+            val logger = context.logger("container-log-burst")
+            repeat(20_000) { logger.info("Diagnose log burst {}", it) }
+            Process.myPid()
+        }
+        check(worker != host)
+        return listOf(host, worker)
+    }
+
     suspend fun verifyOrdinaryCallable(container: Container, callables: List<() -> List<String>>): List<Int> {
         val caller = Process.myPid()
         val node = Node("ordinary-captured").also { it.next = it }

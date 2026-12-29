@@ -293,6 +293,20 @@ class DiagnoseContainerDeviceTest {
     @Test
     fun incompatibleHostApiIsRejectedBeforeCallerCreation() = verify("verify", incompatibleHostApi = true)
 
+    @Test
+    fun logBurstReportsLossWithoutReplacingContainerResult() {
+        val since = "%.3f".format(java.util.Locale.ROOT, System.currentTimeMillis() / 1000.0)
+        verify("verifyLogBurst")
+        runBlocking { withTimeout(10_000) {
+            org.lsposed.lsprivilege.logging.runtime.Log4jRuntime.requestOutputBarrier().await()
+        } }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val logs = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            automation.executeShellCommand("logcat -d --pid=${android.os.Process.myPid()} -T $since"),
+        ).bufferedReader().use { it.readText() }
+        org.junit.Assert.assertTrue("Worker log loss must reach the Host barrier", logs.contains("worker-log-loss"))
+    }
+
     private fun verify(method: String, cancelBeforeStart: Boolean = false, incompatibleHostApi: Boolean = false) = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-container-").toFile()
