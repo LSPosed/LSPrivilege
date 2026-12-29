@@ -4,10 +4,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val pluginSchemaSource = rootProject.file(
-    "tools/engineering/openspec/changes/plugin-sdk-exact-design/schemas/plugin-package.schema.json",
-)
-
 kotlin {
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
     applyDefaultHierarchyTemplate {
@@ -45,14 +41,9 @@ kotlin {
             dependencies {
                 implementation(project(":shared"))
                 implementation(kotlin("test"))
-                implementation("com.networknt:json-schema-validator:3.0.9")
             }
         }
     }
-}
-
-tasks.named<Test>("jvmTest") {
-    systemProperty("lsprivilege.plugin.schema.source", pluginSchemaSource.absolutePath)
 }
 
 tasks.named("check") {

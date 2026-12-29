@@ -4,7 +4,6 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import org.osgi.framework.Constants
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.jar.Attributes
@@ -120,9 +119,9 @@ class AndroidBundleMaterializerTest {
     private fun jar(classPath: String? = null, entries: Map<String, ByteArray>): ByteArray {
         val manifest = Manifest().apply {
             mainAttributes[Attributes.Name.MANIFEST_VERSION] = "1.0"
-            mainAttributes.putValue(Constants.BUNDLE_MANIFESTVERSION, "2")
-            mainAttributes.putValue(Constants.BUNDLE_SYMBOLICNAME, "materializer.test")
-            classPath?.let { mainAttributes.putValue(Constants.BUNDLE_CLASSPATH, it) }
+            mainAttributes.putValue("Bundle-ManifestVersion", "2")
+            mainAttributes.putValue("Bundle-SymbolicName", "materializer.test")
+            classPath?.let { mainAttributes.putValue("Bundle-ClassPath", it) }
         }
         return ByteArrayOutputStream().also { bytes ->
             JarOutputStream(bytes, manifest).use { output ->

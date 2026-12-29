@@ -3,8 +3,7 @@ package org.lsposed.lsprivilege.plugin.host.distribution
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicLong
 import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
-import org.osgi.service.feature.ID
-import org.osgi.resource.Resource
+import org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity
 
 internal data class PluginRepositoryPinnedKey(
     val keyId: String,
@@ -57,16 +56,16 @@ internal sealed interface PluginRepositoryConfigDiagnostic {
     ) : PluginRepositoryConfigDiagnostic
 }
 
-internal data class RepositoryFeatureIdentity(val featureId: ID, val featureSha256: String, val archiveSha256: String) {
+internal data class RepositoryReleaseIdentity(val release: PluginReleaseIdentity, val descriptionSha256: String, val archiveSha256: String) {
     init {
-        require(listOf(featureSha256, archiveSha256).all { it.matches(Regex("[0-9a-f]{64}")) }) { "invalid Repository content identity" }
+        require(listOf(descriptionSha256, archiveSha256).all { it.matches(Regex("[0-9a-f]{64}")) }) { "invalid Repository content identity" }
     }
-    val installation: InstalledFeatureIdentity get() = InstalledFeatureIdentity(archiveSha256, featureId)
+    val installation: InstalledFeatureIdentity get() = InstalledFeatureIdentity(archiveSha256, release)
 }
 
-/** Derived from verified standard Resources, never persisted as a second artifact catalog. */
+/** A candidate from the signed catalog; the package remains the loading authority. */
 internal data class PluginRepositoryCatalogEntry(
-    val identity: RepositoryFeatureIdentity,
+    val identity: RepositoryReleaseIdentity,
     val locations: Set<String>,
     val archiveLength: Long,
 ) {
@@ -85,7 +84,6 @@ internal data class VerifiedPluginRepositoryCatalog(
     val expiresAtEpochMillis: Long,
     val verifiedKeyId: String,
     val rawSha256: String,
-    val resources: List<Resource>,
     val entries: List<PluginRepositoryCatalogEntry>,
     val verifiedAtEpochMillis: Long,
 ) {
@@ -171,7 +169,7 @@ internal data class PluginUpdatePolicy(
 internal data class PluginRepositoryInstallRequest(
     val repositoryId: String,
     val catalogGeneration: Long,
-    val identity: RepositoryFeatureIdentity,
+    val identity: RepositoryReleaseIdentity,
     val explicit: Boolean,
     val allowDowngrade: Boolean,
     val archiveUrl: String,
@@ -182,7 +180,7 @@ internal data class PluginUpdateDecisionFact(
     val decisionId: String,
     val repositoryId: String,
     val catalogGeneration: Long,
-    val candidate: RepositoryFeatureIdentity,
+    val candidate: RepositoryReleaseIdentity,
     val currentIdentity: InstalledFeatureIdentity?,
     val accepted: Boolean,
     val reason: String,
@@ -200,7 +198,7 @@ internal enum class PluginDownloadStatus { PREPARED, DOWNLOADING, COMPLETED, CAN
 internal data class PluginDownloadSnapshot(
     val downloadId: String,
     val repositoryId: String,
-    val identity: RepositoryFeatureIdentity,
+    val identity: RepositoryReleaseIdentity,
     val status: PluginDownloadStatus,
     val bytesRead: Long,
     val totalBytes: Long,

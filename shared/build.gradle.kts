@@ -50,15 +50,6 @@ val stageDiagnoseRepositoryTestResources = tasks.register<Sync>("stageDiagnoseRe
     into(diagnoseRepositoryTestResources.map { it.dir("diagnose-distributions") })
 }
 
-val pluginSchemaSource = rootProject.file(
-    "tools/engineering/openspec/changes/plugin-sdk-exact-design/schemas/plugin-package.schema.json",
-)
-
-val generatePluginSchema = tasks.register<Copy>("generatePluginSchema") {
-    from(pluginSchemaSource)
-    into(layout.buildDirectory.dir("generated/plugin-schema/jvmSharedMain/org/lsposed/lsprivilege/plugin/core"))
-}
-
 kotlin {
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
     applyDefaultHierarchyTemplate {
@@ -115,26 +106,14 @@ kotlin {
 
     sourceSets {
         val jvmSharedMain = getByName("jvmSharedMain") {
-            resources.srcDir(generatePluginSchema)
             dependencies {
                 implementation("androidx.room3:room3-runtime:3.0.3")
                 implementation("androidx.sqlite:sqlite-bundled:2.7.1")
                 implementation(project.dependencies.platform("com.fasterxml.jackson:jackson-bom:2.21.9"))
                 implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
                 implementation("com.esotericsoftware:kryo:5.7.1")
-                implementation("org.osgi:osgi.core:8.0.0")
-                implementation("org.apache.felix:org.apache.felix.utils:1.11.10")
                 implementation("org.apache.maven:maven-artifact:3.9.11")
                 implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
-                implementation("org.osgi:org.osgi.service.feature:1.0.0")
-                implementation("org.apache.felix:org.apache.felix.feature:1.0.2")
-                implementation("org.apache.felix:org.apache.felix.cm.json:2.0.0")
-                implementation("org.osgi:org.osgi.util.converter:1.0.9")
-                implementation("jakarta.json:jakarta.json-api:2.0.2")
-                implementation("org.apache.johnzon:johnzon-core:1.2.19:jakarta")
-                implementation("com.fasterxml.woodstox:woodstox-core:7.3.0")
-                implementation("org.codehaus.woodstox:stax2-api:4.3.1")
-                implementation("javax.xml.stream:stax-api:1.0-2")
                 api(project(":plugin-devel:api")) {
                     exclude(group = "net.java.dev.jna", module = "jna")
                 }
@@ -157,7 +136,6 @@ kotlin {
                 implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
-                implementation("com.typesafe:config:1.4.9")
                 implementation("org.jetbrains.kotlinx:kotlinx-rpc-krpc-core:0.10.4")
                 implementation("org.jetbrains.kotlinx:kotlinx-rpc-krpc-client:0.10.4")
                 implementation("org.jetbrains.kotlinx:kotlinx-rpc-krpc-server:0.10.4")
@@ -179,7 +157,6 @@ kotlin {
         getByName("jvmTest") {
             resources.srcDir(files(diagnoseDistributionTestResources).builtBy(stageDiagnoseDistributionTestResources))
             dependencies {
-                implementation("biz.aQute.bnd:biz.aQute.bndlib:7.5.0")
                 implementation(project(":tools:tests:testkit"))
                 implementation(project(":tools:tests:host-fixture"))
                 implementation(kotlin("test"))
@@ -242,10 +219,6 @@ kotlin {
 dependencies {
     add("kspAndroid", "androidx.room3:room3-compiler:3.0.3")
     add("kspJvm", "androidx.room3:room3-compiler:3.0.3")
-}
-
-tasks.named<Test>("jvmTest") {
-    systemProperty("lsprivilege.plugin.schema.source", pluginSchemaSource.absolutePath)
 }
 
 tasks.withType<Test>().configureEach {

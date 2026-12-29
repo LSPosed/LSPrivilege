@@ -194,3 +194,8 @@ configurations.create("diagnoseDataOnlyDistributionElements") {
     outgoing.capability("org.lsposed.lsprivilege.firstparty:diagnose-data:1.0.0")
     outgoing.artifact(dataOnlyDistribution.flatMap { it.archiveFile })
 }
+
+// Local HTTP test fixture; published repositories must explicitly advance their generation.
+tasks.named<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidPluginRemoteRepositoryTask>("androidPluginRemoteRepository") {
+    generation.set(providers.gradleProperty("pluginRepositoryGeneration").map(String::toLong).orElse(1L))
+}

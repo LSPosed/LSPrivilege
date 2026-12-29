@@ -36,13 +36,16 @@ class AndroidPluginRepositoryTransportDeviceTest {
         val executor = Executors.newSingleThreadExecutor()
         try {
             val loader = javaClass.classLoader!!
-            val index = requireNotNull(loader.getResourceAsStream("diagnose-distributions/remote/repository.xml")).use { it.readBytes() }
+            val generated = requireNotNull(loader.getResourceAsStream("diagnose-distributions/remote/repository-catalog.json")).use { it.readBytes() }
             val key = KeyPairGenerator.getInstance("Ed25519", RepositorySignatureProvider.instance).generateKeyPair()
             val baseUrl = "http://127.0.0.1:${server.localPort}"
             val now = System.currentTimeMillis()
-            val catalog = """
-                {"schemaVersion":1,"repositoryId":"device","generation":1,"issuedAtEpochMillis":${now - 1_000},"expiresAtEpochMillis":${now + 60_000},"indexLength":${index.size},"indexSha256":"${sha256(index)}"}
-            """.trimIndent().encodeToByteArray()
+            val catalog = org.json.JSONObject(generated.decodeToString()).apply {
+                put("repositoryId", "device")
+                put("generation", 1)
+                put("issuedAtEpochMillis", now - 1_000)
+                put("expiresAtEpochMillis", now + 60_000)
+            }.toString().encodeToByteArray()
             val signature = Signature.getInstance("Ed25519", RepositorySignatureProvider.instance).run {
                 initSign(key.private)
                 update(catalog)
@@ -52,12 +55,11 @@ class AndroidPluginRepositoryTransportDeviceTest {
                 {"keyId":"device-key","signature":"${Base64.getEncoder().encodeToString(signature)}"}
             """.trimIndent().encodeToByteArray()
             val responses = mapOf(
-                "/repository-freshness.json" to catalog,
-                "/repository-freshness.json.sig" to signatureDocument,
-                "/repository.xml" to index,
+                "/repository-catalog.json" to catalog,
+                "/repository-catalog.json.sig" to signatureDocument,
             )
             val served = executor.submit {
-                repeat(4) {
+                repeat(3) {
                     server.accept().use { socket ->
                         val reader = socket.getInputStream().bufferedReader()
                         val path = reader.readLine().split(' ')[1]

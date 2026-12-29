@@ -2,18 +2,11 @@ package org.lsposed.lsprivilege.plugin.host
 
 import java.nio.file.Path
 import java.util.Collections
-import java.util.ServiceLoader
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.host.distribution.*
-import org.osgi.service.feature.FeatureService
-import org.osgi.service.feature.ID
-
-internal fun standardId(value: String): ID = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader)
-    .single().getIDfromMavenCoordinates(value)
-internal fun standardIdCopy(id: ID): ID = standardId(id.toString())
 
 internal fun org.lsposed.lsprivilege.plugin.api.PluginIdentity.toFeatureInstallation(): InstalledFeatureIdentity =
     InstalledFeatureIdentity(archiveSha256, release)

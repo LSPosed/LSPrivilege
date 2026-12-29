@@ -346,6 +346,28 @@ class LSPrivilegePluginSdk : Plugin<Project> {
             outgoing.capability(coordinates.map { (group, artifact, version) -> "$group:$artifact:$version" })
             outgoing.artifact(distribution.flatMap { it.archiveFile })
         }
+        val remote = tasks.register("androidPluginRemoteRepository", AndroidPluginRemoteRepositoryTask::class.java) {
+            distributionFile.set(distribution.flatMap { it.archiveFile })
+            distributionPath.set(distribution.flatMap { it.archiveFileName }.map { "packages/$it" })
+            repositoryName.set(coordinates.map { it.second })
+            generation.set(providers.gradleProperty("pluginRepositoryGeneration").map(String::toLong))
+            issuedAtEpochMillis.set(providers.gradleProperty("pluginRepositoryIssuedAt").map(String::toLong)
+                .orElse(providers.provider { System.currentTimeMillis() }))
+            expiresAtEpochMillis.set(providers.gradleProperty("pluginRepositoryExpiresAt").map(String::toLong)
+                .orElse(issuedAtEpochMillis.map { it + 24L * 60 * 60 * 1000 }))
+            outputDirectory.set(layout.buildDirectory.dir("outputs/android-plugin-repository"))
+        }
+        tasks.register("signAndroidPluginRepository", AndroidPluginRepositorySigningTask::class.java) {
+            repositoryDirectory.set(remote.flatMap { it.outputDirectory })
+            signedRepository.set(layout.buildDirectory.dir("outputs/android-plugin/signed-repository"))
+            keyId.set(providers.gradleProperty("pluginRepositoryKeyId"))
+            privateKeyFile.set(layout.projectDirectory.file(providers.gradleProperty("pluginRepositoryPrivateKey")))
+        }
+        configurations.create("androidPluginRemoteRepositoryElements") {
+            isCanBeResolved = false
+            isCanBeConsumed = true
+            outgoing.artifact(remote.flatMap { it.outputDirectory })
+        }
         publication.artifact(distribution.flatMap { it.archiveFile }) { classifier = "android"; this.extension = "zip" }
         tasks.named("assemble") { dependsOn(distribution) }
     }

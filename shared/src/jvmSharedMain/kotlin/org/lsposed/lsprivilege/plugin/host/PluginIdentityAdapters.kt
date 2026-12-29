@@ -3,23 +3,9 @@ package org.lsposed.lsprivilege.plugin.host
 import org.lsposed.lsprivilege.plugin.api.ModuleIdentity
 import org.lsposed.lsprivilege.plugin.api.PluginIdentity
 import org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity
-import org.osgi.service.feature.ID
-
-/** Adapts retained management-file keys to the project identity exposed to plugin code. */
-internal fun projectIdentity(feature: ID, archiveSha256: String): PluginIdentity =
-    projectIdentity(PluginReleaseIdentity(feature.groupId, feature.artifactId, feature.version, "release"), archiveSha256)
 
 internal fun projectIdentity(release: PluginReleaseIdentity, archiveSha256: String): PluginIdentity =
     PluginIdentity(release, archiveSha256)
-
-internal fun projectModuleIdentity(plugin: PluginIdentity, artifact: ID, contentSha256: String): ModuleIdentity {
-    val moduleId = when {
-        artifact.artifactId == plugin.release.artifactId -> "main"
-        artifact.artifactId.startsWith("${plugin.release.artifactId}-") -> artifact.artifactId.removePrefix("${plugin.release.artifactId}-")
-        else -> error("Installed module identity is outside its release: $artifact")
-    }
-    return projectModuleIdentity(plugin, moduleId, contentSha256)
-}
 
 internal fun projectModuleIdentity(plugin: PluginIdentity, moduleId: String, contentSha256: String): ModuleIdentity =
     ModuleIdentity(plugin, moduleId, contentSha256)
@@ -33,10 +19,10 @@ internal fun moduleIdentityFromStored(plugin: PluginIdentity, value: String, con
             parts[3] == plugin.release.version && parts[4] == plugin.release.variant) { "Stored module release identity differs" }
         return projectModuleIdentity(plugin, parts[5], contentSha256)
     }
-    val artifact = standardId(value)
+    val artifact = legacyStoredCoordinates(value)
     val moduleId = when {
-        artifact.artifactId == plugin.release.artifactId -> "main"
-        artifact.artifactId.startsWith("${plugin.release.artifactId}-") -> artifact.artifactId.removePrefix("${plugin.release.artifactId}-")
+        artifact[1] == plugin.release.artifactId -> "main"
+        artifact[1].startsWith("${plugin.release.artifactId}-") -> artifact[1].removePrefix("${plugin.release.artifactId}-")
         else -> error("Stored module identity is outside its release: $value")
     }
     return projectModuleIdentity(plugin, moduleId, contentSha256)
@@ -57,6 +43,11 @@ internal fun projectReleaseFromStored(value: String): PluginReleaseIdentity {
         require(parts.size == 5 && parts.drop(1).all(String::isNotBlank)) { "Invalid stored project release identity" }
         return PluginReleaseIdentity(parts[1], parts[2], parts[3], parts[4])
     }
-    val legacy = standardId(value)
-    return PluginReleaseIdentity(legacy.groupId, legacy.artifactId, legacy.version, "release")
+    val legacy = legacyStoredCoordinates(value)
+    return PluginReleaseIdentity(legacy[0], legacy[1], legacy.last(), "release")
+}
+
+/** Read old persisted Maven-coordinate keys only; no OSGi model or dependency resolution remains. */
+private fun legacyStoredCoordinates(value: String): List<String> = value.split(':').also {
+    require(it.size in 3..5 && it.all(String::isNotBlank)) { "Invalid stored legacy identity" }
 }

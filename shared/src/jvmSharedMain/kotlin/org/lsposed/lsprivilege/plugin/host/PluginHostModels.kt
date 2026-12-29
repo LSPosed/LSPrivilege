@@ -33,12 +33,6 @@ data class HostCompatibility(
 }
 
 internal data class InstalledFeatureIdentity(val archiveSha256: String, val release: PluginReleaseIdentity) {
-    /** Existing standard-ID management records are read into the project release identity. */
-    constructor(archiveSha256: String, legacyFeatureId: org.osgi.service.feature.ID) : this(
-        archiveSha256,
-        PluginReleaseIdentity(legacyFeatureId.groupId, legacyFeatureId.artifactId, legacyFeatureId.version, "release"),
-    )
-
     val featureId: PluginReleaseIdentity get() = release
 
     init {

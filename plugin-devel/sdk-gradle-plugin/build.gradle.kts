@@ -38,14 +38,6 @@ dependencies {
     implementation("org.smali:dexlib2:2.5.2")
     implementation("org.ow2.asm:asm-commons:9.9")
     implementation("org.ow2.asm:asm-tree:9.9")
-    implementation("biz.aQute.bnd:biz.aQute.bndlib:7.5.0")
-    implementation("org.osgi:org.osgi.service.feature:1.0.0")
-    implementation("org.apache.felix:org.apache.felix.feature:1.0.2")
-    // Feature's JSON writer declares these codecs as provided dependencies.
-    runtimeOnly("jakarta.json:jakarta.json-api:2.0.2")
-    runtimeOnly("org.apache.felix:org.apache.felix.cm.json:2.0.0")
-    runtimeOnly("org.osgi:org.osgi.util.converter:1.0.9")
-    runtimeOnly("org.apache.johnzon:johnzon-core:1.2.19:jakarta")
 }
 
 gradlePlugin {

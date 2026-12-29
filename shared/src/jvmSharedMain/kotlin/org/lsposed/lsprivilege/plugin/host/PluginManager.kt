@@ -32,8 +32,7 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicyStore
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginDistributionStorage
 import org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution
 import org.apache.maven.artifact.versioning.ComparableVersion
-import org.osgi.service.feature.ID
-import org.lsposed.lsprivilege.plugin.host.distribution.RepositoryFeatureIdentity
+import org.lsposed.lsprivilege.plugin.host.distribution.RepositoryReleaseIdentity
 import org.lsposed.lsprivilege.plugin.host.distribution.StaticPluginDeclaration
 import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
 
@@ -253,10 +252,6 @@ class PluginManager(
             installed.archiveSha256 == identity.archiveSha256 && installed.releases.any { it.identity == identity.release }
         }) { "missing or invalid exact Feature installation" }
 
-    private fun projectRelease(id: ID) = org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(
-        id.groupId, id.artifactId, id.version, "release",
-    )
-
     private fun sameFeatureFamily(first: org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity,
         second: org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity): Boolean =
         first.groupId == second.groupId && first.artifactId == second.artifactId && first.variant == second.variant
@@ -296,7 +291,7 @@ class PluginManager(
         if (request.replaceFrom != null && !automaticReplacement) {
             requireInstalledFeature(request.replaceFrom)
             require(request.replaceFrom !in selections.featureManagementForMutation().withdrawn) { "cannot replace a withdrawn Feature installation" }
-            require(sameFeatureFamily(request.replaceFrom.release, projectRelease(request.identity.featureId))) { "replacement release family differs" }
+            require(sameFeatureFamily(request.replaceFrom.release, request.identity.release)) { "replacement release family differs" }
         }
         val rejection = when {
             automaticReplacement -> "Feature replacement requires an explicit request"
@@ -307,7 +302,7 @@ class PluginManager(
             entry.archiveLength > maximumPluginArchiveLength -> "candidate archive exceeds the Host byte limit"
             !request.explicit && !policy.automaticDownload -> "automatic download is disabled"
             automaticProvenanceFailure != null -> automaticProvenanceFailure
-            current != null && ComparableVersion(request.identity.featureId.version) < ComparableVersion(current.release.version) &&
+            current != null && ComparableVersion(request.identity.release.version) < ComparableVersion(current.release.version) &&
                 !request.allowDowngrade && !policy.allowDowngrade -> "downgrade is not allowed"
             else -> null
         }
@@ -363,11 +358,11 @@ class PluginManager(
             val candidate = ticket.entry.identity
             val installed = prepareDistributionContent(source, minOf(maximumLength, maximumPluginArchiveLength),
                 isCanceled, onProgress, candidate.archiveSha256)
-            distributions.requireReleaseContent(installed, projectRelease(candidate.featureId), candidate.featureSha256)
+            distributions.requireReleaseContent(installed, candidate.release, candidate.descriptionSha256)
             val from = ticket.replaceFrom
             if (from != null) {
                 requireInstalledFeature(from)
-                require(sameFeatureFamily(from.release, projectRelease(candidate.featureId))) { "replacement release family differs" }
+                require(sameFeatureFamily(from.release, candidate.release)) { "replacement release family differs" }
             }
             selections.updateFeatureManagement { state ->
                 if (from == null) state.copy(withdrawn = state.withdrawn - candidate.installation) else {
@@ -551,24 +546,24 @@ class PluginManager(
                 resolution.installations.size > 1 -> PluginUpdateCandidateKind.AMBIGUOUS_CURRENT
                 current == entry.identity.installation -> PluginUpdateCandidateKind.INSTALLED
                 current == null -> PluginUpdateCandidateKind.NOT_INSTALLED
-                ComparableVersion(entry.identity.featureId.version) < ComparableVersion(current.release.version) -> PluginUpdateCandidateKind.DOWNGRADE
+                ComparableVersion(entry.identity.release.version) < ComparableVersion(current.release.version) -> PluginUpdateCandidateKind.DOWNGRADE
                 else -> PluginUpdateCandidateKind.UPDATE
             }
             PluginUpdateCandidate(repository.repositoryId, catalog.generation, entry, current, kind, resolution.diagnostic)
         }
-    }.sortedWith(compareBy<PluginUpdateCandidate> { it.repositoryId }.thenBy { it.entry.identity.featureId.toString() }
+    }.sortedWith(compareBy<PluginUpdateCandidate> { it.repositoryId }.thenBy { it.entry.identity.release.toString() }
         .thenBy { it.entry.identity.archiveSha256 })
 
     private data class CurrentFeatureResolution(val installations: List<InstalledFeatureIdentity>, val diagnostic: String? = null)
 
-    private fun currentFeatureResolution(candidate: RepositoryFeatureIdentity): CurrentFeatureResolution {
+    private fun currentFeatureResolution(candidate: RepositoryReleaseIdentity): CurrentFeatureResolution {
         val diagnostic = selections.readFeatureManagementDiagnostic()
         if (diagnostic is FeatureManagementDiagnostic.Corrupt) return CurrentFeatureResolution(emptyList(),
             "Feature management state is corrupt: ${diagnostic.reason}")
         val state = (diagnostic as? FeatureManagementDiagnostic.Valid)?.state ?: FeatureManagementState()
         val installed = distributions.inventory().flatMap { distribution -> distribution.releases.map { release ->
             InstalledFeatureIdentity(distribution.archiveSha256, release.identity)
-        } }.filter { sameFeatureFamily(it.release, projectRelease(candidate.featureId)) && it !in state.withdrawn }.distinct()
+        } }.filter { sameFeatureFamily(it.release, candidate.release) && it !in state.withdrawn }.distinct()
         return CurrentFeatureResolution(installed)
     }
 

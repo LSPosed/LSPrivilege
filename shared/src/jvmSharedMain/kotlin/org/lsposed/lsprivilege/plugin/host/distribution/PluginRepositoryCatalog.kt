@@ -1,7 +1,6 @@
 package org.lsposed.lsprivilege.plugin.host.distribution
 
 import java.io.ByteArrayOutputStream
-import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URI
 import java.security.KeyFactory
@@ -15,11 +14,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.long
-import javax.xml.stream.XMLInputFactory
-import javax.xml.stream.XMLStreamConstants
-import javax.xml.stream.XMLStreamException
-import com.ctc.wstx.stax.WstxInputFactory
-import org.apache.felix.utils.repository.StaxParser
 
 internal class PluginRepositoryCatalogCoordinator(
     private val configStore: PluginRepositoryConfigStore,
@@ -60,14 +54,14 @@ internal class PluginRepositoryCatalogCoordinator(
             val rawCatalog = get(
                 transport,
                 config,
-                resolveUrl(config.baseUrl, "repository-freshness.json"),
+                resolveUrl(config.baseUrl, "repository-catalog.json"),
                 config.maximumCatalogBytes,
                 isCanceled = isCanceled,
             )
             val rawSignature = get(
                 transport,
                 config,
-                resolveUrl(config.baseUrl, "repository-freshness.json.sig"),
+                resolveUrl(config.baseUrl, "repository-catalog.json.sig"),
                 MAXIMUM_SIGNATURE_DOCUMENT_BYTES,
                 missingCode = PluginRepositoryFailureCode.SIGNATURE_MISSING,
                 isCanceled = isCanceled,
@@ -79,9 +73,7 @@ internal class PluginRepositoryCatalogCoordinator(
                     "catalog signature names an unpinned repository key",
                 )
             verify(rawCatalog, signatureDocument.signature, key)
-            val rawIndex = get(transport, config, resolveUrl(config.baseUrl, "repository.xml"),
-                config.maximumCatalogBytes, isCanceled = isCanceled)
-            val parsed = decodeCatalog(rawCatalog, rawIndex, URI(resolveUrl(config.baseUrl, "repository.xml")), key.keyId, clock())
+            val parsed = decodeCatalog(rawCatalog, URI(resolveUrl(config.baseUrl, "repository-catalog.json")), key.keyId, clock())
             return configStore.transaction {
                 val completedAt = clock()
                 val latest = configStore.read(repositoryId) as? PluginRepositoryConfigDiagnostic.Valid
@@ -118,7 +110,6 @@ internal class PluginRepositoryCatalogCoordinator(
                     repositoryId,
                     StoredRepositoryCatalogEnvelope(
                         rawCatalog = rawCatalog,
-                        rawIndex = rawIndex,
                         keyId = key.keyId,
                         signature = signatureDocument.signature,
                         verifiedAtEpochMillis = completedAt,
@@ -221,7 +212,7 @@ internal class PluginRepositoryCatalogCoordinator(
                 "stored catalog digest differs from its verified envelope",
             )
         }
-        val catalog = decodeCatalog(envelope.rawCatalog, envelope.rawIndex, URI(resolveUrl(config.baseUrl, "repository.xml")), key.keyId, envelope.verifiedAtEpochMillis)
+        val catalog = decodeCatalog(envelope.rawCatalog, URI(resolveUrl(config.baseUrl, "repository-catalog.json")), key.keyId, envelope.verifiedAtEpochMillis)
         if (catalog.generation != envelope.generation || catalog.rawSha256 != envelope.rawSha256) {
             throw PluginRepositoryException(
                 PluginRepositoryFailureCode.CATALOG_INVALID,
@@ -309,20 +300,33 @@ internal class PluginRepositoryCatalogCoordinator(
 
     private fun decodeCatalog(
         raw: ByteArray,
-        rawIndex: ByteArray,
-        indexUri: URI,
+        catalogUri: URI,
         verifiedKeyId: String,
         verifiedAt: Long,
     ): VerifiedPluginRepositoryCatalog {
         try {
             val value = json.parseToJsonElement(raw.decodeToString()).jsonObject
             require(value.keys == setOf("schemaVersion", "repositoryId", "generation", "issuedAtEpochMillis",
-                "expiresAtEpochMillis", "indexLength", "indexSha256")) { "freshness has missing or unknown fields" }
-            require(value.getValue("indexLength").jsonPrimitive.long == rawIndex.size.toLong() &&
-                value.requiredString("indexSha256") == sha256(rawIndex)) { "Repository XML differs from its signed freshness envelope" }
-            val parsed = parsePluginRepositoryXml(rawIndex)
-            require(parsed.referrals.isEmpty()) { "Remote Repository referrals need their own verified source and are not implemented" }
-            val resources = parsed.resources.toList()
+                "expiresAtEpochMillis", "entries")) { "catalog has missing or unknown fields" }
+            val entries = value.getValue("entries").jsonArray.map { element ->
+                val entry = element.jsonObject
+                require(entry.keys == setOf("release", "descriptionSha256", "archiveSha256", "archiveLength", "locations"))
+                val release = entry.getValue("release").jsonObject
+                require(release.keys == setOf("group", "artifact", "version", "variant"))
+                val identity = org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(
+                    release.requiredString("group"), release.requiredString("artifact"),
+                    release.requiredString("version"), release.requiredString("variant"))
+                val locations = entry.getValue("locations").jsonArray.map { location ->
+                    require(location.jsonPrimitive.isString && location.jsonPrimitive.content.isNotBlank())
+                    catalogUri.resolve(location.jsonPrimitive.content).also { uri ->
+                        require(uri.scheme in setOf("http", "https") && uri.host != null && uri.userInfo == null && uri.fragment == null) {
+                            "Invalid catalog archive location"
+                        }
+                    }.toString()
+                }.toSet()
+                PluginRepositoryCatalogEntry(RepositoryReleaseIdentity(identity, entry.requiredString("descriptionSha256"),
+                    entry.requiredString("archiveSha256")), locations, entry.getValue("archiveLength").jsonPrimitive.long)
+            }
             return VerifiedPluginRepositoryCatalog(
                 schemaVersion = value.getValue("schemaVersion").jsonPrimitive.int,
                 repositoryId = value.requiredString("repositoryId"),
@@ -331,8 +335,7 @@ internal class PluginRepositoryCatalogCoordinator(
                 expiresAtEpochMillis = value.getValue("expiresAtEpochMillis").jsonPrimitive.long,
                 verifiedKeyId = verifiedKeyId,
                 rawSha256 = sha256(raw),
-                resources = resources,
-                entries = repositoryFeatureEntries(resources, indexUri),
+                entries = entries,
                 verifiedAtEpochMillis = verifiedAt,
             )
         } catch (error: PluginRepositoryException) {
@@ -407,24 +410,6 @@ internal class PluginRepositoryCatalogCoordinator(
     private companion object {
         const val MAXIMUM_SIGNATURE_DOCUMENT_BYTES = 64L * 1024L
     }
-}
-
-/** 9C's existing repository feed still consumes the legacy index until its catalog migration. */
-internal fun parsePluginRepositoryXml(bytes: ByteArray): StaxParser.XmlRepository {
-    val factory = WstxInputFactory().apply {
-        setProperty(XMLInputFactory.SUPPORT_DTD, false)
-        setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
-        xmlResolver = javax.xml.stream.XMLResolver { _, _, _, _ ->
-            throw XMLStreamException("External XML input is not part of a plugin repository")
-        }
-    }
-    val reader = factory.createXMLStreamReader(ByteArrayInputStream(bytes))
-    try {
-        while (reader.hasNext()) require(reader.next() != XMLStreamConstants.DTD) { "Repository DTD is not supported" }
-    } finally {
-        reader.close()
-    }
-    return StaxParser.parse(null, ByteArrayInputStream(bytes))
 }
 
 private fun InputStream.readBounded(maximumLength: Long, isCanceled: () -> Boolean): ByteArray {
