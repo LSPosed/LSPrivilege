@@ -14,16 +14,16 @@
 
 <!-- migrated-source: 043fdf6a Beads gl-75t description -->
 本节是迁入OpenSpec的现行设计/验收正文；Beads只保存执行状态、原批准和实际证据。历史来源仅作追溯。
-设计待重开：最终 plugin owner 形成后，冻结 app/shared、Host Compose Multiplatform resources、plugin i18n 边界、platform shells 与 feature/presentation；不自动批准 Desktop 产品或生产实现。
+步骤12已获用户实施授权：原位将 Android Host UI 接到已完成的非 UI 调用链；沿用下文 app/shared、Host Compose Multiplatform resources、plugin i18n、platform shells 与 feature/presentation 边界。Material/Miuix 共用业务命令和状态，页面不复制安装、选择、执行或回收逻辑，不新增管理机制。Desktop 产品仍属后继步骤13。实际进度和验证以 Beads gl-75t 为准。
 原始来源（已归档/承接）：docs/archive/20261121-1301-backend-root-execution-unification-plan.md#p-ui-core-001
 
 <!-- migrated-source: design gl-75t -->
 <!-- source: f882e670:docs/plan/backend-root-execution-unification-plan.md:L4908-L4967 -->
 <a id="p-ui-core-001"></a>
 
-###### P-UI-CORE-001/批次01：App KMP shared UI、平台壳与 feature/package 收口（远期目标已记录，exact design待重开）
+###### P-UI-CORE-001/批次01：App KMP shared UI、平台壳与 feature/package 收口（步骤12：Android Host UI接线）
 
-> 状态（2026-12-20）：用户确认 Android/JVM 共享 UI、presentation 与纯 Kotlin Host 以 `jvmSharedMain` 为唯一共享 owner；不再使用 `commonMain`。Desktop 是 KMP 目标平台，但 Desktop 产品入口和专属 actual 可以延期，未实现部分保持 `NOT_RUN`，不以空壳 actual 冒充交付。随后用户纠正 i18n owner：Host App 使用 Compose Multiplatform Resources 管理自己的文案和资源；插件 i18n 独立，Fluent 只是插件友好的推荐方案而非 Host/插件共同 authority。旧唯一 `I18nRegistry`、JSON Host catalog 与统一 `LocalI18n` 目标被本裁定取代；production 实现仍未因设计修订而自动获准。
+> 状态（2026-12-20）：用户确认 Android/JVM 共享 UI、presentation 与纯 Kotlin Host 以 `jvmSharedMain` 为唯一共享 owner；不再使用 `commonMain`。Desktop 是 KMP 目标平台，但 Desktop 产品入口和专属 actual 可以延期，未实现部分保持 `NOT_RUN`，不以空壳 actual 冒充交付。随后用户纠正 i18n owner：Host App 使用 Compose Multiplatform Resources 管理自己的文案和资源；插件 i18n 独立，Fluent 只是插件友好的推荐方案而非 Host/插件共同 authority。旧唯一 `I18nRegistry`、JSON Host catalog 与统一 `LocalI18n` 目标被本裁定取代；当时的定义修订不自动授权生产实现；本轮用户已明确授权步骤12按此边界实施。
 
 整体app子系统采用根级共享KMP产品库和独立平台 entry shell：
 
@@ -80,7 +80,7 @@ Host 的系统语言或用户显式语言选择通过 KMP/platform locale adapte
 ### 验收定义与原边界：gl-75t
 
 <!-- migrated-source: acceptance_criteria gl-75t -->
-设计待重开：最终 plugin owner 形成后，冻结 app/shared、Host Compose Multiplatform resources、plugin i18n 边界、platform shells 与 feature/presentation；不自动批准 Desktop 产品或生产实现。
+步骤12已获用户实施授权：原位将 Android Host UI 接到已完成的非 UI 调用链；沿用下文 app/shared、Host Compose Multiplatform resources、plugin i18n、platform shells 与 feature/presentation 边界。Material/Miuix 共用业务命令和状态，页面不复制安装、选择、执行或回收逻辑，不新增管理机制。Desktop 产品仍属后继步骤13。实际进度和验证以 Beads gl-75t 为准。
 
 批准/审核/实际结果：Beads `gl-75t` notes；本段不维护实时勾选或新PASS。
 

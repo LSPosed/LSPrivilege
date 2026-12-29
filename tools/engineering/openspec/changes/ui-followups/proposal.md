@@ -4,7 +4,7 @@ KMP UI与全量图标后续需求。当前修订纳入较新的用户裁定：Ho
 
 ## What Changes
 
-本次在同一 KMP UI 设计中取代旧 `I18nRegistry`/JSON Host catalog 目标，并保留 `jvmSharedMain`、Desktop actual 可延期和插件可不用 Fluent 的既有边界。它不授权 production 实现，不改变原任务依赖或门禁；当前承诺、非目标与后继触发见同目录 design，旧纯 Markdown 计划只保留历史。
+本次在同一 KMP UI 设计中取代旧 `I18nRegistry`/JSON Host catalog 目标，并保留 `jvmSharedMain`、Desktop actual 可延期和插件可不用 Fluent 的既有边界。原定义修订不自动授权实现；用户现已在步骤11关闭后明确启动步骤12 Android Host UI接线，复用现有非UI业务和双主题组件，Desktop保持后继范围。当前承诺、非目标与后继触发见同目录 design，旧纯 Markdown 计划只保留历史。
 
 ## Capabilities
 
