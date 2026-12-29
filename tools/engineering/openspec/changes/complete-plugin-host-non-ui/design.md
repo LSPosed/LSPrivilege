@@ -12,7 +12,7 @@
 
 本 change 细化 [P-BACKEND-X-002](../plugin-architecture/design.md#p-backend-x-002-decision-06)，采用 **CDA EVOLUTION**。上层 `plugin-architecture` 继续拥有插件系统总体能力和禁止恢复的旧表面，`plugin-sdk-exact-design` 继续拥有 typed Operation、Attack、Extension、Container 与公开值类型，`host-integration-exact-design` 继续拥有已落地的 installer、Registry、PluginSet、activation、ResourceLibrary 首纵切和 Android RunHost。本文只拥有此前 deferred、现在被用户明确拉入的“完整 Android Host 非 UI”闭包及其顺序；不复制或改写已冻结合同。
 
-用户已明确要求：Host 非 UI 业务和基础设施完成并验收前，不继续 Host 页面、视觉、导航或 Compose 接线。因此本 change 的完成结果不是“为 UI 准备几个 DTO”，而是无需 UI 也能由测试/命令调用的完整业务面：扫描和管理安装、导入和更新、建立 exact activation、打开 context 服务、管理 Resource/Artifact、承载不同插件种类、运行 worker decision/logging，并产出可审计结果。后继 UI 只能映射这些业务事实和提交命令，不能重新实现 Registry、版本选择、下载、签名、binding 或 repair。
+用户已明确要求：Host 非 UI 业务和基础设施完成并验收前，不继续 Host 页面、视觉、导航或 Compose 接线。因此本 change 的完成结果不是“为 UI 准备几个 DTO”，而是无需 UI 也能由测试/命令调用的完整业务面：扫描和管理安装、导入和更新、建立 exact activation、打开 context 服务、管理 Resource/Artifact、承载不同插件种类、运行 worker logging，并产出可审计结果。后继 UI 只能映射这些业务事实和提交命令，不能重新实现 Registry、版本选择、下载、签名、binding 或 repair。
 
 既有实现基线保留：
 
@@ -33,7 +33,7 @@
 4. Operation-only Provider 安装后保持被动，直到另一 exact caller 在 domain activation 中解析并调用它。
 5. data-only/profile package 不含代码，仍能成为 Resource/Artifact 输入。
 6. Custom 在捕获域内使用普通 Operation 的精确绑定和本地对象调用；不恢复已退役的 PluginProxy／OperationValue 分发。
-7. 本次 selected exact Operation contribution 声明 decision capability 时，该 physical run 的 worker 可请求 Host 决策；Attack/AttackSession 只负责调用、不声明此能力。同一 Attack 调用未声明的 contribution 时，对应 physical run 不创建该 lane。
+7. 通用 Container 只承载已有执行、日志和取消能力；无实际业务消费者的交互服务不属于本批范围。
 8. 外部独立 Gradle fixture 只通过发布坐标消费 API、KSP、package plugin 和共享 contract artifact，并生成 Host 可装载 package。
 
 ### 已定约束、暂定假设与明确延期
@@ -109,7 +109,7 @@ catalog entry 给出 exact package coordinate/version/target、URL、length、sh
 
 `PluginDownloadCoordinator` 每个下载只有一个 owner job和一个 staging token，提供 immutable progress snapshot与取消；并发上限、连接/读取 deadline和 catalog length 是明确配置。完成后先交 installer，绝不把下载目录暴露给 Registry。
 
-版本比较、downgrade permission、automatic download 和 automatic selection 是四个分开的 policy/fact。默认只报告更高 `versionCode` candidate，不自动下载、不自动选择、不迁移 domain binding。显式 update 可以安装；显式 select 才改变 selection。downgrade 必须携带 exact candidate 和用户/策略事实。每次 decision 保存输入 catalog generation、当前 exact identity、结论与原因；不以“没有 update”吞掉 downgrade/invalid candidate。
+版本比较、downgrade permission、automatic download 和 automatic selection 是四个分开的 policy/fact。默认只报告更高 `versionCode` candidate，不自动下载、不自动选择、不迁移 domain binding。显式 update 可以安装；显式 select 才改变 selection。downgrade 必须携带 exact candidate 和用户/策略事实。每次更新选择保存输入 catalog generation、当前 exact identity、结论与原因；不以“没有 update”吞掉 downgrade/invalid candidate。
 
 active installation 不原地覆盖。相同 exact identity 若 bytes/digest 不同，installer 返回 identity-content conflict；若 digest 相同则 idempotent。卸载或更新后的旧目录由 retention 等待 Runtime、run snapshot、管理 transaction 和 installer holder 全部释放。
 
@@ -126,7 +126,7 @@ active installation 不原地覆盖。相同 exact identity 若 bytes/digest 不
 - plugin/module scoped `DataStore<Preferences>`；
 - `logger(name)`。
 
-Context 不提供 decision client、Container 或任意 Host service lookup。高级 decision 是显式 contribution factory 注入，见 §6；未声明它的普通插件连该能力实例都不会收到。
+Context 不提供 Container 或任意 Host service lookup。
 
 #### Locale/i18n
 
@@ -552,25 +552,11 @@ management/package/registry/activation/resource/artifact/Operation core保持`jv
 
 <a id="host-worker-services"></a>
 
-### 6. Decision、日志和终结都接入现有 RunHost owner，但不成为 Operation transport
+### 6. 日志和终结接入现有 RunHost owner，但不成为 Operation transport
 
-KRPC是显式控制流工具。Container bootstrap/terminal、decision、stop与logging各自拥有具名wire和预算；`Operations.resolve`不读取这些wire，也不因某个方法参数可编码而选择它们。Operation声明者可在自己贡献的local forwarding implementation中显式复用适合的KRPC工具，但必须自行声明远端、生命周期和失败语义，Host不提供通用透明转发。
+沿革：用户明确撤回无实际消费者的 decision 功能；旧 capability/manifest 方案与 f48f1d80 的待批服务引用草案均已删除，不进入实施或验收。普通 Container 与既有 Resource/Artifact 请求保持原合同。
 
-#### Optional decision lane
-
-**2026-12-29修订草案：独立审查的多client验收覆盖缺口已按原关闭条件补齐；待用户裁定，尚未授权此差异实施。** 原稿的`@Contribution(runCapabilities=[DECISION])`、generated capability/manifest声明、factory专用注入和独立`RunDecisionCoordinator`尚未实现，不将其当作当前API或既有产品需求。该入口与已批准的任意lambda Container不匹配；本次候选将decision作为显式捕获的Host服务，不扩大自动DI或改变普通Operation。
-
-作者/调用者入口保持`Container.execute(suspend () -> R)`不变，新增`Container.decisions: RunDecisionClient`。用法为`val decisions = container.decisions; container.execute { decisions.request(DecisionRequest(kind, payload)) }`。`DecisionRequest`只含业务kind、既有`PluginValue`载荷和schemaVersion；作者不填写runId、requestId或传输deadline。`DecisionResponse`表达Answered(value)/Rejected(reason)，调用取消使用标准`CancellationException`。调用方需要业务期限时直接使用`withTimeout`，不再维护第二套deadline/timeout状态机。普通Operation仍直接调用本地Kotlin方法，不自动创建decision或worker。
-
-Host在原`PluginRunCoordinator`构造入口显式提供可选`suspend (DecisionRequest) -> DecisionResponse` handler。无handler时访问`container.decisions`立即报具名`RunCapabilityUnavailable`，不启动worker或返回假client；未捕获client的普通lambda不创建decision专用service/线程/队列。handler通过普通挂起返回值作答，不暴露另一个submit-response接口。UI属于后续步骤；本批Diagnose使用脚本handler。
-
-捕获client时固定其原handler引用及服务身份，存入现有run所持有的捕获服务集合；worker恢复为该run的远端调用端，不能回读当前Host配置、跨run或换成同名handler。client不是原生Kotlin对象图中的任意闭包深拷贝，不把Host/UI对象序列化到worker；其恢复使用现有Container特殊服务序列化入口。允许同一lambda捕获不同client，按对象身份分配现有服务id，不以全局registry或只允许一份handler的限制省实现。
-
-内部原位将Resource/Artifact专用Host请求/回复分派扩为具名Host服务调用，decision只是另一类请求。复用现有`RunExecutionSessionService`的run-local requestId、pending deferred、`ContainerGraphTransfer`、Host任务集合及取消消息；旧StorageRequest/StorageReply等专用名称和重复分派在消费者切换后删除，不保留平行decision协议或独立pending表。推广分派仍保留Resource/Artifact原有graphId/contextId、Class来源和authority核验，不以通用服务名绕过身份。业务request/response只接受SDK `PluginValue`事实，继承既有值约束与实际传输分块；这仅约束显式decision载荷，不限制普通Container捕获和返回的Kotlin对象；不将同名字段或任意对象当UI语义。
-
-worker取消当前request、run取消/关闭、对端死亡沿现有协程和执行流终结取消Host handler及对应pending。已完成/已撤出的id不能被迟到结果恢复；不同run的事件没有共享pending表。handler显式Rejected是业务结果，handler异常走已有Host调用失败路径，通信/死亡保持原Container infrastructure failure。取消不能退化为等待日志或decision超时；处理器自行屏蔽取消不赋予框架另建watchdog或抢占线程的权力。
-
-必要验证仅在真实bundled Diagnose：同一个Host声明的lambda捕获来自两个不同coordinator、回答可区分的client，交给同一Container worker提问，核各请求回到原handler、不串结果，且不依赖同时捕获插件对象来确定服务来源；改变Host当前container选择不改变旧client路由，但不承诺冻结handler内部可变业务状态；等待handler期间取消并确认其finally执行、消费gate未释放也能结束；handler未提供时在worker启动前失败。Shizuku获授权并可用后复用同一路由验证UID及正常问答，不复制执行owner。既有已通过的日志、普通Operation和Container图能力不重复测试。上述新链在实际执行前保持NOT_RUN。
+KRPC是显式控制流工具。Container bootstrap/terminal、stop与logging各自拥有具名wire和预算；`Operations.resolve`不读取这些wire，也不因某个方法参数可编码而选择它们。Operation声明者可在自己贡献的local forwarding implementation中显式复用适合的KRPC工具，但必须自行声明远端、生命周期和失败语义，Host不提供通用透明转发。
 
 #### Log writer
 
@@ -580,17 +566,17 @@ worker取消当前request、run取消/关闭、对端死亡沿现有协程和执
 
 #### 单一终结顺序
 
-现有RunHost session/controller仍是唯一终结owner。一次run的顺序固定为：停止接受新execution/decision/log输入 → 选择唯一terminal cause/outcome（未知外部效果保持UNKNOWN）→ cancel/finish pending decisions → drain/close log writer到有界终态 → close execution transport/runtime/workspace → 发布一次terminal aggregate。stop、death、deadline和normal result竞态只争同一个terminal transition；decision/log service不得创建第二watchdog或再次发布result。
+现有RunHost session/controller仍是唯一终结owner。一次run的顺序固定为：停止接受新execution/log输入 → 选择唯一terminal cause/outcome（未知外部效果保持UNKNOWN）→ drain/close log writer到有界终态 → close execution transport/runtime/workspace → 发布一次terminal aggregate。stop、death、deadline和normal result竞态只争同一个terminal transition；log service不得创建第二watchdog或再次发布result。
 
 如果business outcome已交付，后续log/cleanup失败只进入基础设施诊断。若worker在结果前死亡，Host按现有Container合同抛`RunInfrastructureFailure`并保留external effect UNKNOWN；cleanup成功不能把它改为NONE。
 
 #### Physical budgets/version
 
-execution、decision、logging、stop共同携带protocol version和run identity。设计固定可配置但有上限的：KRPC/Binder message bytes、单LogRecord、decision payload、pending decisions、queue records/bytes、FD数量、并发run、connect/request/drain/close deadline及错误code。Android peer在parcel/send前检查，receiver再次检查；超限只关闭受影响lane或按合同终结run，不能让反序列化异常逃成悬挂状态。所有拥有的FD、transport、writer、workspace进入现有resource ledger并各关闭一次。
+execution、logging、stop共同携带protocol version和run identity。设计固定可配置但有上限的：KRPC/Binder message bytes、单LogRecord、queue records/bytes、FD数量、并发run、connect/request/drain/close deadline及错误code。Android peer在parcel/send前检查，receiver再次检查；超限只关闭受影响lane或按合同终结run，不能让反序列化异常逃成悬挂状态。所有拥有的FD、transport、writer、workspace进入现有resource ledger并各关闭一次。
 
 #### Shizuku parity 与现有 blocked gate
 
-APP_UID与SHIZUKU_SHELL是本change完成门中的两个Android执行域。二者共享同一PluginSet/binding、physical carrier descriptor、request/result/decision/log协议和唯一终结owner；差异只在launcher、真实UID/process连接和平台PFD传递。Shizuku adapter必须证明shell identity、独立worker PID、verified PFD/workspace、cooperative stop、client/host death、transport close和workspace/lease各释放一次，不能以Shizuku service record消失代替目标PID终结。
+APP_UID与SHIZUKU_SHELL是本change完成门中的两个Android执行域。二者共享同一PluginSet/binding、physical carrier descriptor、request/result/log协议和唯一终结owner；差异只在launcher、真实UID/process连接和平台PFD传递。Shizuku adapter必须证明shell identity、独立worker PID、verified PFD/workspace、cooperative stop、client/host death、transport close和workspace/lease各释放一次，不能以Shizuku service record消失代替目标PID终结。
 
 既有`gl-bvj`已证明部分Shizuku纵切，但client death后daemon(false) worker未物理退出，现保持BLOCKED并继续作为本change Shizuku death验收入口。新worker服务必须接入现有终结owner，禁止为绕过该上游事实新增第二callback/watchdog或定向kill。除非上游行为修复并按原门重验，或用户以后明确知情将Shizuku排除出UI恢复门，否则completion audit不能宣称完整Android Host非UI完成。
 
@@ -616,7 +602,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 4. **Context services**：公开API和`PluginRuntimeEnvironment/ContextFactory`补locale/bundle、files/storage/DataStore/logger/lifecycle，删除固定en-US占位；Diagnose逐项真实消费。
 5. **Resource/Artifact/Exporter**：object store、完整ResourceLibrary、import/hooks/copy-on-edit、ArtifactStore、ExportCoordinator与migration；退出条件是事务崩溃恢复和source/output failure不改变现有refs/outcome。
 6. **Runtime kinds/toolchain/contracts**：删除普通Operation透明transport面与`NESTED_OPERATION`自动physical run，保留当前runtime内local proxy/dispatcher；完成data-only、复用既有普通Operation承载Extractor／Custom、原Gradle工具链、published SDK/contract真实bundled插件独立消费和platform payload validation；Desktop actual保持NOT_RUN。
-7. **Worker services/tooling与双域**：把Container root bootstrap metadata从普通Operation transport中分离，完成容器内Operation闭包实例化/local dispatch、optional decision、bounded log writer、单一terminal集成、D8/package publish，以及APP_UID/Shizuku真实identity、PFD/workspace、stop/death/close parity；退出条件是真实Android独立进程覆盖两个域在pending decision/log drain时death/stop、`gl-bvj`原Shizuku PID-absence条件关闭，以及external SDK clean build。
+7. **Worker services/tooling与双域**：把Container root bootstrap metadata从普通Operation transport中分离，完成容器内Operation闭包实例化/local dispatch、bounded log writer、单一terminal集成、D8/package publish，以及APP_UID/Shizuku真实identity、PFD/workspace、stop/death/close parity；退出条件是真实Android独立进程覆盖两个域在log drain时death/stop、`gl-bvj`原Shizuku PID-absence条件关闭，以及external SDK clean build。
 8. **Completion audit**：逐条映射六份spec、既有deferred Beads和真实代码/测试/设备证据；只有所有Android Host非UI要求有直接证据、无UI依赖和无残留占位/假adapter时，才解除UI暂停。
 
 主要owner文件方向如下；实施可在不改变owner的前提下按职责拆文件，不能把全部代码堆回`PluginManager.kt`：
@@ -629,7 +615,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 | Context/files/storage/localization/settings | public types在`plugin-devel/api`；Host实现于`shared/.../plugin/host/context/` |
 | object/resource/artifact/export | public ports在`plugin-devel/api`；Host实现于`shared/.../plugin/host/value/` |
 | runtime kinds/Custom/tool binding | 普通 Operations API；精确 binding 于`plugin/host`，KSP/package plugin负责生成和artifact |
-| decision/log/terminal | wire/共享状态机在`jvmSharedMain`; Android carrier/进程adapter在`androidMain`; 复用现有RunHost终结owner |
+| log/terminal | wire/共享状态机在`jvmSharedMain`; Android carrier/进程adapter在`androidMain`; 复用现有RunHost终结owner |
 | SDK publication/D8/package | `plugin-devel/api`, `operation-ksp`, `sdk-gradle-plugin`, 真实 `bundled-plugins/diagnose-plan-provider` 独立消费 |
 
 ## Verification and authorization
@@ -648,7 +634,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 | context | locale fallback locator、path/symlink、DataStore migration、closed scope/logger identity | Diagnose App process与独立worker读取真实files/storage/settings/log | 不证明插件必须使用Fluent |
 | resource/artifact/export | contract-aware CRUD/import、original source object保留、显式一步converter、target parser、migration CAS、transaction interruption、revision conflict、copy-on-edit、stream budget、sink partial failure | Android URI/MediaStore或SAF adapter；大文件不整块载入 | 不证明具体Extractor/profile正确 |
 | runtime kinds/contracts | data-only无ClassLoader、Custom精确绑定后的本地调用、tool conflict、external Maven fixture、本地调用不创建physical run | 外部fixture root由Android Host App UID Container bootstrap后在worker内调用本地provider Operation | 不证明透明跨进程Operation、Shizuku/Desktop支持 |
-| worker/tooling | decision状态交错、bounded queue、terminal single-publication、D8/package negative cases |真实APP_UID与Shizuku独立worker在pending decision/log drain时stop/death，归档PID/UID/PFD/workspace/终态/cleanup；Shizuku须关闭`gl-bvj`原PID-absence门 | 不证明攻击成功或external effect NONE |
+| worker/tooling | bounded queue、terminal single-publication、D8/package negative cases |真实APP_UID与Shizuku独立worker在log drain时stop/death，归档PID/UID/PFD/workspace/终态/cleanup；Shizuku须关闭`gl-bvj`原PID-absence门 | 不证明攻击成功或external effect NONE |
 
 每批运行定点测试后，适用全量入口至少包括：
 
@@ -665,7 +651,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 正式送审前，作者至少用以下能区分方案的场景推演：
 
 1. repository新版本下载完成，旧版本仍被Runtime持有，同时用户选择新版本并请求卸载旧版：installation/provenance先提交，selection只在显式命令改变，旧目录由retention等待holder；任何一步失败都不会让当前run加载半包。
-2. worker在decision pending且log queue仍有记录时死亡：RunHost唯一terminal owner先赢得worker-dead，pending decision取消，writer标truncated，runtime/workspace各close一次，Container得到infrastructure failure/UNKNOWN；迟到response和barrier不能复活或改写结果。
+2. worker在log queue仍有记录时死亡：RunHost唯一terminal owner先赢得worker-dead，writer标truncated，runtime/workspace各close一次，Container得到infrastructure failure/UNKNOWN；迟到response和barrier不能复活或改写结果。
 3. activation损坏但Registry有效：management refresh不打开Runtime，仍返回所有安装和corrupt record；repair仅在具名命令后删除该record，不自动选择其他Attack/Provider。
 4. package或imported resource被编辑且codec在commit前失败：安装/source bytes不变、user revision不可见、Attack当前ref不变，object recovery可回收prepared target bytes。copy成功后共享original-source ref；删除原record不能回收仍被copy引用的source object。
 5. legacy profile import声明legacy contract而consumer只接受current profile contract：source codec先验证原始legacy bytes；命令显式选择legacy→current converter，输出由支持current contract的codec验证后，Host才把原始source object与derived target object原子发布为一个target Resource revision及其provenance。未选择converter、错误target contract或target decode失败均零revision且不改变Attack ref；Host不按ResourceType猜codec，也不从converter图自动寻路。

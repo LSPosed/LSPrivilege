@@ -248,7 +248,7 @@ Host parent loader为SDK及其明确共享依赖提供稳定identity，包括选
 2. Host列出所有 active exact AttackDefinition，以存储的 exact ref 打开 Diagnose core，按同一 caller/domain binding 解析来自独立插件的 Provider 与 UI contribution；其他Operation、EP、resource-hook binding在真实consumer到达时加入。
 3. 用户在ResourceSelector选择existing/import/Live Provider。Provider publish DiagnosePlanDocument；codec/hooks/Library commit成功且generation仍有效后Selector才把ResourceRef写回session。ArtifactStore独立返回optional ArtifactRef。
 4. 首闭环preparation只需Live Provider与generated/default codec；root Q含ResourceRef。额外local Operation、Artifact、Payload/Finish等仅在对应Diagnose production consumer满足具名caller/边界/用户可观察作用判据后增量加入。
-5. runtime overlay显示plugin-local Continue/Stop与MinimalRunLog；decision/logs不等于R。Continue后Host按全局设置绑定默认App UID或用户明确选择的Shizuku Container。
+5. runtime overlay显示plugin-local Continue/Stop与MinimalRunLog；logs不等于R。Continue后Host按全局设置绑定默认App UID或用户明确选择的Shizuku Container。
 6. session调用Container；worker按冻结binding解析root Operation，读取PluginFiles data和frozen resources/artifact，写Log4j2并执行无特权只读检查。基线不要求JNA/native。
 7. 收到OperationOutcome<DiagnoseReport>时，Host只把该真实outcome交给onResult并更新runtime overlay。若panic/transport先断，Container抛RunInfrastructureFailure，经AttackSession.execute传播；Host在该execute调用边界释放run占用并由AttackUiScope单独展示，不调用onResult，也不伪造R/outcome；已提交资源仍在Library。
 
@@ -267,10 +267,10 @@ Host parent loader为SDK及其明确共享依赖提供稳定identity，包括选
 - 通用化 product：generated bundled index中至少有 Diagnose core 与独立 provider 两个真实 archive；通用 bootstrap 不含 Diagnose ID/path/class，exact Attack/default-domain record从 generic store恢复，Provider从另一 installation/classloader产生Document并经 ResourceLibrary/Container得到final report。
 - 通用化 fixtures：0/1/2 Attack first-install seed；missing/index/install failure；generic record round-trip/corruption/missing ref；同一精确安装身份（坐标、`versionCode` 与 target 相同）的内容替换在 active `PluginSet` 保留期间必须拒绝、释放后按 installer policy 替换；不同 `versionCode` 可并存并由 per-domain exact selection 选择，runtime reopen 后保持选择；selected provider 卸载后不得 load-order fallback；`UiCompositionOwner`/App/Host执行面通用签名 fresh compile。
 - 后续Registry/binding：部分安装/升级/多版本、global+domain UI、contract conflict、SINGLE/MULTIPLE与per-caller selection在相应Diagnose consumer到达时验证。
-- 后续UI/Resource/context：UI呈现仍后继；existing/import、codec/matcher/editor/CRUD hooks、Artifact、localization/settings/files/storage、decision/log writer等非UI能力已迁入`complete-plugin-host-non-ui`，由Diagnose适用consumer、external fixture和failure cases分层验证。
+- 后续UI/Resource/context：UI呈现仍后继；existing/import、codec/matcher/editor/CRUD hooks、Artifact、localization/settings/files/storage、log writer等非UI能力已迁入`complete-plugin-host-non-ui`，由Diagnose适用consumer、external fixture和failure cases分层验证。
 - 后续Android：Shizuku、PFD/workspace、cooperative stop、host death、panic/no-outcome和logging barrier已迁入`complete-plugin-host-non-ui`的Android Host完成门；不改变历史App UID首闭环证据范围，但在该新change完成前必须关闭其具名物理门。
 - 真实43499 preparation/native/panic风险窗口另按后继真机门验证；Diagnose不标攻击supported。
 
 ## 10. Deferred
 
-完整Host插件管理/绑定UI、与页面结构绑定的action navigation/Compose host/overlay/shortcut呈现仍deferred到非UI闭包后。原列的decision底层、Custom Host port、Exporter、repository/download/update/signing、contract发布、Resource迁移、D8工具、log writer和通用Extractor承载已迁入`complete-plugin-host-non-ui`；具体Custom引擎、真实43499/Extractor业务、optional native/JNA Diagnose probe及Desktop Container/product actual仍deferred/`NOT_RUN`。Registry/cache/reconciliation/runtime-independent management snapshot已完成基础批并由新change继续扩充，不授权UI接线。业务legacy catalog/run与Diagnose v1产品路径的删除属于既有批次，不是远期项。
+完整Host插件管理/绑定UI、与页面结构绑定的action navigation/Compose host/overlay/shortcut呈现仍deferred到非UI闭包后。原列的Custom Host port、Exporter、repository/download/update/signing、contract发布、Resource迁移、D8工具、log writer和通用Extractor承载已迁入`complete-plugin-host-non-ui`；具体Custom引擎、真实43499/Extractor业务、optional native/JNA Diagnose probe及Desktop Container/product actual仍deferred/`NOT_RUN`。Registry/cache/reconciliation/runtime-independent management snapshot已完成基础批并由新change继续扩充，不授权UI接线。业务legacy catalog/run与Diagnose v1产品路径的删除属于既有批次，不是远期项。

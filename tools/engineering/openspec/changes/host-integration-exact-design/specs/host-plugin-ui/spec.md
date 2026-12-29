@@ -34,11 +34,11 @@ Host MUST 为插件 UI 提供 Compose Multiplatform、标准 AndroidX owners、t
 - **WHEN** Host App 使用生成的 `Res.string`，而当前 plugin 使用 Fluent、自己的 Compose resources 或其他库
 - **THEN** Host 向 plugin UI 提供当前 locale/resource 环境，但不要求双方共享 registry、formatter、bundle identity 或 message key
 
-### Requirement: Runtime overlay separates decision, logs and final result
+### Requirement: Runtime overlay separates local business controls, logs and final result
 
-Host MUST allow the selected AttackUiProfile to present a final result only from a delivered OperationOutcome; any later decision/log component remains distinct from R. RunInfrastructureFailure MUST be surfaced separately through the current AttackUiScope and MUST NOT invoke onResult. Decision and log components are not required for the first Diagnose loop.
+Host MUST allow the selected AttackUiProfile to present a final result only from a delivered OperationOutcome; plugin-owned local controls and log components remain distinct from R. RunInfrastructureFailure MUST be surfaced separately through the current AttackUiScope and MUST NOT invoke onResult. Local business controls do not imply a generic Host↔worker interaction service.
 
-#### Scenario: Later Diagnose decision increment waits for Continue
+#### Scenario: Diagnose local preflight waits for Continue
 
 - **WHEN** Diagnose local preflight publishes its Continue/Stop state
 - **THEN** the overlay shows that state and scoped logs without a final report

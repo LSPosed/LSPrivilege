@@ -12,7 +12,7 @@
 
 实现状态更新（`f953ab22`）：旧 v1 RunHost/plugin/catalog/loader/Java API 已从生产树删除；正式源码无 v1/v2 package directories 或 `.java` source，SDK API 与 Host path 不带代际 package 名。bundled Diagnose core 与独立 plan Provider、通用 bootstrap/activation/exact Attack panel、AppUid `PreparedPluginRun` 与 composite KRPC execution/logging 已实现。Android Provider 真实运行、AVD、Shizuku、Desktop、真实攻击 backend 仍 `NOT_RUN` 或后续工作。当前实现与证据见[Host exact design](../host-integration-exact-design/design.md#0-authority-与状态)及[当前 UML](../../../../../docs/development/full-process-uml.md#global-current-view)。
 
-较新用户裁定要求“先完成完整插件系统 Host 侧非 UI 工作，做完后才能继续 UI”。该裁定由 [complete-plugin-host-non-ui](../complete-plugin-host-non-ui/design.md#complete-plugin-host-non-ui) 细化，并**取代本设计 §9 对这些已具名 Host 非 UI 能力的逐 consumer 实施排序**：完整 management/activation/repair、external import、repository/download/update/signing、plugin localization/settings/files/storage/logging、Resource/Artifact/Exporter、Custom Host port、Extractor/data-only/toolchain承载、SDK/contract发布、decision、D8/package tooling及log writer已迁入新change。Diagnose继续是每项适用能力的产品测试者和回归consumer，但不再是开始实现通用Host foundation的授权门；无适用Diagnose用法的distribution/tooling仍需真实external fixture/Android adapter验证。未被取代的typed Operation、Extension、Attack/Container、exact binding、可信插件自由、无全局Service locator、无sandbox及业务outcome不被cleanup改写继续由本文拥有。
+较新用户裁定要求“先完成完整插件系统 Host 侧非 UI 工作，做完后才能继续 UI”。该裁定由 [complete-plugin-host-non-ui](../complete-plugin-host-non-ui/design.md#complete-plugin-host-non-ui) 细化，并**取代本设计 §9 对这些已具名 Host 非 UI 能力的逐 consumer 实施排序**：完整 management/activation/repair、external import、repository/download/update/signing、plugin localization/settings/files/storage/logging、Resource/Artifact/Exporter、Custom Host port、Extractor/data-only/toolchain承载、SDK/contract发布、D8/package tooling及log writer已迁入新change。Diagnose继续是每项适用能力的产品测试者和回归consumer，但不再是开始实现通用Host foundation的授权门；无适用Diagnose用法的distribution/tooling仍需真实external fixture/Android adapter验证。未被取代的typed Operation、Extension、Attack/Container、exact binding、可信插件自由、无全局Service locator、无sandbox及业务outcome不被cleanup改写继续由本文拥有。
 
 ## 1. 能力与不变量
 
@@ -153,7 +153,7 @@ KO、boot.img 等大型/原始文件走 `ArtifactStore` 与 `ArtifactRef`，不�
 
 ## 11. 明确远期
 
-本段原列的高级UI↔worker decision底层、Custom Host port、Exporter、在线仓库/签名、发布后Resource迁移、D8 tooling、日志writer/post-processing和通用Extractor承载已由较新用户裁定迁入 `complete-plugin-host-non-ui`，不再是远期；具体Lua/JS/WebUI引擎、真实Extractor算法、真实43499与optional native/JNA Diagnose probe仍是后继插件/攻击内容。Desktop Container和产品actual仍可延期并保持`NOT_RUN`。完整Host插件管理/绑定UI与视觉接线仍在非UI闭包验收后恢复。
+本段原列的Custom Host port、Exporter、在线仓库/签名、发布后Resource迁移、D8 tooling、日志writer/post-processing和通用Extractor承载已由较新用户裁定迁入 `complete-plugin-host-non-ui`，不再是远期；具体Lua/JS/WebUI引擎、真实Extractor算法、真实43499与optional native/JNA Diagnose probe仍是后继插件/攻击内容。Desktop Container和产品actual仍可延期并保持`NOT_RUN`。完整Host插件管理/绑定UI与视觉接线仍在非UI闭包验收后恢复。
 
 ## 12. 未关闭验证项
 

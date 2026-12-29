@@ -122,7 +122,7 @@ sequenceDiagram
   end
 ```
 
-Host通用化目标保留真正 bundled Diagnose core，并把Live Provider移入独立安装插件。App只提供archive输入集合；generic bootstrap、activation store、composition owner、run panel/controller不含Diagnose identity。Host按persisted `ExactExtensionRef` 打开Attack/UI/Provider；同一Provider两个版本在无SINGLE binding时activation失败，不按loading order选择，两个domain可分别持有不同exact version。Existing/import、Artifact、hooks、Payload/Finish、Fluent/settings/files/logs/decision、Shizuku及完整管理UI仍为后续增量。RunInfrastructureFailure作为异常经AttackSession.execute传播，Host在该调用边界释放occupancy并由AttackUiScope单独显示；onResult只接收真实OperationOutcome。
+Host通用化目标保留真正 bundled Diagnose core，并把Live Provider移入独立安装插件。App只提供archive输入集合；generic bootstrap、activation store、composition owner、run panel/controller不含Diagnose identity。Host按persisted `ExactExtensionRef` 打开Attack/UI/Provider；同一Provider两个版本在无SINGLE binding时activation失败，不按loading order选择，两个domain可分别持有不同exact version。Existing/import、Artifact、hooks、Payload/Finish、Fluent/settings/files/logs、Shizuku及完整管理UI仍为后续增量。RunInfrastructureFailure作为异常经AttackSession.execute传播，Host在该调用边界释放occupancy并由AttackUiScope单独显示；onResult只接收真实OperationOutcome。
 
 ## 4. Container、日志与UI环境
 
