@@ -335,8 +335,60 @@ Class, object and function Operations SHALL bind to the frozen caller selection 
 #### Scenario: Optional binding does not hide a broken implementation
 
 - **WHEN** an optional candidate exists but is ambiguous, incompatible or fails construction
-- **THEN** binding reports the failure instead of returning null or selecting a fallback
+- **THEN** Host preparation handles ambiguity or invalid exact selection before the affected business entry is delivered; type failures block that preparation and construction failures remain failures rather than null or fallback
 - **AND** no missing implementation forces execution of its optional factory during discovery
+
+### Requirement: Accessible plugin objects preserve Host ownership
+
+PluginContext SHALL expose captured accessible plugin objects with read-only manifest and Operation access, preserving direct resolve/resolveOrNull. Objects SHALL retain exact installation identity without exposing Host graphs, selection plans or global inventory.
+
+#### Scenario: Browse publications without constructing business objects
+
+- **WHEN** a caller enumerates accessible plugins and their Operation descriptions
+- **THEN** it sees each accessible exact installation separately, including manifest information and published Operation identities
+- **AND** manifest information projects the existing plugin.conf authority without a second descriptor format
+- **AND** enumeration does not invoke factories or native business code, and a descriptor does not imply that invocation is prepared
+- **AND** globally installed but inaccessible plugins do not become callable through enumeration; SDK visibility is not an in-process security sandbox
+
+#### Scenario: Access through a selected plugin object
+
+- **WHEN** a caller requests a typed Operation through an accessible plugin object
+- **THEN** Host restricts candidates to that exact installation, checks actual Class compatibility and uses existing construction/injection
+- **AND** provider-restricted choices do not overwrite direct-resolve choices for the same caller and contract
+- **AND** multiple candidates within that installation still require Host preparation, while unknown types remain discoverable as metadata without a new generic reflection dispatcher
+- **AND** the selected provider retains its own dependency/configuration routes and existing object/material lifetime
+
+### Requirement: Host owns preparation-time implementation choice
+
+Host SHALL handle single-selection ambiguity before constructing or executing the affected entry. It SHALL return candidate metadata, persist exact choices through the existing authority and revalidate before preparing again. Plugin code MUST NOT need an ambiguity chooser; unrelated entries SHALL remain usable.
+
+#### Scenario: Resolve a conflict without executing or retrying business effects
+
+- **WHEN** an entry requires a single Operation with multiple compatible candidates and no effective exact selection
+- **THEN** Host returns a needs-selection preparation state without invoking the entry or candidate factories for discovery
+- **AND** user cancellation ends only this preparation and unrelated entries remain usable; conflicts outside the requested dependency closure do not disable the whole plugin
+- **AND** SINGLE contributions use the same Host choice flow while MULTIPLE contributions retain the complete effective set
+- **AND** confirmation revalidates and prepares once before business execution, without replaying partially executed plugin code
+
+#### Scenario: Candidate changes while the choice is displayed
+
+- **WHEN** an implementation is disabled, withdrawn or replaced before confirmation
+- **THEN** Host refreshes the candidate choice rather than accepting stale identity or choosing a fallback
+- **AND** already delivered objects keep their captured implementation and materials
+
+#### Scenario: Plugin management and launch share one choice flow
+
+- **WHEN** a user opens dependency/implementation choices from plugin management or encounters a preparation conflict
+- **THEN** both paths consume the same Host candidate state and selection commands in Material and Miuix
+- **AND** no independent isolation-domain tab, UI-side resolver or plugin-side choice graph is added
+- **AND** headless preparation reports needs-selection to Host without waiting for UI on a transport thread
+
+#### Scenario: Dynamic lookup must not be mistaken for proven preflight coverage
+
+- **WHEN** a lookup target is determined only inside runtime plugin code and is absent from known preparation inputs
+- **THEN** implementation of the new preparation guarantee remains blocked until the existing dynamic consumer has a concrete preparation path preserving its supported use
+- **AND** source/KSP metadata alone, late exceptions, replay after side effects, or blocking all visible plugins MUST NOT be accepted as proof
+- **AND** this design-only change does not authorize removing dynamic lookup or introducing a mandatory annotation/compiler plugin
 
 ### Requirement: Distribute local public types with exact version identity
 

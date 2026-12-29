@@ -15,6 +15,7 @@
 <!-- migrated-source: 043fdf6a Beads gl-75t description -->
 本节是迁入OpenSpec的现行设计/验收正文；Beads只保存执行状态、原批准和实际证据。历史来源仅作追溯。
 步骤12已获用户实施授权：原位将 Android Host UI 接到已完成的非 UI 调用链；沿用下文 app/shared、Host Compose Multiplatform resources、plugin i18n、platform shells 与 feature/presentation 边界。Material/Miuix 共用业务命令和状态，页面不复制安装、选择、执行或回收逻辑，不新增管理机制。Desktop 产品仍属后继步骤13。实际进度和验证以 Beads gl-75t 为准。
+本轮新增的插件对象与 Host 冲突选择仅获设计更新授权，详见 [唯一合同与实施顺序](../felix-connect-plugin-runtime/design.md#operation-access-and-host-choice)。插件管理页增加依赖与实现选择入口，与准备冲突共用同一 Host 结果/命令；不增加独立隔离域 Tab。此差异不能沿用此前步骤12实施批准，动态请求边界关闭后再获实施授权；不影响其他既有 UI 工作。
 原始来源（已归档/承接）：docs/archive/20261121-1301-backend-root-execution-unification-plan.md#p-ui-core-001
 
 <!-- migrated-source: design gl-75t -->

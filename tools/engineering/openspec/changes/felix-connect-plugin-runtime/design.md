@@ -140,13 +140,48 @@
 
 <a id="operation-binding-contract"></a>
 
-#### Operation：先绑定再使用、可选引用及类型分发
+<a id="operation-access-and-host-choice"></a>
 
-本节按本轮用户要求修订公开合同，取代此前函数入口每次 resolve 的目标描述；设计更新后用户已明确恢复实施，按本节与后续 DI 收窄裁定原位推进。Operation 仍是通用本地能力，统一资源读取仍走 contribution。沿用 `resolve<T>()` 命名，无需新增一套 bind 容器；语义是取得 caller/domain 已冻结选择对应的实例，然后正常使用。
+#### Operation：插件访问对象、Host 选择与先绑定再使用
+
+此前“先绑定再使用”修订已取代函数入口每次 resolve 的旧目标，用户当时已批准该绑定改动恢复实施，并收窄 DI 范围；这一历史授权不覆盖下文新增的插件访问对象与 Host 冲突选择差异。Operation 仍是通用本地能力，统一资源读取仍走 contribution。沿用 `resolve<T>()` 命名，无需新增一套 bind 容器；语义是取得 caller/domain 已冻结选择对应的实例，然后正常使用。
 
 **统一绑定语义。** class 返回具体类型实例；整体发布的 object 返回选定类型空间的 object；单函数返回已绑定接收者和实现的类型化 callable。可选形式 `resolveOrNull<T>()` 返回实例或 null，函数提供等价的生成绑定入口。绑定成功后普通调用不重新 resolve、不回读 live selection，不逐方法检查插件是否已禁用。重复显式 resolve 可以重新构造普通 class，不承诺框架全局或 caller 级单例缓存；一个已持有的实例/callable 多次调用复用它的接收者。object 遵守实际 defining loader 中的 Kotlin 单例语义，不承诺每个 caller 一个副本。
 
-**可选不等于吞错。** 显式可选绑定仅在当前冻结选择中无可用候选时返回 null；显式选择指向无效目标、SINGLE 歧义、合同/实际 Class 不兼容、构造异常和循环依赖仍报告具名错误，不降为 null。必需依赖缺失使依赖它的构造/绑定失败，而不阻止不依赖它的功能；准备阶段可记录引用图诊断，不为未使用的可选边执行 factory。损坏的工件/声明/类型来源图仍可阻止对应图准备，不能承诺任意坏插件都无影响。可选引用不能解决调用者字节码缺少合同类型导致的链接失败：合同 API 工件仍须可分发、可链接，缺的是实现候选。
+**可选不等于吞错。** 显式可选绑定仅在当前冻结选择中无可用候选时返回 null。单选歧义与失效的精确选择由 Host 在对应调用入口准备时处理，不再以插件捕获 AmbiguousOperation 作为正常交互。合同/实际 Class 不兼容由 Host 阻止对应准备；构造异常和循环依赖仍是实际构造失败，不降为 null。必需依赖缺失使依赖它的入口不能就绪，不阻止其他独立入口；不为发现候选执行 factory。损坏的工件/声明/类型来源图仍可阻止对应图准备，不能承诺任意坏插件都无影响。可选引用不能解决调用者字节码缺少合同类型导致的链接失败：合同 API 工件仍须可分发、可链接，缺的是实现候选。
+
+**本轮范围与取代关系（设计更新，未授权实施）。** 用户要求返回可访问插件的结构化对象，提供 manifest 与 Operation 访问，保留直接 resolve；Host 准备阶段解决冲突，插件管理页提供入口，暂不增加隔离域 Tab。本节取代“歧义留到插件 resolve 时抛错即可”的目标；旧代码/测试证据只证明旧行为。此前讨论的公开环境图、插件可修改绑定计划及独立 resolveAll API 不纳入本批。对象列表支持枚举各插件及其全部公开 Operation 描述，不等于一次构造所有业务实例。
+
+**可访问插件对象。** 拟议 SDK 入口为 `context.plugins.available(): List<AccessiblePlugin>`；每项对应捕获视图内的一个精确安装版本，提供只读 `manifest` 与 `operations`，同时保留原 `context.operations.resolve<T>()` / `resolveOrNull<T>()`。`manifest` 是唯一 plugin.conf 已解析模型的公开只读投影（group/id/version、模块、平台与公开声明等），不暴露 Host 私有路径、内部 binding graph 或可写管理状态，不建立第二份 manifest 格式。多版本保留独立列表项，不按 id 合并、不自动选择最新版本。列表是当前 caller 的可访问安装集合；全局已安装但当前不可访问的插件只属于 Host 管理清单，不能从插件对象反向扩大可见性。这是 SDK 可见性规则，不是阻止可信插件使用 JVM/native 的安全沙箱。
+
+`plugin.operations.available()` 返回该精确插件的公开 Operation 描述（声明身份、合同、class/object/函数形态与可展示签名），不执行构造/factory、激活或 native 业务代码。描述枚举包括尚需 Host 准备的项，描述存在不等于可执行；不是 `List<Any>`。单项描述不含 Host 候选选择图。`plugin.operations.resolve<T>()` / `resolveOrNull<T>()` 表达从该精确插件取得类型 T，复用已有构造/注入及类型化函数 bind 入口；不会转到其他插件，插件内同合同多个发布项仍交 Host 精确选择。未知类型只能浏览描述，不新增按字符串反射调用任意方法的通用分发器。
+
+```kotlin
+// 目标 API，尚未实现；普通作者仍只使用现有 @Operation。
+val plugins = context.plugins.available()
+val descriptions = plugins.flatMap { it.operations.available() }
+val selected = context.operations.resolve<ScanOperations>() // Host 为本 caller 选定
+// provider 是上面列表中的精确插件对象，不是裸 id 或自行构造的描述。
+val fromProvider = provider.operations.resolve<ScanOperations>()
+```
+
+**选择范围与既有 binding 权威。** 直接 resolve 的选择键仍是域/caller/合同；从插件对象取得 Operation 额外限定精确 provider 安装，其选择不能写回或覆盖直接 resolve 的选择。Host 在现有选择记录内表达该可选 provider 限定（持久化映射待实现），不另建一套选择库。获取的实现使用它自己的既有依赖、配置和 Context，不能把外部 caller 的依赖选择强加给 provider。目标插件对象只保存冻结身份与访问入口；Host 应按需持有其类型/材料，不为浏览元数据实例化全套插件。实例交付后的 GC、晚资源/native、Settings/Storage 与 Resource 合同不变。
+
+**准备和用户选择。** 复用 PluginManager/StandardBindingPlan 与既有 AppContainer/UiCompositionOwner 准备入口，由 Host 返回三类准备结果：可交付、需要用户选择、不可准备（名称为语义，不新增插件侧结果包装）。多候选且无有效精确选择时，Host 返回调用者、受影响入口、合同与精确候选的只读展示数据；在业务构造/执行前停止该入口。用户选择后写回既有记录，重验管理状态及 revision，再重新准备；显示期间发生禁用、卸载或更新则刷新候选，不回退最新版或旧窗口候选。取消选择只取消该准备，不禁用整个插件、不清除原有效选择、不重放已经执行的业务。后台/无界面准备把需要选择交给 Host 状态，不能静默选第一个，也不阻塞 Binder 等待 UI。
+
+冲突只作用于准备请求实际需要的依赖闭包及它将交付的 Operation，不能遍历全部已安装/可见插件后将任意歧义升级为全局失败。可选缺失正常交付 null；可选项有多个候选仍是需选择，不能把歧义伪装成缺失。SINGLE contribution 同样复用 Host 单选；MULTIPLE 仍保留完整有效贡献集合，不改为用户任选子集。shape/default/Class 不兼容是对应准备失败，不把不兼容候选交给用户点选后强转。
+
+**动态获取的关键边界（实施前须关闭，不能以审查替代证明）。** 现有构造元数据能列出构造依赖，但现有 KSP 不解析任意 Kotlin 方法体，`resolve(Class)`、反射及第三方预编译代码可能在运行时才确定目标。同步 resolve 不能安全地暂停并弹 UI，也不能在副作用后抛异常、重跑方法来冒充准备拦截。因此本设计不宣称已能提前拦截任意动态调用。已知请求由现有构造/生成函数入口与 Host 功能入口提供；拟沿原准备接口传入精确的获取需求（caller、合同、可选 provider），不加 OperationReference 注解、不扩展自动 DI。仅浏览列表不请求准备全部 Operation；从插件对象选定后再由 Host 准备受影响入口。
+
+仍需在实施前用真实调用点确定：普通方法体中的显式 resolve 需求如何完整送到 Host，而不要求插件作者捕获歧义、不阻断同插件无关功能，且保留无法静态枚举的动态 lookup。不得以“工具自动生成”一句话假定全程序分析可行，也不能擅自禁止现有动态调用。该问题只阻断相关准备合同实施，不阻止本批收录已定插件对象/UI职责设计；最终准备 API/作者责任如改变须定点审查与用户裁定。本轮不引入编译器插件、不添加推测性的扫描器或全局冲突管理器。
+
+**原位实施与删除顺序（步骤12新增设计差异，待实施授权）。**
+1. SDK：在原 PluginContext 增加只读插件对象投影，原 Operations 上支持精确 provider 范围；复用 plugin.conf 和现有声明身份，先落实上段动态请求边界，不另建发现注册表。
+2. Host：原准备结果和选择记录接候选/冲突状态、精确 provider 限定、revision 重验及局部失败；替换 ScopedOperations 以 AmbiguousOperation 向插件交付待选择状态的正常路径。类型误用与构造失败的必要错误处理保留。
+3. UI：插件管理页提供“依赖与实现”入口及受影响项提示，打开面向具体 caller/功能的选择子页面；正常准备遇冲突也进入同一页。显示合同、提供插件/版本及当前选择，提交和重试调用既有 Host 命令，Material/Miuix 同功能；不在 UI 解析依赖，不新增独立隔离域 Tab，也不默设一个切换全应用行为的全局当前域。
+4. 仅在 Diagnose 真实调用链验证新增差异：A/B 同合同需要选择、取消不执行且独立入口 C 可用；选择后进入原调用链；两插件对象分别读取 manifest/描述且不构造，按精确插件获取不覆盖直接 resolve；同名多版本 Class 核验、选择期间失效与捕获后撤出仍用原材料。为动态请求增加能区分“预拦截”和“运行到一半才失败”的副作用反例。旧断言要求插件捕获歧义的用例原位替换，不重复已有通用 Operation、冻结/native 全套验证。
+
+**事实与取舍。** 已核实：ScopedOperations 在获取时抛歧义、StandardBindingPlan 已有精确候选/诊断、StandardDomainRecord 已持久化 caller/合同选择；未实现：插件对象 API、Host 选择闭环及本次 UI。选择复用原目录与准备链，避免公开图或新增插件管理系统；直接 resolve 保持最简。关键未知只有动态请求完整性，按上段保留为实施前具名缺口，不能标 PASS。当前用户仅批准更新设计。
 
 **构造能力边界（用户后续裁定）。** 保留现有构造器、PluginContext/已支持业务依赖与贡献集合注入、声明 factory；不把默认 SDK 收缩为仅能注入 PluginContext，也不为可选引用扩展通用 DI。可选依赖由作者显式调用 `resolveOrNull` 或等价的生成函数绑定入口，在业务代码/factory 中处理缺失。本轮撤销新增的“nullable 参数自动可选”和“有候选覆盖默认值、无候选采用默认值”规则；不改变已有默认参数调用行为，不新增可选构造依赖元数据。函数绑定仍须携带生成入口的声明身份；只有 `(A) -> B` 的构造参数不足以判定哪个函数，不能用参数名或发现顺序猜测。
 
@@ -185,6 +220,7 @@ val text = echo("generic") // 同一 callable 保留方法级泛型
 | 能力 | 当前实现状态 | 待实施与证据边界 |
 | --- | --- | --- |
 | class/object resolve 后直接使用 | `OperationIdentity` / `ScopedOperations` 已有必需绑定；业务对象不逐调用 resolve | 保持，不增加长期实例缓存 |
+| 可访问插件对象 / Host 冲突选择 | 本轮目标，当前尚无该对象 API，歧义仍可由 ScopedOperations 抛出 | 动态请求边界未闭合；SDK→Host→双主题 UI→Diagnose 按上段推进，旧证据不算新链通过 |
 | 显式可选引用 | `9cee2294` 已接通 resolveOrNull 与冻结缺失合同的精确 Class 核验 | class 及本批生成函数入口有真实 Diagnose AVD 证据 |
 | 已有构造/默认参数 | `DefinitionProviderRenderer` nullable 仍按必需查询，普通默认参数跳过注入；已有单 Context 特例仍注入 | 保留已有能力，本轮不新增 nullable/default 自动注入规则 |
 | 单函数先绑定 | `FunctionOperationRenderer` 已生成 bindName / bindNameOrNull；原逐调用 resolve 入口退出 | `cc3f2a7b` 覆盖基础绑定；后续 AVD 已覆盖下述源声明默认参数形态，继承默认值、value-class mangling 等仍未证 |
@@ -978,7 +1014,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 | 提前项 / gl-c84.10 | **Bundled Desktop JVM与本机native**：唯一SDK的标准jvm目标、三个真实插件、原固定图/factory/共享材料owner；KernelSnitch非Linux明确拒绝 | 用户2026-12-29明确提前授权；不以完整Desktop UI/Container为前置 | 真实JVM Diagnose调用及晚加载验证；其他OS native和Linux内核效果分列，不关闭步骤13 |
 | 10 / gl-c84.8 | **完整Android worker服务**：App UID/Shizuku双域、bounded log writer/导出接线、stop/death/close、PFD/workspace、构建发布；Settings/Storage共用目录与MultiProcessDataStore，精确路径随图捕获；复用carrier | 9；已完成，gl-c84.8关闭；最终产品日志UI门仍保留 | 两个执行域都贯通通用Container；身份、资源、日志、取消与进程死亡有实际Android证据；原gl-bvj/gl-f47失败门不改判据 |
 | 11 / gl-luo.4→gl-c84.9 | **已完成：native与非UI整体收口**：JNI/JNA加载/双版本/晚加载、真实Diagnose+独立Provider全链、资源回收、旧层删除清单、非UI全部业务审计 | 10及原物理门 | 原V1–V7在Android及适用主机测试范围完成；无legacy fallback/假adapter；全部非UI要求有直接证据；基础native smoke在2/8提前做，不把可行性风险留到末尾 |
-| 12 / gl-75t | **完整Android Host UI与产品验收**：插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
+| 12 / gl-75t | **完整Android Host UI与产品验收**：先按 [Operation 访问与 Host 选择](#operation-access-and-host-choice) 关闭动态准备需求边界，再 SDK 对象→Host 局部冲突准备→插件管理页选择入口→Diagnose；本轮仅设计，不新增隔离域 Tab。其余插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
 | 13 / gl-thq | **Desktop actual最后补齐**：平台files/storage/资源访问、Desktop Container/进程、UI平台接线与端到端；bundled JVM工件及本机native加载已由gl-c84.10提前接线 | 12及Android完整非UI审计/运行时收口 | 复用稳定公共模块和同一作者体验，验证Desktop实际行为；只替换平台实现，缺口定点回合同，不用Android证据冒称Desktop支持 |
 
 **步骤9历史实现（2026-12-28，原标准路径曾关闭；统一描述补正重开，生产暂缓）。** 第一段已原位接通 data-only Artifact（`24b90eb0`）：唯一 SDK 的原 AndroidDexBundleTask 在没有 KSP 输出时生成空业务目录并合并 data 声明；无代码根不调用 D8。原 PluginModuleRuntime 仍核验完整精确依赖图与实际 class-path 内容，只跳过无字节码、无 native 模块的 ClassLoader，保留它的依赖传递与内容材料。隐式目录根（只有子文件、无 ZIP directory entry）与现有物化器保持一致。没有新运行时、SDK 入口或独立资格工程。
