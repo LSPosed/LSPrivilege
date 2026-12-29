@@ -10,6 +10,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -392,14 +393,92 @@ class DiagnoseContainerDeviceTest {
         org.junit.Assert.assertTrue("Worker log loss must reach the Host barrier", logs.contains("worker-log-loss"))
     }
 
-    private fun verify(method: String, cancelBeforeStart: Boolean = false, incompatibleHostApi: Boolean = false, failPrivateWriter: Boolean = false) = runBlocking<Unit> {
+    @Test
+    fun slowKrpcConsumerResumesWithoutDisconnect() = verifyKrpcConsumer("resume")
+
+    @Test
+    fun slowKrpcConsumerDoesNotBlockRunCancellation() = verifyKrpcConsumer("cancel")
+
+    @Test
+    fun slowKrpcConsumerDoesNotBlockLauncherClose() = verifyKrpcConsumer("close")
+
+    private fun verifyKrpcConsumer(action: String) = runBlocking<Unit> {
+        val paused = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val resume = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val started = kotlinx.coroutines.CompletableDeferred<Pair<PluginRunHandle, AutoCloseable>>()
+        val ownerReady = kotlinx.coroutines.CompletableDeferred<RunHostLoggingClientOwner>()
+        val peerReady = kotlinx.coroutines.CompletableDeferred<android.os.IBinder>()
+        val received = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val incomplete = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val factory = AppUidRunSessionOwnerFactory { host, identity, scope, onIncomplete ->
+            peerReady.complete(host.asBinder())
+            RunHostLoggingClientOwner(host, identity, scope, { reason ->
+                incomplete.add(reason)
+                onIncomplete(reason)
+            }, loggingFlow = { _, client, run, replies ->
+                client.connect(run, replies).onEach { item ->
+                    val record = (item as? org.lsposed.lsprivilege.logging.rpc.WorkerLogItem.Record)?.value
+                    if (record?.message?.startsWith("Diagnose kRPC consumer ") == true) {
+                        if (received.isEmpty()) {
+                            paused.complete(Unit)
+                            resume.await()
+                        }
+                        received.add(record.message)
+                    }
+                }
+            }).also { ownerReady.complete(it) }
+        }
+        val execution = async(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                verify(if (action == "resume") "verifyKrpcSlowConsumer" else "verifyKrpcWaitingConsumer",
+                    sessionOwnerFactory = factory, onRunStarted = { handle, launcher -> started.complete(handle to launcher) })
+            }
+        }
+        try {
+            withTimeout(30_000L) { paused.await() }
+            kotlinx.coroutines.delay(300L)
+            check(!execution.isCompleted && received.isEmpty()) { "Paused consumer did not hold its call" }
+            val (handle, launcher) = started.await()
+            when (action) {
+                "resume" -> resume.complete(Unit)
+                "cancel" -> handle.requestStop()
+                "close" -> launcher.close()
+                else -> error("Unknown action: $action")
+            }
+            val result = withTimeout(25_000L) { execution.await() }
+            if (action == "resume") {
+                result.getOrThrow()
+                check(received.toList() == (0 until 160).map { "Diagnose kRPC consumer $it" }) {
+                    "Resumed stream lost or reordered records: ${received.size}"
+                }
+                check(incomplete.isEmpty()) { "Resumed transport reported failure: $incomplete" }
+            } else {
+                check(if (action == "cancel") result.exceptionOrNull() is kotlinx.coroutines.CancellationException
+                    else result.exceptionOrNull() is RunInfrastructureFailure) { "Expected cancelled run, got $result" }
+                check(!resume.isCompleted) { "Cleanup depended on releasing the slow consumer" }
+            }
+            withTimeout(5_000L) { ownerReady.await().completion.join() }
+            check(!peerReady.await().isBinderAlive) { "Worker survived completed cleanup" }
+            android.util.Log.i("DiagnoseContainer", "kRPC slow consumer $action: received=${received.size}, worker exited")
+        } finally {
+            resume.complete(Unit)
+            if (started.isCompleted) started.await().second.close()
+            execution.cancel()
+        }
+    }
+
+    private fun verify(method: String, cancelBeforeStart: Boolean = false, incompatibleHostApi: Boolean = false,
+        failPrivateWriter: Boolean = false, sessionOwnerFactory: AppUidRunSessionOwnerFactory? = null,
+        onRunStarted: (PluginRunHandle, AutoCloseable) -> Unit = { _, _ -> },
+    ) = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-container-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = directory.resolve("data").apply { mkdirs() }
             override fun getCodeCacheDir(): File = directory.resolve("code").apply { mkdirs() }
         }
-        val actualLauncher = AppUidPluginRunLauncher(application)
+        val actualLauncher = if (sessionOwnerFactory == null) AppUidPluginRunLauncher(application)
+            else AppUidPluginRunLauncher(application, AppUidRunHostBinding { bindAppUidRunHost(application) }, sessionOwnerFactory)
         var rejectedLogPath: File? = null
         val launcher = object : PluginRunLauncher, AutoCloseable {
             override fun start(snapshot: FrozenRunSnapshot): PluginRunHandle {
@@ -408,7 +487,7 @@ class DiagnoseContainerDeviceTest {
                     check(!path.exists() && path.mkdirs())
                     rejectedLogPath = path
                 }
-                return actualLauncher.start(snapshot)
+                return actualLauncher.start(snapshot).also { onRunStarted(it, actualLauncher) }
             }
             override fun close() = actualLauncher.close()
         }

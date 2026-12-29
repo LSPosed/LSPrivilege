@@ -118,7 +118,7 @@ class AppUidPluginRunLauncher internal constructor(
     }
 }
 
-private suspend fun bindAppUidRunHost(context: Context): BoundAppUidRunHost =
+internal suspend fun bindAppUidRunHost(context: Context): BoundAppUidRunHost =
     kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
         val boundOnce = AtomicBoolean(false)
         val unbound = AtomicBoolean(false)

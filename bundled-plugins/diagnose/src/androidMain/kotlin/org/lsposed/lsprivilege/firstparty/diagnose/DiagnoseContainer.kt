@@ -23,6 +23,23 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.container", domains = [ExecutionDomain.APP_UID])
 class DiagnoseContainer(private val context: PluginContext) {
+    suspend fun verifyKrpcSlowConsumer(container: Container): List<Int> = verifyKrpcConsumer(container, false)
+
+    suspend fun verifyKrpcWaitingConsumer(container: Container): List<Int> = verifyKrpcConsumer(container, true)
+
+    private suspend fun verifyKrpcConsumer(container: Container, waitForCancellation: Boolean): List<Int> {
+        val host = Process.myPid()
+        val worker = container.execute {
+            val logger = context.logger("container-krpc-consumer")
+            // Exceeds the kRPC window while staying below the existing worker log buffer.
+            repeat(160) { logger.info("Diagnose kRPC consumer {}", it) }
+            if (waitForCancellation) kotlinx.coroutines.awaitCancellation()
+            Process.myPid()
+        }
+        check(worker != host)
+        return listOf(host, worker)
+    }
+
     suspend fun verifyBlockedLogWriter(container: Container): List<Int> {
         val host = Process.myPid()
         val worker = container.execute {
