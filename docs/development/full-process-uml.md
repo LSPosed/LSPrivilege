@@ -56,6 +56,8 @@
 
 2026-12-28步骤9A已切换唯一SDK及真实bundled产物：每独立发布JAR内一份`META-INF/lsprivilege/plugin.conf`，含模块表、有序根、声明、用途、native及精确依赖；组合ZIP保留独立发布边界。原Feature/Index默认生成与独立code-space输出已退出。2026-12-29步骤9B已将原安装器、声明目录、Host与worker接到这份描述；项目release/module身份携带variant和内容摘要，捕获后的worker不回读live选择。旧manifest/registry/resolver读取层已删除，共用原子文件操作保留。API37 AVD的真实Diagnose已通过双版本callable、撤出后首次native加载、冻结服务引用，以及Host API准入正反例；2026-12-29步骤9C已接通SDK远程产物和原catalog：直接签名JSON携带精确release、plugin.conf摘要及ZIP摘要/长度/位置，原HTTP下载、安装、更新及缓存政策保留；XML/Feature中转与最后OSGi/Felix/bnd/StAX依赖退出。真实Diagnose远程AVD单方法通过，显式SDK签名产物原bytes验证通过。
 
+2026-12-29内置插件已接通标准KMP JVM产物：同一SDK流水线从jvmJar生成统一plugin.conf，保留具体类API投影/factory，JVM分支不经AAR/D8。原安装器→固定图→JvmModuleClassLoaderFactory支持JVM材料；Android/JVM共用PluginMaterialRetention。真实Diagnose本机macOS ARM64用例已验证跨插件注入、管理关闭/卸载后的首次JNI与JNA、独立捕获图native状态及KernelSnitch非Linux拒绝（1/0/0/0）。完整Desktop UI/Container、其他OS本机native和Linux内核查找效果仍未验证。
+
 ```mermaid
 flowchart TB
   subgraph BUILD[Gradle 与 package producer]
@@ -69,7 +71,7 @@ flowchart TB
     DIAGNOSEPKG[":bundled-plugins:diagnose<br/>direct concrete Operation + extension point/contributions<br/>Attack / AttackUiProfile"]
     PLANPROVIDERPKG["independent plan Provider package<br/>pluginId=diagnose-plan-provider"]
     KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter<br/>ARM64 DSO · one exported exact-size primitive"]
-    PACKAGE["original JVM/AAR → D8<br/>one plugin.conf per release JAR → distribution ZIP<br/>module ownership + declarations/content/native facts<br/>Android target/minAPI + actual ELF ABI"]
+    PACKAGE["KMP Android AAR → D8 / JVM JAR → class projection<br/>one plugin.conf per release JAR → distribution ZIP<br/>module ownership + declarations/content/native facts<br/>Android minAPI/ELF + JVM minimumJava/native resource prefix"]
     APKASSET["androidApp generated assets<br/>lsprivilege-plugins/index.json<br/>numbered standard distribution ZIPs"]
     UIAPI[":plugin-devel:ui-api jvmSharedMain\nAndroid + Desktop Compose ABI\nplugin UI contribution contracts"]
     TESTKIT[":tools:tests:testkit jvmSharedMain\nmetadata/archive / lifecycle / fake RUN_SESSION / classloader / Compose fixtures\nSDK contract tests only; no production Host"]
@@ -2706,7 +2708,7 @@ flowchart TB
 flowchart LR
   DECLARATIONS[源码Operation / EP / Contribution] --> DECL_FACTS[KSP同一符号事实与shape<br/>生成factory及声明事实]
   DATA_DECL[唯一SDK data包级声明] --> DECL_FACTS
-  KMP_ARTIFACTS[标准KMP Android配置 / 实际AAR / minSdk] --> FEATURE_DECL
+  KMP_ARTIFACTS[标准KMP配置 / Android AAR与minSdk / JVM JAR与minimumJava] --> FEATURE_DECL
   AUTHOR_NATIVE[插件作者构建任务 / 标准jniLibs输入] --> KMP_ARTIFACTS
   DECL_FACTS --> FEATURE_DECL[最终release JAR内统一plugin.conf<br/>模块 / 有序根 / 精确依赖 / 声明 / 用途 / native]
   FEATURE_DECL --> SCAN_ZIP

@@ -352,6 +352,8 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 三个内置插件提供可加载的JVM代码：Diagnose/独立Provider共享可移植业务，Android专用Binder/进程诊断留Android source set；本机JNI通过作者CMake构建并纳入真实JAR。KernelSnitch复用已有Linux native代码与请求/结果合同，仅Linux执行；macOS/Windows两项公开Operation在native准备前返回既有Refused类型与明确unsupported-platform code，不用空native桩伪造成功。Linux编译入口不等于已验证内核查找效果，不修改原攻击算法与参数要求。桌面OS/CPU的native工件按作者实际构建平台交付，不把本机成功外推Windows/Linux。必要验证沿真实bundled JVM产物和既有JVM loader/Diagnose调用链，核单份描述、可加载声明、共享依赖、本机JNI及KernelSnitch非Linux拒绝；不建资格工程，不重跑无影响Android矩阵。
 
+**Desktop提前项当前证据（2026-12-29，b30b7c9a）。** 三个真实bundled插件的JVM发行物已构建；原安装器/PluginManager/固定图/生成factory实际调用通过。`./gradlew :shared:jvmTest --tests '*DiagnoseDesktopRuntimeTest' --console=plain` 最终1/0/0/0，原始日志`/tmp/ghostlock-desktop-runtime-final.log`，核独立Provider→Extractor普通注入调用、具体类API投影、管理close/卸载后的首次JNI/JNA、两个捕获图各自native状态和KernelSnitch非LinuxRefused。本机macOS ARM64，JVM21；不是Windows/Linux运行结论。macOS的同名依赖由作者CMake改为@loader_path，避免@rpath复用另一捕获图的库。独立代码审查发现的多配置输出子目录已用CMake配置专用目录原位修正，真实Diagnose Ninja Multi-Config输出已核（`/tmp/ghostlock-desktop-multiconfig.log`）；最终distribution重打包通过，未重复业务测试。审查阻断0，gl-c84.10关闭；完整Desktop UI/Container和Linux内核效果仍不由此关闭。
+
 **工具和中间物。** 保留Gradle解析／发布／Jar/Zip、标准KMP/AGP产物、D8、KSP／必要编译适配与ASM、llvm-readelf、Typesafe Config／现有JSON、JDK ZIP。KSP和native分析可生成构建中间片段，最终描述合成一次，Host不再读两份比较。bnd class内部名读取由现有ASM接替，不自研完整语法／字节码／ELF解析器。编译JVM工件与最终Android工件由同一组件的明确variant/工件映射关联，GAV或文件名不能替代实际内容身份；Maven编译元数据保留，手机不执行Gradle。
 
 **精确图和类型保持。** 每生产者导出自己的解析结果；禁止组合阶段用全局runtimeClasspath把私有v1/v2调解成一版。Host在同次捕获eligible精确单元中核图、应用caller/domain、SINGLE及完整贡献集合规则。构建图不替代业务绑定。可选Operation缺失不影响其他功能，损坏实现不伪装缺失；class/object/函数、完整本地Kotlin签名及现有构造能力保持，不扩自动DI。
@@ -969,10 +971,11 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 | 9A / gl-c84.7 | **统一model与SDK产物已接通**：原生成任务合成模块、Gradle直接已选边、业务/factory/API事实及用途；真实bundled和外部编译工件映射 | 用户已批准并实施；产物范围通过 | 自动plugin.conf；真实同release多模块、data-only、JNA/Commons有序根、native及外部Maven消费已核；不是9B运行PASS |
 | 9B / gl-c84.7 | **原安装器、Host与worker同源输入**：原位切换描述及身份，保留管理、稳定storage family、固定图、类型投影与材料owner | 用户已批准实施；原安装/Host/worker接通，必要运行证据见下 | 原Diagnose调用、具体类多版本及冻结保持，不重选；同步删除被替代读取/副本校验；不把未执行用例记为通过 |
 | 9C / gl-c84.7 | **原catalog及删除收口**：签名目录直接关联精确包，原下载/安装/更新保持；移走最后旧层消费者/依赖 | 用户已批准并实施；真实远程用例及SDK签名通过 | 真实远程/外部SDK可用，在线离线同身份；无双读双写，§7各项有退出证据 |
+| 提前项 / gl-c84.10 | **Bundled Desktop JVM与本机native**：唯一SDK的标准jvm目标、三个真实插件、原固定图/factory/共享材料owner；KernelSnitch非Linux明确拒绝 | 用户2026-12-29明确提前授权；不以完整Desktop UI/Container为前置 | 真实JVM Diagnose调用及晚加载验证；其他OS native和Linux内核效果分列，不关闭步骤13 |
 | 10 / gl-c84.8 | **完整Android worker服务**：App UID/Shizuku双域、decision、bounded log writer/导出接线、stop/death/close、PFD/workspace、构建发布；复用carrier | 9 | 两个执行域都贯通通用Container；身份、资源、日志、取消与进程死亡有实际Android证据；原gl-bvj/gl-f47失败门不改判据 |
 | 11 / gl-luo.4→gl-c84.9 | **native与非UI整体收口**：JNI/JNA加载/双版本/晚加载、真实Diagnose+独立Provider全链、资源回收、旧层删除清单、非UI全部业务审计 | 10及原物理门 | 原V1–V7在Android及适用主机测试范围完成；无legacy fallback/假adapter；全部非UI要求有直接证据；基础native smoke在2/8提前做，不把可行性风险留到末尾 |
 | 12 / gl-75t | **完整Android Host UI与产品验收**：插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/decision/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
-| 13 / gl-thq | **Desktop actual最后补齐**：平台files/storage/资源访问、JVM工件加载与运行平台、Desktop Container/进程、native定位、UI平台接线与端到端 | 12及Android完整非UI审计/运行时收口 | 复用稳定公共模块和同一作者体验，验证Desktop实际行为；只替换平台实现，缺口定点回合同，不用Android证据冒称Desktop支持 |
+| 13 / gl-thq | **Desktop actual最后补齐**：平台files/storage/资源访问、Desktop Container/进程、UI平台接线与端到端；bundled JVM工件及本机native加载已由gl-c84.10提前接线 | 12及Android完整非UI审计/运行时收口 | 复用稳定公共模块和同一作者体验，验证Desktop实际行为；只替换平台实现，缺口定点回合同，不用Android证据冒称Desktop支持 |
 
 **步骤9历史实现（2026-12-28，原标准路径曾关闭；统一描述补正重开，生产暂缓）。** 第一段已原位接通 data-only Artifact（`24b90eb0`）：唯一 SDK 的原 AndroidDexBundleTask 在没有 KSP 输出时生成空业务目录并合并 data 声明；无代码根不调用 D8。原 PluginModuleRuntime 仍核验完整精确依赖图与实际 class-path 内容，只跳过无字节码、无 native 模块的 ClassLoader，保留它的依赖传递与内容材料。隐式目录根（只有子文件、无 ZIP directory entry）与现有物化器保持一致。没有新运行时、SDK 入口或独立资格工程。
 
