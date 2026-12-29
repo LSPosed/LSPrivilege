@@ -104,6 +104,22 @@ class AppContainer(
         }
     }
 
+    suspend fun installPlugin(uri: String) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val caller = kotlinx.coroutines.currentCoroutineContext()
+        pluginHostBootstrap.installPlugin(uri) { !caller[kotlinx.coroutines.Job]!!.isActive }
+        managementState.value = pluginHostBootstrap.managementSnapshot().toManagementUiState()
+    }
+
+    suspend fun setPluginEnabled(key: String, enabled: Boolean) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        pluginHostBootstrap.setPluginEnabled(key, enabled)
+        managementState.value = pluginHostBootstrap.managementSnapshot().toManagementUiState()
+    }
+
+    suspend fun uninstallPlugin(key: String) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        pluginHostBootstrap.uninstallPlugin(key)
+        managementState.value = pluginHostBootstrap.managementSnapshot().toManagementUiState()
+    }
+
     private fun loadPluginManagement(): PluginManagementUiState {
         val state = try {
             pluginHostBootstrap.importBundled()
@@ -403,6 +419,7 @@ private fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiSt
                     coordinate = "${coordinate.groupId}:${coordinate.artifactId}",
                     target = "Android",
                     enabled = identity in management.enabled && identity !in management.withdrawn,
+                    withdrawn = identity in management.withdrawn,
                     bundled = installed.source?.kind == org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind.BUNDLED,
                     actionAvailable = declarations.any { it.contract?.id == "lsprivilege.attack" || it.contract?.id == "lsprivilege.attackUiProfile" },
                 )

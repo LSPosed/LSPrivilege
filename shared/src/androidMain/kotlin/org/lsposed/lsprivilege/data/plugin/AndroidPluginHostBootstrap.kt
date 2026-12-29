@@ -100,6 +100,29 @@ internal class AndroidPluginHostBootstrap(
     internal fun managementSnapshot(): org.lsposed.lsprivilege.plugin.host.PluginManagementSnapshot =
         PluginManager(runtimeRoot()).managementSnapshot()
 
+    internal fun installPlugin(uri: String, isCanceled: () -> Boolean) {
+        PluginManager(runtimeRoot()).installDistribution(
+            AndroidContentUriPluginArchiveSource(context.contentResolver, android.net.Uri.parse(uri)),
+            isCanceled = isCanceled,
+        )
+    }
+
+    internal fun setPluginEnabled(key: String, enabled: Boolean) {
+        val manager = PluginManager(runtimeRoot())
+        manager.setFeatureGloballyEnabled(manager.identityForUiKey(key), enabled)
+    }
+
+    internal fun uninstallPlugin(key: String) {
+        val manager = PluginManager(runtimeRoot())
+        manager.requestFeatureUninstall(manager.identityForUiKey(key))
+    }
+
+    private fun PluginManager.identityForUiKey(key: String): org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity =
+        managementSnapshot().standardDistributions.flatMap { installed ->
+            installed.releases.map { org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(installed.archiveSha256, it.identity) }
+        }.singleOrNull { "${it.release}:${it.archiveSha256}" == key }
+            ?: error("The exact plugin installation is no longer available")
+
     internal fun importBundled() {
         val root = runtimeRoot()
         val manager = PluginManager(root)

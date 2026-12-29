@@ -9,6 +9,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 interface UiCompositionOwner {
     val viewModelFactory: ViewModelProvider.Factory
     val createDiagnosticReport: CreateDiagnosticReportUseCase
+    @Composable fun pluginManagementState(): PluginManagementUiState
+    fun refreshPlugins()
+    suspend fun installPlugin(uri: String)
+    suspend fun setPluginEnabled(key: String, enabled: Boolean)
+    suspend fun uninstallPlugin(key: String)
     @Composable fun PluginRunPanel(onRunController: (PluginRunController) -> Unit)
 }
 

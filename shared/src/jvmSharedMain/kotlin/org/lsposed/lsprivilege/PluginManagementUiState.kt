@@ -27,5 +27,6 @@ data class ManagedPluginUi(
     val target: String,
     val enabled: Boolean,
     val bundled: Boolean,
+    val withdrawn: Boolean = false,
     val actionAvailable: Boolean,
 )
