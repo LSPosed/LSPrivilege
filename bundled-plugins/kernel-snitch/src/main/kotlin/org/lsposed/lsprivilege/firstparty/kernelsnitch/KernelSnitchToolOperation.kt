@@ -9,6 +9,9 @@ import org.lsposed.lsprivilege.firstparty.kernelsnitch.dto.KernelSnitchResult
 object KernelSnitchToolOperation {
     @Operation(id = "kernel.snitch.tool.v1", domains = [ExecutionDomain.APP_UID])
     fun findMmStruct(request: ExactMmStructFindRequest): KernelSnitchResult<MmStructFindReport> {
+        if (System.getProperty("os.name") != "Linux") {
+            return KernelSnitchResult.Refused("kernel-snitch.platform.unsupported", "KernelSnitch requires Linux")
+        }
         validateConfig(request.config)?.let {
             return KernelSnitchResult.Refused("kernel-snitch.request.invalid", it)
         }
@@ -28,6 +31,9 @@ object KernelSnitchToolOperation {
     fun probeMmStructSlabSize(
         request: MmStructSlabSizeProbeRequest,
     ): KernelSnitchResult<MmStructSlabSizeProbeReport> {
+        if (System.getProperty("os.name") != "Linux") {
+            return KernelSnitchResult.Refused("kernel-snitch.platform.unsupported", "KernelSnitch requires Linux")
+        }
         return runProbe(request, exactRunner = KernelSnitchNativeRunner::run)
     }
 

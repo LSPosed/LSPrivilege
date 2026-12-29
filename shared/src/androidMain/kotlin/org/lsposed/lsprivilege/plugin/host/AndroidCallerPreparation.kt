@@ -10,7 +10,7 @@ internal fun prepareAndroidCaller(
     input: StandardPreparationInput,
     copies: List<StandardBundleCopy>,
     archiveRoot: Path,
-    retention: AndroidMaterialRetention,
+    retention: PluginMaterialRetention,
     dexCacheRoot: Path,
     abi: String,
     environment: PluginRuntimeEnvironment,
@@ -82,7 +82,7 @@ internal fun MaterializedRunWorkspace.prepareAndroidCaller(
 ): PluginRuntimeSet.Companion.PreparedCaller {
     val input = graph.preparationInput(sources)
     val directory = java.nio.file.Files.createTempDirectory(root.parent, "caller-")
-    val retention = AndroidMaterialRetention(directory.toFile())
+    val retention = PluginMaterialRetention(directory.toFile())
     try {
         val copies = arrayListOf<StandardBundleCopy>()
         copyCapturedPreparationInputs(input, directory, copies::add)

@@ -7,7 +7,7 @@ internal object DiagnoseNativeVersion {
 
     private val state by lazy {
         val loader = javaClass.classLoader
-        val expected = java.io.File(requireNotNull(loader.getResource("libdiagnose_state.so")).toURI()).canonicalFile
+        val expected = java.io.File(requireNotNull(loader.getResource(System.mapLibraryName("diagnose_state"))).toURI()).canonicalFile
         // JNA tries process-wide name lookup before consulting the supplied classloader.
         val library = com.sun.jna.NativeLibrary.getInstance(expected.absolutePath,
             mapOf(com.sun.jna.Library.OPTION_CLASSLOADER to loader))

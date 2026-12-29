@@ -23,9 +23,10 @@ internal data class AndroidBundleArtifact(
     val variantName: String,
     val variantAttributes: Map<String, String>,
     val file: File,
+    val platform: String = "android",
 ) {
     val releaseId: String get() = "$group:$artifact:$version"
-    val fileName: String get() = "$artifact-$version-android.jar"
+    val fileName: String get() = "$artifact-$version-$platform.jar"
     val path: String get() = "${group.replace('.', '/')}/$artifact/$version/$fileName"
 }
 internal data class AndroidArtifactMetadata(val classifier: String?, val extension: String?)
@@ -33,9 +34,10 @@ internal data class AndroidArtifactMetadata(val classifier: String?, val extensi
 internal fun resolvedAndroidBundles(
     artifacts: Set<ResolvedArtifactResult>,
     metadata: Map<String, AndroidArtifactMetadata>,
+    platform: String = "android",
 ): List<AndroidBundleArtifact> = artifacts.map { result ->
     val artifact = requireNotNull(metadata[result.id.displayName]) { "No resolved artifact metadata for ${result.id}" }
-    require(artifact.classifier == "android" && artifact.extension == "jar") {
+    require(artifact.classifier == (if (platform == "android") "android" else "$platform-plugin") && artifact.extension == "jar") {
         "androidPluginBundles requires an Android-classified JAR: ${result.id}"
     }
     val variantAttributes = result.variant.attributes.keySet().associate { attribute: Attribute<*> ->
@@ -45,14 +47,14 @@ internal fun resolvedAndroidBundles(
     when (val component = result.id.componentIdentifier) {
         is ModuleComponentIdentifier -> AndroidBundleArtifact(
             component.group, component.module, component.version, componentKey(component),
-            variant.displayName, variantAttributes, result.file,
+            variant.displayName, variantAttributes, result.file, platform,
         )
         is ProjectComponentIdentifier -> {
             val capability = variant.capabilities.singleOrNull()
                 ?: error("Android project bundle needs one publication-coordinate outgoing capability: $component")
             AndroidBundleArtifact(
                 capability.group, capability.name, requireNotNull(capability.version), componentKey(component),
-                variant.displayName, variantAttributes, result.file,
+                variant.displayName, variantAttributes, result.file, platform,
             )
         }
         else -> error("Android bundle needs published module/project coordinates: $component")

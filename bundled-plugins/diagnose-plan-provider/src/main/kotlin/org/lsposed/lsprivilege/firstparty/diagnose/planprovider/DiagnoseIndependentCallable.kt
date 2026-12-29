@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.firstparty.diagnose.planprovider
 
-import android.os.Process
+import org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlatform
 import kotlinx.coroutines.delay
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
@@ -21,15 +21,15 @@ class DiagnoseIndependentCallable(private val context: PluginContext) {
     fun capturePrecompiled(): () -> List<String> {
         val owner = context
         val state = PlainState()
-        val host = Process.myPid()
+        val host = DiagnosePlatform.myPid()
         val constructions = Constructions.count
         val producer = org.apache.commons.lang3.function.FailableFunction<String, List<String>, RuntimeException> { input ->
-            check(Constructions.count == if (Process.myPid() == host) constructions else 0) {
+            check(Constructions.count == if (DiagnosePlatform.myPid() == host) constructions else 0) {
                 "Captured object construction was replayed"
             }
             state.calls++
             listOf(input, owner.moduleCoordinate(), owner.module.contentSha256,
-                Process.myPid().toString(), state.calls.toString())
+                DiagnosePlatform.myPid().toString(), state.calls.toString())
         }
         val identity = org.apache.commons.lang3.function.FailableFunction.identity<List<String>, RuntimeException>()
         val composed = producer.andThen(identity)
@@ -47,7 +47,7 @@ class DiagnoseIndependentCallable(private val context: PluginContext) {
         return {
             check(values === alias)
             listOf(values.single(), owner.moduleCoordinate(),
-                owner.module.contentSha256, Process.myPid().toString())
+                owner.module.contentSha256, DiagnosePlatform.myPid().toString())
         }
     }
 
@@ -59,7 +59,7 @@ class DiagnoseIndependentCallable(private val context: PluginContext) {
             delay(1)
             check(values === alias)
             listOf(values.single(), owner.moduleCoordinate(),
-                owner.module.contentSha256, Process.myPid().toString())
+                owner.module.contentSha256, DiagnosePlatform.myPid().toString())
         }
     }
 }

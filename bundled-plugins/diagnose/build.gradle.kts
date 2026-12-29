@@ -17,11 +17,12 @@ kotlin {
         withHostTest {}
 
     }
+    jvm()
     jvmToolchain(21)
     sourceSets {
-        androidMain {
-            kotlin.srcDir("src/main/kotlin")
-            resources.srcDirs("src/main/resources", "src/main/pluginResources")
+        listOf(androidMain.get(), jvmMain.get()).forEach {
+            it.kotlin.srcDir("src/main/kotlin")
+            it.resources.srcDirs("src/main/resources", "src/main/pluginResources")
         }
         getByName("androidHostTest") {
             kotlin.srcDir("src/test/kotlin")
@@ -32,12 +33,12 @@ kotlin {
 val androidComponents = extensions.getByType<KotlinMultiplatformAndroidComponentsExtension>()
 
 dependencies {
-    add("androidMainCompileOnly", kotlin("reflect"))
-    add("androidMainImplementation", project(":plugin-devel:api"))
-    add("androidMainImplementation", project(":plugin-devel:ui-api"))
-    add("androidMainImplementation", "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
-    add("androidMainImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-    add("androidMainImplementation", "androidx.compose.material3:material3:1.5.0-beta02")
+    listOf("androidMain", "jvmMain").forEach { add("${it}CompileOnly", kotlin("reflect")) }
+    listOf("androidMain", "jvmMain").forEach { add("${it}Implementation", project(":plugin-devel:api")) }
+    listOf("androidMain", "jvmMain").forEach { add("${it}Implementation", project(":plugin-devel:ui-api")) }
+    listOf("androidMain", "jvmMain").forEach { add("${it}Implementation", "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0") }
+    listOf("androidMain", "jvmMain").forEach { add("${it}Implementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2") }
+    listOf("androidMain", "jvmMain").forEach { add("${it}Implementation", "org.jetbrains.compose.material3:material3:1.13.0") }
     add("androidHostTestImplementation", "junit:junit:4.13.2")
     add("androidHostTestRuntimeOnly", project(":bundled-plugins:diagnose-plan-provider"))
 }
@@ -230,3 +231,38 @@ androidComponents.onVariants { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildNative) { nativeDirectory }
     }
 }
+
+// Native compilation is owned by this plugin; the SDK reads the resulting JAR resources.
+val desktopOs = System.getProperty("os.name").lowercase()
+val desktopArch = System.getProperty("os.arch").let {
+    when (it) { "amd64", "x86_64" -> "x86-64"; "arm64", "aarch64" -> "aarch64"; else -> it }
+}
+val desktopPrefix = when {
+    desktopOs.startsWith("mac") -> "darwin-$desktopArch"
+    desktopOs.startsWith("windows") -> "win32-$desktopArch"
+    desktopOs.startsWith("linux") -> "linux-$desktopArch"
+    else -> error("Native build is not configured for $desktopOs")
+}
+val desktopNativeDirectory = layout.buildDirectory.dir("generated/desktop-native")
+val desktopNativeBuild = layout.buildDirectory.dir("native/desktop")
+val desktopJava = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }
+val configureDesktopNative = tasks.register<Exec>("configureDesktopNative") {
+    inputs.file("src/main/cpp/CMakeLists.txt")
+    outputs.file(desktopNativeBuild.map { it.file("CMakeCache.txt") })
+    environment("JAVA_HOME", desktopJava.get().metadata.installationPath.asFile)
+    commandLine(nativeCmake.get(), "-S", layout.projectDirectory.dir("src/main/cpp").asFile,
+        "-B", desktopNativeBuild.get().asFile, "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${desktopNativeDirectory.get().dir("native/$desktopPrefix").asFile}",
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=${desktopNativeDirectory.get().dir("native/$desktopPrefix").asFile}",
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO=${desktopNativeDirectory.get().dir("native/$desktopPrefix").asFile}",
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=${desktopNativeDirectory.get().dir("native/$desktopPrefix").asFile}")
+}
+val buildDesktopNative = tasks.register<Exec>("buildDesktopNative") {
+    dependsOn(configureDesktopNative)
+    inputs.dir("src/main/cpp")
+    val output = desktopNativeDirectory.map { it.dir("native/$desktopPrefix").asFile }
+    outputs.dir(desktopNativeDirectory)
+    doFirst { check(output.get().isDirectory || output.get().mkdirs()) }
+    commandLine(nativeCmake.get(), "--build", desktopNativeBuild.get().asFile, "--config", "RelWithDebInfo", "--parallel", "2")
+}
+kotlin.sourceSets.named("jvmMain") { resources.srcDir(buildDesktopNative) }

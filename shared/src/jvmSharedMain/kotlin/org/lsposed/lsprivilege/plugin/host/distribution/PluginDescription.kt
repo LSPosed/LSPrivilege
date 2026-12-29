@@ -29,7 +29,7 @@ internal data class PluginReleaseDescription(
     val variant: String,
 )
 
-internal data class PluginTargetDescription(val platform: String, val minimumApi: Int)
+internal data class PluginTargetDescription(val platform: String, val minimumApi: Int = 0, val minimumJava: Int = 0)
 
 internal data class PluginCodeRoot(val path: String, val order: Int)
 
@@ -92,10 +92,20 @@ internal object PluginDescriptionCodec {
         val release = PluginReleaseDescription(requiredString(releaseNode, "group"), requiredString(releaseNode, "artifact"),
             requiredString(releaseNode, "version"), requiredString(releaseNode, "variant"))
         val targetNode = root.getValue("target").jsonObject
-        require(targetNode.keys == setOf("platform", "minimumApi", "compileSdk")) { "Invalid platform target in $where" }
-        val target = PluginTargetDescription(requiredString(targetNode, "platform"),
-            targetNode.getValue("minimumApi").jsonPrimitive.intOrNull?.takeIf { it > 0 }
-                ?: error("Invalid minimumApi in $where"))
+        val platform = requiredString(targetNode, "platform")
+        val target = when (platform) {
+            "android" -> {
+                require(targetNode.keys == setOf("platform", "minimumApi", "compileSdk")) { "Invalid Android target in $where" }
+                PluginTargetDescription(platform, minimumApi = targetNode.getValue("minimumApi").jsonPrimitive.intOrNull
+                    ?.takeIf { it > 0 } ?: error("Invalid minimumApi in $where"))
+            }
+            "jvm" -> {
+                require(targetNode.keys == setOf("platform", "minimumJava")) { "Invalid JVM target in $where" }
+                PluginTargetDescription(platform, minimumJava = targetNode.getValue("minimumJava").jsonPrimitive.intOrNull
+                    ?.takeIf { it > 0 } ?: error("Invalid minimumJava in $where"))
+            }
+            else -> error("Unsupported platform in $where: $platform")
+        }
         root.getValue("hostApi").jsonObject
         val dependencyNodes = root.getValue("dependencies").jsonArray.map { it.jsonObject }
         val modules = root.getValue("modules").jsonArray.map { value ->
@@ -143,7 +153,7 @@ internal object PluginDescriptionCodec {
             val moduleId = requiredString(item, "moduleId")
             require(moduleId in moduleIds) { "Native library references missing module $moduleId in $where" }
             val path = requiredString(item, "path")
-            require(path.startsWith("jni/") && path.split('/').none { it.isEmpty() || it == "." || it == ".." }) {
+            require(path.startsWith(if (platform == "android") "jni/" else "native/") && path.split('/').none { it.isEmpty() || it == "." || it == ".." }) {
                 "Invalid native path in $where: $path"
             }
             require(item["sha256"]?.jsonPrimitive?.content?.matches(digest) == true) { "Invalid native digest in $where" }

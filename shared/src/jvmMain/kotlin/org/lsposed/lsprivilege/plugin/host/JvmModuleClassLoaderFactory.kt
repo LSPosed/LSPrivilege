@@ -7,7 +7,25 @@ import java.nio.file.Path
 import java.util.Collections
 import java.util.jar.JarFile
 
-class JvmModuleClassLoaderFactory : ModuleClassLoaderFactory {
+class JvmModuleClassLoaderFactory private constructor(private val retention: Any?) : ModuleClassLoaderFactory {
+    constructor() : this(null)
+    internal constructor(retention: PluginMaterialRetention) : this(retention as Any)
+    internal fun linkNativeDependencies(directory: Path, dependencies: List<ModuleRuntimeClassLoader>) {
+        val sources = dependencies.filterIsInstance<JvmDependencyClassLoader>().flatMap { it.nativeLibrarySearchPath }
+        val names = linkedMapOf<String, Path>()
+        sources.forEach { source -> Files.list(source).use { files ->
+            files.filter(Files::isRegularFile).forEach { file ->
+                val previous = names.putIfAbsent(file.fileName.toString(), file.toRealPath())
+                require(previous == null || previous == file.toRealPath()) { "Ambiguous native dependency: ${file.fileName}" }
+            }
+        } }
+        names.forEach { (name, source) ->
+            Files.createDirectories(directory)
+            val target = directory.resolve(name)
+            if (Files.notExists(target)) Files.createLink(target, source)
+        }
+    }
+
     override fun open(
         source: ModuleCodeSource,
         dependencies: List<ModuleRuntimeClassLoader>,
@@ -28,6 +46,7 @@ class JvmModuleClassLoaderFactory : ModuleClassLoaderFactory {
             platformLoader,
             names,
             source.nativeLibrarySearchPath,
+            retention,
         )
     }
 }
@@ -37,7 +56,8 @@ private class JvmDependencyClassLoader(
     private val dependencies: List<ModuleRuntimeClassLoader>,
     private val platformLoader: ClassLoader,
     classNames: Set<String>,
-    private val nativeLibrarySearchPath: List<Path>,
+    val nativeLibrarySearchPath: List<Path>,
+    @Suppress("unused") private val retention: Any?,
 ) : URLClassLoader(urls, ClassLoader.getPlatformClassLoader()), ModuleRuntimeClassLoader, CapturedRuntimeClassLoader {
     override var containerOrigin: PluginRuntimeSet? = null
     override val classLoader: ClassLoader get() = this
@@ -64,8 +84,13 @@ private class JvmDependencyClassLoader(
         return loaded
     }
 
+    // Closing a preparation must not invalidate objects already returned to a caller.
+    override fun close() { if (retention == null) super.close() }
+
     override fun findResource(name: String): URL? =
-        dependencies.firstNotNullOfOrNull { it.classLoader.getResource(name) } ?: super.findResource(name)
+        nativeLibrarySearchPath.firstNotNullOfOrNull { root ->
+            root.resolve(name).normalize().takeIf { it.startsWith(root) && Files.isRegularFile(it) }?.toUri()?.toURL()
+        } ?: dependencies.firstNotNullOfOrNull { it.classLoader.getResource(name) } ?: super.findResource(name)
 
     override fun findLibrary(libname: String): String? {
         val mappedName = System.mapLibraryName(libname)

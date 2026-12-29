@@ -8,6 +8,6 @@ import org.lsposed.lsprivilege.plugin.api.PluginContext
 class DiagnoseExtractor(private val context: PluginContext) {
     fun extract(input: String): String {
         require(input.isNotBlank()) { "empty extraction input" }
-        return "${context.plugin.release.version}|${android.os.Process.myPid()}|${input.trim()}"
+        return "${context.plugin.release.version}|${org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlatform.myPid()}|${input.trim()}"
     }
 }

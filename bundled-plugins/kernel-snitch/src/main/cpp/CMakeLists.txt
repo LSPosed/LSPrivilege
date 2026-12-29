@@ -3,7 +3,7 @@ project(lsprivilege_kernel_snitch LANGUAGES C)
 
 option(KS_BUILD_TESTS "Build host-portable contract tests" OFF)
 
-if(ANDROID)
+if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_library(lsprivilege_kernel_snitch SHARED kernel_snitch.c)
     target_compile_features(lsprivilege_kernel_snitch PRIVATE c_std_11)
     target_compile_definitions(lsprivilege_kernel_snitch PRIVATE _GNU_SOURCE)
@@ -14,6 +14,9 @@ if(ANDROID)
         "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map"
         -Wl,--no-undefined
     )
+    find_package(Threads REQUIRED)
+    target_link_libraries(lsprivilege_kernel_snitch PRIVATE Threads::Threads)
+    if(ANDROID)
     target_link_libraries(lsprivilege_kernel_snitch PRIVATE log)
 
     add_executable(
@@ -29,6 +32,7 @@ if(ANDROID)
     )
     target_link_options(kernel_snitch_a301so_device_test PRIVATE -Wl,--no-undefined)
     target_link_libraries(kernel_snitch_a301so_device_test PRIVATE log)
+    endif()
 endif()
 
 if(KS_BUILD_TESTS)

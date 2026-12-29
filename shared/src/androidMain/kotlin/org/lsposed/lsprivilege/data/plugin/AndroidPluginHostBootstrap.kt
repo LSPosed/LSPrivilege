@@ -177,7 +177,7 @@ internal class AndroidPluginHostBootstrap(
         val parent = runtimeRoot().resolve("prepared")
         Files.createDirectories(parent)
         val directory = Files.createTempDirectory(parent, "caller-")
-        val retention = org.lsposed.lsprivilege.plugin.host.AndroidMaterialRetention(directory.toFile())
+        val retention = org.lsposed.lsprivilege.plugin.host.PluginMaterialRetention(directory.toFile())
         try {
             val copies = arrayListOf<org.lsposed.lsprivilege.plugin.host.StandardBundleCopy>()
             manager.copyStandardPreparation(input, directory, copies::add)

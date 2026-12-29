@@ -35,7 +35,7 @@ class AndroidModuleClassLoaderFactory(
         revision: AndroidBundleRevision,
         dependencies: List<ModuleRuntimeClassLoader>,
         platformLoader: ClassLoader,
-        retention: AndroidMaterialRetention,
+        retention: PluginMaterialRetention,
     ): ModuleRuntimeClassLoader {
         val native = revision.nativeLinkDirectory?.let {
             AndroidNativeLibraryScope(revision, dependencies.filterIsInstance<AndroidDependencyClassLoader>().mapNotNull { it.nativeScope })
@@ -46,7 +46,7 @@ class AndroidModuleClassLoaderFactory(
 
     private fun open(
         roots: List<Path>, nativeDirectories: List<Path>, dependencies: List<ModuleRuntimeClassLoader>,
-        platformLoader: ClassLoader, location: String, retention: AndroidMaterialRetention? = null,
+        platformLoader: ClassLoader, location: String, retention: PluginMaterialRetention? = null,
         nativeScope: AndroidNativeLibraryScope? = null,
     ): ModuleRuntimeClassLoader {
         Files.createDirectories(optimizedDirectory)
@@ -88,7 +88,7 @@ private class AndroidDependencyClassLoader(
     private val platformLoader: ClassLoader,
     classNames: Set<String>,
     @field:androidx.annotation.Keep
-    @Suppress("unused") private val retention: AndroidMaterialRetention?,
+    @Suppress("unused") private val retention: PluginMaterialRetention?,
     nativeDirectories: List<Path>,
     val nativeScope: AndroidNativeLibraryScope?,
 ) : DexClassLoader(dexPath, optimizedDirectory, nativeLibraryPath, ClassLoader.getSystemClassLoader().parent),

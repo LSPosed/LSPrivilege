@@ -183,7 +183,7 @@ internal class PluginDistributionStorage(private val root: Path) {
         require(Files.isDirectory(content, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(content)) { "Distribution content directory is missing" }
         val jarEntries = zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".jar") }
             .sortedBy { it.name }.toList()
-        require(jarEntries.isNotEmpty()) { "Plugin distribution has no Android release JARs" }
+        require(jarEntries.isNotEmpty()) { "Plugin distribution has no release JARs" }
         val releases = arrayListOf<InstalledPluginRelease>()
         val bundles = arrayListOf<DistributionBundle>()
         val releaseIds = hashSetOf<PluginReleaseIdentity>()
@@ -195,9 +195,9 @@ internal class PluginDistributionStorage(private val root: Path) {
             require(Files.readAllBytes(installed).contentEquals(bytes)) { "Installed release bytes differ from the fixed archive: $relative" }
             val pluginConf = readPluginConf(bytes, relative)
             val description = PluginDescriptionCodec.decode(pluginConf, relative)
-            require(description.target.platform == "android") { "Unsupported plugin platform in $relative: ${description.target.platform}" }
+            require(description.target.platform in setOf("android", "jvm")) { "Unsupported plugin platform in $relative: ${description.target.platform}" }
             val release = description.release
-            require(relative == distributionReleasePath(release)) { "Release path differs from plugin.conf identity: $relative" }
+            require(relative == distributionReleasePath(release, if (description.target.platform == "android") "android" else release.variant)) { "Release path differs from plugin.conf identity: $relative" }
             val identity = PluginReleaseIdentity(release.group, release.artifact, release.version, release.variant)
             require(releaseIds.add(identity)) { "Distribution repeats plugin release identity: $identity" }
             description.modules.forEach { module ->
@@ -250,23 +250,31 @@ internal class PluginDistributionStorage(private val root: Path) {
     }
 }
 
-private fun distributionReleasePath(release: PluginReleaseDescription): String = requireArchivePath(
-    "${release.group.replace('.', '/')}/${release.artifact}/${release.version}/${release.artifact}-${release.version}-android.jar",
+private fun distributionReleasePath(release: PluginReleaseDescription, target: String): String = requireArchivePath(
+    "${release.group.replace('.', '/')}/${release.artifact}/${release.version}/${release.artifact}-${release.version}-$target.jar",
 ).toString().replace('\\', '/')
 
 /** Reads the exact plugin.conf bytes from the release path already validated by readContent. */
 internal fun distributionReleaseContent(archive: Path, identity: PluginReleaseIdentity): ByteArray {
-    val path = distributionReleasePath(PluginReleaseDescription(identity.groupId, identity.artifactId, identity.version, identity.variant))
+    val prefix = "${identity.groupId.replace('.', '/')}/${identity.artifactId}/${identity.version}/"
     return ZipFile(archive.toFile()).use { zip ->
-        val entry = requireNotNull(zip.getEntry(path)) { "Distribution is missing plugin release $identity" }
-        require(!entry.isDirectory)
-        val bytes = zip.getInputStream(entry).use { it.readBytes() }
-        val pluginConf = readPluginConf(bytes, path)
-        val parsed = PluginDescriptionCodec.decode(pluginConf, path).release
-        require(PluginReleaseIdentity(parsed.group, parsed.artifact, parsed.version, parsed.variant) == identity) {
-            "Distribution release path contains a different plugin identity"
-        }
-        pluginConf
+        val matches = zip.entries().asSequence().filter { !it.isDirectory && it.name.startsWith(prefix) && it.name.endsWith(".jar") }
+            .mapNotNull { entry ->
+                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                val pluginConf = readPluginConf(bytes, entry.name)
+                val description = PluginDescriptionCodec.decode(pluginConf, entry.name)
+                val parsed = description.release
+                if (PluginReleaseIdentity(parsed.group, parsed.artifact, parsed.version, parsed.variant) != identity) null
+                else {
+                    require(entry.name == distributionReleasePath(parsed,
+                        if (description.target.platform == "android") "android" else parsed.variant)) {
+                        "Distribution release path differs from plugin identity"
+                    }
+                    pluginConf
+                }
+            }.toList()
+        require(matches.size == 1) { "Distribution must contain exactly one plugin release $identity" }
+        matches.single()
     }
 }
 

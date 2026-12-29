@@ -47,11 +47,21 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val androidPluginArtifacts: ConfigurableFileCollection
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val hostPluginApiArtifacts: ConfigurableFileCollection
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val hostPluginUiApiArtifacts: ConfigurableFileCollection
+    @get:Input abstract val targetPlatform: Property<String>
+    @get:Input abstract val minimumJava: Property<Int>
     @get:Input abstract val compileSdk: Property<String>
     @get:Input abstract val minSdk: Property<Int>
     @get:Optional @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val nativeInspector: RegularFileProperty
     @get:Input abstract val nativePlatformLibraries: MapProperty<String, List<String>>
     @get:OutputFile abstract val androidBundle: RegularFileProperty
+
+    init {
+        targetPlatform.convention("android")
+        minimumJava.convention(21)
+        compileSdk.convention("")
+        minSdk.convention(1)
+        nativePlatformLibraries.convention(emptyMap())
+    }
 
     @TaskAction fun convert() {
         val output = androidBundle.get().asFile
@@ -59,6 +69,8 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         val work = temporaryDir.resolve("roots")
         check(!work.exists() || work.deleteRecursively()) { "Cannot clear previous D8 roots: $work" }
         check(work.mkdirs()) { "Cannot create D8 roots: $work" }
+        fun digest(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val entries = readAndroidArchive(jvmBundle.get().asFile.readBytes())
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         val moduleInputs = mapper.readTree(modulesJson.get()).map { node ->
@@ -87,13 +99,23 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
                 require(previous == null) { "Code root '$normalized' is repeated in module ${module.id}" }
             }
         }
-        val nativeFacts = AndroidNativeProjection.inspect(
+        val nativeFacts = if (targetPlatform.get() == "android") AndroidNativeProjection.inspect(
             entries,
             nativeInspector.orNull?.asFile,
             nativePlatformLibraries.get(),
             exec,
             temporaryDir,
-        )
+        ) else mapper.createObjectNode().also { facts ->
+            val native = facts.putArray("libraries")
+            entries.filterKeys { path ->
+                path.startsWith("native/") && (path.endsWith(".so") || path.endsWith(".dylib") || path.endsWith(".dll"))
+            }.toSortedMap().forEach { (path, bytes) ->
+                require(path.split('/').size == 3) { "Native JVM resource must use native/<JNA resource prefix>/<file>: $path" }
+                native.addObject().put("path", path).put("abi", path.split('/')[1])
+                    .put("sha256", digest(bytes)).put("soname", path.substringAfterLast('/'))
+                    .putArray("needed")
+            }
+        }
         val secondaryRoots = moduleInputs.drop(1).flatMap { it.codeRoots }.toSet()
         val effectiveModuleRoots = linkedMapOf<String, List<String>>()
         moduleInputs.forEach { module ->
@@ -135,8 +157,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
                 selectedClasses,
             ))
         }
-        fun digest(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
         val apiPath = "META-INF/lsprivilege/api.jar"
         val declarations = entries["META-INF/lsprivilege/declarations.json"]?.let(mapper::readTree)
             ?: mapper.createObjectNode().put("schemaVersion", 1).apply { putArray("declarations") }
@@ -293,6 +314,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         require(ownClasses.distinct().size == ownClasses.size) { "Duplicate classes across Android code roots" }
         val finalClasses = linkedSetOf<String>()
         val finalApiClasses = linkedSetOf<String>()
+        if (targetPlatform.get() == "android") {
         val programJars = roots.mapIndexed { index, root ->
             work.resolve("program-$index.jar").apply { writeBytes(writeAndroidArchive(root.classes)) }
         }
@@ -340,6 +362,14 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
                 dex.forEach { entries[root.prefix + it.name] = it.readBytes() }
             }
         }
+        } else {
+            require(targetPlatform.get() == "jvm") { "Unsupported bytecode platform: ${targetPlatform.get()}" }
+            roots.forEach { root ->
+                val names = if (root === apiRoot) finalApiClasses else finalClasses
+                root.classes.values.forEach { names += org.objectweb.asm.ClassReader(it).className.replace('/', '.') }
+                if (root === apiRoot) entries[root.path] = writeAndroidArchive(root.classes)
+            }
+        }
         val declarationsPath = "META-INF/lsprivilege/declarations.json"
         val contentMetadataPath = "META-INF/lsprivilege/content.json"
         val nativePath = "META-INF/lsprivilege/native-libraries.json"
@@ -354,8 +384,11 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         val pluginConf = mapper.createObjectNode().put("schemaVersion", 1)
         pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("release", release)
         pluginConf.put("sourceArtifactSha256", digest(jvmBundle.get().asFile.readBytes()))
-        pluginConf.putObject("target").put("platform", "android").put("minimumApi", minSdk.get())
-            .put("compileSdk", compileSdk.get())
+        pluginConf.putObject("target").also { target ->
+            target.put("platform", targetPlatform.get())
+            if (targetPlatform.get() == "android") target.put("minimumApi", minSdk.get()).put("compileSdk", compileSdk.get())
+            else target.put("minimumJava", minimumJava.get())
+        }
         pluginConf.set<com.fasterxml.jackson.databind.JsonNode>(
             "hostApi",
             mapper.readTree(resolvedHostApi(

@@ -34,6 +34,16 @@ dependencies {
     add(diagnosePluginDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginDistributionElements")))
     add(diagnosePluginRemoteRepository.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginRemoteRepositoryElements")))
 }
+val desktopPluginDistributions = configurations.create("desktopPluginDistributions") { isCanBeConsumed = false; isTransitive = false }
+dependencies {
+    listOf("diagnose-plan-provider", "kernel-snitch").forEach { plugin ->
+        add(desktopPluginDistributions.name, project(mapOf("path" to ":bundled-plugins:$plugin", "configuration" to "jvmPluginDistributionElements")))
+    }
+}
+val desktopDistributionResources = tasks.register<Sync>("stageDesktopPluginDistributions") {
+    from(desktopPluginDistributions)
+    into(layout.buildDirectory.dir("generated/desktop-plugin-test/desktop-distributions"))
+}
 val diagnoseDistributionTestResources = layout.buildDirectory.dir("generated/diagnose-distribution-test/resources")
 val stageDiagnoseDistributionTestResources = tasks.register<Sync>("stageDiagnoseDistributionTestResources") {
     from(diagnoseDataOnlyDistribution, diagnosePluginDistribution, diagnoseVersionTwoDistribution, diagnoseProviderDistribution, diagnoseProviderVersionTwoDistribution)
@@ -155,6 +165,7 @@ kotlin {
             }
         }
         getByName("jvmTest") {
+            resources.srcDir(files(layout.buildDirectory.dir("generated/desktop-plugin-test")).builtBy(desktopDistributionResources))
             resources.srcDir(files(diagnoseDistributionTestResources).builtBy(stageDiagnoseDistributionTestResources))
             dependencies {
                 implementation(project(":tools:tests:testkit"))

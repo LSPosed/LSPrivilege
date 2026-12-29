@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
-import android.os.Process
+import org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlatform
 import kotlinx.coroutines.delay
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
@@ -15,9 +15,9 @@ class DiagnoseVersionCallable(private val context: PluginContext) {
 
     fun captureNative(): () -> List<String> {
         val state = State("late-native")
-        val host = Process.myPid()
+        val host = DiagnosePlatform.myPid()
         return {
-            check(Process.myPid() != host)
+            check(DiagnosePlatform.myPid() != host)
             val loader = state.javaClass.classLoader
             val paths = listOf("libdiagnose_counter.so", "libdiagnose_state.so").map { name ->
                 java.io.File(requireNotNull(loader.getResource(name)).toURI()).canonicalPath
@@ -32,7 +32,7 @@ class DiagnoseVersionCallable(private val context: PluginContext) {
             check(paths.all(maps::contains)) { "Worker mapped a different native input" }
             val jna = Class.forName("com.sun.jna.NativeLibrary", false, loader)
             listOf(first, jnaFirst, jnaSecond, last, paths[0], paths[1],
-                if (jna.classLoader === loader) "private" else "shared", Process.myPid().toString())
+                if (jna.classLoader === loader) "private" else "shared", DiagnosePlatform.myPid().toString())
         }
     }
 
@@ -48,7 +48,7 @@ class DiagnoseVersionCallable(private val context: PluginContext) {
                 .bufferedReader().use { it.readText().trim() }
             check(capturedContext.module.moduleId == "main")
             listOf(version, capturedContext.plugin.release.version,
-                capturedContext.module.contentSha256, Process.myPid().toString(), state.label)
+                capturedContext.module.contentSha256, DiagnosePlatform.myPid().toString(), state.label)
         }
     }
 }
