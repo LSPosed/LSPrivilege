@@ -478,6 +478,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
         val parsedFile = File(filesDir, "offsets_parse.tmp")
         var tempBootFile: File? = null
         var tempXblFile: File? = null
+        var tempUefiFile: File? = null
         return try {
             if (overwrite) {
                 val pending = pendingParsedDocument
@@ -496,7 +497,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
              * going straight to the Rust extractor. */
             val isRemoteUrl = input.startsWith("http://", ignoreCase = true) ||
                 input.startsWith("https://", ignoreCase = true)
-            val (effectiveInput, effectiveXblPath) = if (isRemoteUrl) {
+            val (effectiveInput, effectiveXblPath, effectiveUefiPath) = if (isRemoteUrl) {
                 val extracted = OtaPayloadExtractor.extractPartitions(
                     url = input,
                     workDir = filesDir,
@@ -504,9 +505,14 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                 )
                 tempBootFile = extracted.bootFile
                 tempXblFile = extracted.xblConfigFile
-                Pair(extracted.bootFile.absolutePath, extracted.xblConfigFile?.absolutePath ?: xblPath)
+                tempUefiFile = extracted.uefiFile
+                Triple(
+                    extracted.bootFile.absolutePath,
+                    extracted.xblConfigFile?.absolutePath ?: xblPath,
+                    extracted.uefiFile?.absolutePath ?: uefiPath,
+                )
             } else {
-                Pair(input, xblPath)
+                Triple(input, xblPath, uefiPath)
             }
 
             parsedFile.delete()
@@ -516,9 +522,9 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
                     add("--xbl-config")
                     add(effectiveXblPath)
                 }
-                if (uefiPath != null) {
+                if (effectiveUefiPath != null) {
                     add("--uefi")
-                    add(uefiPath)
+                    add(effectiveUefiPath)
                 }
                 if (vendorBootPath != null) {
                     add("--vendor-boot")
@@ -567,6 +573,7 @@ class AndroidLSPrivilegeRepository(context: Context) : LSPrivilegeRepository {
             parsedFile.delete()
             tempBootFile?.delete()
             tempXblFile?.delete()
+            tempUefiFile?.delete()
         }
     }
 

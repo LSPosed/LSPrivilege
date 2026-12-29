@@ -377,6 +377,42 @@ const fn is_arm64_kernel_address(address: u64) -> bool {
     address >> 48 == 0xffff && address.is_multiple_of(4096)
 }
 
+const R_AARCH64_RELATIVE: u64 = 0x403;
+const RELA_ENTRY_SIZE: usize = 24;
+
+/// Recover `kallsyms_relative_base` from an arm64 Image's `R_AARCH64_RELATIVE`
+/// table when the static slot on disk is zero (`CONFIG_RANDOMIZE_BASE=y`).
+fn recover_relative_base_from_rela(image: &[u8], relative_base_offset: usize) -> Option<u64> {
+    if !relative_base_offset.is_multiple_of(ALIGN) {
+        return None;
+    }
+    let rel_off = u64::try_from(relative_base_offset).ok()?;
+    let last_start = image.len().checked_sub(RELA_ENTRY_SIZE)?;
+    let mut recovered = None;
+    let mut pos = 0usize;
+    while pos <= last_start {
+        if read_u64(image, pos + 8) == Some(R_AARCH64_RELATIVE) {
+            let r_offset = read_u64(image, pos)?;
+            let r_addend = read_u64(image, pos + 16)?;
+            if is_arm64_kernel_address(r_addend) && r_addend.checked_add(rel_off) == Some(r_offset)
+            {
+                match recovered {
+                    None => recovered = Some(r_addend),
+                    Some(existing) if existing == r_addend => {}
+                    Some(_) => return None,
+                }
+            }
+        }
+        pos += ALIGN;
+    }
+    recovered
+}
+
+struct DecodedAddresses {
+    entries: Vec<(u64, u8, String)>,
+    rela_recovered: bool,
+}
+
 /// Decode `kallsyms_offsets` + `kallsyms_relative_base` into absolute
 /// addresses, requiring a sorted table that spans exactly the image.
 fn decode_addresses(
@@ -385,7 +421,7 @@ fn decode_addresses(
     names: &[(u8, String)],
     offsets_offset: usize,
     relative_base_offset: usize,
-) -> Option<Vec<(u64, u8, String)>> {
+) -> Option<DecodedAddresses> {
     let count = names.len();
     let offsets_end = offsets_offset.checked_add(count.checked_mul(4)?)?;
     if offsets_end > image.len()
@@ -398,7 +434,15 @@ fn decode_addresses(
     {
         return None;
     }
-    let relative_base = read_u64(image, relative_base_offset)?;
+    let stored_base = read_u64(image, relative_base_offset)?;
+    let (relative_base, rela_recovered) = if stored_base == 0 {
+        (
+            recover_relative_base_from_rela(image, relative_base_offset)?,
+            true,
+        )
+    } else {
+        (stored_base, false)
+    };
     if !is_arm64_kernel_address(relative_base) {
         return None;
     }
@@ -463,18 +507,20 @@ fn decode_addresses(
         return None;
     }
 
-    Some(
-        addresses
+    Some(DecodedAddresses {
+        entries: addresses
             .into_iter()
             .zip(names)
             .map(|(address, (kind, name))| (address, *kind, name.clone()))
             .collect(),
-    )
+        rela_recovered,
+    })
 }
 
 struct Candidate {
     entries: Vec<(u64, u8, String)>,
     layout: &'static str,
+    rela_recovered: bool,
 }
 
 impl Candidate {
@@ -515,14 +561,18 @@ pub fn recover(image: &[u8], btf: Option<(usize, usize)>) -> Result<Kallsyms> {
                 ("pre-6.4", old_offsets, old_relative_base),
                 ("6.4+", new_offsets, new_relative_base),
             ] {
-                if let Some(entries) = decode_addresses(
+                if let Some(decoded) = decode_addresses(
                     image,
                     image_size,
                     &names,
                     offsets_offset,
                     relative_base_offset,
                 ) {
-                    candidates.push(Candidate { entries, layout });
+                    candidates.push(Candidate {
+                        entries: decoded.entries,
+                        layout,
+                        rela_recovered: decoded.rela_recovered,
+                    });
                 }
             }
         }
@@ -576,9 +626,14 @@ pub fn recover(image: &[u8], btf: Option<(usize, usize)>) -> Result<Kallsyms> {
         )));
     };
     eprintln!(
-        "info: kallsyms layout {} recovered ({} symbols)",
+        "info: kallsyms layout {} recovered ({} symbols{})",
         selected.layout,
-        selected.entries.len()
+        selected.entries.len(),
+        if selected.rela_recovered {
+            ", relative_base from RELA"
+        } else {
+            ""
+        }
     );
 
     let mut symbols: BTreeMap<String, BTreeSet<u64>> = BTreeMap::new();
@@ -588,4 +643,206 @@ pub fn recover(image: &[u8], btf: Option<(usize, usize)>) -> Result<Kallsyms> {
         types.entry(name).or_default().insert(kind as char);
     }
     Ok(Kallsyms { symbols, types })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEST_KIMAGE_VADDR: u64 = 0xffff_ffc0_1008_0000;
+    const TEST_IMAGE_SIZE: u64 = 0x10_0000;
+    const TEST_SYMBOL_COUNT: usize = 7 * 256 + 1;
+
+    struct Fixture {
+        image: Vec<u8>,
+        relative_base_offset: usize,
+        rela_offset: usize,
+    }
+
+    fn build_pre64_fixture(
+        stored_relative_base: u64,
+        rela_entry: Option<(u64, u64, u64)>,
+    ) -> Fixture {
+        let mut image = vec![0u8; 0x100];
+        image[0x10..0x18].copy_from_slice(&TEST_IMAGE_SIZE.to_le_bytes());
+        image[0x38..0x3c].copy_from_slice(b"ARM\x64");
+
+        // Pre-6.4 layout: kallsyms_offsets, kallsyms_relative_base,
+        // kallsyms_num_syms, kallsyms_names, kallsyms_markers,
+        // kallsyms_token_table, kallsyms_token_index.
+        for index in 0..TEST_SYMBOL_COUNT {
+            let off = if index == 0 {
+                0u32
+            } else if index == TEST_SYMBOL_COUNT - 1 {
+                TEST_IMAGE_SIZE as u32
+            } else {
+                (index * 4) as u32
+            };
+            image.extend_from_slice(&off.to_le_bytes());
+        }
+        image.resize(align_up(image.len(), ALIGN), 0);
+
+        let relative_base_offset = image.len();
+        image.extend_from_slice(&stored_relative_base.to_le_bytes());
+
+        image.extend_from_slice(&(TEST_SYMBOL_COUNT as u32).to_le_bytes());
+        image.extend_from_slice(&[0u8; 4]);
+
+        let names_start = image.len();
+        let mut markers = Vec::new();
+        for index in 0..TEST_SYMBOL_COUNT {
+            if index % 256 == 0 {
+                markers.push((image.len() - names_start) as u32);
+            }
+            let (kind, name) = match index {
+                0 => (b'T', "_text".to_string()),
+                1 => (b'T', "load_module".to_string()),
+                last if last == TEST_SYMBOL_COUNT - 1 => (b'B', "_end".to_string()),
+                _ => (b't', format!("s{index:04}")),
+            };
+            let mut encoded = Vec::with_capacity(1 + name.len());
+            encoded.push(kind);
+            encoded.extend_from_slice(name.as_bytes());
+            image.push(encoded.len() as u8);
+            image.extend_from_slice(&encoded);
+        }
+        image.resize(align_up(image.len(), ALIGN), 0);
+
+        for marker in markers {
+            image.extend_from_slice(&marker.to_le_bytes());
+        }
+        image.resize(align_up(image.len(), ALIGN), 0);
+
+        let token_table_start = image.len();
+        let mut token_offsets = Vec::with_capacity(TOKEN_COUNT);
+        for token_id in 0..TOKEN_COUNT {
+            token_offsets.push((image.len() - token_table_start) as u16);
+            let ch = if b"0123456789_abcdefghijklmnopqrstuvwxyzT".contains(&(token_id as u8)) {
+                token_id as u8
+            } else {
+                b'a'
+            };
+            image.push(ch);
+            image.push(0);
+        }
+        image.resize(align_up(image.len(), ALIGN), 0);
+        for off in token_offsets {
+            image.extend_from_slice(&off.to_le_bytes());
+        }
+
+        // Place RELA at an offset that is 8 mod 24, matching real 5.4.281-qgki images.
+        let mut rela_offset = align_up(image.len() + 16, ALIGN);
+        if rela_offset % RELA_ENTRY_SIZE != 8 {
+            rela_offset += (8 + RELA_ENTRY_SIZE - rela_offset % RELA_ENTRY_SIZE) % RELA_ENTRY_SIZE;
+        }
+        image.resize(rela_offset + RELA_ENTRY_SIZE * 2, 0);
+        if let Some((r_offset, r_info, r_addend)) = rela_entry {
+            image[rela_offset..rela_offset + 8].copy_from_slice(&r_offset.to_le_bytes());
+            image[rela_offset + 8..rela_offset + 16].copy_from_slice(&r_info.to_le_bytes());
+            image[rela_offset + 16..rela_offset + 24].copy_from_slice(&r_addend.to_le_bytes());
+        }
+
+        Fixture {
+            image,
+            relative_base_offset,
+            rela_offset,
+        }
+    }
+
+    #[test]
+    fn recover_pre64_zero_relative_base_from_rela() {
+        let base_off = build_pre64_fixture(0, None).relative_base_offset;
+        let fixture = build_pre64_fixture(
+            0,
+            Some((
+                TEST_KIMAGE_VADDR + base_off as u64,
+                R_AARCH64_RELATIVE,
+                TEST_KIMAGE_VADDR,
+            )),
+        );
+        assert_eq!(fixture.relative_base_offset, base_off);
+        assert_eq!(fixture.rela_offset % RELA_ENTRY_SIZE, 8);
+        assert!((fixture.image.len() as u64) < TEST_IMAGE_SIZE);
+
+        let ks = recover(&fixture.image, None).expect("RELA recovery must succeed");
+        assert_eq!(
+            crate::kallsyms::unique(&ks.symbols, "_text"),
+            Some(TEST_KIMAGE_VADDR)
+        );
+        assert_eq!(
+            crate::kallsyms::unique(&ks.symbols, "_end"),
+            Some(TEST_KIMAGE_VADDR + TEST_IMAGE_SIZE)
+        );
+        assert_eq!(
+            crate::kallsyms::unique(&ks.symbols, "load_module"),
+            Some(TEST_KIMAGE_VADDR + 4)
+        );
+        assert_eq!(ks.symbols.len(), TEST_SYMBOL_COUNT);
+    }
+
+    #[test]
+    fn recover_rejects_zero_relative_base_without_matching_rela() {
+        let fixture = build_pre64_fixture(0, None);
+        let err = recover(&fixture.image, None).expect_err("zero base without RELA must fail");
+        assert!(
+            err.to_string().contains("no kallsyms table found"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn recover_rejects_corrupt_or_misaligned_rela() {
+        let base_off = build_pre64_fixture(0, None).relative_base_offset as u64;
+        let valid_offset = TEST_KIMAGE_VADDR + base_off;
+
+        let wrong_info = build_pre64_fixture(0, Some((valid_offset, 0x402, TEST_KIMAGE_VADDR)));
+        assert!(recover(&wrong_info.image, None).is_err());
+
+        let wrong_offset = build_pre64_fixture(
+            0,
+            Some((valid_offset + 8, R_AARCH64_RELATIVE, TEST_KIMAGE_VADDR)),
+        );
+        assert!(recover(&wrong_offset.image, None).is_err());
+
+        let unaligned_addend = build_pre64_fixture(
+            0,
+            Some((
+                valid_offset + 0x100,
+                R_AARCH64_RELATIVE,
+                TEST_KIMAGE_VADDR + 0x100,
+            )),
+        );
+        assert!(recover(&unaligned_addend.image, None).is_err());
+
+        // Shift the valid entry by 4 bytes so it is no longer 8-byte aligned.
+        let mut misaligned = build_pre64_fixture(0, None);
+        let pos = misaligned.rela_offset + 4;
+        misaligned.image[pos..pos + 8].copy_from_slice(&valid_offset.to_le_bytes());
+        misaligned.image[pos + 8..pos + 16].copy_from_slice(&R_AARCH64_RELATIVE.to_le_bytes());
+        misaligned.image[pos + 16..pos + 24].copy_from_slice(&TEST_KIMAGE_VADDR.to_le_bytes());
+        assert!(recover(&misaligned.image, None).is_err());
+
+        // Two conflicting R_AARCH64_RELATIVE entries targeting relative_base_offset.
+        let mut conflicting = build_pre64_fixture(
+            0,
+            Some((valid_offset, R_AARCH64_RELATIVE, TEST_KIMAGE_VADDR)),
+        );
+        let other_base = TEST_KIMAGE_VADDR + 0x10_0000;
+        let pos2 = conflicting.rela_offset + RELA_ENTRY_SIZE;
+        conflicting.image[pos2..pos2 + 8].copy_from_slice(&(other_base + base_off).to_le_bytes());
+        conflicting.image[pos2 + 8..pos2 + 16].copy_from_slice(&R_AARCH64_RELATIVE.to_le_bytes());
+        conflicting.image[pos2 + 16..pos2 + 24].copy_from_slice(&other_base.to_le_bytes());
+        assert!(recover(&conflicting.image, None).is_err());
+    }
+
+    #[test]
+    fn recover_keeps_nonzero_relative_base_without_rela() {
+        let fixture = build_pre64_fixture(TEST_KIMAGE_VADDR, None);
+        let ks = recover(&fixture.image, None).expect("nonzero static base must keep working");
+        assert_eq!(
+            crate::kallsyms::unique(&ks.symbols, "_text"),
+            Some(TEST_KIMAGE_VADDR)
+        );
+        assert_eq!(ks.symbols.len(), TEST_SYMBOL_COUNT);
+    }
 }
