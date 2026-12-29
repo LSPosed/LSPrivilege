@@ -83,8 +83,8 @@ dependencies {
     listOf("androidMain", "jvmMain").forEach { add("${it}CompileOnly", files(precompiledFunctions)) }
     add(privateJna.name, "net.java.dev.jna:jna:5.19.1@aar")
     add("androidMainCompileOnly", rootProject.findProject(":bundled-plugins:diagnose")?.let {
-        project(mapOf("path" to it.path, "configuration" to "androidPluginJvmApiElements"))
-    } ?: "org.lsposed.lsprivilege.firstparty:diagnose:1.0.0:jvm@jar")
+        project(mapOf("path" to it.path, "configuration" to "androidPluginReferenceElements"))
+    } ?: "org.lsposed.lsprivilege.firstparty:diagnose-android-references:1.0.0")
     listOf("androidMain", "jvmMain").forEach { add("${it}Implementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2") }
     add(
         "androidPluginBundles",
@@ -179,8 +179,8 @@ androidComponents.onVariants { variant ->
 // The ordinary JVM compilation and its matching distribution carry the same exact dependency.
 dependencies {
     add("jvmMainCompileOnly", rootProject.findProject(":bundled-plugins:diagnose")?.let {
-        project(mapOf("path" to it.path, "configuration" to "jvmRuntimeElements"))
-    } ?: "org.lsposed.lsprivilege.firstparty:diagnose-jvm:1.0.0")
+        project(mapOf("path" to it.path, "configuration" to "jvmPluginReferenceElements"))
+    } ?: "org.lsposed.lsprivilege.firstparty:diagnose-jvm-references:1.0.0")
     add("jvmPluginBundles", rootProject.findProject(":bundled-plugins:diagnose")?.let {
         project(mapOf("path" to it.path, "configuration" to "jvmPluginBundleElements"))
     } ?: "org.lsposed.lsprivilege.firstparty:diagnose:1.0.0:jvm-plugin@jar")

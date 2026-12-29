@@ -7,6 +7,26 @@ plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
     id("org.jetbrains.kotlin.plugin.compose")
+    `maven-publish`
+}
+
+group = providers.gradleProperty("pluginSdkGroup").getOrElse("org.lsposed.lsprivilege")
+version = providers.gradleProperty("pluginSdkVersion").getOrElse("unspecified")
+
+publishing {
+    providers.gradleProperty("pluginSdkPublishRepository").orNull?.let { destination ->
+        repositories { maven { name = "pluginSdkRepository"; url = uri(destination) } }
+    }
+}
+afterEvaluate {
+    publishing.publications.withType<MavenPublication>().configureEach {
+        artifactId = "lsprivilege-plugin-ui-api" + if (name == "kotlinMultiplatform") "" else "-$name"
+    }
+}
+val sdkPublicationVersion = version.toString()
+tasks.withType<org.gradle.api.publish.maven.tasks.AbstractPublishToMaven>().configureEach {
+    val versionToPublish = sdkPublicationVersion
+    doFirst { require(versionToPublish != "unspecified") { "Set pluginSdkVersion before publishing UI API" } }
 }
 
 abstract class VerifyUiApiDumpTask : DefaultTask() {

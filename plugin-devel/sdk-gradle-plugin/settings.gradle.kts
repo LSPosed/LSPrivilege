@@ -14,3 +14,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "lsprivilege-sdk"
+
+include(":sdk-core")
+project(":sdk-core").projectDir = file("../sdk-core")

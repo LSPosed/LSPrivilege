@@ -33,8 +33,4 @@ abstract class NativeLibraryInput {
         platform.set(if (path.startsWith("jni/")) "android" else "jvm")
     }
 
-    internal companion object {
-        fun isLibrary(name: String): Boolean = name.endsWith(".so") || name.contains(".so.") ||
-            name.endsWith(".dylib") || name.endsWith(".dll")
-    }
 }

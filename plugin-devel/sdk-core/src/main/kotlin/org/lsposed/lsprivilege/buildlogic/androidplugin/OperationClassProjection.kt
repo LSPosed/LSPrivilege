@@ -280,6 +280,7 @@ internal object OperationClassProjection {
                         forwarding(implementationBridge, body.name, stub.name, defaultImplementationDescriptor(name, stub.desc), Opcodes.INVOKESTATIC)
                         body.methods.add(implementationBridge)
                     }
+                    OperationContractMetadata.copy(original, canonical)
                     api["$name.class"] = bytes(canonical)
                     implementation["${body.name}.class"] = implementationBytes(body)
                 }

@@ -30,12 +30,11 @@ java {
 }
 
 dependencies {
+    implementation(project(":sdk-core"))
     implementation("com.android.tools.build:gradle:9.5.3")
     implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
-    compileOnly("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.5.0")
     implementation("com.google.devtools.ksp:symbol-processing-gradle-plugin:2.3.14")
     implementation("com.fasterxml.jackson.core:jackson-databind:2.20.1")
-    implementation("org.smali:dexlib2:2.5.2")
     implementation("org.ow2.asm:asm-commons:9.9")
     implementation("org.ow2.asm:asm-tree:9.9")
 }

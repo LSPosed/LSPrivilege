@@ -8,7 +8,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /** A root's logical entries, not all descriptor-bearing classes physically below its prefix. */
-internal class AndroidCodeRoot(
+class AndroidCodeRoot(
     val path: String,
     val prefix: String?,
     val entries: LinkedHashMap<String, ByteArray>,
@@ -19,7 +19,7 @@ internal class AndroidCodeRoot(
     }
 }
 
-internal fun defaultAndroidCodeRoots(entries: Map<String, ByteArray>, moduleRoots: Set<String>): List<String> {
+fun defaultAndroidCodeRoots(entries: Map<String, ByteArray>, moduleRoots: Set<String>): List<String> {
     val canonicalModuleRoots = moduleRoots.mapTo(hashSetOf(), ::canonicalAndroidCodeRoot)
     return listOf(".") + entries.keys.asSequence()
         .filter { it.startsWith("libs/") && it.endsWith(".jar") && it.removePrefix("libs/").none { char -> char == '/' } }
@@ -27,12 +27,12 @@ internal fun defaultAndroidCodeRoots(entries: Map<String, ByteArray>, moduleRoot
         .filterNot { path -> canonicalAndroidCodeRoot(path) in canonicalModuleRoots }
 }
 
-internal fun canonicalAndroidCodeRoot(path: String): String = when {
+fun canonicalAndroidCodeRoot(path: String): String = when {
     path == "/" || path == "." -> "."
     else -> path.trimEnd('/')
 }
 
-internal fun androidCodeRoots(entries: LinkedHashMap<String, ByteArray>, selectedRoots: List<String>): List<AndroidCodeRoot> {
+fun androidCodeRoots(entries: LinkedHashMap<String, ByteArray>, selectedRoots: List<String>): List<AndroidCodeRoot> {
     val roots = selectedRoots.map(::canonicalAndroidCodeRoot)
     require(roots.distinct().size == roots.size) { "Code roots must not repeat" }
     roots.forEach { path ->
@@ -55,7 +55,7 @@ internal fun androidCodeRoots(entries: LinkedHashMap<String, ByteArray>, selecte
         }
 }
 
-internal fun readAndroidArchive(bytes: ByteArray): LinkedHashMap<String, ByteArray> = linkedMapOf<String, ByteArray>().apply {
+fun readAndroidArchive(bytes: ByteArray): LinkedHashMap<String, ByteArray> = linkedMapOf<String, ByteArray>().apply {
     ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
         while (true) {
             val entry = zip.nextEntry ?: break
@@ -64,7 +64,7 @@ internal fun readAndroidArchive(bytes: ByteArray): LinkedHashMap<String, ByteArr
     }
 }
 
-internal fun writeAndroidArchive(entries: Map<String, ByteArray>): ByteArray = ByteArrayOutputStream().also { output ->
+fun writeAndroidArchive(entries: Map<String, ByteArray>): ByteArray = ByteArrayOutputStream().also { output ->
     ZipOutputStream(output).use { zip ->
         entries.forEach { (path, bytes) ->
             zip.putNextEntry(ZipEntry(path).apply { time = 0 })

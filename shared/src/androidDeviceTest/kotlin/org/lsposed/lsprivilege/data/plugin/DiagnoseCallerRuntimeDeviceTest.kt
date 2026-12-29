@@ -1104,7 +1104,7 @@ class DiagnoseCallerRuntimeDeviceTest {
     @Test
     fun customCallerUsesExactLocalExtractorWithoutStartingContainer() {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
-        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-custom-local-").toFile()
+        val root = Files.createTempDirectory(application.noBackupFilesDir.canonicalFile.toPath(), "diagnose-custom-local-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
             override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
@@ -1122,10 +1122,13 @@ class DiagnoseCallerRuntimeDeviceTest {
                 manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                     PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
             }
-            fun identity(distribution: InstalledPluginDistribution) =
-                InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+            fun identity(distribution: InstalledPluginDistribution): InstalledFeatureIdentity {
+                val artifact = if (distribution === distributions.last()) "diagnose-plan-provider" else "diagnose"
+                return InstalledFeatureIdentity(distribution.archiveSha256,
+                    distribution.releases.single { it.identity.artifactId == artifact }.identity)
+            }
             fun publication(distribution: InstalledPluginDistribution, id: String): StandardPublicationRef {
-                val (bundle, declaration) = distribution.declarationCatalog.single().modules.flatMap { bundle ->
+                val (bundle, declaration) = distribution.declarationCatalog.single { it.release == identity(distribution).release }.modules.flatMap { bundle ->
                     (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
                 }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == id }
                 return StandardPublicationRef(identity(distribution), bundle.moduleId, bundle.bundle.sha256,
@@ -1150,6 +1153,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             calls.forEachIndexed { index, call ->
                 val method = call.javaClass.getMethod("run", String::class.java)
                 assertEquals("$pid|${index + 1}.0.0|$pid|probe", method.invoke(call, "  probe  "))
+                assertEquals("PROBE", call.javaClass.getMethod("contractRoundTrip", String::class.java).invoke(call, "  probe  "))
                 val failure = assertThrows(InvocationTargetException::class.java) { method.invoke(call, " ") }
                 assertTrue(failure.cause is IllegalArgumentException)
                 assertEquals("empty extraction input", failure.cause!!.message)

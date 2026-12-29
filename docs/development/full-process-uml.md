@@ -60,14 +60,16 @@
 
 ```mermaid
 flowchart TB
-  subgraph BUILD[Gradle 与 package producer]
+  subgraph BUILD[构建系统无关 SDK 核心与 Gradle 适配]
     direction LR
     API[":plugin-devel:api\nplugin ABI\n@Operation / @Contribution · typed Operation proxy\nExtension Point / PluginContext / runtime contracts"]
     SCHEMA["approved unified plugin.conf model\nSDK generated facts"]
     COREPKG[":shared jvmSharedMain\nPluginDescriptionCodec + declaration catalog\nexact release / module / archive identity"]
     SDKAPI["plugin/module/extension identity + scoped runtime\nOperation / Attack / Provider contracts and generated proxy ABI\nPluginContext · ResourceLibrary · committed API dump"]
     OPKSP[":plugin-devel:operation-ksp<br/>business declarations + contract shape<br/>generated constructor/object/factory entry<br/>ordinary class/function Operations; no DS or dispatcher generation"]
-    PKGPRODUCER["plugin-devel/sdk-gradle-plugin<br/>sole org.lsposed.lsprivilege.plugin-sdk<br/>root settings includeBuild<br/>SDK source/build/output under plugin-devel"]
+    PKGPRODUCER["plugin-devel/sdk-gradle-plugin<br/>sole org.lsposed.lsprivilege.plugin-sdk<br/>KMP resolved inputs / task wiring / standard publications"]
+    SDKCORE["plugin-devel/sdk-core<br/>shared ASM + kotlin-metadata projection<br/>factory compiler plugin / bundle builder<br/>plain library + reference CLI; no Gradle runtime"]
+    OPREFERENCE["pure class API + origins<br/>deterministic compile-only view + dependency metadata<br/>same canonical classes as packaged api.jar"]
     DIAGNOSEPKG[":bundled-plugins:diagnose<br/>direct concrete Operation + extension point/contributions<br/>Attack / AttackUiProfile"]
     PLANPROVIDERPKG["independent plan Provider package<br/>pluginId=diagnose-plan-provider"]
     KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter<br/>ARM64 DSO · one exported exact-size primitive"]
@@ -92,7 +94,11 @@ flowchart TB
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE
     KSNITCHPKG --> PACKAGE
-    PKGPRODUCER --> PACKAGE --> APKASSET
+    PKGPRODUCER --> SDKCORE --> PACKAGE --> APKASSET
+    OPKSP --> SDKCORE
+    SDKCORE --> OPREFERENCE --> PLANPROVIDERPKG
+    PACKAGE --> RUNTIMETYPES["runtime-types.jar: existing exact shared type material<br/>Android DEX / JVM classes; api.jar remains JVM identity"]
+    RUNTIMETYPES --> HOST
     SDKAPI --> UIAPI
     UIAPI --> HOST
     SDKAPI --> TESTKIT

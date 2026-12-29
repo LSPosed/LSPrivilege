@@ -3,10 +3,6 @@ package org.lsposed.lsprivilege.buildlogic.androidplugin
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.KotlinMultiplatformAndroidComponentsExtension
 import org.gradle.api.Project
-import org.gradle.api.attributes.Category
-import org.gradle.api.attributes.LibraryElements
-import org.gradle.api.attributes.Usage
-import org.gradle.api.attributes.java.TargetJvmEnvironment
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
@@ -23,19 +19,6 @@ internal fun configureAndroidLibraryProducer(
 ): Provider<RegularFile> = with(project) {
     val components = extensions.getByType(KotlinMultiplatformAndroidComponentsExtension::class.java)
     val output = objects.fileProperty()
-    configurations.create("androidPluginJvmApiElements") {
-        isCanBeResolved = false
-        isCanBeConsumed = true
-        listOf("commonMainApi", "androidMainApi").mapNotNull { configurations.findByName(it) }.forEach { extendsFrom(it) }
-        attributes {
-            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, Category.LIBRARY))
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, Usage.JAVA_API))
-            attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
-                objects.named(TargetJvmEnvironment::class.java, TargetJvmEnvironment.ANDROID))
-            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements::class.java, LibraryElements.JAR))
-        }
-        outgoing.artifact(output) { classifier = "jvm"; this.extension = "jar" }
-    }
     extension.sdkDirectory.convention(components.sdkComponents.sdkDirectory)
     components.finalizeDsl { dsl ->
         if (dsl.namespace.isNullOrBlank()) {

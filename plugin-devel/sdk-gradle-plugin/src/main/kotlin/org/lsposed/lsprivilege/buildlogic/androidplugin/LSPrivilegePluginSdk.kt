@@ -80,7 +80,9 @@ open class AndroidPluginModule internal constructor(val id: String) {
 }
 
 /** Reads standard KMP artifacts and publishes the single plugin description. */
-class LSPrivilegePluginSdk : Plugin<Project> {
+class LSPrivilegePluginSdk @Inject constructor(
+    private val componentFactory: org.gradle.api.component.SoftwareComponentFactory,
+) : Plugin<Project> {
     override fun apply(project: Project): Unit = with(project) {
         require(pluginManager.hasPlugin("org.jetbrains.kotlin.multiplatform")) {
             "Apply Kotlin Multiplatform before org.lsposed.lsprivilege.plugin-sdk"
@@ -123,12 +125,21 @@ class LSPrivilegePluginSdk : Plugin<Project> {
             }
             Triple(extension.group, extension.id, extension.version)
         }
+        val referencePublications = arrayListOf<Triple<MavenPublication, String, org.gradle.api.provider.Provider<String>>>()
         afterEvaluate {
             val identity = coordinates.get()
             publication.get().apply {
                 groupId = identity.first
                 artifactId = identity.second
                 version = identity.third
+            }
+            referencePublications.forEach { (reference, targetName, compileConfiguration) ->
+                reference.groupId = identity.first
+                reference.artifactId = "${identity.second}-$targetName-references"
+                reference.version = identity.third
+                reference.versionMapping {
+                    usage(org.gradle.api.attributes.Usage.JAVA_API) { fromResolutionOf(compileConfiguration.get()) }
+                }
             }
         }
         val processor = configurations.create("androidPluginProcessor") {
@@ -271,6 +282,39 @@ class LSPrivilegePluginSdk : Plugin<Project> {
                 compilation!!.defaultSourceSet.resources.srcDir(content.flatMap { it.outputDirectory })
                 tasks.named(jvm.artifactsTaskName, Jar::class.java).flatMap { it.archiveFile }
             }
+            val references = tasks.register("${taskPrefix}References", OperationReferenceTask::class.java) {
+                producer.set(bundleFile)
+                modulesJson.set(moduleModelJson)
+                releaseJson.set(releaseModelJson)
+                api.set(layout.buildDirectory.file("outputs/$targetName-plugin/references/api.jar"))
+                compileOnly.set(layout.buildDirectory.file("outputs/$targetName-plugin/references/compile-only.jar"))
+            }
+            val referenceElements = configurations.create("${taskPrefix}ReferenceElements") {
+                isCanBeResolved = false
+                isCanBeConsumed = true
+                listOf("commonMainApi", "${targetName}MainApi", "commonMainCompileOnly", "${targetName}MainCompileOnly",
+                    "commonMainImplementation", "${targetName}MainImplementation")
+                    .mapNotNull { configurations.findByName(it) }.forEach { extendsFrom(it) }
+                attributes {
+                    attribute(org.gradle.api.attributes.java.TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                        objects.named(org.gradle.api.attributes.java.TargetJvmEnvironment::class.java,
+                            if (jvm == null) org.gradle.api.attributes.java.TargetJvmEnvironment.ANDROID
+                            else org.gradle.api.attributes.java.TargetJvmEnvironment.STANDARD_JVM))
+                    attribute(org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE,
+                        objects.named(org.gradle.api.attributes.Usage::class.java, org.gradle.api.attributes.Usage.JAVA_API))
+                    attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements::class.java, LibraryElements.JAR))
+                }
+                outgoing.artifact(references.flatMap { it.compileOnly }) { this.extension = "jar" }
+            }
+            val referenceComponent = componentFactory.adhoc("${taskPrefix}References")
+            components.add(referenceComponent)
+            referenceComponent.addVariantsFromConfiguration(referenceElements) { mapToMavenScope("compile") }
+            val referencePublication = extensions.getByType(PublishingExtension::class.java).publications
+                .create("${targetName}PluginReferences", MavenPublication::class.java) {
+                    from(referenceComponent)
+                    artifact(references.flatMap { it.api }) { classifier = "api"; this.extension = "jar" }
+                }
+            referencePublications += Triple(referencePublication, targetName, compileConfigurationName)
             val android = tasks.register("${taskPrefix}Bundle", AndroidDexBundleTask::class.java) {
                 group = "build"
                 description = "Build the $platform plugin bundle and its unified plugin.conf description."
@@ -338,7 +382,6 @@ class LSPrivilegePluginSdk : Plugin<Project> {
             }
             publication.configure {
                 artifact(android.flatMap { it.androidBundle }) { classifier = if (jvm == null) "android" else "$targetName-plugin"; this.extension = "jar" }
-                if (jvm == null) artifact(bundleFile) { classifier = "jvm"; this.extension = "jar" }
             }
             configurations.create("${taskPrefix}BundleElements") {
                 isCanBeResolved = false

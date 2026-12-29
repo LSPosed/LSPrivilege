@@ -80,7 +80,7 @@ internal object PluginDescriptionCodec {
         val root = json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)).jsonObject
         require(root.keys == setOf("schemaVersion", "release", "sourceArtifactSha256", "target", "hostApi", "dependencies",
             "modules", "declarations", "data", "content", "nativeLibraries")) { "Unexpected plugin.conf fields in $where" }
-        require(root.getValue("schemaVersion").jsonPrimitive.intOrNull == 1) { "Unsupported plugin.conf schema in $where" }
+        require(root.getValue("schemaVersion").jsonPrimitive.intOrNull == 2) { "Unsupported plugin.conf schema in $where; rebuild the plugin with the current SDK" }
         require(root.getValue("sourceArtifactSha256").jsonPrimitive.content.matches(digest)) {
             "Invalid source artifact identity in $where"
         }

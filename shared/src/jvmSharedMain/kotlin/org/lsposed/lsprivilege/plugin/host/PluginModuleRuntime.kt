@@ -145,7 +145,7 @@ class PluginModuleRuntime private constructor(
                 val types = requireNotNull(copy.module).apiTypes
                 if (types.isEmpty()) null else {
                     val bytes = java.util.jar.JarFile(copy.source.toFile()).use { archive ->
-                        archive.getInputStream(requireNotNull(archive.getJarEntry("META-INF/lsprivilege/api.jar")) {
+                        archive.getInputStream(requireNotNull(archive.getJarEntry("META-INF/lsprivilege/runtime-types.jar")) {
                             "Missing shared API bytes for ${copy.location}"
                         }).use { it.readBytes() }
                     }

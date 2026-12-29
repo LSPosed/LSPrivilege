@@ -1,15 +1,13 @@
 package org.lsposed.lsprivilege.buildlogic.androidplugin
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
-import org.gradle.process.ExecOperations
 
 /** One projection step for native files from either JVM JAR or AGP AAR producers. */
 internal object AndroidNativeProjection {
     fun inspect(entries: Map<String, ByteArray>, inspector: File?, platform: Map<String, List<String>>,
-                exec: ExecOperations, temporaryDirectory: File): com.fasterxml.jackson.databind.node.ObjectNode? {
+                temporaryDirectory: File, runTool: (List<String>) -> ByteArray): com.fasterxml.jackson.databind.node.ObjectNode? {
         val libraries = entries.filterKeys { it.startsWith("jni/") && it.endsWith(".so") }
         if (libraries.isEmpty()) return null
         val tool = requireNotNull(inspector) { "Native bundle requires the selected NDK ELF inspector" }
@@ -20,12 +18,8 @@ internal object AndroidNativeProjection {
             val parts = path.split('/')
             require(parts.size >= 3 && parts.none { it.isEmpty() || it == ".." }) { "Invalid native archive path: $path" }
             val library = temporaryDirectory.resolve("native-inspect/$path").apply { parentFile.mkdirs(); writeBytes(bytes) }
-            val output = ByteArrayOutputStream()
-            exec.exec {
-                commandLine(tool, "--elf-output-style=JSON", "--file-header", "--dynamic-table", library)
-                standardOutput = output
-            }.assertNormalExitValue()
-            val inspection = mapper.readTree(output.toByteArray()).single()
+            val inspection = mapper.readTree(runTool(listOf(tool.absolutePath, "--elf-output-style=JSON",
+                "--file-header", "--dynamic-table", library.absolutePath))).single()
             val expected = mapOf("armeabi-v7a" to (1 to 40), "arm64-v8a" to (2 to 183),
                 "x86" to (1 to 3), "x86_64" to (2 to 62)).getValue(parts[1])
             val header = inspection.path("ElfHeader")

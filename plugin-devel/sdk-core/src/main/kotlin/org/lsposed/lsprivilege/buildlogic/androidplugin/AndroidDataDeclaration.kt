@@ -26,7 +26,7 @@ class AndroidDataDeclaration {
             "displayName" to displayName, "mediaType" to mediaType)) == null) { "Repeated packaged Resource: $id" }
     }
 
-    internal fun json(): String = ObjectMapper().writeValueAsString(mapOf(
+    fun json(): String = ObjectMapper().writeValueAsString(mapOf(
         "schemaVersion" to 1,
         "artifacts" to artifacts.values.toList(),
         "resources" to resources.values.toList(),
