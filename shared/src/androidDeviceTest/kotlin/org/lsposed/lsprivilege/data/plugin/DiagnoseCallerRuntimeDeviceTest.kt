@@ -895,6 +895,29 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
+    fun nativeCallerReleasesMaterialAfterJniAndJnaCalls() = runBlocking {
+        assertCallerReclaimed(useResource = false, useNative = true)
+    }
+
+    @Test
+    fun repeatedCallerReleaseRecordsResourceTrend() = runBlocking {
+        repeat(3) { round ->
+            assertCallerReclaimed(useResource = false, measurePrepare = true)
+            val descriptors = File("/proc/self/fd").listFiles().orEmpty().mapNotNull { file ->
+                runCatching { Files.readSymbolicLink(file.toPath()).toString() }.getOrNull()
+            }.sorted()
+            val threads = File("/proc/self/task").listFiles().orEmpty().mapNotNull { directory ->
+                runCatching { directory.resolve("comm").readText().trim() }.getOrNull()
+            }.sorted()
+            val rss = File("/proc/self/status").readLines().single { it.startsWith("VmRSS:") }.trim()
+            android.util.Log.i("DiagnoseReclamation", "round=$round $rss fd=${descriptors.size} threads=${threads.size}")
+            android.util.Log.i("DiagnoseReclamation", "round=$round descriptors=$descriptors")
+            android.util.Log.i("DiagnoseReclamation", "round=$round threads=$threads")
+            assertTrue("Retired caller files must not remain open", descriptors.none { "diagnose-reclamation-" in it })
+        }
+    }
+
+    @Test
     fun resourceImportUsesSelectedConverterWithoutCallerFacts() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-converter-").toFile()
@@ -1267,16 +1290,19 @@ class DiagnoseCallerRuntimeDeviceTest {
         }
     }
 
-    private suspend fun assertCallerReclaimed(useResource: Boolean) {
+    private suspend fun assertCallerReclaimed(useResource: Boolean, useNative: Boolean = false, measurePrepare: Boolean = false) {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-reclamation-").toFile()
         try {
+            val started = System.nanoTime()
             val captured = prepareReleasedCaller(application, root)
+            if (measurePrepare) android.util.Log.i("DiagnoseReclamation", "captureNanos=${System.nanoTime() - started}")
             repeat(3) { System.gc(); kotlinx.coroutines.delay(20) }
             assertTrue(captured.directory.isDirectory)
             assertEquals(null, captured.collected.poll())
             assertTrue(readRetainedIdentity(captured).contains("diagnose"))
             if (useResource) assertEquals(listOf("1.0.0"), readRetainedResource(captured))
+            if (useNative) readRetainedNative(captured)
             captured.product.set(null)
             withTimeout(15_000) {
                 while (captured.collected.poll() == null) {
@@ -1304,6 +1330,17 @@ class DiagnoseCallerRuntimeDeviceTest {
     private fun readRetainedIdentity(captured: ReleasedCaller): String {
         val product = requireNotNull(captured.product.get())
         return product.javaClass.getMethod("identity").invoke(product) as String
+    }
+
+    private fun readRetainedNative(captured: ReleasedCaller) {
+        // Keep reflection and native-call locals outside the frame observing collection.
+        val product = requireNotNull(captured.product.get())
+        val jni = product.javaClass.getMethod("nativeSnapshot")
+        val jna = product.javaClass.getMethod("jnaSnapshot")
+        assertEquals("one:1", jni.invoke(product))
+        val first = (jna.invoke(product) as String).substringAfter(':').toInt()
+        assertEquals(first + 1, (jna.invoke(product) as String).substringAfter(':').toInt())
+        assertTrue(captured.directory.isDirectory)
     }
 
     private fun prepareReleasedCaller(application: Context, root: File, openData: Boolean = false): ReleasedCaller {
