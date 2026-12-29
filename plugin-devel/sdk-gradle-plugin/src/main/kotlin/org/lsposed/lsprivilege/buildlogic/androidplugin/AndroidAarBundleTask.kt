@@ -3,8 +3,6 @@ package org.lsposed.lsprivilege.buildlogic.androidplugin
 import java.util.zip.ZipFile
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.provider.Property
-import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -13,14 +11,9 @@ import org.gradle.api.tasks.TaskAction
 
 abstract class AndroidAarBundleTask : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val aar: RegularFileProperty
-    @get:Input abstract val configuredMinSdk: Property<Int>
-    @get:Input abstract val minimumVariantSdk: Property<Int>
     @get:OutputFile abstract val jvmBundle: RegularFileProperty
 
     @TaskAction fun buildBundle() {
-        require(configuredMinSdk.get() >= minimumVariantSdk.get()) {
-            "androidPlugin.minSdk is below the selected AGP variant"
-        }
         val entries = linkedMapOf<String, ByteArray>()
         ZipFile(aar.get().asFile).use { archive ->
             archive.getEntry("classes.jar")?.let { classesJar ->

@@ -25,13 +25,7 @@ internal object DiagnoseContextServices {
     private val artifactKindKey = stringPreferencesKey("diagnose.artifact.kind")
     private val artifactDigestKey = stringPreferencesKey("diagnose.artifact.digest")
 
-    private val resourceType = org.lsposed.lsprivilege.plugin.api.ResourceType.of(
-        "diagnose.frozen.resource",
-        codec = object : org.lsposed.lsprivilege.plugin.api.ResourceCodec<String> {
-            override fun encode(value: String) = value.encodeToByteArray()
-            override fun decode(bytes: ByteArray) = bytes.decodeToString()
-        },
-    )
+    private val resourceType = org.lsposed.lsprivilege.plugin.api.ResourceType.of<String>("diagnose.frozen.resource")
 
     suspend fun resourceCount(context: PluginContext): Int = context.resourceLibrary.query(resourceType).size
 

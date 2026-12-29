@@ -20,7 +20,9 @@ import org.lsposed.lsprivilege.plugin.ui.AttackUiScope
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.launch
 
-internal val planType = ResourceType.of("org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanCodec)
+internal val planType = ResourceType.of<DiagnosePlanDocument>(
+    "org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanFormat.currentContract,
+)
 
 @Contribution
 class DiagnoseAttackDefinition(@Suppress("unused") private val pluginContext: PluginContext) :
@@ -152,57 +154,29 @@ class DiagnoseUiProfile(@Suppress("unused") private val pluginContext: PluginCon
 private val DiagnoseSession.providerPointId: String
     get() = "diagnose.planProviders"
 
-/** Generated/default JSON document codec used by the first resource-library route. */
-@Contribution
-object DiagnosePlanCodec : DiagnosePlanCodecContract {
-    var decodingAllowed = true
-    val decodeCalls = java.util.concurrent.atomic.AtomicInteger()
-    val codecInvocations = java.util.concurrent.atomic.AtomicInteger()
+/** Plugin-owned legacy format conversion used when importing the older Diagnose plan contract. */
+internal object DiagnosePlanFormat {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = false }
     val currentContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan")
     val legacyContract = org.lsposed.lsprivilege.plugin.api.ResourceContractId("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy")
-    private val supportedContracts = setOf(currentContract, legacyContract)
-    @JvmField val pauseNextEncoding = java.util.concurrent.atomic.AtomicBoolean()
-    @JvmField val encodingEntered = java.util.concurrent.CountDownLatch(1)
-    @JvmField val releaseEncoding = java.util.concurrent.CountDownLatch(1)
-    override fun encode(value: DiagnosePlanDocument): ByteArray {
-        codecInvocations.incrementAndGet()
-        if (pauseNextEncoding.compareAndSet(true, false)) {
-            encodingEntered.countDown()
-            check(releaseEncoding.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "Diagnose encoding was not released" }
-        }
-        return json.encodeToString(DiagnosePlanDocument.serializer(), value).encodeToByteArray()
-    }
-    override fun encode(contract: org.lsposed.lsprivilege.plugin.api.ResourceContractId, value: DiagnosePlanDocument): ByteArray {
-        codecInvocations.incrementAndGet()
-        require(contract in supportedContracts)
-        val bytes = encode(value)
-        return if (contract == currentContract) bytes else "legacy:".encodeToByteArray() + bytes
-    }
-    override fun decode(bytes: ByteArray): DiagnosePlanDocument {
-        codecInvocations.incrementAndGet()
-        decodeCalls.incrementAndGet()
-        check(decodingAllowed) { "Diagnose intentional codec rejection" }
-        return json.decodeFromString(DiagnosePlanDocument.serializer(), bytes.decodeToString())
-    }
-    override fun decode(contract: org.lsposed.lsprivilege.plugin.api.ResourceContractId, bytes: ByteArray): DiagnosePlanDocument {
-        codecInvocations.incrementAndGet()
-        require(contract in supportedContracts)
-        if (contract == currentContract) return decode(bytes)
+    fun encode(value: DiagnosePlanDocument): ByteArray =
+        json.encodeToString(DiagnosePlanDocument.serializer(), value).encodeToByteArray()
+
+    fun decode(bytes: ByteArray): DiagnosePlanDocument =
+        json.decodeFromString(DiagnosePlanDocument.serializer(), bytes.decodeToString())
+
+    fun encodeLegacy(value: DiagnosePlanDocument): ByteArray = "legacy:".encodeToByteArray() + encode(value)
+
+    fun convertLegacy(bytes: ByteArray): ByteArray {
         val text = bytes.decodeToString()
-        require(text.startsWith("legacy:"))
-        return decode(text.removePrefix("legacy:").encodeToByteArray()).also { bytes.fill(0) }
+        require(text.startsWith("legacy:")) { "Missing legacy plan prefix" }
+        return encode(decode(text.removePrefix("legacy:").encodeToByteArray()))
     }
 }
 
 @Contribution
 class DiagnoseLegacyPlanConverter : DiagnosePlanConverter {
-    override val sourceContract = DiagnosePlanCodec.legacyContract
-    override val targetContract = DiagnosePlanCodec.currentContract
-    override fun convert(bytes: ByteArray): ByteArray {
-        val text = bytes.decodeToString()
-        require(text.startsWith("legacy:"))
-        bytes.fill(0)
-        return DiagnosePlanCodec.encode(DiagnosePlanCodec.decode(text.removePrefix("legacy:").encodeToByteArray()))
-    }
+    override val sourceContract = DiagnosePlanFormat.legacyContract
+    override val targetContract = DiagnosePlanFormat.currentContract
+    override fun convert(bytes: ByteArray): ByteArray = DiagnosePlanFormat.convertLegacy(bytes)
 }

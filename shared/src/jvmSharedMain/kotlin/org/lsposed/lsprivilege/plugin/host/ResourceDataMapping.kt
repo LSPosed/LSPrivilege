@@ -224,7 +224,7 @@ internal class ResourceDataMapping {
 
     fun structuredDocument(bytes: ByteArray): String = guarded("RESOURCE_DOCUMENT_INVALID") {
         val tree = mapper.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(bytes)
-        require(tree != null && tree.isObject) { "Structured Resource must be a JSON object" }
+        require(tree != null) { "Structured Resource must be a JSON value" }
         mapper.writeValueAsString(tree)
     }
 

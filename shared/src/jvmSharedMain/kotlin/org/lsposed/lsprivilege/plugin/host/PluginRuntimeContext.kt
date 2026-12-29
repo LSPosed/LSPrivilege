@@ -37,7 +37,6 @@ import org.lsposed.lsprivilege.plugin.api.ResourceReadResult
 import org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult
 import org.lsposed.lsprivilege.plugin.api.ResourceRecord
 import org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata
-import org.lsposed.lsprivilege.plugin.api.ResourceCodec
 import org.lsposed.lsprivilege.plugin.api.ResourceContractId
 import org.lsposed.lsprivilege.plugin.api.ResourceOrigin
 import java.nio.file.Path
@@ -274,11 +273,10 @@ private class ScopedResourceLibrary(
     ): ResourceMutationResult<T> {
         scope.requireOpen()
         if (contract !in type.acceptedContracts) return ResourceMutationResult.UnsupportedContract(contract)
-        val resolved = resolve(type, contract)
         val hostDelegate = delegate as? HostManagedResourceLibrary
             ?: return ResourceMutationResult.ValidationFailed("RESOURCE_LIBRARY_NOT_HOST_OWNED")
         return hostDelegate.createFromHost(
-            resolved,
+            type,
             value,
             contract,
             origin,
@@ -295,29 +293,17 @@ private class ScopedResourceLibrary(
         if (request.ref.contract !in type.acceptedContracts) {
             return ResourceMutationResult.UnsupportedContract(request.ref.contract)
         }
-        val resolved = resolve(type, request.ref.contract)
-        return delegate.update(resolved, request).also { scope.requireOpen() }
+        return delegate.update(type, request).also { scope.requireOpen() }
     }
 
     override suspend fun <T : Any> importEncodedFromHost(
         type: ResourceType<T>,
         request: HostResourceEncodedImportRequest,
-        importBindings: ResourceBindingResolver?,
     ): ResourceMutationResult<T> {
         scope.requireOpen()
         val hostDelegate = delegate as? HostManagedResourceLibrary
             ?: return ResourceMutationResult.ValidationFailed("RESOURCE_LIBRARY_NOT_HOST_OWNED")
-        val resolver = object : ResourceBindingResolver {
-            override fun <V : Any> resolve(
-                type: ResourceType<V>,
-                contract: ResourceContractId,
-            ): ResolvedResourceBindings<V> {
-                scope.requireOpen()
-                val resolved = this@ScopedResourceLibrary.resolve(type, contract)
-                return ResolvedResourceBindings(contract, requireNotNull(resolved.codec))
-            }
-        }
-        return hostDelegate.importEncodedFromHost(type, request, resolver).also { scope.requireOpen() }
+        return hostDelegate.importEncodedFromHost(type, request).also { scope.requireOpen() }
     }
 
     override suspend fun <T : Any> read(
@@ -329,7 +315,7 @@ private class ScopedResourceLibrary(
         if (ref.contract !in type.acceptedContracts) {
             return ResourceReadResult.UnsupportedContract(ref.id, ref.contract)
         }
-        return delegate.read(resolve(type, ref.contract), ref, expectedRevision).also { scope.requireOpen() }
+        return delegate.read(type, ref, expectedRevision).also { scope.requireOpen() }
     }
 
     override suspend fun delete(ref: ResourceRef<*>, expectedRevision: Long): ResourceDeleteResult {
@@ -347,8 +333,7 @@ private class ScopedResourceLibrary(
         if (source.contract !in type.acceptedContracts) {
             return ResourceMutationResult.UnsupportedContract(source.contract)
         }
-        val resolved = resolve(type, source.contract)
-        return delegate.copyAndUpdate(resolved, source, value, display).also { scope.requireOpen() }
+        return delegate.copyAndUpdate(type, source, value, display).also { scope.requireOpen() }
     }
 
     override suspend fun freeze(ref: ResourceRef<*>): org.lsposed.lsprivilege.plugin.api.FrozenResourceSnapshot {
@@ -373,25 +358,6 @@ private class ScopedResourceLibrary(
         }
         return snapshot
     }
-
-    private fun <T : Any> resolve(
-        type: ResourceType<T>,
-        contract: ResourceContractId,
-    ): ResourceType<T> {
-        require(contract in type.acceptedContracts) { "resource type ${type.id} does not accept $contract" }
-        val codec = type.codecPoint?.let { point ->
-            single(
-                "${point.name}[$contract]",
-                (extensions as? ContractAwareExtensionArea
-                    ?: error("resource codec static admission is unavailable"))
-                    .resourceCodecs(point, contract),
-            )
-        } ?: requireNotNull(type.codec) { "resource type ${type.id} has no codec" }
-        return type.copy(codec = codec, codecPoint = null)
-    }
-
-    private fun <T : Any> single(point: String, values: List<T>): T =
-        values.singleOrNull() ?: error("resource binding for $point must resolve exactly one contribution")
 
 }
 

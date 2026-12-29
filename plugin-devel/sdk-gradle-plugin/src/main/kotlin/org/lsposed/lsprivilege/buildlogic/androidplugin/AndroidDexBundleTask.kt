@@ -192,18 +192,9 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
                 "Packaged data must reference one declared file in the same bundle: $artifact"
             }
         }
-        val declarationModuleOwners = declarations.path("declarations").associate { declaration ->
-            declaration.path("id").asText() to declaration.path("moduleId").asText("main")
-        }
         listOf("artifacts", "resources").forEach { key ->
             data.path(key).forEach { item ->
                 val owner = contentOwnerById[item.path("resource").asText()] ?: "main"
-                (item as com.fasterxml.jackson.databind.node.ObjectNode).put("moduleId", owner)
-            }
-        }
-        listOf("codecs", "canonicalCodecs").forEach { key ->
-            data.path(key).forEach { item ->
-                val owner = declarationModuleOwners[item.path("contribution").asText()] ?: "main"
                 (item as com.fasterxml.jackson.databind.node.ObjectNode).put("moduleId", owner)
             }
         }
@@ -386,11 +377,6 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         listOf("artifacts", "resources").forEach { key ->
             data.path(key).forEach { item ->
                 moduleDataIds.getValue(item.path("moduleId").asText("main")) += item.path("id").asText()
-            }
-        }
-        listOf("codecs", "canonicalCodecs").forEach { key ->
-            data.path(key).forEach { item ->
-                moduleDataIds.getValue(item.path("moduleId").asText("main")) += item.path("contribution").asText()
             }
         }
         moduleInputs.forEachIndexed { index, moduleInput ->

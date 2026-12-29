@@ -15,7 +15,7 @@ import org.lsposed.lsprivilege.plugin.api.ProviderDefinition
 import org.lsposed.lsprivilege.plugin.api.ResourceProvider
 import org.lsposed.lsprivilege.plugin.api.ResourceProviderScope
 import org.lsposed.lsprivilege.plugin.api.ResourceType
-import org.lsposed.lsprivilege.plugin.api.ResourceCodec
+import org.lsposed.lsprivilege.plugin.api.ResourceContractId
 import org.lsposed.lsprivilege.plugin.ui.AttackUiProfile
 import org.lsposed.lsprivilege.plugin.ui.AttackUiScope
 import androidx.compose.runtime.Composable
@@ -92,21 +92,14 @@ class HostFixtureAttackSession(private val context: PluginContext) : AttackSessi
 private fun providerPoint(id: String): ExtensionPointName<ProviderDefinition<*>> =
     ExtensionPointName(id, ProviderDefinition::class.java as Class<ProviderDefinition<*>>)
 
-private object HostFixtureStringCodec : ResourceCodec<String> {
-    override fun encode(value: String): ByteArray {
-        if (HostFixturePrimaryProviderDefinition.blockNextEncode.compareAndSet(true, false)) {
-            HostFixturePrimaryProviderDefinition.encodeEntered.countDown()
-            HostFixturePrimaryProviderDefinition.releaseEncode.await()
-        }
-        return value.encodeToByteArray()
-    }
-    override fun decode(bytes: ByteArray): String = bytes.decodeToString()
-}
+private val PRIMARY_RESOURCE_CONTRACT = ResourceContractId("fixture.primary.v1")
+private val UNUSED_RESOURCE_CONTRACT = ResourceContractId("fixture.unused.v1")
+private val VERSIONED_RESOURCE_CONTRACT = ResourceContractId("fixture.versioned.v1")
 
 class HostFixturePrimaryProviderDefinition(private val plugin: PluginContext) : ProviderDefinition<String> {
     init { constructionCount.incrementAndGet() }
     override val id = "primary-provider"
-    override val resourceType = ResourceType.of("fixture.primary", HostFixtureStringCodec)
+    override val resourceType = ResourceType.of<String>("fixture.primary", PRIMARY_RESOURCE_CONTRACT)
 
     override fun open(context: PluginContext): ResourceProvider<String> {
         openCount.incrementAndGet()
@@ -130,9 +123,6 @@ class HostFixturePrimaryProviderDefinition(private val plugin: PluginContext) : 
         @JvmField val constructionCount = java.util.concurrent.atomic.AtomicInteger()
         @JvmField val openCount = java.util.concurrent.atomic.AtomicInteger()
         @JvmField val prepareCount = java.util.concurrent.atomic.AtomicInteger()
-        @JvmField val blockNextEncode = java.util.concurrent.atomic.AtomicBoolean(false)
-        @JvmField val encodeEntered = CountDownLatch(1)
-        @JvmField val releaseEncode = CountDownLatch(1)
         @JvmField val blockNextPrepare = java.util.concurrent.atomic.AtomicBoolean(false)
         @JvmField val prepareEntered = CountDownLatch(1)
         @JvmField val failNextOpenWithContextClose = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -142,7 +132,7 @@ class HostFixturePrimaryProviderDefinition(private val plugin: PluginContext) : 
 class HostFixtureUnusedProviderDefinition(private val plugin: PluginContext) : ProviderDefinition<String> {
     init { constructionCount.incrementAndGet() }
     override val id = "unused-provider"
-    override val resourceType = ResourceType.of("fixture.unused", HostFixtureStringCodec)
+    override val resourceType = ResourceType.of<String>("fixture.unused", UNUSED_RESOURCE_CONTRACT)
     override fun open(context: PluginContext): ResourceProvider<String> {
         openCount.incrementAndGet()
         return object : ResourceProvider<String> {
@@ -162,10 +152,7 @@ class HostFixtureUnusedProviderDefinition(private val plugin: PluginContext) : P
 class HostFixtureVersionedProviderDefinition(private val plugin: PluginContext) : ProviderDefinition<String> {
     init { constructionCount.incrementAndGet() }
     override val id = "versioned-provider"
-    override val resourceType = ResourceType.of("fixture.versioned", object : ResourceCodec<String> {
-        override fun encode(value: String): ByteArray = value.encodeToByteArray()
-        override fun decode(bytes: ByteArray): String = bytes.decodeToString()
-    })
+    override val resourceType = ResourceType.of<String>("fixture.versioned", VERSIONED_RESOURCE_CONTRACT)
 
     override fun open(context: PluginContext): ResourceProvider<String> {
         openCount.incrementAndGet()

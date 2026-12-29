@@ -104,9 +104,7 @@ private fun declarationCopy(declaration: StaticPluginDeclaration): StaticPluginD
 
 private fun catalogStateCopy(state: DeclarationCatalogState): DeclarationCatalogState = when (state) {
     is DeclarationCatalogState.Available -> DeclarationCatalogState.Available(Collections.unmodifiableList(state.declarations.map(::declarationCopy)),
-        state.data.copy(canonicalCodecs = Collections.unmodifiableList(state.data.canonicalCodecs.toList()),
-            codecs = Collections.unmodifiableList(state.data.codecs.toList()),
-            artifacts = Collections.unmodifiableList(state.data.artifacts.toList()),
+        state.data.copy(artifacts = Collections.unmodifiableList(state.data.artifacts.toList()),
             resources = Collections.unmodifiableList(state.data.resources.toList())))
     is DeclarationCatalogState.MissingProjection -> state.copy(actual = state.actual?.let { Json.parseToJsonElement(it.toString()) })
     is DeclarationCatalogState.UnsupportedVersion -> state.copy(raw = Json.parseToJsonElement(state.raw.toString()))

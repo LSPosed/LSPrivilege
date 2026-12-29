@@ -317,11 +317,7 @@ class PluginRuntimeSet private constructor(
                         require((readerTypes == null) == (declaration.resourceReader == null)) {
                             "ResourceReader facts differ from generated entry: ${publication.publicationId}"
                         }
-                        val codecType = provider.resourceCodecType()
-                        require((codecType == null) == (declaration.resourceCodec == null)) {
-                            "ResourceCodec facts differ from generated entry: ${publication.publicationId}"
-                        }
-                        if (readerTypes != null || codecType != null) {
+                        if (readerTypes != null) {
                             fun matches(expected: org.lsposed.lsprivilege.plugin.api.internal.ResourceDataType,
                                 actual: kotlin.reflect.KType): Boolean =
                                 resourceDataClassifier(expected.classifier) == (actual.classifier as? kotlin.reflect.KClass<*>)?.qualifiedName &&
@@ -346,20 +342,11 @@ class PluginRuntimeSet private constructor(
                                     "ResourceReader actual types differ from catalog: ${publication.publicationId}"
                                 }
                             }
-                            if (codecType != null) {
-                                verifyIdentity(codecType)
-                                require(matches(requireNotNull(declaration.resourceCodec).root, codecType)) {
-                                    "ResourceCodec actual type differs from catalog: ${publication.publicationId}"
-                                }
-                                require(org.lsposed.lsprivilege.plugin.api.ResourceCodec::class.java.isAssignableFrom(provider.serviceType)) {
-                                    "ResourceCodec publication has a different API Class"
-                                }
-                            }
                         }
                         PreparedProviderMetadata(location, publication.publicationId, provider,
                             provider.serviceType, provider.declaredProductType, provider.dependencies.toList(),
                             declaration.contract?.takeIf { it.kind == "extension-point" }?.id, declaration.contract?.id,
-                            declaration.resourceReader, readerTypes, codecType)
+                            declaration.resourceReader, readerTypes)
                     }
                 }
             val plan = StandardBindingPlan.create(input, publications) { location, name ->

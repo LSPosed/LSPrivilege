@@ -35,11 +35,6 @@ internal class ResourceReaderFactsBuilder(private val resolver: Resolver) {
         return ResourceReaderFacts(key, value, schema(key), schema(value), origins.toList())
     }
 
-    fun codec(product: KSType): ResourceCodecFacts {
-        val type = arguments(product, "org.lsposed.lsprivilege.plugin.api.ResourceCodec", 1).single()
-        return ResourceCodecFacts(type, schema(type), origins.toList())
-    }
-
     private fun arguments(product: KSType, target: String, arity: Int): List<KSType> {
         val found = linkedMapOf<String, KSType>()
         fun dependsOnCapture(type: KSType, captured: Set<KSTypeParameter>): Boolean {

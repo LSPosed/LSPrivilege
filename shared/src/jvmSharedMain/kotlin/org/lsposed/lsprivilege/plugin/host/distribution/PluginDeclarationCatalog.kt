@@ -18,16 +18,12 @@ import org.lsposed.lsprivilege.plugin.api.internal.ResourceDataSchema
     val displayNameKey: String?, val domains: List<String>, val cardinality: String?, val contract: DeclarationContract?,
     val shape: DeclarationShape, val publication: DeclarationPublication?, val callables: List<DeclarationCallable>,
     val resourceReader: DeclarationResourceReader? = null,
-    val resourceCodec: ResourceDataSchema? = null,
     val moduleId: String = "main")
-@Serializable internal data class ResourceCodecDeclaration(val contract: String, val contribution: String, val moduleId: String = "main")
 @Serializable internal data class PackagedResourceDeclaration(val id: String, val resource: String, val contract: String,
     val displayName: String, val mediaType: String, val moduleId: String = "main")
 @Serializable internal data class PackagedArtifactDeclaration(val id: String, val resource: String, val kind: String,
     val displayName: String, val mediaType: String, val moduleId: String = "main")
 @Serializable internal data class PackageDataDeclarations(val schemaVersion: Long = 1,
-    val canonicalCodecs: List<ResourceCodecDeclaration> = emptyList(),
-    val codecs: List<ResourceCodecDeclaration> = emptyList(),
     val artifacts: List<PackagedArtifactDeclaration> = emptyList(),
     val resources: List<PackagedResourceDeclaration> = emptyList())
 @Serializable private data class BundleDeclarationProjection(val schemaVersion: Long, val declarations: List<StaticPluginDeclaration>,
@@ -74,12 +70,10 @@ internal object PluginDeclarationCatalog {
                 val packageData = if (data == null || data == JsonNull) PackageDataDeclarations()
                     else json.decodeFromJsonElement(PackageDataDeclarations.serializer(), data)
                 val scopedData = packageData.copy(
-                    canonicalCodecs = packageData.canonicalCodecs.filter { it.moduleId == moduleId },
-                    codecs = packageData.codecs.filter { it.moduleId == moduleId },
                     artifacts = packageData.artifacts.filter { it.moduleId == moduleId },
                     resources = packageData.resources.filter { it.moduleId == moduleId },
                 )
-                validateData(scopedData, selected, moduleId)
+                validateData(scopedData, moduleId)
                 DeclarationCatalogState.Available(selected, scopedData)
             }
         } catch (error: Exception) {
@@ -89,9 +83,8 @@ internal object PluginDeclarationCatalog {
         }
     }
 
-    private fun validateData(data: PackageDataDeclarations, declarations: List<StaticPluginDeclaration>, moduleId: String) {
+    private fun validateData(data: PackageDataDeclarations, moduleId: String) {
         require(data.schemaVersion == 1L) { "Unsupported package data schema: ${data.schemaVersion}" }
-        require(data.canonicalCodecs.map { it.contract }.distinct().size == data.canonicalCodecs.size) { "Duplicate canonical contract" }
         require(data.artifacts.map { it.id }.distinct().size == data.artifacts.size) { "Duplicate packaged Artifact id" }
         data.artifacts.forEach {
             require(listOf(it.id, it.resource, it.kind, it.displayName, it.mediaType).all(String::isNotBlank) && it.moduleId == moduleId) {
@@ -104,16 +97,6 @@ internal object PluginDeclarationCatalog {
                 "Invalid packaged Resource: ${it.id}"
             }
         }
-        fun publication(id: String) = declarations.singleOrNull { it.id == id && it.publication != null }
-            ?: error("Missing or ambiguous data publication: $id")
-        val supports = data.canonicalCodecs + data.codecs
-        require(supports.distinct().size == supports.size) { "Duplicate codec support declaration" }
-        supports.forEach {
-            require(it.contract.isNotBlank() && it.contribution.isNotBlank() && it.moduleId == moduleId) { "Invalid codec support declaration" }
-            val codec = publication(it.contribution)
-            require(codec.kind == "contribution" && codec.resourceCodec != null) { "Codec lacks typed contribution facts" }
-        }
-
     }
 
     private fun version(value: JsonElement): Long {

@@ -1,61 +1,56 @@
+import com.android.build.api.variant.KotlinMultiplatformAndroidComponentsExtension
 import org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidDexBundleTask
 
 plugins {
-    id("com.android.library")
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.lsposed.lsprivilege.plugin-sdk")
 }
 
-group = "org.lsposed.lsprivilege.firstparty"
-version = "1.0.0"
-
-android {
-    namespace = "org.lsposed.lsprivilege.firstparty.diagnose"
-    compileSdk { version = release(37) { minorApiLevel = 2 } }
-    ndkVersion = "30.0.16248370"
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-    defaultConfig {
+kotlin {
+    android {
+        namespace = "org.lsposed.lsprivilege.firstparty.diagnose"
+        compileSdk { version = release(37) { minorApiLevel = 2 } }
         minSdk = 31
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        withHostTest {}
+
     }
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+    jvmToolchain(21)
+    sourceSets {
+        androidMain {
+            kotlin.srcDir("src/main/kotlin")
+            resources.srcDirs("src/main/resources", "src/main/pluginResources")
+        }
+        getByName("androidHostTest") {
+            kotlin.srcDir("src/test/kotlin")
+            resources.srcDir("src/test/resources")
         }
     }
-    sourceSets.getByName("main").resources.srcDir("src/main/pluginResources")
 }
+val androidComponents = extensions.getByType<KotlinMultiplatformAndroidComponentsExtension>()
 
 dependencies {
-    compileOnly(kotlin("reflect"))
-    implementation(project(":plugin-devel:api"))
-    implementation(project(":plugin-devel:ui-api"))
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-    implementation("androidx.compose.material3:material3:1.5.0-beta02")
-    testImplementation("junit:junit:4.13.2")
-    testRuntimeOnly(project(":bundled-plugins:diagnose-plan-provider"))
+    add("androidMainCompileOnly", kotlin("reflect"))
+    add("androidMainImplementation", project(":plugin-devel:api"))
+    add("androidMainImplementation", project(":plugin-devel:ui-api"))
+    add("androidMainImplementation", "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    add("androidMainImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    add("androidMainImplementation", "androidx.compose.material3:material3:1.5.0-beta02")
+    add("androidHostTestImplementation", "junit:junit:4.13.2")
+    add("androidHostTestRuntimeOnly", project(":bundled-plugins:diagnose-plan-provider"))
 }
 
-androidPlugin {
-    minSdk.set(31)
+lsprivilegePlugin {
+    group = "org.lsposed.lsprivilege.firstparty"
+    id = "diagnose"
+    version = "1.0.0"
+
     data {
-        canonicalCodec("diagnose.bound.shared", "diagnose.codec.primary")
-        codec("diagnose.bound.unique", "diagnose.codec.primary")
-        codec("diagnose.bound.shared", "diagnose.codec.alternative")
-        codec("diagnose.bound.broken", "diagnose.codec.broken")
         resource("diagnose.packaged-plan", "diagnose.packaged-plan", "org.lsposed.lsprivilege.firstparty.diagnose.plan",
             "Bundled plan", "application/json")
-        canonicalCodec("org.lsposed.lsprivilege.firstparty.diagnose.plan",
-            "org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanCodec")
         artifact("diagnose.fixture", "diagnose.fixture", "diagnose.packaged", "Bundled Diagnose fixture", "text/plain")
-        canonicalCodec("org.lsposed.lsprivilege.firstparty.diagnose.plan.legacy",
-            "org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanCodec")
     }
     content {
         file("diagnose.packaged-plan", "diagnose-package-plan.json", "application/json")
@@ -159,7 +154,7 @@ val dataOnlyJar = tasks.register<Jar>("diagnoseDataOnlyJar") {
 }
 val dataOnlyAndroid = tasks.register<AndroidDexBundleTask>("diagnoseDataOnlyBundle") {
     jvmBundle.set(dataOnlyJar.flatMap { it.archiveFile })
-    dataJson.set("""{"schemaVersion":1,"artifacts":[{"id":"diagnose.data-only","resource":"diagnose.data-only","kind":"diagnose.data-only","displayName":"Data-only Diagnose","mediaType":"text/plain"}],"resources":[{"id":"data-json","resource":"data-json","contract":"diagnose.data.json","displayName":"JSON data","mediaType":"application/json"},{"id":"unrelated-json","resource":"unrelated-json","contract":"diagnose.data.unrelated","displayName":"Unrelated JSON","mediaType":"application/json"},{"id":"rounded-json","resource":"rounded-json","contract":"diagnose.data.rounded","displayName":"Rounded JSON","mediaType":"application/json"}],"codecs":[],"canonicalCodecs":[]}""")
+    dataJson.set("""{"schemaVersion":1,"artifacts":[{"id":"diagnose.data-only","resource":"diagnose.data-only","kind":"diagnose.data-only","displayName":"Data-only Diagnose","mediaType":"text/plain"}],"resources":[{"id":"data-json","resource":"data-json","contract":"diagnose.data.json","displayName":"JSON data","mediaType":"application/json"},{"id":"unrelated-json","resource":"unrelated-json","contract":"diagnose.data.unrelated","displayName":"Unrelated JSON","mediaType":"application/json"},{"id":"rounded-json","resource":"rounded-json","contract":"diagnose.data.rounded","displayName":"Rounded JSON","mediaType":"application/json"}]}""")
     javaExecutable.set(primaryAndroid.flatMap { it.javaExecutable })
     modulesJson.set("""[{"id":"main","codeRoots":[],"codeRootsExplicit":true,"contentIds":[],"nativePaths":[]}]""")
     releaseJson.set(primaryAndroid.flatMap { it.releaseJson }.map { source ->
@@ -175,7 +170,7 @@ val dataOnlyAndroid = tasks.register<AndroidDexBundleTask>("diagnoseDataOnlyBund
     hostPluginApiArtifacts.from(primaryAndroid.map { it.hostPluginApiArtifacts })
     hostPluginUiApiArtifacts.from(primaryAndroid.map { it.hostPluginUiApiArtifacts })
     compileSdk.set(primaryAndroid.flatMap { it.compileSdk })
-    minSdk.set(31)
+    minSdk.set(primaryAndroid.flatMap { it.minSdk })
     androidBundle.set(layout.buildDirectory.file("diagnose-data-only/diagnose-data-1.0.0-android.jar"))
 }
 val dataOnlyDistribution = tasks.register<Zip>("diagnoseDataOnlyDistribution") {
@@ -198,4 +193,40 @@ configurations.create("diagnoseDataOnlyDistributionElements") {
 // Local HTTP test fixture; published repositories must explicitly advance their generation.
 tasks.named<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidPluginRemoteRepositoryTask>("androidPluginRemoteRepository") {
     generation.set(providers.gradleProperty("pluginRepositoryGeneration").map(String::toLong).orElse(1L))
+}
+
+// This plugin owns native compilation. The SDK consumes only the resulting AAR files.
+val nativeSdk = androidComponents.sdkComponents.sdkDirectory
+val nativeCmake = nativeSdk.map { it.file("cmake/3.22.1/bin/cmake").asFile.absolutePath }
+val nativeNinja = nativeSdk.map { it.file("cmake/3.22.1/bin/ninja").asFile.absolutePath }
+val nativeToolchain = nativeSdk.map { it.file("ndk/30.0.16248370/build/cmake/android.toolchain.cmake").asFile.absolutePath }
+androidComponents.onVariants { variant ->
+    listOf("arm64-v8a", "x86_64").forEach { abi ->
+        val suffix = abi.replace("-", "_")
+        val cmakeDirectory = layout.buildDirectory.dir("native/$abi")
+        val nativeDirectory = objects.directoryProperty().apply {
+            set(layout.buildDirectory.dir("generated/native/$abi/jni"))
+        }
+        val configureNative = tasks.register<Exec>("configureNative_$suffix") {
+            inputs.file("src/main/cpp/CMakeLists.txt")
+            inputs.file(nativeToolchain)
+            inputs.property("minimumApi", variant.minSdk.apiLevel)
+            outputs.file(cmakeDirectory.map { it.file("CMakeCache.txt") })
+            commandLine(nativeCmake.get(), "-S", layout.projectDirectory.dir("src/main/cpp").asFile,
+                "-B", cmakeDirectory.get().asFile, "-G", "Ninja",
+                "-DCMAKE_MAKE_PROGRAM=${nativeNinja.get()}",
+                "-DCMAKE_TOOLCHAIN_FILE=${nativeToolchain.get()}",
+                "-DANDROID_ABI=$abi", "-DANDROID_PLATFORM=android-${variant.minSdk.apiLevel}",
+                "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+                "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${nativeDirectory.get().dir(abi).asFile}")
+        }
+        val buildNative = tasks.register<Exec>("buildNative_$suffix") {
+            dependsOn(configureNative)
+            inputs.dir("src/main/cpp")
+
+            outputs.dir(nativeDirectory)
+            commandLine(nativeCmake.get(), "--build", cmakeDirectory.get().asFile, "--parallel", "2")
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildNative) { nativeDirectory }
+    }
 }

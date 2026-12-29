@@ -12,7 +12,6 @@ import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
 @Operation(id = "diagnose.run.v1", domains = [ExecutionDomain.APP_UID])
 class DiagnoseOperation(
     private val context: PluginContext,
-    private val codec: DiagnosePlanCodecContract,
 ) {
     fun optionalTypeFailure(type: Class<*>): String? = runCatching {
         context.operations.resolveOrNull(type)
@@ -34,7 +33,7 @@ class DiagnoseOperation(
         val host = library.read<DiagnosePlanHeading>(ref)
         check(host is ResourceReadResult.Value) { "Host subset: $host" }
         check(host.source.record?.ref == ref)
-        val groupType = ResourceType.of("diagnose.plan-group", DiagnosePlanGroup.Codec)
+        val groupType = ResourceType.of<DiagnosePlanGroup>("diagnose.plan-group")
         val group = library.create(groupType, ResourceCreateRequest(DiagnosePlanGroup(listOf(DiagnosePlanDocument.defaultPlan()))))
         check(group is ResourceMutationResult.Committed) { "$group" }
         val grouped = library.read<DiagnosePlanGroupHeading>(group.record.ref)
@@ -65,7 +64,7 @@ class DiagnoseOperation(
         return requireNotNull(frozenHeading).read().displayName
     }
 
-    fun planResourceType() = planType.copy(codec = codec)
+    fun planResourceType() = planType
     suspend fun dataOnlyResource(): ResourceSnapshot<DiagnoseDataOnlyHeading> {
         val result = context.resourceLibrary.snapshot<DiagnoseDataOnlyHeading>()
         check(result is ResourceReadResult.Value) { result.toString() }

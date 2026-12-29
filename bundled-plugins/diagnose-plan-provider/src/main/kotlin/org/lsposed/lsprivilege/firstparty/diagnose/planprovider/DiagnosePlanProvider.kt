@@ -2,7 +2,6 @@ package org.lsposed.lsprivilege.firstparty.diagnose.planprovider
 
 import org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanDocument
 import org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanProviderContract
-import org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanCodec
 import org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseCheck
 import org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseCheckResult
 import org.lsposed.lsprivilege.plugin.api.Contribution
@@ -11,7 +10,7 @@ import org.lsposed.lsprivilege.plugin.api.ResourceProvider
 import org.lsposed.lsprivilege.plugin.api.ResourceProviderScope
 import org.lsposed.lsprivilege.plugin.api.ResourceType
 
-private val planType = ResourceType.of("org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanCodec)
+private val planType = ResourceType.of<DiagnosePlanDocument>("org.lsposed.lsprivilege.firstparty.diagnose.plan")
 
 class DiagnosePlanProviderDefinition(
     @Suppress("unused") private val pluginContext: PluginContext,
@@ -21,7 +20,9 @@ class DiagnosePlanProviderDefinition(
 
     override fun open(context: PluginContext): ResourceProvider<DiagnosePlanDocument> {
         nextOpenFailure.getAndSet(null)?.let { throw it }
-        return DefaultDiagnosePlanProvider(context.plugin.feature.version, "${context.plugin.feature}@${context.plugin.archiveSha256}")
+        val release = context.plugin.release
+        val installationKey = "${release.groupId}:${release.artifactId}:${release.version}:${release.variant}@${context.plugin.archiveSha256}"
+        return DefaultDiagnosePlanProvider(release.version, installationKey)
     }
 
     companion object {

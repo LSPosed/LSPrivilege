@@ -1,11 +1,32 @@
+import com.android.build.api.variant.KotlinMultiplatformAndroidComponentsExtension
 plugins {
-    id("com.android.library")
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.lsposed.lsprivilege.plugin-sdk")
 }
 
-group = "org.lsposed.lsprivilege.firstparty"
-version = "1.0.0"
+kotlin {
+    android {
+        namespace = "org.lsposed.lsprivilege.firstparty.diagnose.planprovider"
+        compileSdk { version = release(37) { minorApiLevel = 2 } }
+        minSdk = 31
+        withHostTest {}
+        packaging.jniLibs.excludes += "**/libdiagnose_state.so"
+    }
+    jvmToolchain(21)
+    sourceSets {
+        androidMain {
+            kotlin.srcDir("src/main/kotlin")
+            resources.srcDirs("src/main/resources", "src/main/pluginResources")
+        }
+        getByName("androidHostTest") {
+            kotlin.srcDir("src/test/kotlin")
+            resources.srcDir("src/test/resources")
+        }
+    }
+}
+val androidComponents = extensions.getByType<KotlinMultiplatformAndroidComponentsExtension>()
 
 // Standalone publication consumption builds the same source, without overwriting root-build outputs.
 if (rootProject == project) layout.buildDirectory.set(layout.projectDirectory.dir("build/standalone"))
@@ -42,42 +63,27 @@ val privateJnaNativeDirectory = objects.directoryProperty().apply {
     set(layout.dir(preparePrivateJna.map { it.destinationDir.resolve("jni") }))
 }
 
-android {
-    namespace = "org.lsposed.lsprivilege.firstparty.diagnose.planprovider"
-    compileSdk { version = release(37) { minorApiLevel = 2 } }
-    ndkVersion = "30.0.16248370"
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-    defaultConfig {
-        minSdk = 31
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-    }
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
-    // The state library belongs to the Diagnose dependency bundle.
-    packaging.jniLibs.excludes += "**/libdiagnose_state.so"
-}
-
 androidComponents.onVariants { variant ->
     variant.sources.resources?.addGeneratedSourceDirectory(preparePrecompiledFunctions) { precompiledFunctionDirectory }
     variant.sources.resources?.addGeneratedSourceDirectory(preparePrivateJna) { privateJnaDirectory }
     variant.sources.jniLibs?.addGeneratedSourceDirectory(preparePrivateJna) { privateJnaNativeDirectory }
 }
 
+lsprivilegePlugin {
+    group = "org.lsposed.lsprivilege.firstparty"
+    id = "diagnose-plan-provider"
+    version = "1.0.0"
+
+}
+
 dependencies {
     add(precompiledFunctions.name, "org.apache.commons:commons-lang3:3.18.0")
-    compileOnly(files(precompiledFunctions))
+    add("androidMainCompileOnly", files(precompiledFunctions))
     add(privateJna.name, "net.java.dev.jna:jna:5.19.1@aar")
-    compileOnly(rootProject.findProject(":bundled-plugins:diagnose")?.let {
+    add("androidMainCompileOnly", rootProject.findProject(":bundled-plugins:diagnose")?.let {
         project(mapOf("path" to it.path, "configuration" to "androidPluginJvmApiElements"))
     } ?: "org.lsposed.lsprivilege.firstparty:diagnose:1.0.0:jvm@jar")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    add("androidMainImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     add(
         "androidPluginBundles",
         rootProject.findProject(":bundled-plugins:diagnose")?.let {
@@ -130,4 +136,40 @@ configurations.create("diagnoseProviderVersionTwoDistributionElements") {
     isCanBeConsumed = true
     attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "lsprivilege-distribution"))
     outgoing.artifact(versionTwoDistribution.flatMap { it.archiveFile })
+}
+
+// This plugin owns native compilation. The SDK consumes only the resulting AAR files.
+val nativeSdk = androidComponents.sdkComponents.sdkDirectory
+val nativeCmake = nativeSdk.map { it.file("cmake/3.22.1/bin/cmake").asFile.absolutePath }
+val nativeNinja = nativeSdk.map { it.file("cmake/3.22.1/bin/ninja").asFile.absolutePath }
+val nativeToolchain = nativeSdk.map { it.file("ndk/30.0.16248370/build/cmake/android.toolchain.cmake").asFile.absolutePath }
+androidComponents.onVariants { variant ->
+    listOf("arm64-v8a", "x86_64").forEach { abi ->
+        val suffix = abi.replace("-", "_")
+        val cmakeDirectory = layout.buildDirectory.dir("native/$abi")
+        val nativeDirectory = objects.directoryProperty().apply {
+            set(layout.buildDirectory.dir("generated/native/$abi/jni"))
+        }
+        val configureNative = tasks.register<Exec>("configureNative_$suffix") {
+            inputs.file("src/main/cpp/CMakeLists.txt")
+            inputs.file(nativeToolchain)
+            inputs.property("minimumApi", variant.minSdk.apiLevel)
+            outputs.file(cmakeDirectory.map { it.file("CMakeCache.txt") })
+            commandLine(nativeCmake.get(), "-S", layout.projectDirectory.dir("src/main/cpp").asFile,
+                "-B", cmakeDirectory.get().asFile, "-G", "Ninja",
+                "-DCMAKE_MAKE_PROGRAM=${nativeNinja.get()}",
+                "-DCMAKE_TOOLCHAIN_FILE=${nativeToolchain.get()}",
+                "-DANDROID_ABI=$abi", "-DANDROID_PLATFORM=android-${variant.minSdk.apiLevel}",
+                "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+                "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${nativeDirectory.get().dir(abi).asFile}")
+        }
+        val buildNative = tasks.register<Exec>("buildNative_$suffix") {
+            dependsOn(configureNative)
+            inputs.dir("src/main/cpp")
+            inputs.dir("../diagnose/src/main/cpp")
+            outputs.dir(nativeDirectory)
+            commandLine(nativeCmake.get(), "--build", cmakeDirectory.get().asFile, "--parallel", "2")
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildNative) { nativeDirectory }
+    }
 }

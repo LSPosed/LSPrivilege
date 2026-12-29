@@ -1,16 +1,6 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.api.ExtensionArea
-import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
-import org.lsposed.lsprivilege.plugin.api.ResourceCodec
-import org.lsposed.lsprivilege.plugin.api.ResourceContractId
-
-internal interface ContractAwareExtensionArea : ExtensionArea {
-    fun <T : Any> resourceCodecs(
-        point: ExtensionPointName<ResourceCodec<T>>,
-        contract: ResourceContractId,
-    ): List<ResourceCodec<T>>
-}
 
 internal interface ResourceReaderExtensionArea : ExtensionArea {
     fun resourceReaders(): List<ResourceReaderCandidate>

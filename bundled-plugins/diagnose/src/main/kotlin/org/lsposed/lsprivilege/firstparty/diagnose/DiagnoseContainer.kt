@@ -144,17 +144,6 @@ class DiagnoseContainer(private val context: PluginContext) {
         return result
     }
 
-    class Codec(private val expectedPid: Int = Process.myPid()) : ResourceCodec<DiagnoseContainerDocument> {
-        override fun encode(value: DiagnoseContainerDocument): ByteArray {
-            check(Process.myPid() == expectedPid)
-            return "${value.containerStamp}|${value.workerPid}".encodeToByteArray()
-        }
-        override fun decode(bytes: ByteArray): DiagnoseContainerDocument {
-            check(Process.myPid() == expectedPid)
-            val parts = bytes.decodeToString().split('|')
-            return DiagnoseContainerDocument(parts[0], parts[1].toInt())
-        }
-    }
     private var capturedReference: ResourceRef<DiagnoseContainerDocument>? = null
     private var frozenDocument: ResourceSnapshot<DiagnoseContainerDocument>? = null
 
@@ -166,9 +155,8 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun prepareFrozenResources() {
-        val type = ResourceType("diagnose.container.document", typeOf<DiagnoseContainerDocument>(), codec = Codec())
+        val type = ResourceType.of<DiagnoseContainerDocument>("diagnose.container.document")
         val value = DiagnoseContainerDocument("before-delete", Process.myPid())
-        check(requireNotNull(type.codec).encode(type.defaultContract, value).isNotEmpty())
         val created = context.resourceLibrary.create(type, ResourceCreateRequest(value))
         check(created is ResourceMutationResult.Committed) { "Resource preparation failed: $created" }
         val record = created.record
@@ -222,8 +210,10 @@ class DiagnoseContainer(private val context: PluginContext) {
             check(snapshot.read().containerStamp == "before-delete")
             check((resources.read<DiagnoseContainerDocument>(typeOf<DiagnoseContainerDocument>(), reference)
                 as ResourceReadResult.Value).value.containerStamp == "captured-reference")
-            check(resources.freeze(reference).bytes.decodeToString().startsWith("captured-reference|"))
-            val type = ResourceType("diagnose.container.document", typeOf<DiagnoseContainerDocument>(), codec = Codec(pid))
+            val frozenJson = resources.freeze(reference).bytes.decodeToString()
+            check(frozenJson.contains("\"containerStamp\":\"captured-reference\"") &&
+                frozenJson.contains("\"workerPid\":$host"))
+            val type = ResourceType.of<DiagnoseContainerDocument>("diagnose.container.document")
             val created = (resources.create(type, ResourceCreateRequest(DiagnoseContainerDocument("worker-created", pid))) as ResourceMutationResult.Committed).record
             check((resources.read(type, created.ref, created.ref.revision) as ResourceReadResult.Value).value.workerPid == pid)
             val updated = (resources.update(type, ResourceUpdateRequest(created.ref, created.ref.revision,
@@ -267,8 +257,8 @@ class DiagnoseContainer(private val context: PluginContext) {
             check(first[4].javaClass.name == second[4].javaClass.name && first[4].javaClass !== second[4].javaClass)
             check(first[0] == "old" && first[1] == "old")
             check(second[0] == "other-domain" && second[1] == "other-domain")
-            check((first[3] as String).startsWith("captured-reference|"))
-            check((second[3] as String).startsWith("captured-reference|"))
+                check((first[3] as String).contains("\"containerStamp\":\"captured-reference\""))
+                check((second[3] as String).contains("\"containerStamp\":\"captured-reference\""))
             listOf(first, second)
         }
         check(result[0][4].javaClass === firstClass && result[1][4].javaClass === secondClass)
@@ -313,7 +303,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     data class PayloadReply(val pid: Int, val artifact: ArtifactSnapshot, val packaged: ArtifactSnapshot)
 
     fun exportInputs(): List<Any> = listOf(context.resourceLibrary,
-        ResourceType("diagnose.container.document", typeOf<DiagnoseContainerDocument>(), codec = Codec()), context.artifacts)
+        ResourceType.of<DiagnoseContainerDocument>("diagnose.container.document"), context.artifacts)
 
     data class ExportReply(val pid: Int, val source: FrozenExportSource, val bytes: ByteArray)
 
@@ -763,10 +753,12 @@ class DiagnoseContainer(private val context: PluginContext) {
             coroutineScope {
                 List(2) { index -> async {
                     val stamp = "x".repeat(input.size) + index
-                    val type = ResourceType("diagnose.container.large-document", typeOf<DiagnoseContainerDocument>(), codec = Codec(pid))
+                    val type = ResourceType.of<DiagnoseContainerDocument>("diagnose.container.large-document")
                     val record = (resources.create(type, ResourceCreateRequest(DiagnoseContainerDocument(stamp, pid)))
                         as ResourceMutationResult.Committed).record
-                    check(resources.freeze(record.ref).bytes.decodeToString() == "$stamp|$pid")
+                    val frozenJson = resources.freeze(record.ref).bytes.decodeToString()
+                    check(frozenJson.contains("\"containerStamp\":\"$stamp\"") &&
+                        frozenJson.contains("\"workerPid\":$pid"))
                     check(resources.delete(record.ref, record.ref.revision) == ResourceDeleteResult.Deleted)
                 } }.awaitAll()
             }

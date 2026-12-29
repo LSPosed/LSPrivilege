@@ -168,20 +168,14 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
                 }
                 val reader = if (contract.qualifiedName?.asString() == API + "ResourceReader")
                     ResourceReaderFactsBuilder(resolver).reader(factory?.returnType?.resolve() ?: declaration.asStarProjectedType()) else null
-                val codec = if ((sequenceOf(declaration) + declaration.getAllSuperTypes().mapNotNull { it.declaration as? KSClassDeclaration })
-                    .any { it.qualifiedName?.asString() == API + "ResourceCodec" })
-                    try { ResourceReaderFactsBuilder(resolver).codec(factory?.returnType?.resolve() ?: declaration.asStarProjectedType()) }
-                    catch (_: IllegalArgumentException) { null }
-                    catch (_: IllegalStateException) { null }
-                else null
                 val origins = (listOfNotNull(source.containingFile, declaration.containingFile, contract.containingFile) +
-                    reader?.origins.orEmpty() + codec?.origins.orEmpty()).distinct()
+                    reader?.origins.orEmpty()).distinct()
                 val dependencies = Dependencies(aggregating = false, *origins.toTypedArray())
                 val provider = DefinitionProviderRenderer(environment.codeGenerator).generate(declaration, contract, constructor,
-                    dependencies, className, factory, reader, codec)
+                    dependencies, className, factory, reader)
                 val component = DefinitionProviderPublication(className, contract.binaryName(), contractId,
                     contribution?.string("id").orEmpty().ifEmpty { className }, extension != null, cardinality, shape.value, shape.gaps, provider,
-                    declaration.binaryName(), factory != null, reader?.projection(), codec?.schema)
+                    declaration.binaryName(), factory != null, reader?.projection())
                 projection.publication(component, source, contract, shape.functions)
                 emitted += className
             } catch (failure: IllegalArgumentException) {

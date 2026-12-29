@@ -77,7 +77,6 @@ class DiagnoseContainerDeviceTest {
             val attack = publication(callerDistribution, "diagnose", "contribution", "lsprivilege.attack")
             val operation = publication(callerDistribution, "diagnose", "operation", "diagnose.run.v1")
             val provider = publication(providerDistribution, "diagnose-plan-provider", "contribution", "diagnose.planProviders")
-            val codec = publication(callerDistribution, "diagnose", "contribution", "diagnose.planCodec")
             val visible = setOf(installation(callerDistribution, "diagnose"), installation(providerDistribution, "diagnose-plan-provider"))
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
             val domain = "diagnose-attack-profiles"
@@ -85,7 +84,6 @@ class DiagnoseContainerDeviceTest {
                 selections = listOf(
                     StandardCallerSelection(attack, "operation", "diagnose.run.v1", operation),
                     StandardCallerSelection(attack, "extension-point", "diagnose.planProviders", provider),
-                    StandardCallerSelection(operation, "extension-point", "diagnose.planCodec", codec),
                 )), 0)
             val captured = bootstrap.prepareCaller(domain)
             captured.runtime.use { runtime ->

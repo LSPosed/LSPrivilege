@@ -41,8 +41,6 @@ data class ResourceType<T : Any>(
     val dataType: KType,
     val defaultContract: ResourceContractId = ResourceContractId(id),
     val acceptedContracts: Set<ResourceContractId> = setOf(defaultContract),
-    val codec: ResourceCodec<T>? = null,
-    val codecPoint: ExtensionPointName<ResourceCodec<T>>? = null,
 ) {
     init {
         require(id.isNotBlank()) { "resource type id must not be blank" }
@@ -57,21 +55,8 @@ data class ResourceType<T : Any>(
             id: String,
             defaultContract: ResourceContractId = ResourceContractId(id),
             acceptedContracts: Set<ResourceContractId> = setOf(defaultContract),
-            codec: ResourceCodec<T>? = null,
-            codecPoint: ExtensionPointName<ResourceCodec<T>>? = null,
-        ): ResourceType<T> = ResourceType(id, typeOf<T>(), defaultContract, acceptedContracts,
-            codec, codecPoint)
-
-        inline fun <reified T : Any> of(id: String, codec: ResourceCodec<T>?): ResourceType<T> =
-            ResourceType(id, typeOf<T>(), codec = codec)
+        ): ResourceType<T> = ResourceType(id, typeOf<T>(), defaultContract, acceptedContracts)
     }
-}
-
-interface ResourceCodec<T : Any> {
-    fun encode(value: T): ByteArray = error("codec must implement contract-aware encode")
-    fun decode(bytes: ByteArray): T = error("codec must implement contract-aware decode")
-    fun encode(contract: ResourceContractId, value: T): ByteArray = encode(value)
-    fun decode(contract: ResourceContractId, bytes: ByteArray): T = decode(bytes)
 }
 
 interface ResourceContractConverter {

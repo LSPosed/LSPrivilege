@@ -15,17 +15,25 @@ import org.gradle.api.tasks.bundling.Zip
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import javax.inject.Inject
 
-abstract class AndroidPluginExtension @Inject constructor() {
+abstract class LSPrivilegePluginExtension @Inject constructor(private val project: Project) {
+    // Gradle and plugin publication share these values; no second identity is stored.
+    var group: String
+        get() = project.group.toString()
+        set(value) { project.group = value }
+    var id: String = project.name
+    var version: String
+        get() = project.version.toString()
+        set(value) { project.version = value }
+
     val data = AndroidDataDeclaration()
     fun data(action: org.gradle.api.Action<AndroidDataDeclaration>) { action.execute(data) }
     val content = AndroidContentDeclaration()
     fun content(action: org.gradle.api.Action<AndroidContentDeclaration>) { action.execute(content) }
-    abstract val sdkDirectory: DirectoryProperty
-    abstract val compileSdk: Property<String>
-    abstract val buildToolsVersion: Property<String>
-    abstract val ndkVersion: Property<String>
-    abstract val variant: Property<String>
-    abstract val minSdk: Property<Int>
+    internal abstract val sdkDirectory: DirectoryProperty
+    internal abstract val compileSdk: Property<String>
+    internal abstract val buildToolsVersion: Property<String>
+    internal abstract val compileConfigurationName: Property<String>
+    internal abstract val variant: Property<String>
     abstract val codeRoots: ListProperty<String>
     internal val modules = linkedMapOf<String, AndroidPluginModule>()
 
@@ -55,13 +63,12 @@ open class AndroidPluginModule internal constructor(val id: String) {
     }
 }
 
-/** The single SDK producer accepts JVM and AGP library inputs and emits standard Android bundles. */
+/** Reads standard KMP Android artifacts and publishes the single plugin description. */
 class LSPrivilegePluginSdk : Plugin<Project> {
     override fun apply(project: Project): Unit = with(project) {
-        // Keep the JVM and AGP adapters on one producer so declarations and publication share the same contract.
-        val androidLibrary = pluginManager.hasPlugin("com.android.library")
-        if (!androidLibrary) {
-            pluginManager.apply("org.jetbrains.kotlin.jvm")
+        require(pluginManager.hasPlugin("org.jetbrains.kotlin.multiplatform") &&
+            pluginManager.hasPlugin("com.android.kotlin.multiplatform.library")) {
+            "Apply Kotlin Multiplatform and com.android.kotlin.multiplatform.library before org.lsposed.lsprivilege.plugin-sdk"
         }
         pluginManager.apply("com.google.devtools.ksp")
         pluginManager.apply("maven-publish")
@@ -90,14 +97,24 @@ class LSPrivilegePluginSdk : Plugin<Project> {
                 url = uri(destination)
             }
         }
-        val publication = extensions.getByType(PublishingExtension::class.java).publications.create("androidPlugin", MavenPublication::class.java) {
-            if (!androidLibrary) from(components.getByName("java"))
-        }
+        val extension = extensions.create("lsprivilegePlugin", LSPrivilegePluginExtension::class.java, project)
+        val publication = extensions.getByType(PublishingExtension::class.java).publications
+            .named("kotlinMultiplatform", MavenPublication::class.java)
         val coordinates = providers.provider {
-            require(publication.groupId.isNotBlank() && publication.groupId != "unspecified" && publication.version != "unspecified") {
-                "Android publication needs groupId/version"
+            require(extension.group.matches(Regex("[A-Za-z][A-Za-z0-9_.-]{0,127}") ) &&
+                extension.id.matches(Regex("[A-Za-z][A-Za-z0-9_.-]{0,127}") ) &&
+                extension.version.isNotBlank() && extension.version.none(Char::isWhitespace) && extension.version != "unspecified") {
+                "Set a valid release group, id and version in lsprivilegePlugin"
             }
-            Triple(publication.groupId, publication.artifactId, publication.version)
+            Triple(extension.group, extension.id, extension.version)
+        }
+        afterEvaluate {
+            val identity = coordinates.get()
+            publication.get().apply {
+                groupId = identity.first
+                artifactId = identity.second
+                version = identity.third
+            }
         }
         val members = configurations.create("androidPluginBundles") {
             isCanBeConsumed = false
@@ -114,16 +131,7 @@ class LSPrivilegePluginSdk : Plugin<Project> {
         val memberArtifacts = members.incoming.artifacts.resolvedArtifacts.map { artifacts ->
             resolvedAndroidBundles(artifacts, memberMetadata.get())
         }
-        val extension = extensions.create("androidPlugin", AndroidPluginExtension::class.java)
-        extension.variant.convention("release")
-        extension.ndkVersion.convention("30.0.16248370")
-        if (!androidLibrary) {
-            extension.minSdk.convention(31)
-            extension.compileSdk.convention("37.2")
-            extension.buildToolsVersion.convention("37.0.0")
-        }
         extension.codeRoots.convention(emptyList())
-        extension.sdkDirectory.convention(layout.dir(providers.provider { findSdk(rootProject.projectDir) }))
         val processor = configurations.create("androidPluginProcessor") {
             isCanBeConsumed = false
             isCanBeResolved = true
@@ -140,8 +148,8 @@ class LSPrivilegePluginSdk : Plugin<Project> {
                     require(sdkCoordinates.getProperty("version") != "unspecified") { "External SDK must have a published version" }
                 }
         dependencies.add(processor.name, sdkDependency(":plugin-devel:operation-ksp", "lsprivilege-operation-ksp"))
-        dependencies.add("compileOnly", sdkDependency(":plugin-devel:api", "lsprivilege-plugin-api"))
-        configurations.named("ksp") { extendsFrom(processor) }
+        dependencies.add("androidMainCompileOnly", sdkDependency(":plugin-devel:api", "lsprivilege-plugin-api"))
+        configurations.named("kspAndroid") { extendsFrom(processor) }
         // D8 consumes dependency artifacts, not Java's compile-time classes-directory
         // secondary variant (whose Java output may legitimately be NO-SOURCE).
         val dependencyJars = objects.fileCollection()
@@ -153,9 +161,7 @@ class LSPrivilegePluginSdk : Plugin<Project> {
                 org.gradle.api.artifacts.type.ArtifactTypeDefinition.JAR_TYPE)
         }.files
         val platformLibraries = objects.fileCollection()
-        val compileConfigurationName = if (androidLibrary) {
-            extension.variant.map { "${it}CompileClasspath" }
-        } else providers.provider { "compileClasspath" }
+        val compileConfigurationName = extension.compileConfigurationName
         resolvedCompileArtifacts.from(compileConfigurationName.map { name ->
             compileArtifactFiles(configurations.getByName(name))
         })
@@ -166,12 +172,6 @@ class LSPrivilegePluginSdk : Plugin<Project> {
         hostPluginUiApiArtifacts.from(compileConfigurationName.map { name ->
             hostApiArtifactFiles(configurations.getByName(name), "plugin-ui-api",
                 sdkCoordinates.getProperty("group"), sdkCoordinates.getProperty("version"), project.gradle.buildPath)
-        })
-        if (!androidLibrary) dependencyJars.from(configurations.named("compileClasspath").map { configuration ->
-            configuration.incoming.artifactView {
-                attributes.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
-                    objects.named(LibraryElements::class.java, LibraryElements.JAR))
-            }.files
         })
         val content = tasks.register("generateAndroidPluginContent", AndroidContentTask::class.java) {
             filesJson.set(providers.provider { extension.content.files.map { com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(it) } })
@@ -242,11 +242,10 @@ class LSPrivilegePluginSdk : Plugin<Project> {
                 project.gradle.buildPath,
             )
         }
-        val bundleFile = if (androidLibrary) {
-            configureAndroidLibraryProducer(project, extension, publication, content, dependencyJars, platformLibraries)
-        } else tasks.named("jar", Jar::class.java) {
-            from(content.flatMap { it.outputDirectory })
-        }.flatMap { it.archiveFile }
+        val effectiveMinSdk = objects.property(Int::class.java)
+        val bundleFile = configureAndroidLibraryProducer(
+            project, extension, content, dependencyJars, platformLibraries, effectiveMinSdk,
+        )
         val android = tasks.register("androidPluginBundle", AndroidDexBundleTask::class.java) {
             group = "build"
             description = "Build the Android plugin bundle and its unified plugin.conf description."
@@ -262,16 +261,23 @@ class LSPrivilegePluginSdk : Plugin<Project> {
             this.hostPluginUiApiArtifacts.from(hostPluginUiApiArtifacts)
             compileSdk.set(extension.compileSdk)
             d8Jar.set(extension.sdkDirectory.file(extension.buildToolsVersion.map { "build-tools/$it/lib/d8.jar" }).filter { it.asFile.isFile })
-            if (!androidLibrary) androidJar.set(extension.sdkDirectory.file(extension.compileSdk.map { "platforms/android-$it/android.jar" }).filter { it.asFile.isFile })
             libraries.from(platformLibraries)
             classpath.from(dependencyJars)
-            minSdk.set(extension.minSdk)
+            minSdk.set(effectiveMinSdk)
             javaExecutable.set(File(System.getProperty("java.home"), "bin/java"))
             androidBundle.set(layout.buildDirectory.file(coordinates.map { (_, artifact, version) -> "outputs/android-plugin/$artifact-$version-android.jar" }))
         }
-        val nativeNdk = if (androidLibrary) {
-            extensions.getByType(com.android.build.api.variant.LibraryAndroidComponentsExtension::class.java).sdkComponents.ndkDirectory
-        } else extension.sdkDirectory.dir(extension.ndkVersion.map { "ndk/$it" })
+        // KMP has no native compiler configuration. Locate an installed NDK only for LLVM inspection.
+        val nativeNdk = extension.sdkDirectory.map { sdk ->
+            val candidates = sdk.dir("ndk").asFile.listFiles().orEmpty().filter { it.isDirectory }
+            candidates.mapNotNull { directory ->
+                val source = directory.resolve("source.properties")
+                if (!source.isFile) return@mapNotNull null
+                val revision = Properties().apply { source.inputStream().use(::load) }.getProperty("Pkg.Revision")
+                    ?: return@mapNotNull null
+                Runtime.Version.parse(revision) to directory
+            }.maxByOrNull { it.first }?.second?.let { sdk.dir("ndk/${it.name}") }
+        }
         tasks.withType(AndroidDexBundleTask::class.java).configureEach {
             // Discover installed tools independently of bundle contents: task graph and
             // configuration-cache calculation precede the producing archive task.
@@ -296,7 +302,10 @@ class LSPrivilegePluginSdk : Plugin<Project> {
                 }
             }.orElse(emptyMap()))
         }
-        val publishedAndroid = publication.artifact(android.flatMap { it.androidBundle }) { classifier = "android"; this.extension = "jar" }
+        publication.configure {
+            artifact(android.flatMap { it.androidBundle }) { classifier = "android"; this.extension = "jar" }
+            artifact(bundleFile) { classifier = "jvm"; this.extension = "jar" }
+        }
         configurations.create("androidPluginBundleElements") {
             isCanBeResolved = false
             isCanBeConsumed = true
@@ -304,9 +313,9 @@ class LSPrivilegePluginSdk : Plugin<Project> {
                 objects.named(org.gradle.api.attributes.Usage::class.java, "lsprivilege-android-bundle"))
             outgoing.capability(coordinates.map { (group, artifact, version) -> "$group:$artifact:$version" })
             outgoing.artifact(android.flatMap { it.androidBundle }) {
-                classifier = publishedAndroid.classifier
-                this.extension = publishedAndroid.extension
-                type = publishedAndroid.extension
+                classifier = "android"
+                this.extension = "jar"
+                type = "jar"
             }
         }
         val ownArtifact = android.flatMap { it.androidBundle }.zip(coordinates) { ownFile, coordinate ->
@@ -368,17 +377,10 @@ class LSPrivilegePluginSdk : Plugin<Project> {
             isCanBeConsumed = true
             outgoing.artifact(remote.flatMap { it.outputDirectory })
         }
-        publication.artifact(distribution.flatMap { it.archiveFile }) { classifier = "android"; this.extension = "zip" }
-        tasks.named("assemble") { dependsOn(distribution) }
-    }
-
-    private fun findSdk(root: File): File {
-        val local = root.resolve("local.properties").takeIf(File::isFile)?.let {
-            Properties().apply { it.inputStream().use(::load) }.getProperty("sdk.dir")
+        publication.configure {
+            artifact(distribution.flatMap { it.archiveFile }) { classifier = "android"; this.extension = "zip" }
         }
-        return sequenceOf(System.getenv("ANDROID_HOME"), System.getenv("ANDROID_SDK_ROOT"), local)
-            .filterNotNull().map(::File).firstOrNull(File::isDirectory)
-            ?: error("Set androidPlugin.sdkDirectory, ANDROID_HOME, ANDROID_SDK_ROOT or sdk.dir")
+        tasks.named("assemble") { dependsOn(distribution) }
     }
 
     private fun Project.factoryCompilerPluginSources(): Any {

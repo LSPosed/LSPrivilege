@@ -101,8 +101,14 @@ class DiagnoseCallerRuntimeDeviceTest {
                 distribution[bundlePath] = changed
                 val archive = folder.resolve("diagnose.zip").apply { writeBytes(pack(distribution)) }
                 val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
-                val installed = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
-                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+                val installation = runCatching { manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED))) }
+                if (variant == "foreign-platform") {
+                    val failure = requireNotNull(installation.exceptionOrNull()) { "Foreign platform was installed" }
+                    assertTrue(failure.toString(), failure.message.orEmpty().contains("Unsupported plugin platform"))
+                    continue
+                }
+                val installed = installation.getOrThrow()
                 val identity = InstalledFeatureIdentity(installed.archiveSha256, installed.releases.single().identity)
                 val catalog = installed.declarationCatalog.single().modules.single { it.moduleId == "main" }
                 val declaration = (catalog.state as DeclarationCatalogState.Available).declarations.single {
@@ -492,8 +498,8 @@ class DiagnoseCallerRuntimeDeviceTest {
             @Suppress("UNCHECKED_CAST")
             val type = operation.javaClass.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
             val library = operation.javaClass.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary
-            val value = requireNotNull(type.codec).decode(
-                """{"schemaRevision":1,"displayName":"pending export","checkIds":["app-uid"],"notes":""}""".encodeToByteArray())
+            val value = requireNotNull(ResourceDataMapping().construct(
+                """{"schemaRevision":1,"displayName":"pending export","checkIds":["app-uid"],"notes":""}""", type.dataType))
             val record = (library.create(type, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value))
                 as ResourceMutationResult.Committed).record
             val importEntered = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -589,8 +595,12 @@ class DiagnoseCallerRuntimeDeviceTest {
                 val type = operation.javaClass.getMethod("planResourceType").invoke(operation) as ResourceType<Any>
                 return (operation.javaClass.getMethod("resourceLibrary").invoke(operation) as ResourceLibrary) to type
             }
-            fun value(type: ResourceType<Any>, name: String): Any = requireNotNull(type.codec).decode(
-                """{"schemaRevision":1,"displayName":"$name","checkIds":["app-uid"],"notes":""}""".encodeToByteArray())
+            fun value(type: ResourceType<Any>, name: String): Any = requireNotNull(ResourceDataMapping().construct(
+                """{"schemaRevision":1,"displayName":"$name","checkIds":["app-uid"],"notes":""}""",
+                type.dataType,
+            ))
+            fun frozenValue(type: ResourceType<Any>, bytes: ByteArray): Any =
+                requireNotNull(ResourceDataMapping().construct(bytes.decodeToString(), type.dataType))
             fun name(value: Any) = value.javaClass.getMethod("getDisplayName").invoke(value) as String
             val resourceRoot = store.resolve("plugin-resources")
                 .resolve(installation.featureId.groupId).resolve(installation.featureId.artifactId)
@@ -654,18 +664,14 @@ class DiagnoseCallerRuntimeDeviceTest {
             val compatible = firstType.copy(acceptedContracts = firstType.acceptedContracts + alternate)
             val unsupported = ResourceContractId("diagnose.unsupported")
             val ignored = value(firstType, "must-not-publish")
-            val codec = requireNotNull(firstType.codec)
-            val invocations = codec.javaClass.getMethod("getCodecInvocations").invoke(codec) as java.util.concurrent.atomic.AtomicInteger
-            val beforeCalls = invocations.get()
             val beforeRecords = first.query(compatible)
             assertEquals(ResourceMutationResult.UnsupportedContract(unsupported),
                 first.create(compatible, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(ignored, contract = unsupported)))
-            assertEquals(beforeCalls, invocations.get())
             assertEquals(beforeRecords, first.query(compatible))
             val legacy = (first.create(compatible, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(
                 value(firstType, "legacy"), contract = alternate)) as ResourceMutationResult.Committed).record
             assertEquals(alternate, legacy.ref.contract)
-            assertTrue(first.freeze(legacy.ref).bytes.decodeToString().startsWith("legacy:"))
+            assertEquals("legacy", name(frozenValue(firstType, first.freeze(legacy.ref).bytes)))
             assertEquals("legacy", name((reopened.read(compatible, legacy.ref, legacy.ref.revision) as ResourceReadResult.Value).value))
             val forged = updated.ref.copy(contract = alternate)
             assertTrue(first.read(compatible, forged, forged.revision) is ResourceReadResult.Missing)
@@ -693,7 +699,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                         if (count < 0) break
                         output.write(buffer, 0, count)
                     }
-                    assertEquals("first", name(requireNotNull(firstType.codec).decode(output.toByteArray())))
+                    assertEquals("first", name(frozenValue(firstType, output.toByteArray())))
                 }
                 assertEquals("copy", name((reopened.read(reopenedType, copied.ref, copied.ref.revision) as ResourceReadResult.Value).value))
                 val ids = reopened.query(reopenedType).map { it.ref.id }.toSet()
@@ -882,93 +888,6 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
-    fun ordinaryCodecBindingsFilterBeforeConstructionAndStayFrozen() = runBlocking<Unit> {
-        val application = InstrumentationRegistry.getInstrumentation().targetContext
-        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-codecs-").toFile()
-        val context = object : ContextWrapper(application) {
-            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
-            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
-        }
-        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
-        val runtimes = mutableListOf<PluginRuntimeSet>()
-        try {
-            fun install(name: String): InstalledPluginDistribution {
-                val archive = root.resolve("$name.zip")
-                requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/$name-1.0.0-android.zip"))
-                    .use { input -> archive.outputStream().use(input::copyTo) }
-                return manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            }
-            val main = install("diagnose")
-            val withUnknown = install("diagnose-plan-provider")
-            fun identity(distribution: InstalledPluginDistribution) = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
-            fun publication(distribution: InstalledPluginDistribution, id: String): StandardPublicationRef {
-                val (bundle, declaration) = distribution.declarationCatalog.single().modules.flatMap { bundle ->
-                    (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
-                }.single { (_, declaration) -> declaration.id == id && declaration.publication != null }
-                return StandardPublicationRef(identity(distribution), bundle.moduleId, bundle.bundle.sha256,
-                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
-            }
-            fun record(distribution: InstalledPluginDistribution, domain: String, selected: String?): StandardDomainRecord {
-                val caller = publication(distribution, "diagnose.codecBinding")
-                return StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(identity(distribution)), caller,
-                    selections = selected?.let { listOf(StandardCallerSelection(caller, "extension-point", "diagnose.boundCodec",
-                        publication(distribution, it))) }.orEmpty())
-            }
-            listOf(main, withUnknown).forEach { manager.setFeatureGloballyEnabled(identity(it), true) }
-            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Codec binding must not start a Container") })
-            fun open(domain: String): Any {
-                val captured = bootstrap.prepareCaller(domain)
-                runtimes += captured.runtime
-                return captured.create(captured.plan.caller.metadata.serviceType)
-            }
-            fun capture(distribution: InstalledPluginDistribution, domain: String, selected: String? = null): Any {
-                manager.putStandardDomain(record(distribution, domain, selected), 0)
-                return open(domain)
-            }
-            fun counts(operation: Any) = operation.javaClass.getMethod("counts").invoke(operation)
-            suspend fun roundTrip(operation: Any, contract: String): String = suspendCoroutineUninterceptedOrReturn { continuation ->
-                try {
-                    operation.javaClass.getMethod("roundTrip", String::class.java, Continuation::class.java)
-                        .invoke(operation, contract, continuation)
-                } catch (error: InvocationTargetException) { throw error.targetException }
-            }
-            suspend fun fails(operation: Any, contract: String, code: String) {
-                val failure = runCatching { roundTrip(operation, contract) }.exceptionOrNull()
-                assertTrue("Expected $code, got $failure", failure != null && generateSequence(failure) { it.cause }
-                    .any { it.message.orEmpty().contains(code) })
-            }
-            val unselected = capture(main, "codec-unselected")
-            assertEquals(listOf(0, 0, 0, 0, 0), counts(unselected))
-            fails(unselected, "diagnose.bound.shared", "AmbiguousExtensionSelection")
-            assertEquals(listOf(0, 0, 0, 0, 0), counts(unselected))
-            assertEquals("primary", roundTrip(unselected, "diagnose.bound.unique"))
-            assertEquals(listOf(2, 0, 0, 1, 1), counts(unselected))
-
-            val unsupported = capture(main, "codec-unsupported", "diagnose.codec.alternative")
-            fails(unsupported, "diagnose.bound.unique", "UnsupportedResourceContract")
-            assertEquals(listOf(0, 0, 0, 0, 0), counts(unsupported))
-            val broken = capture(main, "codec-broken", "diagnose.codec.broken")
-            fails(broken, "diagnose.bound.broken", "RESOURCE_ENCODE_FAILED")
-            assertEquals(listOf(0, 0, 1, 0, 0), counts(broken))
-
-            val unknown = capture(withUnknown, "codec-unknown")
-            fails(unknown, "diagnose.bound.unique", "ResourceCodecMetadataUnavailable")
-            assertEquals(listOf(0, 0, 0, 0, 0), counts(unknown))
-            val selected = capture(withUnknown, "codec-frozen", "diagnose.codec.alternative")
-            assertEquals("alternative", roundTrip(selected, "diagnose.bound.shared"))
-            val before = (manager.standardDomain("codec-frozen") as StandardDomainDiagnostic.Valid).stored
-            manager.putStandardDomain(record(withUnknown, "codec-frozen", "diagnose.codec.primary"), before.revision)
-            assertEquals("primary", roundTrip(open("codec-frozen"), "diagnose.bound.shared"))
-            manager.setFeatureGloballyEnabled(identity(withUnknown), false)
-            runtimes.forEach(PluginRuntimeSet::close)
-            assertEquals("alternative", roundTrip(selected, "diagnose.bound.shared"))
-        } finally {
-            runtimes.asReversed().forEach { runCatching(it::close) }
-            root.deleteRecursively()
-        }
-    }
-
-    @Test
     fun resourceImportUsesSelectedConverterWithoutCallerFacts() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-converter-").toFile()
@@ -1009,7 +928,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals("RESOURCE_CONVERTER_CONTRACT_MISMATCH", (mismatch as PlatformResourceImportResult.Failed).code)
             assertEquals(null, io.requests.request.value)
             assertEquals(listOf(originalRecord), library.query(type))
-            val wrongKind = captured.plan.providers.single { it.publication.declarationId.endsWith("DiagnosePlanCodec") }.exactReference
+            val wrongKind = captured.plan.providers.single { it.exactReference.extensionPointId == "lsprivilege.exporter" }.exactReference
             val unavailable = imports.importResource(PluginDataImportRequest(type.id, null, legacy,
                 type.defaultContract, wrongKind), library, type, "plan.json", "application/json")
             assertEquals("RESOURCE_CONVERTER_NOT_ADMITTED", (unavailable as PlatformResourceImportResult.Failed).code)
@@ -1047,8 +966,6 @@ class DiagnoseCallerRuntimeDeviceTest {
         fun library() = operation!!.javaClass.getMethod("packagedResourceLibrary").invoke(operation) as ResourceLibrary
         @Suppress("UNCHECKED_CAST")
         fun type() = operation!!.javaClass.getMethod("packagedResourceType").invoke(operation) as ResourceType<Any>
-        fun allowDecode(allowed: Boolean) { operation!!.javaClass.getMethod("packageDecodingAllowed", Boolean::class.javaPrimitiveType).invoke(operation, allowed) }
-        fun decodeCalls() = operation!!.javaClass.getMethod("packageDecodeCalls").invoke(operation) as Int
         fun release() { runtime?.close(); runtime = null; operation = null }
     }
 
@@ -1090,7 +1007,6 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             val first = capture(0)
             val second = capture(1)
-            first.allowDecode(false) // Framework JSON must not invoke the plugin codec.
             manager.requestFeatureUninstall(identities[0])
             assertTrue(installed[0].directory.toFile().deleteRecursively())
             first.runtime!!.close()
@@ -1106,8 +1022,6 @@ class DiagnoseCallerRuntimeDeviceTest {
                 return record.ref
             }
             val firstRef = inspect(first, "package-one")
-            assertEquals(0, first.decodeCalls())
-            first.allowDecode(true) // Explicit custom-format reads below still belong to the plugin.
             val secondRef = inspect(second, "package-two")
             assertTrue(firstRef != secondRef)
             assertTrue(second.library().read<PlanHeading>(firstRef) is ResourceReadResult.Missing)
@@ -1139,16 +1053,13 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             val reclaimedFile = objectPath(secondRef)
             assertTrue(reclaimedFile.isFile)
-            assertEquals(0, second.decodeCalls())
             second.release()
             withTimeout(15_000) {
                 while (reclaimedFile.exists()) { System.gc(); kotlinx.coroutines.delay(50) }
             }
             val restored = capture(1)
-            restored.allowDecode(false)
             val restoredRef = inspect(restored, "package-two", automatic = false)
             assertEquals(secondRef, restoredRef)
-            assertEquals(0, restored.decodeCalls())
             assertTrue(objectPath(restoredRef).isFile)
             assertTrue(objectPath(restoredRef) != reclaimedFile)
             assertEquals("package-one", (first.library().read<PlanHeading>(firstRef) as ResourceReadResult.Value).value.displayName)
@@ -1507,94 +1418,6 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
-    fun closingAttackWaitsForRealProviderEncodingAndPreventsLateCallback() = runBlocking<Unit> {
-        val application = InstrumentationRegistry.getInstrumentation().targetContext
-        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-close-").toFile()
-        val context = object : ContextWrapper(application) {
-            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
-            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
-        }
-        try {
-            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
-            val archive = root.resolve("diagnose-provider.zip")
-            requireNotNull(javaClass.classLoader!!.getResourceAsStream(
-                "diagnose-distributions/diagnose-plan-provider-1.0.0-android.zip",
-            )).use { input -> archive.outputStream().use(input::copyTo) }
-            val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
-                PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
-            val (bundle, declaration) = distribution.declarationCatalog.single().modules.flatMap { bundle ->
-                (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
-            }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == "diagnose.run.v1" }
-            val entry = StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
-                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
-            manager.setFeatureGloballyEnabled(installation, true)
-            manager.putStandardDomain(StandardDomainRecord("diagnose-provider-close", ExecutionDomain.APP_UID,
-                setOf(installation), entry), 0)
-            val noContainer = PluginRunLauncher { error("Provider preparation must not launch a Container") }
-            val captured = AndroidPluginHostBootstrap(context, noContainer).prepareCaller("diagnose-provider-close")
-            captured.runtime.use { runtime ->
-                val route = captured.plan.providers.single { it.metadata.extensionPointId == "diagnose.planProviders" }
-                val definition = runtime.contribution(route.exactReference, org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)
-                val codec = requireNotNull(definition.resourceType.codec)
-                fun field(name: String): Any = codec.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(null)!!
-                val pause = field("pauseNextEncoding") as java.util.concurrent.atomic.AtomicBoolean
-                val entered = field("encodingEntered") as java.util.concurrent.CountDownLatch
-                val release = field("releaseEncoding") as java.util.concurrent.CountDownLatch
-                runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver)).use { data ->
-                    val coordinator = runtime.runCoordinator(data, root.toPath().resolve("runs"), noContainer)
-                    runtime.openAttackHost(data, coordinator, "diagnose-provider-close", ExecutionDomain.APP_UID).use { host ->
-                        val handle = host.open(host.entries().single().exactRef)
-                        pause.set(true)
-                        val preparing = async(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching { handle.prepareProvider("diagnose.planProviders") }
-                        }
-                        var closing: kotlinx.coroutines.Deferred<Unit>? = null
-                        try {
-                            assertTrue("Host must reach the real resource codec", entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
-                            val closedField = handle.javaClass.getDeclaredField("closed").apply { isAccessible = true }
-                            val lock = handle.javaClass.getDeclaredField("lifecycleLock").apply { isAccessible = true }
-                                .get(handle) as java.util.concurrent.locks.ReentrantLock
-                            val closeTask = async(kotlinx.coroutines.Dispatchers.IO) { handle.close() }
-                            closing = closeTask
-                            withTimeout(5_000) {
-                                while (true) {
-                                    lock.lock()
-                                    val closed = try { closedField.getBoolean(handle) } finally { lock.unlock() }
-                                    if (closed) break
-                                    kotlinx.coroutines.yield()
-                                }
-                            }
-                            val prematureClose = kotlinx.coroutines.withTimeoutOrNull(250) {
-                                closeTask.await()
-                                true
-                            }
-                            assertEquals("close must remain pending while the codec is blocked", null, prematureClose)
-                            release.countDown()
-                            val preparation = withTimeout(5_000) { preparing.await() }
-                            withTimeout(5_000) { closeTask.await() }
-                            assertTrue(preparation.exceptionOrNull() is kotlinx.coroutines.CancellationException)
-                            val selected = handle.session.javaClass.getDeclaredField("selected").apply { isAccessible = true }
-                            assertEquals(null, selected.get(handle.session))
-                            host.open(host.entries().single().exactRef).use { next ->
-                                next.prepareProvider("diagnose.planProviders")
-                                assertTrue(selected.get(next.session) is ResourceRef<*>)
-                                assertEquals(null, selected.get(handle.session))
-                            }
-                        } finally {
-                            release.countDown()
-                            pause.set(false)
-                            preparing.cancel()
-                            closing?.await()
-                            handle.close()
-                        }
-                    }
-                }
-            }
-        } finally { root.deleteRecursively() }
-    }
-
-    @Test
     fun attackAndProviderOpenKeepOriginalFailuresAndAllowRetry() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-close-").toFile()
@@ -1773,7 +1596,6 @@ class DiagnoseCallerRuntimeDeviceTest {
             } as List<*>
             assertTrue(typed.first().toString().startsWith("Default checks "))
             assertEquals("original private heading", typed.last())
-            val codec = requireNotNull(resourceType.codec)
             val canonical = library.freeze(providerRecord.ref).bytes
             val sourceContract = ResourceContractId("${resourceType.id}.legacy")
             val converter = captured.plan.providers.single {
@@ -1844,7 +1666,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(false, cancellableIo.exportFinished)
             assertArrayEquals(directBytes, AndroidContentUriPluginArchiveSourceDeviceTestProvider.awaitWrite())
             assertArrayEquals(directBytes, library.freeze(direct.record.ref).bytes)
-            val originalBytes = "legacy: \n${canonical.decodeToString()}\n".encodeToByteArray()
+            val originalBytes = ("legacy: \n" + canonical.decodeToString() + "\n").encodeToByteArray()
             val converted = import(originalBytes, true) as ResourceMutationResult.Committed<Any>
             export(converted.record.ref, canonical)
             export(converted.record.ref, originalBytes, ResourceExportView.ORIGINAL_SOURCE)
@@ -1852,11 +1674,11 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertTrue(import("invalid legacy plan".encodeToByteArray(), true) is ResourceMutationResult.DecodeFailed)
             assertEquals(count, library.query(resourceType).size)
             val editedBytes = canonical.decodeToString().replace("\"notes\":\"\"", "\"notes\":\"edited\"").encodeToByteArray()
-            val copy = library.copyAndUpdate(resourceType, converted.record.ref, codec.decode(editedBytes), null)
+            val copy = library.copyAndUpdate(resourceType, converted.record.ref, requireNotNull(ResourceDataMapping().construct(editedBytes.decodeToString(), resourceType.dataType)), null)
                 as ResourceMutationResult.Committed<Any>
             val updatedBytes = editedBytes.decodeToString().replace("\"edited\"", "\"updated\"").encodeToByteArray()
             val updated = library.update(resourceType, ResourceUpdateRequest(copy.record.ref, copy.record.ref.revision,
-                codec.decode(updatedBytes))) as ResourceMutationResult.Committed<Any>
+                requireNotNull(ResourceDataMapping().construct(updatedBytes.decodeToString(), resourceType.dataType)))) as ResourceMutationResult.Committed<Any>
             assertEquals(ResourceDeleteResult.Deleted, library.delete(converted.record.ref, converted.record.ref.revision))
             export(updated.record.ref, updatedBytes)
             export(updated.record.ref, originalBytes, ResourceExportView.ORIGINAL_SOURCE)

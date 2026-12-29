@@ -18,15 +18,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.lsposed.lsprivilege.plugin.api.*
 
-internal data class ResolvedResourceBindings<T : Any>(
-    val contract: ResourceContractId,
-    val codec: ResourceCodec<T>,
-)
-
-internal interface ResourceBindingResolver {
-    fun <T : Any> resolve(type: ResourceType<T>, contract: ResourceContractId): ResolvedResourceBindings<T>
-}
-
 internal interface HostManagedResourceLibrary : ResourceLibrary {
     suspend fun <T : Any> capture(
         requested: KType, key: Any?, source: ResourceSourceRef?,
@@ -45,7 +36,6 @@ internal interface HostManagedResourceLibrary : ResourceLibrary {
     suspend fun <T : Any> importEncodedFromHost(
         type: ResourceType<T>,
         request: HostResourceEncodedImportRequest,
-        importBindings: ResourceBindingResolver? = null,
     ): ResourceMutationResult<T>
 }
 
@@ -58,26 +48,10 @@ internal data class HostResourceEncodedImportRequest(
     val display: ResourceDisplayMetadata,
 )
 
-private object DefaultResourceBindingResolver : ResourceBindingResolver {
-    override fun <T : Any> resolve(
-        type: ResourceType<T>,
-        contract: ResourceContractId,
-    ): ResolvedResourceBindings<T> =
-        ResolvedResourceBindings(
-            contract,
-            requireNotNull(type.codec) { "resource type ${type.id} has no codec" }.also { codec ->
-                require(contract in type.acceptedContracts) {
-                    "resource contract $contract is unsupported for type ${type.id}"
-                }
-            },
-        )
-}
-
 /** Group-scoped revisions and retention live in Room; immutable content stays in the shared file layer. */
 internal class FileResourceLibrary(
     root: Path,
     private val owner: PluginCoordinate,
-    private val bindings: ResourceBindingResolver = DefaultResourceBindingResolver,
     private val remoteStorage: (suspend (String, List<Any?>) -> Any?)? = null,
 ) : HostManagedResourceLibrary, HostResourceExportSnapshots, CapturedContextService {
     private var capturedContext: ScopedPluginContext? = null
@@ -316,11 +290,8 @@ internal class FileResourceLibrary(
         display: ResourceDisplayMetadata,
     ): ResourceMutationResult<T> {
         if (contract !in type.acceptedContracts) return ResourceMutationResult.UnsupportedContract(contract)
-        val resolved = runCatching { bindings.resolve(type, contract) }.getOrElse {
-            return ResourceMutationResult.UnsupportedContract(contract)
-        }
-        val bytes = encode(resolved.codec, contract, value)
-            ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
+        val bytes = runCatching { ResourceDataMapping().encode(value, type.dataType).encodeToByteArray() }
+            .getOrElse { return ResourceMutationResult.ValidationFailed("RESOURCE_DOCUMENT_ENCODING_FAILED") }
         return publish(
             type, contract, UUID.randomUUID().toString(), 1, bytes, origin,
             mediaType, display, value,
@@ -343,13 +314,10 @@ internal class FileResourceLibrary(
         if (previous.revision != request.expectedRevision || request.ref.revision != request.expectedRevision) {
             return ResourceMutationResult.Conflict(previous.revision)
         }
-        val resolved = runCatching { bindings.resolve(type, request.ref.contract) }.getOrElse {
-            return ResourceMutationResult.UnsupportedContract(request.ref.contract)
-        }
         val previousApi = previous.toApi<T>()
         val value = request.value
-        val bytes = encode(resolved.codec, request.ref.contract, value)
-            ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
+        val bytes = runCatching { ResourceDataMapping().encode(value, type.dataType).encodeToByteArray() }
+            .getOrElse { return ResourceMutationResult.ValidationFailed("RESOURCE_DOCUMENT_ENCODING_FAILED") }
         if (previous.origin.kind == "package") {
             return publish(
                 type, request.ref.contract, UUID.randomUUID().toString(), 1, bytes,
@@ -371,23 +339,16 @@ internal class FileResourceLibrary(
     override suspend fun <T : Any> importEncodedFromHost(
         type: ResourceType<T>,
         request: HostResourceEncodedImportRequest,
-        importBindings: ResourceBindingResolver?,
     ): ResourceMutationResult<T> {
         if (request.targetContract !in type.acceptedContracts) {
             return ResourceMutationResult.UnsupportedContract(request.targetContract)
         }
         val originalBytes = request.bytes.copyOf()
-        val resolver = importBindings ?: bindings
-        val sourceBindings = runCatching {
-            resolver.resolve(
-                type.copy(acceptedContracts = type.acceptedContracts + request.sourceContract),
-                request.sourceContract,
-            )
-        }.getOrElse { return ResourceMutationResult.UnsupportedContract(request.sourceContract) }
-        runCatching { sourceBindings.codec.decode(request.sourceContract, originalBytes.copyOf()) }.getOrElse {
-            return ResourceMutationResult.DecodeFailed("RESOURCE_SOURCE_DECODE_FAILED")
-        }
+        val mapping = ResourceDataMapping()
         val converted = if (request.sourceContract == request.targetContract) {
+            runCatching { mapping.structuredDocument(originalBytes) }.getOrElse {
+                return ResourceMutationResult.DecodeFailed("RESOURCE_SOURCE_DECODE_FAILED")
+            }
             originalBytes.copyOf()
         } else {
             val converter = request.converter
@@ -399,10 +360,11 @@ internal class FileResourceLibrary(
                 return ResourceMutationResult.DecodeFailed("RESOURCE_CONVERSION_FAILED")
             }
         }
-        val resolved = runCatching { resolver.resolve(type, request.targetContract) }.getOrElse {
-            return ResourceMutationResult.UnsupportedContract(request.targetContract)
+        runCatching { mapping.structuredDocument(converted) }.getOrElse {
+            return ResourceMutationResult.DecodeFailed("RESOURCE_DECODE_FAILED")
         }
-        val decoded = runCatching { resolved.codec.decode(request.targetContract, converted.copyOf()) }.getOrElse {
+        @Suppress("UNCHECKED_CAST")
+        val decoded = runCatching { mapping.construct(converted.decodeToString(), type.dataType) as T }.getOrElse {
             return ResourceMutationResult.DecodeFailed("RESOURCE_DECODE_FAILED")
         }
         return publish(
@@ -554,10 +516,8 @@ internal class FileResourceLibrary(
         } catch (_: Exception) {
             return ResourceReadResult.DecodeFailed(ref.id, "RESOURCE_OBJECT_UNAVAILABLE")
         }
-        val resolved = runCatching { bindings.resolve(type, ref.contract) }.getOrElse {
-            return ResourceReadResult.UnsupportedContract(ref.id, ref.contract)
-        }
-        val value = runCatching { resolved.codec.decode(ref.contract, bytes) }.getOrElse {
+        @Suppress("UNCHECKED_CAST")
+        val value = runCatching { ResourceDataMapping().construct(bytes.decodeToString(), type.dataType) as T }.getOrElse {
             return ResourceReadResult.DecodeFailed(ref.id, "RESOURCE_DECODE_FAILED")
         }
         return ResourceReadResult.Value(value, DocumentSource(this, stored.toApi<Any>()))
@@ -596,11 +556,8 @@ internal class FileResourceLibrary(
         if (source.contract !in type.acceptedContracts) {
             return ResourceMutationResult.UnsupportedContract(source.contract)
         }
-        val resolved = runCatching { bindings.resolve(type, source.contract) }.getOrElse {
-            return ResourceMutationResult.UnsupportedContract(source.contract)
-        }
-        val bytes = encode(resolved.codec, source.contract, value)
-            ?: return ResourceMutationResult.ValidationFailed("RESOURCE_ENCODE_FAILED")
+        val bytes = runCatching { ResourceDataMapping().encode(value, type.dataType).encodeToByteArray() }
+            .getOrElse { return ResourceMutationResult.ValidationFailed("RESOURCE_DOCUMENT_ENCODING_FAILED") }
         return publish(
             type, source.contract, UUID.randomUUID().toString(), 1, bytes, ResourceOrigin.Derived(source, null),
             current.mediaType, display ?: current.display.toApi(), value,
@@ -669,7 +626,7 @@ internal class FileResourceLibrary(
         sourceBytes: ByteArray? = null,
         sourceContract: ResourceContractId? = null,
     ): ResourceMutationResult<T> {
-        // Copy codec-owned buffers before model getters can execute.
+        // Copy caller-owned buffers before model getters can execute.
         val contentBytes = bytes.copyOf()
         val originalBytes = sourceBytes?.copyOf()
         val mapping = ResourceDataMapping()
@@ -782,14 +739,6 @@ internal class FileResourceLibrary(
         collectDataContents(database, objects, recoverPreparing = true)
         return HostObjectRecovery(emptyList(), emptyList(), emptyList())
     }
-
-    private fun <T : Any> encode(
-        codec: ResourceCodec<T>,
-        contract: ResourceContractId,
-        value: T,
-    ): ByteArray? = runCatching {
-        codec.encode(contract, value)
-    }.getOrNull()
 
     private companion object {
         const val OBJECT_OWNER = "resources"
