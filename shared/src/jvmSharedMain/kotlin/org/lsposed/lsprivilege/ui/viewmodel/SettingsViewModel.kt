@@ -120,7 +120,7 @@ class SettingsViewModel(
 
     /** Persists the bounded pager interception mode. */
     fun setPagerInterceptionMode(mode: Int) = update {
-        copy(pagerInterceptionMode = mode.coerceIn(0, 2))
+        copy(pagerInterceptionMode = mode.coerceIn(0, 1))
     }
 
     /** Persists Miuix background blur. */
@@ -217,7 +217,7 @@ class SettingsViewModel(
         colorSpec = value.colorSpec,
         enablePredictiveBack = value.enablePredictiveBack,
         enableSwipeDismiss = value.enableSwipeDismiss,
-        pagerInterceptionMode = value.pagerInterceptionMode,
+        pagerInterceptionMode = value.pagerInterceptionMode.coerceIn(0, 1),
         enableBlur = value.enableBlur,
         enableFloatingBottomBar = value.enableFloatingBottomBar,
         enableFloatingBottomBarBlur = value.enableFloatingBottomBarBlur,

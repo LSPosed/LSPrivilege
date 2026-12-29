@@ -135,7 +135,6 @@
     <string name="settings_pager_gesture_mode">Pager gesture mode</string>
     <string name="settings_pager_gesture_native">Default</string>
     <string name="settings_pager_gesture_cross_axis">Cross-axis</string>
-    <string name="settings_pager_gesture_ios_like">iOS-like</string>
     <string name="home_pr_build_warning"></string>
     <string name="home_pr_kernel_warning"></string>
     <string name="action">Action</string>
@@ -572,6 +571,17 @@
     <string name="route_label">Route</string>
     <string name="route_auto">Auto (infer from geometry)</string>
     <string name="plugins">Plugins</string>
+    <string name="plugin_repository">Online plugin repository</string>
+    <string name="plugin_refresh">Refresh plugins</string>
+    <string name="plugin_sort">Sort plugins</string>
+    <string name="plugin_sort_action_first">Action first</string>
+    <string name="plugin_sort_enabled_first">Enabled first</string>
+    <string name="plugin_search">Search plugins</string>
+    <string name="plugin_install_archive">Install plugin</string>
+    <string name="plugin_update">Update</string>
+    <string name="plugin_shortcut">Shortcut</string>
+    <string name="plugin_version">Version</string>
+    <string name="plugin_author">Author</string>
     <string name="plugins_summary">Imported countermeasure plugins</string>
     <string name="plugins_empty">No plugins imported yet</string>
     <string name="plugin_import">Import plugin</string>
@@ -781,4 +791,7 @@
     <string name="backend_debug_probe_title">Debug Probe</string>
     <string name="backend_debug_probe_name">Debug Probe (debug only)</string>
     <string name="backend_debug_probe_disabled">Debug probe is available in debug builds only</string>
+    <string name="plugin_command_failed">Plugin action failed</string>
+    <string name="plugin_uninstall_message">Remove this plugin from new selections? Existing running objects keep their captured version. Shared plugin data is retained.</string>
+    <string name="plugin_withdrawn">Removed from new selections. Reinstall to enable again.</string>
 </resources>

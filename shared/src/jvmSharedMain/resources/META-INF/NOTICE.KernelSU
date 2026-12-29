@@ -1,0 +1,24 @@
+KernelSU Manager UI adaptations
+
+Upstream: https://github.com/tiann/KernelSU
+Pinned source: 747fc27a73651f152578496f953ee0efb6787919
+License: GPL-3.0-or-later (see LICENSE.KernelSU).
+Copyright remains with the KernelSU contributors.
+
+LSPrivilege adapts manager/app/src/main/java/me/weishu/kernelsu/ui:
+- screen/home/HomeMaterial.kt and HomeMiuix.kt: page structure and styling;
+- screen/module/ModuleMaterial.kt and ModuleMiuix.kt: plugin list, search,
+  refresh and actions layout, under screen/plugin locally;
+- component: shared Material/Miuix visual primitives, navigation, dialogs,
+  search and glass effects; no KernelSU authorization or kernel operations;
+- util/BlurExt.kt, ContentPadding.kt and TopAppBarScroll.kt.
+
+Local changes retain Kotlin Multiplatform resources/platform adapters,
+LSPrivilege navigation and preferences, Host state and exact plugin commands,
+and accessible disabled actions. KernelSU installation, root and module
+flashing business logic is not imported.
+
+Historical source evidence: local commit 2933b838 introduced
+component/miuix/SuperSearchBar.kt identical after package renaming to upstream
+05b13d6fb6dbe141386b9cd3188a165095ae535d. This identifies that file's source;
+it is not evidence that every original UI file came from the same revision.

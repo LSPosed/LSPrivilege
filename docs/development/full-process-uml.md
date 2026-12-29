@@ -140,7 +140,7 @@ flowchart TB
   subgraph APPHOST["Android app-process generic Host path"]
     APKPLUGIN["APK assets\nindex.json + numbered plugin archives"]
     BOOTSTRAP["AndroidPluginHostBootstrap<br/>import standard bundled distributions<br/>capture standard domain → original RuntimeSet / Data / AttackHost"]
-    MANAGEMENT["PluginManager.managementSnapshot<br/>static installed directory + enable facts<br/>AppContainer independent management state → plugin page<br/>refresh does not prepare or close RuntimeSet"]
+    MANAGEMENT["PluginManager.managementSnapshot<br/>static installed directory + enable facts<br/>AppContainer independent management state → Material/Miuix plugin page<br/>install / enable / withdraw → original PluginManager<br/>management commands do not prepare or close RuntimeSet"]
     BINDING["PluginActivationStore per Host domain\ndomain installations + exact Attack / Operation / ordered Extension refs\nglobal enable remains in PluginSelectionStore"]
     RUNTIMESET["PluginRuntimeSet\ncaptured exact graph + Android module loader\ngenerated factories / Attack / UI / Provider contributions"]
     ATTACKHOST["AttackRuntimeHost\nlist/open exact Attack\nresolve profile refs by point + attackId"]

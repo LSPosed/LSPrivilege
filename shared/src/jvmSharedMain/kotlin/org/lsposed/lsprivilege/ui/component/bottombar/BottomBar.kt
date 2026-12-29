@@ -105,7 +105,7 @@ enum class MainNavigationDestination(
 ) {
     Home(Res.string.home, ProjectIcons.Filled.Home.material, ProjectIcons.Outlined.Home.material, ProjectIcons.Rounded.Cottage.material),
     Backend(Res.string.paths, ProjectIcons.Filled.Route.material, ProjectIcons.Outlined.Route.material, ProjectIcons.Rounded.Route.material),
-    Run(Res.string.run_page_title, ProjectIcons.Filled.PlayArrow.material, ProjectIcons.Outlined.PlayArrow.material, ProjectIcons.Rounded.PlayArrow.material),
+    Plugins(Res.string.plugins, ProjectIcons.Filled.Extension.material, ProjectIcons.Filled.Extension.material, ProjectIcons.Filled.Extension.miuix),
     Settings(Res.string.settings, ProjectIcons.Filled.Settings.material, ProjectIcons.Outlined.Settings.material, ProjectIcons.Rounded.Settings.material),
 }
 

@@ -98,7 +98,10 @@ class AppContainer(
     fun refreshPlugins() {
         val previous = managementState.value
         if (previous == PluginManagementUiState.Loading ||
-            !managementState.compareAndSet(previous, PluginManagementUiState.Loading)) return
+            (previous as? PluginManagementUiState.Ready)?.refreshing == true) return
+        val refreshing = (previous as? PluginManagementUiState.Ready)?.copy(refreshing = true)
+            ?: PluginManagementUiState.Loading
+        if (!managementState.compareAndSet(previous, refreshing)) return
         applicationScope.launch {
             loadPluginManagement()
         }

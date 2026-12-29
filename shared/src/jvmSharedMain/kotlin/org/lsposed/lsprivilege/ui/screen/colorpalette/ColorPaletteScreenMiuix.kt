@@ -52,14 +52,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
-import com.materialkolor.rememberDynamicColorScheme
+import com.materialkolor.material3.rememberDynamicColorScheme
 import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.ui.component.bottombar.useNavigationRail
 import org.lsposed.lsprivilege.ui.component.miuix.ScaleDialog
 import org.lsposed.lsprivilege.ui.platform.PlatformUiCapabilities
 import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
 import org.lsposed.lsprivilege.ui.theme.keyColorOptions
-import org.lsposed.lsprivilege.ui.util.BlurredBar
 import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
 import org.lsposed.lsprivilege.ui.util.currentWindowAspectRatio
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -97,8 +96,8 @@ fun ColorPaletteScreenMiuix(
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop) {
-                TopAppBar(
+            TopAppBar(
+                    modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier,
                     color = barColor,
                     title = stringResource(Res.string.settings_theme),
                     navigationIcon = {
@@ -118,7 +117,6 @@ fun ColorPaletteScreenMiuix(
                     },
                     scrollBehavior = scrollBehavior,
                 )
-            }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
@@ -227,7 +225,7 @@ fun ColorPaletteScreenMiuix(
                                     visible = uiState.keyColor != 0
                                 ) {
                                     Column {
-                                        val styles = PaletteStyle.entries
+                                        val styles = PaletteStyle.KnownStyles
                                         OverlayDropdownPreference(
                                             title = stringResource(Res.string.settings_color_style),
                                             startAction = {
@@ -385,7 +383,6 @@ fun ColorPaletteScreenMiuix(
                             items = listOf(
                                 stringResource(resource = Res.string.settings_pager_gesture_native),
                                 stringResource(resource = Res.string.settings_pager_gesture_cross_axis),
-                                stringResource(resource = Res.string.settings_pager_gesture_ios_like),
                             ),
                             startAction = {
                                 Icon(
@@ -395,7 +392,7 @@ fun ColorPaletteScreenMiuix(
                                     tint = colorScheme.onBackground,
                                 )
                             },
-                            selectedIndex = uiState.pagerInterceptionMode.coerceIn(0, 2),
+                            selectedIndex = uiState.pagerInterceptionMode.coerceIn(0, 1),
                             onSelectedIndexChange = actions.onSetPagerInterceptionMode,
                         )
 

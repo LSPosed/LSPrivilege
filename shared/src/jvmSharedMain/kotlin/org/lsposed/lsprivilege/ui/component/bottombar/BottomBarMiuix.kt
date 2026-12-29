@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -20,16 +20,15 @@ import org.lsposed.lsprivilege.ui.component.FloatingBottomBar
 import org.lsposed.lsprivilege.ui.component.FloatingBottomBarItem
 import org.lsposed.lsprivilege.ui.theme.LocalEnableFloatingBottomBar
 import org.lsposed.lsprivilege.ui.theme.LocalEnableFloatingBottomBarBlur
-import org.lsposed.lsprivilege.ui.util.BlurredBar
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -55,28 +54,19 @@ fun BottomBarMiuix(
         )
     }
     if (!enableFloatingBottomBar) {
-        BlurredBar(blurBackdrop) {
-            NavigationBar(
-                modifier = modifier,
-                color = if (blurBackdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
-                content = {
-                    items.forEachIndexed { index, item ->
-                        NavigationBarItem(
-                            modifier = Modifier.weight(1f).then(
-                                if (destinations[index] == MainNavigationDestination.Run) Modifier.testTag("main.nav.run") else Modifier,
-                            ),
-                            icon = item.icon,
-                            label = item.label,
-                            selected = mainState.selectedPage == index,
-                            onClick = {
-                                mainState.animateToPage(index)
-                            },
-                            badge = navigationBadgeFor(index, navigationBadge),
-                        )
-                    }
-                }
-            )
-        }
+        GlassNavigationBar(
+            items = items.mapIndexed { index, item ->
+                GlassNavigationItem(
+                    icon = item.icon,
+                    label = item.label,
+                    badge = navigationBadgeFor(index, navigationBadge),
+                )
+            },
+            selectedIndex = mainState.selectedPage,
+            onSelect = { mainState.animateToPage(it) },
+            backdrop = blurBackdrop,
+            modifier = modifier.testTag("main.nav.bar").padding(horizontal = 24.dp).widthIn(max = 400.dp),
+        )
     } else {
         val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
@@ -99,7 +89,7 @@ fun BottomBarMiuix(
                         activateTab(index)
                     },
                     modifier = Modifier.defaultMinSize(minWidth = 76.dp)
-                        .then(if (destinations[index] == MainNavigationDestination.Run) Modifier.testTag("main.nav.run") else Modifier)
+                        .then(if (destinations[index] == MainNavigationDestination.Plugins) Modifier.testTag("main.nav.plugins") else Modifier)
                 ) {
                     // Icon and label take LocalContentColor so the FloatingBottomBar backdrop copy
                     // can recolor them to the accent tone inside the indicator pill.

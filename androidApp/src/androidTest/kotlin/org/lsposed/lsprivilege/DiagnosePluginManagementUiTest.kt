@@ -1,0 +1,191 @@
+package org.lsposed.lsprivilege
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.lsposed.lsprivilege.ui.LocalUiMode
+import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.ui.screen.plugin.PluginPage
+import org.lsposed.lsprivilege.ui.theme.LSPrivilegeAppTheme
+import java.io.File
+import java.util.concurrent.atomic.AtomicReference
+
+/** Real bundled Diagnose through the same page callbacks and Host commands in both themes. */
+@RunWith(AndroidJUnit4::class)
+class DiagnosePluginManagementUiTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun materialManagesTheExactDiagnoseInstallation() = manageExactDiagnose(UiMode.Material)
+
+    @Test
+    fun miuixManagesTheExactDiagnoseInstallation() = manageExactDiagnose(UiMode.Miuix)
+
+    @Test
+    fun upstreamPagesNavigateWithHostState() = navigatePages(wide = false)
+
+    @Test
+    fun upstreamWideRailNavigatesWithHostState() = navigatePages(wide = true)
+
+    private fun navigatePages(wide: Boolean) {
+        val app = compose.activity.application as LSPrivilegeApp
+        val previousOrientation = compose.activity.requestedOrientation
+        val theme = mutableStateOf(if (wide) UiMode.Miuix else UiMode.Material)
+        val selectedPage = java.util.concurrent.atomic.AtomicInteger(0)
+        val snapshot = AtomicReference<PluginManagementUiState>()
+        val info = app.packageManager.getPackageInfo(app.packageName, 0)
+        try {
+            compose.activity.requestedOrientation = if (wide) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            compose.waitUntil(10_000) {
+                compose.activity.resources.configuration.orientation == if (wide) android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                    else android.content.res.Configuration.ORIENTATION_PORTRAIT
+            }
+            compose.setContent {
+                androidx.compose.runtime.key(theme.value) {
+                    val navigator = org.lsposed.lsprivilege.ui.navigation3.rememberNavigator(
+                        org.lsposed.lsprivilege.ui.navigation3.Route.Main)
+                    CompositionLocalProvider(
+                        LocalUiCompositionOwner provides app,
+                        LocalUiMode provides theme.value,
+                        org.lsposed.lsprivilege.ui.navigation3.LocalNavigator provides navigator,
+                    ) {
+                        LSPrivilegeAppTheme(uiMode = theme.value) {
+                            snapshot.set(app.pluginManagementState())
+                            top.yukonga.miuix.kmp.nav.core.NavDisplay(
+                                backStack = navigator.backStack,
+                                onBack = { navigator.pop() },
+                            ) {
+                                entry<org.lsposed.lsprivilege.ui.navigation3.Route.Main> {
+                                    org.lsposed.lsprivilege.ui.MainScreen(
+                                        appBuildInfo = AppBuildInfo(app.packageName, info.versionName.orEmpty(),
+                                            info.longVersionCode, false, "${app.packageName}.lsprivilege.fileprovider"),
+                                        onPageChanged = selectedPage::set,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for (mode in if (wide) listOf(UiMode.Miuix) else listOf(UiMode.Material, UiMode.Miuix)) {
+                compose.runOnIdle { theme.value = mode }
+                compose.waitUntil(10_000) { selectedPage.get() == 0 && snapshot.get() is PluginManagementUiState.Ready }
+                compose.onNodeWithTag("main.page.0").assertIsDisplayed()
+                if (mode == UiMode.Material) {
+                    compose.onNodeWithTag("main.nav.plugins").performClick()
+                } else if (wide) {
+                    compose.onNode((hasText("Plugins") or hasContentDescription("Plugins") or hasText("插件") or hasContentDescription("插件")) and androidx.compose.ui.test.hasClickAction()).performClick()
+                } else {
+                    compose.onNodeWithTag("main.nav.bar").performTouchInput {
+                        click(androidx.compose.ui.geometry.Offset(width * 0.625f, height / 2f))
+                    }
+                }
+                compose.waitUntil(10_000) { selectedPage.get() == 2 }
+                compose.onNodeWithTag("main.page.2").assertIsDisplayed()
+                if (mode == UiMode.Miuix) {
+                    compose.onNode(hasContentDescription("Sort plugins") or hasContentDescription("插件排序")).performClick()
+                    compose.onNode(hasText("Action first") or hasText("操作优先")).assertIsDisplayed().performClick()
+                }
+                val diagnose = (snapshot.get() as PluginManagementUiState.Ready).plugins.first {
+                    it.coordinate == "org.lsposed.lsprivilege.firstparty:diagnose"
+                }
+                compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag("plugin.card.${diagnose.key}"))
+                compose.onNodeWithTag("plugin.card.${diagnose.key}").assertIsDisplayed()
+                compose.runOnIdle { app.refreshPlugins() }
+                compose.waitUntil(10_000) {
+                    (snapshot.get() as? PluginManagementUiState.Ready)?.let { !it.refreshing } == true
+                }
+                assertEquals(diagnose.key, (snapshot.get() as PluginManagementUiState.Ready).plugins.single { it.key == diagnose.key }.key)
+            }
+        } finally {
+            compose.activity.requestedOrientation = previousOrientation
+        }
+    }
+
+    private fun manageExactDiagnose(theme: UiMode) {
+        val app = compose.activity.application as LSPrivilegeApp
+        val mode = mutableStateOf(theme)
+        val snapshot = AtomicReference<PluginManagementUiState>()
+        compose.activity.setShowWhenLocked(true)
+        compose.activity.setTurnScreenOn(true)
+        compose.setContent {
+            CompositionLocalProvider(LocalUiCompositionOwner provides app, LocalUiMode provides mode.value) {
+                LSPrivilegeAppTheme(uiMode = mode.value) {
+                    snapshot.set(app.pluginManagementState())
+                    PluginPage(0.dp)
+                }
+            }
+        }
+        val index = JSONObject(app.assets.open("lsprivilege-plugins/index.json").bufferedReader().use { it.readText() })
+            .getJSONArray("archives")
+        val archivePath = (0 until index.length()).map(index::getString)
+            .single { asset ->
+                java.util.zip.ZipInputStream(app.assets.open(asset)).use { zip ->
+                    generateSequence { zip.nextEntry }.filter { !it.isDirectory }.map { it.name }.toList() ==
+                        listOf("org/lsposed/lsprivilege/firstparty/diagnose/1.0.0/diagnose-1.0.0-android.jar")
+                }
+            }
+        val archiveSha = app.assets.open(archivePath).use { input ->
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        fun diagnose(): ManagedPluginUi? = (snapshot.get() as? PluginManagementUiState.Ready)?.plugins
+            ?.singleOrNull { it.coordinate == "org.lsposed.lsprivilege.firstparty:diagnose" && it.versionName == "1.0.0" && it.key.endsWith(":$archiveSha") }
+        compose.waitUntil(30_000) { diagnose() != null }
+        val original = requireNotNull(diagnose())
+        val archive = File.createTempFile("diagnose-ui-", ".zip", File(app.cacheDir, "logs").apply { mkdirs() })
+        app.assets.open(archivePath).use { input -> archive.outputStream().use(input::copyTo) }
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.lsprivilege.fileprovider", archive).toString()
+        try {
+            runBlocking { app.installPlugin(uri); app.setPluginEnabled(original.key, false) }
+            compose.waitUntil(10_000) { diagnose()?.let { !it.enabled && !it.withdrawn } == true }
+            compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag("plugin.toggle.${original.key}"))
+            compose.onNodeWithTag("plugin.toggle.${original.key}").performClick()
+            compose.waitUntil(10_000) { diagnose()?.enabled == true }
+            assertEquals(original.key, requireNotNull(diagnose()).key)
+            compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag("plugin.toggle.${original.key}"))
+            compose.onNodeWithTag("plugin.toggle.${original.key}").performClick()
+            compose.waitUntil(10_000) { diagnose()?.enabled == false }
+            compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag("plugin.uninstall.${original.key}"))
+            compose.onNodeWithTag("plugin.uninstall.${original.key}").performClick()
+            compose.onNode(hasText(app.getString(android.R.string.ok))).performClick()
+            compose.waitUntil(10_000) { diagnose()?.withdrawn == true }
+            compose.onNodeWithTag("plugin.toggle.${original.key}", useUnmergedTree = true).assertIsNotEnabled()
+            compose.onNodeWithTag("plugin.uninstall.${original.key}", useUnmergedTree = true).assertIsNotEnabled()
+        } finally {
+            runBlocking {
+                app.installPlugin(uri)
+                if (original.withdrawn) app.uninstallPlugin(original.key)
+                else app.setPluginEnabled(original.key, original.enabled)
+            }
+            archive.delete()
+        }
+    }
+}

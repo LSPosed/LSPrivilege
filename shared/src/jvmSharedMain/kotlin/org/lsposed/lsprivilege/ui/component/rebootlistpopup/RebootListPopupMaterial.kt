@@ -3,11 +3,11 @@ package org.lsposed.lsprivilege.ui.component.rebootlistpopup
 import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,7 +23,7 @@ fun RebootDropdownItems(
     onItemClick: (String) -> Unit,
 ) {
     options.forEachIndexed { index, option ->
-        DropdownMenuItem(
+        SelectableDropdownMenuItem(
             selected = false,
             onClick = { onItemClick(option.reason) },
             text = { Text("  " + stringResource(option.labelRes)) },

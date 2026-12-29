@@ -228,7 +228,7 @@ fun ColorPaletteScreenMaterial(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     content = listOf(
                         {
-                            val styles = PaletteStyle.entries
+                            val styles = PaletteStyle.KnownStyles
                             SegmentedDropdownItem(
                                 icon = ProjectIcons.Rounded.Style.material,
                                 title = stringResource(Res.string.settings_color_style),
@@ -311,9 +311,8 @@ fun ColorPaletteScreenMaterial(
                                 items = listOf(
                                     stringResource(resource = Res.string.settings_pager_gesture_native),
                                     stringResource(resource = Res.string.settings_pager_gesture_cross_axis),
-                                    stringResource(resource = Res.string.settings_pager_gesture_ios_like),
                                 ),
-                                selectedIndex = uiState.pagerInterceptionMode.coerceIn(0, 2),
+                                selectedIndex = uiState.pagerInterceptionMode.coerceIn(0, 1),
                                 onItemSelected = actions.onSetPagerInterceptionMode,
                             )
                         },

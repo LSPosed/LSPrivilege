@@ -92,7 +92,7 @@ fun NavigationRailMaterial(
         items.forEachIndexed { index, destination ->
             val selected = mainPagerState.selectedPage == index
             WideNavigationRailItem(
-                modifier = if (destination == MainNavigationDestination.Run) Modifier.testTag("main.nav.run") else Modifier,
+                modifier = if (destination == MainNavigationDestination.Plugins) Modifier.testTag("main.nav.plugins") else Modifier,
                 railExpanded = railExpanded,
                 selected = selected,
                 onClick = {

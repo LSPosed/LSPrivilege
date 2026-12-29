@@ -23,7 +23,7 @@ fun ColorPaletteScreen() {
     val viewModel = viewModel<SettingsViewModel>(factory = app.viewModelFactory)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentPaletteStyle = try {
-        PaletteStyle.valueOf(uiState.colorStyle)
+        PaletteStyle.fromName(uiState.colorStyle)
     } catch (_: Exception) {
         PaletteStyle.TonalSpot
     }

@@ -65,12 +65,14 @@ class DataStoreUiPreferencesRepository constructor(
 
         /** Applies bounds that were historically enforced at the command edge. */
         private fun normalize(value: UiPreferences): UiPreferences = value.copy(
-            pagerInterceptionMode = value.pagerInterceptionMode.coerceIn(0, 2),
+            // Legacy TapToHalt (2) now selects Cross-Axis (1).
+            pagerInterceptionMode = value.pagerInterceptionMode.coerceIn(0, 1),
             pageScale = value.pageScale.takeIf { it.isFinite() && it > 0.0f } ?: 1.0f,
         )
 
         /** Rejects persisted values that cannot produce a valid renderer state. */
         private fun validate(value: UiPreferences) {
+            // Accept the legacy ordinal until the next preference write normalizes it.
             require(value.pagerInterceptionMode in 0..2) { "pager interception mode" }
             require(value.pageScale.isFinite() && value.pageScale > 0.0f) { "page scale" }
         }

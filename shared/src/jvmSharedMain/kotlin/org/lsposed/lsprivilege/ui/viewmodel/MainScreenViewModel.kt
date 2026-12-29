@@ -64,7 +64,7 @@ class MainScreenViewModel(
             enableNavigationBadge = value.enableNavigationBadge,
             navigationRailExpanded = value.navigationRailExpanded,
             enableSwipeDismiss = value.enableSwipeDismiss,
-            pagerInterceptionMode = value.pagerInterceptionMode,
+            pagerInterceptionMode = value.pagerInterceptionMode.coerceIn(0, 1),
             uiMode = UiMode.fromValue(value.uiMode),
         )
     }

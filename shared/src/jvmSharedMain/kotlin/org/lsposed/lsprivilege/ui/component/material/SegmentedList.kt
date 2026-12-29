@@ -1,7 +1,5 @@
 package org.lsposed.lsprivilege.ui.component.material
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
-
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -10,17 +8,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
@@ -32,6 +31,7 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,11 +59,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -72,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
+import org.lsposed.lsprivilege.ui.component.rememberControlledTextFieldState
 import kotlin.math.roundToInt
 
 val LocalListItemShapes = compositionLocalOf<ListItemShapes?> { null }
@@ -418,7 +416,6 @@ fun SegmentedSwitchItem(
     )
 }
 
-/** Dropdown list item with optional per-row enablement for disabled backend entries. */
 @Composable
 fun SegmentedDropdownItem(
     icon: ImageVector? = null,
@@ -427,30 +424,20 @@ fun SegmentedDropdownItem(
     items: List<String>,
     colors: ListItemColors = defaultSegmentedColors(),
     enabled: Boolean = true,
-    /** Returns whether the row at an index can be selected. */
-    itemEnabled: (Int) -> Boolean = { true },
     onClick: (() -> Unit)? = null,
-    selectedIndex: Int?,
+    selectedIndex: Int,
     onItemSelected: (Int) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    /**
-     * Keeps the selected row foreground and background on one theme-derived contrast pair.
-     *
-     * Unselected and disabled rows retain the Material menu defaults; this value performs no I/O
-     * and requires the surrounding [MaterialTheme] to be active during composition.
-     */
-    val dropdownItemColors = MenuDefaults.selectableItemColors(
-        selectedTextColor = colorScheme.onPrimaryContainer,
-        selectedContainerColor = colorScheme.primaryContainer,
-        selectedLeadingIconColor = colorScheme.onPrimaryContainer,
-        selectedTrailingIconColor = colorScheme.onPrimaryContainer,
-    )
     var expanded by remember { mutableStateOf(false) }
     var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
 
     val hasItems = items.isNotEmpty()
-    val safeIndex = selectedIndex?.takeIf { it in items.indices }
+    val safeIndex = if (hasItems) {
+        selectedIndex.coerceIn(0, items.lastIndex)
+    } else {
+        -1
+    }
 
     Box(modifier = Modifier.trackPressPosition { anchorOffset = it.round() }) {
         SegmentedListItem(
@@ -467,15 +454,10 @@ fun SegmentedDropdownItem(
             headlineContent = { Text(text = title) },
             supportingContent = summary?.let { { Text(it) } },
             trailingContent = {
-                /* 单行显示选中值，不再按 30% 宽度折行（2026-10-19 用户裁定）：
-                 * CVE 编号这类值必须完整一行；超长值用省略号收尾。 */
                 Text(
-                    text = safeIndex?.let(items::get).orEmpty(),
+                    text = if (hasItems && safeIndex >= 0) items[safeIndex] else "",
                     textAlign = TextAlign.End,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 180.dp),
+                    modifier = Modifier.fillMaxWidth(0.3f),
                     color = if (enabled) colorScheme.primary else colorScheme.onSurfaceVariant
                 )
             }
@@ -486,40 +468,23 @@ fun SegmentedDropdownItem(
             anchorOffset = anchorOffset,
         ) {
             items.forEachIndexed { index, text ->
-                DropdownMenuItem(
-                    selected = safeIndex != null && index == safeIndex,
-                    text = {
-                        Text(text = text)
-                    },
-                    enabled = itemEnabled(index),
-                    colors = if (safeIndex != null && index == safeIndex) {
-                        MenuDefaults.itemColors(
-                            textColor = colorScheme.onPrimaryContainer,
-                            leadingIconColor = colorScheme.onPrimaryContainer,
-                            trailingIconColor = colorScheme.onPrimaryContainer,
-                        )
-                    } else {
-                        MenuDefaults.itemColors()
-                    },
+                SelectableDropdownMenuItem(
+                    text = { Text(text) },
+                    selected = index == safeIndex,
                     onClick = {
-                        if (index in items.indices && itemEnabled(index)) {
+                        if (index in items.indices) {
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onItemSelected(index)
                         }
                         expanded = false
                     },
                     shapes = MenuDefaults.itemShape(index = index, count = items.size),
-                    /* 用户裁定：选中对勾放右侧（2026-10-18）。 */
-                    trailingIcon = if (safeIndex != null && index == safeIndex) {
-                        {
-                            Icon(
-                                ProjectIcons.Filled.Check.material,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        }
-                    } else {
-                        null
+                    selectedLeadingIcon = {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                        )
                     },
                 )
             }
@@ -604,13 +569,9 @@ fun SegmentedTextField(
     colors: ListItemColors = defaultSegmentedColors(),
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
-    singleLine: Boolean = false,
-    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
-    minLines: Int = 1,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    onTextLayout: (TextLayoutResult) -> Unit = {},
-    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    lineLimits: TextFieldLineLimits = TextFieldLineLimits.Default,
+    inputTransformation: InputTransformation? = null,
+    interactionSource: MutableInteractionSource? = null,
     cursorBrush: Brush = SolidColor(colorScheme.primary),
     placeholder: @Composable (() -> Unit)? = { Text("-") },
     leadingContent: @Composable (() -> Unit)? = null,
@@ -618,6 +579,7 @@ fun SegmentedTextField(
     supportingContent: @Composable (() -> Unit)? = null,
     isError: Boolean = false
 ) {
+    val field = rememberControlledTextFieldState(value, onValueChange)
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val coroutineScope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
@@ -637,8 +599,7 @@ fun SegmentedTextField(
                     Text(text = label, color = if (isError) colorScheme.error else colors.contentColor)
                 }
                 BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
+                    state = field,
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
@@ -657,17 +618,13 @@ fun SegmentedTextField(
                         lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
                     ),
                     keyboardOptions = keyboardOptions,
-                    keyboardActions = keyboardActions,
-                    singleLine = singleLine,
-                    maxLines = maxLines,
-                    minLines = minLines,
-                    visualTransformation = visualTransformation,
-                    onTextLayout = onTextLayout,
+                    lineLimits = lineLimits,
+                    inputTransformation = inputTransformation,
                     interactionSource = interactionSource,
                     cursorBrush = cursorBrush,
-                    decorationBox = { innerTextField ->
-                        if (value.isEmpty() && placeholder != null) {
-                            Box(contentAlignment = Alignment.CenterStart) {
+                    decorator = { innerTextField ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (field.text.isEmpty() && placeholder != null) {
                                 CompositionLocalProvider(
                                     LocalContentColor provides colors.supportingContentColor
                                 ) {
@@ -676,8 +633,8 @@ fun SegmentedTextField(
                                     }
                                 }
                             }
+                            innerTextField()
                         }
-                        innerTextField()
                     }
                 )
             }

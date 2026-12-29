@@ -54,7 +54,7 @@ kotlin {
         val jvmSharedMain = getByName("jvmSharedMain") {
             dependencies {
                 api(project(":plugin-devel:api"))
-                api("androidx.compose.runtime:runtime:1.12.1")
+                api("androidx.compose.runtime:runtime:1.13.0")
             }
         }
         getByName("androidMain").dependsOn(jvmSharedMain)

@@ -41,7 +41,7 @@ fun BottomBarMaterial(
         items.forEachIndexed { index, destination ->
             val selected = mainPagerState.selectedPage == index
             ShortNavigationBarItem(
-                modifier = if (destination == MainNavigationDestination.Run) androidx.compose.ui.Modifier.testTag("main.nav.run") else androidx.compose.ui.Modifier,
+                modifier = if (destination == MainNavigationDestination.Plugins) androidx.compose.ui.Modifier.testTag("main.nav.plugins") else androidx.compose.ui.Modifier,
                 selected = selected,
                 onClick = {
                     if (!selected) {

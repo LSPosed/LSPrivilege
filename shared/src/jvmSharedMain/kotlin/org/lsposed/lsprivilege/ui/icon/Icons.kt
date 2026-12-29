@@ -91,45 +91,46 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.lsposed.lsprivilege.ui.UiMode
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.All as MiuixAll
-import top.yukonga.miuix.kmp.icon.extended.Back as MiuixBack
-import top.yukonga.miuix.kmp.icon.extended.Background as MiuixBackground
-import top.yukonga.miuix.kmp.icon.extended.Backup as MiuixBackup
-import top.yukonga.miuix.kmp.icon.extended.Blocklist as MiuixBlocklist
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward as MiuixChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Close as MiuixClose
-import top.yukonga.miuix.kmp.icon.extended.Contacts as MiuixContacts
-import top.yukonga.miuix.kmp.icon.extended.Create as MiuixCreate
-import top.yukonga.miuix.kmp.icon.extended.Delete as MiuixDelete
-import top.yukonga.miuix.kmp.icon.extended.Edit as MiuixEdit
-import top.yukonga.miuix.kmp.icon.extended.File as MiuixFile
-import top.yukonga.miuix.kmp.icon.extended.Folder as MiuixFolder
-import top.yukonga.miuix.kmp.icon.extended.GridView as MiuixGridView
-import top.yukonga.miuix.kmp.icon.extended.Help as MiuixHelp
-import top.yukonga.miuix.kmp.icon.extended.Home as MiuixHome
-import top.yukonga.miuix.kmp.icon.extended.Info as MiuixInfo
-import top.yukonga.miuix.kmp.icon.extended.Lock as MiuixLock
-import top.yukonga.miuix.kmp.icon.extended.MindMap as MiuixMindMap
-import top.yukonga.miuix.kmp.icon.extended.More as MiuixMore
-import top.yukonga.miuix.kmp.icon.extended.Notes as MiuixNotes
-import top.yukonga.miuix.kmp.icon.extended.Ok as MiuixOk
-import top.yukonga.miuix.kmp.icon.extended.Pause as MiuixPause
-import top.yukonga.miuix.kmp.icon.extended.Phone as MiuixPhone
-import top.yukonga.miuix.kmp.icon.extended.Pin as MiuixPin
-import top.yukonga.miuix.kmp.icon.extended.Play as MiuixPlay
-import top.yukonga.miuix.kmp.icon.extended.Refresh as MiuixRefresh
-import top.yukonga.miuix.kmp.icon.extended.Report as MiuixReport
-import top.yukonga.miuix.kmp.icon.extended.Reset as MiuixReset
-import top.yukonga.miuix.kmp.icon.extended.Settings as MiuixSettings
-import top.yukonga.miuix.kmp.icon.extended.Share as MiuixShare
-import top.yukonga.miuix.kmp.icon.extended.Sidebar as MiuixSidebar
-import top.yukonga.miuix.kmp.icon.extended.Sort as MiuixSort
-import top.yukonga.miuix.kmp.icon.extended.Theme as MiuixTheme
-import top.yukonga.miuix.kmp.icon.extended.Timer as MiuixTimer
-import top.yukonga.miuix.kmp.icon.extended.Update as MiuixUpdate
-import top.yukonga.miuix.kmp.icon.extended.Close2 as MiuixClose2
-import top.yukonga.miuix.kmp.icon.basic.Search as MiuixBasicSearch
-import top.yukonga.miuix.kmp.icon.basic.SearchCleanup as MiuixBasicSearchCleanup
+import top.yukonga.miuix.kmp.icon.symbol.All as MiuixAll
+import top.yukonga.miuix.kmp.icon.symbol.Back as MiuixBack
+import top.yukonga.miuix.kmp.icon.symbol.Background as MiuixBackground
+import top.yukonga.miuix.kmp.icon.symbol.Backup as MiuixBackup
+import top.yukonga.miuix.kmp.icon.symbol.Blocklist as MiuixBlocklist
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward as MiuixChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Close1 as MiuixClose
+import top.yukonga.miuix.kmp.icon.symbol.Contacts as MiuixContacts
+import top.yukonga.miuix.kmp.icon.symbol.Create as MiuixCreate
+import top.yukonga.miuix.kmp.icon.symbol.Delete as MiuixDelete
+import top.yukonga.miuix.kmp.icon.symbol.Edit as MiuixEdit
+import top.yukonga.miuix.kmp.icon.symbol.File as MiuixFile
+import top.yukonga.miuix.kmp.icon.symbol.Folder as MiuixFolder
+import top.yukonga.miuix.kmp.icon.symbol.GridView as MiuixGridView
+import top.yukonga.miuix.kmp.icon.symbol.Help as MiuixHelp
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen as MiuixHome
+import top.yukonga.miuix.kmp.icon.symbol.Info as MiuixInfo
+import top.yukonga.miuix.kmp.icon.symbol.Lock as MiuixLock
+import top.yukonga.miuix.kmp.icon.symbol.MindMap as MiuixMindMap
+import top.yukonga.miuix.kmp.icon.symbol.More as MiuixMore
+import top.yukonga.miuix.kmp.icon.symbol.Notes as MiuixNotes
+import top.yukonga.miuix.kmp.icon.symbol.Ok as MiuixOk
+import top.yukonga.miuix.kmp.icon.symbol.Pause as MiuixPause
+import top.yukonga.miuix.kmp.icon.symbol.Phone as MiuixPhone
+import top.yukonga.miuix.kmp.icon.symbol.Pin as MiuixPin
+import top.yukonga.miuix.kmp.icon.symbol.Play as MiuixPlay
+import top.yukonga.miuix.kmp.icon.symbol.Refresh as MiuixRefresh
+import top.yukonga.miuix.kmp.icon.symbol.Report as MiuixReport
+import top.yukonga.miuix.kmp.icon.symbol.Reset as MiuixReset
+import top.yukonga.miuix.kmp.icon.symbol.Settings as MiuixSettings
+import top.yukonga.miuix.kmp.icon.symbol.Share as MiuixShare
+import top.yukonga.miuix.kmp.icon.symbol.Sidebar as MiuixSidebar
+import top.yukonga.miuix.kmp.icon.symbol.Sort1 as MiuixSort
+import top.yukonga.miuix.kmp.icon.symbol.Theme as MiuixTheme
+import top.yukonga.miuix.kmp.icon.symbol.Timer as MiuixTimer
+import top.yukonga.miuix.kmp.icon.symbol.Update as MiuixUpdate
+import top.yukonga.miuix.kmp.icon.symbol.Close2 as MiuixClose2
+import top.yukonga.miuix.kmp.icon.symbol.Search as MiuixBasicSearch
+import top.yukonga.miuix.kmp.icon.symbol.SearchBoxClear as MiuixBasicSearchCleanup
+import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
  * Immutable Material/Miuix pair for one project icon meaning and visual variant.
@@ -169,7 +170,7 @@ class IconPair internal constructor(
 object Icons {
     private val materialFallback: ImageVector =
         MaterialIcons.AutoMirrored.Outlined.MaterialFallbackHelp
-    private val miuixFallback: ImageVector = MiuixIcons.MiuixHelp
+    private val miuixFallback: ImageVector = MiuixIcons.Symbol.MiuixHelp.toImageVector()
 
     /** Creates a pair and records whether either side uses the project fallback. */
     private fun pair(
@@ -185,108 +186,108 @@ object Icons {
     /** Project pairs for the Material Filled namespace. */
     object Filled {
         /** @return Project pair for AdminPanelSettings in the Material Filled variant. */
-        val AdminPanelSettings: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledAdminPanelSettings, miuix = MiuixIcons.MiuixLock)
+        val AdminPanelSettings: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledAdminPanelSettings, miuix = MiuixIcons.Symbol.MiuixLock.toImageVector())
         /** @return Project pair for Brightness1 in the Material Filled variant. */
-        val Brightness1: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness1, miuix = MiuixIcons.MiuixTheme)
+        val Brightness1: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness1, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
         /** @return Project pair for Brightness3 in the Material Filled variant. */
-        val Brightness3: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness3, miuix = MiuixIcons.MiuixTheme)
+        val Brightness3: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness3, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
         /** @return Project pair for Brightness4 in the Material Filled variant. */
-        val Brightness4: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness4, miuix = MiuixIcons.MiuixTheme)
+        val Brightness4: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness4, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
         /** @return Project pair for Brightness7 in the Material Filled variant. */
-        val Brightness7: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness7, miuix = MiuixIcons.MiuixTheme)
+        val Brightness7: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness7, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
         /** @return Project pair for BugReport in the Material Filled variant. */
-        val BugReport: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBugReport, miuix = MiuixIcons.MiuixReport)
+        val BugReport: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBugReport, miuix = MiuixIcons.Symbol.MiuixReport.toImageVector())
         /** @return Project pair for Check in the Material Filled variant. */
-        val Check: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledCheck, miuix = MiuixIcons.MiuixOk)
+        val Check: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledCheck, miuix = MiuixIcons.Symbol.MiuixOk.toImageVector())
         /** @return Project pair for CheckCircle in the Material Filled variant. */
-        val CheckCircle: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledCheckCircle, miuix = MiuixIcons.MiuixOk)
+        val CheckCircle: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledCheckCircle, miuix = MiuixIcons.Symbol.MiuixOk.toImageVector())
         /** @return Project pair for Close in the Material Filled variant. */
-        val Close: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledClose, miuix = MiuixIcons.MiuixClose)
+        val Close: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledClose, miuix = MiuixIcons.Symbol.MiuixClose.toImageVector())
         /** @return Project pair for Create in the Material Filled variant. */
-        val Create: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledCreate, miuix = MiuixIcons.MiuixCreate)
+        val Create: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledCreate, miuix = MiuixIcons.Symbol.MiuixCreate.toImageVector())
         /** @return Project pair for Delete in the Material Filled variant. */
-        val Delete: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledDelete, miuix = MiuixIcons.MiuixDelete)
+        val Delete: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledDelete, miuix = MiuixIcons.Symbol.MiuixDelete.toImageVector())
         /** @return Project pair for Description in the Material Filled variant. */
-        val Description: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledDescription, miuix = MiuixIcons.MiuixFile)
+        val Description: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledDescription, miuix = MiuixIcons.Symbol.MiuixFile.toImageVector())
         /** @return Project pair for DeveloperBoard in the Material Filled variant. */
-        val DeveloperBoard: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledDeveloperBoard, miuix = MiuixIcons.MiuixSettings)
+        val DeveloperBoard: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledDeveloperBoard, miuix = MiuixIcons.Symbol.MiuixSettings.toImageVector())
         /** @return Project pair for DisplaySettings in the Material Filled variant. */
-        val DisplaySettings: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledDisplaySettings, miuix = MiuixIcons.MiuixSettings)
+        val DisplaySettings: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledDisplaySettings, miuix = MiuixIcons.Symbol.MiuixSettings.toImageVector())
         /** @return Project pair for DragHandle in the Material Filled variant. */
-        val DragHandle: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledDragHandle, miuix = MiuixIcons.MiuixSort)
+        val DragHandle: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledDragHandle, miuix = MiuixIcons.Symbol.MiuixSort.toImageVector())
         /** @return Project pair for Edit in the Material Filled variant. */
-        val Edit: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledEdit, miuix = MiuixIcons.MiuixEdit)
+        val Edit: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledEdit, miuix = MiuixIcons.Symbol.MiuixEdit.toImageVector())
         /** @return Project pair for Extension in the Material Filled variant. */
-        val Extension: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledExtension, miuix = MiuixIcons.MiuixAll)
+        val Extension: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledExtension, miuix = MiuixIcons.Symbol.MiuixAll.toImageVector())
         /** @return Project pair for Folder in the Material Filled variant. */
-        val Folder: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledFolder, miuix = MiuixIcons.MiuixFolder)
+        val Folder: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledFolder, miuix = MiuixIcons.Symbol.MiuixFolder.toImageVector())
         /** @return Project pair for Home in the Material Filled variant. */
-        val Home: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledHome, miuix = MiuixIcons.MiuixHome)
+        val Home: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledHome, miuix = MiuixIcons.Symbol.MiuixHome.toImageVector())
         /** @return Project pair for HourglassEmpty in the Material Filled variant. */
-        val HourglassEmpty: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledHourglassEmpty, miuix = MiuixIcons.MiuixTimer)
+        val HourglassEmpty: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledHourglassEmpty, miuix = MiuixIcons.Symbol.MiuixTimer.toImageVector())
         /** @return Project pair for Info in the Material Filled variant. */
-        val Info: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledInfo, miuix = MiuixIcons.MiuixInfo)
+        val Info: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledInfo, miuix = MiuixIcons.Symbol.MiuixInfo.toImageVector())
         /** @return Project pair for IosShare in the Material Filled variant. */
-        val IosShare: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledIosShare, miuix = MiuixIcons.MiuixShare)
+        val IosShare: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledIosShare, miuix = MiuixIcons.Symbol.MiuixShare.toImageVector())
         /** @return Project pair for Memory in the Material Filled variant. */
-        val Memory: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledMemory, miuix = MiuixIcons.MiuixSettings)
+        val Memory: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledMemory, miuix = MiuixIcons.Symbol.MiuixSettings.toImageVector())
         /** @return Project pair for Menu in the Material Filled variant. */
-        val Menu: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledMenu, miuix = MiuixIcons.MiuixSidebar)
+        val Menu: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledMenu, miuix = MiuixIcons.Symbol.MiuixSidebar.toImageVector())
         /** @return Project pair for Palette in the Material Filled variant. */
-        val Palette: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPalette, miuix = MiuixIcons.MiuixTheme)
+        val Palette: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPalette, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
         /** @return Project pair for Pause in the Material Filled variant. */
-        val Pause: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPause, miuix = MiuixIcons.MiuixPause)
+        val Pause: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPause, miuix = MiuixIcons.Symbol.MiuixPause.toImageVector())
         /** @return Project pair for PlayArrow in the Material Filled variant. */
-        val PlayArrow: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPlayArrow, miuix = MiuixIcons.MiuixPlay)
+        val PlayArrow: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPlayArrow, miuix = MiuixIcons.Symbol.MiuixPlay.toImageVector())
         /** @return Project pair for PowerSettingsNew in the Material Filled variant. */
-        val PowerSettingsNew: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPowerSettingsNew, miuix = MiuixIcons.MiuixReset)
+        val PowerSettingsNew: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPowerSettingsNew, miuix = MiuixIcons.Symbol.MiuixReset.toImageVector())
         /** @return Project pair for Refresh in the Material Filled variant. */
-        val Refresh: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledRefresh, miuix = MiuixIcons.MiuixRefresh)
+        val Refresh: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledRefresh, miuix = MiuixIcons.Symbol.MiuixRefresh.toImageVector())
         /** @return Project pair for RestartAlt in the Material Filled variant. */
-        val RestartAlt: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledRestartAlt, miuix = MiuixIcons.MiuixReset)
+        val RestartAlt: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledRestartAlt, miuix = MiuixIcons.Symbol.MiuixReset.toImageVector())
         /** @return Project pair for Route in the Material Filled variant. */
-        val Route: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledRoute, miuix = MiuixIcons.MiuixMindMap)
+        val Route: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledRoute, miuix = MiuixIcons.Symbol.MiuixMindMap.toImageVector())
         /** @return Project pair for Save in the Material Filled variant. */
-        val Save: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSave, miuix = MiuixIcons.MiuixBackup)
+        val Save: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSave, miuix = MiuixIcons.Symbol.MiuixBackup.toImageVector())
         /** @return Project pair for SaveAlt in the Material Filled variant. */
-        val SaveAlt: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSaveAlt, miuix = MiuixIcons.MiuixBackup)
+        val SaveAlt: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSaveAlt, miuix = MiuixIcons.Symbol.MiuixBackup.toImageVector())
         /** @return Project pair for Search in the Material Filled variant. */
-        val Search: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSearch, miuix = MiuixIcons.Basic.MiuixBasicSearch)
+        val Search: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSearch, miuix = MiuixIcons.Symbol.MiuixBasicSearch.toImageVector())
         /** @return Project pair for Security in the Material Filled variant. */
-        val Security: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSecurity, miuix = MiuixIcons.MiuixLock)
+        val Security: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSecurity, miuix = MiuixIcons.Symbol.MiuixLock.toImageVector())
         /** @return Project pair for Settings in the Material Filled variant. */
-        val Settings: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSettings, miuix = MiuixIcons.MiuixSettings)
+        val Settings: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSettings, miuix = MiuixIcons.Symbol.MiuixSettings.toImageVector())
         /** @return Project pair for Share in the Material Filled variant. */
-        val Share: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledShare, miuix = MiuixIcons.MiuixShare)
+        val Share: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledShare, miuix = MiuixIcons.Symbol.MiuixShare.toImageVector())
         /** @return Project pair for Smartphone in the Material Filled variant. */
-        val Smartphone: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSmartphone, miuix = MiuixIcons.MiuixPhone)
+        val Smartphone: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSmartphone, miuix = MiuixIcons.Symbol.MiuixPhone.toImageVector())
         /** @return Project pair for SupervisorAccount in the Material Filled variant. */
-        val SupervisorAccount: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSupervisorAccount, miuix = MiuixIcons.MiuixContacts)
+        val SupervisorAccount: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSupervisorAccount, miuix = MiuixIcons.Symbol.MiuixContacts.toImageVector())
         /** @return Project pair for SystemUpdate in the Material Filled variant. */
-        val SystemUpdate: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSystemUpdate, miuix = MiuixIcons.MiuixUpdate)
+        val SystemUpdate: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSystemUpdate, miuix = MiuixIcons.Symbol.MiuixUpdate.toImageVector())
         /** @return Project pair for SystemUpdateAlt in the Material Filled variant. */
-        val SystemUpdateAlt: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSystemUpdateAlt, miuix = MiuixIcons.MiuixUpdate)
+        val SystemUpdateAlt: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSystemUpdateAlt, miuix = MiuixIcons.Symbol.MiuixUpdate.toImageVector())
         /** @return Project pair for Tag in the Material Filled variant. */
-        val Tag: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledTag, miuix = MiuixIcons.MiuixPin)
+        val Tag: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledTag, miuix = MiuixIcons.Symbol.MiuixPin.toImageVector())
         /** @return Project pair for Terminal in the Material Filled variant. */
         val Terminal: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledTerminal)
         /** @return Project pair for the Miuix Close2 variant and Material Close counterpart. */
         val Close2: IconPair = pair(
             material = MaterialIcons.Filled.MaterialFilledClose,
-            miuix = MiuixIcons.MiuixClose2,
+            miuix = MiuixIcons.Symbol.MiuixClose2.toImageVector(),
         )
     }
 
     /** Project pairs for the Material Outlined namespace. */
     object Outlined {
         /** @return Project pair for Home in the Material Outlined variant. */
-        val Home: IconPair = pair(material = MaterialIcons.Outlined.MaterialOutlinedHome, miuix = MiuixIcons.MiuixHome)
+        val Home: IconPair = pair(material = MaterialIcons.Outlined.MaterialOutlinedHome, miuix = MiuixIcons.Symbol.MiuixHome.toImageVector())
         /** @return Project pair for PlayArrow in the Material Outlined variant. */
-        val PlayArrow: IconPair = pair(material = MaterialIcons.Outlined.MaterialOutlinedPlayArrow, miuix = MiuixIcons.MiuixPlay)
+        val PlayArrow: IconPair = pair(material = MaterialIcons.Outlined.MaterialOutlinedPlayArrow, miuix = MiuixIcons.Symbol.MiuixPlay.toImageVector())
         /** @return Project pair for Route in the Material Outlined variant. */
-        val Route: IconPair = pair(material = MaterialIcons.Outlined.MaterialOutlinedRoute, miuix = MiuixIcons.MiuixMindMap)
+        val Route: IconPair = pair(material = MaterialIcons.Outlined.MaterialOutlinedRoute, miuix = MiuixIcons.Symbol.MiuixMindMap.toImageVector())
         /** @return Project pair for Settings in the Material Outlined variant. */
-        val Settings: IconPair = pair(material = MaterialIcons.Outlined.MaterialOutlinedSettings, miuix = MiuixIcons.MiuixSettings)
+        val Settings: IconPair = pair(material = MaterialIcons.Outlined.MaterialOutlinedSettings, miuix = MiuixIcons.Symbol.MiuixSettings.toImageVector())
     }
 
     /** Project pairs for the Material Rounded namespace. */
@@ -294,59 +295,59 @@ object Icons {
         /** @return Project pair for AspectRatio in the Material Rounded variant. */
         val AspectRatio: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedAspectRatio)
         /** @return Project pair for BlurOn in the Material Rounded variant. */
-        val BlurOn: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedBlurOn, miuix = MiuixIcons.MiuixBackground)
+        val BlurOn: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedBlurOn, miuix = MiuixIcons.Symbol.MiuixBackground.toImageVector())
         /** @return Project pair for BugReport in the Material Rounded variant. */
-        val BugReport: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedBugReport, miuix = MiuixIcons.MiuixReport)
+        val BugReport: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedBugReport, miuix = MiuixIcons.Symbol.MiuixReport.toImageVector())
         /** @return Project pair for CallToAction in the Material Rounded variant. */
-        val CallToAction: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCallToAction, miuix = MiuixIcons.MiuixAll)
+        val CallToAction: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCallToAction, miuix = MiuixIcons.Symbol.MiuixAll.toImageVector())
         /** @return Project pair for Check in the Material Rounded variant. */
-        val Check: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheck, miuix = MiuixIcons.MiuixOk)
+        val Check: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheck, miuix = MiuixIcons.Symbol.MiuixOk.toImageVector())
         /** @return Project pair for CheckCircle in the Material Rounded variant. */
-        val CheckCircle: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheckCircle, miuix = MiuixIcons.MiuixOk)
+        val CheckCircle: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheckCircle, miuix = MiuixIcons.Symbol.MiuixOk.toImageVector())
         /** @return Project pair for CheckCircleOutline in the Material Rounded variant. */
-        val CheckCircleOutline: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheckCircleOutline, miuix = MiuixIcons.MiuixOk)
+        val CheckCircleOutline: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheckCircleOutline, miuix = MiuixIcons.Symbol.MiuixOk.toImageVector())
         /** @return Project pair for Colorize in the Material Rounded variant. */
-        val Colorize: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedColorize, miuix = MiuixIcons.MiuixTheme)
+        val Colorize: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedColorize, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
         /** @return Project pair for Cottage in the Material Rounded variant. */
-        val Cottage: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCottage, miuix = MiuixIcons.MiuixHome)
+        val Cottage: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCottage, miuix = MiuixIcons.Symbol.MiuixHome.toImageVector())
         /** @return Project pair for Create in the Material Rounded variant. */
-        val Create: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCreate, miuix = MiuixIcons.MiuixCreate)
+        val Create: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCreate, miuix = MiuixIcons.Symbol.MiuixCreate.toImageVector())
         /** @return Project pair for DesignServices in the Material Rounded variant. */
-        val DesignServices: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedDesignServices, miuix = MiuixIcons.MiuixEdit)
+        val DesignServices: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedDesignServices, miuix = MiuixIcons.Symbol.MiuixEdit.toImageVector())
         /** @return Project pair for ErrorOutline in the Material Rounded variant. */
-        val ErrorOutline: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedErrorOutline, miuix = MiuixIcons.MiuixReport)
+        val ErrorOutline: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedErrorOutline, miuix = MiuixIcons.Symbol.MiuixReport.toImageVector())
         /** @return Project pair for Info in the Material Rounded variant. */
-        val Info: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedInfo, miuix = MiuixIcons.MiuixInfo)
+        val Info: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedInfo, miuix = MiuixIcons.Symbol.MiuixInfo.toImageVector())
         /** @return Project pair for Palette in the Material Rounded variant. */
-        val Palette: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedPalette, miuix = MiuixIcons.MiuixTheme)
+        val Palette: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedPalette, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
         /** @return Project pair for Pin in the Material Rounded variant. */
-        val Pin: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedPin, miuix = MiuixIcons.MiuixPin)
+        val Pin: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedPin, miuix = MiuixIcons.Symbol.MiuixPin.toImageVector())
         /** @return Project pair for PlayArrow in the Material Rounded variant. */
-        val PlayArrow: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedPlayArrow, miuix = MiuixIcons.MiuixPlay)
+        val PlayArrow: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedPlayArrow, miuix = MiuixIcons.Symbol.MiuixPlay.toImageVector())
         /** @return Project pair for RestartAlt in the Material Rounded variant. */
-        val RestartAlt: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedRestartAlt, miuix = MiuixIcons.MiuixReset)
+        val RestartAlt: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedRestartAlt, miuix = MiuixIcons.Symbol.MiuixReset.toImageVector())
         /** @return Project pair for Route in the Material Rounded variant. */
-        val Route: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedRoute, miuix = MiuixIcons.MiuixMindMap)
+        val Route: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedRoute, miuix = MiuixIcons.Symbol.MiuixMindMap.toImageVector())
         /** @return Project pair for Save in the Material Rounded variant. */
-        val Save: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedSave, miuix = MiuixIcons.MiuixBackup)
+        val Save: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedSave, miuix = MiuixIcons.Symbol.MiuixBackup.toImageVector())
         /** @return Project pair for Security in the Material Rounded variant. */
-        val Security: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedSecurity, miuix = MiuixIcons.MiuixLock)
+        val Security: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedSecurity, miuix = MiuixIcons.Symbol.MiuixLock.toImageVector())
         /** @return Project pair for Settings in the Material Rounded variant. */
-        val Settings: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedSettings, miuix = MiuixIcons.MiuixSettings)
+        val Settings: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedSettings, miuix = MiuixIcons.Symbol.MiuixSettings.toImageVector())
         /** @return Project pair for Share in the Material Rounded variant. */
-        val Share: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedShare, miuix = MiuixIcons.MiuixShare)
+        val Share: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedShare, miuix = MiuixIcons.Symbol.MiuixShare.toImageVector())
         /** @return Project pair for Style in the Material Rounded variant. */
-        val Style: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedStyle, miuix = MiuixIcons.MiuixTheme)
+        val Style: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedStyle, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
         /** @return Project pair for Swipe in the Material Rounded variant. */
         val Swipe: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedSwipe)
         /** @return Project pair for SystemUpdate in the Material Rounded variant. */
-        val SystemUpdate: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedSystemUpdate, miuix = MiuixIcons.MiuixUpdate)
+        val SystemUpdate: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedSystemUpdate, miuix = MiuixIcons.Symbol.MiuixUpdate.toImageVector())
         /** @return Project pair for ViewCarousel in the Material Rounded variant. */
-        val ViewCarousel: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedViewCarousel, miuix = MiuixIcons.MiuixGridView)
+        val ViewCarousel: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedViewCarousel, miuix = MiuixIcons.Symbol.MiuixGridView.toImageVector())
         /** @return Project pair for Wallpaper in the Material Rounded variant. */
-        val Wallpaper: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedWallpaper, miuix = MiuixIcons.MiuixBackground)
+        val Wallpaper: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedWallpaper, miuix = MiuixIcons.Symbol.MiuixBackground.toImageVector())
         /** @return Project pair for Warning in the Material Rounded variant. */
-        val Warning: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedWarning, miuix = MiuixIcons.MiuixReport)
+        val Warning: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedWarning, miuix = MiuixIcons.Symbol.MiuixReport.toImageVector())
         /** @return Project pair for WaterDrop in the Material Rounded variant. */
         val WaterDrop: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedWaterDrop)
     }
@@ -356,27 +357,27 @@ object Icons {
         /** Project pairs for the auto-mirrored Filled namespace. */
         object Filled {
             /** @return Project pair for auto-mirrored ArrowBack in the Filled variant. */
-            val ArrowBack: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledArrowBack, miuix = MiuixIcons.MiuixBack)
+            val ArrowBack: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledArrowBack, miuix = MiuixIcons.Symbol.MiuixBack.toImageVector())
             /** @return Project pair for auto-mirrored Article in the Filled variant. */
-            val Article: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledArticle, miuix = MiuixIcons.MiuixFile)
+            val Article: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledArticle, miuix = MiuixIcons.Symbol.MiuixFile.toImageVector())
             /** @return Project pair for auto-mirrored HelpOutline in the Filled variant. */
-            val HelpOutline: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledHelpOutline, miuix = MiuixIcons.MiuixHelp)
+            val HelpOutline: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledHelpOutline, miuix = MiuixIcons.Symbol.MiuixHelp.toImageVector())
             /** @return Project pair for auto-mirrored KeyboardArrowRight in the Filled variant. */
-            val KeyboardArrowRight: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledKeyboardArrowRight, miuix = MiuixIcons.MiuixChevronForward)
+            val KeyboardArrowRight: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledKeyboardArrowRight, miuix = MiuixIcons.Symbol.MiuixChevronForward.toImageVector())
             /** @return Project pair for auto-mirrored MenuBook in the Filled variant. */
-            val MenuBook: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledMenuBook, miuix = MiuixIcons.MiuixNotes)
+            val MenuBook: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledMenuBook, miuix = MiuixIcons.Symbol.MiuixNotes.toImageVector())
             /** @return Project pair for auto-mirrored MenuOpen in the Filled variant. */
-            val MenuOpen: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledMenuOpen, miuix = MiuixIcons.MiuixSidebar)
+            val MenuOpen: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledMenuOpen, miuix = MiuixIcons.Symbol.MiuixSidebar.toImageVector())
             /** @return Project pair for auto-mirrored ReadMore in the Filled variant. */
-            val ReadMore: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledReadMore, miuix = MiuixIcons.MiuixMore)
+            val ReadMore: IconPair = pair(material = MaterialIcons.AutoMirrored.Filled.MaterialAutoMirroredFilledReadMore, miuix = MiuixIcons.Symbol.MiuixMore.toImageVector())
         }
 
         /** Project pairs for the auto-mirrored Rounded namespace. */
         object Rounded {
             /** @return Project pair for auto-mirrored ArrowBack in the Rounded variant. */
-            val ArrowBack: IconPair = pair(material = MaterialIcons.AutoMirrored.Rounded.MaterialAutoMirroredRoundedArrowBack, miuix = MiuixIcons.MiuixBack)
+            val ArrowBack: IconPair = pair(material = MaterialIcons.AutoMirrored.Rounded.MaterialAutoMirroredRoundedArrowBack, miuix = MiuixIcons.Symbol.MiuixBack.toImageVector())
             /** @return Project pair for auto-mirrored MenuOpen in the Rounded variant. */
-            val MenuOpen: IconPair = pair(material = MaterialIcons.AutoMirrored.Rounded.MaterialAutoMirroredRoundedMenuOpen, miuix = MiuixIcons.MiuixSidebar)
+            val MenuOpen: IconPair = pair(material = MaterialIcons.AutoMirrored.Rounded.MaterialAutoMirroredRoundedMenuOpen, miuix = MiuixIcons.Symbol.MiuixSidebar.toImageVector())
         }
 
     }
@@ -386,13 +387,13 @@ object Icons {
         /** @return Project pair for the basic search icon. */
         val Search: IconPair = pair(
             material = MaterialIcons.Filled.MaterialFilledSearch,
-            miuix = MiuixIcons.Basic.MiuixBasicSearch,
+            miuix = MiuixIcons.Symbol.MiuixBasicSearch.toImageVector(),
         )
 
         /** @return Project pair for the basic search cleanup icon. */
         val SearchCleanup: IconPair = pair(
             material = MaterialIcons.Filled.MaterialFilledClose,
-            miuix = MiuixIcons.Basic.MiuixBasicSearchCleanup,
+            miuix = MiuixIcons.Symbol.MiuixBasicSearchCleanup.toImageVector(),
         )
     }
 }

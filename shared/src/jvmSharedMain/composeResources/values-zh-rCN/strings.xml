@@ -134,7 +134,6 @@
     <string name="settings_pager_gesture_mode">页面切换手势</string>
     <string name="settings_pager_gesture_native">默认</string>
     <string name="settings_pager_gesture_cross_axis">跨轴拦截</string>
-    <string name="settings_pager_gesture_ios_like">iOS 风格</string>
     <string name="home_pr_build_warning">当前为 PR 调试构建，请勿在生产环境中使用！</string>
     <string name="home_pr_kernel_warning">当前内核包含 PR 签名支持，这不是一个生产内核！</string>
     <string name="action">执行</string>
@@ -407,4 +406,19 @@
     <string name="backend_debug_probe_title">调试探针</string>
     <string name="backend_debug_probe_name">调试探针（仅调试）</string>
     <string name="backend_debug_probe_disabled">调试探针仅在调试构建可用</string>
+    <string name="plugins">插件</string>
+    <string name="plugin_repository">在线插件仓库</string>
+    <string name="plugin_refresh">刷新插件</string>
+    <string name="plugin_sort">插件排序</string>
+    <string name="plugin_sort_action_first">操作优先</string>
+    <string name="plugin_sort_enabled_first">已启用优先</string>
+    <string name="plugin_search">搜索插件</string>
+    <string name="plugin_install_archive">安装插件</string>
+    <string name="plugin_update">更新</string>
+    <string name="plugin_shortcut">快捷方式</string>
+    <string name="plugin_version">版本</string>
+    <string name="plugin_author">作者</string>
+    <string name="plugin_command_failed">插件操作失败</string>
+    <string name="plugin_uninstall_message">将此插件从后续选择中移除？正在使用的对象仍保留原版本，插件共享数据会保留。</string>
+    <string name="plugin_withdrawn">已从后续选择中移除，重新安装后可再次启用。</string>
 </resources>

@@ -7,6 +7,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import org.lsposed.lsprivilege.ui.component.bottombar.NavigationRailMiuix
+import org.lsposed.lsprivilege.ui.component.bottombar.miuixPageHorizontalInsets
+import org.lsposed.lsprivilege.ui.component.bottombar.WithMiuixPageRailInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -39,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -110,7 +115,7 @@ private enum class MainOverlay {
 fun MainScreen(
     appBuildInfo: AppBuildInfo,
     initialPage: Int = 0,
-    pagerInterceptionMode: Int = PagerInterceptionMode.CrossAxisInterceptor.ordinal,
+    pagerInterceptionMode: Int = PagerInterceptionMode.CrossAxis.ordinal,
     navigationRailExpanded: Boolean = false,
     onPageChanged: (Int) -> Unit = {},
     onNavigationRailExpandedChanged: (Boolean) -> Unit = {},
@@ -128,11 +133,11 @@ fun MainScreen(
     val pagerMode = PagerInterceptionMode.entries.getOrElse(pagerInterceptionMode) {
         PagerInterceptionMode.Native
     }
-    val interceptPagerGestures = pagerMode == PagerInterceptionMode.CrossAxisInterceptor
+    val interceptPagerGestures = pagerMode == PagerInterceptionMode.CrossAxis
     var userScrollEnabled by remember { mutableStateOf(true) }
     var overlay by rememberSaveable { mutableStateOf(MainOverlay.NONE) }
 
-    /* 当前四页固定为主页/路径/执行/设置，不再预载已删除的 manager 页面。 */
+    /* 当前四页固定为主页/路径/插件/设置；索引保持不变以兼容已保存的页码。 */
     val navigationBadge = NavigationBadgeState()
     val navigationDestinations = MainNavigationDestination.entries
     val uiMode = LocalUiMode.current
@@ -142,10 +147,7 @@ fun MainScreen(
     }
     val blurBackdrop = rememberBlurBackdrop(enableBlur)
 
-    val backdrop = rememberLayerBackdrop {
-        drawRect(surfaceColor)
-        drawContent()
-    }
+    val backdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
 
     val settledPage = mainPagerState.pagerState.settledPage
     LaunchedEffect(settledPage) {
@@ -164,12 +166,17 @@ fun MainScreen(
         LocalMainPagerState provides mainPagerState
     ) {
         val contentReady = rememberContentReady()
+        val pagerFlingBehavior = flingBehavior(
+            state = mainPagerState.pagerState,
+            snapAnimationSpec = PagerNavigationSpringSpec,
+        )
         val pagerContent = @Composable { bottomInnerPadding: Dp ->
             Box(modifier = if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
                 HorizontalPager(
                     modifier = Modifier
                         .pagerGestureOverride(
                             pagerState = mainPagerState.pagerState,
+                            flingBehavior = pagerFlingBehavior,
                             mode = pagerMode,
                             enabled = userScrollEnabled,
                         )
@@ -186,12 +193,11 @@ fun MainScreen(
                             orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
                         )
                     },
-                    flingBehavior = flingBehavior(
-                        state = mainPagerState.pagerState,
-                        snapAnimationSpec = PagerNavigationSpringSpec,
-                    ),
+                    flingBehavior = pagerFlingBehavior,
                 ) { page ->
                     val isCurrentPage = page == mainPagerState.selectedPage
+                    WithMiuixPageRailInsets(freeze = { !isCurrentPage }) {
+                    Box(Modifier.testTag("main.page.$page").then(if (uiMode == UiMode.Miuix && page in listOf(1, 3)) Modifier.windowInsetsPadding(miuixPageHorizontalInsets()) else Modifier)) {
                     when (page) {
                         0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
                         /* 2026-10-18 用户裁定：路径页与执行页互换位置（路径在前）。 */
@@ -204,12 +210,14 @@ fun MainScreen(
                             )
                         }
                         2 -> if (contentReady || isCurrentPage) {
-                            org.lsposed.lsprivilege.ui.screen.run.RunPage(
+                            org.lsposed.lsprivilege.ui.screen.plugin.PluginPage(
                                 bottomInnerPadding = bottomInnerPadding,
                                 isCurrentPage = isCurrentPage,
                             )
                         }
                         3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
+                    }
+                    }
                     }
                 }
             }
@@ -244,24 +252,15 @@ fun MainScreen(
                         }
                     }
 
-                    UiMode.Miuix -> Scaffold { _ ->
-                        Row {
-                            SideRail(
-                                navigationBadge = navigationBadge,
-                                destinations = navigationDestinations,
-                                pageCount = MainPagerConfig.PAGE_COUNT,
-                                fullFeatured = true,
-                                expanded = navigationRailExpanded,
-                                onExpandedChanged = onNavigationRailExpandedChanged,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .consumeWindowInsets(startInsets)
-                            ) {
-                                pagerContent(navBarBottomPadding)
-                            }
-                        }
+                    UiMode.Miuix -> NavigationRailMiuix(
+                        navigationBadge = navigationBadge,
+                        destinations = navigationDestinations,
+                        pageCount = MainPagerConfig.PAGE_COUNT,
+                        fullFeatured = true,
+                        expanded = navigationRailExpanded,
+                        onExpandedChanged = onNavigationRailExpandedChanged,
+                    ) {
+                        pagerContent(navBarBottomPadding)
                     }
                 }
             } else {

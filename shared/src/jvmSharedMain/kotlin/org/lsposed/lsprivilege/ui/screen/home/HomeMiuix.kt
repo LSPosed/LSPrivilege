@@ -33,6 +33,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.focusRestorer
+import org.lsposed.lsprivilege.ui.component.bottombar.*
+import org.lsposed.lsprivilege.ui.util.overScrollTopAppBar
+import org.lsposed.lsprivilege.ui.util.shouldShowSplitPane
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,7 +59,6 @@ import org.lsposed.lsprivilege.ui.component.miuix.WarningCard
 import org.lsposed.lsprivilege.ui.component.statustag.StatusTag
 import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
 import org.lsposed.lsprivilege.ui.theme.isInDarkTheme
-import org.lsposed.lsprivilege.ui.util.BlurredBar
 import org.lsposed.lsprivilege.domain.update.AppUpdateInfo
 import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -68,7 +71,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -88,25 +91,23 @@ fun HomePagerMiuix(
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
-    val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else colorScheme.surface
     Scaffold(
         topBar = {
             TopBar(
                 scrollBehavior = scrollBehavior,
                 backdrop = backdrop,
-                barColor = barColor,
             )
         },
         popupHost = { },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+        contentWindowInsets = miuixPageHorizontalInsets()
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             LazyColumn(
                 modifier = Modifier
+                    .focusRestorer()
                     .fillMaxHeight()
                     .scrollEndHaptic()
-                    .overScrollVertical()
+                    .overScrollTopAppBar(scrollBehavior)
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .padding(horizontal = 12.dp),
                 contentPadding = innerPadding,
@@ -114,7 +115,7 @@ fun HomePagerMiuix(
             ) {
                 item {
                     Column(
-                        modifier = Modifier.padding(top = 16.dp),
+                        modifier = Modifier.padding(top = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -180,17 +181,18 @@ private fun UpdateCard(
 private fun TopBar(
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
-    barColor: Color,
 ) {
-    /* 顶层栏不再包 BlurredBar：包装会吞掉 miuix 的大标题区（2026-10-18 用户实测）。
-     * 模糊改由 layerBackdrop 修饰符提供，布局与其它页面一致。 */
-    TopAppBar(
-        modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier,
-        color = barColor,
-        /* 末尾一个全角空格让标题行盒采用 CJK 行高，与中文标题同一视觉中心。 */
-        title = stringResource(Res.string.app_name) + "\u3000",
+    GlassTopAppBar(
+        expandable = !shouldShowSplitPane(),
+        titleAlpha = LocalRailTitleAlpha.current,
+        centerObstructionStart = LocalRailCenterObstructionStart.current(),
+        contentModifier = Modifier.miuixPageTopBarInsets(),
+        defaultWindowInsetsPadding = false,
+        backdrop = backdrop,
+        progressiveBlur = true,
+        title = stringResource(Res.string.app_name),
         actions = {},
-        scrollBehavior = scrollBehavior
+        scrollBehavior = scrollBehavior,
     )
 }
 

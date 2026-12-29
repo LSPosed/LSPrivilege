@@ -92,7 +92,7 @@ object ThemeController {
         val keyColor = preferences.keyColor
         val paletteStyleStr = preferences.colorStyle
         val paletteStyle = try {
-            PaletteStyle.valueOf(paletteStyleStr)
+            PaletteStyle.fromName(paletteStyleStr)
         } catch (_: Exception) {
             PaletteStyle.TonalSpot
         }
