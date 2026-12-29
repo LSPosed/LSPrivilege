@@ -199,23 +199,35 @@ fn run(cli: &Cli) -> Result<i32> {
     if payload::looks_like_payload(cli.image.to_string_lossy().as_ref()) {
         let work_dir = work_root.join(format!("lsprivilege-payload-{}", std::process::id()));
         let input = cli.image.to_string_lossy();
-        // Header + manifest only, then selective download of the partitions
-        // the analysis needs; an empty list would pull the whole payload.
-        let meta_view = payload::open_payload_meta(&input)
-            .map_err(|err| ExtractError::new(format!("{err:#}")))?;
-        let want = payload::analysis_partition_names(&meta_view)
-            .map_err(|err| ExtractError::new(format!("{err:#}")))?;
-        eprintln!("info: analyzing partitions: {}", want.join(", "));
-        let payload_view = payload::open_payload_for(&input, &work_dir, &want, download_progress())
-            .map_err(|err| ExtractError::new(format!("{err:#}")))?;
-        let (extracted_boot, extracted_xbl, extracted_uefi) =
-            payload::extract_analysis_inputs(&payload_view, &work_dir)
-                .map_err(|err| ExtractError::new(format!("{err:#}")))?;
+        let direct_zip = if payload::is_local_zip(&input) {
+            payload::extract_local_direct_zip_inputs(&input, &work_dir)
+                .map_err(|err| ExtractError::new(format!("{err:#}")))?
+        } else {
+            None
+        };
+        let (extracted_boot, extracted_xbl, extracted_uefi, source) =
+            if let Some(inputs) = direct_zip {
+                (inputs.0, inputs.1, inputs.2, "OTA zip")
+            } else {
+                // Header + manifest only, then selective download of the partitions
+                // the analysis needs; an empty list would pull the whole payload.
+                let meta_view = payload::open_payload_meta(&input)
+                    .map_err(|err| ExtractError::new(format!("{err:#}")))?;
+                let want = payload::analysis_partition_names(&meta_view)
+                    .map_err(|err| ExtractError::new(format!("{err:#}")))?;
+                eprintln!("info: analyzing partitions: {}", want.join(", "));
+                let payload_view =
+                    payload::open_payload_for(&input, &work_dir, &want, download_progress())
+                        .map_err(|err| ExtractError::new(format!("{err:#}")))?;
+                let (boot, xbl, uefi) = payload::extract_analysis_inputs(&payload_view, &work_dir)
+                    .map_err(|err| ExtractError::new(format!("{err:#}")))?;
+                (boot, xbl, uefi, "payload")
+            };
         boot_path = extracted_boot;
         xbl_path = extracted_xbl;
         uefi_path = extracted_uefi;
         eprintln!(
-            "info: extracted boot={} xbl_config={} uefi={} from payload",
+            "info: extracted boot={} xbl_config={} uefi={} from {source}",
             boot_path.display(),
             xbl_path
                 .as_ref()
