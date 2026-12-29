@@ -75,6 +75,17 @@ Host 的系统语言或用户显式语言选择通过 KMP/platform locale adapte
 
 
 
+### KernelSU UI 来源与本地接线边界
+
+用户要求在步骤12中重新从 KernelSU 上游获取主页、模块页及相关组件。此次固定来源为 `tiann/KernelSU@747fc27a73651f152578496f953ee0efb6787919`（Miuix `0.9.5-rc07`），不跟随浮动 main。历史本地提交 `2933b838` 的 `SuperSearchBar.kt` 归一化包名后与上游 `05b13d6fb6dbe141386b9cd3188a165095ae535d` 完全相同；这只证明该文件的来源，不把整批移植伪记为同一版本。
+
+- 主页：沿用上游 Material 安全区及 Miuix GlassTopAppBar、滚动和宽屏遮挡处理，内容继续消费本地 `HomeUiState/HomeActions/HomeViewModel`。
+- 模块页：上游 `screen/module` 的列表、搜索、刷新和操作布局适配到原 `screen/plugin`。安装、启停和撤出走已有 `UiCompositionOwner → AppContainer → PluginManager`；保留精确发行包身份、冻结对象及共享数据语义。KernelSU 的 ksud、root 授权、刷入、重启和模块私有协议不移入。
+- 组件：原位同步所需 Glass 搜索、导航、insets/overscroll/padding helpers 及 UI 库API兼容修改。KMP资源、窄平台适配、现有导航目标及Host偏好存储仍为本地接线边界；不引入上游 `SettingsRepositoryImpl` 或第二个业务状态源。
+- 用户已批准跟随新版 Miuix 删除 iOS-like / TapToHalt 选项：旧持久化值 `2` 映射到 Cross-Axis（`1`），读取时兼容，后续偏好写入归一化；Material/Miuix均只显示默认与 Cross-Axis。
+- 上游原生 README/SVG 渲染、模块脚本和快捷方式增强不因本轮页面来源刷新而成为产品需求。Material/Miuix保持相同业务动作。
+- 来源与许可随 shared 产物的 `META-INF/NOTICE.KernelSU`、`LICENSE.KernelSU` 保留。实际构建、审查和设备结果只记原 Beads `gl-75t`；页面源码更新不等于步骤12整体完成。
+
 <a id="acceptance-gl-75t"></a>
 
 ### 验收定义与原边界：gl-75t
