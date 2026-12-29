@@ -1,5 +1,7 @@
 ## Context and scope
 
+> 最新实施授权：用户已批准9A。唯一SDK与真实bundled的统一描述产物已实施并完成必要构建/外部消费验证；9B Host/worker及9C远程消费者尚未切换，不生成旧格式作兼容。进度证据归gl-c84.7；下述“本轮仅设计”是先前批准边界的历史记录。
+
 > 最新描述层裁定（2026-12-28）：用户同意按旧统一模型更新设计和路线图，保留唯一Gradle DSL及现有功能，原位删除重复层；本轮不改生产代码。§2、§5、§7及9A–9C取代默认MF／Feature／Repository／code-space目标。方向及设计更新获准，不等于生产实施获准。
 
 > 最新用户裁定（2026-12-28，已授权实施）：删除 Host 插件升级迁移协议，插件作者自行负责兼容性。用户进一步确认“同域同插件共用数据，作者负责兼容”，取代新旧 Settings／Storage 数据代隔离与 Host 迁移要求。以下旧迁移实施记录仅为历史证据，不再构成产品能力、验收门或剩余任务。
@@ -955,8 +957,8 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 | 6 / gl-luo.7 | **PluginContext基础服务**：身份/locale、plugin i18n、logger门面、files、storage、DataStore、生命周期与资源访问接线；Host文案仍Compose Resources | 5；复核旧gl-c84.4–.5已有成果 | 插件在新运行时中使用自己的文件/配置/日志/语言服务，owner及scope正确；不重复实现已有业务存储 |
 | 7 / gl-c84.6 | **数据与Provider业务**：ResourceLibrary、ArtifactStore、原始bytes与contract/codec、导入/显式转换、Provider准备/保存、copy-on-edit、Exporter | 6及原业务前置 | 外部数据能进入资源库，被Provider准备和保存，产生可查询/导出的产物；调用者申请数据contract子集，自动匹配Host或插件自有来源并返回投影，不能以完整bytes读回代证；失败/取消不破坏既有revision与选择；不等待完整Container才实现纯数据业务 |
 | 8 / gl-luo.5 | **Android通用Container**：现有App UID carrier接通execute(lambda)、捕获/原结果映射、冻结context/服务重绑定、异常/取消、执行资源owner | 7；资格比较可在1后提前，但不据此关闭本任务 | Android真实不同PID执行普通方法、挂起lambda、函数值/方法引用/第三方来源，无Operation root/DTO/Serializable；返回原R；缺口具名保留，不以拒绝算支持；工具细节只在本任务内决定 |
-| 9 / gl-c84.7 | **其他插件能力与外部SDK，统一描述补正**：保留既有data-only／Operation／外部SDK能力，依序完成9A–9C | 8；生产待后续授权 | 同一运行时和唯一DSL，旧层退出后按新合同关单 |
-| 9A / gl-c84.7 | **统一model与SDK产物**：原model/codec/生成任务承接模块、Gradle已选边、业务/factory/API事实及用途；真实bundled和外部编译工件映射 | 后续生产授权 | 自动plugin.conf，无作者双写；多模块/data-only/有序根/各生产者私有版本保持，无第二SDK/model |
+| 9 / gl-c84.7 | **其他插件能力与外部SDK，统一描述补正**：保留既有data-only／Operation／外部SDK能力，依序完成9A–9C | 9A已实施；9B/9C待后续推进 | 同一运行时和唯一DSL，旧层退出后按新合同关单 |
+| 9A / gl-c84.7 | **统一model与SDK产物已接通**：原生成任务合成模块、Gradle直接已选边、业务/factory/API事实及用途；真实bundled和外部编译工件映射 | 用户已批准并实施；产物范围通过 | 自动plugin.conf；真实同release多模块、data-only、JNA/Commons有序根、native及外部Maven消费已核；不是9B运行PASS |
 | 9B / gl-c84.7 | **原安装器、Host与worker同源输入**：原位切换描述及身份，保留管理、稳定storage family、固定图、类型投影与材料owner | 9A事实可用 | 原Diagnose可选调用、贡献、具体类多版本及冻结保持，不重选；同步删除被替代读取/副本校验 |
 | 9C / gl-c84.7 | **原catalog及删除收口**：签名目录直接关联精确包，原下载/安装/更新保持；移走最后旧层消费者/依赖 | 9B切换完成 | 真实远程/外部SDK可用，在线离线同身份；无双读双写，§7各项有退出证据 |
 | 10 / gl-c84.8 | **完整Android worker服务**：App UID/Shizuku双域、decision、bounded log writer/导出接线、stop/death/close、PFD/workspace、构建发布；复用carrier | 9 | 两个执行域都贯通通用Container；身份、资源、日志、取消与进程死亡有实际Android证据；原gl-bvj/gl-f47失败门不改判据 |
@@ -972,7 +974,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 平台载荷剩余接线已提交 `5924c940`：原代码投影写入Android与最低API，原preparation先核全体固定输入；原SDK NDK inspector及native物化处核实际ELF；Host/worker统一按进程位数选ABI。真实Diagnose单一新增方法覆盖错误平台、过高API、错native架构与正常JNI，API36 arm64 22:03:07 1/0/0/0，`platform-native/junit.xml`；首轮仅测试Repository摘要大小写修正后复验，既有多版本/冻结/晚加载未重跑。独立代码审查无阻断；步骤9关单。步骤11整体native/非UI审计及步骤13Desktop不由此关闭，其他ABI和32位执行不冒称已验证。
 
-**统一描述必要验收（尚未运行）。** 9A核真实bundled及外部SDK产物/依赖身份；9B只在原Diagnose受影响链核多模块/data-only/有序根、可选Operation、贡献集合、具体类双版本、捕获后撤出与晚class/resource/native及worker冻结服务；9C沿原仓库用例核签名候选、身份/摘要不符、缓存时效、取消/原子安装及多单元管理范围，最后核旧层生成物、依赖与运行入口退出。不建资格工程，不机械重跑未受影响矩阵；旧标准路径PASS不算统一模型PASS。测试在后续生产授权后按实际改动面执行。
+**统一描述必要验收（9A产物已运行；9B/9C尚未运行）。** 9A核真实bundled及外部SDK产物/依赖身份；9B只在原Diagnose受影响链核多模块/data-only/有序根、可选Operation、贡献集合、具体类双版本、捕获后撤出与晚class/resource/native及worker冻结服务；9C沿原仓库用例核签名候选、身份/摘要不符、缓存时效、取消/原子安装及多单元管理范围，最后核旧层生成物、依赖与运行入口退出。不建资格工程，不机械重跑未受影响矩阵；旧标准路径PASS不算统一模型PASS。测试在后续生产授权后按实际改动面执行。
 
 **主线顺序。** SDK/Android产物与图投影→Android固定图loader（内含首个具体类具名未知的真实接线）→组件/扩展调用→管理分发→冻结生命周期→Context服务→数据/Provider→通用Container→其他插件类型/外部SDK及统一模型9A–9C→双域worker→native/非UI收口→Android UI/完整产品→Desktop actual。默认按此顺序交付，避免把功能都放进一个“Host接入”大箱子。成熟工具选择和无依赖的技术资格可以提前并行，但共享SDK/Gradle单writer、任务完成仍须满足表中消费者依赖，不靠资格demo越过后续产品接入。
 
@@ -986,7 +988,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 ### 11. 授权与证据入口
 
-2026-12-28最新指令只批准方向及正式设计/路线图更新，明确先不改生产代码。gl-c84.7因9A–9C补正重开并deferred等待后续实施授权；gl-c84.8保持deferred和原依赖。前面已完成的功能资格及原关单事件保留历史，不作统一模型实现证据。下段授权是历史沿革，不恢复本轮生产。
+2026-12-28后续用户已批准9A实施；唯一SDK与真实bundled统一产物已完成本批构建、归档核验与外部SDK本地消费。gl-c84.7仍in_progress，等待9B原Host/worker和9C远程消费者收口；gl-c84.8保持deferred和原依赖。shared/build.gradle.kts的androidPluginRemoteRepositoryElements消费者尚未切换，旧Host不能据此宣称可读取新包。本批未运行设备/端到端，先前运行证据不当统一输入链PASS。
 
 设计批准沿革归Beads gl-l4k，本次差异/实施暂停由Lead在gl-luo及子项维护。3c6167a4曾获明确实施批准，后续构造层重评曾完成独立审查并获实施批准；本轮描述修订不重开固定图架构，也不沿用该历史批准启动生产。历史DS/Connect、Koin、IR资格不作为固定图/具体类新链PASS。具体类多版本已在正常 SDK 产物与原 Host 固定图中接通；真实 Diagnose 的两caller精确选择、独立实现、普通方法与晚类/资源/JNI/JNA读取，以及引用释放后的材料回收证据归 gl-luo.3。当前待推进为9A–9C统一描述补正；步骤8原通用Container结果继续保留，不重开已解决的具体类身份问题，不恢复scan fixture或无关全矩阵。
 
