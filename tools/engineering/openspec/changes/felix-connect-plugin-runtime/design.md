@@ -344,9 +344,11 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 **发布边界。** 每个独立发布单元一个自动生成的plugin.conf；同release多模块用模块表。独立发布单元保留各自坐标、variant、不可变内容身份及描述；组合分发携带或引用它们，不复制完整内部声明。嵌入普通JAR仍是所属模块代码根。data-only可无代码，资源、所有ABI及未知用途原bytes保留。根描述可记录内部工件摘要，最终外层ZIP摘要由catalog／安装身份持有，禁止摘要自引用。
 
-**唯一作者入口。** org.lsposed.lsprivilege.plugin-sdk继续为唯一SDK，实现在plugin-devel；作者沿用group/version、dependencies、AGP variant/minSdk、插件data/content DSL及业务注解。SDK读取已有AGP值，不要求重复配置；不另写MF、bnd.bnd、Feature、Repository或运行图。高级代码根选择在同一DSL承接，保留顺序、目录根、嵌入JAR、缺失根及资源语义，不强制扁平合并、不增第二插件入口。
+**唯一作者入口（2026-12-29用户批准补正，KMP/native责任按最新决定取代嵌套AGP方案）。** org.lsposed.lsprivilege.plugin-sdk继续为唯一SDK，实现在plugin-devel。作者在 `lsprivilegePlugin` 中声明group/id/version；group/version使用Gradle Project的同一值，id同源生成Maven publication、producer marker、plugin.conf与分发路径，不要求外层再写坐标。平台目标、source sets、依赖及Android minSdk使用标准 `kotlin { android { ... } }` 配置，SDK不新增targets、工具链或嵌套android DSL，不默认强加普通AGP目标。默认namespace由身份推导，显式标准配置仍有效。Android优先，Desktop actual后补；JVM target不意味着支持所有桌面native平台。实际打包minSdk只读Android目标/variant，不保留SDK第二份覆盖。标准KMP的root/target发布保持其组件映射，插件身份不能覆盖各target的独立Maven坐标；打包描述通过实际组件、variant和producer marker关联，不猜文件名或后缀。作者仍使用正常dependencies、data/content和业务注解，不另写MF、Feature、Repository或运行图。
 
-**工具和中间物。** 保留Gradle解析／发布／Jar/Zip、AGP/CMake/NDK、D8、KSP／必要编译适配与ASM、llvm-readelf、Typesafe Config／现有JSON、JDK ZIP。KSP和native分析可生成构建中间片段，最终描述合成一次，Host不再读两份比较。bnd class内部名读取由现有ASM接替，不自研完整语法／字节码／ELF解析器。编译JVM工件与最终Android工件由同一组件的明确variant/工件映射关联，GAV或文件名不能替代实际内容身份；Maven编译元数据保留，手机不执行Gradle。
+**native编译与产物边界（用户已批准实施）。** CMake、Cargo/Rust、预编译或其它工具由插件作者选择和维护；SDK不配置编译命令、ABI编译矩阵或工具链。已进入标准AAR的 `jni/<abi>/*.so` 原样接收；自行构建产物通过标准Gradle任务输出Provider和平台的jniLibs输入接入，任务依赖随Provider传递，不扫整个build目录、不要求手动预构建、不另建native清单。真实bundled插件在各自构建脚本中保留已有CMake编译语义并接入标准Android产物，不在SDK增加统一native编译器或平行实现。SDK只从最终打包文件提取路径、摘要、ELF架构、SONAME和NEEDED，结合标准目标配置合成唯一plugin.conf；读取ELF仍复用LLVM工具，取得工具不等于替作者编译。目标归属来自平台产物，ELF用于核对而非推断Android/Linux全部兼容性。运行时dlopen、外部未打包库及动态路径无法完整推导，不宣称覆盖，也不因此限制插件自由。精确模块归属及完整材料保留规则沿用原模型，默认main仅适用于原默认模块；显式子模块归属不得被自动收集吞掉。未知用途bytes保持原行为。高级代码根仍在同一DSL承接原顺序与根语义。
+
+**工具和中间物。** 保留Gradle解析／发布／Jar/Zip、标准KMP/AGP产物、D8、KSP／必要编译适配与ASM、llvm-readelf、Typesafe Config／现有JSON、JDK ZIP。KSP和native分析可生成构建中间片段，最终描述合成一次，Host不再读两份比较。bnd class内部名读取由现有ASM接替，不自研完整语法／字节码／ELF解析器。编译JVM工件与最终Android工件由同一组件的明确variant/工件映射关联，GAV或文件名不能替代实际内容身份；Maven编译元数据保留，手机不执行Gradle。
 
 **精确图和类型保持。** 每生产者导出自己的解析结果；禁止组合阶段用全局runtimeClasspath把私有v1/v2调解成一版。Host在同次捕获eligible精确单元中核图、应用caller/domain、SINGLE及完整贡献集合规则。构建图不替代业务绑定。可选Operation缺失不影响其他功能，损坏实现不伪装缺失；class/object/函数、完整本地Kotlin签名及现有构造能力保持，不扩自动DI。
 
@@ -1011,3 +1013,9 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 验证：Android/JVM主源码与真实Diagnose remote产物构建通过；原仓库10项用例首轮9通过，剩余一项在修正“空管理状态不强制落盘”和“revision递增”的旧fixture断言后定点通过，未重跑其余9项。API37 AVD 的 `AndroidPluginRepositoryTransportDeviceTest#realUrlConnectionVerifiesCatalogAndInstallsExactArchive` 为1 tests / 0 failures / 0 errors / 0 skipped（XML 2026-12-29T02:11:22）；真实SDK签名任务通过，签名前后catalog原bytes相同且OpenSSL验签成功，临时测试私钥已删除。签名首次构建的Gradle configuration-cache Project捕获问题已改为Directory provider后通过。9B已通过的多版本/冻结/native用例不重复运行；此前9A外部SDK证据复用，未扩展为物理设备或整路线图验收。
 
 9C实现提交 `954d4ca5`；非作者 `sdk_unified_9a_review` 按代码审查入口复核最终差异与原始日志，旧签名任务及默认generation两项发现已修复关闭，最终阻断0。步骤9关单只覆盖9A–9C，不代表步骤10完整worker服务或步骤11整体验收完成。
+
+### SDK 作者入口与 Resource codec 清理补正（2026-12-29）
+
+用户明确批准实施：DSL 使用 lowerCamelCase `lsprivilegePlugin`，不保留 `androidPlugin` 或全小写别名；group/id/version集中声明；平台使用标准KMP配置，native编译归作者，SDK只从标准产物生成唯一plugin.conf，真实bundled原位迁移。Resource的 `ResourceCodec`、codecPoint、canonicalCodec、生成事实及Host选择中转全部退出；普通结构化create/update/read/import使用已有ResourceDataMapping，保留contract、revision、原始内容、转换与冻结规则，插件内部自定义格式处理不由Host接管。通用Container传输编码不属于本项删除范围。
+
+前版嵌套AGP方案的审查仅作为历史，不能算最新KMP接线通过。用户已批准标准KMP/native产物方向及实施，非作者sdk_author_dsl_design_review已定点审查最新KMP/native差异，阻断0；不代表实现通过。必要验证集中于真实bundled产物、id与Gradle项目名不同的独立发布消费、选定variant最低API及受影响Diagnose资源/冻结链；不重跑无关矩阵、不新建资格工程。实施证据另记原任务。
