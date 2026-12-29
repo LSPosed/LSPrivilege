@@ -1,1 +1,0 @@
-Bundle-NativeCode: jni/arm64-v8a/liblsprivilege_kernel_snitch.so;osname=Linux;processor=aarch64

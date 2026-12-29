@@ -1,7 +1,4 @@
-import aQute.bnd.gradle.Index
 import org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidDexBundleTask
-import org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidPluginFeatureTask
-import org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidFeatureBundleInput
 
 plugins {
     id("com.android.library")
@@ -66,6 +63,9 @@ androidPlugin {
         localization("diagnose", "en", "diagnose-en.json", default = true)
         localization("diagnose", "zh-Hans", "diagnose-zh-Hans.json")
     }
+    module("diagnose.data") {
+        content("diagnose.fixture")
+    }
 }
 
 // A second real distribution of this plugin exercises caller selection and late resource loading.
@@ -77,7 +77,7 @@ dependencies.add(versionTwoPrivateJna.name, "net.java.dev.jna:jna:5.19.1@aar")
 val primaryAndroid = tasks.named<AndroidDexBundleTask>("androidPluginBundle")
 val versionTwoJvm = tasks.register<Jar>("diagnoseVersionTwoJar") {
     from(primaryAndroid.flatMap { it.jvmBundle }.map { zipTree(it) }) {
-        exclude("META-INF/MANIFEST.MF", "diagnose-version.txt", "diagnose-package-plan.json")
+        exclude("META-INF/MANIFEST.MF", "META-INF/lsprivilege/plugin-producer.json", "diagnose-version.txt", "diagnose-package-plan.json")
     }
     from(layout.projectDirectory.dir("src/test/pluginResources"))
     val privateJna = zipTree(versionTwoPrivateJna.elements.map { it.single().asFile })
@@ -89,49 +89,47 @@ val versionTwoJvm = tasks.register<Jar>("diagnoseVersionTwoJar") {
     from(privateJna) { include("jni/arm64-v8a/libjnidispatch.so", "jni/x86_64/libjnidispatch.so") }
     archiveBaseName.set("diagnose")
     archiveVersion.set("2.0.0")
-    manifest.attributes("Bundle-ManifestVersion" to "2", "Bundle-SymbolicName" to "org.lsposed.lsprivilege.firstparty.diagnose",
-        "Bundle-Version" to "2.0.0", "Bundle-ClassPath" to ".,libs/jna.jar")
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
 }
 val versionTwoAndroid = tasks.register<AndroidDexBundleTask>("diagnoseVersionTwoBundle") {
     jvmBundle.set(versionTwoJvm.flatMap { it.archiveFile })
     dataJson.set(primaryAndroid.flatMap { it.dataJson })
+    modulesJson.set(primaryAndroid.flatMap { it.modulesJson }.map { source ->
+        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+        val modules = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ArrayNode
+        val main = modules.single { it.path("id").asText() == "main" } as com.fasterxml.jackson.databind.node.ObjectNode
+        main.putArray("codeRoots").also { roots ->
+            listOf(".", "libs/jna.jar").forEach(roots::add)
+        }
+        main.put("codeRootsExplicit", true)
+        mapper.writeValueAsString(modules)
+    })
+    releaseJson.set(primaryAndroid.flatMap { it.releaseJson }.map { source ->
+        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+        val release = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ObjectNode
+        release.put("version", "2.0.0")
+        mapper.writeValueAsString(release)
+    })
+    pluginDependencyCandidatesJson.set(primaryAndroid.flatMap { it.pluginDependencyCandidatesJson })
+    hostApiJson.set(primaryAndroid.flatMap { it.hostApiJson })
+    resolvedCompileArtifacts.from(primaryAndroid.map { it.resolvedCompileArtifacts })
+    androidPluginArtifacts.from(primaryAndroid.map { it.androidPluginArtifacts })
+    hostPluginApiArtifacts.from(primaryAndroid.map { it.hostPluginApiArtifacts })
+    hostPluginUiApiArtifacts.from(primaryAndroid.map { it.hostPluginUiApiArtifacts })
+    compileSdk.set(primaryAndroid.flatMap { it.compileSdk })
     d8Jar.set(primaryAndroid.flatMap { it.d8Jar })
+    androidJar.set(primaryAndroid.flatMap { it.androidJar })
     javaExecutable.set(primaryAndroid.flatMap { it.javaExecutable })
     libraries.from(primaryAndroid.map { it.libraries })
     classpath.from(primaryAndroid.map { it.classpath })
     minSdk.set(primaryAndroid.flatMap { it.minSdk })
     androidBundle.set(layout.buildDirectory.file("outputs/android-plugin/diagnose-2.0.0-android.jar"))
 }
-val versionTwoFeature = tasks.register<AndroidPluginFeatureTask>("diagnoseVersionTwoFeature") {
-    dependsOn(versionTwoAndroid)
-    groupId.set("org.lsposed.lsprivilege.firstparty")
-    artifactId.set("diagnose")
-    artifactVersion.set("2.0.0")
-    bundles.set(versionTwoAndroid.flatMap { it.androidBundle }.map {
-        listOf(AndroidFeatureBundleInput("org.lsposed.lsprivilege.firstparty:diagnose:jar:android:2.0.0", it.asFile))
-    })
-    featureFile.set(layout.buildDirectory.file("diagnose-version-two/diagnose-2.0.0-android.osgifeature"))
-}
-val versionTwoRepository = layout.buildDirectory.dir("diagnose-version-two/repository")
-val stageVersionTwo = tasks.register<Sync>("stageDiagnoseVersionTwo") {
-    from(versionTwoAndroid.flatMap { it.androidBundle })
-    from(versionTwoFeature.flatMap { it.featureFile })
-    into(versionTwoRepository.map { it.dir("org/lsposed/lsprivilege/firstparty/diagnose/2.0.0") })
-}
-val versionTwoIndex = tasks.register<Index>("indexDiagnoseVersionTwo") {
-    dependsOn(stageVersionTwo)
-    bundles.from(fileTree(versionTwoRepository).matching { include("**/*.jar") })
-    destinationDirectory.set(layout.buildDirectory.dir("diagnose-version-two/index"))
-    indexName.set("repository.xml")
-    repositoryName.set("diagnose-version-two")
-    base.set(versionTwoRepository.map { it.asFile.toURI() })
-}
 val versionTwoDistribution = tasks.register<Zip>("diagnoseVersionTwoDistribution") {
-    dependsOn(versionTwoIndex)
-    from(versionTwoRepository)
-    from(versionTwoIndex.flatMap { it.indexUncompressed })
+    from(versionTwoAndroid.flatMap { it.androidBundle }) {
+        into("org/lsposed/lsprivilege/firstparty/diagnose/2.0.0")
+    }
     destinationDirectory.set(layout.buildDirectory.dir("outputs/android-plugin"))
     archiveFileName.set("diagnose-2.0.0-android.zip")
     isPreserveFileTimestamps = false
@@ -156,8 +154,6 @@ val dataOnlyJar = tasks.register<Jar>("diagnoseDataOnlyJar") {
     from(layout.projectDirectory.dir("src/main/pluginResources")) { include("diagnose-data-*.json"); into("data") }
     archiveBaseName.set("diagnose-data")
     archiveVersion.set("1.0.0")
-    manifest.attributes("Bundle-ManifestVersion" to "2", "Bundle-SymbolicName" to "org.lsposed.lsprivilege.firstparty.diagnose.data",
-        "Bundle-Version" to "1.0.0", "Bundle-ClassPath" to "data/")
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
 }
@@ -165,37 +161,27 @@ val dataOnlyAndroid = tasks.register<AndroidDexBundleTask>("diagnoseDataOnlyBund
     jvmBundle.set(dataOnlyJar.flatMap { it.archiveFile })
     dataJson.set("""{"schemaVersion":1,"artifacts":[{"id":"diagnose.data-only","resource":"diagnose.data-only","kind":"diagnose.data-only","displayName":"Data-only Diagnose","mediaType":"text/plain"}],"resources":[{"id":"data-json","resource":"data-json","contract":"diagnose.data.json","displayName":"JSON data","mediaType":"application/json"},{"id":"unrelated-json","resource":"unrelated-json","contract":"diagnose.data.unrelated","displayName":"Unrelated JSON","mediaType":"application/json"},{"id":"rounded-json","resource":"rounded-json","contract":"diagnose.data.rounded","displayName":"Rounded JSON","mediaType":"application/json"}],"codecs":[],"canonicalCodecs":[]}""")
     javaExecutable.set(primaryAndroid.flatMap { it.javaExecutable })
+    modulesJson.set("""[{"id":"main","codeRoots":[],"codeRootsExplicit":true,"contentIds":[],"nativePaths":[]}]""")
+    releaseJson.set(primaryAndroid.flatMap { it.releaseJson }.map { source ->
+        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+        val release = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ObjectNode
+        release.put("artifact", "diagnose-data")
+        release.put("version", "1.0.0")
+        mapper.writeValueAsString(release)
+    })
+    pluginDependencyCandidatesJson.set("""{"compileArtifacts":[],"androidBundles":[]}""")
+    hostApiJson.set(primaryAndroid.flatMap { it.hostApiJson })
+    resolvedCompileArtifacts.from(primaryAndroid.map { it.resolvedCompileArtifacts })
+    hostPluginApiArtifacts.from(primaryAndroid.map { it.hostPluginApiArtifacts })
+    hostPluginUiApiArtifacts.from(primaryAndroid.map { it.hostPluginUiApiArtifacts })
+    compileSdk.set(primaryAndroid.flatMap { it.compileSdk })
     minSdk.set(31)
     androidBundle.set(layout.buildDirectory.file("diagnose-data-only/diagnose-data-1.0.0-android.jar"))
 }
-val dataOnlyFeature = tasks.register<AndroidPluginFeatureTask>("diagnoseDataOnlyFeature") {
-    dependsOn(dataOnlyAndroid)
-    groupId.set("org.lsposed.lsprivilege.firstparty")
-    artifactId.set("diagnose-data")
-    artifactVersion.set("1.0.0")
-    bundles.set(dataOnlyAndroid.flatMap { it.androidBundle }.map {
-        listOf(AndroidFeatureBundleInput("org.lsposed.lsprivilege.firstparty:diagnose-data:jar:android:1.0.0", it.asFile))
-    })
-    featureFile.set(layout.buildDirectory.file("diagnose-data-only/diagnose-data-1.0.0-android.osgifeature"))
-}
-val dataOnlyRepository = layout.buildDirectory.dir("diagnose-data-only/repository")
-val stageDataOnly = tasks.register<Sync>("stageDiagnoseDataOnly") {
-    from(dataOnlyAndroid.flatMap { it.androidBundle })
-    from(dataOnlyFeature.flatMap { it.featureFile })
-    into(dataOnlyRepository.map { it.dir("org/lsposed/lsprivilege/firstparty/diagnose-data/1.0.0") })
-}
-val dataOnlyIndex = tasks.register<Index>("indexDiagnoseDataOnly") {
-    dependsOn(stageDataOnly)
-    bundles.from(fileTree(dataOnlyRepository).matching { include("**/*.jar") })
-    destinationDirectory.set(layout.buildDirectory.dir("diagnose-data-only/index"))
-    indexName.set("repository.xml")
-    repositoryName.set("diagnose-data-only")
-    base.set(dataOnlyRepository.map { it.asFile.toURI() })
-}
 val dataOnlyDistribution = tasks.register<Zip>("diagnoseDataOnlyDistribution") {
-    dependsOn(dataOnlyIndex)
-    from(dataOnlyRepository)
-    from(dataOnlyIndex.flatMap { it.indexUncompressed })
+    from(dataOnlyAndroid.flatMap { it.androidBundle }) {
+        into("org/lsposed/lsprivilege/firstparty/diagnose-data/1.0.0")
+    }
     destinationDirectory.set(layout.buildDirectory.dir("outputs/android-plugin"))
     archiveFileName.set("diagnose-data-1.0.0-android.zip")
     isPreserveFileTimestamps = false

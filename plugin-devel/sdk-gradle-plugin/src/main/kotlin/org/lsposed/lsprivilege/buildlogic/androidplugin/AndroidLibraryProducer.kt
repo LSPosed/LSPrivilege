@@ -10,8 +10,8 @@ import org.gradle.api.attributes.Usage
 import org.gradle.api.attributes.java.TargetJvmEnvironment
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFile
-import org.gradle.api.provider.Provider
 import org.gradle.api.publish.maven.MavenPublication
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
 
 /** Input adapter only: AGP owns variant compilation/packaging; the existing standard release chain owns output. */
@@ -19,7 +19,6 @@ internal fun configureAndroidLibraryProducer(
     project: Project,
     extension: AndroidPluginExtension,
     publication: MavenPublication,
-    defaults: Provider<Map<String, String>>,
     content: TaskProvider<AndroidContentTask>,
     dependencies: ConfigurableFileCollection,
     libraries: ConfigurableFileCollection,
@@ -44,6 +43,7 @@ internal fun configureAndroidLibraryProducer(
     components.finalizeDsl { dsl ->
         dsl.publishing.singleVariant(extension.variant.get())
         extension.buildToolsVersion.convention(dsl.buildToolsVersion)
+        extension.compileSdk.convention(dsl.compileSdk.toString())
     }
     components.onVariants(components.selector().all()) { variant ->
         if (variant.name == extension.variant.get()) {
@@ -59,14 +59,9 @@ internal fun configureAndroidLibraryProducer(
             libraries.from(components.sdkComponents.bootClasspath)
             val task = tasks.register("androidPluginJvmBundle", AndroidAarBundleTask::class.java) {
                 aar.set(variant.artifacts.get(SingleArtifact.AAR))
-                bndProperties.set(defaults)
+                configuredMinSdk.set(extension.minSdk)
                 minimumVariantSdk.set(variant.minSdk.apiLevel)
-                classpath.from(variant.compileClasspath, components.sdkComponents.bootClasspath)
-                val authorBnd = layout.projectDirectory.file("bnd.bnd")
-                if (authorBnd.asFile.isFile) bndFile.set(authorBnd)
                 jvmBundle.set(layout.buildDirectory.file("android-plugin/agp/${variant.name}/bundle.jar"))
-                // Author bnd includes can read further files. Do not cache an unqualified input closure.
-                outputs.upToDateWhen { false }
             }
             output.set(task.flatMap { it.jvmBundle })
             publication.artifact(output) { classifier = "jvm"; this.extension = "jar" }

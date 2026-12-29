@@ -8,10 +8,10 @@ import org.gradle.process.ExecOperations
 
 /** One projection step for native files from either JVM JAR or AGP AAR producers. */
 internal object AndroidNativeProjection {
-    fun write(entries: MutableMap<String, ByteArray>, inspector: File?, platform: Map<String, List<String>>,
-              exec: ExecOperations, temporaryDirectory: File) {
+    fun inspect(entries: Map<String, ByteArray>, inspector: File?, platform: Map<String, List<String>>,
+                exec: ExecOperations, temporaryDirectory: File): com.fasterxml.jackson.databind.node.ObjectNode? {
         val libraries = entries.filterKeys { it.startsWith("jni/") && it.endsWith(".so") }
-        if (libraries.isEmpty()) return
+        if (libraries.isEmpty()) return null
         val tool = requireNotNull(inspector) { "Native bundle requires the selected NDK ELF inspector" }
         val mapper = ObjectMapper()
         val document = mapper.createObjectNode().put("schemaVersion", 1)
@@ -46,6 +46,6 @@ internal object AndroidNativeProjection {
             fact.putArray("needed").also { target -> needed.forEach(target::add) }
             fact.putArray("platform").also { target -> needed.filter { it in platform[parts[1]].orEmpty() }.forEach(target::add) }
         }
-        entries["META-INF/lsprivilege/native-libraries.json"] = mapper.writeValueAsBytes(document)
+        return document
     }
 }

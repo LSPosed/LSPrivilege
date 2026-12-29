@@ -54,6 +54,8 @@
 
 ### 0.1 组件与 owner
 
+2026-12-28步骤9A已切换唯一SDK及真实bundled产物：每独立发布JAR内一份`META-INF/lsprivilege/plugin.conf`，含模块表、有序根、声明、用途、native及精确依赖；组合ZIP保留独立发布边界。原Feature/Index默认生成与独立code-space输出已退出。生产者已变，但原Host/worker仍读旧格式，9B尚未接通；shared远程测试配置仍需9C切换，不把产物构建成功视为安装/运行成功。
+
 ```mermaid
 flowchart TB
   subgraph BUILD[Gradle 与 package producer]
@@ -63,11 +65,11 @@ flowchart TB
     COREPKG[":shared jvmSharedMain\nmanifest 2 static package admission\nPluginCoordinate(groupId, pluginId) · module/package metadata"]
     SDKAPI["plugin/module/extension identity + scoped runtime\nOperation / Attack / Provider contracts and generated proxy ABI\nPluginContext · ResourceLibrary · committed API dump"]
     OPKSP[":plugin-devel:operation-ksp<br/>business declarations + contract shape<br/>generated constructor/object/factory entry<br/>ordinary class/function Operations; no DS or dispatcher generation"]
-    PKGPRODUCER["plugin-devel/sdk-gradle-plugin<br/>sole android-plugin ID<br/>root settings includeBuild<br/>SDK source/build/output under plugin-devel"]
+    PKGPRODUCER["plugin-devel/sdk-gradle-plugin<br/>sole org.lsposed.lsprivilege.plugin-sdk<br/>root settings includeBuild<br/>SDK source/build/output under plugin-devel"]
     DIAGNOSEPKG[":bundled-plugins:diagnose<br/>direct concrete Operation + extension point/contributions<br/>Attack / AttackUiProfile"]
     PLANPROVIDERPKG["independent plan Provider package<br/>pluginId=diagnose-plan-provider"]
     KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter<br/>ARM64 DSO · one exported exact-size primitive"]
-    PACKAGE["standard bundle → D8<br/>Feature + Repository → distribution ZIP<br/>generated declarations/content + native resources<br/>Android target/minAPI + actual ELF ABI"]
+    PACKAGE["original JVM/AAR → D8<br/>one plugin.conf per release JAR → distribution ZIP<br/>module ownership + declarations/content/native facts<br/>Android target/minAPI + actual ELF ABI"]
     APKASSET["androidApp generated assets<br/>lsprivilege-plugins/index.json<br/>numbered standard distribution ZIPs"]
     UIAPI[":plugin-devel:ui-api jvmSharedMain\nAndroid + Desktop Compose ABI\nplugin UI contribution contracts"]
     TESTKIT[":tools:tests:testkit jvmSharedMain\nmetadata/archive / lifecycle / fake RUN_SESSION / classloader / Compose fixtures\nSDK contract tests only; no production Host"]
@@ -79,10 +81,10 @@ flowchart TB
     HOST --> LOGADAPTER
     SDKAPI -. generated code target ABI .-> OPKSP
     OPKSP --> PKGPRODUCER
-    DIRECTFACTORY --> ANDROIDBUNDLE["Android standard build entry<br/>bnd Bundle → D8 Android JAR<br/>FeatureService + bnd Index → offline ZIP<br/>three real bundled distributions; no SCR/CM platform"]
+    DIRECTFACTORY --> ANDROIDBUNDLE["original SDK build entry<br/>JDK ZIP + ASM + D8 Android JAR<br/>Gradle exact producer graph + unified plugin.conf<br/>real bundled and external SDK distributions"]
     OPKSP --> DIRECTFACTORY["PluginDefinitionProvider / DefinitionLookup<br/>CallerDefinitionGraph exact factory execution<br/>no Koin Scope/qualifier; no business instance cache<br/>original Host prepareCaller + App activation connected"]
     ANDROIDBUNDLE --> PACKAGEDARTIFACT["data.artifacts + content.file<br/>frozen exact bundle declarations<br/>PluginDataRuntime → existing ArtifactStore<br/>material retained for late readers"]
-    PACKAGEDARTIFACT --> HOST
+    PACKAGEDARTIFACT -. "9B pending: Host still consumes old descriptions" .-> HOST
 
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE

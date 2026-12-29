@@ -39,7 +39,6 @@ dependencies {
     implementation("org.ow2.asm:asm-commons:9.9")
     implementation("org.ow2.asm:asm-tree:9.9")
     implementation("biz.aQute.bnd:biz.aQute.bndlib:7.5.0")
-    implementation("biz.aQute.bnd:biz.aQute.bnd.gradle:7.5.0")
     implementation("org.osgi:org.osgi.service.feature:1.0.0")
     implementation("org.apache.felix:org.apache.felix.feature:1.0.2")
     // Feature's JSON writer declares these codecs as provided dependencies.

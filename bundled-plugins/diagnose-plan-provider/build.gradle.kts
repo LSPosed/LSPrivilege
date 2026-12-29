@@ -86,21 +86,38 @@ dependencies {
     )
 }
 
-val primaryFeature = tasks.named<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidPluginFeatureTask>("androidPluginFeature")
-val versionTwoFeature = tasks.register<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidPluginFeatureTask>("diagnoseProviderVersionTwoFeature") {
-    dependsOn(primaryFeature)
-    groupId.set(primaryFeature.flatMap { it.groupId })
-    artifactId.set(primaryFeature.flatMap { it.artifactId })
-    artifactVersion.set("2.0.0")
-    bundles.set(primaryFeature.flatMap { it.bundles })
-    featureFile.set(layout.buildDirectory.file("android-plugin/feature/diagnose-plan-provider-2.0.0-android.osgifeature"))
+val primaryAndroid = tasks.named<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidDexBundleTask>("androidPluginBundle")
+val versionTwoAndroid = tasks.register<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidDexBundleTask>("diagnoseProviderVersionTwoBundle") {
+    jvmBundle.set(primaryAndroid.flatMap { it.jvmBundle })
+    dataJson.set(primaryAndroid.flatMap { it.dataJson })
+    modulesJson.set(primaryAndroid.flatMap { it.modulesJson })
+    releaseJson.set(primaryAndroid.flatMap { it.releaseJson }.map { source ->
+        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+        val release = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ObjectNode
+        release.put("version", "2.0.0")
+        mapper.writeValueAsString(release)
+    })
+    pluginDependencyCandidatesJson.set(primaryAndroid.flatMap { it.pluginDependencyCandidatesJson })
+    hostApiJson.set(primaryAndroid.flatMap { it.hostApiJson })
+    resolvedCompileArtifacts.from(primaryAndroid.map { it.resolvedCompileArtifacts })
+    androidPluginArtifacts.from(primaryAndroid.map { it.androidPluginArtifacts })
+    hostPluginApiArtifacts.from(primaryAndroid.map { it.hostPluginApiArtifacts })
+    hostPluginUiApiArtifacts.from(primaryAndroid.map { it.hostPluginUiApiArtifacts })
+    compileSdk.set(primaryAndroid.flatMap { it.compileSdk })
+    d8Jar.set(primaryAndroid.flatMap { it.d8Jar })
+    androidJar.set(primaryAndroid.flatMap { it.androidJar })
+    javaExecutable.set(primaryAndroid.flatMap { it.javaExecutable })
+    libraries.from(primaryAndroid.map { it.libraries })
+    classpath.from(primaryAndroid.map { it.classpath })
+    minSdk.set(primaryAndroid.flatMap { it.minSdk })
+    androidBundle.set(layout.buildDirectory.file("outputs/android-plugin/diagnose-plan-provider-2.0.0-android.jar"))
 }
 val versionTwoDistribution = tasks.register<Zip>("diagnoseProviderVersionTwoDistribution") {
-    from(tasks.named<Sync>("stageAndroidPluginRepository")) {
-        exclude("**/*.osgifeature")
+    dependsOn(tasks.named<Zip>("androidPluginDistribution"))
+    from(zipTree(layout.buildDirectory.file("outputs/android-plugin/diagnose-plan-provider-${project.version}-android.zip").get().asFile)) {
+        exclude("org/lsposed/lsprivilege/firstparty/diagnose-plan-provider/1.0.0/diagnose-plan-provider-1.0.0-android.jar")
     }
-    from(tasks.named<aQute.bnd.gradle.Index>("androidPluginRepository").flatMap { it.indexUncompressed })
-    from(versionTwoFeature.flatMap { it.featureFile }) {
+    from(versionTwoAndroid.flatMap { it.androidBundle }) {
         into("org/lsposed/lsprivilege/firstparty/diagnose-plan-provider/2.0.0")
     }
     destinationDirectory.set(layout.buildDirectory.dir("outputs/android-plugin"))

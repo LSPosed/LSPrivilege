@@ -12,12 +12,24 @@ import org.gradle.api.provider.MapProperty
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import org.gradle.api.provider.ListProperty
+
+private data class PluginModuleInput(
+    val id: String,
+    val codeRoots: List<String>,
+    val codeRootsExplicit: Boolean,
+    val contentIds: Set<String>,
+    val nativePaths: Set<String>,
+)
+
+private data class SelectedAndroidCodeRoot(val moduleId: String, val root: AndroidCodeRoot)
 
 abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val jvmBundle: RegularFileProperty
@@ -27,6 +39,15 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
     @get:Classpath abstract val libraries: ConfigurableFileCollection
     @get:Classpath abstract val classpath: ConfigurableFileCollection
     @get:Input abstract val dataJson: Property<String>
+    @get:Input abstract val modulesJson: Property<String>
+    @get:Input abstract val releaseJson: Property<String>
+    @get:Input abstract val pluginDependencyCandidatesJson: Property<String>
+    @get:Input abstract val hostApiJson: Property<String>
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val resolvedCompileArtifacts: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val androidPluginArtifacts: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val hostPluginApiArtifacts: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val hostPluginUiApiArtifacts: ConfigurableFileCollection
+    @get:Input abstract val compileSdk: Property<String>
     @get:Input abstract val minSdk: Property<Int>
     @get:Optional @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val nativeInspector: RegularFileProperty
     @get:Input abstract val nativePlatformLibraries: MapProperty<String, List<String>>
@@ -39,9 +60,81 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         check(!work.exists() || work.deleteRecursively()) { "Cannot clear previous D8 roots: $work" }
         check(work.mkdirs()) { "Cannot create D8 roots: $work" }
         val entries = readAndroidArchive(jvmBundle.get().asFile.readBytes())
-        AndroidNativeProjection.write(entries, nativeInspector.orNull?.asFile, nativePlatformLibraries.get(), exec, temporaryDir)
-        val originalRoots = androidCodeRoots(entries)
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+        val moduleInputs = mapper.readTree(modulesJson.get()).map { node ->
+            PluginModuleInput(
+                id = node.path("id").asText(),
+                codeRoots = node.path("codeRoots").map { canonicalAndroidCodeRoot(it.asText()) },
+                codeRootsExplicit = node.path("codeRootsExplicit").asBoolean(false),
+                contentIds = node.path("contentIds").map { it.asText() }.toSet(),
+                nativePaths = node.path("nativePaths").map { it.asText() }.toSet(),
+            )
+        }
+        require(moduleInputs.isNotEmpty() && moduleInputs.first().id == "main") {
+            "Unified plugin.conf requires the producer main module first"
+        }
+        require(moduleInputs.map { it.id }.distinct().size == moduleInputs.size && moduleInputs.all {
+            it.id.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*"))
+        }) { "Module ids must be stable, valid and unique" }
+        val declaredRootOwners = linkedMapOf<String, String>()
+        moduleInputs.forEach { module ->
+            module.codeRoots.forEach { root ->
+                val normalized = canonicalAndroidCodeRoot(root)
+                val previous = declaredRootOwners.putIfAbsent(normalized, module.id)
+                require(previous == null || previous == module.id) {
+                    "Code root '$normalized' is assigned to both module $previous and ${module.id}"
+                }
+                require(previous == null) { "Code root '$normalized' is repeated in module ${module.id}" }
+            }
+        }
+        val nativeFacts = AndroidNativeProjection.inspect(
+            entries,
+            nativeInspector.orNull?.asFile,
+            nativePlatformLibraries.get(),
+            exec,
+            temporaryDir,
+        )
+        val secondaryRoots = moduleInputs.drop(1).flatMap { it.codeRoots }.toSet()
+        val effectiveModuleRoots = linkedMapOf<String, List<String>>()
+        moduleInputs.forEach { module ->
+            val roots = if (module.id == "main" && !module.codeRootsExplicit) {
+                defaultAndroidCodeRoots(entries, secondaryRoots)
+            } else module.codeRoots
+            effectiveModuleRoots[module.id] = roots.map(::canonicalAndroidCodeRoot)
+        }
+        val selectedRoots = moduleInputs.flatMap { module ->
+            effectiveModuleRoots.getValue(module.id).flatMap { path ->
+                androidCodeRoots(entries, listOf(path)).map { root -> SelectedAndroidCodeRoot(module.id, root) }
+            }
+        }
+        val rootClassCandidates = linkedMapOf<String, MutableList<Pair<SelectedAndroidCodeRoot, String>>>()
+        selectedRoots.forEach { selected ->
+            selected.root.classes.forEach { (logicalPath, bytes) ->
+                val internalName = org.objectweb.asm.ClassReader(bytes).className
+                val physicalPath = selected.root.prefix?.let { it + logicalPath } ?: "${selected.root.path}!/$logicalPath"
+                rootClassCandidates.getOrPut(internalName) { arrayListOf() } += selected to physicalPath
+            }
+        }
+        val rootClassOwners = linkedMapOf<SelectedAndroidCodeRoot, MutableSet<String>>()
+        val classModuleOwners = linkedMapOf<String, String>()
+        rootClassCandidates.forEach { (className, candidates) ->
+            val physical = candidates.map { it.second }.distinct()
+            require(physical.size == 1) { "Duplicate class across Android code roots: $className (${physical.joinToString()})" }
+            val selected = candidates.maxBy { it.first.root.path.trimEnd('/').length }.first
+            rootClassOwners.getOrPut(selected) { linkedSetOf() } += className
+            classModuleOwners[className] = selected.moduleId
+        }
+        val originalRoots = selectedRoots.map { selected ->
+            val selectedClasses = selected.root.classes.filterValues { bytes ->
+                org.objectweb.asm.ClassReader(bytes).className in rootClassOwners[selected].orEmpty()
+            }.toMap(LinkedHashMap())
+            SelectedAndroidCodeRoot(selected.moduleId, AndroidCodeRoot(
+                selected.root.path,
+                selected.root.prefix,
+                selected.root.entries,
+                selectedClasses,
+            ))
+        }
         fun digest(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
             .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val apiPath = "META-INF/lsprivilege/api.jar"
@@ -49,7 +142,49 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             ?: mapper.createObjectNode().put("schemaVersion", 1).apply { putArray("declarations") }
         val data = mapper.readTree(dataJson.get())
         AndroidDataDeclaration.merge(declarations as com.fasterxml.jackson.databind.node.ObjectNode, data)
-        val contentFiles = entries["META-INF/lsprivilege/content.json"]?.let(mapper::readTree)?.path("files")
+        val content = entries["META-INF/lsprivilege/content.json"]?.let(mapper::readTree)
+            ?: mapper.createObjectNode().put("schemaVersion", 1).apply {
+                putArray("files")
+                putArray("localization")
+            }
+        fun contentPath(value: String): String {
+            require(value.isNotEmpty() && !value.startsWith('/') && '\\' !in value &&
+                value.split('/').none { it.isEmpty() || it == "." || it == ".." }) { "Invalid content path: $value" }
+            return value
+        }
+        content.path("files").forEach { item ->
+            val path = contentPath(item.path("path").asText())
+            require(when (item.path("kind").asText()) {
+                "file" -> entries[path] != null
+                "directory" -> entries.keys.any { it.startsWith("$path/") }
+                else -> false
+            }) { "Declared content is absent from final bundle: $path" }
+        }
+        content.path("localization").forEach { item ->
+            val path = contentPath(item.path("path").asText())
+            require(entries[path] != null) { "Missing localization content: $path" }
+        }
+        val contentRecords = (content.path("files").map { it to it.path("id").asText() } +
+            content.path("localization").map { it to "" })
+        val requestedContentIds = moduleInputs.flatMap { module -> module.contentIds.map { module.id to it } }
+        requestedContentIds.forEach { (moduleId, requested) ->
+            val matches = contentRecords.filter { (item, id) -> id == requested || item.path("path").asText() == requested }
+            require(matches.size == 1) {
+                "Module $moduleId content reference '$requested' must match exactly one declared content item; found ${matches.size}"
+            }
+        }
+        val contentOwnerById = linkedMapOf<String, String>()
+        val contentOwnerByPath = linkedMapOf<String, String>()
+        contentRecords.forEach { (item, id) ->
+            val path = item.path("path").asText()
+            val owners = moduleInputs.filter { module -> id in module.contentIds || path in module.contentIds }
+            require(owners.size <= 1) { "Content '$path' is assigned to multiple modules: ${owners.map { it.id }}" }
+            val owner = owners.singleOrNull()?.id ?: "main"
+            (item as com.fasterxml.jackson.databind.node.ObjectNode).put("moduleId", owner)
+            if (id.isNotEmpty()) contentOwnerById[id] = owner
+            contentOwnerByPath[path] = owner
+        }
+        val contentFiles = content.path("files")
         (data.path("artifacts").toList() + data.path("resources").toList()).forEach { artifact ->
             val resource = contentFiles?.singleOrNull { it.path("id").asText() == artifact.path("resource").asText() }
             require(resource != null && resource.path("kind").asText() == "file" &&
@@ -57,18 +192,50 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
                 "Packaged data must reference one declared file in the same bundle: $artifact"
             }
         }
+        val declarationModuleOwners = declarations.path("declarations").associate { declaration ->
+            declaration.path("id").asText() to declaration.path("moduleId").asText("main")
+        }
+        listOf("artifacts", "resources").forEach { key ->
+            data.path(key).forEach { item ->
+                val owner = contentOwnerById[item.path("resource").asText()] ?: "main"
+                (item as com.fasterxml.jackson.databind.node.ObjectNode).put("moduleId", owner)
+            }
+        }
+        listOf("codecs", "canonicalCodecs").forEach { key ->
+            data.path(key).forEach { item ->
+                val owner = declarationModuleOwners[item.path("contribution").asText()] ?: "main"
+                (item as com.fasterxml.jackson.databind.node.ObjectNode).put("moduleId", owner)
+            }
+        }
+        val nativeLibraries = nativeFacts?.path("libraries")
+        val nativeClaims = moduleInputs.flatMap { module -> module.nativePaths.map { it to module.id } }
+            .groupBy({ it.first }, { it.second })
+        nativeClaims.forEach { (path, owners) ->
+            require(owners.size == 1) { "Native path '$path' is assigned to multiple modules: $owners" }
+            require(nativeLibraries?.any { it.path("path").asText() == path } == true) {
+                "Module ${owners.single()} native path '$path' is absent from the produced bundle"
+            }
+        }
+        nativeLibraries?.forEach { library ->
+            val path = library.path("path").asText()
+            val owner = nativeClaims[path]?.singleOrNull() ?: "main"
+            (library as com.fasterxml.jackson.databind.node.ObjectNode).put("moduleId", owner)
+        }
         var apiClasses: Map<String, ByteArray> = emptyMap()
+        var apiModuleOwners: Map<String, String> = emptyMap()
         run {
-            val owners = linkedMapOf<String, AndroidCodeRoot>()
+            val owners = linkedMapOf<String, SelectedAndroidCodeRoot>()
             val classes = linkedMapOf<String, ByteArray>()
-            originalRoots.forEach { root -> root.classes.forEach { (name, bytes) ->
-                require(owners.put(name, root) == null) { "Duplicate class across Android code roots: $name" }
-                classes[name] = bytes
+            originalRoots.forEach { selected -> selected.root.classes.forEach { (name, bytes) ->
+                val internalName = org.objectweb.asm.ClassReader(bytes).className
+                require(owners.put("$internalName.class", selected) == null) { "Duplicate class across Android code roots: $internalName" }
+                classes["$internalName.class"] = bytes
             } }
             val projection = OperationClassProjection.project(classes, declarations.path("declarations"))
-            originalRoots.forEach { root ->
+            originalRoots.forEach { selected ->
+                val root = selected.root
                 val implementation = projection.implementation.filterKeys { name ->
-                    owners.getValue(projection.implementationOrigins.getValue(name)) === root
+                    owners.getValue(projection.implementationOrigins.getValue(name)) === selected
                 }
                 if (root.prefix == null) {
                     val converted = LinkedHashMap(root.entries)
@@ -81,6 +248,10 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
                 }
             }
             apiClasses = projection.api
+            apiModuleOwners = apiClasses.keys.associateWith { className ->
+                classModuleOwners[className.removeSuffix(".class")]
+                    ?: error("Projected API class has no exact code-root module: $className")
+            }
             declarations.path("declarations").forEach { declaration ->
                 val publication = declaration.path("publication")
                 val original = publication.path("declaredProductType").asText().replace('.', '/')
@@ -89,27 +260,48 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
                         .put("declaredProductType", original.replace('/', '.') + "__Implementation")
                 }
             }
+            declarations.path("declarations").forEach { declaration ->
+                val publication = declaration.path("publication")
+                val source = publication.path("source").asText().replace('.', '/')
+                val type = declaration.path("type").asText().replace('.', '/')
+                val moduleId = classModuleOwners[source] ?: classModuleOwners[type] ?: "main"
+                (declaration as com.fasterxml.jackson.databind.node.ObjectNode).put("moduleId", moduleId)
+            }
             entries["META-INF/lsprivilege/declarations.json"] = mapper.writeValueAsBytes(declarations)
         }
         entries["META-INF/lsprivilege/declarations.json"] = mapper.writeValueAsBytes(declarations)
         val apiRoot = apiClasses.takeIf { it.isNotEmpty() }?.let { AndroidCodeRoot(apiPath, null, LinkedHashMap(it.toSortedMap())) }
-        val roots = androidCodeRoots(entries) + listOfNotNull(apiRoot)
-        val graph = mapper.createObjectNode().put("schemaVersion", 1)
-            .put("sourceSha256", digest(jvmBundle.get().asFile.readBytes()))
-        graph.putObject("target").put("platform", "android").put("minimumApi", minSdk.get())
+        val finalSelections = moduleInputs.flatMap { module ->
+            effectiveModuleRoots.getValue(module.id).flatMap { path ->
+                androidCodeRoots(entries, listOf(path)).map { SelectedAndroidCodeRoot(module.id, it) }
+            }
+        }
+        val finalCandidates = linkedMapOf<String, MutableList<Pair<SelectedAndroidCodeRoot, String>>>()
+        finalSelections.forEach { selected ->
+            selected.root.classes.forEach { (logicalPath, bytes) ->
+                val internalName = org.objectweb.asm.ClassReader(bytes).className
+                val physicalPath = selected.root.prefix?.let { it + logicalPath } ?: "${selected.root.path}!/$logicalPath"
+                finalCandidates.getOrPut(internalName) { arrayListOf() } += selected to physicalPath
+            }
+        }
+        val finalOwners = linkedMapOf<SelectedAndroidCodeRoot, MutableSet<String>>()
+        finalCandidates.forEach { (className, candidates) ->
+            val physical = candidates.map { it.second }.distinct()
+            require(physical.size == 1) { "Duplicate final class across Android module roots: $className" }
+            val owner = candidates.maxBy { it.first.root.path.trimEnd('/').length }.first
+            finalOwners.getOrPut(owner) { linkedSetOf() } += className
+        }
+        val finalCodeRoots = finalSelections.map { selected ->
+            val classes = selected.root.classes.filterValues { bytes ->
+                org.objectweb.asm.ClassReader(bytes).className in finalOwners[selected].orEmpty()
+            }.toMap(LinkedHashMap())
+            AndroidCodeRoot(selected.root.path, selected.root.prefix, selected.root.entries, classes)
+        }
+        val roots = finalCodeRoots + listOfNotNull(apiRoot)
         val ownClasses = roots.flatMap { it.classes.keys }.map { it.removeSuffix(".class").replace('/', '.') }
         require(ownClasses.distinct().size == ownClasses.size) { "Duplicate classes across Android code roots" }
         val finalClasses = linkedSetOf<String>()
         val finalApiClasses = linkedSetOf<String>()
-        val dependencies = graph.putArray("dependencies")
-        classpath.files.sortedBy { it.absolutePath }.forEach { file ->
-            if (!file.isFile || file.extension != "jar") return@forEach
-            java.util.zip.ZipFile(file).use { zip ->
-                if (zip.getEntry("META-INF/lsprivilege/declarations.json") != null) {
-                    dependencies.add(digest(file.readBytes()))
-                }
-            }
-        }
         val programJars = roots.mapIndexed { index, root ->
             work.resolve("program-$index.jar").apply { writeBytes(writeAndroidArchive(root.classes)) }
         }
@@ -147,7 +339,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             val converted = LinkedHashMap(root.entries).apply {
                 root.classes.keys.forEach(::remove)
                 dex.sortedBy { it.name }.forEach { file ->
-                    check(!containsKey(file.name)) { "bnd input unexpectedly contains DEX: ${root.path}/${file.name}" }
+                    check(!containsKey(file.name)) { "Bundle input unexpectedly contains DEX: ${root.path}/${file.name}" }
                     put(file.name, file.readBytes())
                 }
             }
@@ -157,12 +349,88 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
                 dex.forEach { entries[root.prefix + it.name] = it.readBytes() }
             }
         }
-        graph.putArray("classes").also { target -> finalClasses.sorted().forEach(target::add) }
-        if (apiRoot == null) graph.putNull("api") else {
-            graph.putObject("api").put("path", apiPath).put("sha256", digest(entries.getValue(apiPath)))
-                .putArray("classes").also { target -> finalApiClasses.sorted().forEach(target::add) }
+        val declarationsPath = "META-INF/lsprivilege/declarations.json"
+        val contentMetadataPath = "META-INF/lsprivilege/content.json"
+        val nativePath = "META-INF/lsprivilege/native-libraries.json"
+        val producerMetadataPath = "META-INF/lsprivilege/plugin-producer.json"
+        entries.remove(declarationsPath)
+        entries.remove(contentMetadataPath)
+        entries.remove(nativePath)
+        entries.remove(producerMetadataPath)
+        entries.remove("META-INF/lsprivilege/code-space.json")
+        val release = mapper.readTree(releaseJson.get())
+        val declarationsOutput = declarations.path("declarations")
+        val pluginConf = mapper.createObjectNode().put("schemaVersion", 1)
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("release", release)
+        pluginConf.put("sourceArtifactSha256", digest(jvmBundle.get().asFile.readBytes()))
+        pluginConf.putObject("target").put("platform", "android").put("minimumApi", minSdk.get())
+            .put("compileSdk", compileSdk.get())
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>(
+            "hostApi",
+            mapper.readTree(resolvedHostApi(
+                hostApiJson.get(),
+                hostPluginApiArtifacts.files,
+                hostPluginUiApiArtifacts.files,
+            )),
+        )
+        val sourceModules = originalRoots.filter { it.root.classes.isNotEmpty() }.map { it.moduleId }.distinct()
+        val dependencies = mapper.readTree(resolvedPluginDependencies(
+            pluginDependencyCandidatesJson.get(),
+            resolvedCompileArtifacts.files,
+            androidPluginArtifacts.files,
+            sourceModules,
+        )) as com.fasterxml.jackson.databind.node.ArrayNode
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("dependencies", dependencies)
+        val modules = pluginConf.putArray("modules")
+        val moduleDataIds = moduleInputs.associate { it.id to linkedSetOf<String>() }.toMutableMap()
+        listOf("artifacts", "resources").forEach { key ->
+            data.path(key).forEach { item ->
+                moduleDataIds.getValue(item.path("moduleId").asText("main")) += item.path("id").asText()
+            }
         }
-        entries["META-INF/lsprivilege/code-space.json"] = mapper.writeValueAsBytes(graph)
+        listOf("codecs", "canonicalCodecs").forEach { key ->
+            data.path(key).forEach { item ->
+                moduleDataIds.getValue(item.path("moduleId").asText("main")) += item.path("contribution").asText()
+            }
+        }
+        moduleInputs.forEachIndexed { index, moduleInput ->
+            val module = modules.addObject()
+                .put("id", moduleInput.id)
+                .put("artifact", moduleInput.id)
+                .put("order", index)
+            module.putArray("codeRoots").also { rootArray ->
+                effectiveModuleRoots.getValue(moduleInput.id).forEachIndexed { rootOrder, path ->
+                    rootArray.addObject().put("path", path).put("order", rootOrder)
+                }
+            }
+            module.putArray("apiTypes").also { apiTypes ->
+                apiModuleOwners.filterValues { it == moduleInput.id }.keys.sorted().forEach(apiTypes::add)
+            }
+            module.putArray("contentIds").also { contentIds ->
+                contentRecords.filter { (item, _) -> item.path("moduleId").asText() == moduleInput.id }
+                    .forEach { (item, id) -> contentIds.add(if (id.isNotEmpty()) id else item.path("path").asText()) }
+            }
+            module.putArray("dataIds").also { dataIds -> moduleDataIds.getValue(moduleInput.id).forEach(dataIds::add) }
+            module.putArray("nativePaths").also { paths ->
+                nativeLibraries?.filter { it.path("moduleId").asText() == moduleInput.id }
+                    ?.forEach { paths.add(it.path("path").asText()) }
+            }
+            module.putArray("dependencyIds").also { dependencyIds ->
+                dependencies.filter { edge -> edge.path("sourceModules").any { it.asText() == moduleInput.id } }
+                    .forEach { dependencyIds.add(it.path("id").asText()) }
+            }
+        }
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("declarations", declarationsOutput)
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("data", data)
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>(
+            "content",
+            content,
+        )
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>(
+            "nativeLibraries",
+            nativeLibraries ?: mapper.createArrayNode(),
+        )
+        entries["META-INF/lsprivilege/plugin.conf"] = mapper.writeValueAsBytes(pluginConf)
         val temporary = temporaryDir.resolve("android-bundle.jar")
         try {
             temporary.writeBytes(writeAndroidArchive(entries))

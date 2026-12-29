@@ -5,6 +5,8 @@ import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
@@ -25,6 +27,7 @@ open class AndroidContentDeclaration @Inject constructor() {
 abstract class AndroidContentTask : DefaultTask() {
     @get:Input abstract val filesJson: ListProperty<String>
     @get:Input abstract val localizationJson: ListProperty<String>
+    @get:Optional @get:Input abstract val producerMetadataJson: Property<String>
     @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
     @TaskAction fun generate() {
         val mapper = ObjectMapper()
@@ -36,5 +39,9 @@ abstract class AndroidContentTask : DefaultTask() {
         val output = outputDirectory.file("META-INF/lsprivilege/content.json").get().asFile
         output.parentFile.mkdirs()
         output.writeBytes(mapper.writeValueAsBytes(tree))
+        producerMetadataJson.orNull?.let { producer ->
+            outputDirectory.file("META-INF/lsprivilege/plugin-producer.json").get().asFile
+                .writeBytes(mapper.writeValueAsBytes(mapper.readTree(producer)))
+        }
     }
 }
