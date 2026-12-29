@@ -421,7 +421,21 @@ class DiagnoseContainerDeviceTest {
     @Test
     fun shizukuClientDeathReleasesWorker() = verifyKrpcConsumer("client-death", ExecutionDomain.SHIZUKU_SHELL)
 
+    @Test
+    fun shizukuWorkerDeathReleasesPausedLogConsumer() = verifyKrpcConsumer("worker-death", ExecutionDomain.SHIZUKU_SHELL)
+
+    @Test
+    fun appWorkerDeathReleasesPausedLogConsumer() = verifyKrpcConsumer("worker-death")
+
     private fun verifyKrpcConsumer(action: String, executionDomain: ExecutionDomain = ExecutionDomain.APP_UID) = runBlocking<Unit> {
+        fun shellWorkerPids(): Set<Int> = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                "pidof org.lsposed.lsprivilege:runhost-shell")
+        ).bufferedReader().use { input ->
+            input.readText().trim().takeIf { it.isNotEmpty() }?.split(Regex("\\s+"))?.map(String::toInt)?.toSet().orEmpty()
+        }
+        val shellPidsBefore = if (action == "worker-death" && executionDomain == ExecutionDomain.SHIZUKU_SHELL)
+            shellWorkerPids() else emptySet()
         val paused = kotlinx.coroutines.CompletableDeferred<Unit>()
         val resume = kotlinx.coroutines.CompletableDeferred<Unit>()
         val started = kotlinx.coroutines.CompletableDeferred<Pair<PluginRunHandle, AutoCloseable>>()
@@ -498,6 +512,20 @@ class DiagnoseContainerDeviceTest {
                 "resume" -> resume.complete(Unit)
                 "cancel" -> handle.requestStop()
                 "close" -> launcher.close()
+                "worker-death" -> {
+                    check(workerPid != android.os.Process.myPid())
+                    val kill = if (executionDomain == ExecutionDomain.SHIZUKU_SHELL) {
+                        check(workerUid == 2000)
+                        check(workerPid in shellWorkerPids())
+                        "kill -9 $workerPid"
+                    } else {
+                        check(workerUid == android.os.Process.myUid())
+                        "run-as org.lsposed.lsprivilege kill -9 $workerPid"
+                    }
+                    android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(kill)
+                    ).use { it.readBytes() }
+                }
                 else -> error("Unknown action: $action")
             }
             val result = withTimeout(25_000L) { execution.await() }
@@ -516,6 +544,31 @@ class DiagnoseContainerDeviceTest {
             }
             withTimeout(5_000L) { ownerReady.await().completion.join() }
             check(!peerReady.await().isBinderAlive) { "Worker survived completed cleanup" }
+            if (action == "worker-death") {
+                withTimeout(5_000L) {
+                    while (File("/proc/$workerPid").exists()) kotlinx.coroutines.delay(10)
+                }
+                val terminal = handle.await()
+                handle.requestStop()
+                check(handle.await() === terminal) { "Late stop replaced the worker-death terminal" }
+                check(incomplete.isNotEmpty()) { "Worker death was reported as a complete log drain" }
+                if (executionDomain == ExecutionDomain.SHIZUKU_SHELL) {
+                    val workspace = "/data/local/tmp/org.lsposed.lsprivilege-runhost/plugin-run/sessions/${terminal.runId}"
+                    val remaining = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                            "ls -1a ${workspace.substringBeforeLast('/')}")
+                    ).bufferedReader().use { it.readText() }
+                    check("." in remaining.lineSequence() && ".." in remaining.lineSequence()) { "Cannot inspect shell workspaces: $remaining" }
+                    check(terminal.runId !in remaining.lineSequence()) { "Dead worker retained workspace: $workspace" }
+                    withTimeout(5_000L) {
+                        while ((shellWorkerPids() - shellPidsBefore).isNotEmpty()) kotlinx.coroutines.delay(10)
+                    }
+                } else {
+                    val application = InstrumentationRegistry.getInstrumentation().targetContext
+                    check(!application.noBackupFilesDir.resolve("plugin-run/sessions/${terminal.runId}").exists())
+                }
+                android.util.Log.i("DiagnoseContainer", "Worker death verified: pid=$workerPid uid=$workerUid run=${terminal.runId} workspace=removed log=incomplete")
+            }
             android.util.Log.i("DiagnoseContainer", "kRPC slow consumer $action: received=${received.size}, action=${actionMillis}ms, worker exited")
         } finally {
             resume.complete(Unit)

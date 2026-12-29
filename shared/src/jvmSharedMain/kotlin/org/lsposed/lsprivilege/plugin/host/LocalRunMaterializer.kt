@@ -51,6 +51,12 @@ class MaterializedRunWorkspace internal constructor(
 }
 
 class LocalRunMaterializer(private val root: Path) {
+    /** The caller must have confirmed that this run's process can no longer use its files. */
+    fun discardAfterProcessDeath(runId: String) {
+        require(runId.matches(Regex("[0-9a-f]{32}"))) { "Invalid physical run identity" }
+        deleteTree(root.toAbsolutePath().normalize().resolve("sessions").resolve(runId))
+    }
+
     internal fun materialize(preparation: FrozenPhysicalRunPreparation): MaterializedRunWorkspace {
         val owners = preparation.transferOwnersToMaterializer()
         val base = root.toAbsolutePath().normalize()

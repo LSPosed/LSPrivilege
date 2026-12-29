@@ -563,9 +563,6 @@ private class AndroidRunHostSession(
                 }
                 executionCloseRequestedIdentity?.let { closed ->
                     if (closed != identity) return RunHostCode.RUN_MISMATCH
-                    if (executionIsCleanlyQuiescent() && loggingOwner == null && loggingOpeningIdentity == null &&
-                        loggingCloseCompletion == null
-                    ) return RunHostCode.ALREADY_APPLIED
                 }
             }
         }
@@ -590,7 +587,13 @@ private class AndroidRunHostSession(
             synchronized(this) {
                 if (executionIsCleanlyQuiescent() && loggingOwner == null && loggingOpeningIdentity == null &&
                     loggingCloseCompletion == null
-                ) RunHostCode.ALREADY_APPLIED else RunHostCode.IO_FAILURE
+                ) {
+                    val context = contextProvider() ?: return RunHostCode.NOT_READY
+                    runCatching {
+                        LocalRunMaterializer(storageRoot(context).resolve("plugin-run"))
+                            .discardAfterProcessDeath(identity.runId)
+                    }.fold({ RunHostCode.ALREADY_APPLIED }, { RunHostCode.IO_FAILURE })
+                } else RunHostCode.IO_FAILURE
             }
         }
     }

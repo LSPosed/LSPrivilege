@@ -26,7 +26,7 @@ owners, and logging close work are quiescent.
 former general-purpose controller, legacy request freezer, and v1 plugin loader are retired. Root-script plan preview
 continues through `ProductRootScriptPlanMapper` and product-specific plan inputs.
 
-Physical worker caller materials are created inside the existing run workspace and removed with it.
+Physical worker caller materials are created inside the existing run workspace and removed with it. After confirmed worker death, the original run handle removes the exact workspace if close completion was not confirmed. App UID uses the same local materializer; Shizuku briefly binds the same UserService and calls the existing idempotent requestClose before destroy/unbind. Pending close acceptance is not treated as deletion confirmation. No staging scan, new RPC, or background cleanup owner is added.
 Mondrian Diagnose also verified cancellation and launcher close while the log consumer stays paused, and client
 process death after the actual terminal arrives but before log drain completes: the shell worker PID disappears
 and the run leaves no new workspace/material directory. A separate real Diagnose shared-directory check passed on Mondrian: atomic cross-process settings updates, file locking, mmap/native writes/rename, cache/temporary access, domain isolation, and newly constructed worker Contexts. Its returned temporary path remains readable after worker exit. This does not grant access to arbitrary App-private storage or establish external storage permissions on every device.

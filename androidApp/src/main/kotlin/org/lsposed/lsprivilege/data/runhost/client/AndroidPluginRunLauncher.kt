@@ -113,6 +113,7 @@ class AndroidPluginRunLauncher internal constructor(
             sessionOwnerFactory,
             prepared,
             loggingPreferences = loggingPreferences,
+            executionDomain = snapshot.executionDomain,
         )
     }
 
@@ -211,6 +212,7 @@ internal class AppUidPluginRunHandle(
     private val processDeathTimeoutMillis: Long = PROCESS_DEATH_TIMEOUT_MILLIS,
     private val loggingCloseTimeoutMillis: Long = LOGGING_CLOSE_TIMEOUT_MILLIS,
     private val loggingPreferences: suspend () -> OperationalPreferences = { OperationalPreferences() },
+    private val executionDomain: ExecutionDomain = ExecutionDomain.APP_UID,
 ) : PluginRunHandle {
     private val commands = Channel<PluginRunRemoteCommand>(1)
     private val terminal = CompletableDeferred<PluginRunTerminal>()
@@ -228,6 +230,40 @@ internal class AppUidPluginRunHandle(
     }
 
     override suspend fun await(): PluginRunTerminal = terminal.await()
+
+    private suspend fun discardDeadWorkspace(identity: RunHostIdentity) {
+        if (executionDomain == ExecutionDomain.APP_UID) {
+            org.lsposed.lsprivilege.plugin.host.LocalRunMaterializer(context.noBackupFilesDir.toPath().resolve("plugin-run"))
+                .discardAfterProcessDeath(identity.runId)
+            return
+        }
+        // SIGKILL cannot run worker cleanup. Reuse the existing close endpoint at the same UID.
+        val bound = hostBinding.bind()
+        val binder = bound.host.asBinder()
+        val died = CompletableDeferred<Unit>()
+        val death = IBinder.DeathRecipient { died.complete(Unit) }
+        var failure: Throwable? = null
+        try {
+            binder.linkToDeath(death, 0)
+            val result = RunHostCode.fromWireValue(bound.host.requestClose(identity.runId, identity.generation))
+            check(result == RunHostCode.OK || result == RunHostCode.ALREADY_APPLIED) {
+                "RunHost could not remove dead workspace: $result"
+            }
+        } catch (problem: Throwable) {
+            failure = problem
+        } finally {
+            runCatching { bound.host.destroy() }.onFailure { failure = mergeFailure(failure, it) }
+            runCatching { bound.unbind() }.onFailure { failure = mergeFailure(failure, it) }
+            if (!binder.isBinderAlive) died.complete(Unit)
+            runCatching {
+                check(withTimeoutOrNull(processDeathTimeoutMillis) { died.await(); true } == true) {
+                    "Workspace cleanup RunHost did not exit"
+                }
+            }.onFailure { failure = mergeFailure(failure, it) }
+            runCatching { binder.unlinkToDeath(death, 0) }
+        }
+        failure?.let { throw it }
+    }
 
     override fun requestStop() {
         if (!terminal.isCompleted && stopSent.compareAndSet(false, true)) {
@@ -371,6 +407,7 @@ internal class AppUidPluginRunHandle(
                 val activeHost = host
                 if (activeHost != null) {
                     val identity = RunHostIdentity(prepared.runId, 1L)
+                    var workspaceCloseAcknowledged = false
                     if (failure != null ||
                         runTerminal?.result?.kind == org.lsposed.lsprivilege.plugin.host.ContainerExecutionResult.Kind.CANCELLED
                     ) {
@@ -387,6 +424,14 @@ internal class AppUidPluginRunHandle(
                             check(closeCode == RunHostCode.OK || closeCode == RunHostCode.ALREADY_APPLIED) {
                                 "RunHost rejected requestClose: $closeCode"
                             }
+                            // OK may only acknowledge a stop during preparation/binding.
+                            val confirmed = if (closeCode == RunHostCode.OK) RunHostCode.fromWireValue(
+                                activeHost.requestClose(identity.runId, identity.generation),
+                            ) else closeCode
+                            check(confirmed == RunHostCode.OK || confirmed == RunHostCode.ALREADY_APPLIED) {
+                                "RunHost could not confirm workspace close: $confirmed"
+                            }
+                            workspaceCloseAcknowledged = confirmed == RunHostCode.ALREADY_APPLIED
                         }
                     }.onFailure { closeFailure -> recordCloseFailure("RunHost requestClose failed", closeFailure) }
 
@@ -428,6 +473,11 @@ internal class AppUidPluginRunHandle(
                         }
                         recordCloseFailure("RunHost process did not exit and was quarantined", IllegalStateException("process death timed out"))
                     } else {
+                        if (!workspaceCloseAcknowledged) {
+                            runCatching { discardDeadWorkspace(identity) }.onFailure {
+                                recordCloseFailure("could not remove dead worker workspace", it)
+                            }
+                        }
                         runCatching { prepared.closeExecutionServices() }.exceptionOrNull()?.let { cleanup ->
                             recordCloseFailure("could not close Container service owners", cleanup)
                         }
