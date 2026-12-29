@@ -570,6 +570,8 @@ KRPC是显式控制流工具。Container bootstrap/terminal、stop与logging各�
 
 如果business outcome已交付，后续log/cleanup失败只进入基础设施诊断。若worker在结果前死亡，Host按现有Container合同抛`RunInfrastructureFailure`并保留external effect UNKNOWN；cleanup成功不能把它改为NONE。
 
+worker 被 SIGKILL 后不能执行自己的 workspace.close；原 Host run handle 在确认该进程死亡后、释放原 singleRun 锁前补齐本次精确目录清理。原 requestClose 的 OK 可能仅接受准备／binding 期间的关闭请求，不能当成物理删除完成；继续复用其幂等调用确认 ALREADY_APPLIED，不改首次成功返回码或增加消息。尚未确认清理时，App UID 由 Host 复用原物化器删除 sessions/runId；Shizuku 复用原 UserService binding 短暂建立同类实例，只调用既有 requestClose，再沿原 destroy／unbind 终结。空闲 session 无 live reservation／attempt／owner／logging 时才能完成该幂等删除，失败不能报 ALREADY_APPLIED。只处理已知的本次 runId，不扫 staging、不增加恢复登记或后台回收器；共享 Settings／Storage、temporary 父目录和其他 run 不在删除范围。清理服务不可用或未退出时沿原收尾诊断报告，不伪称物理清理成功。
+
 #### Physical budgets/version
 
 execution、logging、stop共同携带protocol version和run identity。设计固定可配置但有上限的：KRPC/Binder message bytes、单LogRecord、queue records/bytes、FD数量、并发run、connect/request/drain/close deadline及错误code。Android peer在parcel/send前检查，receiver再次检查；超限只关闭受影响lane或按合同终结run，不能让反序列化异常逃成悬挂状态。所有拥有的FD、transport、writer、workspace进入现有resource ledger并各关闭一次。
@@ -584,7 +586,7 @@ execution、logging、stop共同携带protocol version和run identity。设计�
 
 APP_UID与SHIZUKU_SHELL是本change完成门中的两个Android执行域。二者共享同一PluginSet/binding、physical carrier descriptor、request/result/log协议和唯一终结owner；差异只在launcher、真实UID/process连接和平台PFD传递。Shizuku adapter必须证明shell identity、独立worker PID、verified PFD/workspace、cooperative stop、client/host death、transport close和workspace/lease各释放一次，不能以Shizuku service record消失代替目标PID终结。
 
-既有`gl-bvj`已证明部分Shizuku纵切，但client death后daemon(false) worker未物理退出，现保持BLOCKED并继续作为本change Shizuku death验收入口。新worker服务必须接入现有终结owner，禁止为绕过该上游事实新增第二callback/watchdog或定向kill。除非上游行为修复并按原门重验，或用户以后明确知情将Shizuku排除出UI恢复门，否则completion audit不能宣称完整Android Host非UI完成。
+既有 gl-bvj 的历史 AVD 失败保留：当时 client death 后 daemon(false) worker 未物理退出。当前通用 Container 链已在 Mondrian 的同一终态已到／日志暂停窗口验证 client 死亡后 shell PID28736 消失且 workspace／caller 材料无遗留，关闭该具名阻断；没有新增 watchdog 或定向 kill worker 来伪造退出。随后日志暂停时主动 SIGKILL worker 的新增 Diagnose 两域用例均通过，精确 workspace 清理、incomplete log、迟到 stop 不替换终态及短绑清理服务退出有实际证据；步骤10可以关闭。gl-f47 的真实 MediaStore／private 字节一致证据承接日志实现部分，最终用户设置／UI验收仍由后续产品任务保留；不把步骤10关闭写成完整非UI审计或最终产品通过。
 
 <a id="host-sdk-tooling"></a>
 
