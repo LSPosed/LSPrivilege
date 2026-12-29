@@ -356,6 +356,8 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 **Desktop提前项当前证据（2026-12-29，b30b7c9a）。** 三个真实bundled插件的JVM发行物已构建；原安装器/PluginManager/固定图/生成factory实际调用通过。`./gradlew :shared:jvmTest --tests '*DiagnoseDesktopRuntimeTest' --console=plain` 最终1/0/0/0，原始日志`/tmp/ghostlock-desktop-runtime-final.log`，核独立Provider→Extractor普通注入调用、具体类API投影、管理close/卸载后的首次JNI/JNA、两个捕获图各自native状态和KernelSnitch非LinuxRefused。本机macOS ARM64，JVM21；不是Windows/Linux运行结论。macOS的同名依赖由作者CMake改为@loader_path，避免@rpath复用另一捕获图的库。独立代码审查发现的多配置输出子目录已用CMake配置专用目录原位修正，真实Diagnose Ninja Multi-Config输出已核（`/tmp/ghostlock-desktop-multiconfig.log`）；最终distribution重打包通过，未重复业务测试。审查阻断0，gl-c84.10关闭；完整Desktop UI/Container和Linux内核效果仍不由此关闭。
 
+native作者入口补正已提交`2e506411`：原打包任务直接消费带依赖的native文件输入，三个bundled删掉平台prefix/resources接线，Desktop不再生成伪SONAME/NEEDED；未修改Host加载与材料owner。三个JVM发行物通过，原DiagnoseDesktopRuntimeTest保持原断言，2026-12-29 04:08:20为1/0/0/0（`/tmp/ghostlock-native-input-runtime.log`）；最后缺失输入检查只编译SDK验证（`/tmp/ghostlock-native-input-sdk-final.log`），未重复业务测试。独立代码审查6文件阻断0；SharedLibrary薄适配编译成立，不等于已运行所有Kotlin/Native目标或自动生成JNI桥。
+
 **工具和中间物。** 保留Gradle解析／发布／Jar/Zip、标准KMP/AGP产物、D8、KSP／必要编译适配与ASM、llvm-readelf、Typesafe Config／现有JSON、JDK ZIP。KSP和native分析可生成构建中间片段，最终描述合成一次，Host不再读两份比较。bnd class内部名读取由现有ASM接替，不自研完整语法／字节码／ELF解析器。编译JVM工件与最终Android工件由同一组件的明确variant/工件映射关联，GAV或文件名不能替代实际内容身份；Maven编译元数据保留，手机不执行Gradle。
 
 **精确图和类型保持。** 每生产者导出自己的解析结果；禁止组合阶段用全局runtimeClasspath把私有v1/v2调解成一版。Host在同次捕获eligible精确单元中核图、应用caller/domain、SINGLE及完整贡献集合规则。构建图不替代业务绑定。可选Operation缺失不影响其他功能，损坏实现不伪装缺失；class/object/函数、完整本地Kotlin签名及现有构造能力保持，不扩自动DI。
