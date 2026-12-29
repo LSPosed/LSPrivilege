@@ -40,7 +40,7 @@ sealed interface AndroidKrpcPeerMessage {
     data class Bytes(val value: ByteArray) : AndroidKrpcPeerMessage
 }
 
-/** Symmetric, per-client/server Binder carrier with one ordered sender and unbounded channels. */
+/** Symmetric, per-client/server Binder carrier with one ordered sender and bounded ingress. */
 class AndroidKrpcTransport(
     private val peer: AndroidKrpcPeer,
     parentContext: CoroutineContext,
@@ -51,8 +51,8 @@ class AndroidKrpcTransport(
     private val rpcJob = Job(parentJob)
     private val carrierJob = Job(parentJob)
     override val coroutineContext: CoroutineContext = parentContext + rpcJob
-    private val inbound = Channel<KrpcTransportMessage>(Channel.UNLIMITED)
-    private val outbound = Channel<KrpcTransportMessage>(Channel.UNLIMITED)
+    private val inbound = Channel<KrpcTransportMessage>(128)
+    private val outbound = Channel<KrpcTransportMessage>(Channel.RENDEZVOUS)
     private val terminal = AtomicBoolean(false)
     private val aborted = AtomicBoolean(false)
     private val remoteEos = AtomicBoolean(false)
@@ -85,7 +85,7 @@ class AndroidKrpcTransport(
                 )
             } else if (inbound.trySend(message).isFailure) {
                 failAndClose(
-                    IllegalStateException("Binder kRPC inbound stream is closed"),
+                    IllegalStateException("Binder kRPC inbound stream is full or closed"),
                     AndroidKrpcFailureCode.RECEIVER_FAILURE,
                 )
             }

@@ -24,6 +24,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.ThreadContext
@@ -101,12 +102,13 @@ internal sealed interface RunLogLifecycle : Message {
 /** Per-output session table; it contains no event queue or event transformation. */
 internal class RunLogOutputRegistry {
     private val configurations = ConcurrentHashMap<RunIdentity, RunLogOutputConfig>()
-    private val pendingEnds = ConcurrentHashMap<RunIdentity, java.util.concurrent.atomic.AtomicInteger>()
+    private val pendingEnds = ConcurrentHashMap<RunIdentity, MutableSet<String>>()
+    private val closing = ConcurrentHashMap.newKeySet<RunIdentity>()
     private val mediaCompletions = ConcurrentHashMap<RunIdentity, CompletableDeferred<MediaStoreOutputCompletion>>()
 
     fun register(config: RunLogOutputConfig): CompletableDeferred<MediaStoreOutputCompletion>? {
         check(configurations.putIfAbsent(config.identity, config) == null) { "run logging identity is already open" }
-        pendingEnds[config.identity] = java.util.concurrent.atomic.AtomicInteger(3)
+        pendingEnds[config.identity] = ConcurrentHashMap.newKeySet<String>()
         val completion = if (config.automaticExport) CompletableDeferred<MediaStoreOutputCompletion>() else null
         completion?.let { mediaCompletions[config.identity] = it }
         return completion
@@ -120,9 +122,14 @@ internal class RunLogOutputRegistry {
 
     fun configFor(identity: RunIdentity): RunLogOutputConfig? = configurations[identity]
 
-    fun outputEnded(identity: RunIdentity) {
-        val remaining = pendingEnds[identity]?.decrementAndGet() ?: return
-        if (remaining == 0) {
+    fun requestEnd(identity: RunIdentity) { closing.add(identity) }
+
+    fun endingIdentities(): List<RunIdentity> = closing.toList()
+
+    fun outputEnded(identity: RunIdentity, output: String) {
+        val ended = pendingEnds[identity] ?: return
+        if (ended.add(output) && ended.size == 3) {
+            closing.remove(identity)
             pendingEnds.remove(identity)
             configurations.remove(identity)
         }
@@ -173,10 +180,15 @@ class AndroidLogProducts internal constructor(
             request.minimumLevel,
             SystemClock.elapsedRealtime(),
             mediaCompletion,
+            { registry.requestEnd(request.identity) },
         )
         latestSession = session
         projection.beginRun(context, request.identity)
-        session.post(RunLogLifecycle.Start)
+        try { session.post(RunLogLifecycle.Start) }
+        catch (failure: Throwable) {
+            runCatching(session::close).exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
+        }
         return session
     }
 
@@ -218,6 +230,7 @@ class RunLoggingSession internal constructor(
     private val minimumLevel: TerminalLogLevel,
     private val startedAtElapsedMs: Long,
     private val mediaStoreCompletion: CompletableDeferred<MediaStoreOutputCompletion>?,
+    private val requestEnd: () -> Unit,
 ) : RunLoggingSessionHandle {
     private val closed = AtomicBoolean(false)
     private val logger = org.lsposed.lsprivilege.logging.runtime.Log4jRuntime.getLogger("lsprivilege.run.lifecycle")
@@ -267,12 +280,15 @@ class RunLoggingSession internal constructor(
 
     internal suspend fun awaitPrefix(): RunPrivatePrefix? {
         val result = CompletableDeferred<RunPrivatePrefix?>()
-        withLifecycleContext { logger.log(Level.INFO, RunLogLifecycle.PrefixBarrier(result)) }
+        kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+            withLifecycleContext { logger.log(Level.INFO, RunLogLifecycle.PrefixBarrier(result)) }
+        }
         return result.await()
     }
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
+            requestEnd()
             withLifecycleContext { logger.log(Level.INFO, RunLogLifecycle.End) }
         }
     }
@@ -319,15 +335,23 @@ private fun TerminalLogLevel.toLogLevel(): org.lsposed.lsprivilege.domain.run.Lo
 private class RunUiProjectionAppender(
     private val projection: RunSessionProjection,
     private val registry: RunLogOutputRegistry,
-) : AbstractAppender("RUN_UI", null, null, true, emptyArray()) {
+) : AbstractAppender("RUN_UI", null, null, true, emptyArray()), DrainBarrierAwareAppender {
     override fun append(event: LogEvent) {
         if (event.message is DrainToken) return
-        when (event.message) {
-            RunLogLifecycle.ClearUi -> projection.clear()
-            RunLogLifecycle.End -> registry.outputEnded(registry.identity(event) ?: return)
-            is RunLogLifecycle -> Unit
-            else -> if (registry.config(event)?.let { event.isEnabled(it.minimumLevel) } == true) projection.accept(event)
+        try {
+            when (event.message) {
+                RunLogLifecycle.ClearUi -> projection.clear()
+                RunLogLifecycle.End -> registry.outputEnded(registry.identity(event) ?: return, name)
+                is RunLogLifecycle -> Unit
+                else -> if (registry.config(event)?.let { event.isEnabled(it.minimumLevel) } == true) projection.accept(event)
+            }
+        } finally {
+            finishClosing(event)
         }
+    }
+    override fun onDrainBarrier(event: LogEvent) = finishClosing(event)
+    private fun finishClosing(event: LogEvent) {
+        if (event.isEndOfBatch) registry.endingIdentities().forEach { registry.outputEnded(it, name) }
     }
 }
 
@@ -364,28 +388,40 @@ private class PrivateRunFileAppender(
 ) : AbstractAppender("RUN_PRIVATE_FILE", null, null, true, emptyArray()), DrainBarrierAwareAppender {
     private val root = File(context.filesDir, "logs/runs")
     private val opened = ConcurrentHashMap<RunIdentity, RunFile>()
+    private val failed = ConcurrentHashMap.newKeySet<RunIdentity>()
     @Volatile private var completed: Pair<RunIdentity, RunPrivatePrefix>? = null
 
     override fun append(event: LogEvent) {
         if (event.message is DrainToken) return
-        val identity = registry.identity(event) ?: return
-        when (val message = event.message) {
-            RunLogLifecycle.Start -> open(identity)
-            RunLogLifecycle.ClearUi -> Unit
-            RunLogLifecycle.End -> close(identity)
-            is RunLogLifecycle.PrefixBarrier -> message.result.complete(prefix(identity))
-            else -> {
-                val config = registry.config(event) ?: return
-                if (!event.isEnabled(config.minimumLevel)) return
-                runCatching { opened[identity]?.write(encode(event, config.showTimestamp)) }
-                    .onFailure { error -> reportOutputFailure("run private log write failed", error) }
+        try {
+            val identity = registry.identity(event) ?: return
+            when (val message = event.message) {
+                RunLogLifecycle.Start -> open(identity)
+                RunLogLifecycle.ClearUi -> Unit
+                RunLogLifecycle.End -> close(identity)
+                is RunLogLifecycle.PrefixBarrier -> message.result.complete(prefix(identity))
+                else -> {
+                    val config = registry.config(event) ?: return
+                    if (!event.isEnabled(config.minimumLevel) || identity in failed) return
+                    runCatching { opened[identity]?.write(encode(event, config.showTimestamp)) }
+                        .onFailure { error -> failed.add(identity); reportOutputFailure("run private log write failed", error) }
+                }
             }
+        } finally {
+            finishClosing(event)
         }
     }
 
     override fun onDrainBarrier(event: LogEvent) {
-        val identity = registry.identity(event) ?: return
-        opened[identity]?.force()
+        try {
+            val identity = registry.identity(event) ?: return
+            check(identity !in failed) { "run private log is incomplete" }
+            opened[identity]?.force()
+        } finally { finishClosing(event) }
+    }
+
+    private fun finishClosing(event: LogEvent) {
+        if (event.isEndOfBatch) registry.endingIdentities().forEach(::close)
     }
 
     private fun open(identity: RunIdentity) {
@@ -395,10 +431,11 @@ private class PrivateRunFileAppender(
             check(root.isDirectory || root.mkdirs())
             val file = File(root, "g${identity.generation}-${safeName(identity.runId)}.log")
             opened[identity] = RunFile(file, FileOutputStream(file, false))
-        }.onFailure { error -> reportOutputFailure("run private log open failed", error) }
+        }.onFailure { error -> failed.add(identity); reportOutputFailure("run private log open failed", error) }
     }
 
     private fun prefix(identity: RunIdentity): RunPrivatePrefix? = runCatching {
+        check(identity !in failed) { "run private log is incomplete" }
         val output = opened[identity]
         if (output == null) completed?.takeIf { it.first == identity }?.second
         else {
@@ -410,11 +447,12 @@ private class PrivateRunFileAppender(
     private fun close(identity: RunIdentity) {
         runCatching {
             opened.remove(identity)?.also(RunFile::close)?.let { file ->
-                completed = identity to RunPrivatePrefix(file.file, file.file.length())
+                if (identity !in failed) completed = identity to RunPrivatePrefix(file.file, file.file.length())
             }
         }
             .onFailure { error -> reportOutputFailure("run private log close failed", error) }
-        registry.outputEnded(identity)
+        failed.remove(identity)
+        registry.outputEnded(identity, name)
     }
 }
 
@@ -426,26 +464,36 @@ private class AutomaticMediaStoreAppender(
 
     override fun append(event: LogEvent) {
         if (event.message is DrainToken) return
-        val identity = registry.identity(event) ?: return
-        when (val message = event.message) {
-            RunLogLifecycle.Start -> open(identity)
-            RunLogLifecycle.End -> {
-                close(identity)
-                registry.outputEnded(identity)
+        try {
+            val identity = registry.identity(event) ?: return
+            when (val message = event.message) {
+                RunLogLifecycle.Start -> open(identity)
+                RunLogLifecycle.End -> {
+                    close(identity)
+                    registry.outputEnded(identity, name)
+                }
+                else -> {
+                    if (message is RunLogLifecycle) return
+                    val config = registry.config(event) ?: return
+                    if (!config.automaticExport || !event.isEnabled(config.minimumLevel)) return
+                    runCatching { outputs[identity]?.write(encode(event, config.showTimestamp)) }
+                        .onFailure { error -> fail(identity, error, "MediaStore log write failed") }
+                }
             }
-            else -> {
-                if (message is RunLogLifecycle) return
-                val config = registry.config(event) ?: return
-                if (!config.automaticExport || !event.isEnabled(config.minimumLevel)) return
-                runCatching { outputs[identity]?.write(encode(event, config.showTimestamp)) }
-                    .onFailure { error -> fail(identity, error, "MediaStore log write failed") }
-            }
+        } finally {
+            finishClosing(event)
         }
     }
 
     override fun onDrainBarrier(event: LogEvent) {
-        val identity = registry.identity(event) ?: return
-        outputs[identity]?.flush()
+        try { registry.identity(event)?.let { outputs[it]?.flush() } } finally { finishClosing(event) }
+    }
+
+    private fun finishClosing(event: LogEvent) {
+        if (event.isEndOfBatch) registry.endingIdentities().forEach {
+            close(it)
+            registry.outputEnded(it, name)
+        }
     }
 
     private fun open(identity: RunIdentity) {

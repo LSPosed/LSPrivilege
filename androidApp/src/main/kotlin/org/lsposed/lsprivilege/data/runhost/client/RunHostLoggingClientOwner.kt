@@ -53,7 +53,7 @@ internal class RunHostLoggingClientOwner(
     private val peer = RunHostKrpcBinderEndpoint()
     private val transport: AndroidKrpcTransport
     private val client: AndroidRunHostLoggingClient
-    private val replies = Channel<BarrierResult>(Channel.UNLIMITED)
+    private val replies = Channel<BarrierResult>(Channel.RENDEZVOUS)
     private val runIdentity = RunLoggingIdentity(identity.runId, identity.generation)
     private val terminalFailure = AtomicReference<Throwable?>()
     val completion: Job
@@ -84,7 +84,11 @@ internal class RunHostLoggingClientOwner(
                         identity = runIdentity,
                         replies = replies,
                         readRecord = { run, record ->
-                            replayRemoteLog(run, record, Log4jRuntime.getLogger(record.loggerName))
+                            kotlinx.coroutines.withTimeout(4_000L) {
+                                kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
+                                    replayRemoteLog(run, record, Log4jRuntime.getLogger(record.loggerName))
+                                }
+                            }
                         },
                         enqueueProductBarrier = { run ->
                             val queued = Log4jRuntime.requestOutputBarrier(
@@ -103,7 +107,11 @@ internal class RunHostLoggingClientOwner(
                                 }
                             }
                         },
-                        onIncomplete = onIncomplete,
+                        onIncomplete = { reason ->
+                            kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                                kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { onIncomplete(reason) }
+                            }
+                        },
                     )
                     val readerJob = launch {
                         reader.collect(loggingFlow(transport, client, runIdentity, replies.receiveAsFlow()))
@@ -130,9 +138,13 @@ internal class RunHostLoggingClientOwner(
         }
     }
 
-    private fun recordFailure(failure: Throwable) {
+    private suspend fun recordFailure(failure: Throwable) {
         terminalFailure.compareAndSet(null, failure)
-        onIncomplete("runhost-logging-rpc-${failure::class.java.simpleName}")
+        kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+            kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
+                onIncomplete("runhost-logging-rpc-${failure::class.java.simpleName}")
+            }
+        }
     }
 
     override suspend fun awaitLoggingCallClosed() = completion.join()

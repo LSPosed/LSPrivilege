@@ -7,6 +7,12 @@ import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import org.lsposed.lsprivilege.logging.runtime.Log4jRuntime
+import org.lsposed.lsprivilege.data.logging.AndroidLogProducts
+import org.lsposed.lsprivilege.data.logging.RunLoggingSession
+import org.lsposed.lsprivilege.core.log.RunLoggingRequest
+import org.lsposed.lsprivilege.core.log.RunIdentity
+import org.lsposed.lsprivilege.domain.run.RunSessionState
+import org.lsposed.lsprivilege.domain.settings.OperationalPreferences
 import org.lsposed.lsprivilege.core.runhost.RunHostCode
 import org.lsposed.lsprivilege.core.runhost.RunHostIdentity
 import org.lsposed.lsprivilege.logging.rpc.PluginRunRemoteCommand
@@ -72,13 +78,15 @@ class AppUidPluginRunLauncher internal constructor(
     context: Context,
     private val hostBinding: AppUidRunHostBinding,
     private val sessionOwnerFactory: AppUidRunSessionOwnerFactory,
+    private val loggingPreferences: suspend () -> OperationalPreferences = { OperationalPreferences() },
 ) : PluginRunLauncher, AutoCloseable {
-    constructor(context: Context) : this(
+    constructor(context: Context, loggingPreferences: suspend () -> OperationalPreferences = { OperationalPreferences() }) : this(
         context,
         AppUidRunHostBinding { bindAppUidRunHost(context.applicationContext) },
         AppUidRunSessionOwnerFactory { host, identity, scope, onIncomplete ->
             RunHostLoggingClientOwner(host, identity, scope, onIncomplete)
         },
+        loggingPreferences,
     )
 
     private val appContext = context.applicationContext
@@ -101,6 +109,7 @@ class AppUidPluginRunLauncher internal constructor(
             hostBinding,
             sessionOwnerFactory,
             prepared,
+            loggingPreferences = loggingPreferences,
         )
     }
 
@@ -164,8 +173,9 @@ internal class AppUidPluginRunHandle(
     private val prepared: PreparedPluginRun,
     private val processDeathTimeoutMillis: Long = PROCESS_DEATH_TIMEOUT_MILLIS,
     private val loggingCloseTimeoutMillis: Long = LOGGING_CLOSE_TIMEOUT_MILLIS,
+    private val loggingPreferences: suspend () -> OperationalPreferences = { OperationalPreferences() },
 ) : PluginRunHandle {
-    private val commands = Channel<PluginRunRemoteCommand>(Channel.UNLIMITED)
+    private val commands = Channel<PluginRunRemoteCommand>(1)
     private val terminal = CompletableDeferred<PluginRunTerminal>()
     private val stopSent = AtomicBoolean(false)
     private val runScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
@@ -214,6 +224,8 @@ internal class AppUidPluginRunHandle(
         val deathObserved = CompletableDeferred<Unit>()
         var runTerminal: PluginRunTerminal? = null
         var failure: Throwable? = null
+        val products = AndroidLogProducts.forApplication(context)
+        var output: RunLoggingSession? = null
         var inputDirectory: File? = null
         var unbindHost: (() -> Unit)? = null
         try {
@@ -221,6 +233,15 @@ internal class AppUidPluginRunHandle(
                 if (quarantined.binder.isBinderAlive) error("previous App UID RunHost is still alive after an incomplete close")
                 if (quarantinedBinder.compareAndSet(quarantined, null)) {
                     quarantined.services?.close()
+                }
+            }
+            val preferences = loggingPreferences()
+            kotlinx.coroutines.withTimeout(loggingCloseTimeoutMillis) {
+                kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                    output = products.openRun(RunLoggingRequest(
+                        RunIdentity(prepared.runId, 1L), "container", preferences.logLevel,
+                        preferences.showLogTimestamp, preferences.autoExportLogs, preferences.logExportLocation,
+                    ), RunSessionState(backendKey = "container", backendLabel = "Container"))
                 }
             }
             val bound = hostBinding.bind()
@@ -238,7 +259,7 @@ internal class AppUidPluginRunHandle(
                 identity = identity,
                 scope = logScope,
                 onIncomplete = { reason ->
-                    logger.warn("RunHost logging incomplete runId={}: {}", identity.runId, reason)
+                    requireNotNull(output).withContext { logger.warn("RunHost logging incomplete runId={}: {}", identity.runId, reason) }
                 },
             )
 
@@ -264,13 +285,13 @@ internal class AppUidPluginRunHandle(
                 "RunHost rejected physical preparation: $prepareCode"
             }
             runCatching { prepared.closePhysical() }
-                .onFailure { logger.warn("Could not release prepared run owners after physical preparation runId={}", prepared.runId, it) }
+                .onFailure { warnWithinDeadline("Could not release prepared run owners after physical preparation runId={}", prepared.runId, it) }
             val stagedInputs = requireNotNull(inputDirectory)
             runCatching {
                 check(stagedInputs.deleteRecursively()) { "could not delete staged run inputs" }
                 inputDirectory = null
             }.onFailure {
-                logger.warn("Could not remove staged run inputs after physical preparation runId={}", prepared.runId, it)
+                warnWithinDeadline("Could not remove staged run inputs after physical preparation runId={}", prepared.runId, it)
             }
 
             loggingOwner.execute(prepared, commands.receiveAsFlow()).collect { event ->
@@ -287,12 +308,12 @@ internal class AppUidPluginRunHandle(
             requireNotNull(runTerminal) { "RunHost execution stream closed without a terminal" }
         } catch (problem: Throwable) {
             if (runTerminal == null) failure = problem
-            else logger.warn("RunHost transport failed after business terminal runId={}", prepared.runId, problem)
+            else warnWithinDeadline("RunHost transport failed after business terminal runId={}", prepared.runId, problem)
         } finally {
             withContext(NonCancellable) {
-                fun recordCloseFailure(message: String, problem: Throwable) {
+                suspend fun recordCloseFailure(message: String, problem: Throwable) {
                     if (runTerminal != null) {
-                        logger.warn("{} runId={}", message, prepared.runId, problem)
+                        warnWithinDeadline("{} runId={}", message, prepared.runId, problem)
                     } else {
                         failure = mergeFailure(failure, problem)
                     }
@@ -375,6 +396,20 @@ internal class AppUidPluginRunHandle(
                         .onFailure { recordCloseFailure("RunHost unbind failed", it) }
                 }
 
+                output?.let { session ->
+                    runCatching {
+                        check(withTimeoutOrNull(loggingCloseTimeoutMillis) {
+                            kotlinx.coroutines.runInterruptible(Dispatchers.IO) { session.close() }
+                            products.privatePrefix(session) != null
+                        } == true) { "Container private log did not finish" }
+                    }.onFailure { failure ->
+                        withTimeoutOrNull(loggingCloseTimeoutMillis) {
+                            kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                                logger.warn("Container log output failed runId={}", prepared.runId, failure)
+                            }
+                        }
+                    }
+                }
                 terminal.complete(
                     runTerminal ?: PluginRunTerminal(
                         prepared.runId,
@@ -452,6 +487,12 @@ internal class AppUidPluginRunHandle(
             input.fd = null
         }
         failure?.let { throw it }
+    }
+
+    private suspend fun warnWithinDeadline(message: String, vararg arguments: Any?) {
+        withTimeoutOrNull(4_000L) {
+            kotlinx.coroutines.runInterruptible(Dispatchers.IO) { logger.warn(message, *arguments) }
+        }
     }
 
     private companion object {

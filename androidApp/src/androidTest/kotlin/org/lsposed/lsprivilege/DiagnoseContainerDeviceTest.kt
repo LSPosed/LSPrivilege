@@ -294,6 +294,91 @@ class DiagnoseContainerDeviceTest {
     fun incompatibleHostApiIsRejectedBeforeCallerCreation() = verify("verify", incompatibleHostApi = true)
 
     @Test
+    fun blockedOutputQueueCannotHoldContainerTerminal() = runBlocking<Unit> {
+        val logger = org.lsposed.lsprivilege.logging.runtime.Log4jRuntime.getLogger("diagnose.blocked-output")
+            as org.apache.logging.log4j.core.Logger
+        val sink = logger.context.configuration.appenders.values.single { it.name.startsWith("RUN_PRIVATE_FILE_DRAIN") }
+            as org.apache.logging.log4j.core.appender.AbstractAppender
+        val release = java.util.concurrent.CountDownLatch(1)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val filter = object : org.apache.logging.log4j.core.filter.AbstractFilter() {
+            override fun filter(event: org.apache.logging.log4j.core.LogEvent): org.apache.logging.log4j.core.Filter.Result {
+                if (event.loggerName == "container-blocked-writer") {
+                    entered.countDown()
+                    release.await()
+                }
+                return org.apache.logging.log4j.core.Filter.Result.NEUTRAL
+            }
+        }
+        sink.addFilter(filter)
+        try {
+            verify("verifyBlockedLogWriter")
+            org.junit.Assert.assertEquals(0L, entered.count)
+        } finally {
+            release.countDown()
+            sink.removeFilter(filter)
+        }
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val products = org.lsposed.lsprivilege.data.logging.AndroidLogProducts.forApplication(application)
+        val prefix = withTimeout(10_000) { requireNotNull(products.latestPrivatePrefix()) }
+        withTimeout(10_000) {
+            while (File("/proc/self/fd").listFiles().orEmpty().any {
+                runCatching { Files.readSymbolicLink(it.toPath()).toString() == prefix.file.absolutePath }.getOrDefault(false)
+            }) kotlinx.coroutines.delay(25)
+        }
+        org.junit.Assert.assertTrue(prefix.file.readText().contains("Diagnose blocked writer"))
+    }
+
+    @Test
+    fun failedPrivateWriterDoesNotPoisonNextContainer() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val products = org.lsposed.lsprivilege.data.logging.AndroidLogProducts.forApplication(application)
+        verify("verifyLogExport", failPrivateWriter = true)
+        org.junit.Assert.assertNull(withTimeout(10_000) { products.latestPrivatePrefix() })
+        verify("verifyLogExport")
+        val prefix = withTimeout(10_000) { requireNotNull(products.latestPrivatePrefix()) }
+        val text = prefix.file.readText()
+        org.junit.Assert.assertTrue(text.contains("diagnose-export-cause"))
+        org.junit.Assert.assertFalse(text.contains("RunHost logging incomplete"))
+    }
+
+    @Test
+    fun completedWorkerLogExportsItsFlushedPrivateFile() = runBlocking<Unit> {
+        verify("verifyLogExport")
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val products = org.lsposed.lsprivilege.data.logging.AndroidLogProducts.forApplication(application)
+        val prefix = withTimeout(10_000) { requireNotNull(products.latestPrivatePrefix()) }
+        val exported = File.createTempFile("diagnose-export-", ".log", application.cacheDir)
+        try {
+            org.lsposed.lsprivilege.data.logging.copyRunPrivatePrefix(prefix, exported)
+            val text = exported.readText()
+            repeat(32) { org.junit.Assert.assertTrue(text.contains("Diagnose exported record $it\n")) }
+            org.junit.Assert.assertTrue(text.contains("Diagnose exported throwable"))
+            org.junit.Assert.assertTrue(text.contains("diagnose-export-cause"))
+            org.junit.Assert.assertEquals(prefix.byteLength, exported.length())
+            val runId = prefix.file.name.removePrefix("g1-").removeSuffix(".log")
+            val media = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val columns = arrayOf(android.provider.MediaStore.MediaColumns._ID)
+            val displayName = "lsprivilege-run-$runId-g1.log"
+            val uri = withTimeout(10_000) {
+                var found: android.net.Uri? = null
+                while (found == null) {
+                    application.contentResolver.query(media, columns, "_display_name LIKE ? AND is_pending=0",
+                        arrayOf("$displayName%"), null)?.use { cursor ->
+                        if (cursor.moveToFirst()) found = android.content.ContentUris.withAppendedId(media, cursor.getLong(0))
+                    }
+                    if (found == null) kotlinx.coroutines.delay(25)
+                }
+                requireNotNull(found)
+            }
+            try {
+                val published = requireNotNull(application.contentResolver.openInputStream(uri)).use { it.readBytes() }
+                org.junit.Assert.assertArrayEquals(exported.readBytes(), published)
+            } finally { application.contentResolver.delete(uri, null, null) }
+        } finally { exported.delete() }
+    }
+
+    @Test
     fun logBurstReportsLossWithoutReplacingContainerResult() {
         val since = "%.3f".format(java.util.Locale.ROOT, System.currentTimeMillis() / 1000.0)
         verify("verifyLogBurst")
@@ -307,14 +392,26 @@ class DiagnoseContainerDeviceTest {
         org.junit.Assert.assertTrue("Worker log loss must reach the Host barrier", logs.contains("worker-log-loss"))
     }
 
-    private fun verify(method: String, cancelBeforeStart: Boolean = false, incompatibleHostApi: Boolean = false) = runBlocking<Unit> {
+    private fun verify(method: String, cancelBeforeStart: Boolean = false, incompatibleHostApi: Boolean = false, failPrivateWriter: Boolean = false) = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-container-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = directory.resolve("data").apply { mkdirs() }
             override fun getCodeCacheDir(): File = directory.resolve("code").apply { mkdirs() }
         }
-        val launcher = AppUidPluginRunLauncher(application)
+        val actualLauncher = AppUidPluginRunLauncher(application)
+        var rejectedLogPath: File? = null
+        val launcher = object : PluginRunLauncher, AutoCloseable {
+            override fun start(snapshot: FrozenRunSnapshot): PluginRunHandle {
+                if (failPrivateWriter) {
+                    val path = File(application.filesDir, "logs/runs/g1-${snapshot.runId}.log")
+                    check(!path.exists() && path.mkdirs())
+                    rejectedLogPath = path
+                }
+                return actualLauncher.start(snapshot)
+            }
+            override fun close() = actualLauncher.close()
+        }
         var runtime: PluginRuntimeSet? = null
         var newRuntime: PluginRuntimeSet? = null
         try {
@@ -541,6 +638,7 @@ class DiagnoseContainerDeviceTest {
             newRuntime?.close()
             runtime?.close()
             launcher.close()
+            rejectedLogPath?.let { check(it.delete()) }
             directory.deleteRecursively()
         }
     }

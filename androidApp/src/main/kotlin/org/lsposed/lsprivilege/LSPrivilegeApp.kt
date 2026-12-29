@@ -37,7 +37,7 @@ class LSPrivilegeApp : Application(), UiCompositionOwner {
             mainContainer = AppContainer(
                 context = this,
                 buildInfo = buildInfo,
-                pluginRunLauncher = AppUidPluginRunLauncher(this),
+                pluginRunLauncher = AppUidPluginRunLauncher(this) { container.containerLoggingPreferences() },
             )
         }
     }

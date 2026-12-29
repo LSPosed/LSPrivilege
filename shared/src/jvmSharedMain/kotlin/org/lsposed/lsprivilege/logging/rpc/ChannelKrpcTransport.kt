@@ -25,7 +25,7 @@ internal class ChannelKrpcTransport(
 ) : KrpcTransport {
     private val job = Job(parentContext[Job])
     override val coroutineContext: CoroutineContext = parentContext + job
-    private val sends = Channel<KrpcTransportMessage>(Channel.UNLIMITED)
+    private val sends = Channel<KrpcTransportMessage>(Channel.RENDEZVOUS)
 
     init {
         CoroutineScope(coroutineContext).launch {
@@ -54,7 +54,7 @@ internal class ChannelKrpcTransport(
 }
 
 internal class RunLoggingKrpcClient(transport: KrpcTransport) : InitializedKrpcClient(
-    rpcClientConfig { serialization { json() } },
+    rpcClientConfig { serialization { json() }; connector { perCallBufferSize = 32 } },
     transport,
 ) {
     val logging: RunHostLoggingRpc by lazy { withService<RunHostLoggingRpc>() }
@@ -63,7 +63,7 @@ internal class RunLoggingKrpcClient(transport: KrpcTransport) : InitializedKrpcC
 internal class RunLoggingKrpcServer(
     transport: KrpcTransport,
     service: RunHostLoggingRpc,
-) : KrpcServer(rpcServerConfig { serialization { json() } }, transport) {
+) : KrpcServer(rpcServerConfig { serialization { json() }; connector { perCallBufferSize = 32 } }, transport) {
     init {
         registerService<RunHostLoggingRpc> { service }
     }

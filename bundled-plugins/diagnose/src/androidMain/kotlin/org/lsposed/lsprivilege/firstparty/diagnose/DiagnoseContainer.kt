@@ -23,6 +23,29 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.container", domains = [ExecutionDomain.APP_UID])
 class DiagnoseContainer(private val context: PluginContext) {
+    suspend fun verifyBlockedLogWriter(container: Container): List<Int> {
+        val host = Process.myPid()
+        val worker = container.execute {
+            val logger = context.logger("container-blocked-writer")
+            repeat(2_048) { logger.info("Diagnose blocked writer {}", it) }
+            Process.myPid()
+        }
+        check(worker != host)
+        return listOf(host, worker)
+    }
+
+    suspend fun verifyLogExport(container: Container): List<Int> {
+        val host = Process.myPid()
+        val worker = container.execute {
+            val logger = context.logger("container-log-export")
+            repeat(32) { logger.info("Diagnose exported record {}", it) }
+            logger.error("Diagnose exported throwable", IllegalStateException("diagnose-export-cause"))
+            Process.myPid()
+        }
+        check(worker != host)
+        return listOf(host, worker)
+    }
+
     suspend fun verifyLogBurst(container: Container): List<Int> {
         val host = Process.myPid()
         val worker = container.execute {

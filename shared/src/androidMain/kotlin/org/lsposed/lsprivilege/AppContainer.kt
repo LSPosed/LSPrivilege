@@ -332,6 +332,8 @@ class AppContainer(
     private val readPayloadEditor = ReadPayloadEditorUseCase(payloadRepository)
     private val savePayloadEditor = SavePayloadEditorUseCase(payloadRepository)
 
+    suspend fun containerLoggingPreferences() = operationalPreferencesAdapter.awaitInitial()
+
     /** Application diagnostic report command used by presentation save/share actions. */
     val createDiagnosticReport = CreateDiagnosticReportUseCase(diagnosticReportAdapter)
 

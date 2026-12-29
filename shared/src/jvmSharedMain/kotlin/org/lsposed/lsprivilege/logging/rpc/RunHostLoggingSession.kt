@@ -138,7 +138,7 @@ class RunHostLoggingReader(
     private val replies: SendChannel<BarrierResult>,
     private val readRecord: suspend (RunLoggingIdentity, LogRecord) -> Unit,
     private val enqueueProductBarrier: (RunLoggingIdentity) -> Deferred<BarrierDrainResult>,
-    private val onIncomplete: (String) -> Unit = {},
+    private val onIncomplete: suspend (String) -> Unit = {},
 ) {
     suspend fun collect(items: Flow<WorkerLogItem>) {
         try {
@@ -264,7 +264,7 @@ private object LogRecordCapture {
 }
 
 /** Replays a remote event without changing shared MarkerManager parent graphs. */
- suspend fun replayRemoteLog(
+ fun replayRemoteLog(
     identity: RunLoggingIdentity,
     record: LogRecord,
     logger: org.apache.logging.log4j.Logger,
@@ -287,7 +287,9 @@ private object LogRecordCapture {
             "org.lsposed.lsprivilege.logging.rpc.RunHostLoggingReader",
             Level.getLevel(record.level) ?: Level.INFO,
             marker,
-            ParameterizedMessageFactory.INSTANCE.newMessage(record.message),
+            ParameterizedMessageFactory.INSTANCE.newMessage(
+                record.throwable?.let { "${record.message}\n$it" } ?: record.message,
+            ),
             null,
         )
     } finally {

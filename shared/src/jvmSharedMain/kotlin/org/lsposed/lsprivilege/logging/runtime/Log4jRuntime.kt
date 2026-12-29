@@ -15,7 +15,6 @@ import org.apache.logging.log4j.core.LogEvent
 import org.apache.logging.log4j.core.Appender
 import org.apache.logging.log4j.core.appender.AsyncAppender
 import org.apache.logging.log4j.core.appender.ConsoleAppender
-import org.apache.logging.log4j.core.async.BlockingQueueFactory
 import org.apache.logging.log4j.core.config.AppenderRef
 import org.apache.logging.log4j.core.config.Configuration
 import org.apache.logging.log4j.core.layout.PatternLayout
@@ -76,17 +75,27 @@ public object Log4jRuntime {
             .map { it.name }
             .toSet()
         val token = DrainToken(expected)
-        val logger = active.getLogger("lsprivilege.logging.remote-barrier") as org.apache.logging.log4j.core.Logger
-        val previous = ThreadContext.getImmutableContext()
-        try {
-            ThreadContext.clearMap()
-            ThreadContext.putAll(contextData)
-            logger.logMessage("org.lsposed.lsprivilege.logging.runtime.Log4jRuntime", Level.INFO, null, token, null)
-        } finally {
-            ThreadContext.clearMap()
-            ThreadContext.putAll(previous)
-        }
+        if (!enqueueBarrier(active, token, contextData, 4_000L)) expected.forEach(token::fail)
         return token.result
+    }
+
+    private fun enqueueBarrier(active: LoggerContext, token: DrainToken,
+        contextData: Map<String, String>, timeoutMillis: Long): Boolean = kotlinx.coroutines.runBlocking {
+        withTimeoutOrNull(timeoutMillis.coerceAtLeast(1)) {
+            kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                val previous = ThreadContext.getImmutableContext()
+                try {
+                    ThreadContext.clearMap()
+                    ThreadContext.putAll(contextData)
+                    val logger = active.getLogger("lsprivilege.logging.remote-barrier") as org.apache.logging.log4j.core.Logger
+                    logger.logMessage("org.lsposed.lsprivilege.logging.runtime.Log4jRuntime", Level.INFO, null, token, null)
+                } finally {
+                    ThreadContext.clearMap()
+                    ThreadContext.putAll(previous)
+                }
+            }
+            true
+        } == true
     }
 
     private fun startPipeline(testSinks: List<Appender>?) {
@@ -108,11 +117,12 @@ public object Log4jRuntime {
             runtimeConfiguration.sinks.forEach { it.startIfNeeded() }
             runtimeConfiguration.outputs.forEach { it.startIfNeeded() }
             runtimeConfiguration.sinkQueues.forEach { it.startIfNeeded() }
-            runtimeConfiguration.central.startIfNeeded()
             // Severity filtering belongs to each product output; lifecycle markers must cross
             // the same ordered chain even when the user selected Warn or Error.
             loggerContext.configuration.rootLogger.level = Level.ALL
-            loggerContext.configuration.rootLogger.addAppender(runtimeConfiguration.central, null, null)
+            runtimeConfiguration.sinkQueues.forEach {
+                loggerContext.configuration.rootLogger.addAppender(it, null, null)
+            }
             loggerContext.updateLoggers()
             context = loggerContext
             accepting = true
@@ -178,7 +188,7 @@ public object Log4jRuntime {
                 .map { it.name }
                 .toSet()
             val token = DrainToken(expected)
-            active.getLogger("lsprivilege.logging.lifecycle").log(Level.INFO, token as Message)
+            if (!enqueueBarrier(active, token, emptyMap(), TimeUnit.NANOSECONDS.toMillis(remainingNanos()))) return false
             markerCompleted = token.await(remainingNanos())
             if (!markerCompleted) return false
 
@@ -222,8 +232,7 @@ public object Log4jRuntime {
             val name = if (testSinks == null) "HOST_CONSOLE_QUEUE" else "${sinks[index].name}_QUEUE_$index"
             asyncAppender(configuration, name, listOf(output.name))
         }
-        val central = asyncAppender(configuration, "CENTRAL_ASYNC", sinkQueues.map { it.name })
-        return RuntimeConfiguration(sinks, outputs, sinkQueues, central)
+        return RuntimeConfiguration(sinks, outputs, sinkQueues)
     }
 
     private fun asyncAppender(configuration: Configuration, name: String, downstream: List<String>): AsyncAppender =
@@ -233,7 +242,7 @@ public object Log4jRuntime {
             .setAppenderRefs(downstream.map { AppenderRef.createAppenderRef(it, null, null) }.toTypedArray())
             .setBlocking(true)
             .setShutdownTimeout(10)
-            .setBlockingQueueFactory(UnlimitedLinkedBlockingQueueFactory<LogEvent>())
+            .setBufferSize(256)
             .build()
 }
 
@@ -241,9 +250,8 @@ private data class RuntimeConfiguration(
     val sinks: List<Appender>,
     val outputs: List<DrainAwareAppender>,
     val sinkQueues: List<AsyncAppender>,
-    val central: AsyncAppender,
 ) {
-    val appenders: List<Appender> = sinks + outputs + sinkQueues + central
+    val appenders: List<Appender> = sinks + outputs + sinkQueues
 }
 
 internal object Log4jRuntimeTestSupport {
@@ -322,13 +330,12 @@ internal class DrainAwareAppender(
                     (delegate as? DrainBarrierAwareAppender)?.onDrainBarrier(event)
                     token.acknowledge(name)
                 } catch (_: Throwable) {
-                    failed.set(true)
                     token.fail(name)
                 }
             }
             return
         }
-        if (failed.get()) return
+        // Lifecycle markers must still reach an output after a failed write so it can close resources.
         try {
             delegate.append(event)
         } catch (_: Throwable) {
@@ -345,10 +352,4 @@ internal class DrainAwareAppender(
 /** Optional sink-specific flush action performed after its ordered queue reaches a barrier. */
 internal fun interface DrainBarrierAwareAppender {
     fun onDrainBarrier(event: LogEvent)
-}
-
-/** An unbounded non-transfer queue avoids AsyncAppender's caller-runs fallback on busy consumers. */
-internal class UnlimitedLinkedBlockingQueueFactory<E> : BlockingQueueFactory<E> {
-    override fun create(capacity: Int): java.util.concurrent.BlockingQueue<E> =
-        java.util.concurrent.LinkedBlockingQueue()
 }
