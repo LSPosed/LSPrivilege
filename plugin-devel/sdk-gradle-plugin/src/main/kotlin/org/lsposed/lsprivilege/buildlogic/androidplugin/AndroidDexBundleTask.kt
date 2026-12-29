@@ -13,6 +13,7 @@ import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Nested
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.PathSensitive
@@ -47,6 +48,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val androidPluginArtifacts: ConfigurableFileCollection
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val hostPluginApiArtifacts: ConfigurableFileCollection
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val hostPluginUiApiArtifacts: ConfigurableFileCollection
+    @get:Nested abstract val nativeInputs: ListProperty<NativeLibraryInput>
     @get:Input abstract val targetPlatform: Property<String>
     @get:Input abstract val minimumJava: Property<Int>
     @get:Input abstract val compileSdk: Property<String>
@@ -56,6 +58,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
     @get:OutputFile abstract val androidBundle: RegularFileProperty
 
     init {
+        nativeInputs.convention(emptyList())
         targetPlatform.convention("android")
         minimumJava.convention(21)
         compileSdk.convention("")
@@ -72,6 +75,19 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         fun digest(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
             .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val entries = readAndroidArchive(jvmBundle.get().asFile.readBytes())
+        val nativeOwners = linkedMapOf<String, String>()
+        nativeInputs.get().forEach { input ->
+            val missing = input.files.files.filterNot(File::exists)
+            require(missing.isEmpty()) { "Native producer output is missing: $missing" }
+            val files = input.files.asFileTree.files.filter { it.isFile && NativeLibraryInput.isLibrary(it.name) }
+            require(files.isNotEmpty()) { "Native producer has no dynamic library output for ${input.directory.get()}: ${input.files.files}" }
+            files.sortedBy { it.absolutePath }.forEach { file ->
+                val path = "${input.directory.get()}/${file.name}"
+                require(path !in entries) { "Native library has multiple package sources: $path" }
+                entries[path] = file.readBytes()
+                nativeOwners[path] = input.module.get()
+            }
+        }
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         val moduleInputs = mapper.readTree(modulesJson.get()).map { node ->
             PluginModuleInput(
@@ -108,12 +124,11 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         ) else mapper.createObjectNode().also { facts ->
             val native = facts.putArray("libraries")
             entries.filterKeys { path ->
-                path.startsWith("native/") && (path.endsWith(".so") || path.endsWith(".dylib") || path.endsWith(".dll"))
+                path.startsWith("native/") && NativeLibraryInput.isLibrary(path.substringAfterLast('/'))
             }.toSortedMap().forEach { (path, bytes) ->
                 require(path.split('/').size == 3) { "Native JVM resource must use native/<JNA resource prefix>/<file>: $path" }
                 native.addObject().put("path", path).put("abi", path.split('/')[1])
-                    .put("sha256", digest(bytes)).put("soname", path.substringAfterLast('/'))
-                    .putArray("needed")
+                    .put("sha256", digest(bytes))
             }
         }
         val secondaryRoots = moduleInputs.drop(1).flatMap { it.codeRoots }.toSet()
@@ -220,6 +235,10 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
             }
         }
         val nativeLibraries = nativeFacts?.path("libraries")
+        require(nativeOwners.values.all { owner -> moduleInputs.any { it.id == owner } }) { "Native producer references an undeclared module: ${nativeOwners.values}" }
+        require(nativeOwners.keys.all { path -> nativeLibraries?.any { it.path("path").asText() == path } == true }) {
+            "Native producer output is not a supported library for ${targetPlatform.get()}"
+        }
         val nativeClaims = moduleInputs.flatMap { module -> module.nativePaths.map { it to module.id } }
             .groupBy({ it.first }, { it.second })
         nativeClaims.forEach { (path, owners) ->
@@ -230,7 +249,10 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         }
         nativeLibraries?.forEach { library ->
             val path = library.path("path").asText()
-            val owner = nativeClaims[path]?.singleOrNull() ?: "main"
+            val declared = nativeClaims[path]?.singleOrNull()
+            val producer = nativeOwners[path]
+            require(declared == null || producer == null || declared == producer) { "Conflicting native module ownership for $path" }
+            val owner = producer ?: declared ?: "main"
             (library as com.fasterxml.jackson.databind.node.ObjectNode).put("moduleId", owner)
         }
         var apiClasses: Map<String, ByteArray> = emptyMap()

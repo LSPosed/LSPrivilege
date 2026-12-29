@@ -13,6 +13,8 @@ import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.bundling.Zip
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
+import org.jetbrains.kotlin.gradle.plugin.mpp.SharedLibrary
+import org.jetbrains.kotlin.konan.target.KonanTarget
 import javax.inject.Inject
 
 abstract class LSPrivilegePluginExtension @Inject constructor(private val project: Project) {
@@ -35,6 +37,20 @@ abstract class LSPrivilegePluginExtension @Inject constructor(private val projec
     internal abstract val compileConfigurationName: Property<String>
     internal abstract val variant: Property<String>
     abstract val codeRoots: ListProperty<String>
+    internal val nativeInputs = arrayListOf<NativeLibraryInput>()
+
+    fun nativeLibrary(files: Any, target: KonanTarget, module: String = "main") {
+        nativeInputs += project.objects.newInstance(NativeLibraryInput::class.java).also {
+            it.target(target)
+            it.module.set(module)
+            it.files.from(files)
+        }
+    }
+
+    fun nativeLibrary(binary: SharedLibrary, module: String = "main") {
+        nativeLibrary(binary.linkTaskProvider.flatMap { it.outputFile }, binary.target.konanTarget, module)
+    }
+
     internal val modules = linkedMapOf<String, AndroidPluginModule>()
 
     fun codeRoot(path: String) { codeRoots.add(canonicalAndroidCodeRoot(path)) }
@@ -260,6 +276,7 @@ class LSPrivilegePluginSdk : Plugin<Project> {
                 description = "Build the $platform plugin bundle and its unified plugin.conf description."
                 jvmBundle.set(bundleFile)
                 targetPlatform.set(platform)
+                nativeInputs.set(providers.provider { extension.nativeInputs.filter { it.platform.get() == platform } })
                 if (jvm != null) minimumJava.set(compilation!!.compileTaskProvider.flatMap {
                     (it as KotlinJvmCompile).compilerOptions.jvmTarget
                 }.map { it.target.toInt() })

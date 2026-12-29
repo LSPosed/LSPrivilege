@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.konan.target.HostManager
 import com.android.build.api.variant.KotlinMultiplatformAndroidComponentsExtension
 import org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidDexBundleTask
 
@@ -232,18 +233,8 @@ androidComponents.onVariants { variant ->
     }
 }
 
-// Native compilation is owned by this plugin; the SDK reads the resulting JAR resources.
-val desktopOs = System.getProperty("os.name").lowercase()
-val desktopArch = System.getProperty("os.arch").let {
-    when (it) { "amd64", "x86_64" -> "x86-64"; "arm64", "aarch64" -> "aarch64"; else -> it }
-}
-val desktopPrefix = when {
-    desktopOs.startsWith("mac") -> "darwin-$desktopArch"
-    desktopOs.startsWith("windows") -> "win32-$desktopArch"
-    desktopOs.startsWith("linux") -> "linux-$desktopArch"
-    else -> error("Native build is not configured for $desktopOs")
-}
-val desktopNativeDirectory = layout.buildDirectory.dir("generated/desktop-native")
+// Native compilation remains local; the SDK packages the declared task output.
+val desktopNativeDirectory = layout.buildDirectory.dir("native/desktop/libraries")
 val desktopNativeBuild = layout.buildDirectory.dir("native/desktop")
 val desktopJava = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }
 val configureDesktopNative = tasks.register<Exec>("configureDesktopNative") {
@@ -252,17 +243,17 @@ val configureDesktopNative = tasks.register<Exec>("configureDesktopNative") {
     environment("JAVA_HOME", desktopJava.get().metadata.installationPath.asFile)
     commandLine(nativeCmake.get(), "-S", layout.projectDirectory.dir("src/main/cpp").asFile,
         "-B", desktopNativeBuild.get().asFile, "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
-        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${desktopNativeDirectory.get().dir("native/$desktopPrefix").asFile}",
-        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=${desktopNativeDirectory.get().dir("native/$desktopPrefix").asFile}",
-        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO=${desktopNativeDirectory.get().dir("native/$desktopPrefix").asFile}",
-        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=${desktopNativeDirectory.get().dir("native/$desktopPrefix").asFile}")
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${desktopNativeDirectory.get().asFile}",
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=${desktopNativeDirectory.get().asFile}",
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO=${desktopNativeDirectory.get().asFile}",
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO=${desktopNativeDirectory.get().asFile}")
 }
 val buildDesktopNative = tasks.register<Exec>("buildDesktopNative") {
     dependsOn(configureDesktopNative)
     inputs.dir("src/main/cpp")
-    val output = desktopNativeDirectory.map { it.dir("native/$desktopPrefix").asFile }
+    val output = desktopNativeDirectory.map { it.asFile }
     outputs.dir(desktopNativeDirectory)
     doFirst { check(output.get().isDirectory || output.get().mkdirs()) }
     commandLine(nativeCmake.get(), "--build", desktopNativeBuild.get().asFile, "--config", "RelWithDebInfo", "--parallel", "2")
 }
-kotlin.sourceSets.named("jvmMain") { resources.srcDir(buildDesktopNative) }
+lsprivilegePlugin { nativeLibrary(buildDesktopNative, target = HostManager.host) }
