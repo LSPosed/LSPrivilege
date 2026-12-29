@@ -235,7 +235,9 @@ internal class PluginActivationStore(private val root: Path) {
     }
 
     private fun encodeStandardPublication(ref: StandardPublicationRef) = JsonObject(mapOf(
-        "installation" to encodeStandardIdentity(ref.installation), "bundleId" to JsonPrimitive(ref.bundleId.toString()),
+        "installation" to encodeStandardIdentity(ref.installation),
+        "bundleId" to JsonPrimitive(projectModuleIdentity(projectIdentity(ref.installation.release, ref.installation.archiveSha256),
+            ref.bundleId, ref.bundleSha256).storedModuleKey()),
         "bundleSha256" to JsonPrimitive(ref.bundleSha256), "kind" to JsonPrimitive(ref.kind),
         "declarationId" to JsonPrimitive(ref.declarationId), "publicationId" to JsonPrimitive(ref.publicationId),
     ))
@@ -244,18 +246,21 @@ internal class PluginActivationStore(private val root: Path) {
         require(item.keys == setOf("installation", "bundleId", "bundleSha256", "kind", "declarationId", "publicationId")) {
             "unexpected publication fields"
         }
+        val installation = decodeStandardIdentity(item.getValue("installation").jsonObject)
+        val module = moduleIdentityFromStored(projectIdentity(installation.release, installation.archiveSha256),
+            item.requiredStandardString("bundleId"), item.requiredStandardString("bundleSha256"))
         return StandardPublicationRef(decodeStandardIdentity(item.getValue("installation").jsonObject),
-            standardId(item.requiredStandardString("bundleId")), item.requiredStandardString("bundleSha256"),
+            module.moduleId, item.requiredStandardString("bundleSha256"),
             item.requiredStandardString("kind"), item.requiredStandardString("declarationId"), item.requiredStandardString("publicationId"))
     }
 
     private fun encodeStandardIdentity(identity: InstalledFeatureIdentity) = JsonObject(mapOf(
-        "archiveSha256" to JsonPrimitive(identity.archiveSha256), "featureId" to JsonPrimitive(identity.featureId.toString()),
+        "archiveSha256" to JsonPrimitive(identity.archiveSha256), "featureId" to JsonPrimitive(identity.release.storedReleaseKey()),
     ))
 
     private fun decodeStandardIdentity(value: JsonObject): InstalledFeatureIdentity {
         require(value.keys == setOf("archiveSha256", "featureId")) { "unexpected Feature installation fields" }
-        return InstalledFeatureIdentity(value.requiredStandardString("archiveSha256"), standardId(value.requiredStandardString("featureId")))
+        return InstalledFeatureIdentity(value.requiredStandardString("archiveSha256"), projectReleaseFromStored(value.requiredStandardString("featureId")))
     }
 
     private fun JsonObject.requiredStandardString(name: String): String = getValue(name).jsonPrimitive.let {
@@ -330,9 +335,9 @@ internal class PluginActivationStore(private val root: Path) {
     }
 
     private fun encodeRef(ref: ExactExtensionRef): JsonObject = JsonObject(mapOf(
-        "feature" to JsonPrimitive(ref.module.plugin.feature.toString()),
+        "feature" to JsonPrimitive(ref.module.plugin.storedReleaseKey()),
         "archiveSha256" to JsonPrimitive(ref.module.plugin.archiveSha256),
-        "artifact" to JsonPrimitive(ref.module.artifact.toString()),
+        "artifact" to JsonPrimitive(ref.module.storedModuleKey()),
         "contentSha256" to JsonPrimitive(ref.module.contentSha256),
         "extensionPointId" to JsonPrimitive(ref.extensionPointId),
         "extensionId" to JsonPrimitive(ref.extensionId),
@@ -341,8 +346,8 @@ internal class PluginActivationStore(private val root: Path) {
     private fun decodeRef(value: JsonElement): ExactExtensionRef {
         val item = value.jsonObject
         require(item.keys == setOf("feature", "archiveSha256", "artifact", "contentSha256", "extensionPointId", "extensionId"))
-        val plugin = org.lsposed.lsprivilege.plugin.api.PluginIdentity(standardId(item.requiredStandardString("feature")), item.requiredStandardString("archiveSha256"))
-        val module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(plugin, standardId(item.requiredStandardString("artifact")), item.requiredStandardString("contentSha256"))
+        val plugin = pluginIdentityFromStored(item.requiredStandardString("feature"), item.requiredStandardString("archiveSha256"))
+        val module = moduleIdentityFromStored(plugin, item.requiredStandardString("artifact"), item.requiredStandardString("contentSha256"))
         return ExactExtensionRef(module, item.requiredStandardString("extensionPointId"), item.requiredStandardString("extensionId"))
     }
 

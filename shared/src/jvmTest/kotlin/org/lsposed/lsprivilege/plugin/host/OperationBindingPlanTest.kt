@@ -47,12 +47,12 @@ class OperationBindingPlanTest {
 
     private fun extension(pluginId: String, version: Long, extensionId: String): ExactExtensionRef {
         val plugin = PluginIdentity(
-            standardId("dev.fixture:$pluginId:osgifeature:$version.0.0"),
+            org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("dev.fixture", pluginId, "$version.0.0", "release"),
             version.toString().repeat(64),
         )
         return ExactExtensionRef(
             module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
-                plugin, standardId("dev.fixture:$pluginId:jar:$version.0.0"), "a".repeat(64),
+                plugin, "main", "a".repeat(64),
             ),
             extensionPointId = "lsprivilege.operationSurface",
             extensionId = extensionId,

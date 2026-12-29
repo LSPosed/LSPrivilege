@@ -216,7 +216,7 @@ class PhysicalRunCarrierTest {
             managementRevision = 19, enabled = eligible, withdrawn = listOf(withdrawn.installation), eligible = eligible,
             features = listOf(caller, selected).map {
                 PhysicalFeatureDescriptor(it.installation, it.installation.feature.encodeToByteArray().size.toLong(), "{}".encodeToByteArray(),
-                    listOf(PhysicalBundleDescriptor(it.bundle, it.sha256, it.bundle.encodeToByteArray().size.toLong(), "bundle.jar", DeclarationCatalogState.Available(listOf(declaration)))),
+                    listOf(PhysicalBundleDescriptor(it.bundle, it.sha256, it.bundle.encodeToByteArray().size.toLong(), "bundle.jar", DeclarationCatalogState.Available(listOf(declaration)), "module:${it.bundle}:${it.sha256}")),
                     DistributionOriginDiagnostic.Missing)
             }, callerDeclaration = declaration)
     }

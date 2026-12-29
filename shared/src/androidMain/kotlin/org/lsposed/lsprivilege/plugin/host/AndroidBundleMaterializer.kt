@@ -1,7 +1,5 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import org.apache.felix.utils.manifest.Parser
-import org.osgi.framework.Constants
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
@@ -19,6 +17,7 @@ internal class AndroidBundleRevision(
     val nativeAbi: String? = null,
     val nativeRoot: File? = null,
     val nativeLinkDirectory: File? = null,
+    val nativePaths: Set<String> = emptySet(),
 ) {
     val archive: File = archive.canonicalFile
     val classPathFiles: List<File> = classPathFiles.map { it.canonicalFile }
@@ -112,6 +111,8 @@ internal object AndroidBundleMaterializer {
         archive: File,
         workspaceRoot: File,
         abi: String,
+        codeRoots: List<String> = listOf("."),
+        nativePaths: Set<String> = emptySet(),
         nativeLibraries: List<AndroidNativeLibrary> = emptyList(),
         retainedInputs: AutoCloseable,
     ): MaterializedAndroidBundle {
@@ -120,17 +121,18 @@ internal object AndroidBundleMaterializer {
             Files.createDirectories(workspaceRoot.toPath())
             val output = Files.createTempDirectory(workspaceRoot.toPath(), "bundle-").toFile()
             directory = output
+            require(codeRoots.distinct().size == codeRoots.size && codeRoots.all { it.isNotBlank() }) {
+                "Captured module has invalid or repeated code roots: $location"
+            }
             val classPathRoots = JarFile(archive).use { bundle ->
-                val header = bundle.manifest?.mainAttributes?.getValue(Constants.BUNDLE_CLASSPATH) ?: "."
-                Parser.parseHeader(header).mapIndexedNotNull { index, clause ->
-                    val root = clause.name.removeSurrounding("\"")
+                codeRoots.mapIndexedNotNull { index, root ->
                     prepareRoot(bundle, archive, root, output.resolve("classpath-$index.jar"))
                 }
             }
             val nativeDirectories = prepareNative(nativeLibraries, abi, output.resolve("native"))
             return MaterializedAndroidBundle(
                 AndroidBundleRevision(location, archive, classPathRoots, nativeDirectories, abi,
-                    output.resolve("native"), output.resolve("native-links")), output, retainedInputs,
+                    output.resolve("native"), output.resolve("native-links"), nativePaths), output, retainedInputs,
             )
         } catch (failure: Throwable) {
             directory?.let { runCatching { deleteMaterializedDirectory(it) }.onFailure(failure::addSuppressed) }

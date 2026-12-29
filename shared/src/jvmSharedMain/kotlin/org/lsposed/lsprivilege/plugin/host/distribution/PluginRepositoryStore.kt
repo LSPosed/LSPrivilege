@@ -22,6 +22,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.lsposed.lsprivilege.plugin.host.PluginStoreTransactionLock
 import org.lsposed.lsprivilege.plugin.host.atomicWrite
+import org.lsposed.lsprivilege.plugin.host.projectReleaseFromStored
+import org.lsposed.lsprivilege.plugin.host.storedReleaseKey
 
 internal data class StoredRepositoryCatalogEnvelope(
     val rawCatalog: ByteArray,
@@ -440,9 +442,11 @@ private fun decodeRepositoryFeatureIdentity(value: JsonObject): RepositoryFeatur
     return RepositoryFeatureIdentity(featureId(value.requiredString("featureId")), value.requiredString("featureSha256"), value.requiredString("archiveSha256"))
 }
 private fun encodeInstalledFeatureIdentity(value: InstalledFeatureIdentity) = JsonObject(mapOf(
-    "featureId" to JsonPrimitive(value.featureId.toString()), "archiveSha256" to JsonPrimitive(value.archiveSha256),
+    "featureId" to JsonPrimitive(value.release.storedReleaseKey()), "archiveSha256" to JsonPrimitive(value.archiveSha256),
 ))
 private fun decodeInstalledFeatureIdentity(value: JsonObject): InstalledFeatureIdentity {
     require(value.keys == setOf("featureId", "archiveSha256"))
-    return InstalledFeatureIdentity(value.requiredString("archiveSha256"), featureId(value.requiredString("featureId")))
+    return InstalledFeatureIdentity(value.requiredString("archiveSha256"), projectReleaseFromStored(value.requiredString("featureId")))
 }
+
+internal fun JsonObject.requiredString(name: String): String = getValue(name).jsonPrimitive.content

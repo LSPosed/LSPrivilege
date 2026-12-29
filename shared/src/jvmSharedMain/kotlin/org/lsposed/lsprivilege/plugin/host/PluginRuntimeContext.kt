@@ -120,7 +120,7 @@ internal class ScopedPluginContext(
             // Ordinary Context services follow their caller's references, not management close.
             val scope = PluginContextScope(closeWithOwner = false)
             val loggerScope = HostLoggerScope(environment.runIdentity, closeWithOwner = false)
-            val coordinate = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.feature.groupId, plugin.feature.artifactId)
+            val coordinate = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.groupId, plugin.release.artifactId)
             val moduleScope = PluginSettingsOwner.standardScope(module)
             val storageRoot = PluginDataDomainPaths.domainRoot(requireNotNull(environment.contextRoot), domainId).resolve("storage")
             try {
@@ -141,7 +141,7 @@ internal class ScopedPluginContext(
                     scope, loggerScope, {}, routes.exactKey, settingsFile,
                     capturedResourceRoot?.toAbsolutePath()?.normalize()
                         ?: requireNotNull(environment.contextRoot).resolveSibling("plugin-resources")
-                            .resolve(plugin.feature.groupId).resolve(plugin.feature.artifactId).toAbsolutePath().normalize(),
+                            .resolve(plugin.release.groupId).resolve(plugin.release.artifactId).toAbsolutePath().normalize(),
                     capturedContextId ?: java.util.UUID.randomUUID().toString(),
                     origin,
                     routes.configuration,

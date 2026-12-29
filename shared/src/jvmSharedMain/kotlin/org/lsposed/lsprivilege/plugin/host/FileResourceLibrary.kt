@@ -203,8 +203,8 @@ internal class FileResourceLibrary(
         contract: ResourceContractId, displayName: String,
     ): ResourceRecord<Any> = runBlocking {
         // Framework JSON records must not reuse historical plugin-decoded documents.
-        val id = "pkg-json-${dataSha256(listOf(resource.module.plugin.feature.toString(),
-            resource.module.plugin.archiveSha256, resource.module.artifact.toString(),
+        val id = "pkg-json-${dataSha256(listOf(resource.module.plugin.release.toString(),
+            resource.module.plugin.archiveSha256, resource.module.moduleId,
             resource.module.contentSha256, resource.resourceId, typeId, contract.value)
             .joinToString(":").encodeToByteArray()).take(32)}"
         fun verify(record: StoredResourceRecord) {
@@ -888,10 +888,10 @@ internal data class StoredResourceOrigin(
         else -> error("unknown resource origin $kind")
     }
 
-    private fun identity() = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
-        PluginIdentity(standardId(requireNotNull(feature)), requireNotNull(archiveSha256)),
-        standardId(requireNotNull(artifact)), requireNotNull(contentSha256),
-    )
+    private fun identity(): org.lsposed.lsprivilege.plugin.api.ModuleIdentity {
+        val plugin = pluginIdentityFromStored(requireNotNull(feature), requireNotNull(archiveSha256))
+        return moduleIdentityFromStored(plugin, requireNotNull(artifact), requireNotNull(contentSha256))
+    }
 
     private fun exactRefOrNull(): ExactExtensionRef? = if (feature == null) null else ExactExtensionRef(
         identity(), requireNotNull(pointId), requireNotNull(itemId),
@@ -929,8 +929,8 @@ internal data class StoredResourceOrigin(
             itemId: String,
             pointId: String? = null,
         ) = StoredResourceOrigin(
-            kind, identity.plugin.feature.toString(), identity.plugin.archiveSha256,
-            identity.artifact.toString(), identity.contentSha256, itemId, pointId,
+            kind, identity.plugin.storedReleaseKey(), identity.plugin.archiveSha256,
+            identity.storedModuleKey(), identity.contentSha256, itemId, pointId,
         )
     }
 }

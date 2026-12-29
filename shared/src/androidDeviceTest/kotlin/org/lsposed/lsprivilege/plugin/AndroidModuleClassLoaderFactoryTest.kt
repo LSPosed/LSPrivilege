@@ -2,15 +2,12 @@ package org.lsposed.lsprivilege.plugin
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
 import org.lsposed.lsprivilege.plugin.api.PluginContext
+import org.lsposed.lsprivilege.plugin.api.PluginIdentity
+import org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity
 import org.lsposed.lsprivilege.plugin.host.AndroidModuleClassLoaderFactory
 import org.lsposed.lsprivilege.plugin.host.ModuleCodeSource
-import org.lsposed.lsprivilege.plugin.host.PluginPackageIdentity
 import org.lsposed.lsprivilege.plugin.host.RuntimeModuleId
-import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
-import org.lsposed.lsprivilege.plugin.core.PlatformModel
-import org.lsposed.lsprivilege.plugin.core.TargetModel
 import java.nio.file.Path
 import java.lang.reflect.Proxy
 import java.util.Collections
@@ -35,10 +32,9 @@ class AndroidModuleClassLoaderFactoryTest {
         val optimizedDirectory = instrumentation.targetContext.cacheDir.resolve("h2-dex").toPath()
         val loader = AndroidModuleClassLoaderFactory(optimizedDirectory).open(
             source = ModuleCodeSource(RuntimeModuleId(
-                PluginPackageIdentity(
-                    coordinate = PluginCoordinate("dev.lsprivilege.android.fixture", "h2-avd"),
-                    versionCode = 1,
-                    target = TargetModel(PlatformModel.ANDROID, ArchitectureModel.ARM64, 31),
+                PluginIdentity(
+                    PluginReleaseIdentity("dev.lsprivilege.android.fixture", "h2-avd", "1.0.0", "android"),
+                    "a".repeat(64),
                 ),
                 "main",
             ), listOf(testApk)),
@@ -62,10 +58,9 @@ class AndroidModuleClassLoaderFactoryTest {
         val optimizedDirectory = instrumentation.targetContext.cacheDir.resolve("h2-logger-dex").toPath()
         val loader = AndroidModuleClassLoaderFactory(optimizedDirectory).open(
             source = ModuleCodeSource(RuntimeModuleId(
-                PluginPackageIdentity(
-                    coordinate = PluginCoordinate("dev.lsprivilege.android.fixture", "logger-avd"),
-                    versionCode = 1,
-                    target = TargetModel(PlatformModel.ANDROID, ArchitectureModel.ARM64, 31),
+                PluginIdentity(
+                    PluginReleaseIdentity("dev.lsprivilege.android.fixture", "logger-avd", "1.0.0", "android"),
+                    "b".repeat(64),
                 ),
                 "main",
             ), listOf(testApk)),

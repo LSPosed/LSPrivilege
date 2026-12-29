@@ -3,9 +3,7 @@ package org.lsposed.lsprivilege.plugin.host
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import java.nio.file.Path
 import java.util.jar.JarFile
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.int
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginDescriptionCodec
 
 /** Loads already copied inputs; management selection and input ownership remain with the caller. */
 internal fun prepareAndroidCaller(
@@ -20,40 +18,48 @@ internal fun prepareAndroidCaller(
 ): PluginRuntimeSet.Companion.PreparedCaller {
     val factory = AndroidModuleClassLoaderFactory(dexCacheRoot)
     val platform = requireNotNull(PluginContext::class.java.classLoader)
+    val hostApi = java.util.Properties().apply {
+        requireNotNull(platform.getResourceAsStream("META-INF/lsprivilege/host-api.properties")) {
+            "Host SDK API identity is missing"
+        }.use(::load)
+    }.getProperty("contract") ?: error("Host SDK API contract is missing")
     var modules: PluginModuleRuntime? = null
     try {
         // Reject incompatible inputs before creating any loader, including dependency-only/data nodes.
         copies.forEach { copy ->
             JarFile(copy.source.toFile()).use { archive ->
-                val entry = requireNotNull(archive.getJarEntry("META-INF/lsprivilege/code-space.json"))
-                val target = archive.getInputStream(entry).bufferedReader().use {
-                    kotlinx.serialization.json.Json.parseToJsonElement(it.readText()).jsonObject
-                }.getValue("target").jsonObject
-                require(target.keys == setOf("platform", "minimumApi") &&
-                    target.getValue("platform").jsonPrimitive.content == "android") {
+                val entry = requireNotNull(archive.getJarEntry("META-INF/lsprivilege/plugin.conf")) {
+                    "Missing plugin.conf: ${copy.location}"
+                }
+                val description = PluginDescriptionCodec.decode(archive.getInputStream(entry).use { it.readBytes() }, copy.location)
+                PluginDescriptionCodec.requireHostApi(description, hostApi)
+                require(description.target.platform == "android") {
                     "IncompatiblePlatformPayload: ${copy.location} is not Android"
                 }
-                val minimum = target.getValue("minimumApi").jsonPrimitive.int
+                val minimum = description.target.minimumApi
                 require(minimum > 0 && minimum <= android.os.Build.VERSION.SDK_INT) {
                     "IncompatiblePlatformPayload: ${copy.location} requires Android API $minimum"
                 }
             }
         }
-        modules = PluginModuleRuntime.openCaptured(copies) { copy, dependencies ->
+        modules = PluginModuleRuntime.openCaptured(copies, factory::apiClassNames) { copy, dependencies ->
+            val declaredNativePaths = copy.module?.nativePaths.orEmpty()
             val native = JarFile(copy.source.toFile()).use { archive ->
                 archive.entries().asSequence().filter {
-                    !it.isDirectory && it.name.startsWith("jni/$abi/") && it.name.endsWith(".so")
+                    !it.isDirectory && it.name in declaredNativePaths && it.name.startsWith("jni/$abi/") && it.name.endsWith(".so")
                 }.map { entry ->
                     AndroidNativeLibrary(abi, copy.source.toFile(), entry.name.removePrefix("jni/$abi/"), entry.name)
                 }.toList()
             }
             val material = AndroidBundleMaterializer.materialize(
-                copy.location, copy.source.toFile(), copy.childRoot.resolve("materialized").toFile(), abi, native,
+                copy.location, copy.source.toFile(), copy.childRoot.resolve("materialized").toFile(), abi,
+                codeRoots = copy.module?.codeRoots?.map { it.path } ?: listOf("."), nativePaths = declaredNativePaths,
+                nativeLibraries = native,
                 retainedInputs = AutoCloseable { /* The enclosing captured directory owns every copied input. */ },
             )
             factory.open(material.revision, dependencies, platform, retention)
         }
-        val content = copies.associate { it.location to it.materializeContent(retention) }
+        val content = materializeReleaseContents(copies, retention)
         return PluginRuntimeSet.prepareCaller(input, modules, content, factory, environment, compatibility).also { prepared ->
             prepared.runtime.retainContainerSources(buildMap {
                 input.features.filter { it.installation in input.eligibleFeatures }.forEach { feature ->

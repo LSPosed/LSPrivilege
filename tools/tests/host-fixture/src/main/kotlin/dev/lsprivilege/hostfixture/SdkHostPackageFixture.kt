@@ -169,11 +169,11 @@ class HostFixtureVersionedProviderDefinition(private val plugin: PluginContext) 
 
     override fun open(context: PluginContext): ResourceProvider<String> {
         openCount.incrementAndGet()
-        observedVersionCode.set(plugin.plugin.versionCode)
+        observedVersionCode.set(plugin.plugin.release.version.substringBefore('.').toLong())
         return object : ResourceProvider<String> {
             override suspend fun prepare(scope: ResourceProviderScope<String>) {
                 prepareCount.incrementAndGet()
-                scope.publish("provider-${plugin.plugin.versionCode}")
+                scope.publish("provider-${plugin.plugin.release.version}")
             }
         }
     }

@@ -2,14 +2,19 @@ package org.lsposed.lsprivilege.plugin.host
 
 import java.nio.file.Path
 import java.util.Collections
+import org.lsposed.lsprivilege.plugin.api.PluginIdentity
 import org.lsposed.lsprivilege.plugin.host.distribution.sha256
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 data class RuntimeModuleId(
-    val plugin: PluginPackageIdentity,
+    val plugin: PluginIdentity,
     val moduleId: String,
 ) {
-    val coordinate: org.lsposed.lsprivilege.plugin.api.PluginCoordinate get() = plugin.coordinate
-    val versionCode: Long get() = plugin.versionCode
+    val coordinate: org.lsposed.lsprivilege.plugin.api.PluginCoordinate
+        get() = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.groupId, plugin.release.artifactId)
+    val version: String get() = plugin.release.version
 }
 
 data class ModuleCodeSource(
@@ -95,121 +100,91 @@ class PluginModuleRuntime private constructor(
     companion object {
         internal fun openCaptured(
             copies: List<StandardBundleCopy>,
+            enumerateApiClasses: (ByteArray) -> Set<String>,
             create: (StandardBundleCopy, List<ModuleRuntimeClassLoader>) -> ModuleRuntimeClassLoader,
         ): PluginModuleRuntime {
-            val json = kotlinx.serialization.json.Json
             data class Api(val digest: String, val classes: Set<String>, val bytes: ByteArray)
-            data class Projection(val copy: StandardBundleCopy, val source: String, val classes: Set<String>, val dependencies: List<String>, val api: Api?)
-            fun kotlinx.serialization.json.JsonElement.text(): String =
-                (this as kotlinx.serialization.json.JsonPrimitive).also { require(it.isString) }.content
-            fun kotlinx.serialization.json.JsonElement.strings(): List<String> =
-                (this as kotlinx.serialization.json.JsonArray).map { it.text() }
-            val projections = copies.map { copy ->
+            val uniqueCopies = copies.associateBy { it.location }
+            require(uniqueCopies.size == copies.size) { "Repeated captured module" }
+            copies.forEach { copy ->
                 verifyPreparationFile(copy.source, copy.size, copy.sha256)
-                java.util.jar.JarFile(copy.source.toFile()).use { archive ->
-                    val headers = archive.manifest?.mainAttributes
-                    require(listOf("Service-Component", "DynamicImport-Package", "Require-Bundle").none { headers?.getValue(it) != null }) {
-                        "UnsupportedRuntimeRequirement: ${copy.location} requires dynamic framework behavior"
+                requireNotNull(copy.description) { "Captured plugin.conf is absent: ${copy.location}" }
+                requireNotNull(copy.module) { "Captured module description is absent: ${copy.location}" }
+            }
+            val sourceEdges = copies.associate { copy ->
+                val module = requireNotNull(copy.module)
+                val description = requireNotNull(copy.description)
+                val dependencies = module.dependencyIds.map { id ->
+                    val dependency = description.dependencies.singleOrNull { it["id"]?.jsonPrimitive?.content == id }
+                        ?: error("Missing dependency record $id for ${copy.location}")
+                    require(module.id in dependency.getValue("sourceModules").jsonArray.map { it.jsonPrimitive.content }) {
+                        "Dependency source module differs for ${copy.location}/$id"
                     }
-                    val entry = requireNotNull(archive.getJarEntry("META-INF/lsprivilege/code-space.json")) {
-                        "Missing code-space projection: ${copy.location}"
+                    val targetRelease = dependency.getValue("release").jsonObject
+                    val targetSha = dependency.getValue("artifactSha256").jsonPrimitive.content
+                    val targetIds = dependency.getValue("modules").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+                    require(targetIds.isNotEmpty() && targetIds.distinct().size == targetIds.size) { "Invalid exact dependency module set: $id" }
+                    val matches = copies.filter { target ->
+                        val targetDescription = requireNotNull(target.description)
+                        val release = targetDescription.release
+                        target.sha256 == targetSha &&
+                            release.group == targetRelease.getValue("group").jsonPrimitive.content &&
+                            release.artifact == targetRelease.getValue("artifact").jsonPrimitive.content &&
+                            release.version == targetRelease.getValue("version").jsonPrimitive.content &&
+                            release.variant == targetRelease.getValue("variant").jsonPrimitive.content &&
+                            target.moduleId in targetIds
                     }
-                    val value = archive.getInputStream(entry).bufferedReader().use { json.parseToJsonElement(it.readText()) } as kotlinx.serialization.json.JsonObject
-                    require(value.keys == setOf("schemaVersion", "sourceSha256", "classes", "dependencies", "api", "target")) { "Unexpected code-space fields" }
-                    require(value.getValue("schemaVersion").toString() == "1") { "Unsupported code-space version" }
-                    val source = value.getValue("sourceSha256").text()
-                    val classes = value.getValue("classes").strings()
-                    val dependencies = value.getValue("dependencies").strings()
-                    require((dependencies + source).all { it.matches(Regex("[0-9a-f]{64}")) }) { "Invalid source digest" }
-                    require(classes.distinct().size == classes.size && dependencies.distinct().size == dependencies.size) { "Duplicate code-space entry" }
-                    val api = (value.getValue("api") as? kotlinx.serialization.json.JsonObject)?.let { item ->
-                        require(item.keys == setOf("path", "sha256", "classes")) { "Unexpected API projection fields" }
-                        val entryPath = item.getValue("path").text()
-                        val bytes = archive.getInputStream(requireNotNull(archive.getJarEntry(entryPath))).use { it.readBytes() }
-                        val digest = item.getValue("sha256").text()
-                        require(sha256(bytes) == digest) { "API content differs from its projection" }
-                        val names = item.getValue("classes").strings()
-                        require(names.distinct().size == names.size && names.none(classes::contains)) { "Duplicate API class" }
-                        Api(digest, names.toSet(), bytes)
+                    require(matches.map(StandardBundleCopy::moduleId).toSet() == targetIds.toSet()) {
+                        "Exact captured dependency $id is missing or ambiguous for ${copy.location}"
                     }
-                    Projection(copy, source, classes.toSet(), dependencies, api)
+                    matches
+                }.flatten()
+                copy.location to dependencies
+            }
+            val apiByOwner = copies.associateWith { copy ->
+                val types = requireNotNull(copy.module).apiTypes
+                if (types.isEmpty()) null else {
+                    val bytes = java.util.jar.JarFile(copy.source.toFile()).use { archive ->
+                        archive.getInputStream(requireNotNull(archive.getJarEntry("META-INF/lsprivilege/api.jar")) {
+                            "Missing shared API bytes for ${copy.location}"
+                        }).use { it.readBytes() }
+                    }
+                    val names = enumerateApiClasses(bytes)
+                    val projected = types.map { it.removeSuffix(".class").replace('/', '.') }.toSet()
+                    require(projected.all { it in names }) { "Shared API projection differs from API JAR for ${copy.location}" }
+                    Api(sha256(bytes), names, bytes)
                 }
             }
-            require(projections.map { it.copy.location }.distinct().size == projections.size) { "Repeated captured module" }
-            val bySource = projections.groupBy { it.source }
-            val inputs = projections.associate { it.copy.location to (it.copy to it.classes) }.toMutableMap()
-            val sourceEdges = projections.associate { projection ->
-                projection.copy.location to projection.dependencies.map { source ->
-                    val matches = bySource[source].orEmpty()
-                    require(matches.size == 1) { "Fixed dependency $source has ${matches.size} captured sources" }
-                    matches.single()
-                }
-            }
-            val edges = projections.associate { projection ->
-                projection.copy.location to (sourceEdges.getValue(projection.copy.location).map { it.copy.location } +
-                    listOfNotNull(projection.api?.let { "api:${it.digest}" }))
+            val apiNodes = apiByOwner.values.filterNotNull().groupBy(Api::digest)
+            val inputs = copies.associate { it.location to it }.toMutableMap()
+            val edges = copies.associate { copy ->
+                copy.location to (sourceEdges.getValue(copy.location).map(StandardBundleCopy::location) +
+                    listOfNotNull(apiByOwner.getValue(copy)?.let { "api:${it.digest}" }))
             }.toMutableMap()
-            projections.filter { it.api != null }.groupBy { it.api!!.digest }.forEach { (digest, aliases) ->
-                val first = aliases.first()
-                val api = requireNotNull(first.api)
-                require(aliases.all { it.api!!.classes == api.classes }) { "Shared API inventory differs" }
-                val parents = aliases.map { alias ->
-                    sourceEdges.getValue(alias.copy.location).mapNotNull { it.api?.let { api -> "api:${api.digest}" } }.toSet()
-                }.distinct()
-                require(parents.size == 1) { "Shared API has conflicting dependency identities" }
+            apiNodes.forEach { (digest, aliases) ->
+                val api = aliases.first()
+                require(aliases.all { it.bytes.contentEquals(api.bytes) && it.classes == api.classes }) { "Shared API bytes differ for digest $digest" }
+                val owners = apiByOwner.filterValues { it?.digest == digest }.keys
+                val parentSets = owners.map { owner -> sourceEdges.getValue(owner.location).mapNotNull { parent ->
+                    apiByOwner[parent]?.let { "api:${it.digest}" }
+                }.toSet() }.distinct()
+                require(parentSets.size == 1) { "Shared API has conflicting fixed dependencies" }
+                val first = owners.first()
                 val location = "api:$digest"
-                val copy = StandardBundleCopy(first.copy.id, digest, api.bytes.size.toLong(),
-                    first.copy.childRoot.resolve("shared-api"), location)
-                java.nio.file.Files.createDirectories(copy.source.parent)
-                java.nio.file.Files.write(copy.source, api.bytes, java.nio.file.StandardOpenOption.CREATE_NEW)
-                verifyPreparationFile(copy.source, copy.size, copy.sha256)
-                check(copy.source.toFile().setReadOnly()) { "Cannot make captured API read-only" }
-                inputs[location] = copy to api.classes
-                edges[location] = parents.single().toList()
+                val apiCopy = StandardBundleCopy(first.id, digest, api.bytes.size.toLong(), first.childRoot.resolve("shared-api"),
+                    location, moduleId = location)
+                java.nio.file.Files.createDirectories(apiCopy.source.parent)
+                java.nio.file.Files.write(apiCopy.source, api.bytes, java.nio.file.StandardOpenOption.CREATE_NEW)
+                verifyPreparationFile(apiCopy.source, apiCopy.size, digest)
+                check(apiCopy.source.toFile().setReadOnly()) { "Cannot make captured API read-only" }
+                inputs[location] = apiCopy
+                edges[location] = parentSets.single().toList()
             }
-            val codeLocations = inputs.filter { (_, input) ->
-                val (copy, classes) = input
-                if (classes.isNotEmpty()) true else java.util.jar.JarFile(copy.source.toFile()).use { archive ->
-                    val native = archive.entries().asSequence().any { !it.isDirectory && it.name.startsWith("jni/") && it.name.endsWith(".so") }
-                    if (!native) {
-                        // A code-free projection must agree with every declared class-path root.
-                        val roots = org.apache.felix.utils.manifest.Parser.parseHeader(
-                            archive.manifest?.mainAttributes?.getValue("Bundle-ClassPath") ?: ".")
-                        fun bytecode(name: String) = name.endsWith(".class") || name.matches(Regex("(?:.*/)?classes[0-9]*\\.dex"))
-                        roots.forEach { clause ->
-                            val root = clause.name
-                            val entry = archive.getJarEntry(root)
-                            val prefix = if (root == ".") "" else root.trimEnd('/') + "/"
-                            if (root == "." || entry?.isDirectory == true ||
-                                archive.entries().asSequence().any { it.name.startsWith(prefix) }) {
-                                require(archive.entries().asSequence().none { !it.isDirectory && it.name.startsWith(prefix) && bytecode(it.name.removePrefix(prefix)) }) {
-                                    "Code-free module contains bytecode: ${copy.location}/$root"
-                                }
-                            } else {
-                                requireNotNull(entry) { "Missing module class-path root: ${copy.location}/$root" }
-                                java.util.zip.ZipInputStream(archive.getInputStream(entry)).use { nested ->
-                                    while (true) {
-                                        val item = nested.nextEntry ?: break
-                                        require(!bytecode(item.name)) { "Code-free module contains bytecode: ${copy.location}/$root/${item.name}" }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    native
-                }
-            }.keys
-            return open(edges, codeLocations) { location, parents ->
-                val (copy, classes) = inputs.getValue(location)
-                val runtime = create(copy, parents)
-                try {
-                    require(runtime.ownedClassNames == classes) { "DEX inventory differs from code-space projection: $location" }
-                    runtime
-                } catch (failure: Throwable) {
-                    runCatching(runtime::close).onFailure(failure::addSuppressed)
-                    throw failure
-                }
-            }
+            val codeLocations = copies.filter { copy ->
+                val module = requireNotNull(copy.module)
+                module.codeRoots.isNotEmpty() || module.nativePaths.isNotEmpty()
+            }.mapTo(hashSetOf(), StandardBundleCopy::location) + apiNodes.keys.mapTo(hashSetOf()) { "api:$it" }
+            return open(edges, codeLocations) { location, parents -> create(inputs.getValue(location), parents) }
         }
 
         /** Executes a complete fixed graph; it does not discover dependencies by trying loaders. */
@@ -261,8 +236,6 @@ class PluginModuleRuntime private constructor(
     }
 }
 
-internal fun LoadedPluginModule.runtimeId() = RuntimeModuleId(plugin.identity, module.id)
-
 internal fun moduleNativeSearchPath(
     root: RuntimeModuleId,
     dependencies: Map<RuntimeModuleId, List<RuntimeModuleId>>,
@@ -285,8 +258,7 @@ internal fun moduleNativeSearchPath(
     return (ownPaths[root].orEmpty() + dependencyPaths).distinct()
 }
 
-// PluginIdentity and ModuleIdentity expose the Host-owned Feature ID contract.
-internal fun isPlatformClass(name: String): Boolean = name == "org.osgi.service.feature.ID" || PLATFORM_PREFIXES.any(name::startsWith)
+internal fun isPlatformClass(name: String): Boolean = PLATFORM_PREFIXES.any(name::startsWith)
 
 private val PLATFORM_PREFIXES = listOf(
     "java.",

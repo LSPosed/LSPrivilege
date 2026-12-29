@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.lsposed.lsprivilege.plugin.host.distribution.sha256
+import org.lsposed.lsprivilege.plugin.host.distribution.PluginDescriptionCodec
 
 /** Native names resolve inside the captured module graph, independently of class names. */
 internal class AndroidNativeLibraryScope(
@@ -23,48 +24,52 @@ internal class AndroidNativeLibraryScope(
     private data class Closure(val files: Map<String, File>, val platform: Set<String>)
 
     private val libraries: List<Library> = run {
-        val root = revision.nativeRoot?.canonicalFile
+        if (revision.nativePaths.isEmpty()) return@run emptyList()
+        val root = requireNotNull(revision.nativeRoot).canonicalFile
+        val prefix = "jni/${revision.nativeAbi}/"
+        val expected = revision.nativePaths.filter { it.startsWith(prefix) }.associateWith { path ->
+            val relative = path.removePrefix(prefix)
+            require(relative.isNotEmpty() && !File(relative).isAbsolute && relative.split('/').none { it == ".." || it.isEmpty() }) {
+                "Invalid captured native path: $path"
+            }
+            root.resolve(relative).canonicalFile.also { file ->
+                require(file.toPath().startsWith(root.toPath())) { "Native path escapes materialized root" }
+            }
+        }
+        val (declaredPaths, factsByPath) = JarFile(revision.archive).use { archive ->
+            val entry = requireNotNull(archive.getJarEntry("META-INF/lsprivilege/plugin.conf")) {
+                "Missing plugin.conf for native input: ${revision.location}"
+            }
+            val description = PluginDescriptionCodec.decode(archive.getInputStream(entry).use { it.readBytes() }, revision.location)
+            val facts = description.nativeLibraries.map { it.jsonObject }
+                .filter { it.getValue("path").jsonPrimitive.content in revision.nativePaths }
+            val byPath = facts.associateBy { it.getValue("path").jsonPrimitive.content }
+            require(byPath.size == facts.size && byPath.keys == revision.nativePaths) {
+                "Captured native path set differs from plugin.conf: ${revision.location}"
+            }
+            byPath.forEach { (path, fact) ->
+                require(fact.getValue("abi").jsonPrimitive.content == path.removePrefix("jni/").substringBefore('/')) {
+                    "Native ABI differs from plugin.conf path: $path"
+                }
+            }
+            revision.nativePaths to byPath
+        }
+        require(declaredPaths == factsByPath.keys) { "Captured native facts are incomplete" }
         val actualFiles = revision.nativeLibraryDirectories.flatMap { directory ->
             directory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".so") }
         }.map(File::getCanonicalFile)
-        val prefix = "jni/${revision.nativeAbi}/"
-        val facts = runCatching {
-            JarFile(revision.archive).use { archive ->
-                val entry = requireNotNull(archive.getJarEntry("META-INF/lsprivilege/native-libraries.json")) {
-                    "Missing native projection: ${revision.location}"
-                }
-                val document = archive.getInputStream(entry).bufferedReader().use { Json.parseToJsonElement(it.readText()).jsonObject }
-                require(document.getValue("schemaVersion").jsonPrimitive.content == "1") { "Unsupported native projection" }
-                val selected = document.getValue("libraries").jsonArray.map { it.jsonObject }
-                    .filter { it.getValue("path").jsonPrimitive.content.startsWith(prefix) }
-                selected.associateBy { fact ->
-                    val relative = fact.getValue("path").jsonPrimitive.content.removePrefix(prefix)
-                    require(relative.isNotEmpty() && !File(relative).isAbsolute && relative.split('/').none { it == ".." || it.isEmpty() }) {
-                        "Invalid projected native path: $relative"
-                    }
-                    requireNotNull(root).resolve(relative).canonicalFile.also { file ->
-                        require(file.toPath().startsWith(root.toPath())) { "Native projection escapes materialized root" }
-                    }
-                }.also { require(it.size == selected.size) { "Duplicate projected native path" } }
+        require(actualFiles.toSet() == expected.values.toSet()) { "Materialized native files differ from selected paths: ${revision.location}" }
+        expected.entries.map { (path, file) ->
+            val fact = requireNotNull(factsByPath[path])
+            val soname = fact["soname"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
+            val needed = fact.getValue("needed").jsonArray.map { it.jsonPrimitive.content }
+            val platform = fact.getValue("platform").jsonArray.map { it.jsonPrimitive.content }.toSet()
+            require(file.isFile) { "Missing fixed native file: $file" }
+            require(sha256(file.readBytes()) == fact.getValue("sha256").jsonPrimitive.content) {
+                "Native content differs from plugin.conf: $file"
             }
-        }
-        (actualFiles + facts.getOrNull().orEmpty().keys).distinct().map { file ->
-            val fact = facts.getOrNull()?.get(file)
-            val soname = runCatching { fact?.getValue("soname")?.takeUnless { it is JsonNull }?.jsonPrimitive?.content }.getOrNull()
-            val needed = runCatching { fact?.getValue("needed")?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty() }.getOrDefault(emptyList())
-            val platform = runCatching { fact?.getValue("platform")?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty().toSet() }.getOrDefault(emptySet())
-            val failure = runCatching {
-                facts.getOrThrow()
-                requireNotNull(fact) { "No native projection for ${file.name} in ${revision.location}" }
-                require(fact.getValue("abi").jsonPrimitive.content == revision.nativeAbi) { "Native ABI differs from captured selection" }
-                require(file.isFile) { "Missing fixed native file: $file" }
-                require(sha256(file.readBytes()) == fact.getValue("sha256").jsonPrimitive.content) { "Native content differs from projection: $file" }
-                fact.getValue("needed").jsonArray.forEach { it.jsonPrimitive.content }
-                fact.getValue("platform").jsonArray.forEach { it.jsonPrimitive.content }
-                fact.getValue("soname").takeUnless { it is JsonNull }?.jsonPrimitive?.content
-                require(platform.all { it in needed }) { "Platform names are not declared dependencies" }
-            }.exceptionOrNull()?.let { "NativeProjectionFailure: ${file.name}: ${it.message}" }
-            Library(file, soname, needed, platform, failure)
+            require(platform.all { it in needed }) { "Platform names are not declared dependencies" }
+            Library(file, soname, needed, platform, null)
         }
     }
 

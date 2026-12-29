@@ -203,9 +203,7 @@ internal class PluginSettingsOwner(
         private val standardStores = ConcurrentHashMap<Path, StoreEntry>()
 
         internal fun standardScope(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): String {
-            val feature = module.plugin.feature
-            val featureFamily = listOf(feature.groupId, feature.artifactId, feature.type, feature.classifier).joinToString("|")
-            return dataSha256(featureFamily.encodeToByteArray()) + "." + standardModuleScope(module)
+            return module.plugin.stableFamily + "." + standardModuleScope(module)
         }
 
     }

@@ -27,7 +27,7 @@ class PluginAttackSelectionUiStateTest {
 
         assertFalse(state.isEmpty)
         assertEquals(second.exactRef, state.requireCandidate(second.exactRef).exactRef)
-        assertEquals("attack-two · group.two:plugin-two v8", state.label(second))
+        assertEquals("attack-two · ${second.exactRef.module.plugin.release}", state.label(second))
         assertFailsWith<IllegalStateException> {
             state.requireCandidate(entry("not-shown", "other", "plugin", 1).exactRef)
         }
@@ -37,12 +37,10 @@ class PluginAttackSelectionUiStateTest {
         AttackRuntimeEntry(
             id,
             ExactExtensionRef(
-                plugin = PluginIdentity(
-                    PluginCoordinate(groupId, pluginId),
-                    versionCode,
-                    PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.ARM64, 26),
+                module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
+                    PluginIdentity(org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(groupId, pluginId, versionCode.toString(), "release"), "a".repeat(64)),
+                    "main", "b".repeat(64),
                 ),
-                moduleId = "main",
                 extensionPointId = "lsprivilege.attack",
                 extensionId = id,
             ),

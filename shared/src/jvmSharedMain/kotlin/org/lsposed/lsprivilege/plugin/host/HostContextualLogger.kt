@@ -21,9 +21,9 @@ internal data class PluginLogIdentity(
         require(runGeneration == null || runGeneration >= 0)
     }
     fun reservedContext(): Map<String, String> = buildMap {
-        put("lsprivilege.plugin.feature", module.plugin.feature.toString())
+        put("lsprivilege.plugin.release", "${module.plugin.release.groupId}:${module.plugin.release.artifactId}:${module.plugin.release.variant}:${module.plugin.release.version}")
         put("lsprivilege.plugin.archiveSha256", module.plugin.archiveSha256)
-        put("lsprivilege.module.artifact", module.artifact.toString())
+        put("lsprivilege.module.id", module.moduleId)
         put("lsprivilege.module.contentSha256", module.contentSha256)
         put(DOMAIN_ID, domainId)
         if (runId != null) {

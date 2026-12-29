@@ -15,14 +15,13 @@ class PluginRuntimeContractsTest {
 
     @Test
     fun `failure identity cannot cross plugin ownership`() {
-        val features = java.util.ServiceLoader.load(org.osgi.service.feature.FeatureService::class.java).first()
-        val plugin = PluginIdentity(features.getIDfromMavenCoordinates("dev.fixture:fixture:osgifeature:1.0.0"), "a".repeat(64))
-        val other = PluginIdentity(features.getIDfromMavenCoordinates("dev.other:fixture:osgifeature:1.0.0"), "b".repeat(64))
+        val plugin = PluginIdentity(PluginReleaseIdentity("dev.fixture", "fixture", "1.0.0", "release"), "a".repeat(64))
+        val other = PluginIdentity(PluginReleaseIdentity("dev.other", "fixture", "1.0.0", "release"), "b".repeat(64))
 
         assertThrows(IllegalArgumentException::class.java) {
             PluginFailure(
                 plugin,
-                ModuleIdentity(other, features.getIDfromMavenCoordinates("dev.other:main:jar:1.0.0"), "c".repeat(64)),
+                ModuleIdentity(other, "main", "c".repeat(64)),
                 "operation",
                 PluginFailurePhase.CONSTRUCT,
                 "failed",

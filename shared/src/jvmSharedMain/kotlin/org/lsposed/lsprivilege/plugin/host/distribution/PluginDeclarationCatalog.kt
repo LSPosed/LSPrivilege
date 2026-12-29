@@ -1,13 +1,11 @@
 package org.lsposed.lsprivilege.plugin.host.distribution
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.*
-import org.osgi.service.feature.FeatureExtension
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
+import org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity
 import org.lsposed.lsprivilege.plugin.api.internal.ResourceDataSchema
-
-internal const val DECLARATION_RESOURCE = "META-INF/lsprivilege/declarations.json"
-internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
 
 @Serializable internal data class DeclarationContract(val kind: String, val id: String, val type: String)
 @Serializable internal data class DeclarationShape(val format: String, val status: String, val value: String?, val gaps: List<String>,
@@ -20,12 +18,13 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
     val displayNameKey: String?, val domains: List<String>, val cardinality: String?, val contract: DeclarationContract?,
     val shape: DeclarationShape, val publication: DeclarationPublication?, val callables: List<DeclarationCallable>,
     val resourceReader: DeclarationResourceReader? = null,
-    val resourceCodec: ResourceDataSchema? = null)
-@Serializable internal data class ResourceCodecDeclaration(val contract: String, val contribution: String)
+    val resourceCodec: ResourceDataSchema? = null,
+    val moduleId: String = "main")
+@Serializable internal data class ResourceCodecDeclaration(val contract: String, val contribution: String, val moduleId: String = "main")
 @Serializable internal data class PackagedResourceDeclaration(val id: String, val resource: String, val contract: String,
-    val displayName: String, val mediaType: String)
+    val displayName: String, val mediaType: String, val moduleId: String = "main")
 @Serializable internal data class PackagedArtifactDeclaration(val id: String, val resource: String, val kind: String,
-    val displayName: String, val mediaType: String)
+    val displayName: String, val mediaType: String, val moduleId: String = "main")
 @Serializable internal data class PackageDataDeclarations(val schemaVersion: Long = 1,
     val canonicalCodecs: List<ResourceCodecDeclaration> = emptyList(),
     val codecs: List<ResourceCodecDeclaration> = emptyList(),
@@ -42,89 +41,66 @@ internal const val DECLARATION_EXTENSION = "lsprivilege.declarations"
     @Serializable data class MalformedProjection(val reason: String, val reported: JsonElement? = null, val actual: JsonElement? = null) : DeclarationCatalogState
 }
 
-internal data class BundleDeclarationCatalog(val bundleId: String, val bundle: DistributionBundle, val state: DeclarationCatalogState)
-internal data class FeatureDeclarationCatalog(val featureId: String, val bundles: List<BundleDeclarationCatalog>)
+internal data class BundleDeclarationCatalog(val moduleId: String, val bundle: DistributionBundle, val state: DeclarationCatalogState)
+internal data class PluginReleaseDeclarationCatalog(val release: PluginReleaseIdentity, val modules: List<BundleDeclarationCatalog>)
 
 /** The only business schema decoder. Standard installation validity and business selection are separate. */
 internal object PluginDeclarationCatalog {
     private val json = Json { ignoreUnknownKeys = false }
     private val domains = ExecutionDomain.entries.map { it.name }.toSet()
 
-    fun read(distribution: InstalledPluginDistribution): List<FeatureDeclarationCatalog> = distribution.features.map { feature ->
-        val extension = feature.extensions[DECLARATION_EXTENSION]
-        var envelope: JsonElement? = null
-        var failure: DeclarationCatalogState? = null
-        var reported = emptyMap<String, JsonElement>()
-        if (extension == null) failure = DeclarationCatalogState.MissingProjection("Feature has no declaration extension")
-        else try {
-            require(extension.type == FeatureExtension.Type.JSON && extension.kind == FeatureExtension.Kind.OPTIONAL) { "Declaration extension must be OPTIONAL JSON" }
-            envelope = json.parseToJsonElement(extension.json)
-            val version = version(envelope)
-            if (version != 1L) failure = DeclarationCatalogState.UnsupportedVersion(version, envelope)
-            else {
-                val root = envelope.jsonObject
-                require(root.keys == setOf("schemaVersion", "bundles")) { "Unknown declaration envelope fields" }
-                val entries = root.getValue("bundles").jsonArray.map { element ->
-                    val entry = element.jsonObject
-                    require(entry.keys == setOf("id", "projection")) { "Unknown bundle projection envelope fields" }
-                    entry.getValue("id").jsonPrimitive.content to entry.getValue("projection")
-                }
-                require(entries.map { it.first }.distinct().size == entries.size) { "Repeated bundle projection ID" }
-                require(entries.map { it.first }.toSet() == feature.bundles.map { it.id.toString() }.toSet()) { "Projection bundle membership differs from Feature" }
-                reported = entries.toMap()
-            }
-        } catch (error: Exception) {
-            failure = DeclarationCatalogState.MalformedProjection(error.message.orEmpty(), envelope)
-        }
-        FeatureDeclarationCatalog(feature.id.toString(), feature.bundles.map { member ->
-            val bundle = distribution.bundleFor(member.id)
-            val state = failure ?: decode(reported.getValue(member.id.toString()), bundle.declarationProjection)
-            BundleDeclarationCatalog(member.id.toString(), bundle, state)
+    fun read(distribution: InstalledPluginDistribution): List<PluginReleaseDeclarationCatalog> = distribution.releases.map { release ->
+        PluginReleaseDeclarationCatalog(release.identity, release.moduleIds.map { moduleId ->
+            val bundle = distribution.bundleFor(release.identity, moduleId)
+            BundleDeclarationCatalog(moduleId, bundle,
+                decode(bundle.description.declarations, bundle.description.data, bundle.module.id))
         })
     }
 
-    private fun decode(reported: JsonElement, bytes: ByteArray?): DeclarationCatalogState {
-        var actual: JsonElement? = null
+    private fun decode(declarations: JsonElement?, data: JsonElement?, moduleId: String): DeclarationCatalogState {
+        var actual: JsonElement? = declarations
         return try {
-            if (bytes == null) {
-                if (reported == JsonNull) DeclarationCatalogState.MissingProjection("Bundle has no KSP declaration projection")
-                else DeclarationCatalogState.MalformedProjection("Feature claims a projection absent from its bundle", reported)
+            if (declarations == null || declarations == JsonNull) {
+                DeclarationCatalogState.MissingProjection("plugin.conf has no declarations projection")
             } else {
-                actual = json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
-                val actualVersion = version(actual)
-                when {
-                    actualVersion != 1L -> DeclarationCatalogState.UnsupportedVersion(actualVersion, actual)
-                    reported == JsonNull -> DeclarationCatalogState.MissingProjection("Feature has no copy of the bundle projection", actual)
-                    version(reported) != 1L -> DeclarationCatalogState.UnsupportedVersion(version(reported), reported)
-                    actual != reported -> DeclarationCatalogState.MalformedProjection("Feature projection differs from the verified bundle projection", reported, actual)
-                    else -> {
-                        val projection = json.decodeFromJsonElement(BundleDeclarationProjection.serializer(), actual)
-                        projection.declarations.forEach(::validate)
-                        val keys = projection.declarations.map { listOf(it.kind, it.id, it.type,
-                            if (it.kind == "contribution") it.publication?.publicationId.orEmpty() else "") }
-                        require(keys.distinct().size == keys.size) { "Repeated business declaration identity" }
-                        validateData(projection.data, projection.declarations)
-                        DeclarationCatalogState.Available(projection.declarations, projection.data)
-                    }
+                val elements = declarations as? JsonArray ?: error("plugin.conf declarations must be an array")
+                val all = json.decodeFromJsonElement(ListSerializer(StaticPluginDeclaration.serializer()), elements)
+                require(all.map { listOf(it.moduleId, it.kind, it.id, it.type,
+                    if (it.kind == "contribution") it.publication?.publicationId.orEmpty() else "") }.distinct().size == all.size) {
+                    "Repeated business declaration identity"
                 }
+                val selected = all.filter { it.moduleId == moduleId }
+                selected.forEach(::validate)
+                val packageData = if (data == null || data == JsonNull) PackageDataDeclarations()
+                    else json.decodeFromJsonElement(PackageDataDeclarations.serializer(), data)
+                val scopedData = packageData.copy(
+                    canonicalCodecs = packageData.canonicalCodecs.filter { it.moduleId == moduleId },
+                    codecs = packageData.codecs.filter { it.moduleId == moduleId },
+                    artifacts = packageData.artifacts.filter { it.moduleId == moduleId },
+                    resources = packageData.resources.filter { it.moduleId == moduleId },
+                )
+                validateData(scopedData, selected, moduleId)
+                DeclarationCatalogState.Available(selected, scopedData)
             }
         } catch (error: Exception) {
-            DeclarationCatalogState.MalformedProjection(error.message.orEmpty(), reported, actual)
+            val unsupported = runCatching { version(requireNotNull(data)) }.getOrNull()
+            if (unsupported != null && unsupported != 1L) DeclarationCatalogState.UnsupportedVersion(unsupported, requireNotNull(data))
+            else DeclarationCatalogState.MalformedProjection(error.message.orEmpty(), actual, actual)
         }
     }
 
-    private fun validateData(data: PackageDataDeclarations, declarations: List<StaticPluginDeclaration>) {
+    private fun validateData(data: PackageDataDeclarations, declarations: List<StaticPluginDeclaration>, moduleId: String) {
         require(data.schemaVersion == 1L) { "Unsupported package data schema: ${data.schemaVersion}" }
         require(data.canonicalCodecs.map { it.contract }.distinct().size == data.canonicalCodecs.size) { "Duplicate canonical contract" }
         require(data.artifacts.map { it.id }.distinct().size == data.artifacts.size) { "Duplicate packaged Artifact id" }
         data.artifacts.forEach {
-            require(listOf(it.id, it.resource, it.kind, it.displayName, it.mediaType).all(String::isNotBlank)) {
+            require(listOf(it.id, it.resource, it.kind, it.displayName, it.mediaType).all(String::isNotBlank) && it.moduleId == moduleId) {
                 "Invalid packaged Artifact: ${it.id}"
             }
         }
         require(data.resources.map { it.id }.distinct().size == data.resources.size) { "Duplicate packaged Resource id" }
         data.resources.forEach {
-            require(listOf(it.id, it.resource, it.contract, it.displayName, it.mediaType).all(String::isNotBlank)) {
+            require(listOf(it.id, it.resource, it.contract, it.displayName, it.mediaType).all(String::isNotBlank) && it.moduleId == moduleId) {
                 "Invalid packaged Resource: ${it.id}"
             }
         }
@@ -133,7 +109,7 @@ internal object PluginDeclarationCatalog {
         val supports = data.canonicalCodecs + data.codecs
         require(supports.distinct().size == supports.size) { "Duplicate codec support declaration" }
         supports.forEach {
-            require(it.contract.isNotBlank() && it.contribution.isNotBlank()) { "Blank codec support declaration" }
+            require(it.contract.isNotBlank() && it.contribution.isNotBlank() && it.moduleId == moduleId) { "Invalid codec support declaration" }
             val codec = publication(it.contribution)
             require(codec.kind == "contribution" && codec.resourceCodec != null) { "Codec lacks typed contribution facts" }
         }
@@ -148,6 +124,7 @@ internal object PluginDeclarationCatalog {
 
     private fun validate(declaration: StaticPluginDeclaration) {
         require(declaration.kind in setOf("operation", "extension-point", "contribution") && declaration.id.isNotBlank() && declaration.type.isNotBlank()) { "Invalid business declaration" }
+        require(declaration.moduleId.isNotBlank()) { "Invalid declaration module identity" }
         require(declaration.domains.distinct().size == declaration.domains.size && declaration.domains.all { it in domains }) { "Invalid declaration domains" }
         require(declaration.shape.format == "canonical-callable-v1" && declaration.shape.status in setOf("AVAILABLE", "UNAVAILABLE")) { "Unknown shape projection" }
         require(if (declaration.shape.status == "AVAILABLE") declaration.shape.value != null && declaration.shape.gaps.isEmpty()

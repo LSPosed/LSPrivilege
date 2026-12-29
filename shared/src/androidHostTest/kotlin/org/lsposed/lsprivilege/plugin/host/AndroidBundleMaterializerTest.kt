@@ -54,7 +54,7 @@ class AndroidBundleMaterializerTest {
             AndroidNativeLibrary("arm64-v8a", raw, "libextra.so"),
         )
         var releases = 0
-        val prepared = AndroidBundleMaterializer.materialize("native", bundle, temporary.newFolder(), "arm64-v8a", selected, AutoCloseable { releases++ })
+        val prepared = AndroidBundleMaterializer.materialize("native", bundle, temporary.newFolder(), "arm64-v8a", nativeLibraries = selected, retainedInputs = AutoCloseable { releases++ })
         assertEquals(listOf(bundle.canonicalFile), prepared.revision.classPathFiles)
         val directory = prepared.revision.nativeLibraryDirectories.single()
         assertEquals("entry", directory.resolve("libentry.so").readText())
@@ -91,7 +91,7 @@ class AndroidBundleMaterializerTest {
         var releases = 0
         val failure = runCatching {
             AndroidBundleMaterializer.materialize("failure", bundle, workspace, "arm64-v8a",
-                listOf(AndroidNativeLibrary("arm64-v8a", bundle, "libmissing.so", "missing")), AutoCloseable { releases++ })
+                nativeLibraries = listOf(AndroidNativeLibrary("arm64-v8a", bundle, "libmissing.so", "missing")), retainedInputs = AutoCloseable { releases++ })
         }.exceptionOrNull()
         assertTrue(failure is IllegalArgumentException)
         assertEquals(1, releases)

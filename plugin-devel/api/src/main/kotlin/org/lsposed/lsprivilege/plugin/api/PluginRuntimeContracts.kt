@@ -29,19 +29,49 @@ data class PluginCoordinate(
 }
 
 data class PluginIdentity(
-    val feature: org.osgi.service.feature.ID,
+    val release: PluginReleaseIdentity,
     val archiveSha256: String,
 ) {
-    init { ApiValidation.sha256(archiveSha256) }
+    /** Version independent storage family for ordinary Context state. */
+    val stableFamily: String get() = familyHash("${release.groupId}|${release.artifactId}|osgifeature|android")
+
+    init {
+        ApiValidation.sha256(archiveSha256)
+    }
+}
+
+data class PluginReleaseIdentity(
+    val groupId: String,
+    val artifactId: String,
+    val version: String,
+    val variant: String,
+) {
+    init {
+        ApiValidation.manifestId(groupId, "release group")
+        ApiValidation.manifestId(artifactId, "release artifact")
+        require(version.isNotBlank() && version.none(Char::isWhitespace)) { "release version must be nonempty and contain no spaces" }
+        ApiValidation.manifestId(variant, "release variant")
+    }
 }
 
 data class ModuleIdentity(
     val plugin: PluginIdentity,
-    val artifact: org.osgi.service.feature.ID,
+    val moduleId: String,
     val contentSha256: String,
 ) {
-    init { ApiValidation.sha256(contentSha256) }
+    /** Version independent storage family for this release module. */
+    val stableFamily: String get() = if (moduleId == "main")
+        familyHash("${plugin.release.groupId}|${plugin.release.artifactId}|jar|android")
+    else familyHash("${plugin.release.groupId}|${plugin.release.artifactId}|plugin-module|$moduleId")
+
+    init {
+        ApiValidation.manifestId(moduleId, "module id")
+        ApiValidation.sha256(contentSha256)
+    }
 }
+
+private fun familyHash(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
+    .digest(value.encodeToByteArray()).joinToString("") { "%02x".format(it) }
 
 class ExtensionPointName<T : Any>(
     val name: String,

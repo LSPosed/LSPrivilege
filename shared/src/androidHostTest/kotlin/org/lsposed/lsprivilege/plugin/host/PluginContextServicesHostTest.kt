@@ -165,8 +165,8 @@ class PluginContextServicesHostTest {
     }
 
     private fun module(version: String) = ModuleIdentity(
-        PluginIdentity(standardId("dev.fixture:context:osgifeature:android:$version"), "a".repeat(64)),
-        standardId("dev.fixture:main:jar:android:$version"), "b".repeat(64),
+        PluginIdentity(org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("dev.fixture", "context", version, "release"), "a".repeat(64)),
+        "main", "b".repeat(64),
     )
 
     private fun storage(root: Path, content: String) = PluginStorageImpl(PluginCoordinate("dev.fixture", "context"),

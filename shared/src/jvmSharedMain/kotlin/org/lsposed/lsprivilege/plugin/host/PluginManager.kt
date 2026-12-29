@@ -1,32 +1,17 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
-import org.lsposed.lsprivilege.plugin.core.DependencyModel
-import org.lsposed.lsprivilege.plugin.core.ExtensionPointCardinalityModel
-import org.lsposed.lsprivilege.plugin.core.ExtensionModel
-import org.lsposed.lsprivilege.plugin.core.ExtensionPointModel
-import org.lsposed.lsprivilege.plugin.core.ModuleModel
-import org.lsposed.lsprivilege.plugin.core.OperationSurfaceBeanModel
 
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
-import java.util.IdentityHashMap
 import java.util.UUID
 import kotlinx.serialization.json.jsonPrimitive
-import org.lsposed.lsprivilege.plugin.host.distribution.FixedPluginArchive
-import org.lsposed.lsprivilege.plugin.host.distribution.PathPluginArchiveSource
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSource
-import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveStager
-import org.lsposed.lsprivilege.plugin.host.distribution.PluginInstallTransactionStore
-import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceDiagnostic
-import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceRecord
-import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceStore
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginDownloadTicket
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryAuditStore
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryCatalogCoordinator
@@ -46,8 +31,8 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicy
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicyStore
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginDistributionStorage
 import org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution
-import org.osgi.service.feature.ID
 import org.apache.maven.artifact.versioning.ComparableVersion
+import org.osgi.service.feature.ID
 import org.lsposed.lsprivilege.plugin.host.distribution.RepositoryFeatureIdentity
 import org.lsposed.lsprivilege.plugin.host.distribution.StaticPluginDeclaration
 import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
@@ -63,21 +48,14 @@ internal sealed interface BundledDistributionImportResult {
 
 class PluginManager(
     private val root: Path,
-    private val compatibility: HostCompatibility,
-    private val retention: InstalledDirectoryRetention = InstalledDirectoryRetention(root.resolve("plugins")),
     maximumConcurrentPluginDownloads: Int = 2,
     private val maximumPluginArchiveLength: Long = DEFAULT_MAXIMUM_PLUGIN_ARCHIVE_LENGTH,
 ) {
-    private val installer = PluginPackageInstaller(root, compatibility, retention)
-    private val scanner = PluginInventoryScanner(root)
-    private val registry = PluginRegistry(root)
     private val selections = PluginSelectionStore(root)
     private val activations = PluginActivationStore(root)
     private val shortcuts = PluginShortcutStore(root)
     private val archiveStager = PluginArchiveStager(root)
     private val distributions = PluginDistributionStorage(root)
-    private val provenance = PluginProvenanceStore(root)
-    private val installTransactions = PluginInstallTransactionStore(root, provenance)
     private val repositoryConfigs = PluginRepositoryConfigStore(root)
     private val repositoryCatalogs = PluginRepositoryCatalogStore(root)
     private val repositoryCoordinator = PluginRepositoryCatalogCoordinator(repositoryConfigs, repositoryCatalogs)
@@ -87,34 +65,10 @@ class PluginManager(
     )
     private val updatePolicies = PluginUpdatePolicyStore(root)
     private val repositoryAudit = PluginRepositoryAuditStore(root)
-    private val disabled = DisabledPluginsStore(root)
-    private val startup = PluginStartupRecovery(root)
     private val stateLock = root.resolve("plugin-state.lock")
-    private val startupAttempts = IdentityHashMap<PluginSet, String>()
-    internal var afterRegistryRefreshForTest: (() -> Unit)? = null
 
     init {
         require(maximumPluginArchiveLength >= 0) { "plugin archive byte limit must not be negative" }
-    }
-
-    fun installExternal(archive: Path): InstalledPluginPackage = installSource(
-        PathPluginArchiveSource(
-            archive,
-            PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER),
-        ),
-    )
-
-    internal fun installSource(
-        source: PluginArchiveSource,
-        maximumLength: Long = maximumPluginArchiveLength,
-        isCanceled: () -> Boolean = { false },
-        onProgress: (Long) -> Unit = {},
-    ): InstalledPluginPackage = mutateState {
-        val recoveryFailures = recoverInstallationTransactions()
-        require(recoveryFailures.isEmpty()) {
-            "pending plugin install transactions must recover before install: ${recoveryFailures.joinToString("; ")}"
-        }
-        archiveStager.stage(source, maximumLength, isCanceled, onProgress).use(::installFixedArchive)
     }
 
     internal fun installDistribution(
@@ -125,7 +79,7 @@ class PluginManager(
     ): InstalledPluginDistribution = mutateState {
         selections.featureManagementForMutation()
         val installed = prepareDistributionContent(source, maximumLength, isCanceled, onProgress)
-        val restored = installed.features.mapTo(hashSetOf()) { InstalledFeatureIdentity(installed.archiveSha256, it.id) }
+        val restored = installed.releases.mapTo(hashSetOf()) { InstalledFeatureIdentity(installed.archiveSha256, it.identity) }
         selections.updateFeatureManagement { it.copy(withdrawn = it.withdrawn - restored) }
         installed
     }
@@ -142,7 +96,7 @@ class PluginManager(
             val withdrawn = management.withdrawn
                 .asSequence()
                 .filter { it.archiveSha256 == archive.sha256 }
-                .mapTo(hashSetOf()) { it.featureId }
+                .mapTo(hashSetOf()) { it.release }
             val installed = distributions.importBundled(archive, withdrawn)
             if (installed == null) {
                 BundledDistributionImportResult.SkippedWithdrawn
@@ -224,31 +178,32 @@ class PluginManager(
             "selected caller is not in the installed, globally enabled domain intersection")
         val declaration = standardCallerDeclaration(caller, installed)
         val features = stored.record.visibleFeatures.filter { it in installed }
-            .sortedWith(compareBy<InstalledFeatureIdentity> { it.featureId.toString() }.thenBy { it.archiveSha256 }).map { identity ->
+            .sortedWith(compareBy<InstalledFeatureIdentity> { it.release.toString() }.thenBy { it.archiveSha256 }).map { identity ->
             val distribution = installed.getValue(identity)
-            val feature = distribution.features.single { it.id == identity.featureId }
-            val catalog = distribution.declarationCatalog.single { it.featureId == identity.featureId.toString() }
+            val release = distribution.releases.single { it.identity == identity.release }
+            val catalog = distribution.declarationCatalog.single { it.release == identity.release }
             StandardPreparationFeature(identity, distribution.archiveLength, distribution.directory.resolve("archive.zip"),
-                distributions.featureContent(distribution, identity.featureId), feature.bundles.map { member ->
-                    val bundle = catalog.bundles.single { it.bundleId == member.id.toString() }
-                    StandardPreparationBundle(member.id, bundle.bundle.sha256, bundle.bundle.size, bundle.bundle.path,
-                        distribution.bundleFile(bundle.bundle), bundle.state)
+                distributions.releaseContent(distribution, identity.release), release.moduleIds.map { moduleId ->
+                    val bundle = catalog.modules.single { it.moduleId == moduleId }
+                    StandardPreparationBundle(moduleId, bundle.bundle.sha256, bundle.bundle.size, bundle.bundle.path,
+                        distribution.bundleFile(bundle.bundle), bundle.state, bundle.bundle.description, bundle.bundle.module,
+                        identity.archiveSha256)
                 }, distribution.origin)
         }
         return StandardPreparationInput(stored, management, features, eligible, excluded, declaration)
     }
 
     private fun standardFeatureInstallations(inventory: List<InstalledPluginDistribution>): Map<InstalledFeatureIdentity, InstalledPluginDistribution> =
-        inventory.flatMap { distribution -> distribution.features.map { feature ->
-            InstalledFeatureIdentity(distribution.archiveSha256, feature.id) to distribution
+        inventory.flatMap { distribution -> distribution.releases.map { release ->
+            InstalledFeatureIdentity(distribution.archiveSha256, release.identity) to distribution
         } }.toMap()
 
     private fun standardCallerDeclaration(caller: StandardPublicationRef,
         installed: Map<InstalledFeatureIdentity, InstalledPluginDistribution>): StaticPluginDeclaration {
         val distribution = installed[caller.installation] ?: throw StandardPreparationException(
             StandardPreparationFailureCode.CALLER_DECLARATION_UNAVAILABLE, "caller Feature installation is missing")
-        val catalog = distribution.declarationCatalog.single { it.featureId == caller.installation.featureId.toString() }
-        val bundle = catalog.bundles.singleOrNull { it.bundleId == caller.bundleId.toString() && it.bundle.sha256 == caller.bundleSha256 }
+        val catalog = distribution.declarationCatalog.single { it.release == caller.installation.release }
+        val bundle = catalog.modules.singleOrNull { it.moduleId == caller.bundleId && it.bundle.sha256 == caller.bundleSha256 }
         val declarations = (bundle?.state as? DeclarationCatalogState.Available)?.declarations.orEmpty()
         return declarations.singleOrNull { it.kind == caller.kind && it.id == caller.declarationId && it.publication?.publicationId == caller.publicationId }
             ?: throw StandardPreparationException(StandardPreparationFailureCode.CALLER_DECLARATION_UNAVAILABLE,
@@ -280,10 +235,10 @@ class PluginManager(
         val state = selections.featureManagementForMutation()
         val original = requireInstalledFeature(from)
         require(from !in state.withdrawn) { "cannot replace a withdrawn Feature installation" }
-        require(sameFeatureFamily(from.featureId, to.featureId)) { "replacement must have the same Feature group/artifact/type/classifier" }
+        require(sameFeatureFamily(from.release, to.release)) { "replacement must have the same project release family" }
         if (from == to) return@mutateState original
         val replacement = prepareDistributionContent(source, maximumLength, isCanceled, onProgress, to.archiveSha256)
-        require(replacement.features.any { it.id == to.featureId }) { "replacement archive does not contain the exact target Feature" }
+        require(replacement.releases.any { it.identity == to.release }) { "replacement archive does not contain the exact target release" }
         selections.updateFeatureManagement { previous ->
             FeatureManagementState(
                 enabled = (previous.enabled - from) + if (from in previous.enabled) setOf(to) else emptySet(),
@@ -295,11 +250,16 @@ class PluginManager(
 
     private fun requireInstalledFeature(identity: InstalledFeatureIdentity): InstalledPluginDistribution =
         requireNotNull(distributions.inventory().singleOrNull { installed ->
-            installed.archiveSha256 == identity.archiveSha256 && installed.features.any { it.id == identity.featureId }
+            installed.archiveSha256 == identity.archiveSha256 && installed.releases.any { it.identity == identity.release }
         }) { "missing or invalid exact Feature installation" }
 
-    private fun sameFeatureFamily(first: ID, second: ID): Boolean = first.groupId == second.groupId &&
-        first.artifactId == second.artifactId && first.type == second.type && first.classifier == second.classifier
+    private fun projectRelease(id: ID) = org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(
+        id.groupId, id.artifactId, id.version, "release",
+    )
+
+    private fun sameFeatureFamily(first: org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity,
+        second: org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity): Boolean =
+        first.groupId == second.groupId && first.artifactId == second.artifactId && first.variant == second.variant
 
     internal fun putRepositoryConfig(
         config: PluginRepositoryConfig,
@@ -336,7 +296,7 @@ class PluginManager(
         if (request.replaceFrom != null && !automaticReplacement) {
             requireInstalledFeature(request.replaceFrom)
             require(request.replaceFrom !in selections.featureManagementForMutation().withdrawn) { "cannot replace a withdrawn Feature installation" }
-            require(sameFeatureFamily(request.replaceFrom.featureId, request.identity.featureId)) { "replacement Feature family differs" }
+            require(sameFeatureFamily(request.replaceFrom.release, projectRelease(request.identity.featureId))) { "replacement release family differs" }
         }
         val rejection = when {
             automaticReplacement -> "Feature replacement requires an explicit request"
@@ -347,7 +307,7 @@ class PluginManager(
             entry.archiveLength > maximumPluginArchiveLength -> "candidate archive exceeds the Host byte limit"
             !request.explicit && !policy.automaticDownload -> "automatic download is disabled"
             automaticProvenanceFailure != null -> automaticProvenanceFailure
-            current != null && ComparableVersion(request.identity.featureId.version) < ComparableVersion(current.featureId.version) &&
+            current != null && ComparableVersion(request.identity.featureId.version) < ComparableVersion(current.release.version) &&
                 !request.allowDowngrade && !policy.allowDowngrade -> "downgrade is not allowed"
             else -> null
         }
@@ -403,11 +363,11 @@ class PluginManager(
             val candidate = ticket.entry.identity
             val installed = prepareDistributionContent(source, minOf(maximumLength, maximumPluginArchiveLength),
                 isCanceled, onProgress, candidate.archiveSha256)
-            distributions.requireFeatureContent(installed, candidate.featureId, candidate.featureSha256)
+            distributions.requireReleaseContent(installed, projectRelease(candidate.featureId), candidate.featureSha256)
             val from = ticket.replaceFrom
             if (from != null) {
                 requireInstalledFeature(from)
-                require(sameFeatureFamily(from.featureId, candidate.featureId)) { "replacement Feature family differs" }
+                require(sameFeatureFamily(from.release, projectRelease(candidate.featureId))) { "replacement release family differs" }
             }
             selections.updateFeatureManagement { state ->
                 if (from == null) state.copy(withdrawn = state.withdrawn - candidate.installation) else {
@@ -423,86 +383,6 @@ class PluginManager(
     }
 
     internal fun cancelRepositoryDownload(downloadId: String): Boolean = repositoryDownloads.cancel(downloadId)
-
-    fun installBundled(archives: Collection<Path>): List<InstalledPluginPackage> = PluginStoreTransactionLock.withLock(root) {
-        val installed = archives.map { archive ->
-            installSource(
-                PathPluginArchiveSource(
-                    archive,
-                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED),
-                ),
-            )
-        }
-        mutateState {
-            selections.reconcileBundled(
-                inventory = scanner.scan(),
-                bundledIdentities = installed.map { it.identity }.toSet(),
-                compatibility = compatibility,
-                disabled = disabled.read(),
-            )
-        }
-        installed
-    }
-
-    fun setDisabled(coordinates: Set<PluginCoordinate>) = mutateState { disabled.replace(coordinates) }
-
-    fun setGloballyEnabled(identity: PluginPackageIdentity, enabled: Boolean) = mutateState {
-        if (enabled) {
-            val installed = requireNotNull(scanner.scan().find(identity)) {
-                "cannot enable a missing or invalid plugin package"
-            }
-            require(compatibility.accepts(installed.admitted)) { "cannot enable an incompatible plugin package" }
-            selections.enable(identity)
-        } else {
-            selections.disable(identity)
-        }
-    }
-
-    fun repairDisabled(coordinates: Set<PluginCoordinate>) = mutateState { disabled.repair(coordinates) }
-
-    fun select(identity: PluginPackageIdentity, source: PluginSelectionSource) = mutateState {
-        val installed = requireNotNull(scanner.scan().find(identity)) {
-            "cannot select a missing or invalid plugin package"
-        }
-        require(compatibility.accepts(installed.admitted)) { "cannot select an incompatible plugin package" }
-        val previous = selections.readAll().selections[identity.coordinate]
-        selections.write(
-            PluginSelection(
-                coordinate = identity.coordinate,
-                selected = identity,
-                lastKnownGood = previous?.lastKnownGood,
-                source = source,
-            ),
-        )
-    }
-
-    fun rollbackToLastKnownGood(coordinate: PluginCoordinate): InstalledPluginPackage = mutateState {
-        val current = requireNotNull(selections.readAll().selections[coordinate]) {
-            "plugin has no selection state"
-        }
-        val identity = requireNotNull(current.lastKnownGood) { "plugin has no last-known-good identity" }
-        val installed = requireNotNull(scanner.scan().find(identity)) {
-            "last-known-good payload is missing or invalid"
-        }
-        require(compatibility.accepts(installed.admitted)) { "last-known-good payload is incompatible" }
-        selections.write(current.copy(selected = identity))
-        installed
-    }
-
-    fun unselect(coordinate: PluginCoordinate) = mutateState {
-        val previous = selections.readAll().selections[coordinate]
-        if (previous != null) selections.write(previous.copy(selected = null))
-        selections.disablePlugin(coordinate)
-    }
-
-    fun requestUninstall(identity: PluginPackageIdentity): Boolean = mutateState {
-        val directory = installationDirectory(identity)
-        val validOccupant = scanner.scan().packages.singleOrNull { it.directory == directory }
-        require(validOccupant == null || validOccupant.identity == identity) {
-            "installed directory is occupied by a different exact package identity"
-        }
-        retention.requestDeletion(directory, identity)
-    }
 
     internal fun putActivation(
         record: PluginActivationRecord,
@@ -623,33 +503,6 @@ class PluginManager(
         ActivationDeletionResult(true, current.record, current.revision)
     }
 
-    fun buildPluginSet(): PluginSetBuildResult = mutateState {
-        val attempt = startup.beginStartup()
-        try {
-            val cleanupFailures = recoverInstallationTransactions() + installer.recoverTransactions()
-            val result = PluginSetResolver(compatibility, retention).build(
-                inventory = scanner.scan(),
-                selections = selections.readAll(),
-                disabled = disabled.read(),
-                forceMinimalHostReason = listOfNotNull(
-                    if (attempt.previousCrashed) "previous Host startup did not reach ready" else null,
-                    cleanupFailures.takeIf { it.isNotEmpty() }?.joinToString("; "),
-                ).takeIf { it.isNotEmpty() }?.joinToString("; "),
-            )
-            synchronized(startupAttempts) { startupAttempts[result.pluginSet] = attempt.id }
-            if (attempt.previousCrashed || result.minimalHostReason != null) {
-                // A completed fail-safe/minimal build consumes this attempt. A crash during it
-                // still leaves its marker behind for the next process to observe.
-                synchronized(startupAttempts) { startupAttempts.remove(result.pluginSet) }
-                startup.finishAttempt(attempt.id)
-            }
-            result
-        } catch (failure: Throwable) {
-            startup.finishAttempt(attempt.id)
-            throw failure
-        }
-    }
-
     internal fun buildRuntime(
         hostDomainId: String,
         prepare: (StandardPreparationInput) -> PluginRuntimeSet,
@@ -665,82 +518,16 @@ class PluginManager(
         }
     }
 
-    fun markReady(pluginSet: PluginSet) = mutateState {
-        val snapshot = selections.readAll()
-        pluginSet.plugins.forEach { loaded ->
-            val current = snapshot.selections[loaded.installed.identity.coordinate] ?: return@forEach
-            if (current.selected == loaded.installed.identity) {
-                selections.write(current.copy(lastKnownGood = current.selected))
-            }
-        }
-        synchronized(startupAttempts) { startupAttempts.remove(pluginSet) }
-        startup.markReady()
-    }
-
-    /** Call after the failed startup's owned runtime resources have been closed. */
-    internal fun markStartupFailed(pluginSet: PluginSet) = finishStartupAttempt(pluginSet)
-
-    fun inventory(): InstalledInventory = scanner.scan()
-
-    fun selectionSnapshot(): SelectionSnapshot = selections.readAll()
-
-    fun disabledSnapshot(): DisabledPluginsSnapshot = disabled.read()
-
     internal fun refreshManagement(): PluginManagementSnapshot = managementSnapshot()
 
     internal fun managementSnapshot(): PluginManagementSnapshot = PluginStoreTransactionLock.withLock(root) {
-        val catalog = registry.refresh()
-        afterRegistryRefreshForTest?.invoke()
-        val admittedInventory = scanner.scan()
-        val admittedByIdentity = admittedInventory.packages.associateBy(InstalledPluginPackage::identity)
-        val invalidByDirectory = admittedInventory.invalid.associateBy {
-            root.resolve("plugins").relativize(it.directory).joinToString("/")
-        }
-        val selection = selections.readDiagnostic()
-        val knownValid = catalog.valid.associateBy(PluginCatalogRecord.Valid::identity)
-        val invalidDirectories = catalog.invalid.mapTo(hashSetOf(), PluginCatalogRecord.Invalid::relativeDirectory)
-        val enabled = when (val state = selection.globalEnable) {
-            is GlobalEnableDiagnostic.Valid -> state.installations
-            GlobalEnableDiagnostic.Missing -> if (selection.hasSelectionEntries) null else emptySet()
-            is GlobalEnableDiagnostic.Corrupt -> null
-        }
-        val installations = catalog.valid.map { installed ->
-            PluginInstallationManagementRecord(
-                identity = installed.identity,
-                relativeDirectory = installed.relativeDirectory,
-                hostCompatible = compatibility.accepts(installed.manifest),
-                globallyEnabled = enabled?.let { installed.identity in it },
-                selected = selection.selections.values.any { it.selected == installed.identity },
-                lastKnownGood = selection.selections.values.any { it.lastKnownGood == installed.identity },
-                provenance = provenance.read(installed.identity),
-            )
-        }
-        val selectionStates = selection.selections.values.map { selected ->
-            PluginSelectionManagementRecord(
-                coordinate = selected.coordinate,
-                selected = selected.selected,
-                selectedAvailability = selected.selected?.let { identity ->
-                    referenceAvailability(identity, knownValid, invalidDirectories, admittedByIdentity)
-                },
-                lastKnownGood = selected.lastKnownGood,
-                lastKnownGoodAvailability = selected.lastKnownGood?.let { identity ->
-                    referenceAvailability(identity, knownValid, invalidDirectories, admittedByIdentity)
-                },
-                source = selected.source,
-            )
-        }
         val standardInstallations = standardFeatureInstallations(distributions.inventory())
         val featureManagement = selections.readFeatureManagementDiagnostic()
         val activationRecords = activations.readDiagnostics().map { diagnostic ->
             reconcileActivation(diagnostic, standardInstallations, featureManagement)
         }
         PluginManagementSnapshot(
-            registry = catalog,
-            selections = selection,
-            installations = installations,
-            selectionStates = selectionStates,
             activations = activationRecords,
-            pendingDeletions = retention.pendingDeletions(),
             actions = actionDescriptors(standardInstallations, featureManagement),
             shortcuts = shortcuts.readAll(),
             repositories = repositoryCoordinator.managementRecords(),
@@ -764,7 +551,7 @@ class PluginManager(
                 resolution.installations.size > 1 -> PluginUpdateCandidateKind.AMBIGUOUS_CURRENT
                 current == entry.identity.installation -> PluginUpdateCandidateKind.INSTALLED
                 current == null -> PluginUpdateCandidateKind.NOT_INSTALLED
-                ComparableVersion(entry.identity.featureId.version) < ComparableVersion(current.featureId.version) -> PluginUpdateCandidateKind.DOWNGRADE
+                ComparableVersion(entry.identity.featureId.version) < ComparableVersion(current.release.version) -> PluginUpdateCandidateKind.DOWNGRADE
                 else -> PluginUpdateCandidateKind.UPDATE
             }
             PluginUpdateCandidate(repository.repositoryId, catalog.generation, entry, current, kind, resolution.diagnostic)
@@ -779,9 +566,9 @@ class PluginManager(
         if (diagnostic is FeatureManagementDiagnostic.Corrupt) return CurrentFeatureResolution(emptyList(),
             "Feature management state is corrupt: ${diagnostic.reason}")
         val state = (diagnostic as? FeatureManagementDiagnostic.Valid)?.state ?: FeatureManagementState()
-        val installed = distributions.inventory().flatMap { distribution -> distribution.features.map { feature ->
-            InstalledFeatureIdentity(distribution.archiveSha256, feature.id)
-        } }.filter { sameFeatureFamily(it.featureId, candidate.featureId) && it !in state.withdrawn }.distinct()
+        val installed = distributions.inventory().flatMap { distribution -> distribution.releases.map { release ->
+            InstalledFeatureIdentity(distribution.archiveSha256, release.identity)
+        } }.filter { sameFeatureFamily(it.release, projectRelease(candidate.featureId)) && it !in state.withdrawn }.distinct()
         return CurrentFeatureResolution(installed)
     }
 
@@ -819,124 +606,6 @@ class PluginManager(
                 },
             )
         }
-
-    internal fun repair(command: PluginRepairCommand): PluginRepairResult = mutateState {
-        when (command) {
-            PluginRepairCommand.RebuildRegistry -> {
-                val before = registry.refresh()
-                val after = registry.rebuild()
-                PluginRepairResult(
-                    command,
-                    changed = after.cacheCondition != PluginRegistryCacheCondition.REUSED,
-                    before = registrySummary(before),
-                    after = registrySummary(after),
-                    reason = "Registry cache was rebuilt from installation directories",
-                )
-            }
-            is PluginRepairCommand.ClearCorruptSelection -> {
-                val before = selections.readDiagnostic()
-                val target = before.corruptRecords.singleOrNull { it.relativePath == command.relativePath }
-                    ?: return@mutateState PluginRepairResult(
-                        command, false, "absent", "absent", "named corrupt selection record was not found",
-                    )
-                selections.deleteCorruptRecord(command.relativePath)
-                val after = selections.readDiagnostic()
-                PluginRepairResult(
-                    command,
-                    changed = after.corruptRecords.none { it.relativePath == command.relativePath },
-                    before = target.diagnostic,
-                    after = after.corruptRecords.singleOrNull { it.relativePath == command.relativePath }
-                        ?.diagnostic ?: "absent",
-                    reason = "only the named corrupt selection record was removed",
-                )
-            }
-            is PluginRepairCommand.ClearDanglingSelection -> {
-                val before = selections.readDiagnostic()
-                val current = before.selections[command.coordinate]
-                    ?: return@mutateState PluginRepairResult(
-                        command, false, "absent", "absent", "named selection record was not found",
-                    )
-                val identity = when (command.field) {
-                    SelectionReferenceField.SELECTED -> current.selected
-                    SelectionReferenceField.LAST_KNOWN_GOOD -> current.lastKnownGood
-                } ?: return@mutateState PluginRepairResult(
-                    command, false, "null", "null", "named selection reference is already clear",
-                )
-                if (scanner.scan().find(identity) != null) {
-                    return@mutateState PluginRepairResult(
-                        command, false, identity.toString(), identity.toString(),
-                        "named selection reference still resolves to a fully admitted installation",
-                    )
-                }
-                val repaired = when (command.field) {
-                    SelectionReferenceField.SELECTED -> current.copy(selected = null)
-                    SelectionReferenceField.LAST_KNOWN_GOOD -> current.copy(lastKnownGood = null)
-                }
-                selections.writeRecordOnly(repaired)
-                PluginRepairResult(
-                    command, true, identity.toString(), "null",
-                    "only the named dangling selection reference was cleared",
-                )
-            }
-            is PluginRepairCommand.ClearActivation -> {
-                val before = managementSnapshot().activations.singleOrNull { it.storageKey == command.storageKey }
-                    ?: return@mutateState PluginRepairResult(
-                        command, false, "absent", "absent", "named activation record was not found",
-                    )
-                if (before.health == ActivationHealth.VALID) {
-                    return@mutateState PluginRepairResult(
-                        command, false, before.health.name, before.health.name,
-                        "valid activation requires deleteActivation with revision control",
-                    )
-                }
-                val changed = activations.deleteStorageKey(command.storageKey)
-                PluginRepairResult(
-                    command,
-                    changed,
-                    before = "${before.health}:${before.diagnostic.orEmpty()}",
-                    after = if (changed) "absent" else "unchanged",
-                    reason = "only the named unhealthy activation record was removed",
-                )
-            }
-            is PluginRepairCommand.ClearCorruptProvenance -> {
-                when (val before = provenance.read(command.identity)) {
-                    PluginProvenanceDiagnostic.Missing -> PluginRepairResult(
-                        command, false, "missing", "missing", "named provenance record was not found",
-                    )
-                    is PluginProvenanceDiagnostic.Valid -> PluginRepairResult(
-                        command,
-                        false,
-                        "valid:${before.record.archiveSha256}",
-                        "valid:${before.record.archiveSha256}",
-                        "valid provenance is not changed by a repair command",
-                    )
-                    is PluginProvenanceDiagnostic.Corrupt -> {
-                        val changed = provenance.delete(command.identity)
-                        PluginRepairResult(
-                            command,
-                            changed,
-                            before = "corrupt:${before.reason}",
-                            after = if (changed) "missing" else "unchanged",
-                            reason = "only the named corrupt provenance record was removed",
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun referenceAvailability(
-        identity: PluginPackageIdentity,
-        valid: Map<PluginPackageIdentity, PluginCatalogRecord.Valid>,
-        invalidDirectories: Set<String>,
-        admitted: Map<PluginPackageIdentity, InstalledPluginPackage>,
-    ): ExactReferenceAvailability = when {
-        identity in admitted -> ExactReferenceAvailability.PRESENT
-        identity in valid -> ExactReferenceAvailability.INVALID_INSTALLATION
-        listOf(identity.coordinate.groupId, identity.coordinate.pluginId, identity.directoryName)
-            .joinToString("/") in invalidDirectories -> ExactReferenceAvailability.INVALID_MANIFEST
-        else -> ExactReferenceAvailability.MISSING
-    }
 
     private fun reconcileActivation(
         diagnostic: ActivationStoreDiagnostic,
@@ -1042,11 +711,10 @@ class PluginManager(
             identity !in state.enabled -> "exact Feature installation is disabled"
             else -> null
         }
-        installed.declarationCatalog.single { it.featureId == identity.featureId.toString() }.bundles.flatMap { bundle ->
+        installed.declarationCatalog.single { it.release == identity.release }.modules.flatMap { bundle ->
             val declarations = (bundle.state as? DeclarationCatalogState.Available)?.declarations.orEmpty()
-            val module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
-                org.lsposed.lsprivilege.plugin.api.PluginIdentity(identity.featureId, identity.archiveSha256),
-                standardId(bundle.bundleId), bundle.bundle.sha256)
+            val module = projectModuleIdentity(projectIdentity(identity.release, identity.archiveSha256),
+                bundle.moduleId, bundle.bundle.sha256)
             declarations.filter { it.publication != null }.flatMap { declaration ->
                 val contractId = declaration.contract?.id ?: declaration.id
                 val owner = ExactExtensionRef(module, contractId, declaration.id)
@@ -1068,94 +736,10 @@ class PluginManager(
 
     private fun stableActionId(owner: ExactExtensionRef, kind: PluginActionKind, callable: String?): String =
         dataSha256(kotlinx.serialization.json.JsonArray(listOf(
-            owner.module.plugin.feature.toString(), owner.module.plugin.archiveSha256,
-            owner.module.artifact.toString(), owner.module.contentSha256,
+            owner.module.plugin.storedReleaseKey(), owner.module.plugin.archiveSha256,
+            owner.module.storedModuleKey(), owner.module.contentSha256,
             owner.extensionPointId, owner.extensionId, kind.name, callable.orEmpty(),
         ).map { kotlinx.serialization.json.JsonPrimitive(it) }).toString().encodeToByteArray())
-
-    private fun registrySummary(snapshot: PluginRegistrySnapshot): String =
-        "${snapshot.cacheCondition};valid=${snapshot.valid.size};invalid=${snapshot.invalid.size}"
-
-    private fun installationDirectory(identity: PluginPackageIdentity): Path = root.resolve("plugins")
-        .resolve(identity.coordinate.groupId)
-        .resolve(identity.coordinate.pluginId)
-        .resolve(identity.directoryName)
-
-    private fun installFixedArchive(fixed: FixedPluginArchive): InstalledPluginPackage {
-        fixed.requireValid()
-        var transactionToken: String? = null
-        var newProvenance: PluginProvenanceRecord? = null
-        val result = try {
-            installer.installDetailed(fixed.path) { candidate ->
-                val record = PluginProvenanceRecord(
-                    identity = candidate.identity,
-                    source = fixed.source,
-                    archiveLength = fixed.length,
-                    archiveSha256 = fixed.sha256,
-                    installedAtEpochMillis = System.currentTimeMillis(),
-                )
-                newProvenance = record
-                transactionToken = installTransactions.begin(record)
-            }
-        } catch (error: Throwable) {
-            transactionToken?.let(installTransactions::complete)
-            throw error
-        }
-        if (!result.created) {
-            when (val existing = provenance.read(result.installed.identity)) {
-                is PluginProvenanceDiagnostic.Valid -> require(existing.record.archiveSha256 == fixed.sha256) {
-                    "exact plugin identity is already installed from a different archive digest"
-                }
-                PluginProvenanceDiagnostic.Missing -> error(
-                    "exact plugin identity has unknown provenance; idempotent archive digest cannot be proven",
-                )
-                is PluginProvenanceDiagnostic.Corrupt -> error(
-                    "exact plugin identity has corrupt provenance; idempotent archive digest cannot be proven",
-                )
-            }
-            return result.installed
-        }
-        val record = requireNotNull(newProvenance)
-        val token = requireNotNull(transactionToken)
-        try {
-            provenance.write(record)
-        } catch (error: Throwable) {
-            var rollbackComplete = true
-            runCatching { provenance.delete(record.identity) }.onFailure {
-                rollbackComplete = false
-                error.addSuppressed(it)
-            }
-            runCatching {
-                val destination = installationDirectory(record.identity)
-                if (Files.exists(destination)) deleteTree(destination)
-            }.onFailure {
-                rollbackComplete = false
-                error.addSuppressed(it)
-            }
-            if (rollbackComplete) {
-                runCatching { installTransactions.complete(token) }.onFailure(error::addSuppressed)
-            }
-            throw error
-        }
-        // Provenance is the durable commit marker. A leftover transaction record is safe:
-        // startup recovery recognizes the exact committed record and only removes the ledger entry.
-        try {
-            installTransactions.complete(token)
-        } catch (_: Throwable) {
-            // The committed installation/provenance pair remains authoritative; recovery owns ledger cleanup.
-        }
-        return result.installed
-    }
-
-    private fun recoverInstallationTransactions(): List<String> {
-        archiveStager.recoverAbandoned()
-        return installTransactions.recover()
-    }
-
-    private fun finishStartupAttempt(pluginSet: PluginSet) {
-        val attempt = synchronized(startupAttempts) { startupAttempts.remove(pluginSet) } ?: return
-        mutateState { startup.finishAttempt(attempt) }
-    }
 
     private fun <T> mutateState(block: () -> T): T = PluginStoreTransactionLock.withLock(root) {
         Files.createDirectories(root)
@@ -1170,12 +754,11 @@ private class CatalogBindingIndex(
 ) {
     private data class Entry(val ref: ExactExtensionRef?, val declaration: StaticPluginDeclaration)
     private val entries = installations.flatMap { (identity, distribution) ->
-        distribution.declarationCatalog.single { it.featureId == identity.featureId.toString() }.bundles.flatMap { bundle ->
+        distribution.declarationCatalog.single { it.release == identity.release }.modules.flatMap { bundle ->
             val state = bundle.state as? DeclarationCatalogState.Available
-                ?: error("Uninterpretable declarations for ${bundle.bundleId}")
-            val module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
-                org.lsposed.lsprivilege.plugin.api.PluginIdentity(identity.featureId, identity.archiveSha256),
-                standardId(bundle.bundleId), bundle.bundle.sha256)
+                ?: error("Uninterpretable declarations for ${bundle.moduleId}")
+            val module = projectModuleIdentity(projectIdentity(identity.release, identity.archiveSha256),
+                bundle.moduleId, bundle.bundle.sha256)
             state.declarations.map { declaration ->
                 val point = declaration.contract?.id ?: declaration.id
                 Entry(declaration.publication?.let { ExactExtensionRef(module, point, declaration.id) }, declaration)
@@ -1221,30 +804,5 @@ private class CatalogBindingIndex(
         val declaration = declaration(attack) ?: return false
         return declaration.kind == "contribution" && declaration.contract?.kind == "extension-point" &&
             declaration.contract.id == ATTACK_POINT
-    }
-}
-
-private class PluginStartupRecovery(private val root: Path) {
-    private val marker = root.resolve("startup-in-progress")
-
-    data class Attempt(val id: String, val previousCrashed: Boolean)
-
-    fun beginStartup(): Attempt {
-        val previousCrashed = Files.exists(marker)
-        val id = UUID.randomUUID().toString()
-        atomicWrite(marker, id.toByteArray(Charsets.UTF_8))
-        return Attempt(id, previousCrashed)
-    }
-
-    fun finishAttempt(id: String) {
-        if (!Files.exists(marker)) return
-        if (marker.readUtf8Text() != id) return
-        if (!Files.deleteIfExists(marker)) return
-        FileChannel.open(root, StandardOpenOption.READ).use { it.force(true) }
-    }
-
-    fun markReady() {
-        if (!Files.deleteIfExists(marker)) return
-        FileChannel.open(root, StandardOpenOption.READ).use { it.force(true) }
     }
 }

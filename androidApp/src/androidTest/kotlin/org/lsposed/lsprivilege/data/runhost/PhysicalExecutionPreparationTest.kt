@@ -13,7 +13,6 @@ import org.lsposed.lsprivilege.run.IRunHost
 import org.lsposed.lsprivilege.run.RunExecutionInputParcel
 import org.lsposed.lsprivilege.run.RunExecutionPreparation
 import org.lsposed.lsprivilege.runhost.appuid.AppUidRunHostService
-import org.lsposed.lsprivilege.plugin.core.PluginMetadataCodec
 import java.nio.file.Files
 import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred

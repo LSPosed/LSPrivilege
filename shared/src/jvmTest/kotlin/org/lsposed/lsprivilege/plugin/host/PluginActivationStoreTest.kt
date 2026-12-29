@@ -2,10 +2,7 @@ package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
-import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
-import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
-import org.lsposed.lsprivilege.plugin.core.PlatformModel
-import org.lsposed.lsprivilege.plugin.core.TargetModel
+import org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,12 +62,10 @@ class PluginActivationStoreTest {
         kotlin.test.assertTrue(failure.message.orEmpty().contains("missing exact Attack"))
     }
 
-    private fun identity() = PluginPackageIdentity(
-        PluginCoordinate("example", "backend"), 1,
-        TargetModel(PlatformModel.ANDROID, ArchitectureModel.ARM64, null),
-    )
+    private fun identity() = InstalledFeatureIdentity("a".repeat(64), PluginReleaseIdentity("example", "backend", "1.0.0", "android"))
 
-    private fun reference(identity: PluginPackageIdentity) = ExactExtensionRef(
-        identity.toApiIdentity(), "main", "lsprivilege.attack", "attack",
+    private fun reference(identity: InstalledFeatureIdentity) = ExactExtensionRef(
+        projectModuleIdentity(projectIdentity(identity.release, identity.archiveSha256), "main", "b".repeat(64)),
+        "lsprivilege.attack", "attack",
     )
 }

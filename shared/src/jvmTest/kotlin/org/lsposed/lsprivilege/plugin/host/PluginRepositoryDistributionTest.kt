@@ -4,7 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.ByteArrayOutputStream
-import java.io.StringWriter
+import kotlinx.serialization.json.*
 import java.nio.file.Path
 import java.net.URI
 import java.util.ServiceLoader
@@ -42,8 +42,6 @@ import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.lsposed.lsprivilege.plugin.core.TargetModel
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginDownloadStatus
-import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceDiagnostic
-import org.lsposed.lsprivilege.plugin.host.distribution.PluginProvenanceStore
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryCatalogCoordinator
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryCatalogStore
@@ -65,7 +63,7 @@ class PluginRepositoryDistributionTest {
     @Test
     fun `signed repository install preserves selection and exact provenance`() {
         val root = createTempDirectory("plugin-repository-install")
-        val manager = PluginManager(root, ANDROID_ARM64_HOST)
+        val manager = PluginManager(root)
         val archive = Files.readAllBytes(dataPluginArchive(root.resolve("repository.zip"), "repo.install", versionCode = 2, additionalFeature = true))
         val identity = identity("repo.install", 2)
         val key = keyPair()
@@ -103,9 +101,9 @@ class PluginRepositoryDistributionTest {
         val replay = assertFailsWith<PluginRepositoryException> { manager.installRepository(ticket, transport) }
         assertEquals(PluginRepositoryFailureCode.CANDIDATE_STALE, replay.code)
 
-        assertEquals(identity.installation, InstalledFeatureIdentity(installed.archiveSha256, installed.features.single { it.id == identity.featureId }.id))
-        assertTrue(manager.selectionSnapshot().selections.isEmpty())
-        assertTrue(manager.selectionSnapshot().globallyEnabledInstallations.isEmpty())
+        assertEquals(identity.installation, InstalledFeatureIdentity(installed.archiveSha256, installed.releases.single { it.identity == identity.installation.release }.identity))
+        assertTrue(manager.refreshManagement().activations.isEmpty())
+        assertTrue((manager.refreshManagement().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled.isEmpty())
         val after = manager.refreshManagement()
         val provenance = after.standardDistributions.single()
         assertEquals(PluginArchiveSourceKind.REPOSITORY, requireNotNull(provenance.source).kind)
@@ -122,7 +120,7 @@ class PluginRepositoryDistributionTest {
         val policySnapshot = manager.refreshManagement()
         assertTrue(policySnapshot.updatePolicy.automaticDownload)
         assertEquals("update-policy", policySnapshot.repositoryAudit.single().kind)
-        val sibling = InstalledFeatureIdentity(installed.archiveSha256, installed.features.single { it.id != identity.featureId }.id)
+        val sibling = InstalledFeatureIdentity(installed.archiveSha256, installed.releases.single { it.identity != identity.installation.release }.identity)
         manager.requestFeatureUninstall(identity.installation)
         manager.requestFeatureUninstall(sibling)
         val pending = assertIs<FeatureManagementDiagnostic.Valid>(manager.refreshManagement().standardFeatureManagement).state
@@ -139,14 +137,14 @@ class PluginRepositoryDistributionTest {
             explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(identity)))
         manager.installRepository(restored, transport(next, key, archive))
         assertEquals(FeatureManagementState(emptySet(), setOf(sibling)),
-            assertIs<FeatureManagementDiagnostic.Valid>(PluginManager(root, ANDROID_ARM64_HOST).refreshManagement().standardFeatureManagement).state)
+            assertIs<FeatureManagementDiagnostic.Valid>(PluginManager(root).refreshManagement().standardFeatureManagement).state)
 
     }
 
     @Test
     fun `failed refresh keeps last verified catalog and reports stale failure`() {
         val root = createTempDirectory("plugin-repository-lkg")
-        val manager = PluginManager(root, ANDROID_ARM64_HOST)
+        val manager = PluginManager(root)
         val archive = Files.readAllBytes(dataPluginArchive(root.resolve("repository.zip"), "repo.lkg"))
         val identity = identity("repo.lkg", 1)
         val key = keyPair()
@@ -177,7 +175,7 @@ class PluginRepositoryDistributionTest {
     @Test
     fun `repository key rotation requires explicit overlap and removal rejects old key`() {
         val root = createTempDirectory("plugin-repository-rotation")
-        val manager = PluginManager(root, ANDROID_ARM64_HOST)
+        val manager = PluginManager(root)
         val archive = Files.readAllBytes(dataPluginArchive(root.resolve("repository.zip"), "repo.rotation"))
         val identity = identity("repo.rotation", 1)
         val old = keyPair()
@@ -212,13 +210,13 @@ class PluginRepositoryDistributionTest {
     @Test
     fun `no key and expired catalogs are invalid without restricting local import`() {
         val root = createTempDirectory("plugin-repository-invalid")
-        val manager = PluginManager(root, ANDROID_ARM64_HOST)
+        val manager = PluginManager(root)
         manager.putRepositoryConfig(config("unsigned", keyPair()).copy(pinnedKeys = emptyList()))
         assertIs<PluginRepositoryConfigDiagnostic.Invalid>(
             manager.refreshManagement().repositories.single().config,
         )
         val local = manager.installDistribution(PathPluginArchiveSource(dataPluginArchive(root.resolve("local.zip"), "local.free"), PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
-        assertEquals("local.free", local.features.single().id.artifactId)
+        assertEquals("local.free", local.releases.single().identity.artifactId)
 
         val key = keyPair()
         manager.putRepositoryConfig(config("expired", key))
@@ -233,7 +231,7 @@ class PluginRepositoryDistributionTest {
     @Test
     fun `digest mismatch and downgrade rejection leave current installation unchanged`() {
         val root = createTempDirectory("plugin-repository-integrity")
-        val manager = PluginManager(root, ANDROID_ARM64_HOST)
+        val manager = PluginManager(root)
         val current = manager.installDistribution(PathPluginArchiveSource(dataPluginArchive(root.resolve("current.zip"), "repo.integrity", 2), PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
         val olderArchive = Files.readAllBytes(dataPluginArchive(root.resolve("older.zip"), "repo.integrity", 1))
         val older = identity("repo.integrity", 1)
@@ -257,14 +255,14 @@ class PluginRepositoryDistributionTest {
         val mismatch = assertFailsWith<PluginRepositoryException> { manager.installRepository(ticket, replaced) }
         assertEquals(PluginRepositoryFailureCode.PACKAGE_DIGEST_MISMATCH, mismatch.code)
         assertEquals(setOf(current.archiveSha256), manager.distributionInventory().map { it.archiveSha256 }.toSet())
-        assertTrue(manager.selectionSnapshot().selections.isEmpty())
+        assertTrue(manager.refreshManagement().activations.isEmpty())
         assertEquals(PluginDownloadStatus.FAILED, manager.refreshManagement().downloads.last().status)
     }
 
     @Test
     fun `download cancellation removes staging and publishes no installation`() {
         val root = createTempDirectory("plugin-repository-cancel")
-        val manager = PluginManager(root, ANDROID_ARM64_HOST)
+        val manager = PluginManager(root)
         val archive = Files.readAllBytes(dataPluginArchive(root.resolve("cancel.zip"), "repo.cancel"))
         val candidate = identity("repo.cancel", 1)
         val key = keyPair()
@@ -395,7 +393,7 @@ class PluginRepositoryDistributionTest {
     fun `automatic update requires repository provenance while explicit install remains available`() {
         listOf("valid", "missing", "corrupt").forEach { state ->
             val root = createTempDirectory("plugin-repository-provenance-$state")
-            val manager = PluginManager(root, ANDROID_ARM64_HOST)
+            val manager = PluginManager(root)
             val current = manager.installDistribution(PathPluginArchiveSource(dataPluginArchive(root.resolve("current.zip"), "repo.provenance", 1), PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
             when (state) {
                 "valid" -> {
@@ -429,7 +427,7 @@ class PluginRepositoryDistributionTest {
                 val replacementRejected = assertFailsWith<PluginRepositoryException> {
                     manager.prepareRepositoryInstall(PluginRepositoryInstallRequest("primary", 2, candidate,
                         explicit = false, allowDowngrade = false, archiveUrl = archiveUrl(candidate),
-                        replaceFrom = InstalledFeatureIdentity(current.archiveSha256, current.features.single().id)))
+                        replaceFrom = InstalledFeatureIdentity(current.archiveSha256, current.releases.single().identity)))
                 }
                 assertEquals(PluginRepositoryFailureCode.EXPLICIT_REPLACEMENT_REQUIRED, replacementRejected.code)
                 assertEquals(managementBefore, manager.refreshManagement().standardFeatureManagement)
@@ -450,14 +448,14 @@ class PluginRepositoryDistributionTest {
                 )
             }
             assertEquals(setOf(current.archiveSha256), manager.distributionInventory().map { it.archiveSha256 }.toSet())
-            assertTrue(manager.selectionSnapshot().selections.isEmpty())
+            assertTrue(manager.refreshManagement().activations.isEmpty())
         }
     }
 
     @Test
     fun `invalid Ed25519 config is rejected before transport`() {
         val root = createTempDirectory("plugin-repository-key-validation")
-        val manager = PluginManager(root, ANDROID_ARM64_HOST)
+        val manager = PluginManager(root)
         val random = PluginRepositoryPinnedKey("random", Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
         assertIs<PluginRepositoryConfigDiagnostic.Invalid>(
             manager.putRepositoryConfig(config("random", keyPair()).copy(pinnedKeys = listOf(random))),
@@ -485,7 +483,7 @@ class PluginRepositoryDistributionTest {
     @Test
     fun `mid stream failure is transport failure with zero install side effects`() {
         val root = createTempDirectory("plugin-repository-mid-stream")
-        val manager = PluginManager(root, ANDROID_ARM64_HOST)
+        val manager = PluginManager(root)
         val archive = Files.readAllBytes(dataPluginArchive(root.resolve("failure.zip"), "repo.failure"))
         val candidate = identity("repo.failure", 1)
         val key = keyPair()
@@ -502,7 +500,7 @@ class PluginRepositoryDistributionTest {
         assertEquals(PluginRepositoryFailureCode.TRANSPORT, error.code)
         assertTrue(responseClosed.get())
         assertTrue(manager.distributionInventory().isEmpty())
-        assertTrue(manager.selectionSnapshot().selections.isEmpty())
+        assertTrue(manager.refreshManagement().activations.isEmpty())
         assertEquals(PluginDownloadStatus.FAILED, manager.refreshManagement().downloads.single().status)
     }
 
@@ -524,36 +522,37 @@ class PluginRepositoryDistributionTest {
     private fun archiveUrl(identity: RepositoryFeatureIdentity) = "https://repo.example/packages/${identity.featureId.artifactId}.zip"
 
     private fun dataPluginArchive(path: Path, id: String, versionCode: Long = 1, additionalFeature: Boolean = false): Path {
-        val original = requireNotNull(javaClass.classLoader!!.getResourceAsStream("scan-distributions/scan-owner-1.0.0-android.zip")).use { it.readBytes() }
+        val original = requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip")).use { it.readBytes() }
         val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
-        var featureBytes = byteArrayOf()
-        var featureId: org.osgi.service.feature.ID? = null
-        ZipInputStream(original.inputStream()).use { input ->
-            ZipOutputStream(Files.newOutputStream(path)).use { output ->
-                while (true) {
-                    val entry = input.nextEntry ?: break
-                    var bytes = input.readBytes()
-                    if (!entry.isDirectory && entry.name.endsWith(".osgifeature")) {
-                        val feature = service.readFeature(bytes.toString(Charsets.UTF_8).reader())
-                        val nextId = service.getID("dev.fixture", id, versionCode.toString(), "osgifeature", "android")
-                        val builder = service.builderFactory.newFeatureBuilder(nextId).addBundles(*feature.bundles.toTypedArray())
-                        feature.extensions.values.forEach { builder.addExtensions(it) }
-                        bytes = StringWriter().also { service.writeFeature(builder.build(), it) }.toString().toByteArray()
-                        featureBytes = bytes
-                        featureId = nextId
+        val entries = releaseDescriptions(original)
+        val source = entries.single { (_, description) -> description.getValue("release").jsonObject.getValue("artifact").jsonPrimitive.content == "diagnose" }.first
+        var descriptor = byteArrayOf()
+        fun releaseJar(artifact: String): ByteArray = ByteArrayOutputStream().also { outputBytes ->
+            ZipOutputStream(outputBytes).use { output ->
+                ZipInputStream(source.inputStream()).use { input ->
+                    while (true) {
+                        val entry = input.nextEntry ?: break
+                        var bytes = input.readBytes()
+                        if (entry.name == "META-INF/lsprivilege/plugin.conf") {
+                            val originalDescription = Json.parseToJsonElement(bytes.decodeToString()).jsonObject
+                            val release = JsonObject(mapOf("group" to JsonPrimitive("dev.fixture"), "artifact" to JsonPrimitive(artifact),
+                                "version" to JsonPrimitive(versionCode.toString()), "variant" to JsonPrimitive("release")))
+                            bytes = JsonObject(originalDescription + ("release" to release)).toString().encodeToByteArray()
+                            if (artifact == id) descriptor = bytes
+                        }
+                        output.putNextEntry(ZipEntry(entry.name)); output.write(bytes); output.closeEntry()
                     }
-                    output.putNextEntry(ZipEntry(entry.name)); output.write(bytes); output.closeEntry()
-                }
-                if (additionalFeature) {
-                    val originalFeature = service.readFeature(featureBytes.toString(Charsets.UTF_8).reader())
-                    val sibling = service.builderFactory.newFeatureBuilder(service.getID("dev.fixture", "$id.extra", versionCode.toString(), "osgifeature", "android"))
-                        .addBundles(*originalFeature.bundles.toTypedArray()).build()
-                    val bytes = StringWriter().also { service.writeFeature(sibling, it) }.toString().toByteArray()
-                    output.putNextEntry(ZipEntry("extra.osgifeature")); output.write(bytes); output.closeEntry()
                 }
             }
+        }.toByteArray()
+        ZipOutputStream(Files.newOutputStream(path)).use { output ->
+            for (artifact in if (additionalFeature) listOf(id, "$id.extra") else listOf(id)) {
+                output.putNextEntry(ZipEntry("dev/fixture/$artifact/$versionCode/$artifact-$versionCode-android.jar"))
+                output.write(releaseJar(artifact)); output.closeEntry()
+            }
         }
-        fixtures[id to versionCode] = RepositoryFeatureIdentity(requireNotNull(featureId), sha256(featureBytes), sha256(Files.readAllBytes(path)))
+        val featureId = service.getID("dev.fixture", id, versionCode.toString(), "osgifeature", "android")
+        fixtures[id to versionCode] = RepositoryFeatureIdentity(featureId, sha256(descriptor), sha256(Files.readAllBytes(path)))
         return path
     }
 
@@ -567,22 +566,21 @@ class PluginRepositoryDistributionTest {
             addContentCapability(URI(archiveUrl(identity) + "?mirror=1"), identity.archiveSha256, archive.size.toLong(), "application/zip")
         }
         val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
-        ZipInputStream(archive.inputStream()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                val bytes = zip.readBytes()
-                if (entry.isDirectory || !entry.name.endsWith(".osgifeature")) continue
-                val featureId = service.readFeature(bytes.toString(Charsets.UTF_8).reader()).id
-                val hash = if (featureId == identity.featureId) identity.featureSha256 else sha256(bytes)
-                featureResources += ResourceBuilder().apply {
-                    addCapability(CapReqBuilder("osgi.identity").addAttribute("osgi.identity", "lsprivilege.content.$hash")
-                        .addAttribute("type", "unknown").addAttribute("version", Version.emptyVersion)
-                        .addAttribute("lsprivilege.feature.id", featureId.toString()))
-                    addContentCapability(URI("features/$hash.osgifeature"), hash, bytes.size.toLong(), "application/json")
-                }.build()
-                distribution.addRequirement(CapReqBuilder("osgi.content").addDirective("filter", "(osgi.content=$hash)")
-                    .addDirective("effective", "meta").addDirective("resolution", "optional").addDirective("classifier", "feature"))
-            }
+        releaseDescriptions(archive).forEach { (_, description) ->
+            val release = description.getValue("release").jsonObject
+            val featureId = service.getID(release.getValue("group").jsonPrimitive.content,
+                release.getValue("artifact").jsonPrimitive.content, release.getValue("version").jsonPrimitive.content,
+                "osgifeature", "android")
+            val bytes = description.toString().encodeToByteArray()
+            val hash = if (featureId == identity.featureId) identity.featureSha256 else sha256(bytes)
+            featureResources += ResourceBuilder().apply {
+                addCapability(CapReqBuilder("osgi.identity").addAttribute("osgi.identity", "lsprivilege.content.$hash")
+                    .addAttribute("type", "unknown").addAttribute("version", Version.emptyVersion)
+                    .addAttribute("lsprivilege.feature.id", featureId.toString()))
+                addContentCapability(URI("features/$hash.osgifeature"), hash, bytes.size.toLong(), "application/json")
+            }.build()
+            distribution.addRequirement(CapReqBuilder("osgi.content").addDirective("filter", "(osgi.content=$hash)")
+                .addDirective("effective", "meta").addDirective("resolution", "optional").addDirective("classifier", "feature"))
         }
         val index = ByteArrayOutputStream().also {
             XMLResourceGenerator().name(repositoryId).increment(0).resources(featureResources + distribution.build()).save(it)
@@ -591,6 +589,25 @@ class PluginRepositoryDistributionTest {
         indexes[sha256(raw)] = index
         candidates[sha256(raw)] = identity
         return raw
+    }
+
+    private fun releaseDescriptions(archive: ByteArray): List<Pair<ByteArray, JsonObject>> = buildList {
+        ZipInputStream(archive.inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory || !entry.name.endsWith(".jar")) continue
+                val jar = zip.readBytes()
+                ZipInputStream(jar.inputStream()).use { input ->
+                    while (true) {
+                        val nested = input.nextEntry ?: break
+                        if (nested.name == "META-INF/lsprivilege/plugin.conf") {
+                            add(jar to Json.parseToJsonElement(input.readBytes().decodeToString()).jsonObject)
+                            break
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun signatureDocument(keyId: String, signature: ByteArray): ByteArray =

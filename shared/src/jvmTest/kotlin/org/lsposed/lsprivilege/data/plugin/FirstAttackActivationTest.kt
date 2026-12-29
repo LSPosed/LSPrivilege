@@ -28,12 +28,10 @@ class FirstAttackActivationTest {
         AttackRuntimeEntry(
             id,
             ExactExtensionRef(
-                plugin = PluginIdentity(
-                    PluginCoordinate(groupId, pluginId),
-                    versionCode,
-                    PluginRuntimeTarget(PluginPlatform.ANDROID, PluginArchitecture.ARM64, 26),
+                module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
+                    PluginIdentity(org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(groupId, pluginId, versionCode.toString(), "release"), "a".repeat(64)),
+                    "main", "b".repeat(64),
                 ),
-                moduleId = "main",
                 extensionPointId = "lsprivilege.attack",
                 extensionId = id,
             ),

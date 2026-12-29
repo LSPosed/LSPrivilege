@@ -158,6 +158,12 @@ class JvmModuleClassLoaderFactoryTest {
         assertEquals(listOf(unrelatedPath), moduleNativeSearchPath(unrelated, graph, listOf(dependency, owner, unrelated), paths))
     }
 
+    private fun runtimeModuleId(pluginId: String, moduleId: String) = RuntimeModuleId(
+        org.lsposed.lsprivilege.plugin.api.PluginIdentity(
+            org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("fixture", pluginId, "1", "release"), "a".repeat(64)),
+        moduleId,
+    )
+
     private fun emptyJar(path: Path): Path {
         Files.newOutputStream(path).use { output -> JarOutputStream(output).use { } }
         return path

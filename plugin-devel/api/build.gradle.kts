@@ -123,6 +123,13 @@ val pluginSdkGroupId = providers.gradleProperty("pluginSdkGroup")
     .orElse("org.lsposed.lsprivilege").get()
 val pluginSdkVersion = providers.gradleProperty("pluginSdkVersion")
     .orElse(project.version.toString()).get()
+val generateHostApiIdentity = tasks.register<WriteProperties>("generateHostApiIdentity") {
+    destinationFile.set(layout.buildDirectory.file("generated/host-api/host-api.properties"))
+    property("contract", "$pluginSdkGroupId:lsprivilege-plugin-api:$pluginSdkVersion")
+}
+tasks.processResources {
+    from(generateHostApiIdentity) { into("META-INF/lsprivilege") }
+}
 val verifyPluginSdkPublicationCoordinates = tasks.register<VerifyPluginSdkPublicationCoordinatesTask>(
     "verifyPluginSdkPublicationCoordinates",
 ) {

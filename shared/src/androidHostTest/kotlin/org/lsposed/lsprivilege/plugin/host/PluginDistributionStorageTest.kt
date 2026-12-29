@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import java.io.StringWriter
+import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -16,8 +16,6 @@ import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.lsposed.lsprivilege.plugin.host.distribution.*
-import org.osgi.service.feature.FeatureService
-import org.osgi.service.feature.FeatureExtension
 import kotlinx.serialization.json.*
 
 /** The same normal producer ZIP used by instrumentation, with no SCR or business object creation. */
@@ -30,28 +28,31 @@ class PluginDistributionStorageTest {
         val archive = normalArchive()
         val sourceFact = PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)
         val first = manager.installDistribution(PathPluginArchiveSource(archive, sourceFact))
-        val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
-        val feature = first.features.single()
-        val otherId = service.getID(feature.id.groupId, "scan-other", feature.id.version, "osgifeature", "android")
-        val otherFeature = service.builderFactory.newFeatureBuilder(otherId).addBundles(*feature.bundles.toTypedArray()).build()
-        val otherJson = StringWriter().also { service.writeFeature(otherFeature, it) }.toString().toByteArray(Charsets.UTF_8)
+        val feature = first.releases.single()
+        val otherId = feature.identity.copy(artifactId = "diagnose-other")
+        val originalJar = Files.readAllBytes(first.bundleFile(first.bundleFor(feature.identity, "main")))
+        val otherJar = rewriteJar(originalJar) { description ->
+            JsonObject(description + mapOf(
+                "release" to JsonObject(description.getValue("release").jsonObject + ("artifact" to JsonPrimitive(otherId.artifactId))),
+                "declarations" to JsonNull,
+            ))
+        }
         val combinedArchive = temporary.newFile("combined.zip").toPath()
-        rewrite(archive, combinedArchive, mapOf("other.osgifeature" to otherJson)) { _, bytes -> bytes }
+        rewrite(archive, combinedArchive, mapOf("${otherId.groupId.replace('.', '/')}/${otherId.artifactId}/${otherId.version}/${otherId.artifactId}-${otherId.version}-android.jar" to otherJar)) { _, bytes -> bytes }
         val combined = manager.installDistribution(PathPluginArchiveSource(combinedArchive, sourceFact))
         assertNotEquals(first.archiveSha256, combined.archiveSha256)
-        assertTrue(combined.features.any { it.id == feature.id })
-        assertEquals(2, combined.features.size)
-        val firstKey = InstalledFeatureIdentity(first.archiveSha256, feature.id)
-        val combinedOwner = InstalledFeatureIdentity(combined.archiveSha256, feature.id)
+        assertTrue(combined.releases.any { it.identity == feature.identity })
+        assertEquals(2, combined.releases.size)
+        val firstKey = InstalledFeatureIdentity(first.archiveSha256, feature.identity)
+        val combinedOwner = InstalledFeatureIdentity(combined.archiveSha256, feature.identity)
         val combinedOther = InstalledFeatureIdentity(combined.archiveSha256, otherId)
         assertTrue(manager.refreshManagement().standardFeatureManagement is FeatureManagementDiagnostic.Missing)
-        val legacyBefore = manager.selectionSnapshot()
         manager.setFeatureGloballyEnabled(firstKey, true)
         manager.setFeatureGloballyEnabled(combinedOther, true)
-        val callerDeclaration = (first.declarationCatalog.single().bundles.single().state as DeclarationCatalogState.Available)
+        val callerDeclaration = (first.declarationCatalog.single().modules.single { it.moduleId == "main" }.state as DeclarationCatalogState.Available)
             .declarations.single { it.kind == "operation" && it.publication?.sourceKind == "class" }
-        val caller = StandardPublicationRef(firstKey, feature.bundles.single().id, first.bundles.single().sha256,
-            callerDeclaration.kind, callerDeclaration.id, callerDeclaration.publication!!.componentName)
+        val caller = StandardPublicationRef(firstKey, "main", first.bundleFor(feature.identity, "main").sha256,
+            callerDeclaration.kind, callerDeclaration.id, callerDeclaration.publication!!.publicationId)
         val visibleInput = linkedSetOf(firstKey, combinedOwner, combinedOther)
         val nestedValues = mutableListOf<JsonElement>(JsonPrimitive("original"))
         val nestedInput = linkedMapOf<String, JsonElement>("values" to JsonArray(nestedValues))
@@ -68,7 +69,7 @@ class PluginDistributionStorageTest {
             .getValue("values").jsonArray.single().jsonPrimitive.content)
         assertFalse(captureA.domain.record.configuration(caller).getValue("nested").jsonObject.containsKey("extra"))
         assertEquals(callerDeclaration.type, captureA.callerDeclaration.type)
-        assertTrue(captureA.features.single { it.installation == combinedOther }.bundles.single().declarationState is DeclarationCatalogState.MissingProjection)
+        assertTrue(captureA.features.single { it.installation == combinedOther }.bundles.single { it.id == "main" }.declarationState is DeclarationCatalogState.MissingProjection)
         val capturedFeature = captureA.features.single { it.installation == firstKey }
         val originalFeatureBytes = capturedFeature.featureJson
         val exposedBytes = capturedFeature.featureJson
@@ -105,7 +106,7 @@ class PluginDistributionStorageTest {
             assertThrows(StandardPreparationException::class.java) { manager.captureStandardPreparation("absent") }.code)
         assertEquals(StandardPreparationFailureCode.CALLER_DECLARATION_UNAVAILABLE,
             assertThrows(StandardPreparationException::class.java) { manager.putStandardDomain(StandardDomainRecord("bad-caller",
-                domain.executionDomain, setOf(firstKey), caller.copy(componentName = "absent")), 0) }.code)
+                domain.executionDomain, setOf(firstKey), caller.copy(publicationId = "absent")), 0) }.code)
         assertTrue(manager.refreshManagement().activations.isEmpty())
         manager.setFeatureGloballyEnabled(combinedOther, true)
         val reopened = manager(root)
@@ -116,7 +117,7 @@ class PluginDistributionStorageTest {
         reopened.setFeatureGloballyEnabled(firstKey, true)
         assertArrayEquals(persisted, Files.readAllBytes(statePath))
         assertThrows(IllegalArgumentException::class.java) {
-            reopened.setFeatureGloballyEnabled(InstalledFeatureIdentity("0".repeat(64), feature.id), true)
+            reopened.setFeatureGloballyEnabled(InstalledFeatureIdentity("0".repeat(64), feature.identity), true)
         }
         assertThrows(IllegalArgumentException::class.java) {
             reopened.setFeatureGloballyEnabled(InstalledFeatureIdentity(first.archiveSha256, otherId), true)
@@ -135,8 +136,6 @@ class PluginDistributionStorageTest {
             (management.standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled)
         assertEquals(setOf(first.archiveSha256, combined.archiveSha256), management.standardDistributions.map { it.archiveSha256 }.toSet())
         assertTrue(management.standardDistributions.all { it.source == sourceFact })
-        assertEquals(legacyBefore, reopened.selectionSnapshot())
-        assertTrue(management.selections.corruptRecords.isEmpty())
 
         fun state(): FeatureManagementState = (manager(root).refreshManagement().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state
         fun source(path: Path) = PathPluginArchiveSource(path, sourceFact)
@@ -157,12 +156,12 @@ class PluginDistributionStorageTest {
         })
         assertArrayEquals(pending, Files.readAllBytes(statePath))
         assertThrows(IllegalArgumentException::class.java) {
-            reopened.replaceFeatureInstallation(combinedOwner, InstalledFeatureIdentity("0".repeat(64), feature.id), source(archive))
+            reopened.replaceFeatureInstallation(combinedOwner, InstalledFeatureIdentity("0".repeat(64), feature.identity), source(archive))
         }
         assertThrows(IllegalArgumentException::class.java) {
             reopened.replaceFeatureInstallation(combinedOwner, combinedOther, source(combinedArchive))
         }
-        val absentVersion = service.getID(feature.id.groupId, feature.id.artifactId, "2.0.0", "osgifeature", "android")
+        val absentVersion = feature.identity.copy(version = "2.0.0")
         assertThrows(IllegalArgumentException::class.java) {
             reopened.replaceFeatureInstallation(combinedOwner, InstalledFeatureIdentity(first.archiveSha256, absentVersion), source(archive))
         }
@@ -182,12 +181,11 @@ class PluginDistributionStorageTest {
         assertEquals(FeatureManagementState(setOf(combinedOwner), setOf(firstKey, combinedOther)), state())
         reopened.requestFeatureUninstall(combinedOwner)
         assertEquals(FeatureManagementState(emptySet(), setOf(firstKey, combinedOwner, combinedOther)), state())
-        assertTrue(Files.isRegularFile(first.bundleFile(first.bundles.single())))
-        assertTrue(Files.isRegularFile(combined.bundleFile(combined.bundles.single())))
+        assertTrue(Files.isRegularFile(first.bundleFile(first.bundleFor(feature.identity, "main"))))
+        assertTrue(Files.isRegularFile(combined.bundleFile(combined.bundleFor(feature.identity, "main"))))
         assertArrayEquals(Files.readAllBytes(archive), Files.readAllBytes(first.directory.resolve("archive.zip")))
         reopened.installDistribution(source(combinedArchive))
         assertEquals(FeatureManagementState(emptySet(), setOf(firstKey)), state())
-        assertEquals(legacyBefore, reopened.selectionSnapshot())
 
         val corrupt = "{not-json".toByteArray()
         Files.write(statePath, corrupt)
@@ -201,7 +199,6 @@ class PluginDistributionStorageTest {
         assertThrows(IllegalStateException::class.java) { reopened.replaceFeatureInstallation(combinedOwner, firstKey, source(archive)) }
         assertThrows(IllegalStateException::class.java) { reopened.installDistribution(source(archive)) }
         assertArrayEquals(corrupt, Files.readAllBytes(statePath))
-        assertEquals(legacyBefore, reopened.selectionSnapshot())
         Files.write(domainPath, corrupt)
         assertTrue(reopened.standardDomain("scan") is StandardDomainDiagnostic.Corrupt)
         assertEquals(StandardPreparationFailureCode.CORRUPT_DOMAIN,
@@ -216,69 +213,44 @@ class PluginDistributionStorageTest {
         val manager = manager(root)
         val archive = normalArchive()
         val installed = manager.installDistribution(PathPluginArchiveSource(archive, PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-        assertEquals(root.resolve("distributions").resolve(installed.archiveSha256), installed.directory)
-        assertEquals("scan-owner", installed.features.single().id.artifactId)
-        val bundle = installed.bundles.single()
+        val release = installed.releases.single().identity
+        assertEquals("diagnose", release.artifactId)
+        val bundle = installed.bundleFor(release, "main")
         assertTrue(Files.isRegularFile(installed.bundleFile(bundle)))
-        assertFalse(URI(bundle.resource.getCapabilities("osgi.content").single().attributes["url"] as String).isAbsolute)
+        assertFalse(java.nio.file.Paths.get(bundle.path).isAbsolute)
         val source = Files.readAllBytes(installed.directory.resolve("origin.json"))
         val second = manager.installDistribution(PathPluginArchiveSource(archive, PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
         assertEquals(installed.directory, second.directory)
         assertEquals(installed.source, second.source)
         assertEquals(installed.installedAtEpochMillis, second.installedAtEpochMillis)
         assertArrayEquals(source, Files.readAllBytes(second.directory.resolve("origin.json")))
-        val management = manager(root).refreshManagement()
-        val reopened = management.standardDistributions.single()
-        assertTrue(management.installations.isEmpty())
-        assertTrue(management.selections.selections.isEmpty())
-        assertEquals(installed.features.single().id, reopened.features.single().id)
+        val reopened = manager(root).refreshManagement().standardDistributions.single()
+        assertEquals(release, reopened.releases.single().identity)
         assertEquals(installed.archiveSha256, reopened.archiveSha256)
         assertEquals(installed.source, reopened.source)
-        assertEquals(bundle.path, reopened.bundles.single().path)
-        assertTrue(reopened.declarationCatalog.single().bundles.single().state is DeclarationCatalogState.Available)
-        assertTrue(manager.inventory().packages.isEmpty())
-        val before = manager.selectionSnapshot()
-        for (variant in listOf("unknown", "missing", "mismatch")) {
+        assertEquals(bundle.path, reopened.bundleFor(release, "main").path)
+        assertTrue(reopened.declarationCatalog.single().modules.single { it.moduleId == "main" }.state is DeclarationCatalogState.Available)
+        val before = manager.refreshManagement().standardFeatureManagement
+        for (variant in listOf("unknown", "missing", "malformed")) {
             val file = temporary.newFile("$variant.zip").toPath()
-            rewrite(archive, file) { name, bytes -> if (!name.endsWith(".osgifeature")) bytes else {
-                val featureService = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
-                val feature = featureService.readFeature(bytes.toString(Charsets.UTF_8).reader())
-                val factory = featureService.builderFactory
-                val builder = factory.newFeatureBuilder(feature.id).addBundles(*feature.bundles.toTypedArray())
-                if (variant != "missing") {
-                    val raw = Json.parseToJsonElement(feature.extensions.getValue(DECLARATION_EXTENSION).json).jsonObject
-                    val altered = if (variant == "unknown") JsonObject(raw + ("schemaVersion" to JsonPrimitive(99))) else {
-                        val entries = raw.getValue("bundles").jsonArray.toMutableList()
-                        val entry = entries.first().jsonObject
-                        val projection = entry.getValue("projection").jsonObject
-                        val declarations = projection.getValue("declarations").jsonArray.toMutableList()
-                        declarations[0] = JsonObject(declarations[0].jsonObject + ("id" to JsonPrimitive("fixture.changed")))
-                        entries[0] = JsonObject(entry + ("projection" to JsonObject(projection + ("declarations" to JsonArray(declarations)))))
-                        JsonObject(raw + ("bundles" to JsonArray(entries)))
-                    }
-                    builder.addExtensions(factory.newExtensionBuilder(DECLARATION_EXTENSION, FeatureExtension.Type.JSON, FeatureExtension.Kind.OPTIONAL)
-                        .setJSON(altered.toString()).build())
+            rewrite(archive, file) { name, bytes -> if (!name.endsWith(".jar")) bytes else rewriteJar(bytes) { description ->
+                when (variant) {
+                    "missing" -> JsonObject(description + ("declarations" to JsonNull))
+                    "unknown" -> JsonObject(description + ("data" to JsonObject(description.getValue("data").jsonObject + ("schemaVersion" to JsonPrimitive(99)))))
+                    else -> JsonObject(description + ("declarations" to JsonObject(emptyMap())))
                 }
-                StringWriter().also { featureService.writeFeature(builder.build(), it) }.toString().toByteArray(Charsets.UTF_8)
             } }
             val changed = manager.installDistribution(PathPluginArchiveSource(file, PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            assertEquals(installed.bundles.single().sha256, changed.bundles.single().sha256)
-            val state = changed.declarationCatalog.single().bundles.single().state
+            val state = changed.declarationCatalog.single().modules.single { it.moduleId == "main" }.state
             when (variant) {
                 "unknown" -> assertTrue(state is DeclarationCatalogState.UnsupportedVersion)
                 "missing" -> assertTrue(state is DeclarationCatalogState.MissingProjection)
-                "mismatch" -> assertTrue(state is DeclarationCatalogState.MalformedProjection)
+                "malformed" -> assertTrue(state is DeclarationCatalogState.MalformedProjection)
             }
-            assertEquals(before, manager.selectionSnapshot())
+            assertEquals(before, manager.refreshManagement().standardFeatureManagement)
             assertArrayEquals(source, Files.readAllBytes(installed.directory.resolve("origin.json")))
         }
-        val installedFeature = Files.walk(installed.directory.resolve("content")).use { paths ->
-            paths.filter { it.fileName.toString().endsWith(".osgifeature") }.findFirst().get()
-        }
-        val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
-        val changed = service.builderFactory.newFeatureBuilder(service.getID("example.scan", "changed-feature", "1.0.0", "osgifeature", "android"))
-            .addBundles(*installed.features.single().bundles.toTypedArray()).build()
-        Files.newBufferedWriter(installedFeature, Charsets.UTF_8).use { service.writeFeature(changed, it) }
+        Files.write(installed.bundleFile(bundle), byteArrayOf(0))
         assertThrows(IllegalArgumentException::class.java) { manager(root).distributionInventory() }
         assertArrayEquals(source, Files.readAllBytes(installed.directory.resolve("origin.json")))
         assertArrayEquals(Files.readAllBytes(archive), Files.readAllBytes(installed.directory.resolve("archive.zip")))
@@ -287,46 +259,53 @@ class PluginDistributionStorageTest {
     @Test fun invalidDistributionNeverPublishesOrChangesExistingSelectionAndSource() {
         val root = temporary.newFolder("store").toPath()
         val manager = manager(root)
-        PluginSelectionStore(root).write(PluginSelection(PluginCoordinate("example.scan", "scan-owner"), null, null, PluginSelectionSource.EXTERNAL))
-        val before = manager.selectionSnapshot()
         val archive = normalArchive()
         val installed = manager.installDistribution(PathPluginArchiveSource(archive, PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
+        val identity = InstalledFeatureIdentity(installed.archiveSha256, installed.releases.single().identity)
+        manager.setFeatureGloballyEnabled(identity, true)
+        val before = manager.refreshManagement().standardFeatureManagement
         val source = Files.readAllBytes(installed.directory.resolve("origin.json"))
-        for (failure in listOf("digest", "reference", "dtd")) {
+        for (failure in listOf("schema", "reference", "missing-description")) {
             val broken = temporary.newFile("$failure.zip").toPath()
-            rewrite(archive, broken) { name, bytes -> when {
-                failure == "digest" && name.endsWith(".jar") -> bytes + byteArrayOf(0)
-                failure == "reference" && name.endsWith(".osgifeature") -> {
-                    val service = ServiceLoader.load(FeatureService::class.java, FeatureService::class.java.classLoader).single()
-                    val feature = service.readFeature(bytes.toString(Charsets.UTF_8).reader())
-                    val id = feature.bundles.single().id
-                    val absent = service.getID(id.groupId, id.artifactId + "-absent", id.version, id.type.orElse("jar"), id.classifier.orElse(""))
-                    val factory = service.builderFactory
-                    val changed = factory.newFeatureBuilder(feature.id).addBundles(factory.newBundleBuilder(absent).build()).build()
-                    StringWriter().also { service.writeFeature(changed, it) }.toString().toByteArray(Charsets.UTF_8)
+            rewrite(archive, broken) { name, bytes -> if (!name.endsWith(".jar")) bytes else {
+                if (failure == "missing-description") byteArrayOf(0) else rewriteJar(bytes) { description ->
+                    if (failure == "schema") JsonObject(description + ("schemaVersion" to JsonPrimitive(99)))
+                    else {
+                        val modules = description.getValue("modules").jsonArray.toMutableList()
+                        modules[0] = JsonObject(modules[0].jsonObject + ("dependencyIds" to JsonArray(listOf(JsonPrimitive("absent")))))
+                        JsonObject(description + ("modules" to JsonArray(modules)))
+                    }
                 }
-                failure == "dtd" && name == "repository.xml" -> {
-                    val xml = bytes.toString(Charsets.UTF_8)
-                    val declaration = xml.indexOf("?>")
-                    check(declaration >= 0)
-                    (xml.substring(0, declaration + 2) + "<!DOCTYPE repository>" + xml.substring(declaration + 2)).toByteArray(Charsets.UTF_8)
-                }
-                else -> bytes
             } }
             assertThrows(Exception::class.java) {
                 manager.installDistribution(PathPluginArchiveSource(broken, PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
             }
-            assertEquals(before, manager.selectionSnapshot())
+            assertEquals(before, manager.refreshManagement().standardFeatureManagement)
             assertEquals(listOf(installed.archiveSha256), manager.distributionInventory().map { it.archiveSha256 })
             assertArrayEquals(source, Files.readAllBytes(installed.directory.resolve("origin.json")))
             Files.list(root.resolve("distribution-staging")).use { assertFalse(it.findAny().isPresent) }
         }
     }
 
-    private fun manager(root: Path) = PluginManager(root, HostCompatibility(PlatformModel.ANDROID, ArchitectureModel.UNIVERSAL, 31, 1, 0))
+    private fun rewriteJar(bytes: ByteArray, change: (JsonObject) -> JsonObject): ByteArray = ByteArrayOutputStream().also { result ->
+        ZipOutputStream(result).use { output ->
+            ZipInputStream(bytes.inputStream()).use { input ->
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    var content = input.readBytes()
+                    if (entry.name == "META-INF/lsprivilege/plugin.conf") {
+                        content = change(Json.parseToJsonElement(content.decodeToString()).jsonObject).toString().encodeToByteArray()
+                    }
+                    output.putNextEntry(ZipEntry(entry.name)); output.write(content); output.closeEntry()
+                }
+            }
+        }
+    }.toByteArray()
+
+    private fun manager(root: Path) = PluginManager(root)
 
     private fun normalArchive(): Path = temporary.newFile("normal-${System.nanoTime()}.zip").toPath().also { path ->
-        requireNotNull(javaClass.classLoader!!.getResourceAsStream("scan-distributions/scan-owner-1.0.0-android.zip")) {
+        requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip")) {
             "Missing normal Android producer distribution"
         }.use { Files.copy(it, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
     }

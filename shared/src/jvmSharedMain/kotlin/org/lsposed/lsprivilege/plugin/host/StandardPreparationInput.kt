@@ -16,18 +16,20 @@ internal fun standardId(value: String): ID = ServiceLoader.load(FeatureService::
 internal fun standardIdCopy(id: ID): ID = standardId(id.toString())
 
 internal fun org.lsposed.lsprivilege.plugin.api.PluginIdentity.toFeatureInstallation(): InstalledFeatureIdentity =
-    InstalledFeatureIdentity(archiveSha256, standardIdCopy(feature))
+    InstalledFeatureIdentity(archiveSha256, release)
 
 /** Version-independent bundle family used by ordinary Context storage across plugin updates. */
 internal fun standardModuleScope(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): String =
-    dataSha256(listOf(module.artifact.groupId, module.artifact.artifactId,
-        module.artifact.type, module.artifact.classifier).joinToString("|").encodeToByteArray())
+    module.stableFamily
 
-internal fun featureIdentityCopy(identity: InstalledFeatureIdentity) = InstalledFeatureIdentity(identity.archiveSha256, standardIdCopy(identity.featureId))
+internal fun runtimeModuleLocation(release: org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity, moduleId: String, sha256: String): String =
+    "release:${release.groupId}:${release.artifactId}:${release.version}:${release.variant}:module:$moduleId:$sha256"
+
+internal fun featureIdentityCopy(identity: InstalledFeatureIdentity) = identity.copy()
 
 internal data class StandardPublicationRef(
     val installation: InstalledFeatureIdentity,
-    val bundleId: ID,
+    val bundleId: String,
     val bundleSha256: String,
     val kind: String,
     val declarationId: String,
@@ -37,7 +39,7 @@ internal data class StandardPublicationRef(
         require(bundleSha256.matches(Regex("[0-9a-f]{64}"))) { "Publication needs an exact bundle SHA-256" }
         require(kind.isNotBlank() && declarationId.isNotBlank() && publicationId.isNotBlank()) { "Publication reference is incomplete" }
     }
-    fun snapshot() = copy(installation = featureIdentityCopy(installation), bundleId = standardIdCopy(bundleId))
+    fun snapshot() = copy(installation = featureIdentityCopy(installation))
 }
 
 internal data class StandardCallerSelection(
@@ -120,10 +122,15 @@ private fun catalogStateCopy(state: DeclarationCatalogState): DeclarationCatalog
 }
 
 internal class StandardPreparationBundle(
-    id: ID, val sha256: String, val size: Long, val relativePath: String, val source: Path,
+    val id: String, val sha256: String, val size: Long, val relativePath: String, val source: Path,
     state: DeclarationCatalogState,
+    val description: PluginDescription,
+    val module: PluginModuleDescription,
+    val releaseArchiveSha256: String,
 ) {
-    val id: ID = standardIdCopy(id)
+    val location: String = runtimeModuleLocation(
+        org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(description.release.group, description.release.artifact,
+            description.release.version, description.release.variant), module.id, sha256)
     private val catalog = catalogStateCopy(state)
     val declarationState: DeclarationCatalogState get() = catalogStateCopy(catalog)
 }

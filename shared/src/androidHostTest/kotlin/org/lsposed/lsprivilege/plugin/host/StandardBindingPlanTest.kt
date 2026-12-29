@@ -76,8 +76,14 @@ class StandardBindingPlanTest {
         incompatibleComponent: String? = null, unknownCatalog: Boolean = false, resolve: (String) -> Class<*>? = ::type): StandardBindingPlan {
         val installation = InstalledFeatureIdentity("a".repeat(64), standardId("example:fixture:osgifeature:android:1"))
         val bundles = declarations.mapIndexed { index, declaration ->
-            StandardPreparationBundle(standardId("example:bundle-$index:jar:android:1"), index.toString(16).padStart(64, '0'), 1,
-                "bundle-$index.jar", Paths.get("unused-$index.jar"), DeclarationCatalogState.Available(listOf(declaration)))
+            val module = PluginModuleDescription("main", emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet())
+            val description = PluginDescription(kotlinx.serialization.json.JsonObject(emptyMap()),
+                PluginReleaseDescription(installation.release.groupId, "bundle-$index", installation.release.version,
+                    installation.release.variant), PluginTargetDescription("android", 31), listOf(module), emptyList(), null, null,
+                kotlinx.serialization.json.JsonObject(emptyMap()), kotlinx.serialization.json.JsonArray(emptyList()))
+            StandardPreparationBundle("bundle-$index", index.toString(16).padStart(64, '0'), 1,
+                "bundle-$index.jar", Paths.get("unused-$index.jar"), DeclarationCatalogState.Available(listOf(declaration)),
+                description, module, installation.archiveSha256)
         }
         val first = bundles.first()
         val caller = StandardPublicationRef(installation, first.id, first.sha256, "operation", "root", "root")
@@ -86,8 +92,16 @@ class StandardBindingPlanTest {
             listOf(StandardPreparationFeature(installation, 1, Paths.get("unused.zip"), byteArrayOf(), bundles,
                 DistributionOriginDiagnostic.Missing).let { feature ->
                     if (!unknownCatalog) feature else StandardPreparationFeature(installation, 1, Paths.get("unused.zip"), byteArrayOf(),
-                        bundles + StandardPreparationBundle(standardId("example:unknown:jar:android:1"), "f".repeat(64), 1,
-                            "unknown.jar", Paths.get("unknown.jar"), DeclarationCatalogState.MissingProjection("No readable projection")),
+                        bundles + StandardPreparationBundle("unknown", "f".repeat(64), 1,
+                            "unknown.jar", Paths.get("unknown.jar"), DeclarationCatalogState.MissingProjection("No readable projection"),
+                            PluginDescription(kotlinx.serialization.json.JsonObject(emptyMap()),
+                                PluginReleaseDescription(installation.release.groupId, "unknown", installation.release.version,
+                                    installation.release.variant), PluginTargetDescription("android", 31),
+                                listOf(PluginModuleDescription("main", emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet())),
+                                emptyList(), null, null, kotlinx.serialization.json.JsonObject(emptyMap()),
+                                kotlinx.serialization.json.JsonArray(emptyList())),
+                            PluginModuleDescription("main", emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet()),
+                            installation.archiveSha256),
                         DistributionOriginDiagnostic.Missing)
                 }), setOf(installation), emptyList(), declarations.first())
         val metadata = declarations.zip(bundles).mapNotNull { (declaration, bundle) -> declaration.publication?.let { publication ->
@@ -101,7 +115,7 @@ class StandardBindingPlanTest {
                 override fun definition(input: org.lsposed.lsprivilege.plugin.api.internal.DefinitionInput) =
                     org.lsposed.lsprivilege.plugin.api.internal.CallerDefinition(input.exactKey) { Any() }
             }
-            PreparedProviderMetadata("bundle:${bundle.id}:${bundle.sha256}", publication.publicationId, provider, service,
+            PreparedProviderMetadata(bundle.location, publication.publicationId, provider, service,
                 product, provider.dependencies,
                 declaration.takeIf { it.kind == "contribution" }?.contract?.takeIf { it.kind == "extension-point" }?.id)
         } }

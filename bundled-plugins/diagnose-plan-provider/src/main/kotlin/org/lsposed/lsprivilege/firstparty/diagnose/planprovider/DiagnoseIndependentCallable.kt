@@ -6,6 +6,11 @@ import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 
+private fun PluginContext.moduleCoordinate(): String {
+    val release = plugin.release
+    return "${release.groupId}:${release.artifactId}:${release.version}:${release.variant}:${module.moduleId}"
+}
+
 @Operation(id = "diagnose.independentCallable", domains = [ExecutionDomain.APP_UID])
 class DiagnoseIndependentCallable(private val context: PluginContext) {
     private object Constructions { var count = 0 }
@@ -23,7 +28,7 @@ class DiagnoseIndependentCallable(private val context: PluginContext) {
                 "Captured object construction was replayed"
             }
             state.calls++
-            listOf(input, owner.module.artifact.toString(), owner.module.contentSha256,
+            listOf(input, owner.moduleCoordinate(), owner.module.contentSha256,
                 Process.myPid().toString(), state.calls.toString())
         }
         val identity = org.apache.commons.lang3.function.FailableFunction.identity<List<String>, RuntimeException>()
@@ -41,7 +46,7 @@ class DiagnoseIndependentCallable(private val context: PluginContext) {
         val alias = values
         return {
             check(values === alias)
-            listOf(values.single(), owner.module.artifact.toString(),
+            listOf(values.single(), owner.moduleCoordinate(),
                 owner.module.contentSha256, Process.myPid().toString())
         }
     }
@@ -53,7 +58,7 @@ class DiagnoseIndependentCallable(private val context: PluginContext) {
         return {
             delay(1)
             check(values === alias)
-            listOf(values.single(), owner.module.artifact.toString(),
+            listOf(values.single(), owner.moduleCoordinate(),
                 owner.module.contentSha256, Process.myPid().toString())
         }
     }

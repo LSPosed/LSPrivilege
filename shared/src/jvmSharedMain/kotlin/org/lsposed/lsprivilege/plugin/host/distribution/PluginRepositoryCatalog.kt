@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host.distribution
 
 import java.io.ByteArrayOutputStream
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URI
 import java.security.KeyFactory
@@ -14,6 +15,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.long
+import javax.xml.stream.XMLInputFactory
+import javax.xml.stream.XMLStreamConstants
+import javax.xml.stream.XMLStreamException
+import com.ctc.wstx.stax.WstxInputFactory
+import org.apache.felix.utils.repository.StaxParser
 
 internal class PluginRepositoryCatalogCoordinator(
     private val configStore: PluginRepositoryConfigStore,
@@ -401,6 +407,24 @@ internal class PluginRepositoryCatalogCoordinator(
     private companion object {
         const val MAXIMUM_SIGNATURE_DOCUMENT_BYTES = 64L * 1024L
     }
+}
+
+/** 9C's existing repository feed still consumes the legacy index until its catalog migration. */
+internal fun parsePluginRepositoryXml(bytes: ByteArray): StaxParser.XmlRepository {
+    val factory = WstxInputFactory().apply {
+        setProperty(XMLInputFactory.SUPPORT_DTD, false)
+        setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
+        xmlResolver = javax.xml.stream.XMLResolver { _, _, _, _ ->
+            throw XMLStreamException("External XML input is not part of a plugin repository")
+        }
+    }
+    val reader = factory.createXMLStreamReader(ByteArrayInputStream(bytes))
+    try {
+        while (reader.hasNext()) require(reader.next() != XMLStreamConstants.DTD) { "Repository DTD is not supported" }
+    } finally {
+        reader.close()
+    }
+    return StaxParser.parse(null, ByteArrayInputStream(bytes))
 }
 
 private fun InputStream.readBounded(maximumLength: Long, isCanceled: () -> Boolean): ByteArray {

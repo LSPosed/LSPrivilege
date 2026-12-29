@@ -46,7 +46,8 @@ class DiagnoseVersionCallable(private val context: PluginContext) {
             // Resolve only when the worker executes, after the Host has withdrawn both versions.
             val version = requireNotNull(state.javaClass.classLoader.getResourceAsStream("diagnose-version.txt"))
                 .bufferedReader().use { it.readText().trim() }
-            listOf(version, capturedContext.module.artifact.toString(),
+            check(capturedContext.module.moduleId == "main")
+            listOf(version, capturedContext.plugin.release.version,
                 capturedContext.module.contentSha256, Process.myPid().toString(), state.label)
         }
     }

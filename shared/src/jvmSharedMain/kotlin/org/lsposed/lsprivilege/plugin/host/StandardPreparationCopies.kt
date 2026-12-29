@@ -7,12 +7,16 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.zip.ZipFile
-import org.lsposed.lsprivilege.plugin.host.distribution.distributionFeatureContent
-import org.osgi.service.feature.ID
+import org.lsposed.lsprivilege.plugin.host.distribution.*
 
 /** A physical input and its dedicated child scope; the caller owns the enclosing preparation root. */
-internal data class StandardBundleCopy(val id: ID, val sha256: String, val size: Long, val childRoot: Path,
-    val location: String = "bundle:$id:$sha256") {
+internal data class StandardBundleCopy(val id: String, val sha256: String, val size: Long, val childRoot: Path,
+    val location: String,
+    val moduleId: String = "main",
+    val releaseArchiveSha256: String = "",
+    val description: PluginDescription? = null,
+    val module: PluginModuleDescription? = null,
+) {
     val source: Path get() = childRoot.resolve("source/bundle.jar")
 }
 
@@ -60,20 +64,23 @@ internal fun copyCapturedPreparationInputs(
         Files.copy(expected, copy)
         verifyPreparationFile(copy, group.first().archiveLength, sha)
         group.forEach { feature ->
-            val original = distributionFeatureContent(copy, feature.installation.featureId)
-            require(original.contentEquals(feature.featureJson)) { "Captured Feature bytes changed: ${feature.installation}" }
+            val original = distributionReleaseContent(copy, feature.installation.release)
+            require(original.contentEquals(feature.featureJson)) { "Captured plugin.conf bytes changed: ${feature.installation}" }
         }
         check(copy.toFile().setReadOnly()) { "Cannot make preparation archive read-only" }
         copy
     }
     val bundles = features.flatMap { feature -> feature.bundles.map { feature to it } }
-        .groupBy { (_, bundle) -> bundle.id.toString() to bundle.sha256 }
+        .groupBy { (feature, bundle) -> Triple(feature.installation.release, bundle.id, bundle.sha256) }
     val children = destination.resolve("children")
     Files.createDirectory(children)
     bundles.values.forEachIndexed { index, aliases ->
         val (feature, bundle) = aliases.first()
         require(aliases.all { it.second.size == bundle.size }) { "Conflicting captured bundle lengths" }
-        val child = StandardBundleCopy(standardIdCopy(bundle.id), bundle.sha256, bundle.size, children.resolve("bundle-$index"))
+        val child = StandardBundleCopy(bundle.id, bundle.sha256, bundle.size, children.resolve("bundle-$index"),
+            location = bundle.location,
+            moduleId = bundle.module.id, releaseArchiveSha256 = bundle.releaseArchiveSha256,
+            description = bundle.description, module = bundle.module)
         register(child) // Record the whole child before any creation, including materializer partial outputs.
         Files.createDirectory(child.childRoot)
         Files.createDirectory(child.source.parent)
@@ -105,11 +112,16 @@ internal fun StandardBundleCopy.materializeContent(retention: Any): StandardBund
         val entries = archive.entries().asSequence().toList()
         require(entries.map { it.name }.distinct().size == entries.size) { "Duplicate captured content entries: $location" }
         val byName = entries.associateBy { it.name }
-        val projection = byName["META-INF/lsprivilege/content.json"]
-            ?: return@use StandardBundleContent(root, emptyList(), emptyList(), emptyList(), retention)
-        val json = archive.getInputStream(projection).bufferedReader().use { kotlinx.serialization.json.Json.parseToJsonElement(it.readText()) }.jsonObject
-        require(json.keys == setOf("schemaVersion", "files", "localization") && !json.getValue("schemaVersion").jsonPrimitive.isString && json.getValue("schemaVersion").jsonPrimitive.int == 1) {
-            "Unsupported content projection: $location"
+        val description = requireNotNull(description) { "Captured plugin.conf is missing from $location" }
+        val module = requireNotNull(module) { "Captured module identity is missing from $location" }
+        val json = description.content
+        val moduleFiles = json.getValue("files").jsonArray.filter { item ->
+            val value = item.jsonObject
+            value["moduleId"]?.jsonPrimitive?.content?.let { it == module.id } ?: (module.id == "main")
+        }
+        val moduleLocalization = json.getValue("localization").jsonArray.filter { item ->
+            val value = item.jsonObject
+            value["moduleId"]?.jsonPrimitive?.content?.let { it == module.id } ?: (module.id == "main")
         }
         fun JsonObject.text(key: String): String = getValue(key).jsonPrimitive.let {
             require(it.isString) { "Content field $key must be a string" }
@@ -132,9 +144,9 @@ internal fun StandardBundleCopy.materializeContent(retention: Any): StandardBund
             fileFacts[name] = org.lsposed.lsprivilege.plugin.core.FileModel(name, "resource", kind, null, null)
             if (directory) Files.createDirectories(root.resolve(name))
         }
-        val resources = json.getValue("files").jsonArray.map { element ->
+        val resources = moduleFiles.map { element ->
             val item = element.jsonObject
-            require(item.keys.containsAll(setOf("id", "kind", "path")) && item.keys.all { it in setOf("id", "kind", "path", "mediaType") })
+            require(item.keys.containsAll(setOf("id", "kind", "path", "moduleId")) && item.keys.all { it in setOf("id", "kind", "path", "mediaType", "moduleId") })
             val name = path(item.text("path"))
             val kind = item.text("kind")
             require(kind in setOf("file", "directory"))
@@ -143,9 +155,9 @@ internal fun StandardBundleCopy.materializeContent(retention: Any): StandardBund
                 item["mediaType"]?.let { item.text("mediaType") })
         }
         require(resources.map { it.id }.distinct().size == resources.size) { "Duplicate content resource ID" }
-        val localization = json.getValue("localization").jsonArray.map { element ->
+        val localization = moduleLocalization.map { element ->
             val item = element.jsonObject
-            require(item.keys == setOf("namespace", "locale", "path", "default"))
+            require(item.keys == setOf("namespace", "locale", "path", "default", "moduleId"))
             val name = path(item.text("path"))
             declare(name, false)
             org.lsposed.lsprivilege.plugin.core.I18nBundleModel(item.text("namespace").also { require(it.isNotBlank()) },
@@ -161,4 +173,57 @@ internal fun StandardBundleCopy.materializeContent(retention: Any): StandardBund
         }
         StandardBundleContent(root, fileFacts.values.toList(), resources, localization, retention)
     }
+}
+
+/** A release's Context sees its declared content across modules while code ownership stays module exact. */
+internal fun materializeReleaseContents(
+    copies: List<StandardBundleCopy>,
+    retention: Any,
+): Map<String, StandardBundleContent> {
+    val perModule = copies.associate { it.location to it.materializeContent(retention) }
+    val result = linkedMapOf<String, StandardBundleContent>()
+    val releases = copies.groupBy { copy ->
+        val release = requireNotNull(copy.description).release
+        listOf(copy.releaseArchiveSha256, release.group, release.artifact, release.version, release.variant)
+    }
+    releases.values.forEach { releaseCopies ->
+        val contents = releaseCopies.map { perModule.getValue(it.location) }
+        if (contents.size == 1) {
+            result[releaseCopies.single().location] = contents.single()
+            return@forEach
+        }
+        val files = contents.flatMap(StandardBundleContent::files)
+        require(files.map { it.path }.distinct().size == files.size) {
+            "Release modules expose duplicate content paths: ${releaseCopies.first().description?.release}"
+        }
+        val resources = contents.flatMap(StandardBundleContent::resources)
+        require(resources.map { it.id }.distinct().size == resources.size) {
+            "Release modules expose duplicate resource ids: ${releaseCopies.first().description?.release}"
+        }
+        val localization = contents.flatMap(StandardBundleContent::localization)
+        require(localization.map { it.namespace to it.locale }.distinct().size == localization.size) {
+            "Release modules expose duplicate localization entries: ${releaseCopies.first().description?.release}"
+        }
+        val root = releaseCopies.first().childRoot.resolve("release-content")
+        Files.createDirectory(root)
+        files.filter { it.kind == org.lsposed.lsprivilege.plugin.core.FileKindModel.DIRECTORY }
+            .forEach { Files.createDirectories(root.resolve(it.path)) }
+        contents.forEach { content ->
+            Files.walk(content.root).use { paths ->
+                paths.filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }.forEach { source ->
+                    val relative = content.root.relativize(source)
+                    val target = root.resolve(relative).normalize()
+                    require(target.startsWith(root) && Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) {
+                        "Release modules expose a duplicate or escaping content file: $relative"
+                    }
+                    Files.createDirectories(target.parent)
+                    Files.copy(source, target)
+                    check(target.toFile().setReadOnly()) { "Cannot freeze merged release content: $target" }
+                }
+            }
+        }
+        val merged = StandardBundleContent(root, files, resources, localization, retention)
+        releaseCopies.forEach { result[it.location] = merged }
+    }
+    return result
 }

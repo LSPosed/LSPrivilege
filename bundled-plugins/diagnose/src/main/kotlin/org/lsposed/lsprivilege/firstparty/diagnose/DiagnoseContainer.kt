@@ -115,7 +115,7 @@ class DiagnoseContainer(private val context: PluginContext) {
             callables.map { it() }
         }
         check(result.map { it[0] } == listOf("one", "two", "independently-compiled"))
-        check(result[0][1].endsWith(":1.0.0") && result[1][1].endsWith(":2.0.0"))
+        check(result[0][1] == "1.0.0" && result[1][1] == "2.0.0")
         check(result[2][1].contains(":diagnose-plan-provider:"))
         check(result.map { it[2] }.distinct().size == 3)
         val workerPid = result.map { it[3].toInt() }.distinct().single()

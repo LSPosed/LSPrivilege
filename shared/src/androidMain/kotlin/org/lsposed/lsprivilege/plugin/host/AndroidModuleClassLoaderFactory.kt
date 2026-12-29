@@ -11,6 +11,18 @@ import java.util.Collections
 class AndroidModuleClassLoaderFactory(
     private val optimizedDirectory: Path,
 ) : ModuleClassLoaderFactory {
+    internal fun apiClassNames(bytes: ByteArray): Set<String> {
+        Files.createDirectories(optimizedDirectory)
+        val archive = Files.createTempFile(optimizedDirectory, "api-check-", ".jar")
+        return try {
+            Files.write(archive, bytes)
+            check(archive.toFile().setReadOnly()) { "Cannot make shared API inspection JAR read-only: $archive" }
+            androidDexClassNames(archive)
+        } finally {
+            Files.deleteIfExists(archive)
+        }
+    }
+
     override fun open(
         source: ModuleCodeSource,
         dependencies: List<ModuleRuntimeClassLoader>,
@@ -41,7 +53,7 @@ class AndroidModuleClassLoaderFactory(
         roots.forEach { require(Files.isRegularFile(it)) { "Code root is not a file: $it" } }
         val names = linkedSetOf<String>()
         roots.forEach { root ->
-            dexClassNames(root).forEach { name ->
+            androidDexClassNames(root).forEach { name ->
                 require(names.add(name)) { "Duplicate class $name in module $location" }
             }
         }
@@ -56,10 +68,10 @@ internal fun androidNativeLibrarySearchPath(source: ModuleCodeSource): String =
     source.nativeLibrarySearchPath.joinToString(File.pathSeparator)
 
 @Suppress("DEPRECATION")
-private fun dexClassNames(root: Path): List<String> {
+internal fun androidDexClassNames(root: Path): Set<String> {
     val dex = DexFile(root.toFile())
     return try {
-        val names = ArrayList<String>()
+        val names = linkedSetOf<String>()
         val entries = dex.entries()
         while (entries.hasMoreElements()) names += entries.nextElement()
         names

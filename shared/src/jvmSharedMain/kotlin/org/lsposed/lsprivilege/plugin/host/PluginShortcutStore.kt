@@ -85,9 +85,9 @@ internal class PluginShortcutStore(private val root: Path) {
     }
 
     private fun encodeRef(ref: ExactExtensionRef): JsonObject = JsonObject(mapOf(
-        "feature" to JsonPrimitive(ref.module.plugin.feature.toString()),
+        "feature" to JsonPrimitive(ref.module.plugin.storedReleaseKey()),
         "archiveSha256" to JsonPrimitive(ref.module.plugin.archiveSha256),
-        "artifact" to JsonPrimitive(ref.module.artifact.toString()),
+        "artifact" to JsonPrimitive(ref.module.storedModuleKey()),
         "contentSha256" to JsonPrimitive(ref.module.contentSha256),
         "extensionPointId" to JsonPrimitive(ref.extensionPointId),
         "extensionId" to JsonPrimitive(ref.extensionId),
@@ -96,8 +96,8 @@ internal class PluginShortcutStore(private val root: Path) {
     private fun decodeRef(value: JsonElement): ExactExtensionRef {
         val item = value.jsonObject
         require(item.keys == setOf("feature", "archiveSha256", "artifact", "contentSha256", "extensionPointId", "extensionId"))
-        val plugin = org.lsposed.lsprivilege.plugin.api.PluginIdentity(standardId(item.requiredString("feature")), item.requiredString("archiveSha256"))
-        val module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(plugin, standardId(item.requiredString("artifact")), item.requiredString("contentSha256"))
+        val plugin = pluginIdentityFromStored(item.requiredString("feature"), item.requiredString("archiveSha256"))
+        val module = moduleIdentityFromStored(plugin, item.requiredString("artifact"), item.requiredString("contentSha256"))
         return ExactExtensionRef(module, item.requiredString("extensionPointId"), item.requiredString("extensionId"))
     }
 

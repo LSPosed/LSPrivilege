@@ -120,8 +120,8 @@ class PluginRuntimeSet private constructor(
     internal fun contentFor(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): StandardBundleContent {
         val feature = input.features.single { it.installation == module.plugin.toFeatureInstallation() }
         require(feature.installation in input.eligibleFeatures) { "Content owner is not in the captured graph" }
-        val bundle = feature.bundles.single { it.id == module.artifact && it.sha256 == module.contentSha256 }
-        return content.getValue("bundle:${bundle.id}:${bundle.sha256}")
+        val bundle = feature.bundles.single { it.module.id == module.moduleId && it.sha256 == module.contentSha256 }
+        return content.getValue(runtimeModuleLocation(feature.installation.release, bundle.module.id, bundle.sha256))
     }
 
     private fun packagedResources(plugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity): List<Pair<
@@ -133,7 +133,7 @@ class PluginRuntimeSet private constructor(
             (bundle.declarationState as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available) }
         return facts.flatMap { (bundle, state) ->
             state?.data?.resources.orEmpty().map { resource ->
-                val module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(plugin, bundle.id, bundle.sha256)
+                val module = projectModuleIdentity(plugin, bundle.id, bundle.sha256)
                 val file = contentFor(module).resources.single { it.id == resource.resource }
                 require(contentFor(module).files.single { it.path == file.path }.kind == org.lsposed.lsprivilege.plugin.core.FileKindModel.FILE) { "Packaged Resource must reference a declared file" }
                 module to resource
@@ -148,11 +148,11 @@ class PluginRuntimeSet private constructor(
                 feature.bundles.all { bundle ->
                     val state = bundle.declarationState as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available
                     state != null && state.declarations.isEmpty() &&
-                        !modules.hasLoader("bundle:${bundle.id}:${bundle.sha256}")
+                        !modules.hasLoader(runtimeModuleLocation(feature.installation.release, bundle.module.id, bundle.sha256))
                 }
-        }.map { org.lsposed.lsprivilege.plugin.api.PluginIdentity(it.installation.featureId, it.installation.archiveSha256) }
+        }.map { projectIdentity(it.installation.featureId, it.installation.archiveSha256) }
         val inputs = owners.flatMap(::packagedResources)
-        val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(module.plugin.feature.groupId, module.plugin.feature.artifactId)
+        val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(module.plugin.release.groupId, module.plugin.release.artifactId)
         val library = FileResourceLibrary(root, owner)
         try {
             inputs.forEach { (sourceModule, declaration) ->
@@ -300,7 +300,7 @@ class PluginRuntimeSet private constructor(
                 .flatMap { it.bundles }.distinctBy { it.id.toString() to it.sha256 }.flatMap { bundle ->
                     val state = bundle.declarationState
                     if (state !is org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available) return@flatMap emptyList()
-                    val location = "bundle:${bundle.id}:${bundle.sha256}"
+                    val location = bundle.location
                     state.declarations.mapNotNull { declaration ->
                         val publication = declaration.publication ?: return@mapNotNull null
                         val type = modules.requireOwnedClass(location, publication.definitionProvider)
@@ -371,7 +371,7 @@ class PluginRuntimeSet private constructor(
             val settings = PluginSettingsOwner(contextRoot, environment.preferencesStoreFactory)
             val services = environment.copy(
                 resourceLibraryFactory = { plugin, module ->
-                    val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.feature.groupId, plugin.feature.artifactId)
+                    val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.groupId, plugin.release.artifactId)
                     val resourceRoot = contextRoot.resolveSibling("plugin-resources")
                     createNoFollowDirectories(requireNotNull(resourceRoot.parent),
                         Paths.get(resourceRoot.fileName.toString(), owner.groupId, owner.pluginId))
@@ -379,7 +379,7 @@ class PluginRuntimeSet private constructor(
                 },
                 artifactStoreFactory = { plugin, _ ->
                     requireNotNull(runtime.artifactStore.get()) { "Host Data runtime has not been opened" }
-                        .artifactsFor(org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.feature.groupId, plugin.feature.artifactId))
+                        .artifactsFor(org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.groupId, plugin.release.artifactId))
                 },
             )
             val contextFactory: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
@@ -405,7 +405,7 @@ class PluginRuntimeSet private constructor(
                         resourceLibraryFactory = { _, module ->
                             if (runtime.containerStorage == null) runtime.resourceLibrary(Paths.get(binding.resourceRoot), module)
                             else FileResourceLibrary(Paths.get(binding.resourceRoot),
-                                org.lsposed.lsprivilege.plugin.api.PluginCoordinate(module.plugin.feature.groupId, module.plugin.feature.artifactId),
+                                org.lsposed.lsprivilege.plugin.api.PluginCoordinate(module.plugin.release.groupId, module.plugin.release.artifactId),
                                 remoteStorage = { operation, args ->
                                     requireNotNull(runtime.containerStorage) { "Container Resource storage transport is unavailable" }
                                         .invoke(binding.contextId, operation, args)
@@ -426,8 +426,7 @@ class PluginRuntimeSet private constructor(
                 classLoaders, services, compatibility, contextFactory)
             modules.retainContainerOrigin(runtime)
             input.features.filter { it.installation in input.eligibleFeatures }.forEach { feature ->
-                runtime.packagedResources(org.lsposed.lsprivilege.plugin.api.PluginIdentity(
-                    feature.installation.featureId, feature.installation.archiveSha256))
+                runtime.packagedResources(projectIdentity(feature.installation.featureId, feature.installation.archiveSha256))
             }
             return PreparedCaller(runtime)
         }

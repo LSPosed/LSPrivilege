@@ -10,8 +10,8 @@ class DiagnosePrivateReader(private val context: PluginContext) : ResourceReader
     init { Files.write(context.storage.resolveData("reader-created.txt"), "created".encodeToByteArray()) }
 
     override suspend fun read(key: String?): DiagnosePrivateGroup<DiagnosePrivateDocument>? {
-        if (key == "version") return DiagnosePrivateGroup(context.plugin.feature.version,
-            listOf(DiagnosePrivateDocument(context.plugin.feature.version)))
+        if (key == "version") return DiagnosePrivateGroup(context.plugin.release.version,
+            listOf(DiagnosePrivateDocument(context.plugin.release.version)))
         if (key != "daily") return null
         val path = context.storage.resolveData("daily-plan-name.txt")
         return if (Files.exists(path)) DiagnosePrivateGroup(Files.readAllBytes(path).decodeToString(), emptyList()) else null

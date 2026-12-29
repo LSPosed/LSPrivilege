@@ -2,10 +2,11 @@ package org.lsposed.lsprivilege.plugin.host
 
 import java.io.File
 import java.nio.file.Path
+import org.lsposed.lsprivilege.plugin.api.PluginArchitecture
 import org.lsposed.lsprivilege.plugin.api.PluginCoordinate
-import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
-import org.lsposed.lsprivilege.plugin.core.PlatformModel
-import org.lsposed.lsprivilege.plugin.core.TargetModel
+import org.lsposed.lsprivilege.plugin.api.PluginIdentity
+import org.lsposed.lsprivilege.plugin.api.PluginPlatform
+import org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -16,10 +17,9 @@ class AndroidNativeLibrarySearchPathTest {
         val dependency = Path.of("/frozen/dependency/lib")
         val source = ModuleCodeSource(
             RuntimeModuleId(
-                PluginPackageIdentity(
-                    coordinate = PluginCoordinate("dev.lsprivilege.fixture", "owner"),
-                    versionCode = 1,
-                    target = TargetModel(PlatformModel.ANDROID, ArchitectureModel.ARM64, 31),
+                PluginIdentity(
+                    PluginReleaseIdentity("dev.lsprivilege.fixture", "owner", "1.0.0", "android"),
+                    "a".repeat(64),
                 ),
                 "main",
             ),

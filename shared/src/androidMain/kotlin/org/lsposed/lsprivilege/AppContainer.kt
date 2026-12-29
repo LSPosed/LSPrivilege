@@ -375,7 +375,7 @@ class AppContainer(
 }
 
 private fun uiProfileLabel(ref: ExactExtensionRef): String =
-    "${ref.module.plugin.feature}/${ref.module.artifact}/${ref.extensionId}"
+    "${ref.module.plugin.release}/${ref.module.moduleId}/${ref.extensionId}"
 
 private fun uiProfileTestTag(ref: ExactExtensionRef): String =
     "plugin.attack-ui-profile." + ("${uiProfileLabel(ref)}.${ref.module.plugin.archiveSha256}.${ref.module.contentSha256}").replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -388,16 +388,17 @@ private fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiSt
     }
     return PluginManagementUiState.Ready(
         plugins = standardDistributions.flatMap { installed ->
-            installed.features.map { feature ->
-                val identity = org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(installed.archiveSha256, feature.id)
-                val declarations = installed.declarationCatalog.single { it.featureId == feature.id.toString() }.bundles
+            installed.releases.map { release ->
+                val identity = org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(installed.archiveSha256, release.identity)
+                val declarations = installed.declarationCatalog.single { it.release == release.identity }.modules
                     .flatMap { (it.state as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)?.declarations.orEmpty() }
+                val coordinate = release.identity
                 ManagedPluginUi(
-                    key = "${feature.id}:${installed.archiveSha256}",
-                    name = feature.name.orElse(feature.id.artifactId),
-                    versionName = feature.id.version,
-                    vendor = feature.vendor.orElse(feature.id.groupId),
-                    coordinate = "${feature.id.groupId}:${feature.id.artifactId}",
+                    key = "$coordinate:${installed.archiveSha256}",
+                    name = coordinate.artifactId,
+                    versionName = coordinate.version,
+                    vendor = coordinate.groupId,
+                    coordinate = "${coordinate.groupId}:${coordinate.artifactId}",
                     target = "Android",
                     enabled = identity in management.enabled && identity !in management.withdrawn,
                     bundled = installed.source?.kind == org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind.BUNDLED,

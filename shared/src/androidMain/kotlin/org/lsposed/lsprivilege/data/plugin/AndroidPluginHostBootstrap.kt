@@ -14,8 +14,6 @@ import org.lsposed.lsprivilege.plugin.host.PluginActivationRecord
 import org.lsposed.lsprivilege.plugin.host.PluginActivationStore
 import org.lsposed.lsprivilege.plugin.host.PluginDataRuntime
 import org.lsposed.lsprivilege.plugin.host.PluginManager
-import org.lsposed.lsprivilege.plugin.host.InstalledInventory
-import org.lsposed.lsprivilege.plugin.host.SelectionSnapshot
 import org.lsposed.lsprivilege.plugin.host.PluginRunCoordinator
 import org.lsposed.lsprivilege.plugin.host.PluginRunLauncher
 import org.lsposed.lsprivilege.plugin.host.PluginRuntimeEnvironment
@@ -82,7 +80,7 @@ internal class AndroidPluginHostBootstrap(
         val selected = runtime.runtime.plan.providers.single { it.exactReference == exactRef }
         require(selected.metadata.extensionPointId == "lsprivilege.attack") { "Selected publication is not an Attack" }
         val previous = captured.record
-        PluginManager(runtimeRoot(), compatibility()).putStandardDomain(
+        PluginManager(runtimeRoot()).putStandardDomain(
             org.lsposed.lsprivilege.plugin.host.StandardDomainRecord(previous.hostDomainId, previous.executionDomain,
                 previous.visibleFeatures, selected.publication, previous.configurations, previous.selections),
             captured.revision,
@@ -100,12 +98,11 @@ internal class AndroidPluginHostBootstrap(
     }
 
     internal fun managementSnapshot(): org.lsposed.lsprivilege.plugin.host.PluginManagementSnapshot =
-        PluginManager(runtimeRoot(), compatibility()).managementSnapshot()
+        PluginManager(runtimeRoot()).managementSnapshot()
 
     internal fun importBundled() {
         val root = runtimeRoot()
-        val compatibility = compatibility()
-        val manager = PluginManager(root, compatibility)
+        val manager = PluginManager(root)
         val archivePaths = BundledPluginArchiveIndex.parse(
             context.assets.open("lsprivilege-plugins/index.json").bufferedReader().use { it.readText() },
         )
@@ -166,7 +163,7 @@ internal class AndroidPluginHostBootstrap(
             preferencesStoreFactory = ::androidPluginPreferencesStore,
         ),
     ): PluginRuntimeSet.Companion.PreparedCaller {
-        val manager = PluginManager(runtimeRoot(), compatibility())
+        val manager = PluginManager(runtimeRoot())
         return PluginRuntimeSet.Companion.PreparedCaller(manager.buildRuntime(hostDomainId) { input ->
             prepareCaptured(manager, input, environment).runtime
         })

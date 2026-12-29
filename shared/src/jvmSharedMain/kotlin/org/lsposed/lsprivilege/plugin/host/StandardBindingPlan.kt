@@ -33,11 +33,8 @@ internal class StandardProviderRoutes(
     constructionDiagnostics: List<StandardBindingDiagnostic>, diagnostics: List<StandardBindingDiagnostic>,
     val resourceCodecKeys: (String, String) -> List<String> = { point, _ -> error("No frozen codec point: $point") },
 ) {
-    val moduleIdentity = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
-        org.lsposed.lsprivilege.plugin.api.PluginIdentity(
-            standardIdCopy(publication.installation.featureId), publication.installation.archiveSha256),
-        standardIdCopy(publication.bundleId), publication.bundleSha256,
-    )
+    val moduleIdentity = projectModuleIdentity(projectIdentity(publication.installation.featureId, publication.installation.archiveSha256),
+        publication.bundleId, publication.bundleSha256)
     val exactReference = org.lsposed.lsprivilege.plugin.api.ExactExtensionRef(
         moduleIdentity, metadata.contractId ?: publication.declarationId, publication.declarationId)
     private val configurationText = configuration.toString()
@@ -155,7 +152,7 @@ internal class StandardBindingPlan private constructor(
             val catalogDiagnostics = arrayListOf<String>()
             val facts = input.features.filter { it.installation in input.eligibleFeatures }.flatMap { feature ->
                 feature.bundles.flatMap { bundle ->
-                    val location = "bundle:${bundle.id}:${bundle.sha256}"
+                    val location = bundle.location
                     when (val state = bundle.declarationState) {
                         is DeclarationCatalogState.Available -> state.declarations.map { declaration ->
                             Fact(location, declaration, declaration.publication?.let { publication ->

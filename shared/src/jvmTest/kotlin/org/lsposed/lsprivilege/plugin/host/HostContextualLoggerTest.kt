@@ -31,17 +31,17 @@ class HostContextualLoggerTest {
         val first = HostLoggerScope("run-a" to 3L)
         val second = HostLoggerScope("run-b" to 8L)
         val anotherModule = HostLoggerScope("run-a" to 3L)
-        val loggerA = first.logger("dev:plugin.a", 7, "module.main", "app", "same.logger", runtime.logger("same.logger"))
-        val loggerB = second.logger("dev:plugin.b", 9, "module.main", "shell", "same.logger", runtime.logger("same.logger"))
-        val loggerC = anotherModule.logger("dev:plugin.a", 7, "module.settings", "app", "same.logger", runtime.logger("same.logger"))
+        val loggerA = first.logger(module("dev:plugin.a", "7", "module.main"), "app", "same.logger", runtime.logger("same.logger"))
+        val loggerB = second.logger(module("dev:plugin.b", "9", "module.main"), "shell", "same.logger", runtime.logger("same.logger"))
+        val loggerC = anotherModule.logger(module("dev:plugin.a", "7", "module.settings"), "app", "same.logger", runtime.logger("same.logger"))
 
         val firstThread = Thread {
-            ThreadContext.put(PluginLogIdentity.PLUGIN_ID, "spoof.plugin")
-            ThreadContext.put(PluginLogIdentity.MODULE_ID, "spoof.module")
+            ThreadContext.put("lsprivilege.plugin.release", "spoof.plugin")
+            ThreadContext.put("lsprivilege.module.id", "spoof.module")
             ThreadContext.put(PluginLogIdentity.RUN_ID, "spoof.run")
             ThreadContext.put("trace", "trace-a")
             loggerA.info("first")
-            assertEquals("spoof.plugin", ThreadContext.get(PluginLogIdentity.PLUGIN_ID))
+            assertEquals("spoof.plugin", ThreadContext.get("lsprivilege.plugin.release"))
             ThreadContext.clearMap()
         }
         val secondThread = Thread {
@@ -61,20 +61,18 @@ class HostContextualLoggerTest {
         assertTrue(delivered.await(2, TimeUnit.SECONDS))
 
         val byMessage = events.associateBy { it.message.formattedMessage }
-        assertEquals("dev:plugin.a", byMessage.getValue("first").contextMap[PluginLogIdentity.PLUGIN_COORDINATE])
-        assertEquals("7", byMessage.getValue("first").contextMap[PluginLogIdentity.PLUGIN_VERSION_CODE])
-        assertEquals("module.main", byMessage.getValue("first").contextMap[PluginLogIdentity.MODULE_ID])
+        assertEquals("dev:plugin.a:release:7", byMessage.getValue("first").contextMap["lsprivilege.plugin.release"])
+        assertEquals("module.main", byMessage.getValue("first").contextMap["lsprivilege.module.id"])
         assertEquals("app", byMessage.getValue("first").contextMap[PluginLogIdentity.DOMAIN_ID])
         assertEquals("run-a", byMessage.getValue("first").contextMap[PluginLogIdentity.RUN_ID])
         assertEquals("3", byMessage.getValue("first").contextMap[PluginLogIdentity.RUN_GENERATION])
         assertEquals("trace-a", byMessage.getValue("first").contextMap["trace"])
-        assertEquals("dev:plugin.b", byMessage.getValue("second").contextMap[PluginLogIdentity.PLUGIN_COORDINATE])
-        assertEquals("9", byMessage.getValue("second").contextMap[PluginLogIdentity.PLUGIN_VERSION_CODE])
+        assertEquals("dev:plugin.b:release:9", byMessage.getValue("second").contextMap["lsprivilege.plugin.release"])
         assertEquals("shell", byMessage.getValue("second").contextMap[PluginLogIdentity.DOMAIN_ID])
         assertEquals("run-b", byMessage.getValue("second").contextMap[PluginLogIdentity.RUN_ID])
         assertEquals("8", byMessage.getValue("second").contextMap[PluginLogIdentity.RUN_GENERATION])
-        assertEquals("dev:plugin.a", byMessage.getValue("third-module").contextMap[PluginLogIdentity.PLUGIN_COORDINATE])
-        assertEquals("module.settings", byMessage.getValue("third-module").contextMap[PluginLogIdentity.MODULE_ID])
+        assertEquals("dev:plugin.a:release:7", byMessage.getValue("third-module").contextMap["lsprivilege.plugin.release"])
+        assertEquals("module.settings", byMessage.getValue("third-module").contextMap["lsprivilege.module.id"])
 
         first.close()
         second.close()
@@ -88,7 +86,7 @@ class HostContextualLoggerTest {
         val delivered = CountDownLatch(1)
         val appender = RecordingAppender("ui-context-sink") { event -> events += event; delivered.countDown() }
         val runtime = IsolatedLog4jContext.start("ui-context-test", listOf(appender))
-        val logger = HostLoggerScope().logger("plugin.ui", "module.main", "ui.logger", runtime.logger("ui.logger"))
+        val logger = HostLoggerScope().logger(module("plugin.ui", "1", "module.main"), "ui", "ui.logger", runtime.logger("ui.logger"))
 
         ThreadContext.put(PluginLogIdentity.RUN_ID, "forged-run")
         ThreadContext.put(PluginLogIdentity.RUN_GENERATION, "99")
@@ -97,8 +95,8 @@ class HostContextualLoggerTest {
 
         assertTrue(delivered.await(2, TimeUnit.SECONDS))
         val context = events.single().contextMap
-        assertEquals("plugin.ui", context[PluginLogIdentity.PLUGIN_ID])
-        assertEquals("module.main", context[PluginLogIdentity.MODULE_ID])
+        assertEquals("fixture:plugin.ui:release:1", context["lsprivilege.plugin.release"])
+        assertEquals("module.main", context["lsprivilege.module.id"])
         assertFalse(context.containsKey(PluginLogIdentity.RUN_ID))
         assertFalse(context.containsKey(PluginLogIdentity.RUN_GENERATION))
         runtime.close()
@@ -110,15 +108,15 @@ class HostContextualLoggerTest {
         val appender = RecordingAppender("ui-context-sink") { events += it }
         val runtime = IsolatedLog4jContext.start("ui-context-test", listOf(appender))
         val scope = HostLoggerScope()
-        val logger = scope.logger("plugin.ui", "module.ui", "ui.logger", runtime.logger("ui.logger"))
+        val logger = scope.logger(module("plugin.ui", "1", "module.ui"), "ui", "ui.logger", runtime.logger("ui.logger"))
         logger.info("before-close")
         scope.close()
         assertFailsWith<IllegalStateException> { logger.info("after-close") }
         assertTrue(runtime.close(3, TimeUnit.SECONDS))
 
         assertEquals(listOf("before-close"), events.map { it.message.formattedMessage })
-        assertEquals("plugin.ui", events.single().contextMap[PluginLogIdentity.PLUGIN_ID])
-        assertEquals("module.ui", events.single().contextMap[PluginLogIdentity.MODULE_ID])
+        assertEquals("fixture:plugin.ui:release:1", events.single().contextMap["lsprivilege.plugin.release"])
+        assertEquals("module.ui", events.single().contextMap["lsprivilege.module.id"])
         assertFalse(PluginLogIdentity.RUN_ID in events.single().contextMap)
         assertFalse(PluginLogIdentity.RUN_GENERATION in events.single().contextMap)
     }
@@ -146,23 +144,32 @@ class HostContextualLoggerTest {
         context.updateLoggers()
 
         val scope = HostLoggerScope("async-run" to 12L)
-        val logger = scope.logger("plugin.async", "module.async", "async.logger", context.getLogger("async.logger"))
-        ThreadContext.put(PluginLogIdentity.PLUGIN_ID, "spoof")
+        val logger = scope.logger(module("plugin.async", "1", "module.async"), "ui", "async.logger", context.getLogger("async.logger"))
+        ThreadContext.put("lsprivilege.plugin.release", "spoof")
         ThreadContext.put("request", "at-emission")
         logger.info("queued")
-        assertEquals("spoof", ThreadContext.get(PluginLogIdentity.PLUGIN_ID))
+        assertEquals("spoof", ThreadContext.get("lsprivilege.plugin.release"))
         assertEquals("at-emission", ThreadContext.get("request"))
         ThreadContext.clearMap()
 
         assertTrue(delivered.await(2, TimeUnit.SECONDS))
         val event = requireNotNull(captured.get())
-        assertEquals("plugin.async", event.contextMap[PluginLogIdentity.PLUGIN_ID])
-        assertEquals("module.async", event.contextMap[PluginLogIdentity.MODULE_ID])
+        assertEquals("fixture:plugin.async:release:1", event.contextMap["lsprivilege.plugin.release"])
+        assertEquals("module.async", event.contextMap["lsprivilege.module.id"])
         assertEquals("async-run", event.contextMap[PluginLogIdentity.RUN_ID])
         assertEquals("12", event.contextMap[PluginLogIdentity.RUN_GENERATION])
         assertEquals("at-emission", event.contextMap["request"])
         scope.close()
         assertTrue(context.stop(3, TimeUnit.SECONDS))
+    }
+
+    private fun module(coordinate: String, version: String, moduleId: String): org.lsposed.lsprivilege.plugin.api.ModuleIdentity {
+        val group = if (':' in coordinate) coordinate.substringBefore(':') else "fixture"
+        val artifact = coordinate.substringAfter(':')
+        return org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
+            org.lsposed.lsprivilege.plugin.api.PluginIdentity(
+                org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(group, artifact, version, "release"), "a".repeat(64)),
+            moduleId, "b".repeat(64))
     }
 
     private class RecordingAppender(

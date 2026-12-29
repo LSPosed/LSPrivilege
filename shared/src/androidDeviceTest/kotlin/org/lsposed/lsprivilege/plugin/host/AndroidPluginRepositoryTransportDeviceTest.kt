@@ -36,7 +36,7 @@ class AndroidPluginRepositoryTransportDeviceTest {
         val executor = Executors.newSingleThreadExecutor()
         try {
             val loader = javaClass.classLoader!!
-            val index = requireNotNull(loader.getResourceAsStream("scan-distributions/remote/repository.xml")).use { it.readBytes() }
+            val index = requireNotNull(loader.getResourceAsStream("diagnose-distributions/remote/repository.xml")).use { it.readBytes() }
             val key = KeyPairGenerator.getInstance("Ed25519", RepositorySignatureProvider.instance).generateKeyPair()
             val baseUrl = "http://127.0.0.1:${server.localPort}"
             val now = System.currentTimeMillis()
@@ -64,7 +64,7 @@ class AndroidPluginRepositoryTransportDeviceTest {
                         while (!reader.readLine().isNullOrEmpty()) {
                             // Consume request headers before serving the fixed test response.
                         }
-                        val body = responses[path] ?: requireNotNull(loader.getResourceAsStream("scan-distributions/remote$path")) {
+                        val body = responses[path] ?: requireNotNull(loader.getResourceAsStream("diagnose-distributions/remote$path")) {
                             "unexpected device test path $path"
                         }.use { it.readBytes() }
                         socket.getOutputStream().buffered().use { output ->
@@ -74,7 +74,7 @@ class AndroidPluginRepositoryTransportDeviceTest {
                     }
                 }
             }
-            val manager = PluginManager(root, compatibility())
+            val manager = PluginManager(root)
             manager.putRepositoryConfig(
                 PluginRepositoryConfig(
                     repositoryId = "device",
@@ -97,13 +97,13 @@ class AndroidPluginRepositoryTransportDeviceTest {
             )
             val installed = manager.installRepository(ticket, UrlConnectionPluginRepositoryTransport)
 
-            assertEquals(identity.installation, InstalledFeatureIdentity(installed.archiveSha256, installed.features.single().id))
-            assertTrue(manager.selectionSnapshot().selections.isEmpty())
-            val snapshot = PluginManager(root, compatibility()).refreshManagement()
+            assertEquals(identity.installation, InstalledFeatureIdentity(installed.archiveSha256, installed.releases.single().identity))
+            assertTrue(manager.refreshManagement().activations.isEmpty())
+            val snapshot = PluginManager(root).refreshManagement()
             val provenance = requireNotNull(snapshot.standardDistributions.single().source)
             assertEquals(PluginArchiveSourceKind.REPOSITORY, provenance.kind)
             assertEquals("device-key", provenance.verifiedKeyId)
-            assertTrue(snapshot.installations.isEmpty())
+            assertEquals(1, snapshot.standardDistributions.size)
             assertTrue(ComparableVersion("1.0-rc1") < ComparableVersion("1.0"))
             served.get(5, TimeUnit.SECONDS)
         } finally {
