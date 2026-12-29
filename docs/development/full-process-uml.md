@@ -54,7 +54,7 @@
 
 ### 0.1 组件与 owner
 
-2026-12-28步骤9A已切换唯一SDK及真实bundled产物：每独立发布JAR内一份`META-INF/lsprivilege/plugin.conf`，含模块表、有序根、声明、用途、native及精确依赖；组合ZIP保留独立发布边界。原Feature/Index默认生成与独立code-space输出已退出。2026-12-29步骤9B已将原安装器、声明目录、Host与worker接到这份描述；项目release/module身份携带variant和内容摘要，捕获后的worker不回读live选择。旧manifest/registry/resolver读取层已删除，共用原子文件操作保留。API37 AVD的真实Diagnose已通过双版本callable、撤出后首次native加载、冻结服务引用，以及Host API准入正反例；shared远程测试配置和catalog仍等待9C，未宣称步骤9整体完成。
+2026-12-28步骤9A已切换唯一SDK及真实bundled产物：每独立发布JAR内一份`META-INF/lsprivilege/plugin.conf`，含模块表、有序根、声明、用途、native及精确依赖；组合ZIP保留独立发布边界。原Feature/Index默认生成与独立code-space输出已退出。2026-12-29步骤9B已将原安装器、声明目录、Host与worker接到这份描述；项目release/module身份携带variant和内容摘要，捕获后的worker不回读live选择。旧manifest/registry/resolver读取层已删除，共用原子文件操作保留。API37 AVD的真实Diagnose已通过双版本callable、撤出后首次native加载、冻结服务引用，以及Host API准入正反例；2026-12-29步骤9C已接通SDK远程产物和原catalog：直接签名JSON携带精确release、plugin.conf摘要及ZIP摘要/长度/位置，原HTTP下载、安装、更新及缓存政策保留；XML/Feature中转与最后OSGi/Felix/bnd/StAX依赖退出。真实Diagnose远程AVD单方法通过，显式SDK签名产物原bytes验证通过。
 
 ```mermaid
 flowchart TB
@@ -2700,25 +2700,25 @@ flowchart TB
 
 ## Android 固定图与直接 factory 当前接线
 
-标准发行物继续复用既有 PluginManager、Repository/Feature 解析和事务边界。唯一 SDK 生成 Android DEX 与固定来源清单；原 AndroidPluginHostBootstrap.prepareCaller 已串起捕获、材料复制、原 PluginModuleRuntime 加载及 PluginRuntimeSet 的生成 factory 构造。主应用 open() 已接入原 RuntimeSet → Data → AttackRuntimeHost；缺少标准 domain 选择仍明确返回不可用，尚不代表首次安装 UI 的选择流程已完成。
+统一发行物继续复用既有 PluginManager、直接签名 catalog 和事务边界。唯一 SDK 生成 Android DEX 与固定来源清单；原 AndroidPluginHostBootstrap.prepareCaller 已串起捕获、材料复制、原 PluginModuleRuntime 加载及 PluginRuntimeSet 的生成 factory 构造。主应用 open() 已接入原 RuntimeSet → Data → AttackRuntimeHost；缺少标准 domain 选择仍明确返回不可用，尚不代表首次安装 UI 的选择流程已完成。
 
 ```mermaid
 flowchart LR
-  DECLARATIONS[源码Operation / EP / Contribution] --> DECL_FACTS[KSP同一符号事实与shape<br/>生成factory + 单一bundle JSON投影]
-  DATA_DECL[唯一SDK data包级声明<br/>canonical codec / resourceMigration] --> DECL_FACTS
-  DECL_FACTS --> FEATURE_DECL[最终DEX JAR逐bundle读取<br/>lsprivilege.declarations OPTIONAL JSON<br/>真实Feature bundle ID归属]
+  DECLARATIONS[源码Operation / EP / Contribution] --> DECL_FACTS[KSP同一符号事实与shape<br/>生成factory及声明事实]
+  DATA_DECL[唯一SDK data包级声明] --> DECL_FACTS
+  DECL_FACTS --> FEATURE_DECL[最终release JAR内统一plugin.conf<br/>模块 / 有序根 / 精确依赖 / 声明 / 用途 / native]
   FEATURE_DECL --> SCAN_ZIP
-  SCAN_ZIP --> REMOTE_INDEX[androidPluginRemoteRepository<br/>ZIP完成后以bnd ResourceBuilder / XMLResourceGenerator生成外层索引<br/>Feature / ZIP独立Resource；osgi.content为内容权威<br/>每Feature一条informational requirement；不装回ZIP]
-  REMOTE_INDEX --> SIGN_RELEASE[显式signAndroidPluginRepository<br/>独立signed-repository含完整发布快照<br/>unsigned remote重建不共写签名目录<br/>generation / issued / expires + XML长度与摘要<br/>既有JCA签原freshness bytes；私钥仅执行读取]
-  SIGN_RELEASE --> REPO_REFRESH[既有RepositoryCoordinator / transport<br/>API31显式BC provider对象，不全局注册<br/>pinned key验freshness → 原XML摘要 → Felix标准parser<br/>完成时重核config revision / 时效 / 防回退<br/>单一原子cache保存两份原bytes与signature]
-  REPO_REFRESH --> REPO_TICKET[精确Feature ID + Feature JSON SHA + ZIP SHA候选<br/>保留locations；ticket固定显式成员<br/>取消 / 并发 / 审计 / 来源；Maven ComparableVersion]
-  REPO_TICKET --> REPO_PREP[纯内容prepare / osgi.content核下载<br/>实际原Feature JSON身份校验在任何E/W提交前<br/>仅恢复候选F1；replace仅from/to；不恢复同ZIP F2]
+  SCAN_ZIP --> REMOTE_INDEX[androidPluginRemoteRepository<br/>最终ZIP及每release plugin.conf原bytes摘要<br/>直接repository-catalog.json；generation显式提供]
+  REMOTE_INDEX --> SIGN_RELEASE[原signAndroidPluginRepository<br/>独立signed-repository完整快照<br/>JCA签原catalog bytes；私钥仅执行读取]
+  SIGN_RELEASE --> REPO_REFRESH[原RepositoryCoordinator / transport<br/>固定key验签及直接JSON解码<br/>完成时重核config revision / 时效 / 防回退<br/>原子cache保存原catalog bytes与signature]
+  REPO_REFRESH --> REPO_TICKET[精确release + plugin.conf SHA + ZIP SHA候选<br/>保留locations；ticket固定显式成员<br/>取消 / 并发 / 审计 / 来源；Maven ComparableVersion]
+  REPO_TICKET --> REPO_PREP[原内容prepare核下载长度及摘要<br/>精确描述身份核验后才提交管理状态<br/>仅恢复候选P1；replace仅from/to；不恢复同ZIP P2]
   SCAN_ZIP[真实Diagnose / KernelSnitch发行ZIP<br/>androidPluginDistributionElements] --> INSTALL_DIST[既有PluginManager.installDistribution<br/>复用archive source / stager / store lock]
-  INSTALL_DIST --> VERIFY_DIST[FeatureService / Felix StaxParser标准模型<br/>局部Woodstox预检XML<br/>引用 / digest-size / bundle manifest核验]
+  INSTALL_DIST --> VERIFY_DIST[统一PluginDescription读取<br/>模块 / 根 / 精确引用 / 内容摘要核验]
   VERIFY_DIST --> DIST_STORE[distributions/archiveSha256<br/>原ZIP + content + origin原子发布<br/>幂等保留首次来源 / 不改业务选择]
   REPO_PREP --> DIST_STORE
   DIST_STORE --> SOURCE_DIAG[实际archive与目录摘要独立核内容<br/>origin Valid / Missing / Corrupt<br/>未知来源不伪造LOCAL_USER或安装时间<br/>自动更新拒未知；显式安装仍核候选与降级]
-  DIST_STORE --> DIST_CATALOG[distributionInventory / managementSnapshot / refreshManagement<br/>standardDistributions.declarationCatalog<br/>shared唯一业务schema解码<br/>Feature副本与实际bundle投影核对<br/>Available / Missing / Unsupported / Malformed<br/>不启动业务Class或SCR；不做选择冻结]
+  DIST_STORE --> DIST_CATALOG[原distributionInventory / managementSnapshot / refreshManagement<br/>统一描述生成声明目录<br/>不启动业务Class；不做选择冻结]
   DIST_STORE --> FEATURE_ENABLE[PluginManager启停 / replace / requestFeatureUninstall<br/>精确Feature ID + archiveSha256<br/>同一PluginSelectionStore / 原锁与atomicWrite<br/>FeatureManagementState enabled / withdrawn<br/>selections/feature-state.json；Missing / Valid / Corrupt<br/>替换先纯内容准备再一次状态提交<br/>卸载PendingReclamation；显式重装恢复精确身份但不启用<br/>不删bytes、不迁移caller绑定、不触碰已交付对象]
   FEATURE_ENABLE --> DIST_CATALOG
   DIST_CATALOG --> STD_DOMAIN[既有PluginActivationStore<br/>plugin-activations/standard/ 精确Feature可见集合<br/>caller publication / 原生revision / 自有配置<br/>schema 2精确caller-contract-implementation选择<br/>未全局启用也可配置；不复制声明type]

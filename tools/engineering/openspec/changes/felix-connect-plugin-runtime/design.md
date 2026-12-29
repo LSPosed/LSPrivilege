@@ -1,8 +1,8 @@
 ## Context and scope
 
-> 最新实施授权：用户已批准9A。唯一SDK与真实bundled的统一描述产物已实施并完成必要构建/外部消费验证；9B Host/worker及9C远程消费者尚未切换，不生成旧格式作兼容。进度证据归gl-c84.7；下述“本轮仅设计”是先前批准边界的历史记录。
+> 最新实施授权：用户已依次批准9A、9B、9C。唯一SDK、真实bundled、原安装器/Host/worker和远程catalog均已切换统一模型，不生成旧格式作兼容。进度证据归gl-c84.7；下述“本轮仅设计”是先前批准边界的历史记录。
 
-> 当前实施状态（2026-12-29）：用户已批准9A及9B实施，9B代码已提交66627e44，独立代码审查阻断0；必要Diagnose AVD验证通过。9C仍待推进，下文设计阶段暂停语句保留为当时沿革。
+> 当前实施状态（2026-12-29）：用户已批准9A–9C实施，9B代码已提交66627e44，独立代码审查阻断0；必要Diagnose AVD验证通过。9C已完成原位切换与必要验证，下文设计阶段暂停语句保留为当时沿革。
 
 > 最新描述层裁定（2026-12-28）：用户同意按旧统一模型更新设计和路线图，保留唯一Gradle DSL及现有功能，原位删除重复层；本轮不改生产代码。§2、§5、§7及9A–9C取代默认MF／Feature／Repository／code-space目标。方向及设计更新获准，不等于生产实施获准。
 
@@ -959,10 +959,10 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 | 6 / gl-luo.7 | **PluginContext基础服务**：身份/locale、plugin i18n、logger门面、files、storage、DataStore、生命周期与资源访问接线；Host文案仍Compose Resources | 5；复核旧gl-c84.4–.5已有成果 | 插件在新运行时中使用自己的文件/配置/日志/语言服务，owner及scope正确；不重复实现已有业务存储 |
 | 7 / gl-c84.6 | **数据与Provider业务**：ResourceLibrary、ArtifactStore、原始bytes与contract/codec、导入/显式转换、Provider准备/保存、copy-on-edit、Exporter | 6及原业务前置 | 外部数据能进入资源库，被Provider准备和保存，产生可查询/导出的产物；调用者申请数据contract子集，自动匹配Host或插件自有来源并返回投影，不能以完整bytes读回代证；失败/取消不破坏既有revision与选择；不等待完整Container才实现纯数据业务 |
 | 8 / gl-luo.5 | **Android通用Container**：现有App UID carrier接通execute(lambda)、捕获/原结果映射、冻结context/服务重绑定、异常/取消、执行资源owner | 7；资格比较可在1后提前，但不据此关闭本任务 | Android真实不同PID执行普通方法、挂起lambda、函数值/方法引用/第三方来源，无Operation root/DTO/Serializable；返回原R；缺口具名保留，不以拒绝算支持；工具细节只在本任务内决定 |
-| 9 / gl-c84.7 | **其他插件能力与外部SDK，统一描述补正**：保留既有data-only／Operation／外部SDK能力，依序完成9A–9C | 9A、9B已接通；9C待后续推进 | 同一运行时和唯一DSL，旧层退出后按新合同关单 |
+| 9 / gl-c84.7 | **其他插件能力与外部SDK，统一描述补正**：保留既有data-only／Operation／外部SDK能力，依序完成9A–9C | 9A–9C已接通并完成各自必要验证；gl-c84.7已关闭 | 同一运行时和唯一DSL，旧层退出后按新合同关单 |
 | 9A / gl-c84.7 | **统一model与SDK产物已接通**：原生成任务合成模块、Gradle直接已选边、业务/factory/API事实及用途；真实bundled和外部编译工件映射 | 用户已批准并实施；产物范围通过 | 自动plugin.conf；真实同release多模块、data-only、JNA/Commons有序根、native及外部Maven消费已核；不是9B运行PASS |
 | 9B / gl-c84.7 | **原安装器、Host与worker同源输入**：原位切换描述及身份，保留管理、稳定storage family、固定图、类型投影与材料owner | 用户已批准实施；原安装/Host/worker接通，必要运行证据见下 | 原Diagnose调用、具体类多版本及冻结保持，不重选；同步删除被替代读取/副本校验；不把未执行用例记为通过 |
-| 9C / gl-c84.7 | **原catalog及删除收口**：签名目录直接关联精确包，原下载/安装/更新保持；移走最后旧层消费者/依赖 | 9B切换完成 | 真实远程/外部SDK可用，在线离线同身份；无双读双写，§7各项有退出证据 |
+| 9C / gl-c84.7 | **原catalog及删除收口**：签名目录直接关联精确包，原下载/安装/更新保持；移走最后旧层消费者/依赖 | 用户已批准并实施；真实远程用例及SDK签名通过 | 真实远程/外部SDK可用，在线离线同身份；无双读双写，§7各项有退出证据 |
 | 10 / gl-c84.8 | **完整Android worker服务**：App UID/Shizuku双域、decision、bounded log writer/导出接线、stop/death/close、PFD/workspace、构建发布；复用carrier | 9 | 两个执行域都贯通通用Container；身份、资源、日志、取消与进程死亡有实际Android证据；原gl-bvj/gl-f47失败门不改判据 |
 | 11 / gl-luo.4→gl-c84.9 | **native与非UI整体收口**：JNI/JNA加载/双版本/晚加载、真实Diagnose+独立Provider全链、资源回收、旧层删除清单、非UI全部业务审计 | 10及原物理门 | 原V1–V7在Android及适用主机测试范围完成；无legacy fallback/假adapter；全部非UI要求有直接证据；基础native smoke在2/8提前做，不把可行性风险留到末尾 |
 | 12 / gl-75t | **完整Android Host UI与产品验收**：插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/decision/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
@@ -1003,3 +1003,11 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 一手依据：[IDEA扩展点](https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html)、[VSCode贡献声明](https://code.visualstudio.com/api/references/contribution-points)、[OSGi Whiteboard](https://docs.osgi.org/whitepaper/whiteboard-pattern/Listeners-Considered-Harmful-The-Whiteboard-Pattern-201904.pdf)、[DS](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.component.html)、[ConfigAdmin](https://docs.osgi.org/specification/osgi.cmpn/8.1.0/service.cm.html)、[Feature](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.feature.html)、[Repository](https://docs.osgi.org/specification/osgi.cmpn/8.0.0/service.repository.html)、[Connect](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.connect.html)、[ComponentPropertyType](https://docs.osgi.org/javadoc/osgi.cmpn/8.0.0/org/osgi/service/component/annotations/ComponentPropertyType.html)、[bnd组件](https://bnd.bndtools.org/chapters/200-components.html)、[bnd基线](https://bnd.bndtools.org/chapters/180-baselining.html)、[Eclipse Feature Runtime实现](https://github.com/eclipse-osgi-technology/feature-launcher)、[Aries Subsystems](https://aries.apache.org/documentation/modules/subsystems.html)。版本来源为Maven Central各工件的maven-metadata.xml，不把主分支SNAPSHOT写成稳定发行。
 
 本轮Container一手来源：[KSP边界](https://kotlinlang.org/docs/ksp-overview.html)、[编译器插件](https://kotlinlang.org/docs/custom-compiler-plugins.html)、[Android lambda限制](https://developer.android.com/studio/write/java8-support)、[Kryo](https://github.com/EsotericSoftware/kryo)、[Fory固定1.7.8 Android合同](https://github.com/apache/fory/blob/v1.7.8/docs/object-serialization/java/android.md)、[Fory Android测试](https://github.com/apache/fory/blob/v1.7.8/integration_tests/android_tests/README.md)。Container部分仍为规范/源码核验，未运行跨进程项目资格；普通标准DS资格的范围见§4和gl-luo.1。
+
+### 9C 实施证据（2026-12-29）
+
+原 catalog 协调器直接读取 `repository-catalog.json` 及其 `.sig`，缓存只保存原 catalog bytes 和签名；原 key pinning、时效、防回退、配置 revision 重核、下载 ticket、长度/摘要、原子安装、显式恢复与更新政策保留。原 `PluginRepositoryResources` XML/LDAP/Feature 关联层、旧 freshness 生成器和最后 OSGi/Feature/Felix/bnd/StAX/旧 schema 构建依赖已删除。唯一 SDK 恢复 `androidPluginRemoteRepositoryElements` 及显式 `signAndroidPluginRepository`，后者直接签 catalog 原 bytes；发布 generation 必填，Diagnose 本地 fixture 显式给定。签名输出与未签名输出独立，普通打包不读取私钥。
+
+验证：Android/JVM主源码与真实Diagnose remote产物构建通过；原仓库10项用例首轮9通过，剩余一项在修正“空管理状态不强制落盘”和“revision递增”的旧fixture断言后定点通过，未重跑其余9项。API37 AVD 的 `AndroidPluginRepositoryTransportDeviceTest#realUrlConnectionVerifiesCatalogAndInstallsExactArchive` 为1 tests / 0 failures / 0 errors / 0 skipped（XML 2026-12-29T02:11:22）；真实SDK签名任务通过，签名前后catalog原bytes相同且OpenSSL验签成功，临时测试私钥已删除。签名首次构建的Gradle configuration-cache Project捕获问题已改为Directory provider后通过。9B已通过的多版本/冻结/native用例不重复运行；此前9A外部SDK证据复用，未扩展为物理设备或整路线图验收。
+
+9C实现提交 `954d4ca5`；非作者 `sdk_unified_9a_review` 按代码审查入口复核最终差异与原始日志，旧签名任务及默认generation两项发现已修复关闭，最终阻断0。步骤9关单只覆盖9A–9C，不代表步骤10完整worker服务或步骤11整体验收完成。
