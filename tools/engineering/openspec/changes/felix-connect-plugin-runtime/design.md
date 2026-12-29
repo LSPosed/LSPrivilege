@@ -1030,3 +1030,19 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 用户明确批准实施：DSL 使用 lowerCamelCase `lsprivilegePlugin`，不保留 `androidPlugin` 或全小写别名；group/id/version集中声明；平台使用标准KMP配置，native编译归作者，SDK只从标准产物生成唯一plugin.conf，真实bundled原位迁移。Resource的 `ResourceCodec`、codecPoint、canonicalCodec、生成事实及Host选择中转全部退出；普通结构化create/update/read/import使用已有ResourceDataMapping，保留contract、revision、原始内容、转换与冻结规则，插件内部自定义格式处理不由Host接管。通用Container传输编码不属于本项删除范围。
 
 前版嵌套AGP方案的审查仅作为历史，不能算最新KMP接线通过。用户已批准标准KMP/native产物方向及实施，非作者sdk_author_dsl_design_review已定点审查最新KMP/native差异，阻断0；不代表实现通过。必要验证集中于真实bundled产物、id与Gradle项目名不同的独立发布消费、选定variant最低API及受影响Diagnose资源/冻结链；不重跑无关矩阵、不新建资格工程。实施证据另记原任务。
+
+### 步骤11：实际 JNI/JNA 调用后的材料回收（2026-12-29）
+
+复用已通过的 JNI→DT_NEEDED 同名依赖双版本、共享/私有 JNA、worker 撤出后晚加载证据，不重新运行。原普通对象/Resource 回收用例未执行 native，因此只在原 `DiagnoseCallerRuntimeDeviceTest` 增加 `nativeCallerReleasesMaterialAfterJniAndJnaCalls`：正常安装真实 Diagnose、启用并捕获，撤出并关闭 runtime 后由调用者持有普通 Operation；首次 JNI 调用返回 one:1，JNA 连续调用递增；放下唯一业务对象引用后观察 loader 入队和原 prepared 目录实际消失。复用原回收 helper、生成 factory、Host 与 native 加载器，无新 owner、重试器或生产实现。
+
+Mondrian/API36/arm64 实际结果为 1 test / 0 failures，0.837 秒；设备日志 2026-12-30 04:07:18–19（UTC+8），PID14569。原始输出 `shared/build/step11-native-reclamation-device.log`、`step11-native-reclamation-logcat.log`；最终构建 `step11-native-package-clean-resources.log` SUCCESS 3s，测试 APK SHA256 `28d5015b34b6409cbd93429cf4a5a94513193908fbff4609fedaf0ff7fa41371`。直接执行已安装 APK 的精确 class#method，未重跑其他用例。
+
+此前构建被空格数字后缀的 KSP/classes/资源产物阻塞，首次设备执行因这些重复 native 文件被打入真实归档而报 AmbiguousNativeLibrary，未进入回收判据；失败 XML 保留于 `shared/build/outputs/android-runtime-qualification/step11-native-contaminated-input/junit.xml`。使用原清理脚本删除实际构建输入中的重复文件并重建派生归档，最终 APK 内 Diagnose 分发包逐项确认无重复文件后才执行上述成功用例，未增加忽略规则或兼容读取。
+
+这关闭 JNI/JNA 实际调用后该普通对象图的材料回收缺口，不承诺立即 dlclose、任意插件后台工作终结或所有 ABI。清理失败沿既有合同单独报告，不因步骤11额外增加自动重试管理。整体非 UI 审计和资源趋势证据仍由 gl-c84.9 按实际覆盖判定，不能以本单项成功代替全部 V1–V7。
+
+**V7 重复捕获/释放趋势。** 随后只执行新增 `repeatedCallerReleaseRecordsResourceTrend`，沿同一真实 Diagnose 安装/捕获/撤出/普通对象释放链连续三轮；每轮实际观察 loader 入队、prepared 目录删除，并核 `/proc/self/fd` 无残留该轮 caller 文件。Mondrian/API36 原始 `shared/build/step11-resource-trend-device.log` 为 1 test / 0 failures，2.076s；`step11-resource-trend-logcat.log` 记录 UTC+8 04:10:40–42，PID14701。安装至撤出捕获耗时分别为609.03/485.47/395.82ms；释放后 RSS 为263156/259860/258608KiB；FD均102，线程均16且线程名称集合相同。该短样本未观察到累积增长，不外推长期压力或任意插件线程。构建 `step11-resource-trend-build.log` SUCCESS9s，APK SHA256 `06702fa488a0a7b0d155d9440994974b3c23be67e651d6d6966deb212374f337`。仅测试和日志采样，无生产监控机制；此前通过的 native 单项未重复执行。失败终结复用步骤10已有 writer/worker death/workspace 证据。
+
+**撤销条款同步。** `complete-plugin-host-non-ui/specs/host-plugin-values/spec.md` 原位删除已撤销的 codec 支持/canonical 选择、插件升级 Migration 协议和 OperationOutcome 依赖，改为现行框架 JSON 与显式 converter 行为；原始输入、revision、copy-on-edit、精确包视图和冻结内容保留规则不变。这是同步既有用户决定，不新增接口或验收要求。
+
+作者按原自检规则核对本批差异；非作者 sdk_unified_9a_review 复核两项新增测试及 values/context 规范同步，无本批代码阻断。converter 旧候选扫描条款已按其指定条件改为命令显式 exact 选择。OpenSpec strict 与 scoped diff-check 通过；旧 management repair 需求与当前实现缺口记录在 gl-c84.9，整体步骤11未关闭。
