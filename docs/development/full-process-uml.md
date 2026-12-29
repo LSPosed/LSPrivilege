@@ -2221,7 +2221,7 @@ flowchart LR
     LOGCAT[Android Logcat appender]
   end
   subgraph WORKER[App UID or Shizuku RunHost process]
-    WLOG[per-run Log4j LoggerContext + RPC appender]
+    WLOG[per-run Log4j LoggerContext + RPC appender / bounded record queue]
     WFLOW[RunHostLoggingRpc.connect identity-bound Flow]
   end
   subgraph CARRIER[Android symmetric Binder carrier]
