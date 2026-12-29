@@ -2706,6 +2706,8 @@ flowchart TB
 flowchart LR
   DECLARATIONS[源码Operation / EP / Contribution] --> DECL_FACTS[KSP同一符号事实与shape<br/>生成factory及声明事实]
   DATA_DECL[唯一SDK data包级声明] --> DECL_FACTS
+  KMP_ARTIFACTS[标准KMP Android配置 / 实际AAR / minSdk] --> FEATURE_DECL
+  AUTHOR_NATIVE[插件作者构建任务 / 标准jniLibs输入] --> KMP_ARTIFACTS
   DECL_FACTS --> FEATURE_DECL[最终release JAR内统一plugin.conf<br/>模块 / 有序根 / 精确依赖 / 声明 / 用途 / native]
   FEATURE_DECL --> SCAN_ZIP
   SCAN_ZIP --> REMOTE_INDEX[androidPluginRemoteRepository<br/>最终ZIP及每release plugin.conf原bytes摘要<br/>直接repository-catalog.json；generation显式提供]
