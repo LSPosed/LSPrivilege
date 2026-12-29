@@ -1,31 +1,28 @@
 ## ADDED Requirements
 
-### Requirement: decision request 具有稳定身份和唯一终态
+### Requirement: decision 是可捕获的可选 Host 服务
 
-高级 Host↔worker decision lane MUST 为每个请求携带 run identity、request ID、decision kind、payload schema/version、deadline 与 terminal response。Host MUST 只接受一次 pending→completed/timed-out/cancelled/worker-dead 转移；迟到、重复或错误 run 的 response MUST 被拒绝并留下诊断。
+> 2026-12-29修订草案，随design.md Optional decision lane待用户裁定；独立审查覆盖缺口已按原条件补齐；不是已实现或已批准的新API。
 
-#### Scenario: timeout 后收到迟到响应
+Container MUST保持任意`suspend () -> R`入口。显式使用decision的调用者从Container取得RunDecisionClient并捕获进lambda；不增加Operation/contribution capability、manifest字段、factory DI或独立coordinator。Host可选handler以普通挂起函数返回Answered/Rejected；缺少handler MUST在取得client时返回具名RunCapabilityUnavailable，不启动worker。client的原handler和身份 MUST由本次捕获固定，不回读live选择；未捕获client不创建decision专用线程/服务/队列。
 
-- **WHEN** worker发出的decision request已因deadline到达而进入timed-out，随后Host business handler提交response
-- **THEN** Host coordinator拒绝该response为late
-- **AND** 不改变已经发布给 Attack 的终态
-- **AND** 不复活 run 或创建第二请求
+#### Scenario: 普通lambda使用decision
 
-### Requirement: decision lane 是按 exact Operation contribution 声明的可选能力
+- **WHEN** 一个Host声明的lambda捕获来自两个不同coordinator、回答可区分的client，并交给同一worker分别request（不依赖同时捕获插件对象）
+- **THEN** 两个原Host handler分别收到相应业务kind/schemaVersion/PluginValue载荷，回答不串；Host当前container选择变化不改写已捕获client的路由
+- **AND** 普通Operation调用与factory签名不变
+- **AND** 多个不同client按捕获对象身份路由，不用全局同名handler替代
 
-普通Operation contribution MUST不依赖decision channel。只有exact Operation contribution descriptor明确声明并由当前worker transport支持时，其显式factory才能获得`RunDecisionClient`；普通PluginContext、Operation contract与未声明factory不得出现该client。worker发送request，Host business handler提交response，Host coordinator再完成worker request。local/non-worker或unsupported domain MUST在factory construction/route preparation前返回具名capability failure，而不是执行中永久等待。
+### Requirement: decision 复用原执行流的取消和请求终结
 
-#### Scenario: 不需要 decision 的 Attack 执行
+内部Host服务请求 MUST原位复用原Resource/Artifact调用的run-local requestId、pending deferred、图传输、Host协程及取消消息。原专用分派由共用分派替换，不建立第二pending表、submit-response接口、deadline状态机或watchdog。调用者所用withTimeout/协程取消 MUST沿既有取消链结束Host handler；run关闭或对端死亡结束所有pending。迟到/重复结果不得恢复已结束请求或覆盖其他run；handler异常与transport failure分别保持既有业务调用失败和Container基础设施失败语义。
 
-- **WHEN** 当前被调用的exact Operation contribution未声明decision capability
-- **THEN** Host 使用现有 request/result transport 执行
-- **AND** 不创建 decision server、线程或 watchdog
+#### Scenario: 等待decision时取消
 
-#### Scenario: 同一Attack依次调用decision与普通Operation
-
-- **WHEN** 一个AttackSession先经Container调用声明decision的exact contribution，再调用未声明的普通contribution
-- **THEN** 第一份physical run建立decision lane并只向第一factory注入client
-- **AND** 第二份physical run不建立decision lane且普通factory签名保持不变
+- **WHEN** 真实Diagnose worker正在等待Host handler，调用者取消该request或run
+- **THEN** handler的可取消挂起被取消且finally执行，worker不需要等待handler消费gate被释放
+- **AND** 迟到返回值不恢复该request或另一个run
+- **AND** 没有新增产品超时来使测试退出
 
 ### Requirement: plugin log writer 具有接受排空终态
 

@@ -558,15 +558,19 @@ KRPC是显式控制流工具。Container bootstrap/terminal、decision、stop与
 
 #### Optional decision lane
 
-唯一声明实体是**exact Operation contribution descriptor**，不是Attack、Operation contract或PluginContext。需要decision的实现以`@Contribution(runCapabilities = [DECISION])`（最终annotation拼写由本change API差异拥有）显式声明，并使用factory参数`RunDecisionClient`；该contribution内所有Operation均视为decision-capable，普通Operation应放在未声明能力的另一个contribution。KSP把capability写进generated contribution/manifest descriptor，Host admission核它与factory签名一致。
+**2026-12-29修订草案：独立审查的多client验收覆盖缺口已按原关闭条件补齐；待用户裁定，尚未授权此差异实施。** 原稿的`@Contribution(runCapabilities=[DECISION])`、generated capability/manifest声明、factory专用注入和独立`RunDecisionCoordinator`尚未实现，不将其当作当前API或既有产品需求。该入口与已批准的任意lambda Container不匹配；本次候选将decision作为显式捕获的Host服务，不扩大自动DI或改变普通Operation。
 
-每次`Container.execute`形成一份physical run；Host只从该run已冻结且实际装载的exact contribution闭包判断是否建立decision lane，并只向其中声明该capability的factory注入client。未声明的contribution不创建service/thread/queue，factory签名不变。声明者在APP_UID/Shizuku worker route中于factory construction时获得client；所选execution domain不支持该显式capability时在构造factory/启动worker前返回具名`RunCapabilityUnavailable`。普通`PluginContext`和Operation contract签名不增加decision字段，也不提供nullable假对象或永久等待。本地`Operations.resolve`本身从不创建decision lane；lane只属于已启动Container run中的显式声明者。
+作者/调用者入口保持`Container.execute(suspend () -> R)`不变，新增`Container.decisions: RunDecisionClient`。用法为`val decisions = container.decisions; container.execute { decisions.request(DecisionRequest(kind, payload)) }`。`DecisionRequest`只含业务kind、既有`PluginValue`载荷和schemaVersion；作者不填写runId、requestId或传输deadline。`DecisionResponse`表达Answered(value)/Rejected(reason)，调用取消使用标准`CancellationException`。调用方需要业务期限时直接使用`withTimeout`，不再维护第二套deadline/timeout状态机。普通Operation仍直接调用本地Kotlin方法，不自动创建decision或worker。
 
-Generated contribution SPI扩为接收Host-owned contribution environment；作者可声明的参数仍是有限白名单（`PluginContext`与本段的`RunDecisionClient`），不是Service locator。Host admission核factory签名、manifest capability与生成descriptor三者一致，防止implementation偷偷索取lane。
+Host在原`PluginRunCoordinator`构造入口显式提供可选`suspend (DecisionRequest) -> DecisionResponse` handler。无handler时访问`container.decisions`立即报具名`RunCapabilityUnavailable`，不启动worker或返回假client；未捕获client的普通lambda不创建decision专用service/线程/队列。handler通过普通挂起返回值作答，不暴露另一个submit-response接口。UI属于后续步骤；本批Diagnose使用脚本handler。
 
-wire方向固定：worker `RunDecisionClient`发送`DecisionRequest`到Host；Host `RunDecisionCoordinator`登记pending并把request交给business handler；handler提交`DecisionResponse`；coordinator验证identity/terminal后把completion返回worker。request包含protocol/run identity、requestId、kind、schemaVersion、payload、absolute/remaining deadline；response包含同identity/requestId及answered/rejected/cancelled。UI后继批可以成为handler；本批提供Host business handler port和Diagnose scripted consumer验证，不把Compose callback放进wire或SDK。deadline后handler提交的response是late response，不能改写worker已收到的timeout。
+捕获client时固定其原handler引用及服务身份，存入现有run所持有的捕获服务集合；worker恢复为该run的远端调用端，不能回读当前Host配置、跨run或换成同名handler。client不是原生Kotlin对象图中的任意闭包深拷贝，不把Host/UI对象序列化到worker；其恢复使用现有Container特殊服务序列化入口。允许同一lambda捕获不同client，按对象身份分配现有服务id，不以全局registry或只允许一份handler的限制省实现。
 
-run cancel/stop/death先关闭accepting，令所有pending进入cancelled/worker-dead，再拒绝late response。错误run、unknown ID、duplicate response形成诊断且不修改终态。payload使用`PluginValue`预算，不允许任意对象或FD藏入JSON。
+内部原位将Resource/Artifact专用Host请求/回复分派扩为具名Host服务调用，decision只是另一类请求。复用现有`RunExecutionSessionService`的run-local requestId、pending deferred、`ContainerGraphTransfer`、Host任务集合及取消消息；旧StorageRequest/StorageReply等专用名称和重复分派在消费者切换后删除，不保留平行decision协议或独立pending表。推广分派仍保留Resource/Artifact原有graphId/contextId、Class来源和authority核验，不以通用服务名绕过身份。业务request/response只接受SDK `PluginValue`事实，继承既有值约束与实际传输分块；这仅约束显式decision载荷，不限制普通Container捕获和返回的Kotlin对象；不将同名字段或任意对象当UI语义。
+
+worker取消当前request、run取消/关闭、对端死亡沿现有协程和执行流终结取消Host handler及对应pending。已完成/已撤出的id不能被迟到结果恢复；不同run的事件没有共享pending表。handler显式Rejected是业务结果，handler异常走已有Host调用失败路径，通信/死亡保持原Container infrastructure failure。取消不能退化为等待日志或decision超时；处理器自行屏蔽取消不赋予框架另建watchdog或抢占线程的权力。
+
+必要验证仅在真实bundled Diagnose：同一个Host声明的lambda捕获来自两个不同coordinator、回答可区分的client，交给同一Container worker提问，核各请求回到原handler、不串结果，且不依赖同时捕获插件对象来确定服务来源；改变Host当前container选择不改变旧client路由，但不承诺冻结handler内部可变业务状态；等待handler期间取消并确认其finally执行、消费gate未释放也能结束；handler未提供时在worker启动前失败。Shizuku获授权并可用后复用同一路由验证UID及正常问答，不复制执行owner。既有已通过的日志、普通Operation和Container图能力不重复测试。上述新链在实际执行前保持NOT_RUN。
 
 #### Log writer
 
