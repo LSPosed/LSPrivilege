@@ -81,7 +81,8 @@ internal fun MaterializedRunWorkspace.prepareAndroidCaller(
     compatibility: HostCompatibility,
 ): PluginRuntimeSet.Companion.PreparedCaller {
     val input = graph.preparationInput(sources)
-    val directory = java.nio.file.Files.createTempDirectory(root.parent, "caller-")
+    // Physical worker materials share the run workspace's lifetime, including process-death cleanup.
+    val directory = java.nio.file.Files.createTempDirectory(root, "caller-")
     val retention = PluginMaterialRetention(directory.toFile())
     try {
         val copies = arrayListOf<StandardBundleCopy>()

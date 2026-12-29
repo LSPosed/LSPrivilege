@@ -186,16 +186,27 @@ internal class PluginSettingsOwner(
             directory.parent.parent.fileName.toString() == "standard" && directory.parent.parent.parent.fileName.toString() == domainHash) {
             "captured settings file belongs to a different module scope"
         }
-        requireDirectoryChain(directory)
         require(path.fileName.toString() == SETTINGS_FILE) {
             "captured settings file is not the shared domain settings file"
         }
-        require(!Files.isSymbolicLink(path)) { "captured settings file is a symbolic link" }
-        val store = standardStores.computeIfAbsent(path) {
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            try { StoreEntry(storeFactory(path, scope), scope) }
-            catch (error: Throwable) { scope.cancel(); throw error }
-        }.store
+        // Restoring a Context must not open unrelated services (for example, a logger in a shell worker).
+        // Keep the original path and perform filesystem checks when DataStore is actually used.
+        val store = object : DataStore<Preferences> {
+            private val delegate by lazy {
+                requireDirectoryChain(directory)
+                require(!Files.isSymbolicLink(path)) { "captured settings file is a symbolic link" }
+                standardStores.computeIfAbsent(path) {
+                    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                    try { StoreEntry(storeFactory(path, scope), scope) }
+                    catch (error: Throwable) { scope.cancel(); throw error }
+                }.store
+            }
+            override val data: kotlinx.coroutines.flow.Flow<Preferences> = kotlinx.coroutines.flow.flow {
+                delegate.data.collect { emit(it) }
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                delegate.updateData(transform)
+        }
         return PluginSettingsBinding(store, path)
     }
 
@@ -370,11 +381,8 @@ internal class PluginStorageImpl(
             createNoFollowDirectories(authority, relativeCache)
             if (capturedTemporaryRoot == null) createNoFollowDirectories(authority, relativeTemporary)
             else requireDirectoryChain(capturedTemporaryRoot)
-        } else {
-            val roots = listOf(capturedDataRoot, frozenRoots.cacheRoot, frozenRoots.temporaryRoot)
-                .map { it.toAbsolutePath().normalize() }
-            roots.forEach(::requireDirectoryChain)
         }
+        // Frozen roots are checked by each accessor; restoring an unused service requires no file access.
     }
 
     override val dataRoot: Path

@@ -406,7 +406,16 @@ class DiagnoseContainerDeviceTest {
     @Test
     fun slowKrpcConsumerDoesNotBlockLauncherClose() = verifyKrpcConsumer("close")
 
-    private fun verifyKrpcConsumer(action: String) = runBlocking<Unit> {
+    @Test
+    fun shizukuSlowConsumerDoesNotBlockCancellation() = verifyKrpcConsumer("cancel", ExecutionDomain.SHIZUKU_SHELL)
+
+    @Test
+    fun shizukuSlowConsumerDoesNotBlockLauncherClose() = verifyKrpcConsumer("close", ExecutionDomain.SHIZUKU_SHELL)
+
+    @Test
+    fun shizukuClientDeathReleasesWorker() = verifyKrpcConsumer("client-death", ExecutionDomain.SHIZUKU_SHELL)
+
+    private fun verifyKrpcConsumer(action: String, executionDomain: ExecutionDomain = ExecutionDomain.APP_UID) = runBlocking<Unit> {
         val paused = kotlinx.coroutines.CompletableDeferred<Unit>()
         val resume = kotlinx.coroutines.CompletableDeferred<Unit>()
         val started = kotlinx.coroutines.CompletableDeferred<Pair<PluginRunHandle, AutoCloseable>>()
@@ -414,6 +423,8 @@ class DiagnoseContainerDeviceTest {
         val peerReady = kotlinx.coroutines.CompletableDeferred<android.os.IBinder>()
         val received = java.util.concurrent.CopyOnWriteArrayList<String>()
         val incomplete = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val workerIdentity = kotlinx.coroutines.CompletableDeferred<Pair<Int, Int>>()
+        val terminalObserved = kotlinx.coroutines.CompletableDeferred<Unit>()
         val factory = AppUidRunSessionOwnerFactory { host, identity, scope, onIncomplete ->
             peerReady.complete(host.asBinder())
             RunHostLoggingClientOwner(host, identity, scope, { reason ->
@@ -422,6 +433,10 @@ class DiagnoseContainerDeviceTest {
             }, loggingFlow = { _, client, run, replies ->
                 client.connect(run, replies).onEach { item ->
                     val record = (item as? org.lsposed.lsprivilege.logging.rpc.WorkerLogItem.Record)?.value
+                    if (record?.message?.startsWith("Diagnose kRPC identity ") == true) {
+                        val parts = record.message.removePrefix("Diagnose kRPC identity ").split(" ")
+                        workerIdentity.complete(parts[0].toInt() to parts[1].toInt())
+                    }
                     if (record?.message?.startsWith("Diagnose kRPC consumer ") == true) {
                         if (received.isEmpty()) {
                             paused.complete(Unit)
@@ -430,19 +445,48 @@ class DiagnoseContainerDeviceTest {
                         received.add(record.message)
                     }
                 }
-            }).also { ownerReady.complete(it) }
+            }).also { ownerReady.complete(it) }.let { owner ->
+                object : AppUidRunSessionOwner by owner {
+                    override fun execute(run: PreparedPluginRun,
+                        commands: kotlinx.coroutines.flow.Flow<org.lsposed.lsprivilege.logging.rpc.PluginRunRemoteCommand>,
+                    ) = owner.execute(run, commands).onEach { event ->
+                        if (event is org.lsposed.lsprivilege.logging.rpc.PluginRunRemoteEvent.Terminal) {
+                            terminalObserved.complete(Unit)
+                        }
+                    }
+                }
+            }
         }
         val execution = async(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
-                verify(if (action == "resume") "verifyKrpcSlowConsumer" else "verifyKrpcWaitingConsumer",
-                    sessionOwnerFactory = factory, onRunStarted = { handle, launcher -> started.complete(handle to launcher) })
+                verify(if (action == "resume" || action == "client-death") "verifyKrpcSlowConsumer" else "verifyKrpcWaitingConsumer",
+                    sessionOwnerFactory = factory, executionDomain = executionDomain,
+                    onRunStarted = { handle, launcher -> started.complete(handle to launcher) })
             }
         }
         try {
-            withTimeout(30_000L) { paused.await() }
+            withTimeout(30_000L) {
+                kotlinx.coroutines.selects.select<Unit> {
+                    paused.onAwait { }
+                    execution.onAwait { result ->
+                        result.getOrThrow()
+                        error("Worker returned before reaching the paused consumer")
+                    }
+                }
+            }
             kotlinx.coroutines.delay(300L)
             check(!execution.isCompleted && received.isEmpty()) { "Paused consumer did not hold its call" }
             val (handle, launcher) = started.await()
+            val (workerPid, workerUid) = workerIdentity.await()
+            if (executionDomain == ExecutionDomain.SHIZUKU_SHELL) check(workerUid == 2000)
+            if (action == "client-death") {
+                withTimeout(5_000L) { terminalObserved.await() }
+                check(!resume.isCompleted && !execution.isCompleted)
+                // External adb verification checks this exact PID after the instrumentation process dies.
+                android.util.Log.i("DiagnoseContainer", "Shizuku client-death ready: worker=$workerPid uid=$workerUid terminal=true drain=paused")
+                android.os.Process.killProcess(android.os.Process.myPid())
+                kotlinx.coroutines.awaitCancellation()
+            }
             val actionStarted = android.os.SystemClock.elapsedRealtime()
             when (action) {
                 "resume" -> resume.complete(Unit)
@@ -486,7 +530,8 @@ class DiagnoseContainerDeviceTest {
             override fun getCodeCacheDir(): File = directory.resolve("code").apply { mkdirs() }
         }
         val actualLauncher = if (sessionOwnerFactory == null) AndroidPluginRunLauncher(application)
-            else AndroidPluginRunLauncher(application, AppUidRunHostBinding { bindAndroidRunHost(application) }, sessionOwnerFactory)
+            else AndroidPluginRunLauncher(application, AppUidRunHostBinding { bindAndroidRunHost(application) }, sessionOwnerFactory,
+                shellHostBinding = AppUidRunHostBinding { bindAndroidRunHost(application, ExecutionDomain.SHIZUKU_SHELL) })
         var rejectedLogPath: File? = null
         val launcher = object : PluginRunLauncher, AutoCloseable {
             override fun start(snapshot: FrozenRunSnapshot): PluginRunHandle {

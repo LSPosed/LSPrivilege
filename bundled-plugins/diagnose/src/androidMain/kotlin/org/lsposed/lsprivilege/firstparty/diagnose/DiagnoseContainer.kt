@@ -31,6 +31,7 @@ class DiagnoseContainer(private val context: PluginContext) {
         val host = Process.myPid()
         val worker = container.execute {
             val logger = context.logger("container-krpc-consumer")
+            logger.info("Diagnose kRPC identity {} {}", Process.myPid(), Process.myUid())
             // Exceeds the kRPC window while staying below the existing worker log buffer.
             repeat(160) { logger.info("Diagnose kRPC consumer {}", it) }
             if (waitForCancellation) kotlinx.coroutines.awaitCancellation()
