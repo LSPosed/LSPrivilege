@@ -572,7 +572,7 @@ run cancel/stop/death先关闭accepting，令所有pending进入cancelled/worker
 
 现有`RunHostLoggingRpc`的record/barrier身份保留，`Channel.UNLIMITED`改为显式有界queue。worker appender定义满队列策略：错误级别可在有界deadline内背压，其余按合同丢弃并累计dropped/truncated；业务日志不使用无限缓存。2026-12-29用户纠正：上述有界策略不扩展成Binder接收128条满即断开；Binder接收邮箱仅作非阻塞转交，生产者等待复用kRPC现有窗口。保持控制消息可达及原取消/关闭路径，不增加自研流控，亦不宣称kRPC内部及连接总内存都有固定上限。Host `RunLogWriter`状态为ACCEPTING→DRAINING→FLUSHED或TRUNCATED/FAILED，写入run-scoped产品文件并向现有Log4j2 sink重投。
 
-barrier只证明截至该ID已接收记录的sink flush结果；worker death前没有barrier则标truncated。terminal business outcome和log state作为两个并列事实保存，任何一方不重写另一方。post-processing只消费已关闭writer产物，不持有RunHost process owner。
+正常完成仍排空日志；运行实际取消/失败（含提前关闭launcher）时，先沿现有kRPC调用取消停止日志消费，原传输scope须活到执行协程cleanup完成；成功结果后的迟到停止请求不截断正常排空。worker将已终结的日志调用视为关闭，不再等待其最终barrier或重试缺失通知。未排空日志仍记录incomplete，不把取消当作flush成功；不得以新增超时或独立终结owner代替取消传播。barrier只证明截至该ID已接收记录的sink flush结果；worker death前没有barrier则标truncated。terminal business outcome和log state作为两个并列事实保存，任何一方不重写另一方。post-processing只消费已关闭writer产物，不持有RunHost process owner。
 
 #### 单一终结顺序
 
