@@ -2,9 +2,9 @@
 
 <a id="global-active-plan-target-view"></a>
 
-### 可访问插件对象与 Host 选择（本轮仅设计）
+### 可访问插件对象与 Host 选择（SDK 引用阶段已实施）
 
-[Operation 访问与 Host 准备选择](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#operation-access-and-host-choice) 是此差异的唯一合同；不代表已实现，统一合同 API、仅编译期类型视图、精确材料引用与构建无关核心均待实现；仅未知动态形态的准备输入边界仍待关闭，不将普通 typed resolve 一概视为不可预知。
+[Operation 访问与 Host 准备选择](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#operation-access-and-host-choice) 是此差异的唯一合同；SDK 首批已接通同源合同 API、确定编译视图、原精确材料引用和构建无关核心，Gradle 仍为唯一专用适配；下面的插件对象、按入口引用事实、第三方兼容实现覆盖和 Host 选择闭环仍待实施。仅未知动态形态的准备输入边界仍待关闭，不将普通 typed resolve 一概视为不可预知。
 
 ```mermaid
 flowchart LR

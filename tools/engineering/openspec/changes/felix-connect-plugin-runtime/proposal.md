@@ -6,7 +6,7 @@
 
 ## What Changes
 
-本轮仅更新设计：增加可访问插件结构化对象，公开只读 manifest 与 Operation 描述/获取，保留直接 resolve；冲突选择归 Host 准备阶段，插件管理页提供入口，不增加独立隔离域 Tab。复用原目录与绑定记录，不公开环境图；用户补充 resolveAll 与相对编译引用来源的 ORIGINAL/COMPATIBLE 查询，来源不足明确未确定。SDK 统一生成 JVM class API 引用产物，编译消费者/第三方实现与包内 API 同源，Android 通过既有 D8 派生运行 DEX；API JAR 仅含生成合同及来源，DTO/实现/依赖由仅编译期视图提供，运行时复用精确插件材料，不递归抽取类型实现闭包或重复打包。SDK 核心及产物协议不依赖构建系统；现有 Gradle 是薄适配，Maven 专用适配按需，Ant 可调用共用工具，本批不新增这两套实现。自动记录精确材料与入口引用事实。Host 按实际入口需求准备，不能将未使用合同当必需；未知动态形态的具体准备边界需在实施前关闭，详见 [设计](design.md#operation-access-and-host-choice)；本轮不改生产代码。
+本轮设计目标：增加可访问插件结构化对象，公开只读 manifest 与 Operation 描述/获取，保留直接 resolve；冲突选择归 Host 准备阶段，插件管理页提供入口，不增加独立隔离域 Tab。复用原目录与绑定记录，不公开环境图；用户补充 resolveAll 与相对编译引用来源的 ORIGINAL/COMPATIBLE 查询，来源不足明确未确定。SDK 统一生成 JVM class API 引用产物，编译消费者/第三方实现与包内 API 同源，Android 通过既有 D8 派生运行 DEX；API JAR 仅含生成合同及来源，DTO/实现/依赖由仅编译期视图提供，运行时复用精确插件材料，不递归抽取类型实现闭包或重复打包。SDK 核心及产物协议不依赖构建系统；现有 Gradle 是薄适配，Maven 专用适配按需，Ant 可调用共用工具，本批不新增这两套实现。自动记录精确材料与入口引用事实。Host 按实际入口需求准备，不能将未使用合同当必需；未知动态形态的具体准备边界需在实施前关闭，详见 [设计](design.md#operation-access-and-host-choice)。用户随后批准先实施构建系统无关 SDK 核心、现有 Gradle 和真实 bundled 引用链；Host 选择闭环等后续目标不计作本批完成。
 
 推荐Host从真实构建产物、同源业务声明与同次caller/domain选择生成并核验精确依赖及类型来源图，Android loader只执行固定路由，构造层本轮推荐直接生成factory，按精确publication key执行既有构造与注入事实，该差异已获批准。删除Framework/Connect/默认DS中转及SCR/ConfigAdmin平台作为目标必需层；保留完整集合、shape/SINGLE、Class可赋值性、平台/工件身份检查、管理事务、Context及材料owner。高级DS不是核心需求，不为它保留整个平台；不宣称新链支持任意DS输入。保留Gradle/AGP/D8/KSP/ASM/NDK等实际处理能力；统一plugin.conf承接产品描述，原签名catalog直接指向精确包，Feature/Repository转换退出。
 
