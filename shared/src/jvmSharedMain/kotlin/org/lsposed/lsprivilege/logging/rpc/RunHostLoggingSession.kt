@@ -38,6 +38,8 @@ internal suspend fun awaitFinalLogBarrier(
 
     suspend fun attempt(): BarrierResult? = try {
         withTimeoutOrNull(timeoutMillis) { awaitBarrier() }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (_: Exception) {
         null
     }
@@ -80,18 +82,17 @@ internal class RunHostLoggingSession(
                 for (item in outbound) send(item)
             } finally {
                 replyJob.cancel()
-                waiters.values.forEach { it.completeExceptionally(IllegalStateException("logging RPC closed")) }
-                waiters.clear()
+                this@RunHostLoggingSession.close()
             }
         }
     }
 
     suspend fun awaitFlushed(): BarrierResult = barrierLock.withLock {
-        check(!closed.get()) { "logging session is closed" }
         val id = barrierIds.incrementAndGet()
         val waiter = CompletableDeferred<BarrierResult>()
         waiters[id] = waiter
         try {
+            check(!closed.get()) { "logging session is closed" }
             outbound.send(WorkerLogItem.Barrier(BarrierRequest(id, workerLogIncomplete = localLoss.get())))
             val host = waiter.await()
             if (localLoss.get()) host.copy(complete = false, failedSinks = (host.failedSinks + "worker-log-loss").distinct())
@@ -111,6 +112,8 @@ internal class RunHostLoggingSession(
     }
 
     internal fun recordLocalLoss() { localLoss.set(true) }
+
+    internal val isClosed: Boolean get() = closed.get()
 
     internal val hasLocalLoss: Boolean get() = localLoss.get()
 }

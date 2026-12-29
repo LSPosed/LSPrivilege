@@ -439,6 +439,7 @@ class DiagnoseContainerDeviceTest {
             kotlinx.coroutines.delay(300L)
             check(!execution.isCompleted && received.isEmpty()) { "Paused consumer did not hold its call" }
             val (handle, launcher) = started.await()
+            val actionStarted = android.os.SystemClock.elapsedRealtime()
             when (action) {
                 "resume" -> resume.complete(Unit)
                 "cancel" -> handle.requestStop()
@@ -446,6 +447,7 @@ class DiagnoseContainerDeviceTest {
                 else -> error("Unknown action: $action")
             }
             val result = withTimeout(25_000L) { execution.await() }
+            val actionMillis = android.os.SystemClock.elapsedRealtime() - actionStarted
             if (action == "resume") {
                 result.getOrThrow()
                 check(received.toList() == (0 until 160).map { "Diagnose kRPC consumer $it" }) {
@@ -456,10 +458,11 @@ class DiagnoseContainerDeviceTest {
                 check(if (action == "cancel") result.exceptionOrNull() is kotlinx.coroutines.CancellationException
                     else result.exceptionOrNull() is RunInfrastructureFailure) { "Expected cancelled run, got $result" }
                 check(!resume.isCompleted) { "Cleanup depended on releasing the slow consumer" }
+                check(actionMillis < 5_000L) { "Cancellation still waited for the worker log barrier: ${actionMillis}ms" }
             }
             withTimeout(5_000L) { ownerReady.await().completion.join() }
             check(!peerReady.await().isBinderAlive) { "Worker survived completed cleanup" }
-            android.util.Log.i("DiagnoseContainer", "kRPC slow consumer $action: received=${received.size}, worker exited")
+            android.util.Log.i("DiagnoseContainer", "kRPC slow consumer $action: received=${received.size}, action=${actionMillis}ms, worker exited")
         } finally {
             resume.complete(Unit)
             if (started.isCompleted) started.await().second.close()

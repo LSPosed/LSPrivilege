@@ -253,7 +253,11 @@ internal class AppUidPluginRunHandle(
             deathRecipient = recipient
 
             val identity = RunHostIdentity(prepared.runId, 1L)
-            val logScope = CoroutineScope(runScope.coroutineContext + SupervisorJob(runScope.coroutineContext[Job]))
+            // Keep the carrier alive through this coroutine's cancellation cleanup so kRPC
+            // can deliver call cancellation; release it when that cleanup has completed.
+            val loggingJob = SupervisorJob()
+            requireNotNull(kotlinx.coroutines.currentCoroutineContext()[Job]).invokeOnCompletion { loggingJob.cancel() }
+            val logScope = CoroutineScope(runScope.coroutineContext + loggingJob)
             loggingOwner = sessionOwnerFactory.create(
                 host = host,
                 identity = identity,
@@ -330,6 +334,14 @@ internal class AppUidPluginRunHandle(
                 val activeHost = host
                 if (activeHost != null) {
                     val identity = RunHostIdentity(prepared.runId, 1L)
+                    if (failure != null ||
+                        runTerminal?.result?.kind == org.lsposed.lsprivilege.plugin.host.ContainerExecutionResult.Kind.CANCELLED
+                    ) {
+                        // A cancelled consumer cannot acknowledge a final log barrier.
+                        // Propagate kRPC call cancellation before the synchronous worker close.
+                        runCatching { loggingOwner?.cancelLoggingCall() }
+                            .onFailure { recordCloseFailure("RunHost logging cancellation failed", it) }
+                    }
                     runCatching {
                         withContext(Dispatchers.IO) {
                             val closeCode = RunHostCode.fromWireValue(

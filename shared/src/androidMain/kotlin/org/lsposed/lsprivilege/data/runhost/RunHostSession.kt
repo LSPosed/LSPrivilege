@@ -812,14 +812,14 @@ private class AndroidRunHostSession(
 
         override fun close() {
             execution.close()
-            val failureNoticeDelivered = runBlocking {
+            val failureNoticeDelivered = logs.isClosed || runBlocking {
                 awaitFinalLogBarrier(
                     timeoutMillis = 5_000L,
                     awaitBarrier = logs::awaitFlushed,
                     markIncomplete = logs::recordLocalLoss,
                 )
             }
-            if (!failureNoticeDelivered) {
+            if (!failureNoticeDelivered && !logs.isClosed) {
                 transport.abort(IllegalStateException("Worker final log barrier was not acknowledged"))
             }
             logs.close()

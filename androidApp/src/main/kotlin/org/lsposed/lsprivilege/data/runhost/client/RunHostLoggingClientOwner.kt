@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 internal interface RunHostLoggingOwner : AutoCloseable {
     suspend fun awaitLoggingCallClosed()
+    suspend fun cancelLoggingCall()
 }
 
 /** Owns the session logging call from bootstrap until worker normal close or peer death. */
@@ -148,6 +149,12 @@ internal class RunHostLoggingClientOwner(
     }
 
     override suspend fun awaitLoggingCallClosed() = completion.join()
+
+    override suspend fun cancelLoggingCall() {
+        // Cancel only the logging RPC; execution has its own cancellation/result path.
+        completion.cancelAndJoin()
+        recordFailure(CancellationException("RunHost logging cancelled with its run"))
+    }
 
     override fun close() {
         replies.close()

@@ -119,6 +119,7 @@ class AppUidPluginRunLauncherTest {
                     )
                 }
 
+                override suspend fun cancelLoggingCall() = Unit
                 override suspend fun awaitLoggingCallClosed() {
                     events += "log-drain"
                 }
@@ -202,6 +203,7 @@ class AppUidPluginRunLauncherTest {
                     executionEntered.complete(Unit)
                     awaitCancellation()
                 }
+                override suspend fun cancelLoggingCall() = Unit
                 override suspend fun awaitLoggingCallClosed() { events += "log-drain" }
                 override fun close() { events += "transport-close" }
             }
