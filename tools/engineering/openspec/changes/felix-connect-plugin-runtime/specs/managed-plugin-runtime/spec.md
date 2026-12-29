@@ -358,6 +358,48 @@ PluginContext SHALL expose captured accessible plugin objects with read-only man
 - **AND** multiple candidates within that installation still require Host preparation, while unknown types remain discoverable as metadata without a new generic reflection dispatcher
 - **AND** the selected provider retains its own dependency/configuration routes and existing object/material lifetime
 
+### Requirement: Resolve all effective Operation implementations
+
+Operations SHALL support typed resolveAll in the captured caller scope and in an exact accessible-plugin scope. It SHALL preserve the complete effective set independently of single-selection choices, retain deterministic identity order and reuse existing construction and lifetime rules without adding collection DI.
+
+#### Scenario: A single choice does not trim all implementations
+
+- **WHEN** compatible providers A and B are accessible and direct resolve selects A
+- **THEN** resolveAll returns both exact publications, and plugin-scoped resolveAll restricts results to that installation without modifying the direct choice
+- **AND** zero candidates yield an empty list, multiple reachability paths do not duplicate a result and distinct versions remain distinct; duplicate publication identities in a catalog remain invalid
+- **AND** generated function entrances provide equivalent bind-all access with original declaration/overload identity
+
+#### Scenario: Collection preparation and construction fail honestly
+
+- **WHEN** a requested member has a dependency-choice conflict, invalid type/metadata or a failing constructor
+- **THEN** Host handles preparation conflicts before invocation, and construction failure does not silently skip members or return a partial list
+- **AND** no business effects are automatically replayed or potentially escaped ordinary objects forcibly closed
+
+### Requirement: Query implementation provenance relative to the compiled reference
+
+Frozen Operation access SHALL offer describe/describeAll metadata aligned with resolve/resolveAll. Provenance SHALL compare the actual provider with the caller's compiled reference origin, not package names, and SHALL expose referenced and selected exact version facts without constructing instances or exposing Host graphs.
+
+#### Scenario: Original provider and compatible replacement
+
+- **WHEN** a selected publication belongs to the original provider family, module and declaration
+- **THEN** its relation is ORIGINAL, with version or artifact differences separately visible
+- **AND** another publication is COMPATIBLE only after contract and actual type compatibility checks, irrespective of whether its package name differs
+- **AND** incompatible types never receive a COMPATIBLE label, and the relation does not assert publisher authenticity or equivalent business behavior
+
+#### Scenario: Missing origin and re-exported reference
+
+- **WHEN** the reference has no original implementation, ambiguous/missing provenance or a re-exporting wrapper
+- **THEN** SDK derives provenance from resolved compile artifacts and original declarations through existing plugin.conf projections, preserving original origin across re-exports when available
+- **AND** insufficient evidence is reported as undetermined rather than guessed ORIGINAL/COMPATIBLE, without disabling otherwise type-safe access
+- **AND** implementation self-claims or package equality do not establish reference origin
+
+#### Scenario: Describe planned and already used bindings
+
+- **WHEN** a caller inspects metadata before or after resolving through the same captured accessor
+- **THEN** metadata identifies the same selected provider, and describeAll has the same effective member order as resolveAll
+- **AND** no selected binding yields no selected description; enumeration and descriptions do not construct objects or select a fallback
+- **AND** a new Context after update does not describe an old object's provider; retaining the original descriptor/accessor preserves its origin without a global instance registry
+
 ### Requirement: Host owns preparation-time implementation choice
 
 Host SHALL handle single-selection ambiguity before constructing or executing the affected entry. It SHALL return candidate metadata, persist exact choices through the existing authority and revalidate before preparing again. Plugin code MUST NOT need an ambiguity chooser; unrelated entries SHALL remain usable.

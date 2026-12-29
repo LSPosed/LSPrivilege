@@ -11,6 +11,8 @@ flowchart LR
   Manifest[唯一 plugin.conf / 原声明目录] --> Host[原 Host 可见性与精确准备]
   Host --> Objects[PluginContext 可访问插件对象列表]
   Objects --> Info[只读 manifest / Operation 描述]
+  Host --> Provenance[describe / describeAll 原引用与实际实现来源]
+  All[resolveAll 完整类型化集合] --> Host
   Objects --> Scoped[指定插件的类型化 Operation 获取]
   Direct[原直接 resolve] --> Host
   Scoped --> Host

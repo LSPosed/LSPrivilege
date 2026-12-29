@@ -150,7 +150,7 @@
 
 **可选不等于吞错。** 显式可选绑定仅在当前冻结选择中无可用候选时返回 null。单选歧义与失效的精确选择由 Host 在对应调用入口准备时处理，不再以插件捕获 AmbiguousOperation 作为正常交互。合同/实际 Class 不兼容由 Host 阻止对应准备；构造异常和循环依赖仍是实际构造失败，不降为 null。必需依赖缺失使依赖它的入口不能就绪，不阻止其他独立入口；不为发现候选执行 factory。损坏的工件/声明/类型来源图仍可阻止对应图准备，不能承诺任意坏插件都无影响。可选引用不能解决调用者字节码缺少合同类型导致的链接失败：合同 API 工件仍须可分发、可链接，缺的是实现候选。
 
-**本轮范围与取代关系（设计更新，未授权实施）。** 用户要求返回可访问插件的结构化对象，提供 manifest 与 Operation 访问，保留直接 resolve；Host 准备阶段解决冲突，插件管理页提供入口，暂不增加隔离域 Tab。本节取代“歧义留到插件 resolve 时抛错即可”的目标；旧代码/测试证据只证明旧行为。此前讨论的公开环境图、插件可修改绑定计划及独立 resolveAll API 不纳入本批。对象列表支持枚举各插件及其全部公开 Operation 描述，不等于一次构造所有业务实例。
+**本轮范围与取代关系（设计更新，未授权实施）。** 用户要求返回可访问插件的结构化对象，提供 manifest 与 Operation 访问，保留直接 resolve；Host 准备阶段解决冲突，插件管理页提供入口，暂不增加隔离域 Tab。本节取代“歧义留到插件 resolve 时抛错即可”的目标；旧代码/测试证据只证明旧行为。公开环境图和插件可修改绑定计划不纳入本批；用户本轮补充允许 resolveAll，并要求查询原始/兼容实现来源，以下原位细化。对象列表支持枚举各插件及其全部公开 Operation 描述，不等于一次构造所有业务实例。
 
 **可访问插件对象。** 拟议 SDK 入口为 `context.plugins.available(): List<AccessiblePlugin>`；每项对应捕获视图内的一个精确安装版本，提供只读 `manifest` 与 `operations`，同时保留原 `context.operations.resolve<T>()` / `resolveOrNull<T>()`。`manifest` 是唯一 plugin.conf 已解析模型的公开只读投影（group/id/version、模块、平台与公开声明等），不暴露 Host 私有路径、内部 binding graph 或可写管理状态，不建立第二份 manifest 格式。多版本保留独立列表项，不按 id 合并、不自动选择最新版本。列表是当前 caller 的可访问安装集合；全局已安装但当前不可访问的插件只属于 Host 管理清单，不能从插件对象反向扩大可见性。这是 SDK 可见性规则，不是阻止可信插件使用 JVM/native 的安全沙箱。
 
@@ -165,6 +165,30 @@ val selected = context.operations.resolve<ScanOperations>() // Host 为本 calle
 val fromProvider = provider.operations.resolve<ScanOperations>()
 ```
 
+**全部实现与来源查询（本轮增量，仍仅设计）。** `operations.resolveAll<T>(): List<T>` 获取该 caller 捕获可见范围内、同一合同的完整有效实现集合；`plugin.operations.resolveAll<T>()` 再限定该精确插件。直接单选结果不裁剪集合，集合获取也不写回单选；零候选返回空列表，多候选本身不是冲突。同一精确发布项经多条可达路径只返回一次；目录中重复发布身份仍为错误，不能靠去重掩盖。两个精确版本仍是两个候选；按精确发布身份作稳定顺序，不暗示排名或执行优先级。全部成员及各自依赖须经 Host 准备，不能为绕过单选依赖冲突而部分返回。相关目录损坏、类型不兼容或成员构造失败不静默跳过；构造失败原样失败、不交付部分列表、不重跑已发生副作用或擅自 close 可能逸出的对象。只是列表获取，不扩展 List<T> 自动 DI；class/object/函数仍复用原构造及 typed callable 语义。函数生成入口提供同等“绑定全部”能力，携带原声明和重载身份，不按函数类型猜选。
+
+查询接口拟为 `operations.describe<T>()` / `describeAll<T>()`，插件对象上的同名查询附加精确 provider 范围。它们是冻结绑定的只读信息，不是解析器/管理 API：提供合同引用来源、将使用的精确 provider/发布项、实现类或函数声明、相对来源关系。describe 与 resolve 必须读取同一捕获绑定；describeAll 与 resolveAll 对应同一成员集合/顺序。元数据查询不构造实例；Host 在就绪前的准备/候选 UI 也使用同一来源信息，但不能把尚未选定的候选显示为“当前实现”。没有绑定时 describe 没有已选实现（返回 absence，不选择、不弹 UI）；调用者可通过插件对象浏览发布描述，冲突仍交 Host。
+
+`ORIGINAL / COMPATIBLE` 是所选发布项相对于该 caller 编译期引用来源的关系，不是发布项的永久标签。ORIGINAL 指原始提供插件的稳定身份（group/id）、原模块及原发布声明；版本和精确摘要另列，所以原提供者兼容升级仍可为 ORIGINAL，但必须显示引用版本与实际版本不同。COMPATIBLE 指其他提供者/发布项，且已满足同一合同和实际 Class/公开签名兼容性；包名不同可以兼容，包名相同也不能据此认作原始。类型不兼容是不可绑定，不属于 COMPATIBLE。只有 contract API 而无原实现、旧引用缺来源或来源不唯一时，relation 为未确定（拟 nullable），同时给可用来源事实；不能猜 ORIGINAL，也不能把未确定或 shape 未核验当 COMPATIBLE。该关系不等于签名认证、官方可信或业务行为完全相同，不新增信任管理层。
+
+```kotlin
+// 目标 API，尚未实现。类型名称只用于示意。
+val info = context.operations.describe<ScanOperations>()
+val scan = context.operations.resolve<ScanOperations>()
+// info?.relation: ORIGINAL / COMPATIBLE / null（无法确定）
+// info 的 reference/provider 分别保留编译时来源和实际精确版本。
+val allInfo = context.operations.describeAll<ScanOperations>()
+val all = context.operations.resolveAll<ScanOperations>()
+```
+
+“已加载/要加载”指当前冻结访问器的选定实现，不新增全局 isLoaded 状态。解析前可查描述；解析后同一个访问器仍报告同一精确 provider。更新后新 Context 的查询不代表旧实例来源；需要显示旧实例来源时保留获取时描述/原访问器，不依赖原始对象的运行时类名、实现后缀或全局强引用注册表。查询未知第三方原始对象的来源不在本批范围。
+
+**编译期引用文件的当前事实与新增来源责任。** 当前 Android SDK 的 `AndroidLibraryProducer` 从 KMP AAR 经 `AndroidAarBundleTask` 提取普通 classes.jar 内容，作为 `androidPluginJvmApiElements` 提供编译 JAR；真实 diagnose-plan-provider 通过 androidMainCompileOnly 引用它。它不是已裁剪的独立纯 API stub，不能把它称为“只有接口文件”。运行打包时 `OperationClassProjection` 才将已覆盖的具体 Operation 投影成同名共享抽象 API 与版本私有 `__Implementation`，函数由 KSP 生成合同/typed bind 入口，公开签名依赖沿既有类型闭包分发；作者无需维护 interface+实现两份源。当前运行 API root 与编译 JAR职责不同；不因本次查询另建 SDK 入口或强制拆接口模块。
+
+现在的 DeclarationContract 只有 kind/id/type，发布记录有实际实现身份，但没有完整表达每个 caller 引用合同的原实现来源，因此 ORIGINAL/COMPATIBLE 尚非现有能力。目标由 SDK 从 Gradle 已解析编译工件身份及其中声明、原 publication/module 关联生成引用来源，随唯一 plugin.conf 的现有声明/依赖投影传递；Host 同精确依赖/类型来源核验并保留在捕获绑定。不由作者手填包名、不以兼容实现自己的自称代替原引用来源，不新增旁路来源文件。转发/重导出须保留原声明来源而不是把最近的包装工件当原提供者；来源缺失或不唯一则明确未确定，正常类型安全调用不因此被禁用。Android 与 JVM 对同一声明使用同一逻辑来源，实际 target/version/hash 分列。
+
+不同包名的实现必须真正满足原合同的可赋值关系；同样的方法名/参数列表不是 JVM duck typing。现有生成器已有显式 Operation 合同实现/factory 路径，但不代表任意第三方 final class 自动适配已经完成：尤其默认 final 具体类的原编译 JAR、运行共享 API 投影和第三方编译入口需按真实样例核对，不为查询标签新增通用代理/反射调用器或宣称所有替代形态已支持。
+
 **选择范围与既有 binding 权威。** 直接 resolve 的选择键仍是域/caller/合同；从插件对象取得 Operation 额外限定精确 provider 安装，其选择不能写回或覆盖直接 resolve 的选择。Host 在现有选择记录内表达该可选 provider 限定（持久化映射待实现），不另建一套选择库。获取的实现使用它自己的既有依赖、配置和 Context，不能把外部 caller 的依赖选择强加给 provider。目标插件对象只保存冻结身份与访问入口；Host 应按需持有其类型/材料，不为浏览元数据实例化全套插件。实例交付后的 GC、晚资源/native、Settings/Storage 与 Resource 合同不变。
 
 **准备和用户选择。** 复用 PluginManager/StandardBindingPlan 与既有 AppContainer/UiCompositionOwner 准备入口，由 Host 返回三类准备结果：可交付、需要用户选择、不可准备（名称为语义，不新增插件侧结果包装）。多候选且无有效精确选择时，Host 返回调用者、受影响入口、合同与精确候选的只读展示数据；在业务构造/执行前停止该入口。用户选择后写回既有记录，重验管理状态及 revision，再重新准备；显示期间发生禁用、卸载或更新则刷新候选，不回退最新版或旧窗口候选。取消选择只取消该准备，不禁用整个插件、不清除原有效选择、不重放已经执行的业务。后台/无界面准备把需要选择交给 Host 状态，不能静默选第一个，也不阻塞 Binder 等待 UI。
@@ -176,12 +200,12 @@ val fromProvider = provider.operations.resolve<ScanOperations>()
 仍需在实施前用真实调用点确定：普通方法体中的显式 resolve 需求如何完整送到 Host，而不要求插件作者捕获歧义、不阻断同插件无关功能，且保留无法静态枚举的动态 lookup。不得以“工具自动生成”一句话假定全程序分析可行，也不能擅自禁止现有动态调用。该问题只阻断相关准备合同实施，不阻止本批收录已定插件对象/UI职责设计；最终准备 API/作者责任如改变须定点审查与用户裁定。本轮不引入编译器插件、不添加推测性的扫描器或全局冲突管理器。
 
 **原位实施与删除顺序（步骤12新增设计差异，待实施授权）。**
-1. SDK：在原 PluginContext 增加只读插件对象投影，原 Operations 上支持精确 provider 范围；复用 plugin.conf 和现有声明身份，先落实上段动态请求边界，不另建发现注册表。
+1. SDK：在原 PluginContext 增加只读插件对象投影，原 Operations 上支持精确 provider 范围、resolveAll 与 describe/describeAll，并生成可核验的引用来源；复用 plugin.conf 和现有声明身份，先落实上段动态请求边界，不另建发现注册表。
 2. Host：原准备结果和选择记录接候选/冲突状态、精确 provider 限定、revision 重验及局部失败；替换 ScopedOperations 以 AmbiguousOperation 向插件交付待选择状态的正常路径。类型误用与构造失败的必要错误处理保留。
 3. UI：插件管理页提供“依赖与实现”入口及受影响项提示，打开面向具体 caller/功能的选择子页面；正常准备遇冲突也进入同一页。显示合同、提供插件/版本及当前选择，提交和重试调用既有 Host 命令，Material/Miuix 同功能；不在 UI 解析依赖，不新增独立隔离域 Tab，也不默设一个切换全应用行为的全局当前域。
-4. 仅在 Diagnose 真实调用链验证新增差异：A/B 同合同需要选择、取消不执行且独立入口 C 可用；选择后进入原调用链；两插件对象分别读取 manifest/描述且不构造，按精确插件获取不覆盖直接 resolve；同名多版本 Class 核验、选择期间失效与捕获后撤出仍用原材料。为动态请求增加能区分“预拦截”和“运行到一半才失败”的副作用反例。旧断言要求插件捕获歧义的用例原位替换，不重复已有通用 Operation、冻结/native 全套验证。
+4. 仅在 Diagnose 真实调用链验证新增差异：A/B 同合同需要选择、取消不执行且独立入口 C 可用；选择后进入原调用链；两插件对象分别读取 manifest/描述且不构造，按精确插件获取不覆盖直接 resolve；同名多版本 Class 核验、选择期间失效与捕获后撤出仍用原材料。增加 resolveAll 与单选互不裁剪、空集合、成员失败不静默跳过；同包名第三方/不同包名兼容项、原提供者升级、来源缺失及转发引用的分类；describe 后构造、更新后旧引用查询一致性。为动态请求增加能区分“预拦截”和“运行到一半才失败”的副作用反例。旧断言要求插件捕获歧义的用例原位替换，不重复已有通用 Operation、冻结/native 全套验证。
 
-**事实与取舍。** 已核实：ScopedOperations 在获取时抛歧义、StandardBindingPlan 已有精确候选/诊断、StandardDomainRecord 已持久化 caller/合同选择；未实现：插件对象 API、Host 选择闭环及本次 UI。选择复用原目录与准备链，避免公开图或新增插件管理系统；直接 resolve 保持最简。关键未知只有动态请求完整性，按上段保留为实施前具名缺口，不能标 PASS。当前用户仅批准更新设计。
+**事实与取舍。** 已核实：ScopedOperations 在获取时抛歧义、StandardBindingPlan 已有精确候选/诊断、StandardDomainRecord 已持久化 caller/合同选择；未实现：插件对象 API、Host 选择闭环及本次 UI。选择复用原目录与准备链，避免公开图或新增插件管理系统；直接 resolve 保持最简。关键未知包括动态请求完整性，以及编译引用原发布来源的可核验关联/第三方具体类适配覆盖；按上段保留具名缺口，不能标 PASS。当前用户仅批准更新设计。
 
 **构造能力边界（用户后续裁定）。** 保留现有构造器、PluginContext/已支持业务依赖与贡献集合注入、声明 factory；不把默认 SDK 收缩为仅能注入 PluginContext，也不为可选引用扩展通用 DI。可选依赖由作者显式调用 `resolveOrNull` 或等价的生成函数绑定入口，在业务代码/factory 中处理缺失。本轮撤销新增的“nullable 参数自动可选”和“有候选覆盖默认值、无候选采用默认值”规则；不改变已有默认参数调用行为，不新增可选构造依赖元数据。函数绑定仍须携带生成入口的声明身份；只有 `(A) -> B` 的构造参数不足以判定哪个函数，不能用参数名或发现顺序猜测。
 
