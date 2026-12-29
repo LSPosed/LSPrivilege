@@ -977,7 +977,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 | 9C / gl-c84.7 | **原catalog及删除收口**：签名目录直接关联精确包，原下载/安装/更新保持；移走最后旧层消费者/依赖 | 用户已批准并实施；真实远程用例及SDK签名通过 | 真实远程/外部SDK可用，在线离线同身份；无双读双写，§7各项有退出证据 |
 | 提前项 / gl-c84.10 | **Bundled Desktop JVM与本机native**：唯一SDK的标准jvm目标、三个真实插件、原固定图/factory/共享材料owner；KernelSnitch非Linux明确拒绝 | 用户2026-12-29明确提前授权；不以完整Desktop UI/Container为前置 | 真实JVM Diagnose调用及晚加载验证；其他OS native和Linux内核效果分列，不关闭步骤13 |
 | 10 / gl-c84.8 | **完整Android worker服务**：App UID/Shizuku双域、bounded log writer/导出接线、stop/death/close、PFD/workspace、构建发布；Settings/Storage共用目录与MultiProcessDataStore，精确路径随图捕获；复用carrier | 9；已完成，gl-c84.8关闭；最终产品日志UI门仍保留 | 两个执行域都贯通通用Container；身份、资源、日志、取消与进程死亡有实际Android证据；原gl-bvj/gl-f47失败门不改判据 |
-| 11 / gl-luo.4→gl-c84.9 | **native与非UI整体收口**：JNI/JNA加载/双版本/晚加载、真实Diagnose+独立Provider全链、资源回收、旧层删除清单、非UI全部业务审计 | 10及原物理门 | 原V1–V7在Android及适用主机测试范围完成；无legacy fallback/假adapter；全部非UI要求有直接证据；基础native smoke在2/8提前做，不把可行性风险留到末尾 |
+| 11 / gl-luo.4→gl-c84.9 | **已完成：native与非UI整体收口**：JNI/JNA加载/双版本/晚加载、真实Diagnose+独立Provider全链、资源回收、旧层删除清单、非UI全部业务审计 | 10及原物理门 | 原V1–V7在Android及适用主机测试范围完成；无legacy fallback/假adapter；全部非UI要求有直接证据；基础native smoke在2/8提前做，不把可行性风险留到末尾 |
 | 12 / gl-75t | **完整Android Host UI与产品验收**：插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
 | 13 / gl-thq | **Desktop actual最后补齐**：平台files/storage/资源访问、Desktop Container/进程、UI平台接线与端到端；bundled JVM工件及本机native加载已由gl-c84.10提前接线 | 12及Android完整非UI审计/运行时收口 | 复用稳定公共模块和同一作者体验，验证Desktop实际行为；只替换平台实现，缺口定点回合同，不用Android证据冒称Desktop支持 |
 
@@ -1045,4 +1045,6 @@ Mondrian/API36/arm64 实际结果为 1 test / 0 failures，0.837 秒；设备日
 
 **撤销条款同步。** `complete-plugin-host-non-ui/specs/host-plugin-values/spec.md` 原位删除已撤销的 codec 支持/canonical 选择、插件升级 Migration 协议和 OperationOutcome 依赖，改为现行框架 JSON 与显式 converter 行为；原始输入、revision、copy-on-edit、精确包视图和冻结内容保留规则不变。这是同步既有用户决定，不新增接口或验收要求。
 
-作者按原自检规则核对本批差异；非作者 sdk_unified_9a_review 复核两项新增测试及 values/context 规范同步，无本批代码阻断。converter 旧候选扫描条款已按其指定条件改为命令显式 exact 选择。OpenSpec strict 与 scoped diff-check 通过；旧 management repair 需求与当前实现缺口记录在 gl-c84.9，整体步骤11未关闭。
+作者按原自检规则核对本批差异；非作者 sdk_unified_9a_review 复核两项新增测试及 values/context 规范同步，无本批代码阻断。converter 旧候选扫描条款已按其指定条件改为命令显式 exact 选择。OpenSpec strict 与 scoped diff-check 通过；当次审查留下旧 management repair 条款与实现差异；后续用户已明确撤销该条款，收口结果以下段及 gl-c84.9 为准。
+
+步骤11最终收口：用户明确删除独立 repair 条款与对应阻断，保留损坏状态具名诊断、不自动改选、不影响已冻结对象。container_payload_design_review 定点设计审查阻断0；sdk_unified_9a_review 复用六类现行规范及既有实现/设备证据复核，无剩余具名非UI缺口。完整映射归 complete-plugin-host-non-ui/design.md 的分层验证矩阵；gl-luo.4、gl-c84.9据此关闭。此次仅文档/任务同步，不修改生产代码或重跑测试。后续UI、Desktop、真实攻击及线上服务验收保持各自未完成边界；步骤12不作为步骤11的反向前置。

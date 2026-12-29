@@ -12,7 +12,7 @@ Host MUST 通过一个非 UI 管理应用边界读取 Registry、selection/globa
 
 ### Requirement: 管理 mutation 具有单一线性化边界
 
-安装、导入提交、global enable、select/LKG、per-domain enable、Attack/Operation/Extension binding、卸载请求与显式 repair MUST 由 PluginManager 管理边界在 PluginStoreTransactionLock 下线性化。UI、platform shell 和 plugin code MUST NOT 直接改写这些 store。
+安装、导入提交、global enable、精确版本选择、per-domain enable、Attack/Operation/Extension binding、卸载请求 MUST 由 PluginManager 管理边界在 PluginStoreTransactionLock 下线性化。UI、platform shell 和 plugin code MUST NOT 直接改写这些 store。
 
 #### Scenario: binding mutation 与管理快照并发
 
@@ -39,15 +39,16 @@ Mutation MUST 对每个被引用安装执行当前完整package/descriptor admis
 - **AND** 原activation bytes与revision保持不变
 - **AND** 当前已打开Runtime不被关闭或替换
 
-### Requirement: repair 必须显式且保留取证事实
+### Requirement: 损坏管理状态明确报错且不自动改选
 
-Registry 作为派生缓存 MAY 自动重建；selection、LKG、global-enable、activation、provenance 与 trust 决定 MUST NOT 在读取或刷新时猜测修复。Host MUST 提供按具名目标执行的 repair command，并返回修改前事实、修改后事实和未修改原因。
+Host MUST 区分缺失记录、损坏记录和悬空引用，不得把损坏状态当成空配置。读取和刷新 MUST NOT 猜测修复配置、来源或信任决定，也不得自动选择另一个插件版本。管理诊断 MUST NOT 关闭或重建调用者已持有的冻结对象。独立 repair 命令不属于产品合同或步骤11验收。
 
-#### Scenario: 删除悬空 selection
+#### Scenario: activation 损坏
 
-- **WHEN** 用户明确请求清除一个引用缺失安装的 selection
-- **THEN** Host 只修改该 coordinate 的 selection authority
-- **AND** 不自动选择其他版本、不删除安装、不改写无关 activation
+- **WHEN** 一个 domain 的 activation 无法解析或其精确引用不可用
+- **THEN** Host 返回具名诊断，保留原记录
+- **AND** 不自动选择其他版本、不删除安装、不改写无关 domain
+- **AND** 已捕获对象仍使用原依赖图与材料
 
 ### Requirement: 卸载遵守 active object 保留
 

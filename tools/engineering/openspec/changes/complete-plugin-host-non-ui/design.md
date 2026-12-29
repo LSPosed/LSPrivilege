@@ -12,7 +12,7 @@
 
 本 change 细化 [P-BACKEND-X-002](../plugin-architecture/design.md#p-backend-x-002-decision-06)，采用 **CDA EVOLUTION**。上层 `plugin-architecture` 继续拥有插件系统总体能力和禁止恢复的旧表面，`plugin-sdk-exact-design` 继续拥有 typed Operation、Attack、Extension、Container 与公开值类型，`host-integration-exact-design` 继续拥有已落地的 installer、Registry、PluginSet、activation、ResourceLibrary 首纵切和 Android RunHost。本文只拥有此前 deferred、现在被用户明确拉入的“完整 Android Host 非 UI”闭包及其顺序；不复制或改写已冻结合同。
 
-用户已明确要求：Host 非 UI 业务和基础设施完成并验收前，不继续 Host 页面、视觉、导航或 Compose 接线。因此本 change 的完成结果不是“为 UI 准备几个 DTO”，而是无需 UI 也能由测试/命令调用的完整业务面：扫描和管理安装、导入和更新、建立 exact activation、打开 context 服务、管理 Resource/Artifact、承载不同插件种类、运行 worker logging，并产出可审计结果。后继 UI 只能映射这些业务事实和提交命令，不能重新实现 Registry、版本选择、下载、签名、binding 或 repair。
+用户已明确要求：Host 非 UI 业务和基础设施完成并验收前，不继续 Host 页面、视觉、导航或 Compose 接线。因此本 change 的完成结果不是“为 UI 准备几个 DTO”，而是无需 UI 也能由测试/命令调用的完整业务面：扫描和管理安装、导入和更新、建立 exact activation、打开 context 服务、管理 Resource/Artifact、承载不同插件种类、运行 worker logging，并产出可审计结果。后继 UI 只能映射这些业务事实和提交命令，不能重新实现 Registry、版本选择、下载、签名或 binding。
 
 既有实现基线保留：
 
@@ -62,10 +62,9 @@
 - `installFixedArchive(...)`：只接受已经固定、长度/摘要已知且由 Host 私有路径持有的 archive，并提交 installation + provenance；
 - `setGloballyEnabled`、`select`/`unselect`、`putActivation`/`deleteActivation`：修改各自唯一 authority；
 - `requestUninstall`：只登记删除请求并通过 retention 在无 holder 后物理删除；
-- `repair(command)`：只执行具名目标，返回 before/after/unchanged facts；
 - repository refresh/download/update 命令通过同一 façade 调用专责 coordinator，但所有 installation/selection/activation mutation 最终仍在同一个 transaction boundary 线性化。
 
-`PluginManagementSnapshot` 扩展但仍是业务模型，不含 `StringResource`、Compose callback、navigation route、图标对象或页面分组。安装记录包含 exact identity、manifest summary、compatibility、global-enable、selection/LKG、provenance 和 pending-deletion；activation 记录保留完整可编辑 exact record 与 health，而不只返回一个状态枚举。repository/update、repair 和 action descriptor 作为关联事实进入快照。UI 后继批只能把快照映射为显示模型。
+`PluginManagementSnapshot` 扩展但仍是业务模型，不含 `StringResource`、Compose callback、navigation route、图标对象或页面分组。安装记录包含 exact identity、manifest summary、compatibility、global-enable、selection/LKG、provenance 和 pending-deletion；activation 记录保留完整可编辑 exact record 与 health，而不只返回一个状态枚举。repository/update 和 action descriptor 作为关联事实进入快照。UI 后继批只能把快照映射为显示模型。
 
 外部安装不再隐式 `select`。`installFixedArchive` 的默认语义是“安装并列入管理清单，保持现有 selection/activation 不变”；首次 bundled reconciliation 仍可按现有已批准规则 seed。需要安装后选择时，调用方必须在同一管理 command 中明确给出 selection policy，Manager 在一把锁内验证并提交；失败时 installation 可以作为已成功安装但未选择的事实存在，不能谎称整个安装未发生。repository update 同样先安装，再单独选择。
 
@@ -77,7 +76,7 @@
 
 若后续为性能缓存full admission，cache key必须包含exact安装目录身份、`plugin.conf`及所有admission输入的不可变摘要/文件身份，且mutation必须能证明未变化；Registry generation本身不满足这一条件。首实现直接full scan/admit，避免新建第二trust root。测试必须覆盖manifest未变而operation descriptor、code root、payload layout或适用digest被替换/损坏的四类拒绝。
 
-`deleteActivation` 只删除具名 domain record且支持 expected revision；它不 unselect、不 disable、不卸载。管理 refresh 只诊断 dangling/corrupt records，不猜测修复。repair command 至少覆盖：重建 Registry cache、清除一个 corrupt selection record、清除一个 dangling selected/LKG ref、清除一个 corrupt/dangling activation、重建/清除一条 provenance；每条命令只作用指定 key，并保存修改前后摘要和原因。没有目标的“repair all”不进入首版。
+`deleteActivation` 只删除具名 domain record且支持 expected revision；它不 unselect、不 disable、不卸载。管理 refresh 只诊断 dangling/corrupt records，不猜测修复。损坏或悬空状态必须返回具名诊断，不能当空配置、自动改选其他版本或破坏已捕获对象。用户已撤销独立 repair 命令及其验收要求；正常管理操作沿现有入口处理，不增加修复协议或修复记录。
 
 #### Action descriptor 与 shortcut business owner
 
@@ -604,7 +603,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 
 本节原批次编号保留作范围映射；最新恢复顺序与旧root合同取代范围以[H6后继路线图](../felix-connect-plugin-runtime/design.md#roadmap)为准，不再把gl-luo整体完成设为所有业务子任务前置。批次按具名依赖顺序推进；每批单独Beads task、作者自检、适用代码复核和commit。不得因后续批未完成把当前批局部结果写成全系统完成。
 
-1. **Management completion**：扩充`PluginManager`业务快照、activation CRUD、explicit repair、uninstall facts/action descriptors；退出条件是无Runtime也可完整管理，所有mutation在同一锁线性化，UI树零改动。
+1. **Management completion**：扩充`PluginManager`业务快照、activation CRUD、uninstall facts/action descriptors；退出条件是无Runtime也可完整管理，所有mutation在同一锁线性化，UI树零改动。
 2. **Fixed import/provenance**：实现source stager、provenance和install-no-auto-select，Android content URI adapter；退出条件是可变输入只读一次且失败零安装/selection副作用。
 3. **Repository/update/trust**：repository config/catalog/Ed25519 verification/download/update policy与active-object保护；退出条件是verified catalog原子替换、失败保留LKG catalog、本地导入不受签名限制。
 4. **Context services**：公开API和`PluginRuntimeEnvironment/ContextFactory`补locale/bundle、files/storage/DataStore/logger/lifecycle，删除固定en-US占位；Diagnose逐项真实消费。
@@ -617,7 +616,7 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 
 | 责任 | 现有/目标 owner |
 |---|---|
-| 管理/activation/repair/action | `shared/.../plugin/host/PluginManager*`, `PluginActivationStore`, `PluginHostModels` |
+| 管理/activation/action | `shared/.../plugin/host/PluginManager*`, `PluginActivationStore`, `PluginHostModels` |
 | installer/Registry/retention | 现有 `PluginPackageStorage`, `PluginRegistry`, `InstalledDirectoryRetention`，只扩合同不另建authority |
 | staging/provenance/repository/update | `shared/.../plugin/host/distribution/`；Android URI/HTTP adapter在`androidMain` |
 | Context/files/storage/localization/settings | public types在`plugin-devel/api`；Host实现于`shared/.../plugin/host/context/` |
@@ -632,27 +631,35 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 
 ### 分层验证矩阵
 
-设计阶段只要求合同可行、owner明确和验证方法闭合；以下PASS只有实施后才可记录，当前均不得提前宣称。
+步骤11非UI收口（2026-12-29）：用户明确撤销独立 repair 合同及其阻断，错误处理继续保留；非作者设计审查确认删除边界无阻断，非作者代码/证据复核确认下列现行范围无剩余具名缺口。复用逐批实际证据，不重新执行已通过测试，不把被取消的 codec、Migration、decision 或 repair 当作剩余需求。
+
+| 当前规范 | 实现与现有直接证据入口 |
+| --- | --- |
+| host-plugin-management | PluginManager／PluginActivationStore／PluginShortcutStore；gl-luo.6 的独立管理、精确域选择、损坏诊断、撤出与原安装回收证据；gl-luo.3 的已捕获对象保持。损坏记录具名失败，撤销的是额外 repair 命令。 |
+| host-plugin-distribution | PluginDistributionStorage／PluginRepositoryCatalogCoordinator／PluginRepositoryDownloadCoordinator；gl-c84.7 的9A–9C统一plugin.conf、真实独立SDK消费、签名catalog、下载/安装与更新验证；gl-luo.6 的真实ContentResolver导入及来源事实。 |
+| host-plugin-context-services | PluginContextServicesHost／固定捕获路径／DataStore；gl-luo.7 与 gl-luo.3 的身份、文件、locale、配置和对象寿命；gl-c84.8 的 App/Shizuku 共享目录、MultiProcessDataStore、跨域隔离及worker晚读。 |
+| host-plugin-values | ResourceDataMapping／FileResourceLibrary／PluginDataRuntime／DataDatabase／HostObjectStore；gl-c84.6 的事务、revision、原始内容、copy、流式Artifact/导出和冻结证据；gl-c84.7 的JSON/显式converter替换后真实Diagnose验证。旧codec/升级Migration证据不作为现行能力要求。 |
+| host-plugin-runtime-kinds | 原Operation/contribution、精确caller绑定和唯一KMP SDK；gl-c84.7 的data-only、普通本地调用、独立发布及平台载荷验证；gl-luo.5 的通用lambda/实际worker冻结链。Extractor/Custom不是额外调度框架。 |
+| host-worker-services | AndroidPluginRunLauncher／RunHostSession／原日志owner与物化器；gl-c84.8 的kRPC背压、取消/关闭、App/Shizuku双域、真实导出、writer失败隔离、client/worker死亡和精确workspace回收；gl-bvj原物理退出阻断已关闭。 |
+
+native与回收补证详见[步骤11实际证据](../felix-connect-plugin-runtime/design.md#roadmap)及 gl-luo.4：既有真实JNI/DT_NEEDED双版本、shared/private JNA、worker晚加载，加上634cf900新增的JNI/JNA后材料回收与三轮资源趋势。新增用例成功原件为instrumentation文本/logcat，没有PASS XML；短样本不外推长期压力或任意插件后台工作。
+
+据此关闭 gl-luo.4 与 gl-c84.9 的 Android native/非UI范围。gl-c84.9只依赖实际native子任务与已完成worker门，不再依赖含后续UI的父epic或 gl-f47 剩余UI产品验收。gl-f47的用户设置/UI验收仍未完成；Desktop完整actual、真实攻击成功和线上服务端仍为NOT_RUN，不由本次关闭。步骤12获得已完成的非UI前置，不在本批启动UI实现。
+
+以下矩阵保留各类证据的边界，不构成重复跑全量测试的要求。
 
 | 能力 | 确定性/JVM证据 | Android/物理证据 | 不能证明的更强结论 |
 |---|---|---|---|
-| management | snapshot/mutation interleaving、activation CRUD、repair before/after、retention tests | composition root在activation损坏时仍刷新 | 不证明UI视觉或用户接受 |
+| management | snapshot/mutation interleaving、activation CRUD、损坏状态诊断、retention tests | composition root在activation损坏时仍刷新 | 不证明UI视觉或用户接受 |
 | import/provenance | changing stream、cancel、crash recovery、provenance corrupt tests |真实content URI导入有效/截断archive | 不证明任意第三方provider可靠 |
 | repository/update |签名向量、catalog atomic LKG、digest mismatch、downgrade/update policy、active lease | Android网络下载取消/重启恢复；可用本地受控HTTP fixture | 不证明线上服务端SLA |
-| context | locale fallback locator、path/symlink、DataStore migration、closed scope/logger identity | Diagnose App process与独立worker读取真实files/storage/settings/log | 不证明插件必须使用Fluent |
-| resource/artifact/export | contract-aware CRUD/import、original source object保留、显式一步converter、target parser、migration CAS、transaction interruption、revision conflict、copy-on-edit、stream budget、sink partial failure | Android URI/MediaStore或SAF adapter；大文件不整块载入 | 不证明具体Extractor/profile正确 |
+| context | locale fallback locator、path/symlink、同域共享 DataStore／异域隔离、普通对象持有/logger identity | Diagnose App process与独立worker读取真实files/storage/settings/log | 不证明插件必须使用Fluent |
+| resource/artifact/export | contract-aware CRUD/import、original source object保留、显式一步converter、target parser、transaction interruption、revision conflict、copy-on-edit、stream budget、sink partial failure | Android URI/MediaStore或SAF adapter；大文件不整块载入 | 不证明具体Extractor/profile正确 |
 | runtime kinds/contracts | data-only无ClassLoader、Custom精确绑定后的本地调用、tool conflict、external Maven fixture、本地调用不创建physical run | 外部fixture root由Android Host App UID Container bootstrap后在worker内调用本地provider Operation | 不证明透明跨进程Operation、Shizuku/Desktop支持 |
-| worker/tooling | bounded queue、terminal single-publication、D8/package negative cases |真实APP_UID与Shizuku独立worker在log drain时stop/death，归档PID/UID/PFD/workspace/终态/cleanup；Shizuku须关闭`gl-bvj`原PID-absence门 | 不证明攻击成功或external effect NONE |
+| worker/tooling | kRPC背压、terminal single-publication、D8/package negative cases |真实APP_UID与Shizuku独立worker在log drain时stop/death，归档PID/UID/PFD/workspace/终态/cleanup；Shizuku须关闭`gl-bvj`原PID-absence门 | 不证明攻击成功或external effect NONE |
 
-每批运行定点测试后，适用全量入口至少包括：
+验证按实际改动选择现行入口；已有通过且未受影响的证据直接复用，不因最终审计重跑全量测试。文档修订只运行 OpenSpec strict 与范围 diff-check；需要补产品证据时只使用真实 Diagnose 调用链。架构边界保持共享 Host 不依赖 Android、通用 Host 不按 Diagnose/具体攻击名称分支、UI 不拥有业务状态。旧 package-gradle-plugin 和已退出产物任务不再作为门禁入口。
 
-- `npm --prefix tools/engineering run --silent openspec -- validate complete-plugin-host-non-ui --strict`；
-- `./gradlew :shared:jvmTest --console=plain` 或当前共享JVM全量等价task，并核实际tests/failures/skips；
-- `./gradlew :plugin-devel:api:check :plugin-devel:operation-ksp:test --console=plain`，以及 included build 的 `./gradlew -p plugin-devel/package-gradle-plugin test --console=plain`（触及SDK/tooling时）；
-- `./gradlew :bundled-plugins:diagnose:verifyAndroidArm64GlPluginPackage :bundled-plugins:diagnose-plan-provider:verifyAndroidArm64GlPluginPackage --console=plain`；
-- `./gradlew :androidApp:testDebugUnitTest :androidApp:assembleDebug --console=plain`及现行Allure结果门；
-- architecture classification/forbidden import检查，证明共享Host无Android import、通用Host无Diagnose/具体攻击identity分支、UI package未成为业务owner；
-- 涉及真实Binder/KRPC/process death/FD/DEX/content URI/MediaStore的批次执行对应Android设备门。AVD只按其场景表述；实体攻击路径仍按原真机门，不由本change替代。
 
 ### 作者自检反例与需要独立审查的决定
 
@@ -660,9 +667,9 @@ package task只从provider outputs、HOCON manifest和生成descriptor构建file
 
 1. repository新版本下载完成，旧版本仍被Runtime持有，同时用户选择新版本并请求卸载旧版：installation/provenance先提交，selection只在显式命令改变，旧目录由retention等待holder；任何一步失败都不会让当前run加载半包。
 2. worker在log queue仍有记录时死亡：RunHost唯一terminal owner先赢得worker-dead，writer标truncated，runtime/workspace各close一次，Container得到infrastructure failure/UNKNOWN；迟到response和barrier不能复活或改写结果。
-3. activation损坏但Registry有效：management refresh不打开Runtime，仍返回所有安装和corrupt record；repair仅在具名命令后删除该record，不自动选择其他Attack/Provider。
-4. package或imported resource被编辑且codec在commit前失败：安装/source bytes不变、user revision不可见、Attack当前ref不变，object recovery可回收prepared target bytes。copy成功后共享original-source ref；删除原record不能回收仍被copy引用的source object。
-5. legacy profile import声明legacy contract而consumer只接受current profile contract：source codec先验证原始legacy bytes；命令显式选择legacy→current converter，输出由支持current contract的codec验证后，Host才把原始source object与derived target object原子发布为一个target Resource revision及其provenance。未选择converter、错误target contract或target decode失败均零revision且不改变Attack ref；Host不按ResourceType猜codec，也不从converter图自动寻路。
+3. activation损坏但Registry有效：management refresh不打开Runtime，仍返回所有安装和corrupt record；不自动清除该记录或选择其他 Attack/Provider，已捕获对象继续按原图运行。
+4. package或imported resource被编辑且结构化映射在commit前失败：安装/source bytes不变、user revision不可见、Attack当前ref不变，object recovery可回收prepared target bytes。copy成功后共享original-source ref；删除原record不能回收仍被copy引用的source object。
+5. legacy profile import声明legacy contract而consumer只接受current profile contract：命令显式选择legacy→current converter处理原始legacy bytes，输出经框架JSON解析及目标类型映射后，Host才把原始source object与derived target object原子发布为一个target Resource revision及其provenance。未选择converter、错误target contract或target decode失败均零revision且不改变Attack ref；Host不猜测自定义格式，也不从converter图自动寻路。
 6. 外部独立Provider与caller复制同名contract源码：external fixture应因class identity/contract artifact规则失败；只有共同依赖发布contract artifact时通过。
 
 这些是设计推演，不是运行证据。若推演显示某一局部组件全PASS而上述消费者结果仍可能违约，必须先修本文或收窄本change并重新批准，不能把问题后移给UI。
