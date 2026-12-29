@@ -54,15 +54,15 @@
 
 ### 0.1 组件与 owner
 
-2026-12-28步骤9A已切换唯一SDK及真实bundled产物：每独立发布JAR内一份`META-INF/lsprivilege/plugin.conf`，含模块表、有序根、声明、用途、native及精确依赖；组合ZIP保留独立发布边界。原Feature/Index默认生成与独立code-space输出已退出。生产者已变，但原Host/worker仍读旧格式，9B尚未接通；shared远程测试配置仍需9C切换，不把产物构建成功视为安装/运行成功。
+2026-12-28步骤9A已切换唯一SDK及真实bundled产物：每独立发布JAR内一份`META-INF/lsprivilege/plugin.conf`，含模块表、有序根、声明、用途、native及精确依赖；组合ZIP保留独立发布边界。原Feature/Index默认生成与独立code-space输出已退出。2026-12-29步骤9B已将原安装器、声明目录、Host与worker接到这份描述；项目release/module身份携带variant和内容摘要，捕获后的worker不回读live选择。旧manifest/registry/resolver读取层已删除，共用原子文件操作保留。API37 AVD的真实Diagnose已通过双版本callable、撤出后首次native加载、冻结服务引用，以及Host API准入正反例；shared远程测试配置和catalog仍等待9C，未宣称步骤9整体完成。
 
 ```mermaid
 flowchart TB
   subgraph BUILD[Gradle 与 package producer]
     direction LR
     API[":plugin-devel:api\nplugin ABI\n@Operation / @Contribution · typed Operation proxy\nExtension Point / PluginContext / runtime contracts"]
-    SCHEMA["approved manifest 2.0 JSON Schema\nOpenSpec single source"]
-    COREPKG[":shared jvmSharedMain\nmanifest 2 static package admission\nPluginCoordinate(groupId, pluginId) · module/package metadata"]
+    SCHEMA["approved unified plugin.conf model\nSDK generated facts"]
+    COREPKG[":shared jvmSharedMain\nPluginDescriptionCodec + declaration catalog\nexact release / module / archive identity"]
     SDKAPI["plugin/module/extension identity + scoped runtime\nOperation / Attack / Provider contracts and generated proxy ABI\nPluginContext · ResourceLibrary · committed API dump"]
     OPKSP[":plugin-devel:operation-ksp<br/>business declarations + contract shape<br/>generated constructor/object/factory entry<br/>ordinary class/function Operations; no DS or dispatcher generation"]
     PKGPRODUCER["plugin-devel/sdk-gradle-plugin<br/>sole org.lsposed.lsprivilege.plugin-sdk<br/>root settings includeBuild<br/>SDK source/build/output under plugin-devel"]
@@ -73,7 +73,7 @@ flowchart TB
     APKASSET["androidApp generated assets<br/>lsprivilege-plugins/index.json<br/>numbered standard distribution ZIPs"]
     UIAPI[":plugin-devel:ui-api jvmSharedMain\nAndroid + Desktop Compose ABI\nplugin UI contribution contracts"]
     TESTKIT[":tools:tests:testkit jvmSharedMain\nmetadata/archive / lifecycle / fake RUN_SESSION / classloader / Compose fixtures\nSDK contract tests only; no production Host"]
-    HOST[":shared jvmSharedMain + Android/JVM loaders\nversion-qualified PluginSet / module graph / classloaders\nGeneratedOperationModule admission + local proxy dispatch\nactivation domain: exact global AND domain-enabled installs\ncaller-specific Operation + Extension Point bindings\nHost UI/persistent enable management NOT_RUN"]
+    HOST[":shared jvmSharedMain + Android/JVM loaders\ncaptured release/module graph / classloaders\nGeneratedOperationModule admission + local proxy dispatch\nactivation domain: exact global AND domain-enabled installs\ncaller-specific Operation + Extension Point bindings\nHost UI/persistent enable management NOT_RUN"]
     LOGRT[":shared jvmSharedMain\nLog4jRuntime · App product LoggerContext\nnative Logger · product appenders · finite drain/stop"]
     LOGADAPTER[":shared jvmSharedMain\nHostContextualLogger + isolated LoggerContext\nRunHost transport appender/sender + App redelivery seam"]
     API --- SDKAPI
@@ -84,7 +84,8 @@ flowchart TB
     DIRECTFACTORY --> ANDROIDBUNDLE["original SDK build entry<br/>JDK ZIP + ASM + D8 Android JAR<br/>Gradle exact producer graph + unified plugin.conf<br/>real bundled and external SDK distributions"]
     OPKSP --> DIRECTFACTORY["PluginDefinitionProvider / DefinitionLookup<br/>CallerDefinitionGraph exact factory execution<br/>no Koin Scope/qualifier; no business instance cache<br/>original Host prepareCaller + App activation connected"]
     ANDROIDBUNDLE --> PACKAGEDARTIFACT["data.artifacts + content.file<br/>frozen exact bundle declarations<br/>PluginDataRuntime → existing ArtifactStore<br/>material retained for late readers"]
-    PACKAGEDARTIFACT -. "9B pending: Host still consumes old descriptions" .-> HOST
+    PACKAGEDARTIFACT --> UNIFIEDINPUT["original installer → captured plugin.conf<br/>Host and worker share preparation<br/>exact module graph + retained material"]
+    UNIFIEDINPUT --> HOST
 
     DIAGNOSEPKG --> PACKAGE
     PLANPROVIDERPKG --> PACKAGE
