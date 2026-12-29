@@ -71,3 +71,11 @@ Android Host MUST 为 APP_UID 与 SHIZUKU_SHELL 两个已承诺执行域提供�
 - **WHEN** 两份exact activation分别选择APP_UID与SHIZUKU_SHELL执行同一兼容Operation
 - **THEN** 两者冻结相同package/binding/resource语义并使用各自真实identity
 - **AND** 任一域的stop/death不关闭或改写另一域run
+
+#### Scenario: App 与 shell 共享插件状态目录
+
+- **WHEN** Android Host 捕获 Settings／Storage 后在 Shizuku Container 使用，或 worker 从捕获图新构造 Context
+- **THEN** 两者使用原隔离域和插件 family 的同一物理状态根，Settings 复用 MultiProcessDataStore，更新原子且可跨进程观察
+- **AND** data/cache/temporary 均可实际访问；其他隔离域仍独立，Resource 与代码材料位置不变
+- **AND** 共享 temporary 父目录归原 Host 准备图材料 owner，worker 借用，不因 worker 结束删除仍被普通对象持有的路径
+- **AND** 不添加 Settings／Storage RPC、第二目录管理层或旧布局自动迁移

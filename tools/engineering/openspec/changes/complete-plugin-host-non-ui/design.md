@@ -576,6 +576,12 @@ execution、logging、stop共同携带protocol version和run identity。设计�
 
 #### Shizuku parity 与现有 blocked gate
 
+2026-12-29 用户批准 Settings／Storage 通过 App 与 Shizuku 都可访问的同一目录工作，复用 AndroidX MultiProcessDataStore，不新增文件服务 RPC 或虚拟文件系统。Android 默认根由 Context.getExternalFilesDir(null) 提供，使用其 plugin-state 子目录；原 domain 摘要、稳定插件／module family、data 与 cache 的身份计算不变，同域新旧插件继续共享持久数据、兼容由作者负责。Resource／Artifact 的原私有根及代码、DEX、native 材料位置不随之改变；Storage 公开 API 本批不改，Okio 留待其实际跨平台接口设计。目录不可用时明确失败，不静默回退为两份状态。旧开发布局不自动迁移或清空。
+
+原 physical graph 描述符捕获精确 Settings／Storage 根，worker 新构造 Context 也使用该根；已捕获服务仍恢复原绝对路径，不回读当前选择。每份 Host 准备图在共享根下创建唯一 temporary 父目录，登记到原 PluginMaterialRetention 的附属清理路径；该精确父目录随原 graph／environment 交付，worker 不重新选择或推算父目录；Host 和 worker 新 Context 各自创建普通 UUID 子目录，已捕获 Context 借用原 temporary 路径。worker 不取得共享父目录的删除权；原图／返回对象仍可达时可延后回收，最终沿原材料 owner 清理，不新增 run scratch 管理层或崩溃恢复机制。普通目录创建保留平台默认可共享权限，不使用默认权限更窄的 createTempDirectory 作为跨 UID 根。
+
+验收只扩展真实 Diagnose 的共同目录用例：经默认 Host bootstrap 和真实 shell UID 2000，验证 MultiProcessDataStore 双进程原子更新及通知、data/cache/temporary、文件锁、mmap、native 文件调用、重命名、其他隔离域，以及 worker 新构造 Context 与返回后的 temporary 晚读。候选目录先通过（1 test，4.038s）；默认产品接线随后于 Mondrian API36 的同一新增用例通过（1 test，4.893s；Host29944／worker29973／UID2000）。产品门包含上述 worker 新 Context 和 temporary 晚读，不重复运行既有能力用例；记录见 gl-c84.8。此证据不外推所有设备的外部存储权限、可执行映射或整个步骤10完成。
+
 APP_UID与SHIZUKU_SHELL是本change完成门中的两个Android执行域。二者共享同一PluginSet/binding、physical carrier descriptor、request/result/log协议和唯一终结owner；差异只在launcher、真实UID/process连接和平台PFD传递。Shizuku adapter必须证明shell identity、独立worker PID、verified PFD/workspace、cooperative stop、client/host death、transport close和workspace/lease各释放一次，不能以Shizuku service record消失代替目标PID终结。
 
 既有`gl-bvj`已证明部分Shizuku纵切，但client death后daemon(false) worker未物理退出，现保持BLOCKED并继续作为本change Shizuku death验收入口。新worker服务必须接入现有终结owner，禁止为绕过该上游事实新增第二callback/watchdog或定向kill。除非上游行为修复并按原门重验，或用户以后明确知情将Shizuku排除出UI恢复门，否则completion audit不能宣称完整Android Host非UI完成。

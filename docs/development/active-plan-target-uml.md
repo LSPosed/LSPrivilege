@@ -134,6 +134,7 @@ flowchart LR
   HOST[Host global execution domain] --> CONT[Container]
   CONT --> APP[App UID RunHost]
   CONT --> SHI[Shizuku RunHost]
+  CONT --> STATE[Shared Settings/Storage directory<br/>captured domain/family paths; MultiProcessDataStore<br/>temporary owned by original material retention]
   CONT -. future .-> DESK[Desktop TODO]
 
   JVM[plugin JVM logger] --> L4J[Log4j2]
