@@ -348,6 +348,10 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 **native编译与产物边界（用户已批准实施）。** CMake、Cargo/Rust、预编译或其它工具由插件作者选择和维护；SDK不配置编译命令、ABI编译矩阵或工具链。已进入标准AAR的 `jni/<abi>/*.so` 原样接收；自行构建产物通过标准Gradle任务输出Provider和平台的jniLibs输入接入，任务依赖随Provider传递，不扫整个build目录、不要求手动预构建、不另建native清单。真实bundled插件在各自构建脚本中保留已有CMake编译语义并接入标准Android产物，不在SDK增加统一native编译器或平行实现。SDK只从最终打包文件提取路径、摘要、ELF架构、SONAME和NEEDED，结合标准目标配置合成唯一plugin.conf；读取ELF仍复用LLVM工具，取得工具不等于替作者编译。目标归属来自平台产物，ELF用于核对而非推断Android/Linux全部兼容性。运行时dlopen、外部未打包库及动态路径无法完整推导，不宣称覆盖，也不因此限制插件自由。精确模块归属及完整材料保留规则沿用原模型，默认main仅适用于原默认模块；显式子模块归属不得被自动收集吞掉。未知用途bytes保持原行为。高级代码根仍在同一DSL承接原顺序与根语义。
 
+**内置插件Desktop提前接线（用户2026-12-29明确批准）。** 本次只提前SDK/JVM发行物、内置插件共享业务及实际本机native调用，不提前Desktop UI或Container进程后端。标准KMP `jvm()` 提供编译目标和JVM字节码版本，普通JAR直接接同一个原打包任务；Android分支才执行D8，不把AAR作为JVM或native输入前提。不增加targets/native工具链DSL。JVM最终工件仍只有同一plugin.conf，target记录平台jvm及实际minimumJava；每target的release.variant及编译/发行工件映射独立，不以Android编译JAR冒充Desktop发行物。原模块/共享API投影/精确图和native材料责任保持。标准Jar资源/Gradle任务输出可直接提供native库；Desktop采用JNA已有resource prefix标识平台目录，SDK记录实际路径及摘要，不从ELF架构猜全部OS兼容性，不新增ELF/Mach-O/PE解析器或系统库管理层。JVM装载由既有JvmModuleClassLoaderFactory及固定图执行器承接，材料owner复用现有保留实现，不能在runtime.close时强制使调用者普通对象和晚加载失效。
+
+三个内置插件提供可加载的JVM代码：Diagnose/独立Provider共享可移植业务，Android专用Binder/进程诊断留Android source set；本机JNI通过作者CMake构建并纳入真实JAR。KernelSnitch复用已有Linux native代码与请求/结果合同，仅Linux执行；macOS/Windows两项公开Operation在native准备前返回既有Refused类型与明确unsupported-platform code，不用空native桩伪造成功。Linux编译入口不等于已验证内核查找效果，不修改原攻击算法与参数要求。桌面OS/CPU的native工件按作者实际构建平台交付，不把本机成功外推Windows/Linux。必要验证沿真实bundled JVM产物和既有JVM loader/Diagnose调用链，核单份描述、可加载声明、共享依赖、本机JNI及KernelSnitch非Linux拒绝；不建资格工程，不重跑无影响Android矩阵。
+
 **工具和中间物。** 保留Gradle解析／发布／Jar/Zip、标准KMP/AGP产物、D8、KSP／必要编译适配与ASM、llvm-readelf、Typesafe Config／现有JSON、JDK ZIP。KSP和native分析可生成构建中间片段，最终描述合成一次，Host不再读两份比较。bnd class内部名读取由现有ASM接替，不自研完整语法／字节码／ELF解析器。编译JVM工件与最终Android工件由同一组件的明确variant/工件映射关联，GAV或文件名不能替代实际内容身份；Maven编译元数据保留，手机不执行Gradle。
 
 **精确图和类型保持。** 每生产者导出自己的解析结果；禁止组合阶段用全局runtimeClasspath把私有v1/v2调解成一版。Host在同次捕获eligible精确单元中核图、应用caller/domain、SINGLE及完整贡献集合规则。构建图不替代业务绑定。可选Operation缺失不影响其他功能，损坏实现不伪装缺失；class/object/函数、完整本地Kotlin签名及现有构造能力保持，不扩自动DI。
@@ -945,7 +949,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 
 ### 10. H6后继路线图：安卓功能按模块交付，Desktop最后实现
 
-本节取代上一版M0–M7验证主题排期，作为当前功能实施顺序唯一入口；§9的V编号只用于验收覆盖。最新用户明确Android优先，当前路线图全部Android功能、非UI审计和UI完成后，再实现Desktop actual。主机JVM单元测试/标准兼容检查只是开发手段，不再单设JVM产品纵切作为Android前置，也不要求Desktop worker、平台actual或UI通过才能交付Android。平台公共合同保持可实现性，不提前开发第二平台。
+本节取代上一版M0–M7验证主题排期，作为当前功能实施顺序唯一入口；§9的V编号只用于验收覆盖。最新用户明确Android优先，当前路线图全部Android功能、非UI审计和UI完成后，再实现Desktop actual。主机JVM单元测试/标准兼容检查只是开发手段，不再单设JVM产品纵切作为Android前置，也不要求Desktop worker、平台actual或UI通过才能交付Android。平台公共合同保持可实现性。2026-12-29用户最新决定将内置插件JVM产物/本机native及所需加载接线提前；Desktop完整UI/Container进程仍留步骤13，不能用此次有限支持关闭整项。
 
 此前 Operation 修订曾获生产实施授权；本轮统一描述修订只准设计，以下既有能力合同继续保持：步骤1/3按[绑定合同](#operation-binding-contract)细化显式可选 API、函数绑定生成和 Host 语义（保留已有构造能力，不扩展自动 DI），步骤2承接公开签名类型闭包；按此范围原位推进，不扩展自动 DI。
 

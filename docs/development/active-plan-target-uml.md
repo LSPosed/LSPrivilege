@@ -207,16 +207,16 @@ KernelSnitch archive仍由generic bundled index、installer、activation、Opera
 
 2026-12-28目标按[统一模型](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#unified-plugin-model)及9A–9C更新。每独立发布单元一个plugin.conf，原签名catalog直接关联下载包；默认Feature／Repository／code-space及副本校验原位退出。9A–9C已完成；此图包含当前获准的KMP/native补正目标，实现状态以当前图及原任务证据为准。
 
-固定图、Android加载器及直接生成factory的已批准行为保持；本轮只将描述层收敛为每发布单元统一plugin.conf与直接签名catalog。唯一org.lsposed.lsprivilege.plugin-sdk实现在plugin-devel；9A–9C已有实现证据，KMP作者入口及native产物补正已完成Android必要验证，Desktop actual仍属后续目标。原普通调用、精确类型与材料寿命不因格式改变；历史资格不能算新输入链通过。
+固定图、Android加载器及直接生成factory的已批准行为保持；本轮只将描述层收敛为每发布单元统一plugin.conf与直接签名catalog。唯一org.lsposed.lsprivilege.plugin-sdk实现在plugin-devel；9A–9C已有实现证据，KMP作者入口及native产物补正已完成Android必要验证，2026-12-29用户批准提前接通bundled JVM产物、本机native与必要Host加载；完整Desktop UI/Container actual仍属后续目标。原普通调用、精确类型与材料寿命不因格式改变；历史资格不能算新输入链通过。
 
 ~~~mermaid
 flowchart TD
   POINT[ExtensionPoint接口与具名点] --> AUTHOR[独立Contribution实现]
   OP[Operation直接标记具体实现] --> DECL
   AUTHOR --> DECL[同源业务声明 / 构造与类型事实]
-  DECL --> SDK[唯一SDK构建入口 / D8与成熟描述工具]
-  KMP[标准KMP配置 / Android目标与minSdk] --> SDK
-  NATIVE[作者构建任务 / CMake或Cargo或预编译库] --> AAR[标准Android产物 / jniLibs任务输出]
+  DECL --> SDK[唯一SDK构建入口 / Android D8或JVM class投影]
+  KMP[标准KMP配置 / Android minSdk与JVM字节码目标] --> SDK
+  NATIVE[作者构建任务 / CMake或Cargo或预编译库] --> AAR[标准Android jniLibs / JVM JAR资源任务输出]
   AAR --> SDK
   SDK --> DIST[统一plugin.conf / 精确模块及API归属 / 实际工件]
   DIST --> FEED[原签名catalog / 精确发布与ZIP摘要]
