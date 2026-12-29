@@ -35,7 +35,7 @@ class DiagnoseContainerDeviceTest {
             override fun getNoBackupFilesDir() = directory.resolve("data").apply { mkdirs() }
             override fun getCodeCacheDir() = directory.resolve("code").apply { mkdirs() }
         }
-        val launcher = AppUidPluginRunLauncher(application)
+        val launcher = AndroidPluginRunLauncher(application)
         val terminalReady = kotlinx.coroutines.CompletableDeferred<Unit>()
         val deliverTerminal = kotlinx.coroutines.CompletableDeferred<Unit>()
         var starts = 0
@@ -235,7 +235,7 @@ class DiagnoseContainerDeviceTest {
             override fun getNoBackupFilesDir(): File = directory.resolve("data").apply { mkdirs() }
             override fun getCodeCacheDir(): File = directory.resolve("code").apply { mkdirs() }
         }
-        val launcher = AppUidPluginRunLauncher(application)
+        val launcher = AndroidPluginRunLauncher(application)
         try {
             val bootstrap = AndroidPluginHostBootstrap(context, launcher)
             bootstrap.importBundled()
@@ -394,6 +394,10 @@ class DiagnoseContainerDeviceTest {
     }
 
     @Test
+    fun shizukuExecutesFrozenPayloadsAndReturnsReadableSnapshots() =
+        verify("verifyFrozenPayloads", executionDomain = ExecutionDomain.SHIZUKU_SHELL)
+
+    @Test
     fun slowKrpcConsumerResumesWithoutDisconnect() = verifyKrpcConsumer("resume")
 
     @Test
@@ -473,6 +477,7 @@ class DiagnoseContainerDeviceTest {
     private fun verify(method: String, cancelBeforeStart: Boolean = false, incompatibleHostApi: Boolean = false,
         failPrivateWriter: Boolean = false, sessionOwnerFactory: AppUidRunSessionOwnerFactory? = null,
         onRunStarted: (PluginRunHandle, AutoCloseable) -> Unit = { _, _ -> },
+        executionDomain: ExecutionDomain = ExecutionDomain.APP_UID,
     ) = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-container-").toFile()
@@ -480,8 +485,8 @@ class DiagnoseContainerDeviceTest {
             override fun getNoBackupFilesDir(): File = directory.resolve("data").apply { mkdirs() }
             override fun getCodeCacheDir(): File = directory.resolve("code").apply { mkdirs() }
         }
-        val actualLauncher = if (sessionOwnerFactory == null) AppUidPluginRunLauncher(application)
-            else AppUidPluginRunLauncher(application, AppUidRunHostBinding { bindAppUidRunHost(application) }, sessionOwnerFactory)
+        val actualLauncher = if (sessionOwnerFactory == null) AndroidPluginRunLauncher(application)
+            else AndroidPluginRunLauncher(application, AppUidRunHostBinding { bindAndroidRunHost(application) }, sessionOwnerFactory)
         var rejectedLogPath: File? = null
         val launcher = object : PluginRunLauncher, AutoCloseable {
             override fun start(snapshot: FrozenRunSnapshot): PluginRunHandle {
@@ -644,7 +649,8 @@ class DiagnoseContainerDeviceTest {
                 launcher.start(snapshot)
             } else launcher
             val coordinator = PluginRunCoordinator(store.resolve("runs"), capturedLauncher)
-            val container = if (method == "verifyHostOnly" || method == "verifyHostOnlyForeignType") coordinator.hostContainer("en")
+            val container = if (method == "verifyHostOnly" || method == "verifyHostOnlyForeignType" ||
+                executionDomain == ExecutionDomain.SHIZUKU_SHELL) coordinator.hostContainer("en", executionDomain)
                 else coordinator.attackContainer(prepared.runtime)
             visible.forEach { manager.requestFeatureUninstall(it) }
             if (method == "verifyLateNative") prepared.runtime.close()
@@ -714,6 +720,9 @@ class DiagnoseContainerDeviceTest {
                 invokeNoArgs(requireNotNull(newInstance), "checkSharedWorkerWrite")
             }
             assertNotEquals(pids[0], pids[1])
+            if (executionDomain == ExecutionDomain.SHIZUKU_SHELL) check(pids[2] == 2000) {
+                "Shizuku ran with the wrong UID: ${pids[2]}"
+            }
             android.util.Log.i("DiagnoseContainer", "Function graph returned from actual worker: host=${pids[0]}, worker=${pids[1]}")
             if (method == "verifyWorkerDeath") android.util.Log.i("DiagnoseContainer", "Execution after worker death: nextWorker=${pids[2]}")
         } finally {

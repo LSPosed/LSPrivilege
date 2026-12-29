@@ -73,20 +73,22 @@ internal data class QuarantinedRunOwner(
     val services: AutoCloseable?,
 )
 
-/** Host-owned Android launcher for a frozen run in a fresh App UID RunHost process. */
-class AppUidPluginRunLauncher internal constructor(
+/** Host-owned Android launcher; both execution domains use the same run and transport owner. */
+class AndroidPluginRunLauncher internal constructor(
     context: Context,
     private val hostBinding: AppUidRunHostBinding,
     private val sessionOwnerFactory: AppUidRunSessionOwnerFactory,
     private val loggingPreferences: suspend () -> OperationalPreferences = { OperationalPreferences() },
+    private val shellHostBinding: AppUidRunHostBinding? = null,
 ) : PluginRunLauncher, AutoCloseable {
     constructor(context: Context, loggingPreferences: suspend () -> OperationalPreferences = { OperationalPreferences() }) : this(
         context,
-        AppUidRunHostBinding { bindAppUidRunHost(context.applicationContext) },
+        AppUidRunHostBinding { bindAndroidRunHost(context.applicationContext) },
         AppUidRunSessionOwnerFactory { host, identity, scope, onIncomplete ->
             RunHostLoggingClientOwner(host, identity, scope, onIncomplete)
         },
         loggingPreferences,
+        AppUidRunHostBinding { bindAndroidRunHost(context.applicationContext, ExecutionDomain.SHIZUKU_SHELL) },
     )
 
     private val appContext = context.applicationContext
@@ -96,9 +98,10 @@ class AppUidPluginRunLauncher internal constructor(
     private val quarantinedBinder = AtomicReference<QuarantinedRunOwner?>(null)
 
     override fun start(snapshot: FrozenRunSnapshot): PluginRunHandle {
-        check(!closed.get()) { "App UID plugin run launcher is closed" }
-        require(snapshot.executionDomain == ExecutionDomain.APP_UID) {
-            "App UID RunHost cannot launch ${snapshot.executionDomain} runs"
+        check(!closed.get()) { "Android plugin run launcher is closed" }
+        val binding = when (snapshot.executionDomain) {
+            ExecutionDomain.APP_UID -> hostBinding
+            ExecutionDomain.SHIZUKU_SHELL -> requireNotNull(shellHostBinding) { "Shizuku binding is unavailable" }
         }
         val prepared = snapshot.prepareForPhysicalRun()
         return AppUidPluginRunHandle(
@@ -106,7 +109,7 @@ class AppUidPluginRunLauncher internal constructor(
             scope,
             singleRun,
             quarantinedBinder,
-            hostBinding,
+            binding,
             sessionOwnerFactory,
             prepared,
             loggingPreferences = loggingPreferences,
@@ -118,14 +121,30 @@ class AppUidPluginRunLauncher internal constructor(
     }
 }
 
-internal suspend fun bindAppUidRunHost(context: Context): BoundAppUidRunHost =
+internal suspend fun bindAndroidRunHost(
+    context: Context,
+    domain: ExecutionDomain = ExecutionDomain.APP_UID,
+): BoundAppUidRunHost =
     kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+        val shellArgs = if (domain == ExecutionDomain.SHIZUKU_SHELL) {
+            check(rikka.shizuku.Shizuku.pingBinder()) { "Shizuku is not running" }
+            check(rikka.shizuku.Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                "Shizuku permission is not granted"
+            }
+            check(rikka.shizuku.Shizuku.getUid() == 2000) { "SHIZUKU_SHELL requires shell UID 2000" }
+            rikka.shizuku.Shizuku.UserServiceArgs(ComponentName(context,
+                org.lsposed.lsprivilege.runhost.shizukushell.ShizukuShellRunHostService::class.java))
+                .daemon(false).processNameSuffix("runhost-shell").tag(java.util.UUID.randomUUID().toString())
+        } else null
         val boundOnce = AtomicBoolean(false)
         val unbound = AtomicBoolean(false)
         lateinit var serviceConnection: ServiceConnection
         fun unbindOnce() {
             if (boundOnce.get() && unbound.compareAndSet(false, true)) {
-                runCatching { context.unbindService(serviceConnection) }
+                runCatching {
+                    if (shellArgs == null) context.unbindService(serviceConnection)
+                    else rikka.shizuku.Shizuku.unbindUserService(shellArgs, serviceConnection, true)
+                }
             }
         }
         fun fail(cause: Throwable) {
@@ -156,11 +175,29 @@ internal suspend fun bindAppUidRunHost(context: Context): BoundAppUidRunHost =
         }
         continuation.invokeOnCancellation { unbindOnce() }
         val accepted = runCatching {
-            context.bindService(Intent(context, AppUidRunHostService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
-        }.getOrDefault(false)
-        if (!accepted && continuation.isActive) {
-            continuation.resumeWith(Result.failure(IllegalStateException("could not bind App UID RunHost")))
+            if (shellArgs == null) {
+                context.bindService(Intent(context, AppUidRunHostService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
+            } else {
+                try {
+                    rikka.shizuku.Shizuku.bindUserService(shellArgs, serviceConnection)
+                } catch (failure: Throwable) {
+                    // Shizuku registers the connection before making its remote bind call.
+                    // Release that registration without requesting removal of an unconfirmed service.
+                    runCatching {
+                        rikka.shizuku.Shizuku.unbindUserService(shellArgs, serviceConnection, false)
+                    }.onFailure(failure::addSuppressed)
+                    throw failure
+                }
+                true
+            }
+        }.getOrElse { failure ->
+            fail(failure)
+            return@suspendCancellableCoroutine
         }
+        if (accepted) {
+            boundOnce.set(true)
+            if (!continuation.isActive) unbindOnce()
+        } else fail(IllegalStateException("could not bind Android RunHost"))
     }
 
 internal class AppUidPluginRunHandle(

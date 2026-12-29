@@ -47,7 +47,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
-class AppUidPluginRunLauncherTest {
+class AndroidPluginRunLauncherTest {
     @Test
     fun physicalInputsExecutionCancelAndCloseUseOneFreshHostLifecycle() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()

@@ -167,12 +167,16 @@ class PluginRunCoordinator internal constructor(
     internal fun attackContainer(runtime: PluginRuntimeSet): org.lsposed.lsprivilege.plugin.api.Container =
         container(runtime) { runtime.environment.locale.first() }
 
-    internal fun hostContainer(locale: String): org.lsposed.lsprivilege.plugin.api.Container {
+    internal fun hostContainer(locale: String,
+        executionDomain: org.lsposed.lsprivilege.plugin.api.ExecutionDomain = org.lsposed.lsprivilege.plugin.api.ExecutionDomain.APP_UID,
+    ): org.lsposed.lsprivilege.plugin.api.Container {
         val frozenLocale = requireCanonicalFrozenLocale(locale)
-        return container(null) { frozenLocale }
+        return container(null, executionDomain) { frozenLocale }
     }
 
-    private fun container(runtime: PluginRuntimeSet?, locale: suspend () -> String): org.lsposed.lsprivilege.plugin.api.Container =
+    private fun container(runtime: PluginRuntimeSet?,
+        executionDomain: org.lsposed.lsprivilege.plugin.api.ExecutionDomain = org.lsposed.lsprivilege.plugin.api.ExecutionDomain.APP_UID,
+        locale: suspend () -> String): org.lsposed.lsprivilege.plugin.api.Container =
         object : org.lsposed.lsprivilege.plugin.api.Container {
             override suspend fun <R> execute(block: suspend () -> R): R {
                 ContainerGraphCodec(runtime).use { codec ->
@@ -188,7 +192,7 @@ class PluginRunCoordinator internal constructor(
                         val origins = codec.capturedOrigins()
                         val descriptor = PhysicalRunDescriptor(locale = capturedLocale,
                             executionDomain = runtime?.input?.domain?.record?.executionDomain?.name
-                                ?: org.lsposed.lsprivilege.plugin.api.ExecutionDomain.APP_UID.name,
+                                ?: executionDomain.name,
                             graphs = origins.map { (id, origin) -> PhysicalRunCarrierCodec.capture(origin.input, id) },
                             payloads = payloads.map { it.physicalFact() })
                         descriptor.inputFacts()

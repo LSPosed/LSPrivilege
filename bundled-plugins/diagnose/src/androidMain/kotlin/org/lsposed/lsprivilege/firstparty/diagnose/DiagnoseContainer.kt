@@ -351,7 +351,7 @@ class DiagnoseContainer(private val context: PluginContext) {
         capturedPackage?.close()
     }
 
-    data class PayloadReply(val pid: Int, val artifact: ArtifactSnapshot, val packaged: ArtifactSnapshot)
+    data class PayloadReply(val pid: Int, val artifact: ArtifactSnapshot, val packaged: ArtifactSnapshot, val uid: Int = Process.myUid())
 
     fun exportInputs(): List<Any> = listOf(context.resourceLibrary,
         ResourceType.of<DiagnoseContainerDocument>("diagnose.container.document"), context.artifacts)
@@ -770,7 +770,7 @@ class DiagnoseContainer(private val context: PluginContext) {
                 check(position == 128 * 1024)
             } finally { first.close(); second.close() }
             packaged.source.open().use { check(it.read(ByteArray(1), 0, 1) == 1) }
-            PayloadReply(Process.myPid(), forReturn, packaged)
+            PayloadReply(Process.myPid(), forReturn, packaged, Process.myUid())
         }
         val gone = runCatching { android.system.Os.kill(reply.pid, 0) }.exceptionOrNull()
         check(gone is android.system.ErrnoException && gone.errno == android.system.OsConstants.ESRCH)
@@ -788,7 +788,7 @@ class DiagnoseContainer(private val context: PluginContext) {
             }
         }
         reply.packaged.use { snapshot -> snapshot.source.open().use { check(it.read(ByteArray(1), 0, 1) == 1) } }
-        return listOf(caller, reply.pid)
+        return listOf(caller, reply.pid, reply.uid)
     }
 
     data class LargeReply(val pid: Int, val bytes: ByteArray)

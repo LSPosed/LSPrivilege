@@ -1,6 +1,5 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -53,9 +52,6 @@ class MaterializedRunWorkspace internal constructor(
 
 class LocalRunMaterializer(private val root: Path) {
     internal fun materialize(preparation: FrozenPhysicalRunPreparation): MaterializedRunWorkspace {
-        require(preparation.descriptor.executionDomain == ExecutionDomain.APP_UID.name) {
-            "local run materializer requires APP_UID"
-        }
         val owners = preparation.transferOwnersToMaterializer()
         val base = root.toAbsolutePath().normalize()
         val stagingRoot = base.resolve("staging")

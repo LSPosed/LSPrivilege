@@ -1,14 +1,19 @@
 # RunHost
 
-The current RunHost boundary is the one-shot Android execution and logging carrier used by the App UID launcher. The
+The current RunHost boundary is the one-shot Android execution and logging carrier used by the Android launcher. The
 `IRunHost` Binder contract retains transaction 6 `requestClose`, transaction 7 `openKrpcEndpoint`, transaction 8
 `prepareExecution`, and the fixed `destroy` transaction. The former callback, request, start, snapshot, cancel, and
 their parcel codecs have been removed.
 
 `AppUidRunHostService` remains the non-exported `:flowhost` entry. It delegates physical execution preparation to
-`RunHostSession`, owns service/process exit, and closes decoded inputs on rejected calls. The App UID launcher supplies
-one composite KRPC owner for logging and execution; cancellation travels as a cooperative KRPC command. The
-Shizuku service remains a fail-closed seam and does not enable Shizuku plugin execution.
+`RunHostSession`, owns service/process exit, and closes decoded inputs on rejected calls. The Android launcher supplies
+one composite KRPC owner for logging and execution; cancellation travels as a cooperative KRPC command.
+Its Shizuku binding uses the standard UserService API and the same preparation/session implementation, with a
+shell-owned materialization root and an explicit UID/domain check. The real Diagnose frozen-payload gate passed on Mondrian at shell UID 2000, including returned snapshots read after worker exit. Captured Settings/Storage retain their original paths; capturing an App-private
+path does not grant shell access, and this work does not substitute a new data root or a virtual filesystem.
+If binding throws synchronously, the launcher attempts the public non-removing unbind API and retains cleanup failures
+as suppressed exceptions. Shizuku API 13.1.5 may itself fail before clearing its private connection cache after binder
+death; this branch does not claim guaranteed cache cleanup in that condition.
 
 `RunHostBinderEndpoint` checks the actual Parcel size, requires read-only regular-file descriptors, duplicates each
 descriptor before borrowing it, and closes both received and owned descriptors at their respective call boundaries.

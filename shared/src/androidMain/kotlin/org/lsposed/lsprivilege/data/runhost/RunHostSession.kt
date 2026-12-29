@@ -92,9 +92,10 @@ interface RunHostSession {
             onPeerAbnormalDeath = onPeerAbnormalDeath,
         )
 
-        /** Creates the fail-closed Shizuku session seam. */
-        fun forShizukuShell(contextProvider: () -> Context?): RunHostSession =
-            AndroidRunHostSession(contextProvider)
+        /** Uses the same execution owner with a shell-owned materialization root. */
+        fun forShizukuShell(contextProvider: () -> Context?, onPeerAbnormalDeath: () -> Unit = {}): RunHostSession =
+            AndroidRunHostSession(contextProvider, onPeerAbnormalDeath = onPeerAbnormalDeath,
+                executionDomain = org.lsposed.lsprivilege.plugin.api.ExecutionDomain.SHIZUKU_SHELL)
     }
 }
 
@@ -229,6 +230,8 @@ private class AndroidRunHostSession(
     private val beforeExecutionBindConstruct: () -> Unit = {},
     private val afterExecutionOwnerPublish: () -> Unit = {},
     private val beforeLoggingOwnerConstruct: () -> Unit = {},
+    private val executionDomain: org.lsposed.lsprivilege.plugin.api.ExecutionDomain =
+        org.lsposed.lsprivilege.plugin.api.ExecutionDomain.APP_UID,
 ) : RunHostSession {
     private var loggingOwner: WorkerCompositeOwner? = null
     private var loggingOpeningIdentity: RunHostIdentity? = null
@@ -288,6 +291,21 @@ private class AndroidRunHostSession(
         return if (bindExecutionIfReady()) RunHostCode.OK else RunHostCode.IO_FAILURE
     }
 
+    private fun storageRoot(context: Context): Path {
+        if (executionDomain == org.lsposed.lsprivilege.plugin.api.ExecutionDomain.APP_UID) {
+            return context.noBackupFilesDir.toPath()
+        }
+        check(android.os.Process.myUid() == 2000) { "Shizuku RunHost must execute as shell UID" }
+        val root = java.io.File("/data/local/tmp", "${context.packageName}-runhost").toPath()
+        Files.createDirectories(root)
+        val stat = android.system.Os.lstat(root.toString())
+        check(android.system.OsConstants.S_ISDIR(stat.st_mode) && stat.st_uid == 2000) {
+            "Shizuku workspace is not a shell-owned directory"
+        }
+        android.system.Os.chmod(root.toString(), 448)
+        return root
+    }
+
     override fun prepareExecution(
         identity: RunHostIdentity,
         descriptor: ByteArray,
@@ -327,7 +345,7 @@ private class AndroidRunHostSession(
             return RunHostCode.NOT_READY
         }
         val temporary = try {
-            Files.createTempDirectory(context.noBackupFilesDir.toPath(), "run-inputs-")
+            Files.createTempDirectory(storageRoot(context), "run-inputs-")
         } catch (_: Throwable) {
             finishExecutionAttempt(attempt)
             return RunHostCode.IO_FAILURE
@@ -342,6 +360,7 @@ private class AndroidRunHostSession(
         return try {
             require(inputs.map { it.fileId }.toSet().size == inputs.size) { "duplicate input fileId" }
             val decoded = PhysicalRunCarrierCodec.decode(descriptor)
+            require(decoded.executionDomain == executionDomain.name) { "RunHost execution domain differs from descriptor" }
             val facts = decoded.inputFacts()
             require(inputs.map { it.fileId }.toSet() == facts.keys) { "physical input set differs from descriptor" }
             inputs.forEachIndexed { index, input ->
@@ -362,7 +381,7 @@ private class AndroidRunHostSession(
                 sources,
                 sourceOwner,
             )
-            val workspace = LocalRunMaterializer(context.noBackupFilesDir.toPath().resolve("plugin-run"))
+            val workspace = LocalRunMaterializer(storageRoot(context).resolve("plugin-run"))
                 .materialize(physical)
             beforeExecutionPublish(workspace)
             val stoppedCleanup = synchronized(this) {
@@ -441,7 +460,7 @@ private class AndroidRunHostSession(
                 prepareExecution = { workspace, invocation ->
                     org.lsposed.lsprivilege.plugin.host.prepareAndroidContainerExecution(workspace, invocation,
                         org.lsposed.lsprivilege.data.plugin.androidPluginHostAbi(), PluginRuntimeEnvironment(locale, claim.connector::logger,
-                            contextRoot = appContext.noBackupFilesDir.toPath().resolve("plugin-runtime/plugin-context"),
+                            contextRoot = storageRoot(appContext).resolve("plugin-runtime/plugin-context"),
                             runIdentity = claim.owner.identity.runId to claim.owner.identity.generation,
                             preferencesStoreFactory = ::androidPluginPreferencesStore), androidPluginHostCompatibility())
                 },

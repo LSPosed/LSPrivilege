@@ -7,8 +7,9 @@ import androidx.annotation.Keep
 import org.lsposed.lsprivilege.core.runhost.RunHostCode
 import org.lsposed.lsprivilege.data.runhost.RunHostSession
 import org.lsposed.lsprivilege.data.runhost.wire.RunHostBinderEndpoint
-import org.lsposed.lsprivilege.data.runhost.wire.closeDecodedExecutionInputs
 import org.lsposed.lsprivilege.run.IRunHost
+import org.lsposed.lsprivilege.runhost.appuid.committedInputBusiness
+import org.lsposed.lsprivilege.data.runhost.wire.closeDecodedExecutionInputs
 import org.lsposed.lsprivilege.run.IRunHostKrpcEndpoint
 import org.lsposed.lsprivilege.run.RunExecutionPreparation
 import java.util.concurrent.atomic.AtomicBoolean
@@ -19,7 +20,7 @@ class ShizukuShellRunHostService() : IRunHost.Stub() {
     private var context: Context? = null
     private val exitCommitted = AtomicBoolean(false)
 
-    private val session = RunHostSession.forShizukuShell { context }
+    private val session = RunHostSession.forShizukuShell({ context }, ::commitExit)
     private val endpoint = RunHostBinderEndpoint(session)
 
     @Keep
@@ -34,20 +35,23 @@ class ShizukuShellRunHostService() : IRunHost.Stub() {
     ): IRunHostKrpcEndpoint? =
         if (exitCommitted.get()) null else endpoint.openKrpcEndpoint(runId, generation, appEndpoint)
 
-    override fun prepareExecution(preparation: RunExecutionPreparation): Int = try {
-        businessCode { RunHostCode.EXECUTION_DOMAIN_MISMATCH.wireValue }
-    } finally {
-        preparation.closeDecodedExecutionInputs()
-    }
+    override fun prepareExecution(preparation: RunExecutionPreparation): Int =
+        committedInputBusiness(exitCommitted.get(), preparation::closeDecodedExecutionInputs) {
+            endpoint.prepareExecution(preparation)
+        }
 
     override fun requestClose(runId: String, generation: Long): Int =
         businessCode { endpoint.requestClose(runId, generation) }
 
-    override fun destroy() {
-        if (!session.frameworkDestroyAuthorized() || !exitCommitted.compareAndSet(false, true)) return
-        val exit = Runnable { System.exit(0) }
-        val looper = Looper.getMainLooper()
-        if (looper != null) Handler(looper).post(exit) else Thread(exit, "lsprivilege-runhost-exit").start()
+    override fun destroy() = commitExit()
+
+    private fun commitExit() {
+        if (!exitCommitted.compareAndSet(false, true)) return
+        session.closeOwnedResources {
+            val exit = Runnable { System.exit(0) }
+            val looper = Looper.getMainLooper()
+            if (looper != null) Handler(looper).post(exit) else Thread(exit, "lsprivilege-runhost-exit").start()
+        }
     }
 
     private fun businessCode(call: () -> Int): Int =
