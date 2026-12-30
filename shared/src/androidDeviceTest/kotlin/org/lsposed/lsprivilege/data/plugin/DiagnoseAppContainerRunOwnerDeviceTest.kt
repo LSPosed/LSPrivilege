@@ -17,6 +17,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -199,6 +201,129 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
                 }
             } else Log.w(LOG_TAG, "Run is still active; leaving its owner open")
             // AppContainer's application scopes remain alive until the instrumentation process exits.
+            Log.i(LOG_TAG, "PROCESS_EXIT_CLEANUP_ROOT=${root.absolutePath}")
+        }
+    }
+
+    @Test
+    fun cancelledAndSupersededPreparationKeepTheConfiguredRunningOwner() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val application = compose.activity.applicationContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-owner-race-").toRealPath().toFile()
+        val testAssets = instrumentation.context.assets
+        val context = object : ContextWrapper(application) {
+            override fun getApplicationContext(): Context = this
+            override fun getAssets() = testAssets
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
+            override fun getCacheDir() = root.resolve("cache").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").resolve(type.orEmpty()).apply { mkdirs() }
+        }
+        val launches = AtomicInteger()
+        val launcher = PluginRunLauncher {
+            launches.incrementAndGet()
+            error("The UI lifecycle Diagnose definition must not invoke Container or native execution")
+        }
+        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
+        AndroidPluginHostBootstrap(context, launcher).importBundled()
+        val distributions = manager.managementSnapshot().standardDistributions
+        val installations = listOf("diagnose", "diagnose-plan-provider").map { artifact ->
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            testAssets.open("lsprivilege-plugins/archives/$artifact-1.0.0-android.zip").use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            val distribution = distributions.single { it.archiveSha256 == sha }
+            InstalledFeatureIdentity(sha, distribution.releases.single { it.identity.artifactId == artifact }.identity)
+        }.toSet()
+        assertEquals(setOf("diagnose", "diagnose-plan-provider"), installations.map { it.release.artifactId }.toSet())
+        installations.forEach { manager.setFeatureGloballyEnabled(it, true) }
+        manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, installations), 0)
+
+        val container = AppContainer(
+            context,
+            AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider"),
+            launcher,
+        )
+        val visible = mutableStateOf(true)
+        val requests = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+        try {
+            compose.setContent {
+                CompositionLocalProvider(LocalUiKit provides MaterialKit) {
+                    LSPrivilegeAppTheme(uiMode = UiMode.Material) {
+                        if (visible.value) container.PluginRunPanel { }
+                    }
+                }
+            }
+            compose.waitUntil(60_000) {
+                container.pluginRunState.value.controller.readiness == PluginRunReadiness.NoAttackSelected
+            }
+            val entries = container.pluginRunState.value.attacks
+            val original = entries.single { it.exactRef.extensionId != "diagnose.ui-lifecycle" }
+            val lifecycle = entries.single { it.exactRef.extensionId == "diagnose.ui-lifecycle" }
+            assertEquals(PluginAttackSelectionResult.Selected, runBlocking { container.selectAttack(lifecycle.exactRef) })
+            compose.onNodeWithTag(CONFIGURE_TAG).performClick()
+            compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Supported }
+            val profile = container.pluginRunState.value.selectedUiProfile
+            val runtime = (container.pluginHostState.value as PluginHostBootstrapState.Ready).runtime
+            val before = (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored
+            lateinit var cancelled: kotlinx.coroutines.Deferred<PluginAttackSelectionResult>
+            org.lsposed.lsprivilege.plugin.host.PluginStoreTransactionLock.withLock(
+                context.noBackupFilesDir.toPath().resolve("plugin-runtime"),
+            ) {
+                cancelled = requests.async { container.selectAttack(original.exactRef) }
+                compose.waitUntil(10_000) { container.pluginRunState.value.preparing }
+                assertFalse(cancelled.isCompleted)
+                assertTrue(container.pluginRunState.value.controller.canRequestRun)
+                cancelled.cancel()
+            }
+            runBlocking { withTimeout(30_000) { cancelled.join() } }
+            assertTrue(cancelled.isCancelled)
+            assertFalse(container.pluginRunState.value.preparing)
+            assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
+            assertEquals(profile, container.pluginRunState.value.selectedUiProfile)
+            assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
+            assertEquals(before.revision, (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored.revision)
+            org.junit.Assert.assertSame(runtime, (container.pluginHostState.value as PluginHostBootstrapState.Ready).runtime)
+
+            lateinit var stale: kotlinx.coroutines.Deferred<PluginAttackSelectionResult>
+            org.lsposed.lsprivilege.plugin.host.PluginStoreTransactionLock.withLock(
+                context.noBackupFilesDir.toPath().resolve("plugin-runtime"),
+            ) {
+                stale = requests.async { container.selectAttack(original.exactRef) }
+                compose.waitUntil(10_000) { container.pluginRunState.value.preparing }
+                assertFalse(stale.isCompleted)
+                compose.runOnIdle {
+                    assertTrue(container.pluginRunState.value.controller.requestRunIfReady())
+                    assertEquals(PluginRunPhase.Running, container.pluginRunState.value.controller.phase)
+                }
+            }
+            val result = runBlocking { withTimeout(30_000) { stale.await() } }
+            assertTrue("A prepared candidate cannot replace the owner whose run started: $result",
+                result == PluginAttackSelectionResult.Superseded || result == PluginAttackSelectionResult.Busy)
+            val after = (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored
+            assertEquals(before.revision, after.revision)
+            assertEquals(before.record.caller, after.record.caller)
+            org.junit.Assert.assertSame(runtime, (container.pluginHostState.value as PluginHostBootstrapState.Ready).runtime)
+            assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
+            assertEquals(profile, container.pluginRunState.value.selectedUiProfile)
+            assertFalse(container.pluginRunState.value.preparing)
+            val finished = runBlocking { withTimeout(15_000) {
+                container.pluginRunState.first { it.controller.phase != PluginRunPhase.Running }
+            } }
+            assertEquals(PluginRunPhase.Outcome, finished.controller.phase)
+            assertEquals(AttackStatusKind.Supported, finished.status.kind)
+            compose.onNodeWithTag(RESULT_TAG).assertIsDisplayed().assertTextEquals("Finished")
+            assertEquals(0, launches.get())
+        } finally {
+            requests.cancel()
+            compose.runOnIdle { visible.value = false }
             Log.i(LOG_TAG, "PROCESS_EXIT_CLEANUP_ROOT=${root.absolutePath}")
         }
     }
