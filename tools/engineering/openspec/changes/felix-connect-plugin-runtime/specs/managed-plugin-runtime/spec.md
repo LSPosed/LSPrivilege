@@ -366,10 +366,17 @@ Plugins MAY provide displayName, description and icon using their own i18n and e
 #### Scenario: Choose by plugin presentation
 
 - **WHEN** Host presents an unresolved selection
-- **THEN** every contract name SHALL be visible above the plugin choices, using an available localized name or falling back to its declared original name or ID; a group count SHALL NOT replace these labels
-- **AND** the main choices SHALL show plugin icon, displayName, full package identity (group:artifact) and exact version without opening details; description belongs to plugin details
+- **THEN** the overview SHALL show one row per contract with its current plugin or an unselected state; every contract name SHALL be visible, using an available localized name or falling back to its declared original name or ID; a count SHALL NOT replace these labels
+- **AND** selected plugins in the overview and candidates on the individual selection page SHALL show displayName, full package identity (group:artifact) and exact version without opening technical details; description belongs to plugin details
 - **AND** contract signatures and implementation diagnostics SHALL be secondary details, except the minimal discriminator needed to distinguish otherwise identical options
 - **AND** multiple eligible implementations within one plugin SHALL NOT be silently reduced to the first implementation
+
+#### Scenario: Edit one contract and save the overview
+
+- **WHEN** a user opens one contract row
+- **THEN** only that contract's candidates SHALL be offered; completion SHALL update only its overview draft, while back SHALL discard only the individual edit
+- **AND** overview save SHALL submit the request's explicit choices through the existing Host command; overview exit SHALL discard unsaved drafts
+- **AND** both themes SHALL use shared component entry points and the same state and navigation semantics, without candidate grouping or persistent plugin preferences
 
 ### Requirement: Accessible plugin objects preserve Host ownership
 

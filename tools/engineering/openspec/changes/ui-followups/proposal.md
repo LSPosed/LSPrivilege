@@ -6,7 +6,7 @@ KMP UI与全量图标后续需求。当前修订纳入较新的用户裁定：Ho
 
 本次在同一 KMP UI 设计中取代旧 `I18nRegistry`/JSON Host catalog 目标，并保留 `jvmSharedMain`、Desktop actual 可延期和插件可不用 Fluent 的既有边界。原定义修订不自动授权实现；用户现已在步骤11关闭后明确启动步骤12 Android Host UI接线，复用现有非UI业务和双主题组件，Desktop保持后继范围。当前承诺、非目标与后继触发见同目录 design，旧纯 Markdown 计划只保留历史。
 
-本轮另将已获准非 UI Operation 选择能力细化为独立的 [冲突选择 UI](operation-choice-ui.md) 设计：插件页入口、运行就地提示及共用选择子页；相同精确候选一起选择、差异项逐项处理，保留真实作用范围、取消/候选失效和 Material/Miuix 对等；不新增持久偏好。contract 名默认显示，缺少译名时用原名或 ID；下方候选显示插件图标、显示名、完整包标识 group:artifact 和精确版本，复用 context.manifest 展示投影，简介只进详情，撤回 Operation 文档 tag 提案。用户仅授权本轮设计与审查，生产实现待批准。
+本轮另将已获准非 UI Operation 选择能力细化为独立的 [冲突选择 UI](operation-choice-ui.md) 设计：插件页入口、运行就地提示及共用选择子页；每个 contract 默认只显示当前插件或待选择，点入单项选择，返回总览统一保存，移除批量分组与例外机制，保留真实作用范围、取消/候选失效和 Material/Miuix 对等；不新增持久偏好。contract 名默认显示，缺少译名时用原名或 ID；所选插件与单项候选均显示完整包标识 group:artifact 和精确版本，页面复用 component 双主题入口与 typography，复用 context.manifest 展示投影，简介只进详情，撤回 Operation 文档 tag 提案。用户仅授权本轮设计与审查，生产实现待批准。
 
 ## Capabilities
 
