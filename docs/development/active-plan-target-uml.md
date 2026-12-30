@@ -2,9 +2,9 @@
 
 <a id="global-active-plan-target-view"></a>
 
-### Android Host页面统一目标（设计待批准，生产暂停）
+### Android Host页面统一目标（已批准，分批实施）
 
-[唯一页面设计](../../tools/engineering/openspec/changes/ui-followups/host-pages.md)承接步骤12；图中新增PluginUi、状态流、元信息与仓库UI不是已实现事实。
+[唯一页面设计](../../tools/engineering/openspec/changes/ui-followups/host-pages.md)承接步骤12；本图表示合并目标，各项实现与验证状态仍见 Beads。按最新裁定，联网仅实施接口与控制器，真实 HTTP、上传下载与 GitHub 检查留后续 TODO，更新暂时返回无更新。
 
 ```mermaid
 flowchart LR
@@ -20,10 +20,9 @@ flowchart LR
   Prepare --> Page[导航owner / 任意PluginUi Compose]
   Repo[仓库页 / 发行详情] --> Existing[原Manager catalog / ticket / installer]
   Existing --> Cards
-  Http[共用HTTP客户端] --> Existing
-  Http --> Upload[原报告上传adapter / 独立状态]
-  Http --> Update[原本体更新port / GitHub Releases]
-  Update --> Apk[Android系统APK安装]
+  Upload[报告上传接口 / 独立状态] --> Pending[未配置或未实现]
+  Update[本体与插件更新入口] --> NoUpdate[暂时无更新 / 不请求网络]
+  Http[后续 TODO：共用 HTTP / 上传下载 / GitHub] -.后续接原链.-> Existing
   Page -.不修改Attack caller.-> Select
 ```
 

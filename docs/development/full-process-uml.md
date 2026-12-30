@@ -8,7 +8,7 @@
 >
 ### Manifest 与联网接口增量
 
-唯一 SDK 的 presentation 输入与 KSP 发现的可选 PluginManifest，现已写入同一 plugin.conf；Host 严格解析后沿原精确工厂和捕获 Context 求值。列表和正常详情页共用管理投影及双主题组件。动态展示仅来自已经存在的准备 handle；查看详情不会创建业务实例。准备 handle 的页面外持有及运行入口仍由 gl-75t.4 接通，不能据此视为完成。
+唯一 SDK 的 presentation 输入与 KSP 发现的可选 PluginManifest，现已写入同一 plugin.conf；Host 严格解析后沿原精确工厂和捕获 Context 求值。列表和正常详情页共用管理投影及双主题组件。动态展示仅来自已经存在的准备 handle；查看详情不会创建业务实例。AppContainer 已在页面外持有准备 handle，插件 Action 与执行选择器共用精确选择命令，首页订阅同一 session 状态。此处描述源码接线，gl-75t.4 的设备交互验证尚未完成。
 
 ```mermaid
 flowchart LR
@@ -17,6 +17,12 @@ flowchart LR
   Conf --> Factory[原精确 factory]
   Factory --> View[捕获 Context 的 manifest 视图]
   Handle[已有准备 handle] --> View
+  Action[插件 Action / 执行选择器] --> Owner[AppContainer 精确选择与运行裁定]
+  Domain[原域可见集合与全局启停] --> Action
+  Owner --> Handle
+  Handle --> Session[同一 AttackSession 状态]
+  Session --> Home[首页状态卡]
+  Handle --> Panel[执行页 PluginRunPanel]
   View --> Projection[同一管理展示投影]
   Static --> Projection
   Projection --> List[插件列表]
