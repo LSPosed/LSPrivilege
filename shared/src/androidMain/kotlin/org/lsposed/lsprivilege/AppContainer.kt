@@ -74,6 +74,16 @@ import org.lsposed.lsprivilege.plugin.host.PluginManagementSnapshot
 import org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic
 import org.lsposed.lsprivilege.plugin.host.FeatureManagementState
 
+private fun org.lsposed.lsprivilege.plugin.host.CheckedPluginInstallation.toInstallationCheckUi(): PluginInstallationCheck {
+    fun change(value: org.lsposed.lsprivilege.plugin.host.InstallationDeclarationChange) = PluginInstallationChange(
+        org.lsposed.lsprivilege.plugin.host.installationKey(value.plugin), value.kind, value.id, value.change, value.before, value.after)
+    return PluginInstallationCheck(declarations.map(::change), dependencies.map(::change), impacts.map { value ->
+        PluginInstallationImpact(org.lsposed.lsprivilege.plugin.host.installationKey(value.plugin), value.domain, value.entry,
+            value.contract, PluginInstallationImpactStatus.valueOf(value.status), value.before, value.after)
+    }, materialFailures.mapKeys { org.lsposed.lsprivilege.plugin.host.installationKey(it.key) }, checkedEntries)
+}
+
+
 /**
  * Application-scoped composition root for Clean Architecture adapters and use cases.
  *
@@ -82,6 +92,7 @@ import org.lsposed.lsprivilege.plugin.host.FeatureManagementState
  * @note Physical adapter lifetime equals the application process; presentation never constructs it directly.
  * The configured Log4j2 runtime owns Host log processing; execution and source owners retain their own facts.
  */
+
 class AppContainer(
     context: Context,
     private val buildInfo: AppBuildInfo,
@@ -100,6 +111,16 @@ class AppContainer(
     val pluginRepositoryState: StateFlow<PluginRepositoryUiState> = repositoryState.asStateFlow()
     private val repositoryCommands = kotlinx.coroutines.sync.Mutex()
     private val pluginCommands = kotlinx.coroutines.sync.Mutex()
+    private val installationCommands = kotlinx.coroutines.sync.Mutex()
+    private val installationLock = Any()
+    private val installationState = MutableStateFlow(PluginInstallationUiState())
+    val pluginInstallationState: StateFlow<PluginInstallationUiState> = installationState.asStateFlow()
+    private var installationGeneration = 0L
+    private var installationMaterials: org.lsposed.lsprivilege.plugin.host.PreparedPluginInstallation? = null
+    private var installationCheck: org.lsposed.lsprivilege.plugin.host.CheckedPluginInstallation? = null
+    private var installationCancelRequested = false
+    private var installationPrompt: Pair<org.lsposed.lsprivilege.plugin.host.PreparedPluginInstallation, Long>? = null
+    private var installationPromptWriteInFlight = false
     private val presentedContext = MutableStateFlow<org.lsposed.lsprivilege.plugin.host.AttackRuntimeHandle<*>?>(null)
     private val runOwnerLock = Any()
     private var runRuntime: PluginHostRuntime? = null
@@ -232,10 +253,193 @@ class AppContainer(
         }) }
     }
 
-    suspend fun installPlugin(uri: String): Unit = kotlinx.coroutines.withContext(Dispatchers.IO) {
+    suspend fun preparePluginInstallation(uri: String) = prepareInstallation { canceled ->
+        pluginHostBootstrap.preparePluginInstallation(uri, canceled)
+    }
+
+    suspend fun prepareBundledPluginInstallation() = prepareInstallation { canceled ->
+        pluginHostBootstrap.prepareBundledInstallation(canceled)
+    }
+
+    private suspend fun prepareInstallation(
+        source: (() -> Boolean) -> org.lsposed.lsprivilege.plugin.host.PreparedPluginInstallation,
+    ) {
+        val generation = synchronized(installationLock) {
+            check(installationState.value.phase != PluginInstallationPhase.Submitting) { "Installation is already being committed" }
+            installationGeneration += 1
+            installationCheck = null
+            installationPrompt = null
+            installationState.value = PluginInstallationUiState(phase = PluginInstallationPhase.Preparing)
+            installationGeneration
+        }
         val caller = kotlinx.coroutines.currentCoroutineContext()
-        pluginHostBootstrap.installPlugin(uri) { !caller[kotlinx.coroutines.Job]!!.isActive }
-        acceptManagementSnapshot(pluginHostBootstrap.managementSnapshot())
+        fun canceled() = !caller[kotlinx.coroutines.Job]!!.isActive || synchronized(installationLock) { installationGeneration != generation }
+        try {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                installationCommands.withLock {
+                    if (canceled()) throw CancellationException("Installation preparation superseded")
+                    installationMaterials?.close()
+                    installationMaterials = null
+                    val prepared = source(::canceled)
+                    try {
+                        val candidates = pluginHostBootstrap.installationCandidates(prepared)
+                        val selections = candidates.map { candidate ->
+                            val replacement = candidate.existing.singleOrNull()
+                            PluginInstallationSelection(candidate.key, !candidate.alreadyInstalled && !candidate.withdrawn,
+                                replacement?.key, replacement?.enabled ?: candidate.bundled)
+                        }
+                        synchronized(installationLock) {
+                            if (canceled()) throw CancellationException("Installation preparation superseded")
+                            installationMaterials = prepared
+                            installationState.value = PluginInstallationUiState(PluginInstallationPhase.Draft, candidates, selections)
+                        }
+                    } catch (failure: Throwable) {
+                        runCatching(prepared::close).onFailure(failure::addSuppressed)
+                        throw failure
+                    }
+                }
+            }
+        } catch (failure: Throwable) {
+            synchronized(installationLock) {
+                if (installationGeneration == generation) installationState.value = if (failure is CancellationException)
+                    PluginInstallationUiState() else PluginInstallationUiState(phase = PluginInstallationPhase.Failed,
+                        failure = failure.message ?: failure.javaClass.simpleName)
+            }
+            if (failure is CancellationException) throw failure
+        }
+    }
+
+    fun updatePluginInstallationSelection(selection: PluginInstallationSelection) = synchronized(installationLock) {
+        val state = installationState.value
+        if (state.phase in setOf(PluginInstallationPhase.Preparing, PluginInstallationPhase.Submitting, PluginInstallationPhase.Empty)) return@synchronized
+        val candidate = state.candidates.single { it.key == selection.candidateKey }
+        val replacement = selection.replaceKey?.let { key -> candidate.existing.single { it.key == key } }
+        val normalized = selection.copy(enabled = replacement?.enabled ?: selection.enabled)
+        val next = state.selections.map { if (it.candidateKey == normalized.candidateKey) normalized else it }
+        if (next == state.selections) return@synchronized
+        installationGeneration += 1
+        installationCheck = null
+        installationState.value = state.copy(phase = PluginInstallationPhase.Draft, selections = next, check = null, results = emptyList(), failure = null)
+    }
+
+    suspend fun checkPluginInstallation() {
+        val request = synchronized(installationLock) {
+            val state = installationState.value
+            if (state.phase in setOf(PluginInstallationPhase.Empty, PluginInstallationPhase.Preparing, PluginInstallationPhase.Submitting)) return
+            if (state.selections.none { it.selected }) {
+                installationState.value = state.copy(phase = PluginInstallationPhase.Draft, check = null, failure = "Choose at least one plugin")
+                return
+            }
+            installationCheck = null
+            installationGeneration += 1
+            installationState.value = state.copy(phase = PluginInstallationPhase.Checking, check = null, failure = null)
+            Triple(installationGeneration, requireNotNull(installationMaterials), state.selections)
+        }
+        val caller = kotlinx.coroutines.currentCoroutineContext()
+        fun canceled() = !caller[kotlinx.coroutines.Job]!!.isActive || synchronized(installationLock) { installationGeneration != request.first }
+        try {
+            val checked = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                installationCommands.withLock {
+                    if (canceled()) throw CancellationException("Installation check superseded")
+                    pluginHostBootstrap.checkInstallation(request.second, request.third, ::canceled)
+                }
+            }
+            synchronized(installationLock) {
+                if (canceled()) return@synchronized
+                installationCheck = checked
+                installationState.value = installationState.value.copy(phase = PluginInstallationPhase.Checked,
+                    check = checked.toInstallationCheckUi(), failure = null)
+            }
+        } catch (failure: Exception) {
+            synchronized(installationLock) {
+                if (installationGeneration == request.first) installationState.value = installationState.value.copy(
+                    phase = PluginInstallationPhase.Draft, check = null,
+                    failure = if (failure is CancellationException) null else failure.message ?: failure.javaClass.simpleName)
+            }
+            if (failure is CancellationException) throw failure
+        }
+    }
+
+    fun confirmPluginInstallation(acceptRisks: Boolean): kotlinx.coroutines.Job? {
+        val checked = synchronized(installationLock) {
+            val state = installationState.value
+            if (!state.canConfirm || state.check!!.needsRiskConfirmation && !acceptRisks) return null
+            val checked = installationCheck ?: return null
+            installationCancelRequested = false
+            installationState.value = state.copy(phase = PluginInstallationPhase.Submitting, failure = null)
+            checked
+        }
+        return applicationScope.launch {
+            installationCommands.withLock {
+                try {
+                    val results = pluginCommands.withLock { pluginHostBootstrap.commitInstallation(checked) {
+                        synchronized(installationLock) { installationCancelRequested }
+                    } }
+                    val ui = results.map { result -> PluginInstallationItemResult(
+                        org.lsposed.lsprivilege.plugin.host.installationKey(result.target), result.completed, result.published,
+                        result.enabled, result.inDefaultDomain, result.diagnostic) }
+                    val complete = ui.filter { it.completed }.mapTo(hashSetOf()) { it.candidateKey }
+                    synchronized(installationLock) {
+                        installationCheck = null
+                        installationState.value = installationState.value.copy(phase = PluginInstallationPhase.Finished,
+                            results = ui, check = null, selections = installationState.value.selections.map {
+                                if (it.candidateKey in complete) it.copy(selected = false) else it
+                            }, failure = ui.firstOrNull { !it.completed }?.diagnostic)
+                    }
+                } catch (failure: Exception) {
+                    synchronized(installationLock) {
+                        installationCheck = null
+                        installationState.value = installationState.value.copy(phase = PluginInstallationPhase.Draft,
+                            check = null, failure = failure.message ?: failure.javaClass.simpleName)
+                    }
+                } finally {
+                    acceptManagementSnapshot(pluginHostBootstrap.managementSnapshot())
+                }
+            }
+        }
+    }
+
+    fun cancelPluginInstallation() {
+        val generation = synchronized(installationLock) {
+            if (installationState.value.phase == PluginInstallationPhase.Submitting) {
+                installationCancelRequested = true
+                return
+            }
+            installationGeneration += 1
+            installationCheck = null
+            installationPrompt = null
+            installationState.value = PluginInstallationUiState()
+            installationGeneration
+        }
+        applicationScope.launch {
+            installationCommands.withLock {
+                if (synchronized(installationLock) { installationGeneration == generation }) {
+                    installationMaterials?.close()
+                    installationMaterials = null
+                }
+            }
+        }
+    }
+
+    fun markPluginInstallationPresented() {
+        val prompt = synchronized(installationLock) {
+            val pending = installationPrompt ?: return
+            if (installationPromptWriteInFlight || installationMaterials !== pending.first ||
+                installationState.value.phase in setOf(PluginInstallationPhase.Empty, PluginInstallationPhase.Preparing, PluginInstallationPhase.Failed)) return
+            installationPromptWriteInFlight = true
+            pending
+        }
+        applicationScope.launch {
+            try {
+                uiPreferencesRepository.submit { current -> current.copy(bundledInstallationPromptVersionCode = prompt.second) }.await()
+                synchronized(installationLock) { if (installationPrompt === prompt) installationPrompt = null }
+            } catch (failure: Exception) {
+                synchronized(installationLock) {
+                    if (installationMaterials === prompt.first) installationState.value = installationState.value.copy(
+                        failure = failure.message ?: failure.javaClass.simpleName)
+                }
+            } finally { synchronized(installationLock) { installationPromptWriteInFlight = false } }
+        }
     }
 
     suspend fun setPluginEnabled(key: String, enabled: Boolean): Unit = applicationScope.async<Unit>(start = CoroutineStart.UNDISPATCHED) {
@@ -299,15 +503,47 @@ class AppContainer(
             }
         }
 
-    private fun loadPluginManagement(): PluginManagementUiState {
+    private suspend fun loadPluginManagement(): PluginManagementUiState {
         val state = try {
-            pluginHostBootstrap.importBundled()
             acceptManagementSnapshot(pluginHostBootstrap.managementSnapshot())
         } catch (failure: Throwable) {
             PluginManagementUiState.Unavailable(failure.message ?: failure.javaClass.simpleName)
         }
         publishManagementState(state)
+        try { discoverBundledInstallation() }
+        catch (canceled: CancellationException) { throw canceled }
+        catch (failure: Exception) {
+            synchronized(installationLock) {
+                if (installationState.value.phase == PluginInstallationPhase.Empty) installationState.value = PluginInstallationUiState(
+                    phase = PluginInstallationPhase.Failed, failure = failure.message ?: failure.javaClass.simpleName)
+            }
+        }
         return state
+    }
+
+    private suspend fun discoverBundledInstallation() {
+        val preferences = uiPreferencesRepository.awaitInitial()
+        if (preferences.bundledInstallationPromptVersionCode == buildInfo.versionCode) return
+        if (installationState.value.phase != PluginInstallationPhase.Empty) return
+        val prepared = pluginHostBootstrap.prepareBundledInstallation { false }
+        try {
+            val candidates = pluginHostBootstrap.installationCandidates(prepared)
+            if (candidates.none { !it.alreadyInstalled && !it.withdrawn }) return
+            synchronized(installationLock) {
+                if (installationState.value.phase != PluginInstallationPhase.Empty) return
+                installationGeneration += 1
+                installationMaterials = prepared
+                installationPrompt = prepared to buildInfo.versionCode
+                installationState.value = PluginInstallationUiState(PluginInstallationPhase.Draft, candidates,
+                    candidates.map { candidate ->
+                        val replacement = candidate.existing.singleOrNull()
+                        PluginInstallationSelection(candidate.key, !candidate.alreadyInstalled && !candidate.withdrawn,
+                            replacement?.key, replacement?.enabled ?: candidate.bundled)
+                    })
+            }
+        } finally {
+            if (synchronized(installationLock) { installationMaterials !== prepared }) prepared.close()
+        }
     }
     init {
         check(Application.getProcessName() == applicationContext.packageName) {
@@ -341,48 +577,6 @@ class AppContainer(
         }
     }
 
-    init {
-        applicationScope.launch {
-            val management = loadPluginManagement()
-            if (management is PluginManagementUiState.Unavailable) {
-                synchronized(runOwnerLock) {
-                    pluginHostState.value = PluginHostBootstrapState.Unavailable(management.reason)
-                    publishRunStateLocked()
-                }
-                return@launch
-            }
-            var opened: PluginHostRuntime? = null
-            try {
-                val state = pluginHostBootstrap.openPreparedHost()
-                val runtime = when (state) {
-                    is PluginHostBootstrapState.Ready -> state.runtime
-                    is PluginHostBootstrapState.NoAttackSelected -> state.runtime
-                    else -> null
-                }
-                opened = runtime
-                val handle = runtime?.activation?.attack?.let { runtime.attacks.open(it) }
-                synchronized(runOwnerLock) {
-                    pluginHostState.value = state
-                    runRuntime = runtime
-                    if (handle != null) attachHandleLocked(requireNotNull(runtime), handle)
-                    publishRunStateLocked()
-                }
-                opened = null
-            } catch (failure: Throwable) {
-                val preparation = (failure as? org.lsposed.lsprivilege.plugin.host.StandardEntryPreparationException)
-                    ?.preparation as? org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection
-                val selection = preparation?.let { pending -> opened?.let { pluginHostBootstrap.entrySelectionRequest(it.runtime, pending) } }
-                opened?.let { runCatching(it::close).onFailure(failure::addSuppressed) }
-                synchronized(runOwnerLock) {
-                    pluginHostState.value = if (selection == null)
-                        PluginHostBootstrapState.Unavailable(failure.message ?: failure.javaClass.simpleName)
-                    else PluginHostBootstrapState.NoCallerSelected
-                    runState.value = runState.value.copy(entrySelection = selection)
-                    publishRunStateLocked()
-                }
-            }
-        }
-    }
 
     suspend fun selectAttack(exactRef: ExactExtensionRef): PluginAttackSelectionResult {
         val request = synchronized(runOwnerLock) {
@@ -613,6 +807,50 @@ class AppContainer(
         appSelectionRepository.awaitInitial()
         privilegeAdapter.refresh()
     }
+
+    init {
+        applicationScope.launch {
+            val management = loadPluginManagement()
+            if (management is PluginManagementUiState.Unavailable) {
+                synchronized(runOwnerLock) {
+                    pluginHostState.value = PluginHostBootstrapState.Unavailable(management.reason)
+                    publishRunStateLocked()
+                }
+                return@launch
+            }
+            var opened: PluginHostRuntime? = null
+            try {
+                val state = pluginHostBootstrap.openPreparedHost()
+                val runtime = when (state) {
+                    is PluginHostBootstrapState.Ready -> state.runtime
+                    is PluginHostBootstrapState.NoAttackSelected -> state.runtime
+                    else -> null
+                }
+                opened = runtime
+                val handle = runtime?.activation?.attack?.let { runtime.attacks.open(it) }
+                synchronized(runOwnerLock) {
+                    pluginHostState.value = state
+                    runRuntime = runtime
+                    if (handle != null) attachHandleLocked(requireNotNull(runtime), handle)
+                    publishRunStateLocked()
+                }
+                opened = null
+            } catch (failure: Throwable) {
+                val preparation = (failure as? org.lsposed.lsprivilege.plugin.host.StandardEntryPreparationException)
+                    ?.preparation as? org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection
+                val selection = preparation?.let { pending -> opened?.let { pluginHostBootstrap.entrySelectionRequest(it.runtime, pending) } }
+                opened?.let { runCatching(it::close).onFailure(failure::addSuppressed) }
+                synchronized(runOwnerLock) {
+                    pluginHostState.value = if (selection == null)
+                        PluginHostBootstrapState.Unavailable(failure.message ?: failure.javaClass.simpleName)
+                    else PluginHostBootstrapState.NoCallerSelected
+                    runState.value = runState.value.copy(entrySelection = selection)
+                    publishRunStateLocked()
+                }
+            }
+        }
+    }
+
 
     /** Waits the sole application-scoped initialization task without duplicating it across Activities. */
     suspend fun initialize() = initialization.await()

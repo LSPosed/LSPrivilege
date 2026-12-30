@@ -77,7 +77,7 @@ fun PluginPage(
     }
 
     val install = rememberDocumentPicker(DocumentPickerMode.File, listOf("*/*")) { uri ->
-        if (uri != null) submit { loading.withLoading { owner.installPlugin(uri) } }
+        if (uri != null) submit { loading.withLoading { owner.preparePluginInstallation(uri) } }
     }
     fun submitItem(key: String, block: suspend () -> Unit) {
         if (busy || refreshing) return
@@ -199,6 +199,7 @@ fun PluginPage(
             onOpenRepository = { navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginRepository) },
             onRefresh = refresh,
             onInstall = if (busy || refreshing || pendingKeys.isNotEmpty()) null else install,
+            onInstallBundled = if (busy || refreshing) null else ({ submit { loading.withLoading { owner.prepareBundledPluginInstallation() } } }),
             onToggle = toggle,
             onUninstall = uninstall,
             onAction = action,
@@ -226,6 +227,7 @@ fun PluginPage(
             onOpenRepository = { navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginRepository) },
             onRefresh = refresh,
             onInstall = if (busy || refreshing || pendingKeys.isNotEmpty()) null else install,
+            onInstallBundled = if (busy || refreshing) null else ({ submit { loading.withLoading { owner.prepareBundledPluginInstallation() } } }),
             onToggle = toggle,
             onUninstall = uninstall,
             onAction = action,

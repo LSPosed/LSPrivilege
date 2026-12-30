@@ -378,15 +378,11 @@ class PluginRuntimeSet private constructor(
     }
 
     companion object {
-        internal fun prepareCaller(
+        internal fun prepareProviderMetadata(
             input: StandardPreparationInput,
             modules: PluginModuleRuntime,
-            content: Map<String, StandardBundleContent>,
-            classLoaders: ModuleClassLoaderFactory,
-            environment: PluginRuntimeEnvironment,
-            compatibility: HostCompatibility,
-        ): PreparedCaller {
-            val publications = input.features.filter { it.installation in input.eligibleFeatures }
+        ): List<PreparedProviderMetadata> {
+            return input.features.filter { it.installation in input.eligibleFeatures }
                 .flatMap { it.bundles }.distinctBy { it.id.toString() to it.sha256 }.flatMap { bundle ->
                     val state = bundle.declarationState
                     if (state !is org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available) return@flatMap emptyList()
@@ -439,9 +435,27 @@ class PluginRuntimeSet private constructor(
                             declaration.resourceReader, readerTypes)
                     }
                 }
-            val plan = StandardBindingPlan.create(input, publications) { location, name ->
+        }
+
+        internal fun prepareBindingPlan(
+            input: StandardPreparationInput,
+            modules: PluginModuleRuntime,
+        ): StandardBindingPlan {
+            val plan = StandardBindingPlan.create(input, prepareProviderMetadata(input, modules)) { location, name ->
                 try { modules.loader(location).loadClass(name) } catch (_: ClassNotFoundException) { null }
             }
+            return plan
+        }
+
+        internal fun prepareCaller(
+            input: StandardPreparationInput,
+            modules: PluginModuleRuntime,
+            content: Map<String, StandardBundleContent>,
+            classLoaders: ModuleClassLoaderFactory,
+            environment: PluginRuntimeEnvironment,
+            compatibility: HostCompatibility,
+        ): PreparedCaller {
+            val plan = prepareBindingPlan(input, modules)
             lateinit var runtime: PluginRuntimeSet
             val contextRoot = requireNotNull(environment.contextRoot)
             createNoFollowDirectories(requireNotNull(contextRoot.parent), contextRoot.fileName)

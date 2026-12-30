@@ -19,7 +19,14 @@ interface UiCompositionOwner {
     fun refreshPluginRepositories(): kotlinx.coroutines.Job?
     suspend fun savePluginRepository(input: PluginRepositoryConfigInput)
     suspend fun deletePluginRepository(repositoryId: String, expectedRevision: Long?)
-    suspend fun installPlugin(uri: String)
+    val pluginInstallationState: kotlinx.coroutines.flow.StateFlow<PluginInstallationUiState>
+    suspend fun preparePluginInstallation(uri: String)
+    suspend fun prepareBundledPluginInstallation()
+    fun updatePluginInstallationSelection(selection: PluginInstallationSelection)
+    suspend fun checkPluginInstallation()
+    fun confirmPluginInstallation(acceptRisks: Boolean): kotlinx.coroutines.Job?
+    fun markPluginInstallationPresented()
+    fun cancelPluginInstallation()
     suspend fun setPluginEnabled(key: String, enabled: Boolean)
     suspend fun uninstallPlugin(key: String)
     suspend fun openPluginUi(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef): PluginUiOpenResult

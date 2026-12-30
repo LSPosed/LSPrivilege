@@ -41,6 +41,7 @@ data class UiPreferences(
     val enablePredictiveBack: Boolean = false,
     val enableSwipeDismiss: Boolean = true,
     val pagerInterceptionMode: Int = 1,
+    val bundledInstallationPromptVersionCode: Long? = null,
 ) {
     companion object {
         const val DEFAULT_UI_MODE = "miuix"

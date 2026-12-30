@@ -35,7 +35,14 @@ class LSPrivilegeApp : Application(), UiCompositionOwner {
     override suspend fun savePluginRepository(input: PluginRepositoryConfigInput) = container.savePluginRepository(input)
     override suspend fun deletePluginRepository(repositoryId: String, expectedRevision: Long?) =
         container.deletePluginRepository(repositoryId, expectedRevision)
-    override suspend fun installPlugin(uri: String) = container.installPlugin(uri)
+    override val pluginInstallationState get() = container.pluginInstallationState
+    suspend override fun preparePluginInstallation(uri: String) = container.preparePluginInstallation(uri)
+    suspend override fun prepareBundledPluginInstallation() = container.prepareBundledPluginInstallation()
+    override fun updatePluginInstallationSelection(selection: org.lsposed.lsprivilege.PluginInstallationSelection) = container.updatePluginInstallationSelection(selection)
+    suspend override fun checkPluginInstallation() = container.checkPluginInstallation()
+    override fun confirmPluginInstallation(acceptRisks: Boolean) = container.confirmPluginInstallation(acceptRisks)
+    override fun markPluginInstallationPresented() = container.markPluginInstallationPresented()
+    override fun cancelPluginInstallation() = container.cancelPluginInstallation()
     override suspend fun setPluginEnabled(key: String, enabled: Boolean) = container.setPluginEnabled(key, enabled)
     override suspend fun uninstallPlugin(key: String) = container.uninstallPlugin(key)
     override suspend fun openPluginUi(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) = container.openPluginUi(exactRef)

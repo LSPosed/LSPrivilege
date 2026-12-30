@@ -39,7 +39,7 @@ internal fun verifyPreparationFile(file: Path, size: Long, sha256: String) {
 internal fun copyStandardPreparationInputs(
     storeRoot: Path, input: StandardPreparationInput, destination: Path, register: (StandardBundleCopy) -> Unit,
 ) {
-    input.features.filter { it.installation in input.eligibleFeatures }.forEach { feature ->
+    capturedMaterialFeatures(input).forEach { feature ->
         val expected = storeRoot.resolve("distributions/${feature.installation.archiveSha256}/archive.zip").toAbsolutePath().normalize()
         require(feature.archive.toAbsolutePath().normalize() == expected) { "Captured archive belongs to a different store" }
     }
@@ -51,8 +51,7 @@ internal fun copyCapturedPreparationInputs(
     input: StandardPreparationInput, destination: Path, register: (StandardBundleCopy) -> Unit,
 ) {
     require(Files.isDirectory(destination, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(destination)) { "Preparation root must already be owned by the caller" }
-    val features = input.features.filter { it.installation in input.eligibleFeatures }
-    require(features.map { it.installation }.toSet() == input.eligibleFeatures) { "Captured eligible Feature facts are incomplete" }
+    val features = capturedMaterialFeatures(input)
     val archives = destination.resolve("archives")
     Files.createDirectory(archives)
     val copies = features.groupBy { it.installation.archiveSha256 }.mapValues { (sha, group) ->
@@ -94,6 +93,41 @@ internal fun copyCapturedPreparationInputs(
         verifyPreparationFile(child.source, child.size, child.sha256)
         check(child.source.toFile().setReadOnly()) { "Cannot make preparation bundle read-only" }
     }
+}
+
+internal fun capturedMaterialFeatures(input: StandardPreparationInput): List<StandardPreparationFeature> =
+    capturedMaterialFeatures(input.features, input.eligibleFeatures)
+
+/** Exact code dependencies remain material inputs without becoming business publications. */
+internal fun capturedMaterialFeatures(features: List<StandardPreparationFeature>, roots: Set<InstalledFeatureIdentity>): List<StandardPreparationFeature> {
+    val byIdentity = features.associateBy { it.installation }
+    require(roots.all { it in byIdentity }) { "Captured eligible Feature facts are incomplete" }
+    val required = linkedSetOf<InstalledFeatureIdentity>()
+    fun visit(identity: InstalledFeatureIdentity) {
+        if (!required.add(identity)) return
+        val feature = byIdentity.getValue(identity)
+        feature.bundles.forEach { bundle ->
+            bundle.description.dependencies.filter { dependency ->
+                bundle.module.id in dependency.getValue("sourceModules").jsonArray.map { it.jsonPrimitive.content }
+            }.forEach { dependency ->
+                val release = dependency.getValue("release").jsonObject
+                val sha = dependency.getValue("artifactSha256").jsonPrimitive.content
+                val modules = dependency.getValue("modules").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }.toSet()
+                val matches = features.filter { target -> target.installation.release.let { value ->
+                    value.groupId == release.getValue("group").jsonPrimitive.content &&
+                        value.artifactId == release.getValue("artifact").jsonPrimitive.content &&
+                        value.version == release.getValue("version").jsonPrimitive.content &&
+                        value.variant == release.getValue("variant").jsonPrimitive.content
+                } && target.bundles.any { it.sha256 == sha && it.module.id in modules } }
+                require(matches.flatMap { it.bundles.filter { it.sha256 == sha }.map { it.module.id } }.toSet().containsAll(modules)) {
+                    "Exact captured dependency material is missing: $dependency"
+                }
+                matches.forEach { visit(it.installation) }
+            }
+        }
+    }
+    roots.forEach(::visit)
+    return features.filter { it.installation in required }
 }
 
 /** Content facts and files owned by the same captured bundle, never by a dependency's loader. */

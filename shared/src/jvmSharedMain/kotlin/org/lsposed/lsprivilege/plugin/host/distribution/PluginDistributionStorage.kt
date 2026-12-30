@@ -62,14 +62,29 @@ internal data class InstalledPluginDistribution(
     }
 }
 
-/** Called under the Manager's existing store transaction lock. */
+internal class PreparedPluginDistribution internal constructor(
+    content: InstalledPluginDistribution,
+    private val dispose: () -> Unit,
+) : AutoCloseable {
+    var content: InstalledPluginDistribution = content
+        internal set
+    private var closed = false
+    internal fun requireOpen() { check(!closed) { "Prepared distribution is closed" } }
+    override fun close() {
+        if (closed) return
+        closed = true
+        dispose()
+    }
+}
+
+/** Prepares private immutable content; publication uses the Manager's existing transaction lock. */
 internal class PluginDistributionStorage(private val root: Path) {
     private val published = root.resolve("distributions")
     private val staging = root.resolve("distribution-staging")
     private val json = Json { ignoreUnknownKeys = false }
 
     fun install(archive: FixedPluginArchive, validate: (InstalledPluginDistribution) -> Unit = {}): InstalledPluginDistribution =
-        requireNotNull(installArchive(archive, validate) { false })
+        prepare(archive).use { prepared -> validate(prepared.content); publish(prepared) }
 
     /** Imports verified built-in content without changing Feature selection or withdrawal state. */
     fun importBundled(
@@ -79,32 +94,27 @@ internal class PluginDistributionStorage(private val root: Path) {
         require(archive.source.kind == PluginArchiveSourceKind.BUNDLED) {
             "bundled import requires BUNDLED source provenance"
         }
-        return installArchive(archive, {}) { releases -> releases.all { release -> release.identity in withdrawnReleases } }
+        return prepare(archive).use { prepared ->
+            if (prepared.content.releases.all { it.identity in withdrawnReleases }) null else publish(prepared)
+        }
     }
 
-    private fun installArchive(
-        archive: FixedPluginArchive,
-        validate: (InstalledPluginDistribution) -> Unit,
-        skip: (List<InstalledPluginRelease>) -> Boolean,
-    ): InstalledPluginDistribution? {
+    fun prepare(archive: FixedPluginArchive): PreparedPluginDistribution {
         archive.requireValid()
-        Files.createDirectories(published)
         val destination = published.resolve(archive.sha256)
-        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) return read(destination).also {
+        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) return PreparedPluginDistribution(read(destination).also {
             require(it.archiveSha256 == archive.sha256 && it.archiveLength == archive.length) { "Distribution content identity differs" }
-            validate(it)
-        }.takeUnless { skip(it.releases) }
+        }, {})
         Files.createDirectories(staging)
-        Files.list(staging).use { entries -> entries.forEach(::deleteTree) }
         val candidate = Files.createTempDirectory(staging, "install-")
         var failure: Throwable? = null
-        var publishedCandidate = false
+        var preparedCandidate = false
         try {
             val content = Files.createDirectory(candidate.resolve("content"))
             extract(archive.path, content)
             val models = readContent(archive.path, content)
-            if (skip(models.first)) return null
             Files.copy(archive.path, candidate.resolve("archive.zip"))
+            verifyPreparationArchive(candidate.resolve("archive.zip"), archive.length, archive.sha256)
             val record = DistributionOrigin(
                 archive.sha256,
                 archive.length,
@@ -114,19 +124,19 @@ internal class PluginDistributionStorage(private val root: Path) {
                 archive.source.catalogGeneration,
                 archive.source.verifiedKeyId,
             )
-            validate(record.installed(candidate, models.first, models.second))
             atomicWrite(
                 candidate.resolve("origin.json"),
                 json.encodeToString(DistributionOrigin.serializer(), record).toByteArray(Charsets.UTF_8),
             )
-            Files.move(candidate, destination, StandardCopyOption.ATOMIC_MOVE)
-            publishedCandidate = true
-            return record.installed(destination, models.first, models.second)
+            preparedCandidate = true
+            return PreparedPluginDistribution(record.installed(candidate, models.first, models.second)) {
+                if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) deleteTree(candidate)
+            }
         } catch (error: Throwable) {
             failure = error
             throw error
         } finally {
-            if (!publishedCandidate && Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+            if (!preparedCandidate && Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
                 try {
                     deleteTree(candidate)
                 } catch (cleanup: Throwable) {
@@ -134,6 +144,25 @@ internal class PluginDistributionStorage(private val root: Path) {
                 }
             }
         }
+    }
+
+    fun publish(prepared: PreparedPluginDistribution): InstalledPluginDistribution {
+        prepared.requireOpen()
+        val content = prepared.content
+        verifyPreparationArchive(content.directory.resolve("archive.zip"), content.archiveLength, content.archiveSha256)
+        Files.createDirectories(published)
+        val destination = published.resolve(content.archiveSha256)
+        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) return read(destination).also {
+            require(it.archiveLength == content.archiveLength) { "Distribution content identity differs" }
+        }
+        require(content.directory.parent == staging) { "Prepared distribution is not owned by this store" }
+        Files.move(content.directory, destination, StandardCopyOption.ATOMIC_MOVE)
+        return content.copy(directory = destination).also { prepared.content = it }
+    }
+
+    private fun verifyPreparationArchive(path: Path, length: Long, sha256: String) {
+        requireRegular(path)
+        require(Files.size(path) == length && digest(path) == sha256) { "Prepared distribution content identity changed" }
     }
 
     fun inventory(): List<InstalledPluginDistribution> {

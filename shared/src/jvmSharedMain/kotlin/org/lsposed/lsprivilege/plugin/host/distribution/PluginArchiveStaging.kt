@@ -117,7 +117,7 @@ internal class PluginArchiveStager(private val root: Path) {
         maximumLength: Long,
         isCanceled: () -> Boolean = { false },
         onProgress: (Long) -> Unit = {},
-    ): FixedPluginArchive = PluginStoreTransactionLock.withLock(root) {
+    ): FixedPluginArchive {
         require(maximumLength >= 0) { "plugin archive length limit must not be negative" }
         source.expectedLength?.let { expected ->
             require(expected >= 0) { "expected plugin archive length must not be negative" }
@@ -129,12 +129,15 @@ internal class PluginArchiveStager(private val root: Path) {
             }
         }
         source.expectedSha256?.let(::requireSha256)
-        recoverAbandonedUnlocked()
-        Files.createDirectories(stagingRoot)
         val token = UUID.randomUUID().toString()
-        val transactionRoot = Files.createDirectory(stagingRoot.resolve(token))
+        val transactionRoot = PluginStoreTransactionLock.withLock(root) {
+            recoverAbandonedUnlocked()
+            Files.createDirectories(stagingRoot)
+            Files.createDirectory(stagingRoot.resolve(token)).also {
+                activeTokens.computeIfAbsent(normalizedRoot) { ConcurrentHashMap.newKeySet() }.add(token)
+            }
+        }
         val archive = transactionRoot.resolve("archive.glplugin.zip")
-        activeTokens.computeIfAbsent(normalizedRoot) { ConcurrentHashMap.newKeySet() }.add(token)
         try {
             atomicWrite(transactionRoot.resolve("state"), "WRITING\n".encodeToByteArray())
             val digest = MessageDigest.getInstance("SHA-256")
@@ -203,10 +206,12 @@ internal class PluginArchiveStager(private val root: Path) {
                 "READY\nlength=$length\nsha256=$sha256\n".encodeToByteArray(),
             )
             FileChannel.open(transactionRoot, StandardOpenOption.READ).use { it.force(true) }
-            FixedPluginArchive(archive, length, sha256, source.fact, token, this)
+            return FixedPluginArchive(archive, length, sha256, source.fact, token, this)
         } catch (error: Throwable) {
-            activeTokens[normalizedRoot]?.remove(token)
-            if (Files.exists(transactionRoot)) deleteTree(transactionRoot)
+            PluginStoreTransactionLock.withLock(root) {
+                activeTokens[normalizedRoot]?.remove(token)
+                if (Files.exists(transactionRoot)) deleteTree(transactionRoot)
+            }
             throw error
         }
     }

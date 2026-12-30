@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -53,6 +54,13 @@ fun LSPrivilegeAppRoot(
     val appSettings = uiState.appSettings
     val uiMode = uiState.uiMode
     val navigator = rememberNavigator(Route.Main)
+    val installation by uiCompositionOwner.pluginInstallationState.collectAsStateWithLifecycle()
+    LaunchedEffect(installation.phase) {
+        if (installation.phase == org.lsposed.lsprivilege.PluginInstallationPhase.Draft ||
+            installation.phase == org.lsposed.lsprivilege.PluginInstallationPhase.Failed) {
+            navigator.push(Route.PluginInstallation)
+        }
+    }
     val renderNavigation = remember {
         movableContentOf<@Composable () -> Unit> { content -> content() }
     }
@@ -96,7 +104,13 @@ fun LSPrivilegeAppRoot(
                 NavDisplay(
                     backStack = navigator.backStack,
                     effects = NavDisplayEffects(cornerClipRadius = rememberNavSystemCornerRadius()),
-                    onBack = { navigator.pop() },
+                    onBack = {
+                        if (navigator.current() == Route.PluginInstallation &&
+                            installation.phase != org.lsposed.lsprivilege.PluginInstallationPhase.Submitting) {
+                            uiCompositionOwner.cancelPluginInstallation()
+                        }
+                        navigator.pop()
+                    },
                 ) {
                     entry<Route.Main>(swipeDismiss = swipeDismiss) { mainScreenEntry() }
                     entry<Route.About>(swipeDismiss = swipeDismiss) { AboutScreen() }
@@ -114,6 +128,12 @@ fun LSPrivilegeAppRoot(
                     }
                     entry<Route.PluginSelectionManagement>(swipeDismiss = NavSwipeDirection.None) { route ->
                         org.lsposed.lsprivilege.ui.screen.plugin.PluginEntryScreen(ordinaryPage = false, managementTarget = route.target)
+                    }
+                    entry<Route.PluginInstallation>(swipeDismiss = NavSwipeDirection.None) {
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginInstallationScreen()
+                    }
+                    entry<Route.PluginInstallationDetails>(swipeDismiss = NavSwipeDirection.None) { route ->
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginInstallationScreen(detail = route.kind)
                     }
                     entry<Route.PluginRepository>(swipeDismiss = swipeDismiss) {
                         org.lsposed.lsprivilege.ui.screen.plugin.PluginRepositoryScreen()

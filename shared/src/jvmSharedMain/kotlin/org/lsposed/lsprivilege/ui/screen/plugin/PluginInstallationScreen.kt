@@ -1,0 +1,224 @@
+package org.lsposed.lsprivilege.ui.screen.plugin
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import org.lsposed.lsprivilege.*
+import org.lsposed.lsprivilege.shared.generated.resources.*
+import org.lsposed.lsprivilege.ui.component.BackTopBar
+import org.lsposed.lsprivilege.ui.component.CheckListItem
+import org.lsposed.lsprivilege.ui.component.ChoiceListItem
+import org.lsposed.lsprivilege.ui.component.SelectionField
+import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
+import org.lsposed.lsprivilege.ui.kit.LocalUiKit
+import org.lsposed.lsprivilege.ui.navigation3.Route
+import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
+
+@Composable
+fun PluginInstallationScreen(detail: String? = null) {
+    val owner = LocalUiCompositionOwner.current
+    val state by owner.pluginInstallationState.collectAsStateWithLifecycle()
+    if (detail == null && state.candidates.isNotEmpty() && state.phase in setOf(
+        PluginInstallationPhase.Draft, PluginInstallationPhase.Checking, PluginInstallationPhase.Checked,
+    )) {
+        SideEffect { owner.markPluginInstallationPresented() }
+    }
+    val managed = (owner.pluginManagementState() as? PluginManagementUiState.Ready)?.plugins.orEmpty()
+    val labels = managed.associate { it.key to "${it.name} · ${it.coordinate} · ${it.versionName} · ${it.identity}" } +
+        state.candidates.associate { it.key to "${it.name} · ${it.coordinate} · ${it.versionName} · ${it.versionCode}" }
+    val navigator = LocalNavigator.current
+    val kit = LocalUiKit.current
+    val scope = rememberCoroutineScope()
+    val failureDialog = rememberConfirmDialog()
+    val failureTitle = stringResource(Res.string.plugin_command_failed)
+    val busy = state.phase in setOf(PluginInstallationPhase.Preparing, PluginInstallationPhase.Checking, PluginInstallationPhase.Submitting)
+    fun back() {
+        if (detail != null) navigator.pop()
+        else {
+            if (state.phase != PluginInstallationPhase.Submitting) owner.cancelPluginInstallation()
+            navigator.pop()
+        }
+    }
+    kit.Page(topBar = { BackTopBar(stringResource(Res.string.install_assistant), ::back) }, bottomBar = {}) {
+        LazyColumn(
+            Modifier.fillMaxSize().testTag(if (detail == null) "plugin.installation" else "plugin.installation.$detail").navigationBarsPadding().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item("phase") {
+                kit.Body(stringResource(when (state.phase) {
+                    PluginInstallationPhase.Empty -> Res.string.install_empty
+                    PluginInstallationPhase.Preparing -> Res.string.install_preparing
+                    PluginInstallationPhase.Draft -> Res.string.install_draft
+                    PluginInstallationPhase.Checking -> Res.string.install_checking
+                    PluginInstallationPhase.Checked -> Res.string.install_checked
+                    PluginInstallationPhase.Submitting -> Res.string.install_submitting
+                    PluginInstallationPhase.Finished -> Res.string.install_finished
+                    PluginInstallationPhase.Failed -> Res.string.install_failed
+                }), Modifier)
+                state.failure?.let { kit.Banner(it) }
+            }
+            if (detail == null) {
+                items(state.candidates, key = { it.key }) { candidate ->
+                    val selection = state.selections.singleOrNull { it.candidateKey == candidate.key }
+                    kit.Section(candidate.name) {
+                        kit.Body(candidate.coordinate, Modifier)
+                        kit.Body("${candidate.versionName} · ${candidate.versionCode}", Modifier)
+                        kit.Body("${candidate.source} · ${candidate.platform}", Modifier)
+                        if (candidate.alreadyInstalled) kit.Body(stringResource(Res.string.install_already_installed), Modifier)
+                        if (candidate.withdrawn) kit.Banner(stringResource(Res.string.install_withdrawn))
+                        if (selection != null) {
+                            CheckListItem(stringResource(Res.string.install_select), checked = selection.selected,
+                                enabled = !busy, modifier = Modifier.testTag("plugin.installation.select.${candidate.key}")) {
+                                owner.updatePluginInstallationSelection(selection.copy(selected = it))
+                            }
+                            val old = candidate.existing.singleOrNull { it.key == selection.replaceKey }
+                            if (candidate.existing.isNotEmpty()) {
+                                if (!busy) SelectionField(
+                                    title = stringResource(Res.string.install_operation),
+                                    items = listOf(stringResource(Res.string.install_keep_both)) + candidate.existing.map {
+                                        "${it.versionName} · ${it.versionCode} · ${it.identity}"
+                                    },
+                                    selectedIndex = candidate.existing.indexOfFirst { it.key == selection.replaceKey } + 1,
+                                    placeholder = stringResource(Res.string.install_choose_previous),
+                                    onSelect = { index -> owner.updatePluginInstallationSelection(selection.copy(
+                                        replaceKey = candidate.existing.getOrNull(index - 1)?.key,
+                                        enabled = candidate.existing.getOrNull(index - 1)?.enabled ?: candidate.bundled,
+                                    )) },
+                                )
+                                kit.Body(stringResource(when {
+                                    old == null -> Res.string.install_keep_both
+                                    candidate.versionCode > old.versionCode -> Res.string.install_upgrade
+                                    candidate.versionCode < old.versionCode -> Res.string.install_downgrade
+                                    else -> Res.string.install_replace_same
+                                }), Modifier)
+                                if (old != null) kit.Body("${old.versionName} · ${old.versionCode} → ${candidate.versionName} · ${candidate.versionCode}", Modifier)
+                            }
+                            CheckListItem(stringResource(Res.string.install_enable_after), checked = selection.enabled,
+                                enabled = !busy && selection.selected && old == null,
+                                modifier = Modifier.testTag("plugin.installation.enable.${candidate.key}")) {
+                                owner.updatePluginInstallationSelection(selection.copy(enabled = it))
+                            }
+                        }
+                        state.check?.let { check ->
+                            val impacts = check.impacts.filter { it.pluginKey == candidate.key }
+                            if (impacts.isNotEmpty()) kit.Body(stringResource(Res.string.install_impacts, impacts.distinctBy { listOf(it.domainId, it.entry, it.contract) }.size), Modifier)
+                            check.materialFailures[candidate.key]?.let { kit.Banner(it) }
+                        }
+                    }
+                }
+                state.check?.let { check ->
+                    item("summary") {
+                        kit.Banner(stringResource(if (check.materialFailures.isNotEmpty()) Res.string.install_blocked
+                            else if (check.needsRiskConfirmation) Res.string.install_risks else Res.string.install_no_known_issues),
+                            warn = check.materialFailures.isNotEmpty() || check.needsRiskConfirmation)
+                        check.materialFailures.forEach { (key, reason) -> kit.Body("${labels[key] ?: key}: $reason", Modifier) }
+                        kit.Body(stringResource(Res.string.install_coverage, check.checkedEntries,
+                            check.impacts.count { it.status == PluginInstallationImpactStatus.Unknown || it.status == PluginInstallationImpactStatus.NotChecked }), Modifier)
+                        ChoiceListItem(stringResource(Res.string.install_impacts, check.impacts.distinctBy { listOf(it.pluginKey, it.domainId, it.entry, it.contract) }.size), null) { navigator.push(Route.PluginInstallationDetails("impacts")) }
+                        ChoiceListItem(stringResource(Res.string.install_declarations, check.declarations.distinctBy { listOf(it.pluginKey, it.kind, it.id) }.size), null) { navigator.push(Route.PluginInstallationDetails("declarations")) }
+                        ChoiceListItem(stringResource(Res.string.install_dependencies, check.dependencies.distinctBy { listOf(it.pluginKey, it.kind, it.id) }.size), null) { navigator.push(Route.PluginInstallationDetails("dependencies")) }
+                        if (check.needsRiskConfirmation) {
+                            kit.Body(stringResource(Res.string.install_confirm_risks), Modifier)
+                            check.impacts.distinctBy { it.pluginKey }.forEach { impact ->
+                                kit.Body(labels[impact.pluginKey] ?: impact.pluginKey, Modifier)
+                            }
+                        }
+                    }
+                }
+                items(state.results, key = { "result:${it.candidateKey}" }) { result ->
+                    kit.Section(state.candidates.singleOrNull { it.key == result.candidateKey }?.name ?: result.candidateKey) {
+                        kit.Body(stringResource(if (result.completed) Res.string.install_item_completed else Res.string.install_item_incomplete), Modifier)
+                        kit.Body(stringResource(Res.string.install_actual_result, stringResource(if (result.published) Res.string.install_yes else Res.string.install_no), stringResource(if (result.enabled) Res.string.install_yes else Res.string.install_no), stringResource(if (result.inDefaultDomain) Res.string.install_yes else Res.string.install_no)), Modifier)
+                        result.diagnostic?.let { kit.Banner(it) }
+                    }
+                }
+                item("actions") {
+                    if (state.canConfirm) {
+                        kit.PrimaryButton(stringResource(if (state.check?.needsRiskConfirmation == true) Res.string.install_confirm_anyway else Res.string.install_confirm), true) {
+                            owner.confirmPluginInstallation(acceptRisks = state.check?.needsRiskConfirmation == true)
+                        }
+                    } else if (state.candidates.isNotEmpty() &&
+                        (state.phase != PluginInstallationPhase.Finished || state.selections.any { it.selected })) {
+                        kit.PrimaryButton(stringResource(if (state.phase == PluginInstallationPhase.Finished)
+                            Res.string.install_recheck_remaining else Res.string.install_check),
+                            !busy && state.selections.any { it.selected }) {
+                            scope.launch {
+                                try {
+                                    owner.checkPluginInstallation()
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    failureDialog.showConfirm(failureTitle, failure.message ?: failure.javaClass.simpleName)
+                                }
+                            }
+                        }
+                    }
+                    if (state.phase == PluginInstallationPhase.Submitting) {
+                        kit.SecondaryButton(stringResource(Res.string.install_cancel_submission), true) {
+                            owner.cancelPluginInstallation()
+                        }
+                    }
+                    kit.SecondaryButton(stringResource(if (busy && state.phase != PluginInstallationPhase.Submitting) Res.string.install_cancel else Res.string.install_back), true, ::back)
+                }
+            } else {
+                val check = state.check
+                if (detail == "impacts") items(check?.impacts.orEmpty()) { impact ->
+                    kit.Section(impact.contract ?: impact.entry) {
+                        kit.Body(labels[impact.pluginKey] ?: impact.pluginKey, Modifier)
+                        kit.Body("${impact.domainId} · ${impact.entry}", Modifier)
+                        kit.Banner(stringResource(when (impact.status) {
+                            PluginInstallationImpactStatus.UnchangedFailure -> Res.string.install_existing_failure
+                            PluginInstallationImpactStatus.NeedsSelection -> Res.string.install_needs_selection
+                            PluginInstallationImpactStatus.Unavailable -> Res.string.install_unavailable
+                            PluginInstallationImpactStatus.Unknown -> Res.string.install_unknown
+                            PluginInstallationImpactStatus.ChangedContributions -> Res.string.install_contributions
+                            PluginInstallationImpactStatus.NotChecked -> Res.string.install_not_checked
+                        }))
+                        InstallationDetail(impact.before, impact.after)
+                    }
+                } else items(if (detail == "declarations") check?.declarations.orEmpty() else check?.dependencies.orEmpty()) { change ->
+                    kit.Section(change.id) {
+                        kit.Body("${labels[change.pluginKey] ?: change.pluginKey} · ${change.kind}", Modifier)
+                        kit.Body(when (change.change) {
+                            "added" -> stringResource(Res.string.install_added)
+                            "removed" -> stringResource(Res.string.install_removed)
+                            "changed" -> stringResource(Res.string.install_changed)
+                            else -> change.change
+                        }, Modifier)
+                        InstallationDetail(change.before, change.after)
+                    }
+                }
+                item("return") { kit.SecondaryButton(stringResource(Res.string.install_back_summary), true) { navigator.pop() } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstallationDetail(before: String?, after: String?) {
+    val kit = LocalUiKit.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    kit.TextAction(stringResource(if (expanded) Res.string.install_hide_details else Res.string.install_show_details)) { expanded = !expanded }
+    if (expanded) Column {
+        kit.Body(stringResource(Res.string.install_before, before ?: "—"), Modifier)
+        kit.Body(stringResource(Res.string.install_after, after ?: "—"), Modifier)
+    }
+}

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 import org.lsposed.lsprivilege.shared.generated.resources.Res
 import org.lsposed.lsprivilege.shared.generated.resources.action
+import org.lsposed.lsprivilege.shared.generated.resources.plugin_install_bundled
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_install_archive
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_repository
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort
@@ -118,6 +119,7 @@ fun PluginPageMiuix(
     onOpenRepository: (() -> Unit)?,
     onRefresh: () -> Unit,
     onInstall: (() -> Unit)?,
+    onInstallBundled: (() -> Unit)? = null,
     onToggle: ((String, Boolean) -> Unit)?,
     onOpenDetails: (String) -> Unit,
     onUninstall: ((String) -> Unit)?,
@@ -154,6 +156,13 @@ fun PluginPageMiuix(
                                 icon = MiuixIcons.Symbol.Sort1.toImageVector(),
                                 contentDescription = stringResource(Res.string.plugin_sort),
                             ) { dismiss ->
+                                if (onInstallBundled != null) {
+                                    GlassPopupItem(
+                                        text = stringResource(Res.string.plugin_install_bundled),
+                                        selected = false,
+                                        onClick = { dismiss(); onInstallBundled() },
+                                    )
+                                }
                                 PluginSort.entries.forEach { option ->
                                     GlassPopupItem(
                                         text = pluginSortLabel(option),

@@ -93,7 +93,7 @@ internal object PhysicalRunCarrierCodec {
         enabled = input.management.enabled.map { it.wire() }, withdrawn = input.management.withdrawn.map { it.wire() },
         eligible = input.eligibleFeatures.map { it.wire() },
         excluded = input.excluded.map { PhysicalFeatureExclusionDescriptor(it.installation.wire(), it.reason.name) },
-        features = input.features.filter { it.installation in input.eligibleFeatures }.map { feature ->
+        features = capturedMaterialFeatures(input).map { feature ->
             PhysicalFeatureDescriptor(feature.installation.wire(), feature.archiveLength, feature.featureJson,
                 feature.bundles.map { bundle -> PhysicalBundleDescriptor(bundle.id, bundle.sha256, bundle.size, bundle.relativePath,
                     bundle.declarationState, runtimeModuleLocation(feature.installation.release, bundle.module.id, bundle.sha256)) }, feature.origin)
@@ -114,7 +114,7 @@ internal fun PhysicalRunDescriptor.inputFacts(): Map<String, Pair<Long, String>>
         require(graph.callerDeclaration != null) { "Incomplete plugin execution identity" }
         ExecutionDomain.valueOf(graph.domain.executionDomain)
         require(graph.features.map { it.identity }.distinct().size == graph.features.size) { "Repeated frozen plugin release" }
-        require(graph.eligible.distinct().size == graph.eligible.size && graph.features.map { it.identity }.toSet() == graph.eligible.toSet()) { "Incomplete eligible plugin release set" }
+        require(graph.eligible.distinct().size == graph.eligible.size && graph.features.map { it.identity }.toSet().containsAll(graph.eligible)) { "Incomplete eligible plugin release set" }
         graph.features.forEach { feature ->
         add(feature.inputId, feature.archiveLength, feature.identity.archiveSha256)
         require(feature.bundles.map { it.id }.distinct().size == feature.bundles.size) { "Repeated release module" }
@@ -153,7 +153,11 @@ internal fun PhysicalGraphDescriptor.preparationInput(sources: Map<String, Path>
                     sources.getValue(bundle.inputId), bundle.declarations, description, module, feature.identity.archiveSha256)
             }, feature.origin) }, eligibleIdentities,
         excluded.map { StandardFeatureExclusion(it.installation.identity(), StandardFeatureExclusionReason.valueOf(it.reason)) },
-        requireNotNull(callerDeclaration))
+        requireNotNull(callerDeclaration)).also { input ->
+            require(capturedMaterialFeatures(input).map { it.installation }.toSet() == input.features.map { it.installation }.toSet()) {
+                "Frozen graph has unrelated material Features"
+            }
+        }
 }
 
 internal fun physicalPreparationFromCarrier(runId: String, descriptor: PhysicalRunDescriptor,

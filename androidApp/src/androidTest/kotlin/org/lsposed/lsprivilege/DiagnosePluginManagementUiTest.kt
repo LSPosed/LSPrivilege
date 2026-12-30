@@ -53,6 +53,89 @@ class DiagnosePluginManagementUiTest {
     @Test
     fun miuixSettingsAndThemeKeepHostPreferences() = settingsAndThemeKeepHostPreferences(UiMode.Miuix)
 
+    @Test
+    fun materialInstallationAssistantChecksRealDiagnoseAndCancels() = installationAssistant(UiMode.Material)
+
+    @Test
+    fun miuixInstallationAssistantChecksRealDiagnoseAndCancels() = installationAssistant(UiMode.Miuix)
+
+    private fun installationAssistant(mode: UiMode) {
+        val app = compose.activity.application as LSPrivilegeApp
+        runBlocking { app.container.initialize() }
+        app.cancelPluginInstallation()
+        val renderer = mutableStateOf(mode)
+        val archive = File.createTempFile("diagnose-install-ui-", ".zip", File(app.cacheDir, "logs").apply { mkdirs() })
+        val index = JSONObject(app.assets.open("lsprivilege-plugins/index.json").bufferedReader().use { it.readText() })
+            .getJSONArray("archives")
+        val archivePath = (0 until index.length()).map(index::getString).single { asset ->
+            java.util.zip.ZipInputStream(app.assets.open(asset)).use { zip ->
+                generateSequence { zip.nextEntry }.filter { !it.isDirectory }.map { it.name }.toList() ==
+                    listOf("org/lsposed/lsprivilege/firstparty/diagnose/1.0.0/diagnose-1.0.0-android.jar")
+            }
+        }
+        app.assets.open(archivePath).use { input ->
+            archive.outputStream().use(input::copyTo)
+        }
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.lsprivilege.fileprovider", archive).toString()
+        try {
+            runBlocking { app.preparePluginInstallation(uri) }
+            app.pluginInstallationState.value.selections.forEach {
+                app.updatePluginInstallationSelection(it.copy(selected = true))
+            }
+            val candidates = app.pluginInstallationState.value.candidates
+            org.junit.Assert.assertTrue(candidates.any { it.coordinate == "org.lsposed.lsprivilege.firstparty:diagnose" })
+            compose.setContent {
+                val navigator = org.lsposed.lsprivilege.ui.navigation3.rememberNavigator(org.lsposed.lsprivilege.ui.navigation3.Route.Main)
+                CompositionLocalProvider(
+                    LocalUiCompositionOwner provides app,
+                    LocalUiMode provides renderer.value,
+                    org.lsposed.lsprivilege.ui.navigation3.LocalNavigator provides navigator,
+                    org.lsposed.lsprivilege.ui.kit.LocalUiKit provides
+                        if (renderer.value == UiMode.Material) org.lsposed.lsprivilege.ui.kit.MaterialKit else org.lsposed.lsprivilege.ui.kit.MiuixKit,
+                ) {
+                    LSPrivilegeAppTheme(uiMode = renderer.value) {
+                        top.yukonga.miuix.kmp.nav.core.NavDisplay(backStack = navigator.backStack, onBack = { navigator.pop() }) {
+                            entry<org.lsposed.lsprivilege.ui.navigation3.Route.Main> {
+                                org.lsposed.lsprivilege.ui.screen.plugin.PluginInstallationScreen()
+                            }
+                            entry<org.lsposed.lsprivilege.ui.navigation3.Route.PluginInstallationDetails> { route ->
+                                org.lsposed.lsprivilege.ui.screen.plugin.PluginInstallationScreen(detail = route.kind)
+                            }
+                        }
+                    }
+                }
+            }
+            compose.onNodeWithTag("plugin.installation").performScrollToNode(hasText("Check installation impact") or hasText("检查安装影响"))
+            compose.onNode(hasText("Check installation impact") or hasText("检查安装影响")).performClick()
+            compose.waitUntil(30_000) { app.pluginInstallationState.value.phase == PluginInstallationPhase.Checked }
+            val checked = requireNotNull(app.pluginInstallationState.value.check)
+            org.junit.Assert.assertTrue(checked.materialFailures.isEmpty())
+            org.junit.Assert.assertTrue(app.pluginInstallationState.value.canConfirm)
+            compose.waitForIdle()
+            requireNotNull(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()).let { bitmap ->
+                File(app.cacheDir, "logs/installation-assistant-${mode.value}.png").outputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+                bitmap.recycle()
+            }
+            compose.runOnIdle { renderer.value = if (mode == UiMode.Material) UiMode.Miuix else UiMode.Material }
+            compose.waitForIdle()
+            org.junit.Assert.assertSame(checked, app.pluginInstallationState.value.check)
+            compose.runOnIdle { renderer.value = mode }
+            compose.onNodeWithTag("plugin.installation").performScrollToNode(hasText("Operation and contract changes", substring = true) or hasText("Operation 和 contract 变更", substring = true))
+            compose.onNode(hasText("Operation and contract changes", substring = true) or hasText("Operation 和 contract 变更", substring = true)).performClick()
+            compose.onNodeWithTag("plugin.installation.declarations").performScrollToNode(hasText("Back to installation summary") or hasText("返回安装汇总"))
+            compose.onNode(hasText("Back to installation summary") or hasText("返回安装汇总")).performClick()
+            org.junit.Assert.assertSame(checked, app.pluginInstallationState.value.check)
+            compose.onNodeWithTag("plugin.installation").performScrollToNode(hasText("Back to plugins") or hasText("返回插件"))
+            compose.onNode(hasText("Back to plugins") or hasText("返回插件")).performClick()
+            compose.waitUntil(10_000) { app.pluginInstallationState.value.phase == PluginInstallationPhase.Empty }
+        } finally {
+            app.cancelPluginInstallation()
+            archive.delete()
+        }
+    }
+
     private fun settingsAndThemeKeepHostPreferences(mode: UiMode) {
         val app = compose.activity.application as LSPrivilegeApp
         runBlocking { app.container.initialize() }
@@ -253,7 +336,14 @@ class DiagnosePluginManagementUiTest {
         app.assets.open(archivePath).use { input -> archive.outputStream().use(input::copyTo) }
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.lsprivilege.fileprovider", archive).toString()
         try {
-            runBlocking { app.installPlugin(uri); app.setPluginEnabled(original.key, false) }
+            runBlocking {
+                app.preparePluginInstallation(uri)
+                app.pluginInstallationState.value.selections.forEach { app.updatePluginInstallationSelection(it.copy(selected = true)) }
+                app.checkPluginInstallation()
+                requireNotNull(app.confirmPluginInstallation(acceptRisks = true)).let { it.join() }
+                app.cancelPluginInstallation()
+                app.setPluginEnabled(original.key, false)
+            }
             compose.waitUntil(10_000) { diagnose()?.let { !it.enabled && !it.withdrawn } == true }
             compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag("plugin.card.${original.key}"))
             compose.onNodeWithTag("plugin.card.${original.key}").performClick()
@@ -278,7 +368,11 @@ class DiagnosePluginManagementUiTest {
             compose.onNodeWithTag("plugin.uninstall.${original.key}", useUnmergedTree = true).assertDoesNotExist()
         } finally {
             runBlocking {
-                app.installPlugin(uri)
+                app.preparePluginInstallation(uri)
+                app.pluginInstallationState.value.selections.forEach { app.updatePluginInstallationSelection(it.copy(selected = true)) }
+                app.checkPluginInstallation()
+                requireNotNull(app.confirmPluginInstallation(acceptRisks = true)).let { it.join() }
+                app.cancelPluginInstallation()
                 if (original.withdrawn) app.uninstallPlugin(original.key)
                 else app.setPluginEnabled(original.key, original.enabled)
             }

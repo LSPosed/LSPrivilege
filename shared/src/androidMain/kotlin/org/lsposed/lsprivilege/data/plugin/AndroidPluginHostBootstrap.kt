@@ -366,7 +366,6 @@ internal class AndroidPluginHostBootstrap(
     }
 
     fun open(): PluginHostBootstrapState {
-        importBundled()
         return openPreparedHost()
     }
 
@@ -400,12 +399,103 @@ internal class AndroidPluginHostBootstrap(
         PluginManager(runtimeRoot()).deleteRepositoryConfig(repositoryId, expectedRevision ?: 0L)
     }
 
-    internal fun installPlugin(uri: String, isCanceled: () -> Boolean) {
-        PluginManager(runtimeRoot()).installDistribution(
-            AndroidContentUriPluginArchiveSource(context.contentResolver, android.net.Uri.parse(uri)),
-            isCanceled = isCanceled,
-        )
+    internal fun preparePluginInstallation(uri: String, isCanceled: () -> Boolean): org.lsposed.lsprivilege.plugin.host.PreparedPluginInstallation =
+        org.lsposed.lsprivilege.plugin.host.PreparedPluginInstallation(listOf(PluginManager(runtimeRoot()).prepareInstallation(
+            AndroidContentUriPluginArchiveSource(context.contentResolver, android.net.Uri.parse(uri)), isCanceled)))
+
+    internal fun prepareBundledInstallation(isCanceled: () -> Boolean): org.lsposed.lsprivilege.plugin.host.PreparedPluginInstallation {
+        val manager = PluginManager(runtimeRoot())
+        val prepared = arrayListOf<org.lsposed.lsprivilege.plugin.host.distribution.PreparedPluginDistribution>()
+        try {
+            BundledPluginArchiveIndex.parse(context.assets.open("lsprivilege-plugins/index.json").bufferedReader().use { it.readText() })
+                .forEach { asset ->
+                    val source = object : org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSource {
+                        override val fact = PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)
+                        override val expectedLength: Long? = null
+                        override val expectedSha256: String? = null
+                        override fun openStream() = context.assets.open(asset)
+                    }
+                    prepared += manager.prepareInstallation(source, isCanceled)
+                }
+            return org.lsposed.lsprivilege.plugin.host.PreparedPluginInstallation(prepared)
+        } catch (failure: Throwable) {
+            prepared.asReversed().forEach { runCatching(it::close).onFailure(failure::addSuppressed) }
+            throw failure
+        }
     }
+
+    internal fun installationCandidates(prepared: org.lsposed.lsprivilege.plugin.host.PreparedPluginInstallation):
+        List<org.lsposed.lsprivilege.PluginInstallationCandidate> {
+        val snapshot = managementSnapshot()
+        val defaultDomain = (PluginManager(runtimeRoot()).standardDomain("default-app-uid") as?
+            org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Valid)?.stored?.record
+        val state = when (val value = snapshot.standardFeatureManagement) {
+            org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic.Missing -> org.lsposed.lsprivilege.plugin.host.FeatureManagementState()
+            is org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic.Valid -> value.state
+            is org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic.Corrupt -> error(value.reason)
+        }
+        fun description(distribution: org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution,
+            identity: org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity) = distribution.bundleFor(identity.release,
+                distribution.releases.single { it.identity == identity.release }.moduleIds.first()).description
+        val installed = snapshot.standardDistributions.flatMap { distribution -> distribution.releases.map { release ->
+            org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(distribution.archiveSha256, release.identity) to distribution
+        } }.toMap()
+        return prepared.inventory.flatMap { distribution -> distribution.releases.map { release ->
+            val identity = org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(distribution.archiveSha256, release.identity)
+            val model = description(distribution, identity)
+            val existing = installed.filter { (old, archive) ->
+                val incompleteReplacement = identity in installed && identity !in state.withdrawn && defaultDomain?.let { domain ->
+                    old in domain.visibleFeatures || domain.caller?.installation == old || domain.configurations.keys.any { it.installation == old } ||
+                        domain.selections.any { it.caller.installation == old || it.implementation.installation == old }
+                } == true
+                old != identity && (old !in state.withdrawn || incompleteReplacement) &&
+                old.release.groupId == identity.release.groupId && old.release.artifactId == identity.release.artifactId &&
+                old.release.variant == identity.release.variant && description(archive, old).target.platform == model.target.platform
+            }.map { (old, archive) ->
+                val previous = description(archive, old)
+                org.lsposed.lsprivilege.PluginInstallationExisting(org.lsposed.lsprivilege.plugin.host.installationKey(old),
+                    org.lsposed.lsprivilege.plugin.host.projectIdentity(old.release, old.archiveSha256),
+                    previous.presentation.versionName ?: old.release.version, previous.presentation.versionCode,
+                    if (old in state.withdrawn) identity in state.enabled else old in state.enabled, old in state.withdrawn)
+            }.sortedBy { it.key }
+            org.lsposed.lsprivilege.PluginInstallationCandidate(org.lsposed.lsprivilege.plugin.host.installationKey(identity),
+                org.lsposed.lsprivilege.plugin.host.projectIdentity(identity.release, identity.archiveSha256),
+                model.presentation.displayName ?: identity.release.artifactId, "${identity.release.groupId}:${identity.release.artifactId}",
+                model.presentation.versionName ?: identity.release.version, model.presentation.versionCode, model.target.platform,
+                distribution.source?.kind?.name ?: "UNKNOWN", distribution.source?.kind == PluginArchiveSourceKind.BUNDLED,
+                identity in installed && identity !in state.withdrawn, identity in state.withdrawn, existing)
+        } }
+    }
+
+    internal fun checkInstallation(prepared: org.lsposed.lsprivilege.plugin.host.PreparedPluginInstallation,
+        choices: List<org.lsposed.lsprivilege.PluginInstallationSelection>, isCanceled: () -> Boolean):
+        org.lsposed.lsprivilege.plugin.host.CheckedPluginInstallation {
+        val all = (prepared.inventory + PluginManager(runtimeRoot()).distributionInventory()).flatMap { distribution -> distribution.releases.map {
+            org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(distribution.archiveSha256, it.identity)
+        } }.associateBy { org.lsposed.lsprivilege.plugin.host.installationKey(it) }
+        val selected = choices.filter { it.selected }.map { choice -> org.lsposed.lsprivilege.plugin.host.FeatureInstallationChoice(
+            all.getValue(choice.candidateKey), choice.replaceKey?.let(all::getValue), choice.enabled) }
+        val parent = runtimeRoot().resolve("installation-checks")
+        Files.createDirectories(parent)
+        fun directory(): Path {
+            if (isCanceled()) throw java.util.concurrent.CancellationException("Installation check canceled")
+            return Files.createTempDirectory(parent, "check-")
+        }
+        return PluginManager(runtimeRoot()).checkInstallation(prepared, selected,
+            validateMaterials = { input -> org.lsposed.lsprivilege.plugin.host.validateAndroidInstallationMaterials(input,
+                directory(), context.codeCacheDir.toPath().resolve("plugin-dex"), androidPluginHostAbi()) },
+            inspect = { input ->
+                var result = emptyList<org.lsposed.lsprivilege.plugin.host.InstallationEntryFact>()
+                org.lsposed.lsprivilege.plugin.host.inspectAndroidInstallation(input, directory(),
+                    context.codeCacheDir.toPath().resolve("plugin-dex"), androidPluginHostAbi()) { plan ->
+                    result = org.lsposed.lsprivilege.plugin.host.inspectInstallationEntries(plan, input.domain.record.selections)
+                }
+                result
+            })
+    }
+
+    internal fun commitInstallation(checked: org.lsposed.lsprivilege.plugin.host.CheckedPluginInstallation,
+        isCanceled: () -> Boolean) = PluginManager(runtimeRoot()).commitInstallation(checked, isCanceled)
 
     internal fun setPluginEnabled(key: String, enabled: Boolean) {
         val manager = PluginManager(runtimeRoot())
@@ -457,7 +547,8 @@ internal class AndroidPluginHostBootstrap(
         val prepared = try {
             prepareCaller("default-app-uid")
         } catch (error: org.lsposed.lsprivilege.plugin.host.StandardPreparationException) {
-            if (error.code == org.lsposed.lsprivilege.plugin.host.StandardPreparationFailureCode.CALLER_NOT_SELECTED)
+            if (error.code in setOf(org.lsposed.lsprivilege.plugin.host.StandardPreparationFailureCode.CALLER_NOT_SELECTED,
+                    org.lsposed.lsprivilege.plugin.host.StandardPreparationFailureCode.DOMAIN_MISSING))
                 return PluginHostBootstrapState.NoCallerSelected
             return PluginHostBootstrapState.Unavailable("${error.code}: ${error.message}")
         }

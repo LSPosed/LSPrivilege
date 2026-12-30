@@ -8,7 +8,7 @@
 >
 ### Manifest 与联网接口增量
 
-唯一 SDK 的 presentation 输入与 KSP 发现的可选 PluginInfo，现已写入同一 plugin.conf；Host 严格解析后沿原精确工厂和捕获 Context 求值。列表和正常详情页共用管理投影及双主题组件。动态展示仅来自已经存在的准备 handle；查看详情不会创建业务实例。AppContainer 已在页面外持有准备 handle，插件 Action 与执行选择器共用精确选择命令，首页订阅同一 session 状态。versionCode 为必填 Long，作者和静态描述必填；运行操作栏经 component 固定在导航栏上方，正文滚动单独避让。此处描述源码接线；已配置域的交互证据见 gl-75t.4，首次安装的默认域接线仍待统一安装助理收口。
+唯一 SDK 的 presentation 输入与 KSP 发现的可选 PluginInfo，现已写入同一 plugin.conf；Host 严格解析后沿原精确工厂和捕获 Context 求值。列表和正常详情页共用管理投影及双主题组件。动态展示仅来自已经存在的准备 handle；查看详情不会创建业务实例。AppContainer 已在页面外持有准备 handle，插件 Action 与执行选择器共用精确选择命令，首页订阅同一 session 状态。versionCode 为必填 Long，作者和静态描述必填；运行操作栏经 component 固定在导航栏上方，正文滚动单独避让。此处描述源码接线；已配置域的交互证据见 gl-75t.4，首次安装由统一安装助理确认后接入默认 App 域，精确 caller 留给用户选择。
 
 ```mermaid
 flowchart LR
@@ -37,6 +37,24 @@ flowchart LR
 ```
 
 本体更新占位不发请求；设置诊断报告沿 AppContainer / UiCompositionOwner 查询上传端口，在双主题组件中显示不可上传原因，原保存／分享动作保留。打开报告入口不生成报告，上传接口不生成成功回执。真实网络行为仍为 TODO。插件页仓库入口现已进入正常子页，经原 AppContainer 的独立仓库状态读取原来源配置和缓存；配置编辑／删除沿原 revision 校验，发行详情保留精确来源身份。页面复用双主题 component，刷新只读本地，远程下载与安装暂不开放。本截面描述源码接线，不替代 Beads 中各项的验证和关闭证据。
+
+### 统一安装助理增量
+
+文件与内置材料进入原安装器的 prepare；暂存仅由本次对象释放，确认前不发布。原 Host 用同一类加载、provider 元数据与 BindingPlan 检查前后域视图，不创建业务实例。保存选择的精确实现退出域可用集合时明确要求重新选择；缺材料知识仍为未知。状态变化拒绝旧检查结果，部分完成可只检查和提交剩余项。旧运行仍持有原精确材料，包内未选 Feature 可以保留为代码依赖而不进入业务集合。网络下载仍为 TODO。
+
+```mermaid
+flowchart LR
+  Source[文件 / 内置 / 已下载材料] --> Prepared[原安装器 prepare / 暂存 owner]
+  Prepared --> Check[原 Manager 前后域视图]
+  Check --> Host[原 Android 准备 / BindingPlan]
+  Host --> UI[AppContainer / component 双主题助理]
+  UI --> Confirm[确认影响 / 原事实重核]
+  Confirm -->|状态变化| Check
+  Confirm -->|一致| Publish[原发布 / 启停与默认域更新]
+  Publish --> Result[逐项真实结果 / 剩余项重新检查]
+```
+
+源码边界与实际验证记录见 `gl-75t.8`，不以本图代替设备证据。
 
 ### 按入口 Operation 准备增量
 
