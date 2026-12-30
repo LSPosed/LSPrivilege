@@ -6,7 +6,7 @@ KMP UI与全量图标后续需求。当前修订纳入较新的用户裁定：Ho
 
 本次在同一 KMP UI 设计中取代旧 `I18nRegistry`/JSON Host catalog 目标，并保留 `jvmSharedMain`、Desktop actual 可延期和插件可不用 Fluent 的既有边界。原定义修订不自动授权实现；用户现已在步骤11关闭后明确启动步骤12 Android Host UI接线，复用现有非UI业务和双主题组件，Desktop保持后继范围。当前承诺、非目标与后继触发见同目录 design，旧纯 Markdown 计划只保留历史。
 
-本轮另将已获准非 UI Operation 选择能力细化为独立的 [冲突选择 UI](operation-choice-ui.md) 设计：插件页入口、运行就地提示及共用选择子页；真实作用范围、取消/候选失效和 Material/Miuix 对等。用户仅授权本轮设计与审查，生产实现待批准。
+本轮另将已获准非 UI Operation 选择能力细化为独立的 [冲突选择 UI](operation-choice-ui.md) 设计：插件页入口、运行就地提示及共用选择子页；相同精确候选一起选择、差异项逐项处理，保留真实作用范围、取消/候选失效和 Material/Miuix 对等；不新增持久偏好。用户仅授权本轮设计与审查，生产实现待批准。
 
 ## Capabilities
 

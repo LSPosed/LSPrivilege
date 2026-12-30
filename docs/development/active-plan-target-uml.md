@@ -27,7 +27,8 @@ flowchart LR
   Host --> Choice[受影响入口需要选择]
   Management[插件管理页 依赖与实现] --> Choice
   RunEntry[运行页就地需选择提示] --> Choice
-  Choice --> User[共用双主题完整选择子页]
+  Choice --> Group[同域同 caller 精确候选分组]
+  Group --> User[双主题一起选择 / 差异项逐项选择]
   User --> Recheck[原选择记录 / revision 重验]
   Recheck --> Host
   Host --> Return[返回来源 / 用户另行开始运行]
