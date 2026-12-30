@@ -143,13 +143,9 @@ internal class AndroidPluginHostBootstrap(
             org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(identity.archiveSha256, identity.release),
             module.moduleId, module.bundle.sha256, declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId,
         )
-        val domain = runtime?.runtime?.input?.domain ?: when (val diagnostic = manager.standardDomain("default-app-uid")) {
-            is org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Valid -> diagnostic.stored
-            org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Missing -> error("The Host domain is not configured")
-            is org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Corrupt -> error(diagnostic.reason)
-        }
-        return openPreparedRuntime(prepareCaller(domain.record.hostDomainId,
-            caller = caller, expectedRevision = runtime?.selectionRevision ?: domain.revision))
+        val hostDomainId = runtime?.runtime?.input?.domain?.record?.hostDomainId ?: "default-app-uid"
+        // A new selection captures the current domain; commit still checks that captured revision.
+        return openPreparedRuntime(prepareCaller(hostDomainId, caller = caller))
     }
 
     fun reloadAfterActivationChange(runtime: PluginHostRuntime): PluginHostBootstrapState {

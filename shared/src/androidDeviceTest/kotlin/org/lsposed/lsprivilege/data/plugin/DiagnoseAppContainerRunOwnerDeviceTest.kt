@@ -135,14 +135,17 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             assertEquals(1, container.pluginRunState.value.uiProfiles.size)
             assertEquals(container.pluginRunState.value.uiProfiles.single().exactRef, configuredProfile)
 
-            // A concurrent domain update invalidates the candidate's capture revision, not the old session.
+            // A newly ineligible candidate fails without invalidating the already captured session.
             val stored = (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored
-            manager.putStandardDomain(stored.record, stored.revision)
+            val excluded = manager.putStandardDomain(
+                StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, emptySet()), stored.revision,
+            )
             assertTrue(runBlocking { container.selectAttack(original.exactRef) } is PluginAttackSelectionResult.Failed)
             assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
             assertEquals(configuredProfile, container.pluginRunState.value.selectedUiProfile)
             assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
             assertFalse(container.pluginRunState.value.preparing)
+            manager.putStandardDomain(stored.record, excluded.revision)
 
             compose.runOnIdle { showRunPanel.value = false }
             compose.onNodeWithTag(OFF_PAGE_TAG).assertIsDisplayed()
@@ -178,6 +181,9 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             compose.runOnIdle { showRunPanel.value = true }
             compose.onNodeWithTag(RESULT_TAG).assertIsDisplayed().assertTextEquals("Finished")
             compose.onNodeWithTag(CONFIGURE_TAG).assertDoesNotExist()
+            assertEquals("A later selection must capture the restored domain without restarting the Host",
+                PluginAttackSelectionResult.Selected, runBlocking { container.selectAttack(original.exactRef) })
+            assertEquals(original.exactRef, container.pluginRunState.value.selectedAttack)
         } finally {
             compose.runOnIdle { showRunPanel.value = false }
             val idle = runBlocking {
