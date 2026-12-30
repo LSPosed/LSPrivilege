@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.lsposed.lsprivilege.shared.generated.resources.*
+import org.lsposed.lsprivilege.ui.component.SearchStatus
 import org.lsposed.lsprivilege.ui.component.dialog.ConfirmResult
 import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
 import org.lsposed.lsprivilege.ui.component.dialog.rememberLoadingDialog
@@ -33,6 +34,7 @@ fun PluginPage(
     val owner = LocalUiCompositionOwner.current
     val state = owner.pluginManagementState()
     var query by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var actionFirst by rememberSaveable { mutableStateOf(false) }
     var enabledFirst by rememberSaveable { mutableStateOf(true) }
     val refreshing = state == PluginManagementUiState.Loading ||
@@ -79,7 +81,10 @@ fun PluginPage(
 
 
     LaunchedEffect(isCurrentPage) {
-        if (!isCurrentPage) query = ""
+        if (!isCurrentPage) {
+            query = ""
+            searchExpanded = false
+        }
     }
 
     val content = when (state) {
@@ -103,7 +108,6 @@ fun PluginPage(
 
     when (LocalUiMode.current) {
         UiMode.Material -> PluginPageMaterial(
-            isCurrentPage = isCurrentPage,
             content = content,
             query = query,
             onQueryChange = { query = it },
@@ -124,8 +128,16 @@ fun PluginPage(
 
         UiMode.Miuix -> PluginPageMiuix(
             content = content,
-            query = query,
-            onQueryChange = { query = it },
+            searchStatus = SearchStatus(
+                label = stringResource(Res.string.plugin_search),
+                searchText = query,
+                current = if (searchExpanded) SearchStatus.Status.EXPANDED else SearchStatus.Status.COLLAPSED,
+                resultStatus = SearchStatus.ResultStatus.SHOW,
+            ),
+            onSearchStatusChange = {
+                query = it.searchText
+                searchExpanded = it.shouldExpand()
+            },
             actionFirst = actionFirst,
             enabledFirst = enabledFirst,
             onToggleActionFirst = { actionFirst = !actionFirst },

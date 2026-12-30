@@ -1,6 +1,8 @@
 package org.lsposed.lsprivilege.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -13,6 +15,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.lsposed.lsprivilege.AppBuildInfo
 import org.lsposed.lsprivilege.LocalUiCompositionOwner
 import org.lsposed.lsprivilege.UiCompositionOwner
+import org.lsposed.lsprivilege.ui.component.miuix.GlassMenuHost
+import org.lsposed.lsprivilege.ui.util.LocalPageBackdrop
+import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import org.lsposed.lsprivilege.ui.kit.LocalUiKit
 import org.lsposed.lsprivilege.ui.kit.MaterialKit
 import org.lsposed.lsprivilege.ui.kit.MiuixKit
@@ -99,7 +105,18 @@ fun LSPrivilegeAppRoot(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ) { navDisplay() }
 
-                UiMode.Miuix -> Scaffold { navDisplay() }
+                UiMode.Miuix -> {
+                    val pageBackdrop = rememberBlurBackdrop(uiState.enableBlur)
+                    Scaffold {
+                        CompositionLocalProvider(LocalPageBackdrop provides pageBackdrop) {
+                            GlassMenuHost {
+                                Box(Modifier.then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
+                                    navDisplay()
+                                }
+                            }
+                        }
+                    }
+                }
             }
             SideEffect(onContentReady)
         }

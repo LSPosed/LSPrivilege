@@ -195,7 +195,7 @@ fun MainScreen(
                     },
                     flingBehavior = pagerFlingBehavior,
                 ) { page ->
-                    val isCurrentPage = page == mainPagerState.selectedPage
+                    val isCurrentPage = page == settledPage
                     WithMiuixPageRailInsets(freeze = { !isCurrentPage }) {
                     Box(Modifier.testTag("main.page.$page").then(if (uiMode == UiMode.Miuix && page == 1) Modifier.windowInsetsPadding(miuixPageHorizontalInsets()) else Modifier)) {
                     when (page) {

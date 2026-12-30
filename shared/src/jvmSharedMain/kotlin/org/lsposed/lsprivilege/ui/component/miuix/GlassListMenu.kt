@@ -20,7 +20,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -156,19 +155,15 @@ internal fun GlassMenuButton(
     contentDescription: String,
     modifier: Modifier = Modifier,
     tint: Color = MiuixTheme.colorScheme.onSurface,
-    active: Boolean = true,
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
     val anchor = rememberGlassPopupAnchor()
     val menu = rememberGlassMenuState()
     val dismiss = remember(menu) { menu::dismiss }
-    LaunchedEffect(active) {
-        if (!active) menu.dismiss()
-    }
     val backdrop = LocalPageBackdrop.current
     GlassMenuLayer(menu) {
         GlassTransformPopup(
-            show = active && menu.isOpen,
+            show = menu.isOpen,
             onDismissRequest = dismiss,
             anchor = anchor,
             backdrop = backdrop,
@@ -176,7 +171,7 @@ internal fun GlassMenuButton(
         ) { content(dismiss) }
     }
     GlassIconButton(
-        onClick = { if (active) { if (menu.isOpen) menu.dismiss() else menu.open() } },
+        onClick = { if (menu.isOpen) menu.dismiss() else menu.open() },
         modifier = modifier.glassPopupAnchor(anchor, GlassTopAppBarDefaults.ButtonSize / 2, floating = true),
     ) {
         Icon(icon, contentDescription, Modifier.size(28.dp).glassPopupAnchorContent(anchor), tint = tint)

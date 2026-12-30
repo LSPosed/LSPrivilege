@@ -29,12 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -55,7 +51,6 @@ import org.lsposed.lsprivilege.shared.generated.resources.Res
 import org.lsposed.lsprivilege.shared.generated.resources.action
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_install_archive
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_repository
-import org.lsposed.lsprivilege.shared.generated.resources.plugin_search
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort_action_first
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort_enabled_first
@@ -115,8 +110,8 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 @Composable
 fun PluginPageMiuix(
     content: PluginPageContent,
-    query: String,
-    onQueryChange: (String) -> Unit,
+    searchStatus: SearchStatus,
+    onSearchStatusChange: (SearchStatus) -> Unit,
     actionFirst: Boolean,
     enabledFirst: Boolean,
     onToggleActionFirst: () -> Unit,
@@ -133,18 +128,6 @@ fun PluginPageMiuix(
     onShortcut: ((String) -> Unit)?,
 ) {
     val plugins = (content as? PluginPageContent.Ready)?.plugins.orEmpty()
-    val searchStatus = SearchStatus(
-        label = stringResource(Res.string.plugin_search),
-        searchText = query,
-        resultStatus = SearchStatus.ResultStatus.SHOW,
-    )
-    var searchExpanded by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(isCurrentPage) {
-        if (!isCurrentPage) searchExpanded = false
-    }
-    val effectiveSearch = searchStatus.copy(
-        current = if (searchExpanded) SearchStatus.Status.EXPANDED else SearchStatus.Status.COLLAPSED,
-    )
     val scrollBehavior = MiuixScrollBehavior()
     val listState = rememberLazyListState()
     val overlap = rememberTopBarOverlap(listState, scrollBehavior, plugins.isNotEmpty())
@@ -153,24 +136,25 @@ fun PluginPageMiuix(
     GlassSearchRoute(active = isCurrentPage) {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             Scaffold(
-                modifier = effectiveSearch.searchPageModifier(),
+                modifier = searchStatus.searchPageModifier(),
                 topBar = {
                     GlassTopAppBar(
                     expandable = !shouldShowSplitPane(),
                     titleAlpha = LocalRailTitleAlpha.current,
                     centerObstructionStart = LocalRailCenterObstructionStart.current(),
                     defaultWindowInsetsPadding = false,
-                    contentModifier = Modifier.miuixPageTopBarInsets().glassSearchBarTransition(effectiveSearch.shouldExpand(), LocalEnableBlur.current) { 1f },
+                    contentModifier = Modifier.miuixPageTopBarInsets().glassSearchBarTransition(searchStatus.shouldExpand(), LocalEnableBlur.current) { 1f },
                     backdrop = backdrop,
                     progressiveBlur = true,
                     title = stringResource(Res.string.plugins),
                     actions = {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassSearchButton(effectiveSearch.label) { searchExpanded = true }
+                            GlassSearchButton(searchStatus.label) {
+                                onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDED))
+                            }
                             GlassMenuButton(
                                 icon = MiuixIcons.Symbol.Sort1.toImageVector(),
                                 contentDescription = stringResource(Res.string.plugin_sort),
-                                active = isCurrentPage,
                             ) { dismiss ->
                                 GlassPopupItem(
                                     text = stringResource(Res.string.plugin_sort_action_first),
@@ -288,11 +272,8 @@ fun PluginPageMiuix(
                 }
             }
 
-            effectiveSearch.SearchPager(
-                onSearchStatusChange = { next ->
-                    searchExpanded = next.shouldExpand()
-                    onQueryChange(next.searchText)
-                },
+            searchStatus.SearchPager(
+                onSearchStatusChange = onSearchStatusChange,
             ) { searchListState, searchPadding ->
                 PluginModuleList(
                     content = content,
