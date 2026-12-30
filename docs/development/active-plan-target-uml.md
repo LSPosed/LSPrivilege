@@ -20,6 +20,13 @@ flowchart LR
   Prepare --> Page[导航owner / 任意PluginUi Compose]
   Repo[仓库页 / 发行详情] --> Existing[原Manager catalog / ticket / installer]
   Existing --> Cards
+  Sources[文件 / 内置 / 已下载材料] --> Draft[原暂存与严格描述读取]
+  Draft --> Impact[待批准：原Host前后视图检查<br/>依赖 / 合同变更 / 实际入口影响]
+  Existing --> Impact
+  Impact --> Assistant[共享component安装助理<br/>详情 / 替换或并存 / 确认影响]
+  Assistant --> Recheck[原Manager事实重核]
+  Recheck -->|变化则重新检查| Impact
+  Recheck -->|一致才提交| Existing
   Upload[报告上传接口 / 独立状态] --> Pending[未配置或未实现]
   Update[本体与插件更新入口] --> NoUpdate[暂时无更新 / 不请求网络]
   Http[后续 TODO：共用 HTTP / 上传下载 / GitHub] -.后续接原链.-> Existing

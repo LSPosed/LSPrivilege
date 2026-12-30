@@ -10,6 +10,8 @@ KMP UI与全量图标后续需求。当前修订纳入较新的用户裁定：Ho
 
 本轮按用户集中需求重设计 [Host页面与插件入口](host-pages.md)：插件列表／详情、PluginUi工具设置、Attack Action与执行页常驻选择器、首页大状态卡和SoC、仓库／更新控制器、空设置和图标收口；按用户旁支转交同时纳入共用HTTP客户端、独立仓库／日志直传／GitHub Releases本体更新状态和控制器。当前仅设计、预览、审查及Beads整理，生产改动暂停。新增SDK合同及规范在felix-connect-plugin-runtime唯一维护；本change只定义Host页面和接线。
 
+本次增量按用户要求细化[统一安装助理的安装前检查](host-pages.md#installation-impact)：暂存候选与拟安装结果复用原 Host 依赖和兼容性判定，展示 Operation／contract 差异及按实际使用者的影响，更新完整流程与双主题预览。只更新设计与 Beads，整套安装助理细化仍待实施批准，不修改生产代码。
+
 ## Capabilities
 
 既有修订涉及 UI/resource owner 与术语；本轮细化 Host UI 按插件展示冲突选择；新增可选展示 API 的唯一合同及 spec 在 felix-connect-plugin-runtime，本 change 不重复定义 API；`skip_specs=true`。尚未细化的实现不补造 spec。
