@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.ui.LocalAppBuildInfo
 import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.ui.component.dialog.LoadingDialogHandle
+import org.lsposed.lsprivilege.ui.component.reportUploadAvailabilityText
+import org.lsposed.lsprivilege.domain.diagnostics.ReportUploadAvailability
 import java.io.File
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -35,17 +37,18 @@ fun SendLogDialog(
     onDismissRequest: () -> Unit,
     loadingDialog: LoadingDialogHandle,
     createReport: suspend () -> File,
+    uploadAvailability: ReportUploadAvailability,
     exportFilePrefix: String = "LSPrivilege_diagnostic",
 ) {
     val showMessage = rememberPlatformMessage()
     val logSavedText = stringResource(Res.string.log_saved)
     val transferFailedText = stringResource(Res.string.log_transfer_failed)
-    val sendLogText = stringResource(Res.string.send_log)
+    val shareLogText = stringResource(Res.string.share_log)
     val fileProviderAuthority = LocalAppBuildInfo.current.fileProviderAuthority
     val reportActions = rememberReportTransferActions(
         createReport = createReport,
         fileProviderAuthority = fileProviderAuthority,
-        shareTitle = sendLogText,
+        shareTitle = shareLogText,
         onWorkingChanged = { working ->
             if (working) loadingDialog.show() else loadingDialog.hide()
         },
@@ -62,7 +65,7 @@ fun SendLogDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 24.dp, bottom = 12.dp),
-                text = stringResource(Res.string.send_log),
+                text = stringResource(Res.string.diagnostic_report),
                 fontSize = MiuixTheme.textStyles.title4.fontSize,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
@@ -87,7 +90,7 @@ fun SendLogDialog(
                 insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
             )
             ArrowPreference(
-                title = stringResource(resource = Res.string.send_log),
+                title = shareLogText,
                 startAction = {
                     Icon(
                         ProjectIcons.Rounded.Share.material,
@@ -101,6 +104,13 @@ fun SendLogDialog(
                     reportActions.share()
                 },
                 insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+            )
+            ArrowPreference(
+                title = stringResource(Res.string.upload_report),
+                summary = reportUploadAvailabilityText(uploadAvailability),
+                enabled = false,
+                onClick = {},
+                insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
             )
             TextButton(
                 text = platformCancelText(),

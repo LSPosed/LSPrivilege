@@ -3,6 +3,9 @@ package org.lsposed.lsprivilege.domain.diagnostics
 import java.io.File
 
 interface DiagnosticReportUploadPort {
+    /** Reports the pending integration state without reading a report or performing I/O. */
+    fun availability(target: ReportUploadTarget?): ReportUploadAvailability
+
     /**
      * Submits this immutable report once. Progress counts file bytes written, not server acknowledgement.
      * Cancellation stops this request and propagates; it cannot revoke a submission already received.
@@ -13,6 +16,11 @@ interface DiagnosticReportUploadPort {
         target: ReportUploadTarget?,
         onProgress: (ReportUploadProgress) -> Unit = {},
     ): ReportUploadResult
+}
+
+enum class ReportUploadAvailability {
+    NOT_CONFIGURED,
+    NOT_IMPLEMENTED,
 }
 
 data class ReportUploadTarget(

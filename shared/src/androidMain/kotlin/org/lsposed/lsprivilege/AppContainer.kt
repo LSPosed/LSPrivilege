@@ -10,6 +10,7 @@ import org.lsposed.lsprivilege.shared.generated.resources.run_return_to_preparat
 import androidx.lifecycle.ViewModelProvider
 import org.lsposed.lsprivilege.data.device.AndroidDeviceStatusAdapter
 import org.lsposed.lsprivilege.data.diagnostics.AndroidDiagnosticReportBuilder
+import org.lsposed.lsprivilege.data.diagnostics.DeferredDiagnosticReportUploadAdapter
 import org.lsposed.lsprivilege.data.logging.AndroidLogProducts
 import org.lsposed.lsprivilege.data.finish.DataStoreFinishRepository
 import org.lsposed.lsprivilege.data.payload.DataStorePayloadRepository
@@ -25,6 +26,7 @@ import org.lsposed.lsprivilege.data.settings.DataStoreUiPreferencesRepository
 import org.lsposed.lsprivilege.data.update.DisabledAppUpdateAdapter
 import org.lsposed.lsprivilege.domain.device.ReadDeviceStatusUseCase
 import org.lsposed.lsprivilege.domain.diagnostics.CreateDiagnosticReportUseCase
+import org.lsposed.lsprivilege.domain.diagnostics.DiagnosticReportUploadPort
 import org.lsposed.lsprivilege.domain.finish.ReadFinishSettingsUseCase
 import org.lsposed.lsprivilege.domain.finish.SaveFinishSettingsUseCase
 import org.lsposed.lsprivilege.domain.payload.ReadPayloadEditorUseCase
@@ -467,6 +469,7 @@ class AppContainer(
 
     /** Application diagnostic report command used by presentation save/share actions. */
     val createDiagnosticReport = CreateDiagnosticReportUseCase(diagnosticReportAdapter)
+    val diagnosticReportUpload: DiagnosticReportUploadPort = DeferredDiagnosticReportUploadAdapter()
 
     private val initialization = applicationScope.async(start = CoroutineStart.LAZY) {
         uiPreferencesRepository.awaitInitial()

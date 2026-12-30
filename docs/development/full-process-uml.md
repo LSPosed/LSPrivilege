@@ -28,10 +28,12 @@ flowchart LR
   Projection --> List[插件列表]
   Projection --> Details[正常详情页 / component]
   Update[原 AppUpdatePort] --> Deferred[DisabledAppUpdateAdapter / NO_UPDATE]
+  Report[设置诊断报告 / 双主题组件] -->|无 IO 可用性查询| Upload
+  Report --> Transfer[原报告保存 / 系统分享]
   Upload[DiagnosticReportUploadPort] --> Pending[Deferred adapter / 未配置或未实现]
 ```
 
-本体更新占位不发请求；日志上传接口不生成成功回执。真实网络行为仍为 TODO，插件仓库和上传控制器的剩余 UI 接线尚未完成。本截面不替代 Beads 中各项的验证和关闭证据。
+本体更新占位不发请求；设置诊断报告沿 AppContainer / UiCompositionOwner 查询上传端口，在双主题组件中显示不可上传原因，原保存／分享动作保留。打开报告入口不生成报告，上传接口不生成成功回执。真实网络行为仍为 TODO，插件仓库剩余 UI 接线尚未完成。本截面描述源码接线，不替代 Beads 中各项的验证和关闭证据。
 
 ### 按入口 Operation 准备增量
 

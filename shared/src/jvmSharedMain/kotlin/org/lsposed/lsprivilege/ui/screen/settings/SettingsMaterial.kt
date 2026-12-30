@@ -107,7 +107,7 @@ fun SettingPagerMaterial(uiState: SettingsUiState, actions: SettingsScreenAction
                     {
                         SegmentedListItem(
                             onClick = { showSendLog = true },
-                            headlineContent = { Text(stringResource(Res.string.send_log)) },
+                            headlineContent = { Text(stringResource(Res.string.diagnostic_report)) },
                             leadingContent = { Icon(ProjectIcons.Filled.BugReport.material, null) },
                         )
                     },
@@ -128,6 +128,7 @@ fun SettingPagerMaterial(uiState: SettingsUiState, actions: SettingsScreenAction
                     onDismiss = { showSendLog = false },
                     snackbarHostState = snackBarHost,
                     createReport = actions.createDiagnosticReport,
+                    uploadAvailability = actions.reportUploadAvailability,
                 )
             }
         }

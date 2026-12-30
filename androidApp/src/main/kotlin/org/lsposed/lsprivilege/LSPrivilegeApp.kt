@@ -24,6 +24,7 @@ class LSPrivilegeApp : Application(), UiCompositionOwner {
 
     override val viewModelFactory: ViewModelProvider.Factory get() = container.viewModelFactory
     override val createDiagnosticReport: CreateDiagnosticReportUseCase get() = container.createDiagnosticReport
+    override val diagnosticReportUpload get() = container.diagnosticReportUpload
     @Composable override fun pluginManagementState(): PluginManagementUiState =
         container.pluginManagementState()
     override fun refreshPlugins() = container.refreshPlugins()

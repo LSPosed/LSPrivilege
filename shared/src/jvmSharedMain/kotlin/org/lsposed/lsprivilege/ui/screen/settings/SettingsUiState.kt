@@ -42,4 +42,5 @@ data class SettingsScreenActions(
     val onSetAutoExportLogs: (Boolean) -> Unit,
     val onSelectLogExportDirectory: (String, (Boolean) -> Unit) -> Unit,
     val createDiagnosticReport: suspend () -> java.io.File,
+    val reportUploadAvailability: org.lsposed.lsprivilege.domain.diagnostics.ReportUploadAvailability,
 )

@@ -124,7 +124,7 @@ fun SettingPagerMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, 
                 item {
                     Card(modifier = Modifier.padding(top = 12.dp, bottom = 12.dp).fillMaxWidth()) {
                         ArrowPreference(
-                            title = stringResource(Res.string.send_log),
+                            title = stringResource(Res.string.diagnostic_report),
                             startAction = { MiuixLeading(ProjectIcons.Rounded.BugReport.material) },
                             onClick = { showSendLog = true },
                         )
@@ -133,6 +133,7 @@ fun SettingPagerMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, 
                             onDismissRequest = { showSendLog = false },
                             loadingDialog = loadingDialog,
                             createReport = actions.createDiagnosticReport,
+                            uploadAvailability = actions.reportUploadAvailability,
                         )
                         ArrowPreference(
                             title = stringResource(Res.string.about),

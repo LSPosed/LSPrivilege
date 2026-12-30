@@ -2,6 +2,7 @@ package org.lsposed.lsprivilege
 
 import androidx.lifecycle.ViewModelProvider
 import org.lsposed.lsprivilege.domain.diagnostics.CreateDiagnosticReportUseCase
+import org.lsposed.lsprivilege.domain.diagnostics.DiagnosticReportUploadPort
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 
@@ -9,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 interface UiCompositionOwner {
     val viewModelFactory: ViewModelProvider.Factory
     val createDiagnosticReport: CreateDiagnosticReportUseCase
+    val diagnosticReportUpload: DiagnosticReportUploadPort
     @Composable fun pluginManagementState(): PluginManagementUiState
     fun refreshPlugins(): kotlinx.coroutines.Job?
     suspend fun installPlugin(uri: String)

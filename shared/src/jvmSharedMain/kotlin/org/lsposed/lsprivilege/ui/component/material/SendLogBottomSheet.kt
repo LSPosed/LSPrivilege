@@ -18,6 +18,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,6 +34,8 @@ import kotlinx.coroutines.launch
 import org.lsposed.lsprivilege.ui.LocalAppBuildInfo
 import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.ui.component.dialog.rememberLoadingDialog
+import org.lsposed.lsprivilege.ui.component.reportUploadAvailabilityText
+import org.lsposed.lsprivilege.domain.diagnostics.ReportUploadAvailability
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -43,11 +46,12 @@ fun SendLogBottomSheet(
     onDismiss: () -> Unit,
     snackbarHostState: SnackbarHostState,
     createReport: suspend () -> File,
+    uploadAvailability: ReportUploadAvailability,
     exportFilePrefix: String = "LSPrivilege_diagnostic",
 ) {
     val logSaved = stringResource(Res.string.log_saved)
     val transferFailed = stringResource(Res.string.log_transfer_failed)
-    val sendLog = stringResource(Res.string.send_log)
+    val shareLog = stringResource(Res.string.share_log)
     val loadingDialog = rememberLoadingDialog()
     val haptic = LocalHapticFeedback.current
     val fileProviderAuthority = LocalAppBuildInfo.current.fileProviderAuthority
@@ -61,7 +65,7 @@ fun SendLogBottomSheet(
     val reportActions = rememberReportTransferActions(
         createReport = createReport,
         fileProviderAuthority = fileProviderAuthority,
-        shareTitle = sendLog,
+        shareTitle = shareLog,
         onWorkingChanged = { working ->
             if (working) loadingDialog.show() else loadingDialog.hide()
         },
@@ -84,9 +88,14 @@ fun SendLogBottomSheet(
         onDismissRequest = { dismiss() },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         content = {
+            Text(
+                text = stringResource(Res.string.diagnostic_report),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp),
+            )
             Row(
                 modifier = Modifier
-                    .padding(top = 16.dp, bottom = 32.dp)
+                    .padding(top = 16.dp, bottom = 16.dp)
                     .align(Alignment.CenterHorizontally)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -123,18 +132,33 @@ fun SendLogBottomSheet(
                         }) {
                         Icon(
                             ProjectIcons.Filled.Share.material,
-                            contentDescription = stringResource(resource = Res.string.send_log),
+                            contentDescription = shareLog,
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = stringResource(resource = Res.string.send_log), textAlign = TextAlign.Center.also {
+                        text = shareLog, textAlign = TextAlign.Center.also {
                             LineHeightStyle(
                                 alignment = LineHeightStyle.Alignment.Center, trim = LineHeightStyle.Trim.None
                             )
                         })
                 }
             }
+            TextButton(
+                onClick = {},
+                enabled = false,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Text(stringResource(Res.string.upload_report))
+            }
+            Text(
+                text = reportUploadAvailabilityText(uploadAvailability),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+            )
         })
 }

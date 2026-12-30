@@ -433,17 +433,19 @@ private fun PluginModuleCard(
 
             Spacer(Modifier.weight(1f))
 
-            IconButton(
-                modifier = Modifier.padding(end = 8.dp),
-                enabled = hasUpdate && onUpdate != null,
-                backgroundColor = updateBg,
-                minHeight = 35.dp,
-                minWidth = 35.dp,
-                onClick = { onUpdate?.invoke(plugin.key) },
-            ) {
-                Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(MiuixIcons.Symbol.UploadCloud.toImageVector(), stringResource(Res.string.plugin_update), Modifier.size(20.dp), tint = updateTint)
-                    Text(stringResource(Res.string.plugin_update), Modifier.padding(start = 4.dp, end = 3.dp), color = updateTint, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            if (hasUpdate) {
+                IconButton(
+                    modifier = Modifier.padding(end = 8.dp),
+                    enabled = hasUpdate && onUpdate != null,
+                    backgroundColor = updateBg,
+                    minHeight = 35.dp,
+                    minWidth = 35.dp,
+                    onClick = { onUpdate?.invoke(plugin.key) },
+                ) {
+                    Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(MiuixIcons.Symbol.UploadCloud.toImageVector(), stringResource(Res.string.plugin_update), Modifier.size(20.dp), tint = updateTint)
+                        Text(stringResource(Res.string.plugin_update), Modifier.padding(start = 4.dp, end = 3.dp), color = updateTint, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                    }
                 }
             }
 

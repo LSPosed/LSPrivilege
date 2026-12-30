@@ -64,6 +64,11 @@
     <string name="about">About</string>
     <string name="show_system_apps">Show system apps</string>
     <string name="send_log">Send logs</string>
+    <string name="diagnostic_report">Diagnostic report</string>
+    <string name="share_log">Share logs</string>
+    <string name="upload_report">Upload report</string>
+    <string name="report_upload_not_configured">No upload service configured. You can still save or share the report.</string>
+    <string name="report_upload_not_implemented">Report upload is not available yet. You can still save or share the report.</string>
     <string name="safe_mode">Safe mode</string>
     <string name="jailbreak_mode">Jailbreak mode</string>
     <string name="home_jailbreak">Jailbreak</string>

@@ -35,6 +35,7 @@ fun SettingPager(
         onSetAutoExportLogs = viewModel::setAutoExportLogs,
         onSelectLogExportDirectory = viewModel::selectLogExportDirectory,
         createDiagnosticReport = { app.createDiagnosticReport() },
+        reportUploadAvailability = app.diagnosticReportUpload.availability(target = null),
     )
 
     when (LocalUiMode.current) {

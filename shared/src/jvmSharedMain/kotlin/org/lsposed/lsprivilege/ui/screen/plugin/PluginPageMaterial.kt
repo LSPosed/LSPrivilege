@@ -386,7 +386,7 @@ private fun PluginMaterialCard(
 
                 Spacer(Modifier.weight(1f, true))
 
-                AnimatedVisibility(visible = true, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(visible = plugin.updateAvailable, enter = fadeIn(), exit = fadeOut()) {
                     Row {
                         Button(
                             modifier = Modifier.defaultMinSize(52.dp, 32.dp),

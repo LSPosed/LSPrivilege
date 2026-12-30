@@ -240,6 +240,7 @@ class DiagnoseRunPagesDeviceTest {
     private class ContainerUiOwner(private val container: AppContainer) : UiCompositionOwner {
         override val viewModelFactory get() = container.viewModelFactory
         override val createDiagnosticReport get() = container.createDiagnosticReport
+        override val diagnosticReportUpload get() = container.diagnosticReportUpload
         @Composable override fun pluginManagementState() = container.pluginManagementState()
         override fun refreshPlugins() = container.refreshPlugins()
         override suspend fun installPlugin(uri: String) = container.installPlugin(uri)
