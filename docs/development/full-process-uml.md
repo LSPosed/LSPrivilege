@@ -40,7 +40,7 @@ flowchart LR
 
 ### 按入口 Operation 准备增量
 
-SDK 核心从实际 class 和原生成 factory 提取入口绑定事实，随原 plugin.conf 声明进入安装与捕获目录；不把 API 类型引用或其它方法的绑定升级成全插件必需依赖。当前准备请求已接入共享选择页：总览进入单项候选，返回后统一保存，再准备原入口。完整的历史选择管理目录尚未接通。
+SDK 核心从实际 class 和原生成 factory 提取入口绑定事实，随原 plugin.conf 声明进入安装与捕获目录；不把 API 类型引用或其它方法的绑定升级成全插件必需依赖。当前准备请求已接入共享选择页：总览进入单项候选，返回后统一保存，再准备原入口。插件页现已通过静态目录展示已有选择与实际 Attack／PluginUi 功能；点击后才沿同一 Host 解析逻辑检查完整候选，管理保存仅影响后续准备。
 
 ```mermaid
 flowchart LR
@@ -57,12 +57,16 @@ flowchart LR
   Editor -->|统一保存| Manager[PluginManager 原事务重验候选与 revision]
   Manager --> Domain[原 StandardDomainRecord]
   Domain --> Captured
+  Domain --> Directory[插件页已有选择 / 实际功能目录]
+  Directory -->|点击后检查| Inspection[原 Plan 按需完整候选检查]
+  Inspection --> Editor
+  Manager -->|管理保存只返回 / 原命令锁后重读| Directory
   Ready -->|PluginUi| Factory[原 factory 只构造所选页面]
   Factory --> Page[普通 PluginUi 对象 / 捕获 Context]
   Navigation[原导航条目 ViewModel] -->|持有| Page
 ```
 
-仅构造对象的入口检查构造闭包；显式方法准备覆盖已确定引用，动态未知如实返回诊断。PluginUi 是原 MULTIPLE contribution，不依赖先选 Attack；临时页面选择提交保留持久 Attack caller。页面退出只释放导航持有的普通引用，主题切换由 Compose movableContentOf 保留原导航内容；旧页面仍使用其捕获对象。当前请求选择不自动执行，候选准备失败或需选择时不阻断原有运行项。此处只描述源码接线，实际验证及首次默认域缺口仍以 gl-75t.5／gl-75t.8 为准。
+仅构造对象的入口检查构造闭包；显式方法准备覆盖已确定引用，动态未知如实返回诊断。PluginUi 是原 MULTIPLE contribution，不依赖先选 Attack；临时页面选择提交保留持久 Attack caller。页面退出只释放导航持有的普通引用，主题切换由 Compose movableContentOf 保留原导航内容；旧页面仍使用其捕获对象。当前请求选择不自动执行，候选准备失败或需选择时不阻断原有运行项。普通保存关系也按精确 caller／contract 检查；目录不执行 factory，不清除已有选择制造歧义，MULTIPLE 保持原集合。保存中返回后，目录沿原命令锁排在已接受写入之后读取。此处只描述源码接线，管理选择验证见 gl-75t.9，首次默认域缺口仍以 gl-75t.5／gl-75t.8 为准。
 
 > **当前实现截面（源码基线 `cc5a81b4`）**：Android APK 构建以 paths-only `lsprivilege-plugins/index.json` 收录产品选择的 bundled archives；各插件由普通 `PluginManager` installer/runtime 加载。Android `CODE` 由 package Gradle 插件用 D8 转成含 `classes.dex` 的 code-root JAR，并保留 KSP Operation metadata。SDK API 与 Host path 不带 v1/v2 package generation；正式源码没有 `.java` 源码。Host 统一发现 exact Attack、按 exact activation 绑定 Operation/Extension、创建 AttackSession，并通过 `PluginRunController` 给 RunPage 提供统一运行入口。无 activation 且只有一个 eligible Attack 时，bootstrap 自动持久化其 exact default APP_UID activation 并验证后进入 Ready；零个或多个候选时保持 `NoAttackSelected`，由用户明确选择。旧产品 catalog/backend/RunViewModel 与对应 UI 已删除，Payload/Finish 应用选择仍保留。
 >
