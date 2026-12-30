@@ -28,9 +28,6 @@ data class SettingsUiState(
     val showLogTimestamp: Boolean = false,
     val autoExportLogs: Boolean = true,
     val logExportLocation: String = "Download/lsprivilege-log",
-    val warnOnRerun: Boolean = true,
-    val autoAttackOnBoot: Boolean = false,
-    val bootRetryCount: Int = 1,
 )
 
 @Immutable
@@ -44,8 +41,5 @@ data class SettingsScreenActions(
     val onSetShowLogTimestamp: (Boolean) -> Unit,
     val onSetAutoExportLogs: (Boolean) -> Unit,
     val onSelectLogExportDirectory: (String, (Boolean) -> Unit) -> Unit,
-    val onSetWarnOnRerun: (Boolean) -> Unit,
-    val onSetAutoAttackOnBoot: (Boolean) -> Unit,
-    val onSetBootRetryCount: (Int) -> Unit,
     val createDiagnosticReport: suspend () -> java.io.File,
 )

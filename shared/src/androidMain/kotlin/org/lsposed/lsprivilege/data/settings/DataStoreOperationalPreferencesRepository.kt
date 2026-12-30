@@ -9,6 +9,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonTransformingSerializer
 import org.lsposed.lsprivilege.domain.settings.OperationalPreferences
 import org.lsposed.lsprivilege.domain.settings.OperationalPreferencesPort
 import java.io.File
@@ -22,6 +25,17 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+/** Drops only retired settings fields before strict decoding of the active operational preferences. */
+internal object OperationalPreferencesDataStoreSerializer :
+    JsonTransformingSerializer<OperationalPreferences>(OperationalPreferences.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+        val objectElement = element as? JsonObject ?: return element
+        return JsonObject(objectElement.filterKeys { it !in retiredFields })
+    }
+
+    private val retiredFields = setOf("warnOnRerun", "autoAttackOnBoot", "bootRetryCount")
+}
 
 /** Typed operational preferences plus the two Android picker side effects they reference. */
 class DataStoreOperationalPreferencesRepository constructor(
@@ -122,7 +136,6 @@ class DataStoreOperationalPreferencesRepository constructor(
     companion object {
         private const val FILE_NAME = "operational-preferences.json"
         private const val TAG = "LSPrivilegeDataStore"
-        private const val MAX_BOOT_RETRY_COUNT = 10
         private const val PRIMARY_STORAGE_PREFIX = "primary:"
         const val TERMINAL_FONT_REFERENCE = "fonts/terminal-font.ttf"
 
@@ -134,7 +147,7 @@ class DataStoreOperationalPreferencesRepository constructor(
                 context = applicationContext,
                 dataStore = DataStoreFactory.create(
                     serializer = KotlinxDataStoreSerializer(
-                        serializer = OperationalPreferences.serializer(),
+                        serializer = OperationalPreferencesDataStoreSerializer,
                         defaultValue = defaultValue,
                         validate = ::validate,
                     ),
@@ -152,14 +165,12 @@ class DataStoreOperationalPreferencesRepository constructor(
 
         /** Normalizes bounded values and the MediaStore-relative directory. */
         private fun normalize(value: OperationalPreferences): OperationalPreferences = value.copy(
-            bootRetryCount = value.bootRetryCount.coerceIn(0, MAX_BOOT_RETRY_COUNT),
             logExportLocation = normalizeExportLocation(value.logExportLocation),
             terminalFontPath = value.terminalFontPath?.takeIf { it == TERMINAL_FONT_REFERENCE },
         )
 
         /** Rejects malformed bytes instead of silently changing persisted operational semantics. */
         private fun validate(value: OperationalPreferences) {
-            require(value.bootRetryCount in 0..MAX_BOOT_RETRY_COUNT) { "boot retry count" }
             require(value.logExportLocation == normalizeExportLocation(value.logExportLocation)) {
                 "log export location"
             }

@@ -17,16 +17,13 @@ enum class TerminalLogLevel(val token: String) {
 }
 
 /**
- * Operational preferences shared by the settings renderer and run session adapter.
+ * Operational preferences consumed by settings and snapshotted by the run session adapter.
  *
  * @property logLevel Minimum application log severity.
  * @property terminalFontPath Private copied font path, or null for the system monospace font.
  * @property showLogTimestamp Whether terminal rows include elapsed time.
  * @property autoExportLogs Whether each accepted run creates an automatic run log document.
  * @property logExportLocation Normalized Downloads-relative export directory.
- * @property warnOnRerun Whether a completed run requires confirmation before rerunning.
- * @property autoAttackOnBoot Whether the dormant boot preference is enabled.
- * @property bootRetryCount Bounded boot retry count in the range 0..10.
  * @note This value contains no Android, Compose, backend, or logging implementation type.
  */
 @Serializable
@@ -36,9 +33,6 @@ data class OperationalPreferences(
     val showLogTimestamp: Boolean = false,
     val autoExportLogs: Boolean = true,
     val logExportLocation: String = DEFAULT_LOG_EXPORT_LOCATION,
-    val warnOnRerun: Boolean = true,
-    val autoAttackOnBoot: Boolean = false,
-    val bootRetryCount: Int = 1,
 ) {
     companion object {
         /** Historical MediaStore Downloads-relative default retained by R4A. */

@@ -34,9 +34,6 @@ fun SettingPager(
         onSetShowLogTimestamp = viewModel::setShowLogTimestamp,
         onSetAutoExportLogs = viewModel::setAutoExportLogs,
         onSelectLogExportDirectory = viewModel::selectLogExportDirectory,
-        onSetWarnOnRerun = viewModel::setWarnOnRerun,
-        onSetAutoAttackOnBoot = viewModel::setAutoAttackOnBoot,
-        onSetBootRetryCount = viewModel::setBootRetryCount,
         createDiagnosticReport = { app.createDiagnosticReport() },
     )
 

@@ -374,12 +374,6 @@
     <string name="attack_notification_channel">攻击执行</string>
     <string name="attack_notification_title">LSPrivilege 攻击执行中</string>
     <string name="attack_notification_text">执行在独立进程中进行</string>
-    <string name="settings_attack_warn">重新执行前警告</string>
-    <string name="settings_attack_warn_summary">再次发起攻击前弹出确认</string>
-    <string name="settings_boot_attack">开机自动攻击</string>
-    <string name="settings_boot_attack_summary">开机后自动运行所选后端</string>
-    <string name="settings_boot_retry">开机自动攻击重试次数</string>
-    <string name="settings_boot_retry_summary">尝试次数写盘，用于检测上一轮是否 panic</string>
     <string name="finish_soft_reboot">收尾后软重启</string>
     <string name="finish_soft_reboot_summary">收尾脚本最后重启 zygote</string>
     <!-- 执行页：顶栏 / 按钮状态 / 二次确认 / 分享（2026-10-19 本地化） -->

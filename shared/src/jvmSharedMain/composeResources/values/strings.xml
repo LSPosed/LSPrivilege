@@ -768,12 +768,6 @@
     <string name="attack_notification_channel">Attack execution</string>
     <string name="attack_notification_title">LSPrivilege attack running</string>
     <string name="attack_notification_text">Execution runs in a separate process</string>
-    <string name="settings_attack_warn">Warn before re-run</string>
-    <string name="settings_attack_warn_summary">Ask for confirmation before starting the attack again</string>
-    <string name="settings_boot_attack">Auto attack on boot</string>
-    <string name="settings_boot_attack_summary">Start the selected backend after boot</string>
-    <string name="settings_boot_retry">Boot retry count</string>
-    <string name="settings_boot_retry_summary">Attempts are written to disk to detect a panic</string>
     <string name="finish_soft_reboot">Soft reboot after finish</string>
     <string name="finish_soft_reboot_summary">Restart zygote at the end of the finish script</string>
     <!-- Run page: app bar / button states / re-run confirm / share (2026-10-19 localization) -->

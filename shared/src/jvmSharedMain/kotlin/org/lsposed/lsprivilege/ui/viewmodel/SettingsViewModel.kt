@@ -176,21 +176,6 @@ class SettingsViewModel(
         viewModelScope.launch { onResult(runCatching { result.await() }.getOrDefault(false)) }
     }
 
-    /** Persists the rerun confirmation preference consumed by the run domain adapter. */
-    fun setWarnOnRerun(enabled: Boolean) = updateOperational {
-        copy(warnOnRerun = enabled)
-    }
-
-    /** Persists the dormant boot-run preference without starting any receiver or service. */
-    fun setAutoAttackOnBoot(enabled: Boolean) = updateOperational {
-        copy(autoAttackOnBoot = enabled)
-    }
-
-    /** Persists a bounded boot retry count. */
-    fun setBootRetryCount(count: Int) = updateOperational {
-        copy(bootRetryCount = count.coerceIn(0, 10))
-    }
-
     /** Applies one atomic copy operation to the current domain snapshot. */
     private fun update(transform: UiPreferences.() -> UiPreferences) {
         saveUiPreferences { current -> current.transform() }
@@ -232,8 +217,5 @@ class SettingsViewModel(
         showLogTimestamp = operational.showLogTimestamp,
         autoExportLogs = operational.autoExportLogs,
         logExportLocation = operational.logExportLocation,
-        warnOnRerun = operational.warnOnRerun,
-        autoAttackOnBoot = operational.autoAttackOnBoot,
-        bootRetryCount = operational.bootRetryCount,
     )
 }

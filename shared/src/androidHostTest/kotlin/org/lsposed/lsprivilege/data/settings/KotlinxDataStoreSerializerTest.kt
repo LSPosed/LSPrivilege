@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.KSerializer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,8 +35,6 @@ class KotlinxDataStoreSerializerTest {
                 logLevel = TerminalLogLevel.Debug,
                 showLogTimestamp = true,
                 autoExportLogs = false,
-                warnOnRerun = false,
-                bootRetryCount = 4,
             ),
         )
         roundTrip(
@@ -55,6 +54,52 @@ class KotlinxDataStoreSerializerTest {
             serializer.readFrom(ByteArrayInputStream("{\"unknown\":true}".encodeToByteArray()))
         }
         assertTrue(result.exceptionOrNull() is CorruptionException)
+    }
+
+    /** Retired operational keys disappear without losing active settings or relaxing other unknown keys. */
+    @Test
+    fun retiredOperationalFieldsAreIgnoredAndNotWritten() = runTest {
+        val serializer = KotlinxDataStoreSerializer(
+            OperationalPreferencesDataStoreSerializer,
+            OperationalPreferences(),
+        )
+        val legacyJson = """
+            {
+              "logLevel": "Debug",
+              "terminalFontPath": "fonts/terminal-font.ttf",
+              "showLogTimestamp": true,
+              "autoExportLogs": false,
+              "logExportLocation": "Download/custom",
+              "warnOnRerun": false,
+              "autoAttackOnBoot": true,
+              "bootRetryCount": 4
+            }
+        """.trimIndent()
+        val value = serializer.readFrom(ByteArrayInputStream(legacyJson.encodeToByteArray()))
+
+        assertEquals(
+            OperationalPreferences(
+                logLevel = TerminalLogLevel.Debug,
+                terminalFontPath = "fonts/terminal-font.ttf",
+                showLogTimestamp = true,
+                autoExportLogs = false,
+                logExportLocation = "Download/custom",
+            ),
+            value,
+        )
+
+        val output = ByteArrayOutputStream()
+        serializer.writeTo(value, output)
+        val persisted = output.toString(Charsets.UTF_8.name())
+        assertFalse(persisted.contains("warnOnRerun"))
+        assertFalse(persisted.contains("autoAttackOnBoot"))
+        assertFalse(persisted.contains("bootRetryCount"))
+
+        val unknownJson = legacyJson.dropLast(1) + ",\"futureOperationalField\":true}"
+        val unknownResult = runCatching {
+            serializer.readFrom(ByteArrayInputStream(unknownJson.encodeToByteArray()))
+        }
+        assertTrue(unknownResult.exceptionOrNull() is CorruptionException)
     }
 
     private suspend fun <T> roundTrip(serializer: KSerializer<T>, default: T, expected: T) {

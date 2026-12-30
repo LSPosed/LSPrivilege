@@ -53,7 +53,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-/** 设置页（2026-10-18 清理）：只保留通用项、日志、攻击执行、发送日志、关于。 */
+/** Settings page for shared preferences, logging, report actions, and application information. */
 @Composable
 fun SettingPagerMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, bottomInnerPadding: Dp) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -121,7 +121,6 @@ fun SettingPagerMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, 
                     }
                 }
                 item { LogPreferencesCardMiuix(uiState, actions, backdrop) }
-                item { RunPreferencesCardMiuix(uiState, actions, backdrop) }
                 item {
                     Card(modifier = Modifier.padding(top = 12.dp, bottom = 12.dp).fillMaxWidth()) {
                         ArrowPreference(
@@ -204,35 +203,6 @@ fun LogPreferencesCardMiuix(uiState: SettingsUiState, actions: SettingsScreenAct
             title = stringResource(Res.string.settings_log_export_location),
             summary = uiState.logExportLocation,
             onClick = exportPicker,
-        )
-    }
-}
-
-@Composable
-fun RunPreferencesCardMiuix(uiState: SettingsUiState, actions: SettingsScreenActions, backdrop: LayerBackdrop? = null) {
-    Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
-        SwitchPreference(
-            startAction = { MiuixLeading(ProjectIcons.Rounded.Security.material) },
-            title = stringResource(Res.string.settings_attack_warn),
-            summary = stringResource(Res.string.settings_attack_warn_summary),
-            checked = uiState.warnOnRerun,
-            onCheckedChange = actions.onSetWarnOnRerun,
-        )
-        SwitchPreference(
-            startAction = { MiuixLeading(ProjectIcons.Rounded.SystemUpdate.material) },
-            title = stringResource(Res.string.settings_boot_attack),
-            summary = stringResource(Res.string.settings_boot_attack_summary),
-            checked = uiState.autoAttackOnBoot,
-            onCheckedChange = actions.onSetAutoAttackOnBoot,
-        )
-        GlassDropdownPreference(
-            backdrop = backdrop,
-            startAction = { MiuixLeading(ProjectIcons.Rounded.RestartAlt.material) },
-            title = stringResource(Res.string.settings_boot_retry),
-            summary = stringResource(Res.string.settings_boot_retry_summary),
-            items = (0..10).map { it.toString() },
-            selectedIndex = uiState.bootRetryCount,
-            onSelectedIndexChange = actions.onSetBootRetryCount,
         )
     }
 }

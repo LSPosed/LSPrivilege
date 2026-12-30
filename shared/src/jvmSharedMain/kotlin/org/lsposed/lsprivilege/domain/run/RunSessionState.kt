@@ -72,7 +72,6 @@ data class RunSessionState(
     val startAllowed: Boolean = false,
     val blockedReasons: List<String> = emptyList(),
     val abortable: Boolean = false,
-    val warnOnRerun: Boolean = true,
     val showTimestamp: Boolean = false,
     val minimumLogLevel: LogLevel = LogLevel.Info,
     val terminalFontPath: String? = null,

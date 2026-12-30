@@ -44,7 +44,7 @@ import org.lsposed.lsprivilege.ui.platform.DocumentPickerMode
 import org.lsposed.lsprivilege.ui.platform.rememberDocumentPicker
 import org.lsposed.lsprivilege.ui.platform.rememberPlatformMessage
 
-/** 设置页（2026-10-18 清理）：只保留通用项、日志、攻击执行、发送日志、关于。 */
+/** Settings page for shared preferences, logging, report actions, and application information. */
 @Composable
 fun SettingPagerMaterial(uiState: SettingsUiState, actions: SettingsScreenActions, bottomInnerPadding: Dp) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
@@ -100,7 +100,6 @@ fun SettingPagerMaterial(uiState: SettingsUiState, actions: SettingsScreenAction
             )
 
             LogPreferencesCard(uiState, actions)
-            RunPreferencesCard(uiState, actions)
 
             SegmentedColumn(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
@@ -213,44 +212,6 @@ fun LogPreferencesCard(uiState: SettingsUiState, actions: SettingsScreenActions)
                     supportingContent = { Text(uiState.logExportLocation) },
                     leadingContent = { Icon(ProjectIcons.Filled.Folder.material, null) },
                     trailingContent = { Icon(ProjectIcons.AutoMirrored.Filled.KeyboardArrowRight.material, null) },
-                )
-            },
-        ),
-    )
-}
-
-@Composable
-fun RunPreferencesCard(uiState: SettingsUiState, actions: SettingsScreenActions) {
-    val retryItems = (0..10).map { it.toString() }
-    SegmentedColumn(
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
-        content = listOf(
-            {
-                SegmentedSwitchItem(
-                    icon = ProjectIcons.Filled.Security.material,
-                    title = stringResource(Res.string.settings_attack_warn),
-                    summary = stringResource(Res.string.settings_attack_warn_summary),
-                    checked = uiState.warnOnRerun,
-                    onCheckedChange = actions.onSetWarnOnRerun,
-                )
-            },
-            {
-                SegmentedSwitchItem(
-                    icon = ProjectIcons.Filled.SystemUpdate.material,
-                    title = stringResource(Res.string.settings_boot_attack),
-                    summary = stringResource(Res.string.settings_boot_attack_summary),
-                    checked = uiState.autoAttackOnBoot,
-                    onCheckedChange = actions.onSetAutoAttackOnBoot,
-                )
-            },
-            {
-                SegmentedDropdownItem(
-                    icon = ProjectIcons.Filled.RestartAlt.material,
-                    title = stringResource(Res.string.settings_boot_retry),
-                    summary = stringResource(Res.string.settings_boot_retry_summary),
-                    items = retryItems,
-                    selectedIndex = uiState.bootRetryCount,
-                    onItemSelected = actions.onSetBootRetryCount,
                 )
             },
         ),

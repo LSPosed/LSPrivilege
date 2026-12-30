@@ -74,7 +74,7 @@ class StandardBindingPlanTest {
 
     private fun plan(declarations: List<StaticPluginDeclaration>, dependencies: List<ConstructorDependency> = emptyList(),
         incompatibleComponent: String? = null, unknownCatalog: Boolean = false, resolve: (String) -> Class<*>? = ::type): StandardBindingPlan {
-        val installation = InstalledFeatureIdentity("a".repeat(64), standardId("example:fixture:osgifeature:android:1"))
+        val installation = InstalledFeatureIdentity("a".repeat(64), org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("example", "fixture", "1", "android"))
         val bundles = declarations.mapIndexed { index, declaration ->
             val module = PluginModuleDescription("main", emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet())
             val description = PluginDescription(kotlinx.serialization.json.JsonObject(emptyMap()),

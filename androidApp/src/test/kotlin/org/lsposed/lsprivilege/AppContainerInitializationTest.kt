@@ -55,7 +55,6 @@ class AppContainerInitializationTest {
         val operational = OperationalPreferences(
             logLevel = TerminalLogLevel.Error,
             showLogTimestamp = true,
-            bootRetryCount = 4,
         )
         persist("ui-preferences.json", UiPreferences.serializer(), UiPreferences(), ui)
         persist(
