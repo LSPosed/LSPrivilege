@@ -2,6 +2,13 @@ package org.lsposed.lsprivilege.data.plugin
 
 import android.content.Context
 import android.os.Build
+import org.lsposed.lsprivilege.PluginEntryChoice
+import org.lsposed.lsprivilege.PluginEntryPublication
+import org.lsposed.lsprivilege.PluginEntrySelection
+import org.lsposed.lsprivilege.PluginEntrySelectionRequest
+import org.lsposed.lsprivilege.PluginUiEntry
+import org.lsposed.lsprivilege.PluginUiOpenResult
+import org.lsposed.lsprivilege.PreparedPluginUi
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.PluginApi
@@ -127,9 +134,74 @@ internal class AndroidPluginHostBootstrap(
 
     internal fun prepareAttack(runtime: PluginHostRuntime?, exactRef: ExactExtensionRef): PluginHostRuntime {
         require(exactRef.extensionPointId == "lsprivilege.attack") { "Selected publication is not an Attack" }
-        val manager = PluginManager(runtimeRoot())
+        val caller = publicationFor(exactRef)
+        val hostDomainId = runtime?.runtime?.input?.domain?.record?.hostDomainId ?: "default-app-uid"
+        // A new selection captures the current domain; commit still checks that captured revision.
+        return openPreparedRuntime(prepareCaller(hostDomainId, caller = caller))
+    }
+
+    internal fun openPluginUi(exactRef: ExactExtensionRef): PluginUiOpenResult {
+        require(exactRef.extensionPointId == "lsprivilege.pluginUi") { "Selected publication is not a PluginUi" }
+        val prepared = prepareCaller("default-app-uid", caller = publicationFor(exactRef))
+        try {
+            prepared.runtime.openDataRuntime(documentIo)
+            return try {
+                PluginUiOpenResult.Ready(PreparedPluginUi(
+                    PluginUiEntry(exactRef, exactRef.extensionId),
+                    prepared.create(org.lsposed.lsprivilege.plugin.ui.PluginUi::class.java),
+                    localeSource.locale,
+                ))
+            } catch (failure: org.lsposed.lsprivilege.plugin.host.StandardEntryPreparationException) {
+                val request = failure.preparation as? org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection
+                    ?: throw failure
+                PluginUiOpenResult.NeedsSelection(entrySelectionRequest(prepared.runtime, request))
+            }
+        } finally {
+            // The created page and its ordinary Context/classes retain the frozen material.
+            prepared.runtime.close()
+        }
+    }
+
+    internal fun entrySelectionRequest(
+        runtime: PluginRuntimeSet,
+        request: org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection,
+    ): PluginEntrySelectionRequest {
+        fun publication(reference: org.lsposed.lsprivilege.plugin.host.StandardPublicationRef): PluginEntryPublication {
+            val feature = runtime.input.features.single { it.installation == reference.installation }
+            val bundle = feature.bundles.single { it.id == reference.bundleId && it.sha256 == reference.bundleSha256 }
+            val declaration = (bundle.declarationState as org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
+                .declarations.single { it.kind == reference.kind && it.id == reference.declarationId &&
+                    it.publication?.publicationId == reference.publicationId }
+            val identity = org.lsposed.lsprivilege.plugin.host.projectIdentity(reference.installation.featureId, reference.installation.archiveSha256)
+            val presentation = feature.bundles.first { it.id == "main" }.description.presentation
+            return PluginEntryPublication(reference.snapshot(), ExactExtensionRef(
+                org.lsposed.lsprivilege.plugin.host.projectModuleIdentity(identity, bundle.id, bundle.sha256),
+                declaration.contract?.id ?: declaration.id, declaration.id),
+                presentation.displayName ?: identity.release.artifactId,
+                "${identity.release.groupId}:${identity.release.artifactId}", presentation.versionName ?: identity.release.version)
+        }
+        require(request.hostDomainId == runtime.plan.hostDomainId && request.revision == runtime.plan.revision) {
+            "Entry selection request differs from its captured runtime"
+        }
+        return PluginEntrySelectionRequest(request, publication(runtime.plan.caller.publication), request.choices.map { choice ->
+            PluginEntryChoice(choice, publication(choice.caller), choice.candidates.map(::publication))
+        })
+    }
+
+    internal fun selectEntryImplementations(request: PluginEntrySelectionRequest, selections: List<PluginEntrySelection>) {
+        require(selections.all { selected -> request.choices.any { it === selected.choice } }) {
+            "Selection belongs to another entry request"
+        }
+        PluginManager(runtimeRoot()).selectEntryImplementations(request.preparation, selections.map { selected ->
+            val choice = selected.choice.source
+            org.lsposed.lsprivilege.plugin.host.StandardCallerSelection(choice.caller, choice.contractKind,
+                choice.contractId, selected.implementation.publication)
+        })
+    }
+
+    private fun publicationFor(exactRef: ExactExtensionRef): org.lsposed.lsprivilege.plugin.host.StandardPublicationRef {
         val identity = exactRef.module.plugin
-        val installed = manager.managementSnapshot().standardDistributions.single {
+        val installed = managementSnapshot().standardDistributions.single {
             it.archiveSha256 == identity.archiveSha256 && it.releases.any { release -> release.identity == identity.release }
         }
         val module = installed.declarationCatalog.single { it.release == identity.release }.modules.single {
@@ -139,13 +211,10 @@ internal class AndroidPluginHostBootstrap(
             ?.declarations.orEmpty().single {
                 it.kind == "contribution" && it.id == exactRef.extensionId && it.contract?.id == exactRef.extensionPointId && it.publication != null
             }
-        val caller = org.lsposed.lsprivilege.plugin.host.StandardPublicationRef(
+        return org.lsposed.lsprivilege.plugin.host.StandardPublicationRef(
             org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(identity.archiveSha256, identity.release),
             module.moduleId, module.bundle.sha256, declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId,
         )
-        val hostDomainId = runtime?.runtime?.input?.domain?.record?.hostDomainId ?: "default-app-uid"
-        // A new selection captures the current domain; commit still checks that captured revision.
-        return openPreparedRuntime(prepareCaller(hostDomainId, caller = caller))
     }
 
     fun reloadAfterActivationChange(runtime: PluginHostRuntime): PluginHostBootstrapState {

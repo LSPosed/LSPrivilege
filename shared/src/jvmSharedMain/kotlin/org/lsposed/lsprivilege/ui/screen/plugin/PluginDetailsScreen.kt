@@ -41,6 +41,8 @@ fun PluginDetailsScreen(pluginKey: String) {
             verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
             if (plugin != null) {
                 PluginIcon(plugin.icon, Modifier.size(64.dp).align(Alignment.CenterHorizontally))
+                if (plugin.enabled) PluginUiOpenButton(plugin.pluginUiEntries, plugin.key)
+                else if (plugin.pluginUiEntries.isNotEmpty()) kit.Body(stringResource(Res.string.plugin_ui_enable_first), Modifier)
                 PluginInformationGroup(stringResource(Res.string.plugin_identity), listOf(
                     PluginInformationField(stringResource(Res.string.plugin_name), plugin.name),
                     PluginInformationField(stringResource(Res.string.plugin_header_id), plugin.identity.release.artifactId),

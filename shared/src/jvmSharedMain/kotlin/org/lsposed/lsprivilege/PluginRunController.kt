@@ -19,5 +19,5 @@ data class PluginRunController(
     }
 }
 
-enum class PluginRunReadiness { Loading, NoAttackSelected, UiProfileRequired, Ready, Unavailable }
+enum class PluginRunReadiness { Loading, NoAttackSelected, NeedsSelection, UiProfileRequired, Ready, Unavailable }
 enum class PluginRunPhase { Idle, Running, Outcome, InfrastructureFailure }

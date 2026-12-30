@@ -8,9 +8,11 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -31,6 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.getString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +64,124 @@ import org.lsposed.lsprivilege.ui.viewmodel.SettingsViewModel
 @RunWith(AndroidJUnit4::class)
 class DiagnoseRunPagesDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<SharedComposeTestActivity>()
+
+    @Test
+    fun pluginPagesPrepareOnlySelectedEntryAndKeepTheirCapturedVersion() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val application = compose.activity.applicationContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-plugin-pages-").toRealPath().toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getApplicationContext(): Context = this
+            override fun getAssets() = instrumentation.context.assets
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
+            override fun getCacheDir() = root.resolve("cache").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").resolve(type.orEmpty()).apply { mkdirs() }
+        }
+        val launches = AtomicInteger()
+        val launcher = PluginRunLauncher {
+            launches.incrementAndGet()
+            error("Opening a plugin page must not execute Container")
+        }
+        val bootstrap = AndroidPluginHostBootstrap(context, launcher)
+        bootstrap.importBundled()
+        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
+        val archive = root.resolve("diagnose-2.0.0.zip")
+        requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-2.0.0-android.zip"))
+            .use { input -> archive.outputStream().use(input::copyTo) }
+        val installedTwo = manager.installDistribution(org.lsposed.lsprivilege.plugin.host.distribution.PathPluginArchiveSource(
+            archive.toPath(), org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact(
+                org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind.BUNDLED)))
+        val originalSha = context.assets.open("lsprivilege-plugins/archives/diagnose-1.0.0-android.zip").use {
+            MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { byte -> "%02x".format(byte) }
+        }
+        val installedOne = manager.managementSnapshot().standardDistributions.single { it.archiveSha256 == originalSha }
+        val original = InstalledFeatureIdentity(originalSha, installedOne.releases.single { it.identity.artifactId == "diagnose" }.identity)
+        val installations = setOf(original, InstalledFeatureIdentity(installedTwo.archiveSha256,
+            installedTwo.releases.single { it.identity.artifactId == "diagnose" }.identity))
+        installations.forEach { manager.setFeatureGloballyEnabled(it, true) }
+        manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, installations), 0)
+        val key = "${original.release}:${original.archiveSha256}"
+        val buildInfo = AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider")
+        val container = AppContainer(context, buildInfo, launcher)
+        val owner = ContainerUiOwner(container)
+        val provider = ViewModelProvider(compose.activity, container.viewModelFactory)
+        val main = provider[MainScreenViewModel::class.java]
+        val settings = provider[SettingsViewModel::class.java]
+        val showApp = mutableStateOf(true)
+        try {
+            runBlocking { withTimeout(30_000) { container.initialize() } }
+            compose.runOnUiThread {
+                settings.setUiMode(UiMode.Material.value)
+                main.setSelectedMainPage(2)
+            }
+            compose.waitUntil(30_000) { main.uiState.value.uiMode == UiMode.Material }
+            compose.setContent { if (showApp.value) LSPrivilegeAppRoot(owner, buildInfo, main) }
+            compose.waitUntil(30_000) {
+                container.pluginRunState.value.controller.readiness == PluginRunReadiness.NoAttackSelected
+            }
+            fun open(id: String) {
+                compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag("plugin.open.$key"))
+                compose.onNodeWithTag("plugin.open.$key").performClick()
+                compose.onNodeWithText(id, useUnmergedTree = true).performClick()
+            }
+            open("diagnose.settings")
+            compose.waitUntil(30_000) { owner.openedPages.size == 1 }
+            compose.onNodeWithTag("diagnose.settings.page").assertIsDisplayed()
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasTestTag("diagnose.settings.enabled") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("diagnose.settings.enabled").performClick()
+            val savedLabel = if (owner.openedPages.single().locale.value.startsWith("zh")) "已保存" else "Saved"
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasTestTag("diagnose.settings.result") and hasText(savedLabel))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(null, container.pluginRunState.value.selectedAttack)
+            instrumentation.runOnMainSync { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            open("diagnose.tools")
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag("plugin.choice.contract.0")).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(1, owner.openedPages.size)
+            compose.onNodeWithTag("plugin.choice.contract.0").performClick()
+            val candidateIndex = requireNotNull(owner.lastChoice).choices.single().candidates.indexOfFirst {
+                it.exactRef.module.plugin.release.version == "2.0.0"
+            }
+            check(candidateIndex >= 0)
+            compose.onNode(hasText("2.0.0", substring = true) and hasAnyAncestor(hasTestTag("plugin.choice.candidate.$candidateIndex")),
+                useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag("plugin.choice.candidate.$candidateIndex").performClick()
+            compose.onNodeWithTag("plugin.choice.done").performClick()
+            compose.onNodeWithTag("plugin.choice.save").performClick()
+            compose.waitUntil(30_000) { owner.openedPages.size == 2 }
+            compose.onNodeWithTag("diagnose.tools.page").assertIsDisplayed()
+            val captured = owner.openedPages.last()
+            val domain = manager.standardDomain("default-app-uid") as org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Valid
+            assertEquals(null, domain.stored.record.caller)
+            assertEquals(null, container.pluginRunState.value.selectedAttack)
+            assertEquals("2.0.0", domain.stored.record.selections.single().implementation.installation.release.version)
+            // A theme recomposition and a live disable must not select or construct a replacement page.
+            compose.runOnIdle { settings.setUiMode(UiMode.Miuix.value) }
+            compose.waitUntil(30_000) { main.uiState.value.uiMode == UiMode.Miuix }
+            runBlocking { container.setPluginEnabled(key, false) }
+            compose.onNodeWithTag("diagnose.tools.read").performClick()
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag("diagnose.tools.read-count") and hasText("1"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("diagnose.tools.result").assertTextContains("package=one|operation=1:two:1|content=diagnose-context-services")
+            assertEquals(2, owner.openedPages.size)
+            assertSame(captured, owner.openedPages.last())
+            assertEquals(0, launches.get())
+        } finally {
+            compose.runOnIdle { showApp.value = false }
+            Log.i(LOG_TAG, "PROCESS_EXIT_CLEANUP_ROOT=${root.absolutePath}")
+        }
+    }
 
     @Test
     fun bothThemesSelectTheRealActionAndShareSessionStatusAcrossHomeAndExecution() {
@@ -238,6 +359,8 @@ class DiagnoseRunPagesDeviceTest {
     }
 
     private class ContainerUiOwner(private val container: AppContainer) : UiCompositionOwner {
+        val openedPages = java.util.concurrent.CopyOnWriteArrayList<org.lsposed.lsprivilege.PreparedPluginUi>()
+        @Volatile var lastChoice: org.lsposed.lsprivilege.PluginEntrySelectionRequest? = null
         override val viewModelFactory get() = container.viewModelFactory
         override val createDiagnosticReport get() = container.createDiagnosticReport
         override val diagnosticReportUpload get() = container.diagnosticReportUpload
@@ -254,6 +377,14 @@ class DiagnoseRunPagesDeviceTest {
         override suspend fun installPlugin(uri: String) = container.installPlugin(uri)
         override suspend fun setPluginEnabled(key: String, enabled: Boolean) = container.setPluginEnabled(key, enabled)
         override suspend fun uninstallPlugin(key: String) = container.uninstallPlugin(key)
+        override suspend fun openPluginUi(exactRef: ExactExtensionRef) = container.openPluginUi(exactRef).also {
+            if (it is org.lsposed.lsprivilege.PluginUiOpenResult.Ready) openedPages += it.page
+            if (it is org.lsposed.lsprivilege.PluginUiOpenResult.NeedsSelection) lastChoice = it.request
+        }
+        override suspend fun selectPluginEntryImplementations(
+            request: org.lsposed.lsprivilege.PluginEntrySelectionRequest,
+            selections: List<org.lsposed.lsprivilege.PluginEntrySelection>,
+        ) = container.selectPluginEntryImplementations(request, selections)
         override val pluginRunState get() = container.pluginRunState
         override suspend fun selectAttack(exactRef: ExactExtensionRef) = container.selectAttack(exactRef)
         override fun selectAttackUiProfile(exactRef: ExactExtensionRef) = container.selectAttackUiProfile(exactRef)

@@ -26,5 +26,11 @@ TYPE org.lsposed.lsprivilege.plugin.ui.AttackUiScope interface public abstract
   KOTLIN_FUNCTION prepareProvider(pointId:kotlin.String):kotlin.Unit suspend
   KOTLIN_FUNCTION requestRun():kotlin.Unit
 
+TYPE org.lsposed.lsprivilege.plugin.ui.PluginUi interface public abstract
+  METHOD public abstract void Content(androidx.compose.runtime.Composer,int)
+  METHOD public abstract java.lang.String getTitle()
+  KOTLIN_PROPERTY title:kotlin.String
+  KOTLIN_FUNCTION Content():kotlin.Unit
+
 TYPE org.lsposed.lsprivilege.plugin.ui.ResourceProviderScopeUi interface public abstract
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceProviderScope<T>

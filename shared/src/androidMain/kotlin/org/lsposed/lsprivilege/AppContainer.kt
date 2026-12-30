@@ -256,6 +256,24 @@ class AppContainer(
         }
     }.await()
 
+    suspend fun openPluginUi(exactRef: ExactExtensionRef): PluginUiOpenResult = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        try {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            pluginHostBootstrap.openPluginUi(exactRef).also { kotlinx.coroutines.currentCoroutineContext().ensureActive() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            PluginUiOpenResult.Failed(failure.message ?: failure.javaClass.simpleName)
+        }
+    }
+
+    suspend fun selectPluginEntryImplementations(request: PluginEntrySelectionRequest, selections: List<PluginEntrySelection>): Unit =
+        applicationScope.async<Unit>(start = CoroutineStart.UNDISPATCHED) {
+            pluginCommands.withLock {
+                pluginHostBootstrap.selectEntryImplementations(request, selections)
+            }
+        }.await()
+
     private fun loadPluginManagement(): PluginManagementUiState {
         val state = try {
             pluginHostBootstrap.importBundled()
@@ -326,9 +344,15 @@ class AppContainer(
                 }
                 opened = null
             } catch (failure: Throwable) {
+                val preparation = (failure as? org.lsposed.lsprivilege.plugin.host.StandardEntryPreparationException)
+                    ?.preparation as? org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection
+                val selection = preparation?.let { pending -> opened?.let { pluginHostBootstrap.entrySelectionRequest(it.runtime, pending) } }
                 opened?.let { runCatching(it::close).onFailure(failure::addSuppressed) }
                 synchronized(runOwnerLock) {
-                    pluginHostState.value = PluginHostBootstrapState.Unavailable(failure.message ?: failure.javaClass.simpleName)
+                    pluginHostState.value = if (selection == null)
+                        PluginHostBootstrapState.Unavailable(failure.message ?: failure.javaClass.simpleName)
+                    else PluginHostBootstrapState.NoCallerSelected
+                    runState.value = runState.value.copy(entrySelection = selection)
                     publishRunStateLocked()
                 }
             }
@@ -352,7 +376,7 @@ class AppContainer(
                 return PluginAttackSelectionResult.Failed(reason)
             }
             val generation = ++selectionGeneration
-            runState.value = runState.value.copy(preparing = true, selectionError = null)
+            runState.value = runState.value.copy(preparing = true, selectionError = null, entrySelection = null)
             publishRunStateLocked()
             AttackSelectionRequest(runRuntime, presentedContext.value, generation)
         }
@@ -379,7 +403,7 @@ class AppContainer(
                                 runRuntime = selected
                                 attachHandleLocked(selected, handle)
                                 pluginHostState.value = PluginHostBootstrapState.Ready(selected)
-                                runState.value = runState.value.copy(preparing = false, selectionError = null)
+                                runState.value = runState.value.copy(preparing = false, selectionError = null, entrySelection = null)
                                 publishRunStateLocked()
                                 committed = true
                                 PluginAttackSelectionResult.Selected
@@ -396,11 +420,12 @@ class AppContainer(
                     throw cancelled
                 } catch (failure: Throwable) {
                     val reason = failure.message ?: failure.javaClass.simpleName
-                    finishAttackSelection(request, reason)
-                    if (failure is org.lsposed.lsprivilege.plugin.host.StandardEntryPreparationException &&
-                        failure.preparation is org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection) {
-                        PluginAttackSelectionResult.NeedsSelection(reason)
-                    } else PluginAttackSelectionResult.Failed(reason)
+                    val preparation = (failure as? org.lsposed.lsprivilege.plugin.host.StandardEntryPreparationException)
+                        ?.preparation as? org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection
+                    val selection = preparation?.let { pluginHostBootstrap.entrySelectionRequest(requireNotNull(candidate).runtime, it) }
+                    finishAttackSelection(request, if (selection == null) reason else null, selection)
+                    if (selection != null) PluginAttackSelectionResult.NeedsSelection(selection)
+                    else PluginAttackSelectionResult.Failed(reason)
                 } finally {
                     val unused = if (committed) previous else candidate
                     unused?.let { runtime ->
@@ -433,9 +458,9 @@ class AppContainer(
         }
     }
 
-    private fun finishAttackSelection(request: AttackSelectionRequest, reason: String) = synchronized(runOwnerLock) {
+    private fun finishAttackSelection(request: AttackSelectionRequest, reason: String?, selection: PluginEntrySelectionRequest? = null) = synchronized(runOwnerLock) {
         if (selectionGeneration == request.generation) {
-            runState.value = runState.value.copy(preparing = false, selectionError = reason)
+            runState.value = runState.value.copy(preparing = false, selectionError = reason, entrySelection = selection)
             publishRunStateLocked()
         }
     }
@@ -447,7 +472,7 @@ class AppContainer(
                     try {
                         start()
                         ++selectionGeneration
-                        runState.value = runState.value.copy(preparing = false, selectionError = null)
+                        runState.value = runState.value.copy(preparing = false, selectionError = null, entrySelection = null)
                     } catch (failure: Throwable) {
                         runState.value = runState.value.copy(selectionError = failure.message ?: failure.javaClass.simpleName)
                     }
@@ -478,11 +503,13 @@ class AppContainer(
         val readiness = when {
             handle != null && handle.selectedProfile == null -> PluginRunReadiness.UiProfileRequired
             handle != null -> PluginRunReadiness.Ready
+            runState.value.entrySelection != null -> PluginRunReadiness.NeedsSelection
             runState.value.preparing || pluginHostState.value == PluginHostBootstrapState.Loading -> PluginRunReadiness.Loading
             pluginHostState.value is PluginHostBootstrapState.Unavailable -> PluginRunReadiness.Unavailable
             else -> PluginRunReadiness.NoAttackSelected
         }
         val reason = when (readiness) {
+            PluginRunReadiness.NeedsSelection -> "Select a plugin implementation before preparing this Attack"
             PluginRunReadiness.UiProfileRequired -> "Select an attack UI profile before running"
             PluginRunReadiness.Unavailable -> (pluginHostState.value as PluginHostBootstrapState.Unavailable).reason
             else -> null
@@ -490,7 +517,7 @@ class AppContainer(
         val presentation = handle?.manifest?.presentation?.value
         runState.value = runState.value.copy(
             controller = PluginRunController(readiness, phase, reason,
-                if (handle != null && handle.selectedProfile != null) ({ handle.requestRun() }) else null),
+                if (readiness == PluginRunReadiness.Ready && handle != null && handle.selectedProfile != null) ({ handle.requestRun() }) else null),
             attacks = runState.value.attacks.map { entry ->
                 if (entry.exactRef.module.plugin == handle?.manifest?.plugin && presentation != null)
                     entry.copy(pluginName = presentation.displayName) else entry
@@ -680,6 +707,14 @@ private fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiSt
                     withdrawn = identity in management.withdrawn,
                     bundled = installed.source?.kind == org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind.BUNDLED,
                     actionAvailable = declarations.any { it.contract?.id == "lsprivilege.attack" || it.contract?.id == "lsprivilege.attackUiProfile" },
+                    pluginUiEntries = installed.declarationCatalog.single { it.release == release.identity }.modules.flatMap { module ->
+                        (module.state as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
+                            ?.declarations.orEmpty().filter { declaration ->
+                                declaration.kind == "contribution" && declaration.contract?.id == "lsprivilege.pluginUi" && declaration.publication != null
+                            }.map { declaration -> PluginUiEntry(ExactExtensionRef(
+                                org.lsposed.lsprivilege.plugin.host.projectModuleIdentity(pluginIdentity, module.moduleId, module.bundle.sha256),
+                                "lsprivilege.pluginUi", declaration.id), declaration.id) }
+                    },
                 )
             }
         }.sortedBy { it.name.lowercase() },

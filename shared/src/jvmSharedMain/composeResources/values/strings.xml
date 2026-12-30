@@ -888,4 +888,19 @@
     <string name="repository_download_complete">Download complete</string>
     <string name="repository_download_canceled">Download canceled</string>
     <string name="repository_download_failed">Download failed</string>
+    <string name="plugin_ui_open">Open</string>
+    <string name="plugin_ui_enable_first">Enable this plugin to open its pages</string>
+    <string name="plugin_choice_title">Plugin selection</string>
+    <string name="plugin_choice_scope">Applies to: %1$s</string>
+    <string name="plugin_choice_required">Choose implementations to prepare this feature</string>
+    <string name="plugin_choice_pending">Pending selection</string>
+    <string name="plugin_choice_pending_count">%1$d pending selections</string>
+    <string name="plugin_choice_save_recheck">Save and check again</string>
+    <string name="plugin_choice_saving">Saving</string>
+    <string name="plugin_choice_done">Done</string>
+    <string name="plugin_choice_recheck">Check again</string>
+    <string name="plugin_choice_refresh">Refresh available implementations</string>
+    <string name="plugin_choice_no_candidates">No available implementations</string>
+    <string name="plugin_choice_saved_more">Previous choices were saved. More dependencies need a selection.</string>
+    <string name="plugin_choice_saved_unready">Choices were saved. This feature is not ready yet.</string>
 </resources>

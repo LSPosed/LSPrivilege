@@ -22,6 +22,8 @@ interface UiCompositionOwner {
     suspend fun installPlugin(uri: String)
     suspend fun setPluginEnabled(key: String, enabled: Boolean)
     suspend fun uninstallPlugin(key: String)
+    suspend fun openPluginUi(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef): PluginUiOpenResult
+    suspend fun selectPluginEntryImplementations(request: PluginEntrySelectionRequest, selections: List<PluginEntrySelection>)
     val pluginRunState: kotlinx.coroutines.flow.StateFlow<PluginRunUiState>
     suspend fun selectAttack(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef): PluginAttackSelectionResult
     fun selectAttackUiProfile(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef): Boolean

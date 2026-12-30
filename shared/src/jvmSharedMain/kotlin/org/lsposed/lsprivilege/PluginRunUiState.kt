@@ -13,6 +13,7 @@ data class PluginRunUiState(
     val status: AttackStatus = AttackStatus(),
     val preparing: Boolean = false,
     val selectionError: String? = null,
+    val entrySelection: PluginEntrySelectionRequest? = null,
 )
 
 data class PluginAttackUiEntry(
@@ -29,6 +30,6 @@ sealed interface PluginAttackSelectionResult {
     data object Selected : PluginAttackSelectionResult
     data object Busy : PluginAttackSelectionResult
     data object Superseded : PluginAttackSelectionResult
-    data class NeedsSelection(val reason: String) : PluginAttackSelectionResult
+    data class NeedsSelection(val request: PluginEntrySelectionRequest, val reason: String = "Select a plugin implementation before preparing this Attack") : PluginAttackSelectionResult
     data class Failed(val reason: String) : PluginAttackSelectionResult
 }

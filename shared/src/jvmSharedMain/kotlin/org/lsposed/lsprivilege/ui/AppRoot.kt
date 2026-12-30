@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
@@ -52,6 +53,9 @@ fun LSPrivilegeAppRoot(
     val appSettings = uiState.appSettings
     val uiMode = uiState.uiMode
     val navigator = rememberNavigator(Route.Main)
+    val renderNavigation = remember {
+        movableContentOf<@Composable () -> Unit> { content -> content() }
+    }
     val systemDensity = LocalDensity.current
     val density = remember(systemDensity, uiState.pageScale) {
         Density(systemDensity.density * uiState.pageScale, systemDensity.fontScale)
@@ -99,6 +103,12 @@ fun LSPrivilegeAppRoot(
                     entry<Route.PluginDetails>(swipeDismiss = swipeDismiss) { route ->
                         org.lsposed.lsprivilege.ui.screen.plugin.PluginDetailsScreen(route.pluginKey)
                     }
+                    entry<Route.PluginUi>(swipeDismiss = NavSwipeDirection.None) { route ->
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginEntryScreen(route.entry, ordinaryPage = true)
+                    }
+                    entry<Route.PluginEntrySelection>(swipeDismiss = NavSwipeDirection.None) { route ->
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginEntryScreen(route.entry, ordinaryPage = false)
+                    }
                     entry<Route.PluginRepository>(swipeDismiss = swipeDismiss) {
                         org.lsposed.lsprivilege.ui.screen.plugin.PluginRepositoryScreen()
                     }
@@ -115,7 +125,7 @@ fun LSPrivilegeAppRoot(
             when (uiMode) {
                 UiMode.Material -> androidx.compose.material3.Scaffold(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ) { navDisplay() }
+                ) { renderNavigation(navDisplay) }
 
                 UiMode.Miuix -> {
                     val pageBackdrop = rememberBlurBackdrop(uiState.enableBlur)
@@ -123,7 +133,7 @@ fun LSPrivilegeAppRoot(
                         CompositionLocalProvider(LocalPageBackdrop provides pageBackdrop) {
                             GlassMenuHost {
                                 Box(Modifier.then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
-                                    navDisplay()
+                                    renderNavigation(navDisplay)
                                 }
                             }
                         }

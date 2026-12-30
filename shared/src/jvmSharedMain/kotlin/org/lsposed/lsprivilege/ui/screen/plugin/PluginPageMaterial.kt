@@ -384,6 +384,8 @@ private fun PluginMaterialCard(
                     }
                 }
 
+                if (plugin.enabled) PluginUiOpenButton(plugin.pluginUiEntries, plugin.key, enabled = !plugin.pending)
+
                 Spacer(Modifier.weight(1f, true))
 
                 AnimatedVisibility(visible = plugin.updateAvailable, enter = fadeIn(), exit = fadeOut()) {

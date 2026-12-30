@@ -138,7 +138,9 @@ class PluginManager(
     /** Commit a Host choice only while the displayed caller and candidate set are still current. */
     internal fun selectEntryImplementations(request: StandardEntryPreparation.NeedsSelection,
         selected: List<StandardCallerSelection>): StoredStandardDomain = mutateState {
-        val input = captureStandardPreparationLocked(request.hostDomainId, request.revision)
+        val input = captureStandardPreparationLocked(request.hostDomainId, request.revision, request.publication)
+        // The entry is temporary; committing its choices must preserve the persisted Attack caller.
+        val persisted = (activations.readStandard(request.hostDomainId) as StandardDomainDiagnostic.Valid).stored.record
         val keys = request.choices.map { Triple(it.caller, it.contractKind, it.contractId) }.toSet()
         require(selected.map { Triple(it.caller, it.contractKind, it.contractId) }.toSet() == keys && selected.size == keys.size) {
             "Select one exact implementation for each requested conflict"
@@ -167,7 +169,7 @@ class PluginManager(
             require(selected.single { it.caller == choice.caller && it.contractKind == choice.contractKind && it.contractId == choice.contractId }
                 .implementation in current) { "Implementation was not offered by this preparation" }
         }
-        val previous = input.domain.record
+        val previous = persisted
         val retained = previous.selections.filter { Triple(it.caller, it.contractKind, it.contractId) !in keys }
         activations.writeStandard(StandardDomainRecord(previous.hostDomainId, previous.executionDomain, previous.visibleFeatures,
             previous.caller, previous.configurations, retained + selected), request.revision)

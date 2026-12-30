@@ -144,6 +144,7 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
         when (state.kind) {
             HomeRunStatusKind.Loading -> Res.string.home_status_loading
             HomeRunStatusKind.NoAttackSelected -> Res.string.home_status_no_attack
+            HomeRunStatusKind.NeedsSelection -> Res.string.plugin_choice_title
             HomeRunStatusKind.UiProfileRequired -> Res.string.home_status_ui_profile_required
             HomeRunStatusKind.Unavailable -> Res.string.home_status_unavailable
             HomeRunStatusKind.Unknown -> Res.string.home_status_unknown
@@ -155,6 +156,7 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
     val defaultDescription = when (state.kind) {
         HomeRunStatusKind.Loading -> Res.string.home_status_loading_summary
         HomeRunStatusKind.NoAttackSelected -> Res.string.home_status_no_attack_summary
+        HomeRunStatusKind.NeedsSelection -> Res.string.plugin_choice_required
         HomeRunStatusKind.UiProfileRequired -> Res.string.home_status_ui_profile_required_summary
         HomeRunStatusKind.Unavailable -> Res.string.home_status_unavailable_summary
         HomeRunStatusKind.Unknown -> Res.string.home_status_unknown_summary
@@ -163,6 +165,7 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
     val (icon, tone) = when (state.kind) {
         HomeRunStatusKind.Loading -> Icons.Filled.HourglassEmpty to StatusCardTone.Neutral
         HomeRunStatusKind.NoAttackSelected -> Icons.Filled.Extension to StatusCardTone.Neutral
+        HomeRunStatusKind.NeedsSelection,
         HomeRunStatusKind.UiProfileRequired,
         HomeRunStatusKind.MissingConfiguration,
         -> Icons.Rounded.Warning to StatusCardTone.Warning

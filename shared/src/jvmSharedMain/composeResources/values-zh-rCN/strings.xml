@@ -515,4 +515,19 @@
     <string name="repository_download_complete">下载完成</string>
     <string name="repository_download_canceled">下载已取消</string>
     <string name="repository_download_failed">下载失败</string>
+    <string name="plugin_ui_open">打开</string>
+    <string name="plugin_ui_enable_first">启用插件后可打开页面</string>
+    <string name="plugin_choice_title">插件选择</string>
+    <string name="plugin_choice_scope">适用范围：%1$s</string>
+    <string name="plugin_choice_required">选择实现后可准备此功能</string>
+    <string name="plugin_choice_pending">待选择</string>
+    <string name="plugin_choice_pending_count">%1$d 项待选择</string>
+    <string name="plugin_choice_save_recheck">保存并重新检查</string>
+    <string name="plugin_choice_saving">正在保存</string>
+    <string name="plugin_choice_done">完成</string>
+    <string name="plugin_choice_recheck">重新检查</string>
+    <string name="plugin_choice_refresh">刷新可用实现</string>
+    <string name="plugin_choice_no_candidates">没有可用实现</string>
+    <string name="plugin_choice_saved_more">上一轮选择已保存，仍有依赖需要选择。</string>
+    <string name="plugin_choice_saved_unready">选择已保存，此功能尚未准备完成。</string>
 </resources>

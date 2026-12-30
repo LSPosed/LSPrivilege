@@ -172,6 +172,7 @@ private fun PluginExecutionContent() {
     val state by owner.pluginRunState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
+    val navigator = org.lsposed.lsprivilege.ui.navigation3.LocalNavigator.current
     org.lsposed.lsprivilege.ui.component.SelectionField(
         modifier = Modifier.testTag("run.definition.selector"),
         title = stringResource(Res.string.run_definition_title),
@@ -180,7 +181,15 @@ private fun PluginExecutionContent() {
         selectedLabel = state.selectedEntry?.let { "${it.name} — ${it.pluginName}\n${it.coordinate} · ${it.versionName}" },
         placeholder = stringResource(if (state.attacks.isEmpty()) Res.string.run_attack_none_available else Res.string.run_definition_none),
         onSelect = { index -> state.attacks.getOrNull(index)?.let { selected ->
-            scope.launch { owner.selectAttack(selected.exactRef) }
+            scope.launch {
+                val result = owner.selectAttack(selected.exactRef)
+                if (result is org.lsposed.lsprivilege.PluginAttackSelectionResult.NeedsSelection &&
+                    navigator.current() == org.lsposed.lsprivilege.ui.navigation3.Route.Main) {
+                    navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginEntrySelection(
+                        org.lsposed.lsprivilege.ui.navigation3.PluginEntryIdentity.from(result.request.entry.exactRef),
+                    ))
+                }
+            }
         } },
     )
     if (state.uiProfiles.isNotEmpty() || state.controller.readiness == org.lsposed.lsprivilege.PluginRunReadiness.UiProfileRequired) {
@@ -194,6 +203,16 @@ private fun PluginExecutionContent() {
     }
     if (state.preparing) kit.Body(stringResource(Res.string.run_definition_preparing), Modifier)
     state.selectionError?.let { kit.Body(it, Modifier) }
+    state.entrySelection?.let { request ->
+        org.lsposed.lsprivilege.ui.component.ActionButton(
+            stringResource(Res.string.plugin_choice_title),
+            { navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginEntrySelection(
+                org.lsposed.lsprivilege.ui.navigation3.PluginEntryIdentity.from(request.entry.exactRef),
+            )) },
+            Modifier.testTag("run.entry.selection"),
+            enabled = !state.preparing,
+        )
+    }
     owner.PluginRunPanel { }
 }
 

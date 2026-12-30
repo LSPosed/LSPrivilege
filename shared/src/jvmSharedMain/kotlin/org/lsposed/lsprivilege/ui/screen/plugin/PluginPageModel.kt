@@ -15,6 +15,7 @@ data class PluginModuleItem(
     val withdrawn: Boolean = false,
     val pending: Boolean = false,
     val attacks: List<org.lsposed.lsprivilege.PluginAttackUiEntry> = emptyList(),
+    val pluginUiEntries: List<org.lsposed.lsprivilege.PluginUiEntry> = emptyList(),
     val updateAvailable: Boolean = false,
     val icon: org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef? = null,
 ) {

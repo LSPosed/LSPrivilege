@@ -64,6 +64,7 @@ enum class HomeRunStatusKind {
     Loading,
     NoAttackSelected,
     UiProfileRequired,
+    NeedsSelection,
     Unavailable,
     Unknown,
     Supported,

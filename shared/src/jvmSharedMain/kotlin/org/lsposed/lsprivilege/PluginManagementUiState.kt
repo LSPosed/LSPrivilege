@@ -40,6 +40,7 @@ data class ManagedPluginUi(
     val bundled: Boolean,
     val withdrawn: Boolean = false,
     val actionAvailable: Boolean,
+    val pluginUiEntries: List<PluginUiEntry> = emptyList(),
 )
 
 /** Facts from an already prepared exact Context, never a request to prepare one for display. */

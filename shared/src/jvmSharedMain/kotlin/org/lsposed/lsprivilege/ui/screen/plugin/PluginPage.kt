@@ -137,7 +137,14 @@ fun PluginPage(
                 org.lsposed.lsprivilege.PluginAttackSelectionResult.Selected -> onOpenRun()
                 org.lsposed.lsprivilege.PluginAttackSelectionResult.Busy -> notify(busyMessage)
                 org.lsposed.lsprivilege.PluginAttackSelectionResult.Superseded -> Unit
-                is org.lsposed.lsprivilege.PluginAttackSelectionResult.NeedsSelection -> notify(result.reason)
+                is org.lsposed.lsprivilege.PluginAttackSelectionResult.NeedsSelection -> if (
+                    navigator.current() == org.lsposed.lsprivilege.ui.navigation3.Route.Main
+                ) {
+                    onOpenRun()
+                    navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginEntrySelection(
+                        org.lsposed.lsprivilege.ui.navigation3.PluginEntryIdentity.from(result.request.entry.exactRef),
+                    ))
+                }
                 is org.lsposed.lsprivilege.PluginAttackSelectionResult.Failed -> notify(result.reason)
             }
         }
@@ -152,7 +159,7 @@ fun PluginPage(
             }
             if (orderedKeys.isEmpty()) {
                 orderedKeys.addAll(available.sortedWith(
-                    compareByDescending<ManagedPluginUi> { sort == PluginSort.ACTION && it.actionAvailable }
+                    compareByDescending<ManagedPluginUi> { sort == PluginSort.ACTION && (it.actionAvailable || it.pluginUiEntries.isNotEmpty()) }
                         .thenByDescending { sort == PluginSort.STATUS && it.enabled }
                         .thenBy { it.name.lowercase() }
                         .thenBy { it.key },
@@ -242,6 +249,7 @@ private fun ManagedPluginUi.toModuleItem(
     bundled = bundled,
     withdrawn = withdrawn,
     attacks = attacks,
+    pluginUiEntries = pluginUiEntries,
     updateAvailable = updateStatus == PluginUpdateStatus.UPDATE_AVAILABLE,
     icon = icon,
 )
