@@ -47,14 +47,12 @@ fun PluginDetailsScreen(pluginKey: String) {
                     PluginInformationField(stringResource(Res.string.plugin_package), plugin.coordinate),
                     PluginInformationField(stringResource(Res.string.plugin_exact_version), plugin.identity.release.version),
                     PluginInformationField(stringResource(Res.string.plugin_version_name), plugin.versionName),
-                    PluginInformationField(stringResource(Res.string.plugin_version_code),
-                        plugin.versionCode?.toString() ?: stringResource(Res.string.plugin_author_not_provided)),
-                    PluginInformationField(stringResource(Res.string.plugin_author),
-                        plugin.author?.takeIf(String::isNotBlank) ?: stringResource(Res.string.plugin_author_not_provided)),
+                    PluginInformationField(stringResource(Res.string.plugin_version_code), plugin.versionCode.toString()),
+                    PluginInformationField(stringResource(Res.string.plugin_author), plugin.author),
                 ) + (plugin.updateUrl?.let {
                     listOf(PluginInformationField(stringResource(Res.string.plugin_update_url), it))
                 } ?: emptyList()))
-                plugin.description?.takeIf(String::isNotBlank)?.let { description ->
+                plugin.description.takeIf(String::isNotBlank)?.let { description ->
                     PluginInformationGroup(stringResource(Res.string.plugin_description), listOf(
                         PluginInformationField(stringResource(Res.string.plugin_description), description),
                     ))

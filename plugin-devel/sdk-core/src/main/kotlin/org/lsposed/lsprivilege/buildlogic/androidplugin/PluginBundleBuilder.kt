@@ -33,6 +33,8 @@ class PluginBundleBuilder(
     val presentationJson: String = "{}",
 ) {
     fun build() {
+        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+        val requestedPresentation = PluginPresentationDeclaration.validateInput(mapper.readTree(presentationJson))
         val output = outputFile
         Files.deleteIfExists(output.toPath())
         val work = temporaryDir.resolve("roots")
@@ -54,7 +56,6 @@ class PluginBundleBuilder(
                 nativeOwners[path] = input.module
             }
         }
-        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         val layout = PluginSourceLayout(entries, modulesJson)
         val moduleInputs = layout.moduleInputs
         val effectiveModuleRoots = layout.effectiveModuleRoots
@@ -79,18 +80,8 @@ class PluginBundleBuilder(
         val apiPath = OperationReferenceArtifacts.RUNTIME_TYPES_PATH
         val declarations = entries["META-INF/lsprivilege/declarations.json"]?.let(mapper::readTree)
             ?: mapper.createObjectNode().put("schemaVersion", 1).apply { putArray("declarations") }
-        val manifest = PluginManifestProjection.collect(entries, originalRoots, classModuleOwners)
+        val info = PluginInfoProjection.collect(entries, originalRoots, classModuleOwners)
         val data = mapper.readTree(dataJson)
-        val requestedPresentation = mapper.readTree(presentationJson)
-        require(requestedPresentation.isObject) { "Plugin presentation input must be an object" }
-        val allowedPresentationFields = setOf("displayName", "description", "versionName", "versionCode", "author", "updateUrl", "icon")
-        require(requestedPresentation.fieldNames().asSequence().all { it in allowedPresentationFields }) {
-            "Plugin presentation input has unsupported fields"
-        }
-        requestedPresentation.fields().forEach { (name, value) ->
-            require(if (name == "versionCode") value.isIntegralNumber && value.canConvertToInt()
-                else value.isTextual && !value.asText().isBlank()) { "Invalid plugin presentation field: $name" }
-        }
         AndroidDataDeclaration.merge(declarations as com.fasterxml.jackson.databind.node.ObjectNode, data)
         val content = entries["META-INF/lsprivilege/content.json"]?.let(mapper::readTree)
             ?: mapper.createObjectNode().put("schemaVersion", 1).apply {
@@ -199,12 +190,12 @@ class PluginBundleBuilder(
                 }
                 if (root.prefix == null) {
                     val converted = LinkedHashMap(root.entries)
-                    converted.remove(PluginManifestProjection.DECLARATIONS_PATH)
+                    converted.remove(PluginInfoProjection.DECLARATIONS_PATH)
                     root.classes.keys.forEach(converted::remove)
                     converted.putAll(implementation)
                     entries[root.path] = writeAndroidArchive(converted)
                 } else {
-                    entries.remove(root.prefix + PluginManifestProjection.DECLARATIONS_PATH)
+                    entries.remove(root.prefix + PluginInfoProjection.DECLARATIONS_PATH)
                     root.classes.keys.forEach { entries.remove(root.prefix + it) }
                     implementation.forEach { (name, bytes) -> entries[root.prefix + name] = bytes }
                 }
@@ -222,7 +213,7 @@ class PluginBundleBuilder(
                         .put("declaredProductType", original.replace('/', '.') + "__Implementation")
                 }
             }
-            manifest?.let { facts ->
+            info?.let { facts ->
                 val original = facts.path("declaredProductType").asText().replace('.', '/')
                 if ("${original}__Implementation.class" in projection.implementation) {
                     facts.put("declaredProductType", original.replace('/', '.') + "__Implementation")
@@ -412,16 +403,16 @@ class PluginBundleBuilder(
                 presentation.set<com.fasterxml.jackson.databind.JsonNode>(name, value)
             }
         }
-        manifest?.let { facts ->
+        info?.let { facts ->
             listOf("implementation", "definitionProvider", "declaredProductType").forEach { field ->
                 val name = facts.path(field).asText()
                 require(name in finalClasses || name in finalApiClasses) {
-                    "PluginManifest $field is absent from final code: $name"
+                    "PluginInfo $field is absent from final code: $name"
                 }
             }
-            presentation.set<com.fasterxml.jackson.databind.JsonNode>("manifest", facts)
+            presentation.set<com.fasterxml.jackson.databind.JsonNode>("info", facts)
         }
-        if (!presentation.isEmpty) pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("presentation", presentation)
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("presentation", presentation)
         entries["META-INF/lsprivilege/plugin.conf"] = mapper.writeValueAsBytes(pluginConf)
         val temporary = temporaryDir.resolve("android-bundle.jar")
         try {

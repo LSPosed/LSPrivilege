@@ -68,8 +68,8 @@ internal class PluginDistributionStorage(private val root: Path) {
     private val staging = root.resolve("distribution-staging")
     private val json = Json { ignoreUnknownKeys = false }
 
-    fun install(archive: FixedPluginArchive): InstalledPluginDistribution =
-        requireNotNull(installArchive(archive) { false })
+    fun install(archive: FixedPluginArchive, validate: (InstalledPluginDistribution) -> Unit = {}): InstalledPluginDistribution =
+        requireNotNull(installArchive(archive, validate) { false })
 
     /** Imports verified built-in content without changing Feature selection or withdrawal state. */
     fun importBundled(
@@ -79,11 +79,12 @@ internal class PluginDistributionStorage(private val root: Path) {
         require(archive.source.kind == PluginArchiveSourceKind.BUNDLED) {
             "bundled import requires BUNDLED source provenance"
         }
-        return installArchive(archive) { releases -> releases.all { release -> release.identity in withdrawnReleases } }
+        return installArchive(archive, {}) { releases -> releases.all { release -> release.identity in withdrawnReleases } }
     }
 
     private fun installArchive(
         archive: FixedPluginArchive,
+        validate: (InstalledPluginDistribution) -> Unit,
         skip: (List<InstalledPluginRelease>) -> Boolean,
     ): InstalledPluginDistribution? {
         archive.requireValid()
@@ -91,6 +92,7 @@ internal class PluginDistributionStorage(private val root: Path) {
         val destination = published.resolve(archive.sha256)
         if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) return read(destination).also {
             require(it.archiveSha256 == archive.sha256 && it.archiveLength == archive.length) { "Distribution content identity differs" }
+            validate(it)
         }.takeUnless { skip(it.releases) }
         Files.createDirectories(staging)
         Files.list(staging).use { entries -> entries.forEach(::deleteTree) }
@@ -112,6 +114,7 @@ internal class PluginDistributionStorage(private val root: Path) {
                 archive.source.catalogGeneration,
                 archive.source.verifiedKeyId,
             )
+            validate(record.installed(candidate, models.first, models.second))
             atomicWrite(
                 candidate.resolve("origin.json"),
                 json.encodeToString(DistributionOrigin.serializer(), record).toByteArray(Charsets.UTF_8),

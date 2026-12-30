@@ -255,6 +255,94 @@ class PluginRepositoryDistributionTest {
     }
 
     @Test
+    fun `repository candidates compare Long version codes independently of names and release coordinates`() {
+        val root = createTempDirectory("plugin-repository-long-version")
+        val manager = PluginManager(root)
+        val id = "repo.long-version"
+        val currentCode = 3_000_000_001L
+        manager.installDistribution(PathPluginArchiveSource(dataPluginArchive(root.resolve("current.zip"), id,
+            currentCode, versionName = "50.0", releaseVersion = "50.0"), PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
+        val key = keyPair()
+        manager.putRepositoryConfig(config("primary", key))
+        listOf(
+            Triple(currentCode - 1, "99.0", PluginUpdateCandidateKind.DOWNGRADE),
+            Triple(currentCode, "0.2", PluginUpdateCandidateKind.SAME_VERSION),
+            Triple(currentCode + 1, "0.1", PluginUpdateCandidateKind.UPDATE),
+        ).forEachIndexed { index, (code, name, expected) ->
+            val archive = Files.readAllBytes(dataPluginArchive(root.resolve("candidate-$index.zip"), id,
+                code, versionName = name, releaseVersion = name))
+            val candidate = identity(id, code)
+            val generation = index + 1L
+            val raw = catalog("primary", generation, NOW - 1_000, NOW + DAY, candidate, archive)
+            manager.refreshRepository("primary", transport(raw, key, archive))
+            val observed = manager.refreshManagement().updateCandidates.single()
+            assertEquals(code, observed.entry.presentation.versionCode)
+            assertEquals(name, observed.entry.presentation.versionName)
+            assertEquals(expected, observed.kind)
+            val request = PluginRepositoryInstallRequest("primary", generation, candidate,
+                explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(candidate))
+            if (expected == PluginUpdateCandidateKind.DOWNGRADE) {
+                assertEquals(PluginRepositoryFailureCode.DOWNGRADE_NOT_ALLOWED,
+                    assertFailsWith<PluginRepositoryException> { manager.prepareRepositoryInstall(request) }.code)
+            } else {
+                val ticket = manager.prepareRepositoryInstall(request)
+                assertTrue(manager.cancelRepositoryDownload(ticket.downloadId))
+            }
+        }
+    }
+
+    @Test
+    fun `catalog presentation mismatch rejects valid content before publication or restoration`() {
+        for (alreadyInstalled in listOf(false, true)) {
+            val root = createTempDirectory("plugin-repository-presentation-$alreadyInstalled")
+            val manager = PluginManager(root)
+            val id = "repo.presentation"
+            val localSource = PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)
+            val current = manager.installDistribution(PathPluginArchiveSource(
+                dataPluginArchive(root.resolve("current.zip"), id, 1), localSource))
+            val currentIdentity = InstalledFeatureIdentity(current.archiveSha256, current.releases.single().identity)
+            manager.setFeatureGloballyEnabled(currentIdentity, true)
+            val candidatePath = dataPluginArchive(root.resolve("candidate.zip"), id, 2)
+            val archive = Files.readAllBytes(candidatePath)
+            val candidate = identity(id, 2)
+            if (alreadyInstalled) {
+                manager.installDistribution(PathPluginArchiveSource(candidatePath, localSource))
+                manager.requestFeatureUninstall(candidate.installation)
+            }
+            val key = keyPair()
+            manager.putRepositoryConfig(config("primary", key))
+            val valid = Json.parseToJsonElement(catalog("primary", 1, NOW - 1_000, NOW + DAY, candidate, archive)
+                .decodeToString()).jsonObject
+            val entries = valid.getValue("entries").jsonArray.map { element ->
+                val entry = element.jsonObject
+                JsonObject(entry + ("presentation" to JsonObject(entry.getValue("presentation").jsonObject +
+                    ("author" to JsonPrimitive("Different signed author")))))
+            }
+            val mismatched = JsonObject(valid + ("entries" to JsonArray(entries))).toString().encodeToByteArray()
+            candidates[sha256(mismatched)] = candidate
+            manager.refreshRepository("primary", transport(mismatched, key, archive))
+            val before = manager.refreshManagement()
+            val inventoryBefore = manager.distributionInventory().map { it.archiveSha256 }
+            assertEquals(currentIdentity, before.updateCandidates.single().currentIdentity)
+            val ticket = manager.prepareRepositoryInstall(PluginRepositoryInstallRequest("primary", 1, candidate,
+                explicit = true, allowDowngrade = false, archiveUrl = archiveUrl(candidate), replaceFrom = currentIdentity))
+
+            val failure = assertFailsWith<IllegalArgumentException> {
+                manager.installRepository(ticket, transport(mismatched, key, archive))
+            }
+
+            assertTrue(failure.message.orEmpty().contains("presentation differs"))
+            assertEquals(inventoryBefore, manager.distributionInventory().map { it.archiveSha256 })
+            val after = manager.refreshManagement()
+            assertEquals(before.standardFeatureManagement, after.standardFeatureManagement)
+            assertEquals(before.activations, after.activations)
+            assertEquals(currentIdentity, after.updateCandidates.single().currentIdentity)
+            assertEquals(PluginDownloadStatus.FAILED, after.downloads.single().status)
+            assertTrue(Files.list(root.resolve("distribution-staging")).use { it.findAny().isEmpty })
+        }
+    }
+
+    @Test
     fun `download cancellation removes staging and publishes no installation`() {
         val root = createTempDirectory("plugin-repository-cancel")
         val manager = PluginManager(root)
@@ -515,7 +603,8 @@ class PluginRepositoryDistributionTest {
     private fun identity(id: String, version: Long): RepositoryReleaseIdentity = fixtures.getValue(id to version)
     private fun archiveUrl(identity: RepositoryReleaseIdentity) = "https://repo.example/packages/${identity.release.artifactId}.zip"
 
-    private fun dataPluginArchive(path: Path, id: String, versionCode: Long = 1, additionalFeature: Boolean = false): Path {
+    private fun dataPluginArchive(path: Path, id: String, versionCode: Long = 1, additionalFeature: Boolean = false,
+        versionName: String = versionCode.toString(), releaseVersion: String = versionCode.toString()): Path {
         val original = requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip")).use { it.readBytes() }
         val entries = releaseDescriptions(original)
         val source = entries.single { (_, description) -> description.getValue("release").jsonObject.getValue("artifact").jsonPrimitive.content == "diagnose" }.first
@@ -529,8 +618,11 @@ class PluginRepositoryDistributionTest {
                         if (entry.name == "META-INF/lsprivilege/plugin.conf") {
                             val originalDescription = Json.parseToJsonElement(bytes.decodeToString()).jsonObject
                             val release = JsonObject(mapOf("group" to JsonPrimitive("dev.fixture"), "artifact" to JsonPrimitive(artifact),
-                                "version" to JsonPrimitive(versionCode.toString()), "variant" to JsonPrimitive("release")))
-                            bytes = JsonObject(originalDescription + ("release" to release)).toString().encodeToByteArray()
+                                "version" to JsonPrimitive(releaseVersion), "variant" to JsonPrimitive("release")))
+                            val presentation = JsonObject(originalDescription.getValue("presentation").jsonObject + mapOf(
+                                "versionCode" to JsonPrimitive(versionCode), "versionName" to JsonPrimitive(versionName)))
+                            bytes = JsonObject(originalDescription + mapOf("release" to release, "presentation" to presentation))
+                                .toString().encodeToByteArray()
                             if (artifact == id) descriptor = bytes
                         }
                         output.putNextEntry(ZipEntry(entry.name)); output.write(bytes); output.closeEntry()
@@ -540,11 +632,11 @@ class PluginRepositoryDistributionTest {
         }.toByteArray()
         ZipOutputStream(Files.newOutputStream(path)).use { output ->
             for (artifact in if (additionalFeature) listOf(id, "$id.extra") else listOf(id)) {
-                output.putNextEntry(ZipEntry("dev/fixture/$artifact/$versionCode/$artifact-$versionCode-android.jar"))
+                output.putNextEntry(ZipEntry("dev/fixture/$artifact/$releaseVersion/$artifact-$releaseVersion-android.jar"))
                 output.write(releaseJar(artifact)); output.closeEntry()
             }
         }
-        val release = PluginReleaseIdentity("dev.fixture", id, versionCode.toString(), "release")
+        val release = PluginReleaseIdentity("dev.fixture", id, releaseVersion, "release")
         fixtures[id to versionCode] = RepositoryReleaseIdentity(release, sha256(descriptor), sha256(Files.readAllBytes(path)))
         return path
     }
@@ -558,6 +650,7 @@ class PluginRepositoryDistributionTest {
                 release.getValue("variant").jsonPrimitive.content)
             val hash = if (releaseId == identity.release) identity.descriptionSha256 else sha256(description.toString().encodeToByteArray())
             JsonObject(mapOf("release" to release, "descriptionSha256" to JsonPrimitive(hash),
+                "presentation" to description.getValue("presentation"),
                 "archiveSha256" to JsonPrimitive(identity.archiveSha256), "archiveLength" to JsonPrimitive(archive.size),
                 "locations" to JsonArray(listOf(JsonPrimitive(archiveUrl(identity)), JsonPrimitive(archiveUrl(identity) + "?mirror=1")))))
         }

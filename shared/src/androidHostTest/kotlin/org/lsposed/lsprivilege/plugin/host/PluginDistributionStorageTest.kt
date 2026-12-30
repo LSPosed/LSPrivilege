@@ -265,15 +265,33 @@ class PluginDistributionStorageTest {
         manager.setFeatureGloballyEnabled(identity, true)
         val before = manager.refreshManagement().standardFeatureManagement
         val source = Files.readAllBytes(installed.directory.resolve("origin.json"))
-        for (failure in listOf("schema", "reference", "missing-description")) {
+        for (failure in listOf("schema", "reference", "missing-description", "missing-presentation", "missing-versionCode",
+            "missing-author", "missing-static-description", "versionCode-overflow", "versionCode-string", "author-number", "description-blank")) {
             val broken = temporary.newFile("$failure.zip").toPath()
             rewrite(archive, broken) { name, bytes -> if (!name.endsWith(".jar")) bytes else {
                 if (failure == "missing-description") byteArrayOf(0) else rewriteJar(bytes) { description ->
-                    if (failure == "schema") JsonObject(description + ("schemaVersion" to JsonPrimitive(99)))
-                    else {
-                        val modules = description.getValue("modules").jsonArray.toMutableList()
-                        modules[0] = JsonObject(modules[0].jsonObject + ("dependencyIds" to JsonArray(listOf(JsonPrimitive("absent")))))
-                        JsonObject(description + ("modules" to JsonArray(modules)))
+                    when (failure) {
+                        "schema" -> JsonObject(description + ("schemaVersion" to JsonPrimitive(99)))
+                        "missing-presentation" -> JsonObject(description - "presentation")
+                        "reference" -> {
+                            val modules = description.getValue("modules").jsonArray.toMutableList()
+                            modules[0] = JsonObject(modules[0].jsonObject + ("dependencyIds" to JsonArray(listOf(JsonPrimitive("absent")))))
+                            JsonObject(description + ("modules" to JsonArray(modules)))
+                        }
+                        else -> {
+                            val presentation = description.getValue("presentation").jsonObject
+                            val changed = when (failure) {
+                                "missing-versionCode" -> presentation - "versionCode"
+                                "missing-author" -> presentation - "author"
+                                "missing-static-description" -> presentation - "description"
+                                "versionCode-overflow" -> presentation + ("versionCode" to Json.parseToJsonElement("9223372036854775808"))
+                                "versionCode-string" -> presentation + ("versionCode" to JsonPrimitive("3000000001"))
+                                "author-number" -> presentation + ("author" to JsonPrimitive(1))
+                                "description-blank" -> presentation + ("description" to JsonPrimitive(" \t"))
+                                else -> error("Unknown corruption: $failure")
+                            }
+                            JsonObject(description + ("presentation" to JsonObject(changed)))
+                        }
                     }
                 }
             } }

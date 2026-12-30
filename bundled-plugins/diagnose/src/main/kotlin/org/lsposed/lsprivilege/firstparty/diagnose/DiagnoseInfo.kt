@@ -6,9 +6,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult
 import org.lsposed.lsprivilege.plugin.api.PluginContext
-import org.lsposed.lsprivilege.plugin.api.PluginManifest
+import org.lsposed.lsprivilege.plugin.api.PluginInfo
 
-object DiagnoseManifest : PluginManifest {
+object DiagnoseInfo : PluginInfo {
     override fun displayName(context: PluginContext): String? = text(context, "manifestName")
 
     override fun description(context: PluginContext): String? = text(context, "manifestDescription")

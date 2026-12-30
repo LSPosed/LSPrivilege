@@ -29,10 +29,10 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
     private val projection = DeclarationProjectionWriter(environment.codeGenerator)
     private var failed = false
     private var pending = false
-    private val manifestSourcesByName = linkedMapOf<String, String>()
-    private var manifestProviderEmitted = false
-    private var manifestAmbiguityReported = false
-    private var manifestSourceConflictReported = false
+    private val infoSourcesByName = linkedMapOf<String, String>()
+    private var infoProviderEmitted = false
+    private var infoAmbiguityReported = false
+    private var infoSourceConflictReported = false
 
     @OptIn(KspExperimental::class)
     override fun process(resolver: com.google.devtools.ksp.processing.Resolver): List<KSAnnotated> {
@@ -41,60 +41,60 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
         // retain candidate identities across rounds before writing the aggregate projection.
         val sourceFiles = resolver.getAllFiles().toList().distinctBy(KSFile::filePath)
         projection.sources(sourceFiles.asSequence())
-        val manifestCandidates = sourceFiles.asSequence()
+        val infoCandidates = sourceFiles.asSequence()
             .flatMap { file -> file.declarations.asSequence().flatMap { it.classDeclarations() } }
             .filter { declaration ->
                 declaration.classKind in setOf(ClassKind.CLASS, ClassKind.OBJECT) && Modifier.ABSTRACT !in declaration.modifiers &&
-                    declaration.getAllSuperTypes().any { it.declaration.qualifiedName?.asString() == MANIFEST }
+                    declaration.getAllSuperTypes().any { it.declaration.qualifiedName?.asString() == INFO }
             }
             .toList()
-        manifestCandidates.forEach { declaration ->
+        infoCandidates.forEach { declaration ->
             val name = declaration.qualifiedName?.asString() ?: declaration.simpleName.asString()
             val source = declaration.containingFile?.filePath.orEmpty()
-            val previous = manifestSourcesByName.putIfAbsent(name, source)
-            if (previous != null && previous != source && !manifestSourceConflictReported) {
-                manifestSourceConflictReported = true
+            val previous = infoSourcesByName.putIfAbsent(name, source)
+            if (previous != null && previous != source && !infoSourceConflictReported) {
+                infoSourceConflictReported = true
                 failed = true
                 environment.logger.error(
-                    "PluginManifest implementation identity is declared by multiple source files: $name",
+                    "PluginInfo implementation identity is declared by multiple source files: $name",
                     declaration,
                 )
             }
         }
-        if (manifestSourcesByName.size > 1 && !manifestAmbiguityReported) {
-            manifestAmbiguityReported = true
+        if (infoSourcesByName.size > 1 && !infoAmbiguityReported) {
+            infoAmbiguityReported = true
             failed = true
-            val names = manifestSourcesByName.keys.sorted()
-            environment.logger.error("Plugin must declare at most one PluginManifest implementation: ${names.joinToString()}", manifestCandidates.firstOrNull())
+            val names = infoSourcesByName.keys.sorted()
+            environment.logger.error("Plugin must declare at most one PluginInfo implementation: ${names.joinToString()}", infoCandidates.firstOrNull())
         }
-        val manifestDeferred = manifestCandidates.filterNot { it.validate(apiFeatures = apiFeatures) }
+        val infoDeferred = infoCandidates.filterNot { it.validate(apiFeatures = apiFeatures) }
         val allSymbols = (resolver.getSymbolsWithAnnotation(CONTRIBUTION) + resolver.getSymbolsWithAnnotation(OPERATION) + resolver.getSymbolsWithAnnotation(POINT))
             .distinct().toList()
         val deferred = allSymbols.filterNot { it.validate(apiFeatures = apiFeatures) }
-        pending = deferred.isNotEmpty() || manifestDeferred.isNotEmpty()
-        if (manifestSourcesByName.size == 1 && manifestDeferred.isEmpty() && !manifestProviderEmitted) {
-            val implementation = manifestCandidates.singleOrNull()
+        pending = deferred.isNotEmpty() || infoDeferred.isNotEmpty()
+        if (infoSourcesByName.size == 1 && infoDeferred.isEmpty() && !infoProviderEmitted) {
+            val implementation = infoCandidates.singleOrNull()
             if (implementation != null) try {
                 require(Modifier.ABSTRACT !in implementation.modifiers && Modifier.INNER !in implementation.modifiers &&
                     implementation.typeParameters.isEmpty()) {
-                    "PluginManifest implementation must be a concrete, non-inner, non-generic class or object: ${implementation.qualifiedName}"
+                    "PluginInfo implementation must be a concrete, non-inner, non-generic class or object: ${implementation.qualifiedName}"
                 }
                 require(implementation.isPublic()) {
-                    "PluginManifest implementation must be publicly accessible: ${implementation.qualifiedName}"
+                    "PluginInfo implementation must be publicly accessible: ${implementation.qualifiedName}"
                 }
                 val service = implementation.getAllSuperTypes()
-                    .singleOrNull { it.declaration.qualifiedName?.asString() == MANIFEST }
+                    .singleOrNull { it.declaration.qualifiedName?.asString() == INFO }
                     ?.declaration as? KSClassDeclaration
-                    ?: error("PluginManifest service Class is unavailable: ${implementation.qualifiedName}")
-                require(service.isPublic()) { "PluginManifest contract must be publicly accessible" }
+                    ?: error("PluginInfo service Class is unavailable: ${implementation.qualifiedName}")
+                require(service.isPublic()) { "PluginInfo contract must be publicly accessible" }
                 val constructor = if (implementation.classKind == ClassKind.OBJECT) null else {
                     val publicConstructors = implementation.getConstructors().filter { it.isPublic() }.toList()
                     implementation.primaryConstructor?.takeIf { it.isPublic() } ?: publicConstructors.singleOrNull()
-                        ?: error("PluginManifest needs an unambiguous public constructor: ${implementation.qualifiedName}")
+                        ?: error("PluginInfo needs an unambiguous public constructor: ${implementation.qualifiedName}")
                 }
                 val implementationName = implementation.binaryName()
-                val identity = "plugin-manifest:$implementationName"
-                val source = requireNotNull(implementation.containingFile) { "PluginManifest must be declared by an author source file" }
+                val identity = "plugin-info:$implementationName"
+                val source = requireNotNull(implementation.containingFile) { "PluginInfo must be declared by an author source file" }
                 val dependencies = Dependencies(
                     aggregating = true,
                     *(sourceFiles + listOfNotNull(service.containingFile)).distinct().toTypedArray(),
@@ -102,12 +102,12 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
                 val definitionProvider = DefinitionProviderRenderer(environment.codeGenerator).generate(
                     implementation, service, constructor, dependencies, identity,
                 )
-                projection.manifest(
+                projection.info(
                     implementation = implementationName,
                     definitionProvider = definitionProvider,
                     declaredProductType = implementationName,
                 )
-                manifestProviderEmitted = true
+                infoProviderEmitted = true
             } catch (failure: IllegalArgumentException) {
                 failed = true
                 environment.logger.error(failure.message.orEmpty(), implementation)
@@ -266,7 +266,7 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
                 environment.logger.error(failure.message.orEmpty(), symbol)
             }
         }
-        return (deferred + manifestDeferred).distinct()
+        return (deferred + infoDeferred).distinct()
     }
 
     override fun finish() { if (!failed && !pending) projection.finish() }
@@ -310,6 +310,6 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
         const val CONTRIBUTION = API + "Contribution"
         const val POINT = API + "ExtensionPoint"
         const val OPERATION = API + "Operation"
-        const val MANIFEST = API + "PluginManifest"
+        const val INFO = API + "PluginInfo"
     }
 }

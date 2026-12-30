@@ -2,6 +2,7 @@ package org.lsposed.lsprivilege.ui.kit
 
 import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -408,7 +409,7 @@ object MaterialKit : LSPrivilegeKit {
         bottomBar: @Composable () -> Unit,
         content: @Composable () -> Unit,
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer)) {
             topBar()
             Box(Modifier.weight(1f)) { content() }
             bottomBar()
@@ -628,7 +629,7 @@ object MiuixKit : LSPrivilegeKit {
         bottomBar: @Composable () -> Unit,
         content: @Composable () -> Unit,
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
             topBar()
             Box(Modifier.weight(1f)) { content() }
             bottomBar()

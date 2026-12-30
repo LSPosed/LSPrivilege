@@ -11,7 +11,7 @@ import kotlinx.serialization.json.*
 internal class DeclarationProjectionWriter(private val generator: CodeGenerator) {
     private val records = sortedMapOf<String, JsonObject>()
     private val origins = linkedSetOf<KSFile>()
-    private var manifest: JsonObject? = null
+    private var info: JsonObject? = null
 
     fun sources(files: Sequence<KSFile>) {
         // getAllFiles supplies the complete current round; KSFile tokens cannot survive a later round.
@@ -37,17 +37,17 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
     }
 
     /** Temporary build fact consumed by the SDK bundler; it is not a public business declaration. */
-    fun manifest(implementation: String, definitionProvider: String, declaredProductType: String) {
+    fun info(implementation: String, definitionProvider: String, declaredProductType: String) {
         require(listOf(implementation, definitionProvider, declaredProductType).all(String::isNotBlank)) {
-            "PluginManifest build facts must be nonempty"
+            "PluginInfo build facts must be nonempty"
         }
         val next = buildJsonObject {
             put("implementation", implementation)
             put("definitionProvider", definitionProvider)
             put("declaredProductType", declaredProductType)
         }
-        require(manifest == null || manifest == next) { "More than one PluginManifest implementation was projected" }
-        manifest = next
+        require(info == null || info == next) { "More than one PluginInfo implementation was projected" }
+        info = next
     }
 
     private fun put(record: JsonObject) {
@@ -103,7 +103,7 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
         val tree = buildJsonObject {
             put("schemaVersion", 1)
             put("declarations", JsonArray(records.values.toList()))
-            manifest?.let { put("manifest", it) }
+            info?.let { put("info", it) }
         }
         generator.createNewFileByPath(Dependencies(true, *origins.toTypedArray()), "META-INF/lsprivilege/declarations.json", "")
             .use { it.write(tree.toString().toByteArray(Charsets.UTF_8)) }

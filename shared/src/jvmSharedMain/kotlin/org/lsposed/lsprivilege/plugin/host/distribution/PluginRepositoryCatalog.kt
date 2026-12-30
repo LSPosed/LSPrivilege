@@ -310,7 +310,7 @@ internal class PluginRepositoryCatalogCoordinator(
                 "expiresAtEpochMillis", "entries")) { "catalog has missing or unknown fields" }
             val entries = value.getValue("entries").jsonArray.map { element ->
                 val entry = element.jsonObject
-                require(entry.keys == setOf("release", "descriptionSha256", "archiveSha256", "archiveLength", "locations"))
+                require(entry.keys == setOf("release", "descriptionSha256", "archiveSha256", "archiveLength", "locations", "presentation"))
                 val release = entry.getValue("release").jsonObject
                 require(release.keys == setOf("group", "artifact", "version", "variant"))
                 val identity = org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(
@@ -324,8 +324,10 @@ internal class PluginRepositoryCatalogCoordinator(
                         }
                     }.toString()
                 }.toSet()
+                val presentation = entry.getValue("presentation").jsonObject
                 PluginRepositoryCatalogEntry(RepositoryReleaseIdentity(identity, entry.requiredString("descriptionSha256"),
-                    entry.requiredString("archiveSha256")), locations, entry.getValue("archiveLength").jsonPrimitive.long)
+                    entry.requiredString("archiveSha256")), locations, entry.getValue("archiveLength").jsonPrimitive.long,
+                    PluginDescriptionCodec.decodePresentation(presentation, "repository catalog $identity"), presentation)
             }
             return VerifiedPluginRepositoryCatalog(
                 schemaVersion = value.getValue("schemaVersion").jsonPrimitive.int,

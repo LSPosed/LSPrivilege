@@ -75,6 +75,12 @@ lsprivilegePlugin {
     group = "org.lsposed.lsprivilege.firstparty"
     id = "diagnose-plan-provider"
     version = "1.0.0"
+    presentation {
+        versionCode = 1L
+        author = "LSPrivilege contributors"
+        displayName = "Diagnose Plan Provider"
+        description = "Provides a packaged plan document for Diagnose."
+    }
 
 }
 
@@ -98,6 +104,7 @@ val primaryAndroid = tasks.named<org.lsposed.lsprivilege.buildlogic.androidplugi
 val versionTwoAndroid = tasks.register<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidDexBundleTask>("diagnoseProviderVersionTwoBundle") {
     jvmBundle.set(primaryAndroid.flatMap { it.jvmBundle })
     dataJson.set(primaryAndroid.flatMap { it.dataJson })
+    presentationJson.set(primaryAndroid.flatMap { it.presentationJson })
     modulesJson.set(primaryAndroid.flatMap { it.modulesJson })
     releaseJson.set(primaryAndroid.flatMap { it.releaseJson }.map { source ->
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()

@@ -142,7 +142,7 @@ class PluginRuntimeSet private constructor(
         return ContextPluginManifestView(context.plugin, context.localization.locale, presentation,
             presentation.icon?.let { icon(it.moduleId, it.resourceId) },
             implementation = {
-                presentation.manifest?.let { entry ->
+                presentation.info?.let { entry ->
                     val bundle = feature.bundles.single { it.module.id == entry.moduleId }
                     val location = runtimeModuleLocation(feature.installation.release, bundle.module.id, bundle.sha256)
                     val providerType = modules.requireOwnedClass(location, entry.definitionProvider)
@@ -150,13 +150,13 @@ class PluginRuntimeSet private constructor(
                         "Manifest definition entry has a different SDK Class"
                     }
                     val productType = modules.requireOwnedClass(location, entry.declaredProductType)
-                    require(org.lsposed.lsprivilege.plugin.api.PluginManifest::class.java.isAssignableFrom(productType)) {
-                        "Manifest product does not implement the exact SDK PluginManifest"
+                    require(org.lsposed.lsprivilege.plugin.api.PluginInfo::class.java.isAssignableFrom(productType)) {
+                        "Manifest product does not implement the exact SDK PluginInfo"
                     }
                     val provider = providerType.getConstructor().newInstance() as org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider
-                    require(provider.publicationId == "plugin-manifest:${entry.implementation}" &&
+                    require(provider.publicationId == "plugin-info:${entry.implementation}" &&
                         provider.declaredProductType === productType &&
-                        provider.serviceType === org.lsposed.lsprivilege.plugin.api.PluginManifest::class.java) {
+                        provider.serviceType === org.lsposed.lsprivilege.plugin.api.PluginInfo::class.java) {
                         "Manifest definition facts differ from plugin.conf"
                     }
                     val dependencies = linkedMapOf<String, String>()
@@ -202,16 +202,16 @@ class PluginRuntimeSet private constructor(
                             "Manifest dependency requires Host preparation"
                         }
                     }
-                    val key = "${routes.exactKey}/plugin-manifest:${entry.implementation}"
+                    val key = "${routes.exactKey}/plugin-info:${entry.implementation}"
                     val definition = provider.definition(org.lsposed.lsprivilege.plugin.api.internal.DefinitionInput(
                         key, context, dependencies, collections))
                     require(definition.exactKey == key) { "Manifest definition changed its captured key" }
                     val product = definition.create(org.lsposed.lsprivilege.plugin.api.internal.DefinitionLookup(definitions::get))
                     require(productType.isInstance(product)) { "Manifest factory returned a different Class" }
-                    product as org.lsposed.lsprivilege.plugin.api.PluginManifest
+                    product as org.lsposed.lsprivilege.plugin.api.PluginInfo
                 }
             }, context = context,
-            dynamicIcon = { resourceId -> presentation.manifest?.let { icon(it.moduleId, resourceId) } })
+            dynamicIcon = { resourceId -> presentation.info?.let { icon(it.moduleId, resourceId) } })
     }
 
     private fun packagedResources(plugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity): List<Pair<

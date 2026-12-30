@@ -48,10 +48,13 @@ abstract class AndroidPluginRemoteRepositoryTask : DefaultTask() {
                     }
                 }
                 val bytes = descriptors.single()
-                val release = mapper.readTree(bytes).get("release")
+                val description = mapper.readTree(bytes)
+                val release = description.get("release")
+                val presentation = PluginPresentationDeclaration.validateProductInformation(description.get("presentation"))
                 require(releases.add(release.toString())) { "Repeated release in distribution" }
                 entries.addObject().apply {
                     set<com.fasterxml.jackson.databind.JsonNode>("release", release)
+                    set<com.fasterxml.jackson.databind.JsonNode>("presentation", presentation)
                     put("descriptionSha256", sha(bytes))
                     put("archiveSha256", archiveSha)
                     put("archiveLength", archive.length())

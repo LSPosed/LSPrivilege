@@ -27,7 +27,7 @@ import org.lsposed.lsprivilege.plugin.api.ModuleIdentity
 import org.lsposed.lsprivilege.plugin.api.PluginFileMetadata
 import org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult
 import org.lsposed.lsprivilege.plugin.api.PluginIdentity
-import org.lsposed.lsprivilege.plugin.api.PluginManifest
+import org.lsposed.lsprivilege.plugin.api.PluginInfo
 import org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef
 import org.lsposed.lsprivilege.plugin.api.PluginManifestPresentation
 import org.lsposed.lsprivilege.plugin.api.PluginManifestView
@@ -81,13 +81,13 @@ internal class ContextPluginManifestView(
     private val locale: StateFlow<String>,
     private val metadata: PluginPresentationDescription,
     private val staticIcon: PluginManifestIconRef?,
-    implementation: () -> PluginManifest?,
+    implementation: () -> PluginInfo?,
     private val context: org.lsposed.lsprivilege.plugin.api.PluginContext,
     private val dynamicIcon: (String) -> PluginManifestIconRef?,
 ) : PluginManifestView {
     override val versionName: String = metadata.versionName ?: plugin.release.version
-    override val versionCode: Int? = metadata.versionCode
-    override val author: String? = metadata.author
+    override val versionCode: Long = metadata.versionCode
+    override val author: String = metadata.author
     override val updateUrl: String? = metadata.updateUrl
     private fun fallback(language: String) = PluginManifestPresentation(language,
         metadata.displayName ?: plugin.release.artifactId, metadata.description, staticIcon)

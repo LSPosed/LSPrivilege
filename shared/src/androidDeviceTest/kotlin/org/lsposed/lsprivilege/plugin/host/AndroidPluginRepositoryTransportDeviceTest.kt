@@ -16,7 +16,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.apache.maven.artifact.versioning.ComparableVersion
 import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
 import org.lsposed.lsprivilege.plugin.core.PlatformModel
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind
@@ -106,7 +105,9 @@ class AndroidPluginRepositoryTransportDeviceTest {
             assertEquals(PluginArchiveSourceKind.REPOSITORY, provenance.kind)
             assertEquals("device-key", provenance.verifiedKeyId)
             assertEquals(1, snapshot.standardDistributions.size)
-            assertTrue(ComparableVersion("1.0-rc1") < ComparableVersion("1.0"))
+            assertEquals(entry.presentation.versionCode,
+                installed.bundleFor(identity.release, "main").description.presentation.versionCode)
+            assertTrue(entry.presentation.versionCode > Int.MAX_VALUE.toLong())
             served.get(5, TimeUnit.SECONDS)
         } finally {
             server.close()

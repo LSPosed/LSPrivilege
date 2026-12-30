@@ -68,6 +68,8 @@ internal data class PluginRepositoryCatalogEntry(
     val identity: RepositoryReleaseIdentity,
     val locations: Set<String>,
     val archiveLength: Long,
+    val presentation: PluginPresentationDescription,
+    val rawPresentation: kotlinx.serialization.json.JsonObject,
 ) {
     val archiveSha256: String get() = identity.archiveSha256
     init {
@@ -144,6 +146,7 @@ internal enum class PluginUpdateCandidateKind {
     NOT_INSTALLED,
     UPDATE,
     DOWNGRADE,
+    SAME_VERSION,
     INSTALLED,
     INCOMPATIBLE,
     AMBIGUOUS_CURRENT,

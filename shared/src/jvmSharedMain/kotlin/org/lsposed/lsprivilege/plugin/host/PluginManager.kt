@@ -31,7 +31,6 @@ import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicy
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginUpdatePolicyStore
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginDistributionStorage
 import org.lsposed.lsprivilege.plugin.host.distribution.InstalledPluginDistribution
-import org.apache.maven.artifact.versioning.ComparableVersion
 import org.lsposed.lsprivilege.plugin.host.distribution.RepositoryReleaseIdentity
 import org.lsposed.lsprivilege.plugin.host.distribution.StaticPluginDeclaration
 import org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState
@@ -111,9 +110,10 @@ class PluginManager(
         isCanceled: () -> Boolean,
         onProgress: (Long) -> Unit,
         expectedSha256: String? = null,
+        validate: (InstalledPluginDistribution) -> Unit = {},
     ): InstalledPluginDistribution = archiveStager.stage(source, maximumLength, isCanceled, onProgress).use { archive ->
         require(expectedSha256 == null || archive.sha256 == expectedSha256) { "replacement archive content identity differs" }
-        distributions.install(archive)
+        distributions.install(archive, validate)
     }
 
     internal fun distributionInventory(): List<InstalledPluginDistribution> =
@@ -350,7 +350,7 @@ class PluginManager(
             entry.archiveLength > maximumPluginArchiveLength -> "candidate archive exceeds the Host byte limit"
             !request.explicit && !policy.automaticDownload -> "automatic download is disabled"
             automaticProvenanceFailure != null -> automaticProvenanceFailure
-            current != null && ComparableVersion(request.identity.release.version) < ComparableVersion(current.release.version) &&
+            current != null && entry.presentation.versionCode < installedPresentation(current).versionCode &&
                 !request.allowDowngrade && !policy.allowDowngrade -> "downgrade is not allowed"
             else -> null
         }
@@ -405,8 +405,12 @@ class PluginManager(
             selections.featureManagementForMutation()
             val candidate = ticket.entry.identity
             val installed = prepareDistributionContent(source, minOf(maximumLength, maximumPluginArchiveLength),
-                isCanceled, onProgress, candidate.archiveSha256)
-            distributions.requireReleaseContent(installed, candidate.release, candidate.descriptionSha256)
+                isCanceled, onProgress, candidate.archiveSha256) { prepared ->
+                distributions.requireReleaseContent(prepared, candidate.release, candidate.descriptionSha256)
+                require(prepared.bundleFor(candidate.release, "main").description.raw.getValue("presentation") == ticket.entry.rawPresentation) {
+                    "Downloaded plugin presentation differs from the verified catalog entry"
+                }
+            }
             val from = ticket.replaceFrom
             if (from != null) {
                 requireInstalledFeature(from)
@@ -589,20 +593,28 @@ class PluginManager(
         catalog.entries.map { entry ->
             val resolution = currentFeatureResolution(entry.identity)
             val current = resolution.installations.singleOrNull()
+            val currentVersionCode = current?.let { installedPresentation(it).versionCode }
             val kind = when {
                 resolution.diagnostic != null -> PluginUpdateCandidateKind.STATE_INVALID
                 resolution.installations.size > 1 -> PluginUpdateCandidateKind.AMBIGUOUS_CURRENT
                 current == entry.identity.installation -> PluginUpdateCandidateKind.INSTALLED
                 current == null -> PluginUpdateCandidateKind.NOT_INSTALLED
-                ComparableVersion(entry.identity.release.version) < ComparableVersion(current.release.version) -> PluginUpdateCandidateKind.DOWNGRADE
+                entry.presentation.versionCode < requireNotNull(currentVersionCode) -> PluginUpdateCandidateKind.DOWNGRADE
+                entry.presentation.versionCode == currentVersionCode -> PluginUpdateCandidateKind.SAME_VERSION
                 else -> PluginUpdateCandidateKind.UPDATE
             }
             PluginUpdateCandidate(repository.repositoryId, catalog.generation, entry, current, kind, resolution.diagnostic)
         }
-    }.sortedWith(compareBy<PluginUpdateCandidate> { it.repositoryId }.thenBy { it.entry.identity.release.toString() }
+    }.sortedWith(compareBy<PluginUpdateCandidate> { it.repositoryId }
+        .thenBy { it.entry.identity.release.groupId }.thenBy { it.entry.identity.release.artifactId }
+        .thenBy { it.entry.identity.release.variant }.thenBy { it.entry.presentation.versionCode }
+        .thenBy { it.entry.identity.release.version }
         .thenBy { it.entry.identity.archiveSha256 })
 
     private data class CurrentFeatureResolution(val installations: List<InstalledFeatureIdentity>, val diagnostic: String? = null)
+
+    private fun installedPresentation(identity: InstalledFeatureIdentity) =
+        requireInstalledFeature(identity).bundleFor(identity.release, "main").description.presentation
 
     private fun currentFeatureResolution(candidate: RepositoryReleaseIdentity): CurrentFeatureResolution {
         val diagnostic = selections.readFeatureManagementDiagnostic()

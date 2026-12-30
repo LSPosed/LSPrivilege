@@ -46,6 +46,12 @@ lsprivilege-sdk producer.jar api.jar compile-only.jar group:artifact:version:var
 非 Gradle 适配也传入同样事实，不需要伪造 project path、configuration 或 task。
 库提供默认 JDK 子进程执行；构建工具可以传入自己的进程执行回调以保持取消语义。
 
+`presentationJson` 必须提供有符号 64 位整数 `versionCode` 和非空白 `author`、
+`description`；Gradle 的 `lsprivilegePlugin.presentation` 通过同一核心校验这些字段。
+`versionName` 仅用于展示，缺省可显示 `release.version`。可选动态展示由作者实现
+`PluginInfo`，KSP 自动生成唯一 `presentation.info` 的精确 factory 事实；它不能补齐
+缺失的必填静态字段，也不改变材料身份或版本排序值。
+
 包内 `META-INF/lsprivilege/api.jar` 与独立合同产物同源；
 `runtime-types.jar` 承接原投影的精确运行类型材料，Android 对该运行根使用 D8。
 Host 继续使用原精确材料与类加载链，不从编译视图复制 DTO 或第三方依赖。

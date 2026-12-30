@@ -49,6 +49,8 @@ lsprivilegePlugin {
     id = "diagnose"
     version = "1.0.0"
     presentation {
+        versionCode = 3_000_000_001L
+        author = "LSPrivilege contributors"
         displayName = "Diagnose"
         description = "Checks the installed plugin Host and its available services."
     }
@@ -161,6 +163,7 @@ val dataOnlyJar = tasks.register<Jar>("diagnoseDataOnlyJar") {
 }
 val dataOnlyAndroid = tasks.register<AndroidDexBundleTask>("diagnoseDataOnlyBundle") {
     jvmBundle.set(dataOnlyJar.flatMap { it.archiveFile })
+    presentationJson.set(primaryAndroid.flatMap { it.presentationJson })
     dataJson.set("""{"schemaVersion":1,"artifacts":[{"id":"diagnose.data-only","resource":"diagnose.data-only","kind":"diagnose.data-only","displayName":"Data-only Diagnose","mediaType":"text/plain"}],"resources":[{"id":"data-json","resource":"data-json","contract":"diagnose.data.json","displayName":"JSON data","mediaType":"application/json"},{"id":"unrelated-json","resource":"unrelated-json","contract":"diagnose.data.unrelated","displayName":"Unrelated JSON","mediaType":"application/json"},{"id":"rounded-json","resource":"rounded-json","contract":"diagnose.data.rounded","displayName":"Rounded JSON","mediaType":"application/json"}]}""")
     javaExecutable.set(primaryAndroid.flatMap { it.javaExecutable })
     modulesJson.set("""[{"id":"main","codeRoots":[],"codeRootsExplicit":true,"contentIds":[],"nativePaths":[]}]""")

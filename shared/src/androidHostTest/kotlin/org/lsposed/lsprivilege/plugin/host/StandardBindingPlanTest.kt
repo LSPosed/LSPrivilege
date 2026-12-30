@@ -80,7 +80,8 @@ class StandardBindingPlanTest {
             val description = PluginDescription(kotlinx.serialization.json.JsonObject(emptyMap()),
                 PluginReleaseDescription(installation.release.groupId, "bundle-$index", installation.release.version,
                     installation.release.variant), PluginTargetDescription("android", 31), listOf(module), emptyList(), null, null,
-                kotlinx.serialization.json.JsonObject(emptyMap()), kotlinx.serialization.json.JsonArray(emptyList()))
+                kotlinx.serialization.json.JsonObject(emptyMap()), kotlinx.serialization.json.JsonArray(emptyList()),
+                PluginPresentationDescription(1L, "Fixture author", "Binding fixture"))
             StandardPreparationBundle("bundle-$index", index.toString(16).padStart(64, '0'), 1,
                 "bundle-$index.jar", Paths.get("unused-$index.jar"), DeclarationCatalogState.Available(listOf(declaration)),
                 description, module, installation.archiveSha256)
@@ -99,7 +100,8 @@ class StandardBindingPlanTest {
                                     installation.release.variant), PluginTargetDescription("android", 31),
                                 listOf(PluginModuleDescription("main", emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet())),
                                 emptyList(), null, null, kotlinx.serialization.json.JsonObject(emptyMap()),
-                                kotlinx.serialization.json.JsonArray(emptyList())),
+                                kotlinx.serialization.json.JsonArray(emptyList()),
+                                PluginPresentationDescription(1L, "Fixture author", "Binding fixture")),
                             PluginModuleDescription("main", emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet()),
                             installation.archiveSha256),
                         DistributionOriginDiagnostic.Missing)

@@ -118,6 +118,7 @@ private fun BackendPageMaterial(
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     ExpressiveScaffold(
+        bottomBar = { PluginRunActionBar(bottomInnerPadding) },
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(stringResource(Res.string.paths)) },
@@ -129,7 +130,7 @@ private fun BackendPageMaterial(
     ) { insets ->
         Column(
             Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = bottomInnerPadding),
+                .padding(horizontal = 16.dp).padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PluginExecutionContent()
@@ -148,12 +149,13 @@ private fun BackendPageMiuix(
     onOpenFinishSettings: () -> Unit,
 ) {
     MiuixScaffold(
+        bottomBar = { PluginRunActionBar(bottomInnerPadding) },
         topBar = { MiuixTopAppBar(title = stringResource(Res.string.paths), scrollBehavior = MiuixScrollBehavior()) },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { insets ->
         Column(
             Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = bottomInnerPadding),
+                .padding(horizontal = 16.dp).padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PluginExecutionContent()
@@ -193,7 +195,14 @@ private fun PluginExecutionContent() {
     if (state.preparing) kit.Body(stringResource(Res.string.run_definition_preparing), Modifier)
     state.selectionError?.let { kit.Body(it, Modifier) }
     owner.PluginRunPanel { }
-    kit.PrimaryButton(
+}
+
+@Composable
+private fun PluginRunActionBar(bottomInset: Dp) {
+    val state by org.lsposed.lsprivilege.LocalUiCompositionOwner.current.pluginRunState.collectAsStateWithLifecycle()
+    org.lsposed.lsprivilege.ui.component.RunActionBar(
+        modifier = Modifier.testTag("run.action.bar"),
+        bottomInset = bottomInset,
         text = stringResource(if (state.controller.phase == org.lsposed.lsprivilege.PluginRunPhase.Running)
             Res.string.action_running else Res.string.action_run),
         enabled = state.controller.canRequestRun,

@@ -853,7 +853,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginContext interface public abstract
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.ExtensionArea getExtensions()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginFiles getFiles()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginLocalization getLocalization()
-  METHOD public org.lsposed.lsprivilege.plugin.api.PluginManifestView getManifest()
+  METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginManifestView getManifest()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.ModuleIdentity getModule()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.Operations getOperations()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginIdentity getPlugin()
@@ -877,7 +877,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginContext interface public abstract
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginContext$DefaultImpls class public static final
   METHOD public static kotlinx.serialization.json.JsonObject getConfiguration(org.lsposed.lsprivilege.plugin.api.PluginContext)
-  METHOD public static org.lsposed.lsprivilege.plugin.api.PluginManifestView getManifest(org.lsposed.lsprivilege.plugin.api.PluginContext)
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginCoordinate class public final
   FIELD public static final org.lsposed.lsprivilege.plugin.api.PluginCoordinate$Companion Companion
@@ -1111,7 +1110,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginIdentity class public final
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity copy(org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity,java.lang.String)
   METHOD public boolean equals(java.lang.Object)
   METHOD public final java.lang.String getArchiveSha256()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.PluginManifestView getDefaultManifest$LSPrivilege_plugin_devel_api()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity getRelease()
   METHOD public final java.lang.String getStableFamily()
   METHOD public int hashCode()
@@ -1126,6 +1124,19 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginIdentity class public final
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.PluginInfo interface public abstract
+  METHOD public java.lang.String description(org.lsposed.lsprivilege.plugin.api.PluginContext)
+  METHOD public java.lang.String displayName(org.lsposed.lsprivilege.plugin.api.PluginContext)
+  METHOD public java.lang.String icon(org.lsposed.lsprivilege.plugin.api.PluginContext)
+  KOTLIN_FUNCTION description(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):kotlin.String?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION displayName(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):kotlin.String?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION icon(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):kotlin.String?:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.PluginInfo$DefaultImpls class public static final
+  METHOD public static java.lang.String description(org.lsposed.lsprivilege.plugin.api.PluginInfo,org.lsposed.lsprivilege.plugin.api.PluginContext)
+  METHOD public static java.lang.String displayName(org.lsposed.lsprivilege.plugin.api.PluginInfo,org.lsposed.lsprivilege.plugin.api.PluginContext)
+  METHOD public static java.lang.String icon(org.lsposed.lsprivilege.plugin.api.PluginInfo,org.lsposed.lsprivilege.plugin.api.PluginContext)
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginLocaleFallback enum public final
   ENUM_CONSTANTS EXACT,LANGUAGE_SCRIPT,LANGUAGE,DEFAULT
@@ -1144,19 +1155,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginLocalization interface public abst
   KOTLIN_FUNCTION openBundle(VALUE:namespace:kotlin.String:optional=false:vararg=false,VALUE:requestedLocale:kotlin.String:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginLocalization$DefaultImpls class public static final
-
-TYPE org.lsposed.lsprivilege.plugin.api.PluginManifest interface public abstract
-  METHOD public java.lang.String description(org.lsposed.lsprivilege.plugin.api.PluginContext)
-  METHOD public java.lang.String displayName(org.lsposed.lsprivilege.plugin.api.PluginContext)
-  METHOD public java.lang.String icon(org.lsposed.lsprivilege.plugin.api.PluginContext)
-  KOTLIN_FUNCTION description(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):kotlin.String?:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION displayName(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):kotlin.String?:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION icon(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):kotlin.String?:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.PluginManifest$DefaultImpls class public static final
-  METHOD public static java.lang.String description(org.lsposed.lsprivilege.plugin.api.PluginManifest,org.lsposed.lsprivilege.plugin.api.PluginContext)
-  METHOD public static java.lang.String displayName(org.lsposed.lsprivilege.plugin.api.PluginManifest,org.lsposed.lsprivilege.plugin.api.PluginContext)
-  METHOD public static java.lang.String icon(org.lsposed.lsprivilege.plugin.api.PluginManifest,org.lsposed.lsprivilege.plugin.api.PluginContext)
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef class public final
   CTOR public PluginManifestIconRef(org.lsposed.lsprivilege.plugin.api.ModuleIdentity,java.lang.String,kotlin.jvm.functions.Function0<? extends org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult>)
@@ -1182,16 +1180,16 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginManifestPresentation class public 
   METHOD public final java.lang.String getLocale()
   METHOD public int hashCode()
   METHOD public java.lang.String toString()
-  KOTLIN_CTOR(VALUE:locale:kotlin.String:optional=false:vararg=false,VALUE:displayName:kotlin.String:optional=false:vararg=false,VALUE:description:kotlin.String?:optional=false:vararg=false,VALUE:icon:org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef?:optional=false:vararg=false):typeParameters=[]
-  KOTLIN_PROPERTY description:kotlin.String?
+  KOTLIN_CTOR(VALUE:locale:kotlin.String:optional=false:vararg=false,VALUE:displayName:kotlin.String:optional=false:vararg=false,VALUE:description:kotlin.String:optional=false:vararg=false,VALUE:icon:org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef?:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY description:kotlin.String
   KOTLIN_PROPERTY displayName:kotlin.String
   KOTLIN_PROPERTY icon:org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef?
   KOTLIN_PROPERTY locale:kotlin.String
   KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION component3():kotlin.String?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component3():kotlin.String:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION component4():org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef?:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:locale:kotlin.String:optional=true:vararg=false,VALUE:displayName:kotlin.String:optional=true:vararg=false,VALUE:description:kotlin.String?:optional=true:vararg=false,VALUE:icon:org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.PluginManifestPresentation:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:locale:kotlin.String:optional=true:vararg=false,VALUE:displayName:kotlin.String:optional=true:vararg=false,VALUE:description:kotlin.String:optional=true:vararg=false,VALUE:icon:org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.PluginManifestPresentation:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
@@ -1204,16 +1202,16 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginManifestView interface public abst
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.PluginIdentity getPlugin()
   METHOD public abstract kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.PluginManifestPresentation> getPresentation()
   METHOD public abstract java.lang.String getUpdateUrl()
-  METHOD public abstract java.lang.Integer getVersionCode()
+  METHOD public abstract long getVersionCode()
   METHOD public abstract java.lang.String getVersionName()
-  KOTLIN_PROPERTY author:kotlin.String?
-  KOTLIN_PROPERTY description:kotlin.String?
+  KOTLIN_PROPERTY author:kotlin.String
+  KOTLIN_PROPERTY description:kotlin.String
   KOTLIN_PROPERTY displayName:kotlin.String
   KOTLIN_PROPERTY icon:org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef?
   KOTLIN_PROPERTY plugin:org.lsposed.lsprivilege.plugin.api.PluginIdentity
   KOTLIN_PROPERTY presentation:kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.PluginManifestPresentation>
   KOTLIN_PROPERTY updateUrl:kotlin.String?
-  KOTLIN_PROPERTY versionCode:kotlin.Int?
+  KOTLIN_PROPERTY versionCode:kotlin.Long
   KOTLIN_PROPERTY versionName:kotlin.String
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginManifestView$DefaultImpls class public static final

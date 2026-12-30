@@ -120,6 +120,16 @@ class CallerDefinitionGraphTest {
             PluginReleaseIdentity("test.fixture", "caller-graph", "1.0.0", "release"), "a".repeat(64),
         )
         override val module = ModuleIdentity(plugin, "main", "b".repeat(64))
+        override val manifest = object : PluginManifestView {
+            override val plugin = module.plugin
+            override val versionName = plugin.release.version
+            override val versionCode = 1L
+            override val author = "Caller graph test author"
+            override val updateUrl: String? = null
+            override val presentation = kotlinx.coroutines.flow.MutableStateFlow(
+                PluginManifestPresentation("en", "Caller graph fixture", "Caller graph test description", null),
+            )
+        }
         override val operations = object : Operations {
             override fun <T : Any> resolve(contract: Class<T>): T = contract.cast(graph().get(contract.name))
             override fun <T : Any> resolveOrNull(contract: Class<T>): T? = error("Optional lookup is not used by this graph fixture")

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 
-internal object PluginManifestProjection {
+internal object PluginInfoProjection {
     const val DECLARATIONS_PATH = "META-INF/lsprivilege/declarations.json"
 
     fun collect(entries: Map<String, ByteArray>, roots: List<SelectedAndroidCodeRoot>,
@@ -19,29 +19,29 @@ internal object PluginManifestProjection {
                 sources.putIfAbsent(path, mapper.readTree(bytes))
             }
         }
-        val manifests = sources.mapNotNull { (source, declarations) ->
-            declarations.get("manifest")?.let { source to it }
+        val infos = sources.mapNotNull { (source, declarations) ->
+            declarations.get("info")?.let { source to it }
         }
-        require(manifests.size <= 1) {
-            "Plugin can declare at most one PluginManifest implementation across all modules: ${manifests.map { it.first }}"
+        require(infos.size <= 1) {
+            "Plugin can declare at most one PluginInfo implementation across all modules: ${infos.map { it.first }}"
         }
-        val (source, manifest) = manifests.singleOrNull() ?: return null
+        val (source, info) = infos.singleOrNull() ?: return null
         val fields = setOf("implementation", "definitionProvider", "declaredProductType")
-        require(manifest.isObject && manifest.fieldNames().asSequence().toSet() == fields &&
-            fields.all { manifest.path(it).isTextual && manifest.path(it).asText().isNotBlank() }) {
-            "PluginManifest is missing exact generated factory facts: $source"
+        require(info.isObject && info.fieldNames().asSequence().toSet() == fields &&
+            fields.all { info.path(it).isTextual && info.path(it).asText().isNotBlank() }) {
+            "PluginInfo is missing exact generated factory facts: $source"
         }
         val owners = fields.associateWith { field ->
-            val name = manifest.path(field).asText()
+            val name = info.path(field).asText()
             requireNotNull(classModuleOwners[name.replace('.', '/')]) {
-                "PluginManifest $field has no exact code-root owner: $name ($source)"
+                "PluginInfo $field has no exact code-root owner: $name ($source)"
             }
         }
         require(owners.values.distinct().size == 1) {
-            "PluginManifest implementation, generated factory and product must belong to the same module: $owners"
+            "PluginInfo implementation, generated factory and product must belong to the same module: $owners"
         }
         return mapper.createObjectNode().put("moduleId", owners.getValue("implementation")).also { output ->
-            fields.forEach { output.put(it, manifest.path(it).asText()) }
+            fields.forEach { output.put(it, info.path(it).asText()) }
         }
     }
 }

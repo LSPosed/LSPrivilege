@@ -32,7 +32,6 @@ data class PluginIdentity(
     val release: PluginReleaseIdentity,
     val archiveSha256: String,
 ) {
-    internal val defaultManifest: PluginManifestView by lazy { StaticPluginManifestView(this) }
     /** Version independent storage family for ordinary Context state. */
     val stableFamily: String get() = familyHash("${release.groupId}|${release.artifactId}|osgifeature|android")
 
@@ -98,23 +97,12 @@ interface PluginContext {
     val localization: PluginLocalization
     /** Static package information and the most recent values computed for this exact Context. */
     val manifest: PluginManifestView
-        get() = plugin.defaultManifest
     val resourceLibrary: ResourceLibrary
     val artifacts: ArtifactStore
     val storage: PluginStorage
     val files: PluginFiles
     val settings: DataStore<Preferences>
     fun logger(name: String): Logger
-}
-
-private class StaticPluginManifestView(override val plugin: PluginIdentity) : PluginManifestView {
-    override val versionName: String get() = plugin.release.version
-    override val versionCode: Int? get() = null
-    override val author: String? get() = null
-    override val updateUrl: String? get() = null
-    override val presentation = kotlinx.coroutines.flow.MutableStateFlow(
-        PluginManifestPresentation("", plugin.release.artifactId, null, null),
-    )
 }
 
 enum class PluginFailurePhase {

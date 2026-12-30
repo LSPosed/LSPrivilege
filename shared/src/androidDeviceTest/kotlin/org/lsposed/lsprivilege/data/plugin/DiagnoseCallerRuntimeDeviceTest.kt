@@ -1495,7 +1495,7 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
-    fun manifestUsesRealGeneratedFactoryAndCapturedLocalizationAfterWithdrawal() = runBlocking {
+    fun pluginInfoUsesRealGeneratedFactoryAndCapturedLocalizationAfterWithdrawal() = runBlocking {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-manifest-").toFile()
         val locale = kotlinx.coroutines.flow.MutableStateFlow("en")
@@ -1507,11 +1507,15 @@ class DiagnoseCallerRuntimeDeviceTest {
             val view = getter.invoke(operation) as org.lsposed.lsprivilege.plugin.api.PluginManifestView
             assertSame(view, getter.invoke(operation))
             assertEquals("1.0.0", view.plugin.release.version)
+            assertEquals(3_000_000_001L, view.versionCode)
+            assertTrue(view.author.isNotBlank())
             assertEquals("Diagnose", view.displayName)
+            assertEquals("Checks the installed plugin Host and its available services.", view.description)
             val english = withTimeout(10_000) {
                 view.presentation.first { it.description == "Diagnostics for plugin runtime and Context services." }
             }
             assertEquals("en", english.locale)
+            assertTrue(english.description != "Checks the installed plugin Host and its available services.")
             locale.value = "zh-Hans"
             assertEquals("zh-Hans", view.presentation.value.locale)
             assertEquals("Diagnose", view.presentation.value.displayName)
