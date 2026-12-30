@@ -17,6 +17,8 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
     private val defaultCalls = AtomicInteger()
     private val domainMarkerKey = stringPreferencesKey("diagnose.domain.marker")
 
+    fun manifestView() = context.manifest
+
     fun packagedResourceLibrary() = context.resourceLibrary
 
     fun packagedResourceType() = org.lsposed.lsprivilege.plugin.api.ResourceType.of<DiagnosePlanDocument>(
@@ -120,7 +122,8 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
         check(read(file.source) == "diagnose-context-services")
         val bundle = context.localization.openBundle("diagnose", "fr") as org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult.Found
         check(bundle.actualLocale == "en")
-        check(read(bundle.source) == "{\"contextServices\":\"ready\"}")
+        val messages = kotlinx.serialization.json.Json.parseToJsonElement(read(bundle.source)) as kotlinx.serialization.json.JsonObject
+        check(messages["contextServices"] == kotlinx.serialization.json.JsonPrimitive("ready"))
         val setting = stringPreferencesKey("diagnose.frozen.$version")
         context.settings.edit { it[setting] = identity() }
         check(context.settings.data.first()[setting] == identity())

@@ -29,6 +29,8 @@ abstract class LSPrivilegePluginExtension @Inject constructor(private val projec
 
     val data = AndroidDataDeclaration()
     fun data(action: org.gradle.api.Action<AndroidDataDeclaration>) { action.execute(data) }
+    val presentation = PluginPresentationDeclaration()
+    fun presentation(action: org.gradle.api.Action<PluginPresentationDeclaration>) { action.execute(presentation) }
     val content = AndroidContentDeclaration()
     fun content(action: org.gradle.api.Action<AndroidContentDeclaration>) { action.execute(content) }
     internal abstract val sdkDirectory: DirectoryProperty
@@ -325,6 +327,7 @@ class LSPrivilegePluginSdk @Inject constructor(
                     (it as KotlinJvmCompile).compilerOptions.jvmTarget
                 }.map { it.target.toInt() })
                 dataJson.set(providers.provider { extension.data.json() })
+                presentationJson.set(providers.provider { extension.presentation.json() })
                 this.modulesJson.set(moduleModelJson)
                 releaseJson.set(releaseModelJson)
                 pluginDependencyCandidatesJson.set(dependencyModelJson)

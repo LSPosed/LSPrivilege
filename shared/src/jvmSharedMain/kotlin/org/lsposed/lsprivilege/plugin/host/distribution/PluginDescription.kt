@@ -20,6 +20,7 @@ internal data class PluginDescription(
     val data: JsonElement?,
     val content: JsonObject,
     val nativeLibraries: JsonArray,
+    val presentation: PluginPresentationDescription = PluginPresentationDescription(),
 )
 
 internal data class PluginReleaseDescription(
@@ -41,6 +42,26 @@ internal data class PluginModuleDescription(
     val dataIds: Set<String>,
     val nativePaths: Set<String>,
     val dependencyIds: Set<String>,
+)
+
+internal data class PluginManifestDeclarationDescription(
+    val moduleId: String,
+    val implementation: String,
+    val definitionProvider: String,
+    val declaredProductType: String,
+)
+
+internal data class PluginManifestIconDescription(val resourceId: String, val moduleId: String)
+
+internal data class PluginPresentationDescription(
+    val displayName: String? = null,
+    val description: String? = null,
+    val versionName: String? = null,
+    val versionCode: Int? = null,
+    val author: String? = null,
+    val updateUrl: String? = null,
+    val icon: PluginManifestIconDescription? = null,
+    val manifest: PluginManifestDeclarationDescription? = null,
 )
 
 internal object PluginDescriptionCodec {
@@ -78,8 +99,11 @@ internal object PluginDescriptionCodec {
 
     fun decode(bytes: ByteArray, where: String): PluginDescription {
         val root = json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)).jsonObject
-        require(root.keys == setOf("schemaVersion", "release", "sourceArtifactSha256", "target", "hostApi", "dependencies",
-            "modules", "declarations", "data", "content", "nativeLibraries")) { "Unexpected plugin.conf fields in $where" }
+        val requiredRootKeys = setOf("schemaVersion", "release", "sourceArtifactSha256", "target", "hostApi", "dependencies",
+            "modules", "declarations", "data", "content", "nativeLibraries")
+        require(root.keys == requiredRootKeys || root.keys == requiredRootKeys + "presentation") {
+            "Unexpected plugin.conf fields in $where"
+        }
         require(root.getValue("schemaVersion").jsonPrimitive.intOrNull == 2) { "Unsupported plugin.conf schema in $where; rebuild the plugin with the current SDK" }
         require(root.getValue("sourceArtifactSha256").jsonPrimitive.content.matches(digest)) {
             "Invalid source artifact identity in $where"
@@ -167,6 +191,59 @@ internal object PluginDescriptionCodec {
                     (node["id"]?.jsonPrimitive?.content == id || node["path"]?.jsonPrimitive?.content == id)
             } }) { "Module ${module.id} content ownership differs in $where" }
         }
-        return PluginDescription(root, release, target, modules, dependencyNodes, root["declarations"], root["data"], content, native)
+        val presentation = decodePresentation(root["presentation"], moduleIds, content, where)
+        return PluginDescription(root, release, target, modules, dependencyNodes, root["declarations"], root["data"], content, native, presentation)
+    }
+
+    private fun decodePresentation(
+        element: JsonElement?,
+        moduleIds: Set<String>,
+        content: JsonObject,
+        where: String,
+    ): PluginPresentationDescription {
+        if (element == null) return PluginPresentationDescription()
+        val item = element.jsonObject
+        val allowedFields = setOf("displayName", "description", "versionName", "versionCode", "author", "updateUrl", "icon", "manifest")
+        require(item.keys.all { it in allowedFields }) { "Invalid plugin.conf presentation fields in $where" }
+        fun optionalString(key: String): String? = item[key]?.let { value ->
+            value.jsonPrimitive.also { require(it.isString && it.content.isNotBlank()) { "Invalid presentation.$key in $where" } }.content
+        }
+        fun requiredPresentationString(obj: JsonObject, key: String): String = obj.getValue(key).jsonPrimitive.also {
+            require(it.isString && it.content.isNotBlank()) { "Invalid presentation.$key in $where" }
+        }.content
+        val versionCode = item["versionCode"]?.jsonPrimitive?.intOrNull
+        if ("versionCode" in item) require(versionCode != null && !item.getValue("versionCode").jsonPrimitive.isString) {
+            "Invalid presentation.versionCode in $where"
+        }
+        val icon = item["icon"]?.let { value ->
+            val iconNode = value.jsonObject
+            require(iconNode.keys == setOf("resourceId", "moduleId")) { "Invalid presentation.icon in $where" }
+            val resourceId = requiredPresentationString(iconNode, "resourceId")
+            val moduleId = requiredPresentationString(iconNode, "moduleId")
+            require(moduleId in moduleIds) { "Plugin icon references missing module $moduleId in $where" }
+            val resource = content.getValue("files").jsonArray.singleOrNull { file ->
+                file.jsonObject["id"]?.jsonPrimitive?.content == resourceId &&
+                    (file.jsonObject["moduleId"]?.jsonPrimitive?.content ?: "main") == moduleId
+            }
+            require(resource != null && resource.jsonObject["kind"]?.jsonPrimitive?.content == "file" &&
+                (resource.jsonObject["moduleId"]?.jsonPrimitive?.content ?: "main") == moduleId) {
+                "Plugin icon must reference one package file in its exact owner module in $where"
+            }
+            PluginManifestIconDescription(resourceId, moduleId)
+        }
+        val manifest = item["manifest"]?.let { value ->
+            val manifestNode = value.jsonObject
+            require(manifestNode.keys == setOf("moduleId", "implementation", "definitionProvider", "declaredProductType")) {
+                "Invalid presentation.manifest in $where"
+            }
+            val moduleId = requiredPresentationString(manifestNode, "moduleId")
+            val implementation = requiredPresentationString(manifestNode, "implementation")
+            val definitionProvider = requiredPresentationString(manifestNode, "definitionProvider")
+            val productType = requiredPresentationString(manifestNode, "declaredProductType")
+            require(moduleId in moduleIds) { "PluginManifest references missing module $moduleId in $where" }
+            PluginManifestDeclarationDescription(moduleId, implementation, definitionProvider, productType)
+        }
+        return PluginPresentationDescription(optionalString("displayName"), optionalString("description"),
+            optionalString("versionName"), versionCode, optionalString("author"), optionalString("updateUrl"), icon, manifest)
     }
 }

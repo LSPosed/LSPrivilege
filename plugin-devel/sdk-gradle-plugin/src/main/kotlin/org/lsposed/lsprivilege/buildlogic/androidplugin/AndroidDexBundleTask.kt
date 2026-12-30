@@ -28,6 +28,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
     @get:Classpath abstract val libraries: ConfigurableFileCollection
     @get:Classpath abstract val classpath: ConfigurableFileCollection
     @get:Input abstract val dataJson: Property<String>
+    @get:Input abstract val presentationJson: Property<String>
     @get:Input abstract val modulesJson: Property<String>
     @get:Input abstract val releaseJson: Property<String>
     @get:Input abstract val pluginDependencyCandidatesJson: Property<String>
@@ -47,6 +48,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
 
     init {
         nativeInputs.convention(emptyList())
+        presentationJson.convention("{}")
         targetPlatform.convention("android")
         minimumJava.convention(21)
         compileSdk.convention("")
@@ -59,7 +61,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         outputFile = androidBundle.get().asFile,
         temporaryDir = temporaryDir,
         javaExecutable = javaExecutable.get().asFile,
-        dataJson = dataJson.get(), modulesJson = modulesJson.get(), releaseJson = releaseJson.get(),
+        dataJson = dataJson.get(), presentationJson = presentationJson.get(), modulesJson = modulesJson.get(), releaseJson = releaseJson.get(),
         pluginDependencyCandidatesJson = pluginDependencyCandidatesJson.get(), hostApiJson = hostApiJson.get(),
         resolvedCompileArtifacts = resolvedCompileArtifacts.files, pluginArtifacts = androidPluginArtifacts.files,
         hostPluginApiArtifacts = hostPluginApiArtifacts.files, hostPluginUiApiArtifacts = hostPluginUiApiArtifacts.files,

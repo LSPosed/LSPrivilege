@@ -537,7 +537,7 @@ private fun openPackageSource(
     return scope.own(ScopedInputSource(Files.size(path), input, scope, retainedContent))
 }
 
-private fun sha256File(path: Path): String {
+internal fun sha256File(path: Path): String {
     val digest = MessageDigest.getInstance("SHA-256")
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { input ->

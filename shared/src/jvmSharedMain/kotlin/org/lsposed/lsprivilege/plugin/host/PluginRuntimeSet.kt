@@ -124,6 +124,96 @@ class PluginRuntimeSet private constructor(
         return content.getValue(runtimeModuleLocation(feature.installation.release, bundle.module.id, bundle.sha256))
     }
 
+    internal fun manifestFor(context: ScopedPluginContext): org.lsposed.lsprivilege.plugin.api.PluginManifestView {
+        require(context.containerOrigin === this) { "Manifest Context belongs to a different captured runtime" }
+        val routes = plan.providers.single { it.exactKey == context.containerExactKey }
+        val feature = input.features.single { it.installation == context.plugin.toFeatureInstallation() }
+        val presentation = feature.bundles.first().description.presentation
+        fun icon(moduleId: String, resourceId: String): org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef? {
+            val bundle = feature.bundles.singleOrNull { it.module.id == moduleId } ?: return null
+            val module = projectModuleIdentity(context.plugin, bundle.id, bundle.sha256)
+            val source = contentFor(module)
+            val resource = source.resources.singleOrNull { it.id == resourceId } ?: return null
+            if (source.files.singleOrNull { it.path == resource.path }?.kind != org.lsposed.lsprivilege.plugin.core.FileKindModel.FILE) return null
+            val files = PluginFilesImpl(source.root, source.files, source.resources, compatibility,
+                PluginContextScope(closeWithOwner = false), source.retention)
+            return org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef(module, resourceId) { files.open(resourceId) }
+        }
+        return ContextPluginManifestView(context.plugin, context.localization.locale, presentation,
+            presentation.icon?.let { icon(it.moduleId, it.resourceId) },
+            implementation = {
+                presentation.manifest?.let { entry ->
+                    val bundle = feature.bundles.single { it.module.id == entry.moduleId }
+                    val location = runtimeModuleLocation(feature.installation.release, bundle.module.id, bundle.sha256)
+                    val providerType = modules.requireOwnedClass(location, entry.definitionProvider)
+                    require(org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider::class.java.isAssignableFrom(providerType)) {
+                        "Manifest definition entry has a different SDK Class"
+                    }
+                    val productType = modules.requireOwnedClass(location, entry.declaredProductType)
+                    require(org.lsposed.lsprivilege.plugin.api.PluginManifest::class.java.isAssignableFrom(productType)) {
+                        "Manifest product does not implement the exact SDK PluginManifest"
+                    }
+                    val provider = providerType.getConstructor().newInstance() as org.lsposed.lsprivilege.plugin.api.internal.PluginDefinitionProvider
+                    require(provider.publicationId == "plugin-manifest:${entry.implementation}" &&
+                        provider.declaredProductType === productType &&
+                        provider.serviceType === org.lsposed.lsprivilege.plugin.api.PluginManifest::class.java) {
+                        "Manifest definition facts differ from plugin.conf"
+                    }
+                    val dependencies = linkedMapOf<String, String>()
+                    val collections = linkedMapOf<String, List<String>>()
+                    provider.dependencies.forEach { dependency ->
+                        require(Class.forName(dependency.contract.name, false, modules.loader(location)) === dependency.contract) {
+                            "Manifest dependency Class differs from its captured module"
+                        }
+                        if (dependency.point == null) {
+                            val points = input.features.filter { it.installation in input.eligibleFeatures }
+                                .flatMap { it.bundles }.flatMap { candidate ->
+                                    (candidate.declarationState as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
+                                        ?.declarations.orEmpty()
+                                }.filter { it.kind == "extension-point" && it.type == dependency.contract.name }
+                                .map { it.id }.distinct()
+                            val operation = routes.operations[dependency.contract]
+                            require(points.size + (if (operation != null || dependency.contract.name in routes.operationDiagnostics) 1 else 0) == 1) {
+                                "Manifest dependency has no unique frozen business contract"
+                            }
+                            if (points.isEmpty()) {
+                                require(dependency.contract.name !in routes.operationDiagnostics) { "Manifest dependency requires Host preparation" }
+                                dependencies[dependency.parameter] = requireNotNull(operation) { "Manifest Operation dependency is absent" }
+                            } else {
+                                val point = points.single()
+                                require(point !in routes.extensionDiagnostics) { "Manifest extension dependency requires Host preparation" }
+                                val key = routes.extensions[point]?.singleOrNull() ?: error("Manifest scalar extension dependency requires one frozen contribution")
+                                require(dependency.contract.isAssignableFrom(plan.providers.single { it.exactKey == key }.metadata.serviceType)) {
+                                    "Manifest extension dependency has a different Class"
+                                }
+                                dependencies[dependency.parameter] = key
+                            }
+                        } else {
+                            require(dependency.point !in routes.extensionDiagnostics) { "Manifest contribution dependency requires Host preparation" }
+                            val keys = routes.extensions[dependency.point] ?: error("Manifest extension point is absent from frozen caller bindings")
+                            require(keys.all { key -> dependency.contract.isAssignableFrom(plan.providers.single { it.exactKey == key }.metadata.serviceType) }) {
+                                "Manifest contribution dependency has a different Class"
+                            }
+                            collections[dependency.parameter] = keys
+                        }
+                    }
+                    (dependencies.values + collections.values.flatten()).distinct().forEach { key ->
+                        require(plan.prepareEntry(plan.providers.single { it.exactKey == key }.publication) == StandardEntryPreparation.Ready) {
+                            "Manifest dependency requires Host preparation"
+                        }
+                    }
+                    val key = "${routes.exactKey}/plugin-manifest:${entry.implementation}"
+                    val definition = provider.definition(org.lsposed.lsprivilege.plugin.api.internal.DefinitionInput(
+                        key, context, dependencies, collections))
+                    require(definition.exactKey == key) { "Manifest definition changed its captured key" }
+                    val product = definition.create(org.lsposed.lsprivilege.plugin.api.internal.DefinitionLookup(definitions::get))
+                    require(productType.isInstance(product)) { "Manifest factory returned a different Class" }
+                    product as org.lsposed.lsprivilege.plugin.api.PluginManifest
+                }
+            }, context = context,
+            dynamicIcon = { resourceId -> presentation.manifest?.let { icon(it.moduleId, resourceId) } })
+    }
+
     private fun packagedResources(plugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity): List<Pair<
         org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
         org.lsposed.lsprivilege.plugin.host.distribution.PackagedResourceDeclaration>> {

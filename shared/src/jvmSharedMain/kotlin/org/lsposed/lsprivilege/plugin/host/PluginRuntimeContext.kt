@@ -90,6 +90,7 @@ internal class ScopedPluginContext(
     internal val containerResourceRoot: Path,
     internal val containerContextId: String,
     internal val containerOrigin: PluginRuntimeSet,
+    internal val domainId: String,
     configuration: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
 ) : PluginContext, AutoCloseable, CapturedContextService {
     override val containerContext get() = this
@@ -100,6 +101,9 @@ internal class ScopedPluginContext(
     override val storage: PluginStorage = CapturedStorage(this, storage)
     override val files: PluginFiles = CapturedFiles(this, files)
     override val settings: DataStore<Preferences> = CapturedSettings(this, settings)
+    override val manifest: org.lsposed.lsprivilege.plugin.api.PluginManifestView by lazy {
+        containerOrigin.manifestFor(this)
+    }
     companion object {
         internal fun fromCaptured(
             routes: StandardProviderRoutes,
@@ -149,6 +153,7 @@ internal class ScopedPluginContext(
                             .resolve(plugin.release.groupId).resolve(plugin.release.artifactId).toAbsolutePath().normalize(),
                     capturedContextId ?: java.util.UUID.randomUUID().toString(),
                     origin,
+                    domainId,
                     routes.configuration,
                 )
             } catch (error: Throwable) {

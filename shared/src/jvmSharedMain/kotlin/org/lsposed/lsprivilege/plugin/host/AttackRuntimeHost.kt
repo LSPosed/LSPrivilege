@@ -190,6 +190,9 @@ class AttackRuntimeHandle<R> internal constructor(
     private val closeFailure: (ScopedPluginContext, String, Throwable) -> org.lsposed.lsprivilege.plugin.api.PluginFailure,
     private val onClose: (AttackRuntimeHandle<R>) -> Unit,
 ) : AttackUiScope<R>, AutoCloseable {
+    val manifest: org.lsposed.lsprivilege.plugin.api.PluginManifestView get() = pluginContext.manifest
+    val module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity get() = pluginContext.module
+    val domainId: String get() = pluginContext.domainId
     val uiProfiles: List<AttackUiProfileEntry<R>> = profiles.toList().also { available ->
         require(available.isNotEmpty()) { "Attack handle requires at least one selected UI profile" }
         require(available.map { it.exactRef }.distinct().size == available.size) {

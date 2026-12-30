@@ -1444,7 +1444,12 @@ class DiagnoseCallerRuntimeDeviceTest {
         assertTrue(captured.directory.isDirectory)
     }
 
-    private fun prepareReleasedCaller(application: Context, root: File, openData: Boolean = false): ReleasedCaller {
+    private fun prepareReleasedCaller(
+        application: Context,
+        root: File,
+        openData: Boolean = false,
+        locale: kotlinx.coroutines.flow.StateFlow<String> = kotlinx.coroutines.flow.MutableStateFlow("en"),
+    ): ReleasedCaller {
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
             override fun getExternalFilesDir(type: String?): File = root.resolve("external").apply { mkdirs() }
@@ -1469,7 +1474,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             setOf(installation), entry), 0)
         val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("No Container expected") })
         val captured = bootstrap.prepareCaller("diagnose-reclamation", PluginRuntimeEnvironment(
-            locale = kotlinx.coroutines.flow.MutableStateFlow("en"),
+            locale = locale,
             loggerProvider = { org.apache.logging.log4j.LogManager.getLogger(it) },
             contextRoot = store.resolve("plugin-context"),
             preferencesStoreFactory = ::androidPluginPreferencesStore,
@@ -1482,6 +1487,41 @@ class DiagnoseCallerRuntimeDeviceTest {
         manager.requestFeatureUninstall(installation)
         captured.runtime.close()
         return ReleasedCaller(java.util.concurrent.atomic.AtomicReference(product), reference, queue, directory)
+    }
+
+    @Test
+    fun manifestUsesRealGeneratedFactoryAndCapturedLocalizationAfterWithdrawal() = runBlocking {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-manifest-").toFile()
+        val locale = kotlinx.coroutines.flow.MutableStateFlow("en")
+        try {
+            // This existing fixture withdraws the exact installation and closes the runtime before returning.
+            val captured = prepareReleasedCaller(application, root, locale = locale)
+            val operation = requireNotNull(captured.product.get())
+            val getter = operation.javaClass.getMethod("manifestView")
+            val view = getter.invoke(operation) as org.lsposed.lsprivilege.plugin.api.PluginManifestView
+            assertSame(view, getter.invoke(operation))
+            assertEquals("1.0.0", view.plugin.release.version)
+            assertEquals("Diagnose", view.displayName)
+            val english = withTimeout(10_000) {
+                view.presentation.first { it.description == "Diagnostics for plugin runtime and Context services." }
+            }
+            assertEquals("en", english.locale)
+            locale.value = "zh-Hans"
+            assertEquals("zh-Hans", view.presentation.value.locale)
+            assertEquals("Diagnose", view.presentation.value.displayName)
+            val chinese = withTimeout(10_000) { view.presentation.first { it.displayName == "诊断" } }
+            assertEquals("检查插件运行时与 Context 服务。", chinese.description)
+            assertEquals("1.0.0", view.plugin.release.version)
+            locale.value = "en"
+            val englishAgain = withTimeout(10_000) {
+                view.presentation.first { it.description == english.description && it.locale == "en" }
+            }
+            assertEquals("Diagnose", englishAgain.displayName)
+            captured.product.set(null)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test
@@ -2155,7 +2195,8 @@ class DiagnoseCallerRuntimeDeviceTest {
                 val bundle = localization.openBundle("diagnose", "fr") as org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult.Found
                 assertEquals("en", bundle.actualLocale)
                 assertEquals(org.lsposed.lsprivilege.plugin.api.PluginLocaleFallback.DEFAULT, bundle.fallback)
-                assertEquals("{\"contextServices\":\"ready\"}", read(bundle.source))
+                val messages = kotlinx.serialization.json.Json.parseToJsonElement(read(bundle.source)) as JsonObject
+                assertEquals(JsonPrimitive("ready"), messages["contextServices"])
             }
             suspend fun invoke(instance: Any, method: String): Any? = suspendCoroutineUninterceptedOrReturn { continuation ->
                 try {

@@ -48,6 +48,10 @@ lsprivilegePlugin {
     group = "org.lsposed.lsprivilege.firstparty"
     id = "diagnose"
     version = "1.0.0"
+    presentation {
+        displayName = "Diagnose"
+        description = "Checks the installed plugin Host and its available services."
+    }
 
     data {
         resource("diagnose.packaged-plan", "diagnose.packaged-plan", "org.lsposed.lsprivilege.firstparty.diagnose.plan",
@@ -92,6 +96,7 @@ val versionTwoJvm = tasks.register<Jar>("diagnoseVersionTwoJar") {
 val versionTwoAndroid = tasks.register<AndroidDexBundleTask>("diagnoseVersionTwoBundle") {
     jvmBundle.set(versionTwoJvm.flatMap { it.archiveFile })
     dataJson.set(primaryAndroid.flatMap { it.dataJson })
+    presentationJson.set(primaryAndroid.flatMap { it.presentationJson })
     modulesJson.set(primaryAndroid.flatMap { it.modulesJson }.map { source ->
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         val modules = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ArrayNode
