@@ -180,11 +180,13 @@ class PluginManager(
         copyStandardPreparationInputs(root, input, destination, register)
     }
 
-    internal fun captureStandardPreparation(hostDomainId: String, expectedRevision: Long? = null): StandardPreparationInput = mutateState {
-        captureStandardPreparationLocked(hostDomainId, expectedRevision)
+    internal fun captureStandardPreparation(hostDomainId: String, expectedRevision: Long? = null,
+        caller: StandardPublicationRef? = null): StandardPreparationInput = mutateState {
+        captureStandardPreparationLocked(hostDomainId, expectedRevision, caller)
     }
 
-    private fun captureStandardPreparationLocked(hostDomainId: String, expectedRevision: Long?): StandardPreparationInput {
+    private fun captureStandardPreparationLocked(hostDomainId: String, expectedRevision: Long?,
+        caller: StandardPublicationRef? = null): StandardPreparationInput {
         val stored = when (val diagnostic = activations.readStandard(hostDomainId)) {
             StandardDomainDiagnostic.Missing -> throw StandardPreparationException(StandardPreparationFailureCode.DOMAIN_MISSING, "standard domain is missing: $hostDomainId")
             is StandardDomainDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_DOMAIN, diagnostic.reason)
@@ -197,7 +199,11 @@ class PluginManager(
             is FeatureManagementDiagnostic.Valid -> diagnostic.state
             is FeatureManagementDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_FEATURE_STATE, diagnostic.reason)
         }
-        return standardPreparation(stored, management)
+        val captured = if (caller == null) stored else stored.record.let { record ->
+            StoredStandardDomain(StandardDomainRecord(record.hostDomainId, record.executionDomain,
+                record.visibleFeatures, caller, record.configurations, record.selections), stored.revision)
+        }
+        return standardPreparation(captured, management)
     }
 
     private fun standardPreparation(stored: StoredStandardDomain, management: FeatureManagementState,

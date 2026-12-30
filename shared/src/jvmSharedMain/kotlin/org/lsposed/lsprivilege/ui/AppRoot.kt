@@ -96,6 +96,9 @@ fun LSPrivilegeAppRoot(
                 ) {
                     entry<Route.Main>(swipeDismiss = swipeDismiss) { mainScreenEntry() }
                     entry<Route.About>(swipeDismiss = swipeDismiss) { AboutScreen() }
+                    entry<Route.PluginDetails>(swipeDismiss = swipeDismiss) { route ->
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginDetailsScreen(route.pluginKey)
+                    }
                     entry<Route.ColorPalette>(swipeDismiss = swipeDismiss) { ColorPaletteScreen() }
                 }
             }

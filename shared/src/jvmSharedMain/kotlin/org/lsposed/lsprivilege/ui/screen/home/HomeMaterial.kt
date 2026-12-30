@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.shared.generated.resources.*
+import org.lsposed.lsprivilege.PluginAttackUiEntry
 import org.lsposed.lsprivilege.domain.privilege.AttackExecutorKind
 import org.lsposed.lsprivilege.ui.component.WarningLevel
 import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
@@ -84,6 +85,10 @@ fun HomePagerMaterial(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
+            HomeRunStatusCard(state.run, actions.onOpenRun)
+            state.run.definition?.let { definition ->
+                CurrentDefinitionCard(definition, actions.onOpenRun)
+            }
             if (state.checkUpdateEnabled) {
                 UpdateCard(state = state, actions = actions)
             }
@@ -97,6 +102,32 @@ fun HomePagerMaterial(
             )
             SupportLinks(onOpenUrl = actions.onOpenUrl)
             Spacer(Modifier.height(bottomInnerPadding))
+        }
+    }
+}
+
+@Composable
+private fun CurrentDefinitionCard(definition: PluginAttackUiEntry, onOpenRun: () -> Unit) {
+    SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+        item {
+            SegmentedListItem(
+                onClick = onOpenRun,
+                headlineContent = { Text(stringResource(Res.string.home_current_definition)) },
+                supportingContent = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            definition.name.ifBlank { definition.exactRef.extensionId },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(definition.pluginName)
+                        Text("${definition.coordinate} · ${definition.versionName}")
+                    }
+                },
+                leadingContent = { Icon(ProjectIcons.Filled.Extension.material, contentDescription = null) },
+                trailingContent = {
+                    Icon(ProjectIcons.AutoMirrored.Filled.KeyboardArrowRight.material, contentDescription = null)
+                },
+            )
         }
     }
 }
@@ -261,6 +292,13 @@ private fun InfoCard(
         SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
             item {
                 InfoCardItem(
+                    icon = ProjectIcons.Filled.DeveloperBoard.material,
+                    label = stringResource(Res.string.home_processor),
+                    content = systemInfo.processor.ifEmpty { stringResource(Res.string.home_processor_unknown) },
+                )
+            }
+            item {
+                InfoCardItem(
                     icon = ProjectIcons.Filled.Tag.material,
                     label = stringResource(Res.string.home_manager_version),
                     content = systemInfo.appVersion,
@@ -278,6 +316,13 @@ private fun InfoCard(
                     icon = ProjectIcons.Filled.Smartphone.material,
                     label = stringResource(Res.string.home_device_model),
                     content = systemInfo.deviceModel,
+                )
+            }
+            item {
+                InfoCardItem(
+                    icon = ProjectIcons.Filled.Smartphone.material,
+                    label = stringResource(Res.string.home_android_version),
+                    content = systemInfo.androidVersion.ifBlank { stringResource(Res.string.home_processor_unknown) },
                 )
             }
         }
@@ -319,7 +364,10 @@ private val previewSystemInfo = SystemInfo(
     deviceModel = "Google Pixel 6 Pro",
     fingerprint = "google/raven/raven:14/AP1A.240305.019:user/release-keys",
     selinuxStatus = "Enforcing",
-    seccompStatus = 2
+    seccompStatus = 2,
+    socManufacturer = "Google",
+    socModel = "Tensor",
+    androidVersion = "14 (API 34)",
 )
 
 private val previewPrivilegeState = PrivilegeUiState(

@@ -845,8 +845,8 @@ class DiagnoseCallerRuntimeDeviceTest {
         val visible = linkedSetOf<InstalledFeatureIdentity>()
         var revision = manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible), 0).revision
         try {
-            val unavailable = bootstrap.openPreparedHost() as PluginHostBootstrapState.Unavailable
-            assertTrue(unavailable.reason.startsWith("CALLER_NOT_SELECTED:"))
+            assertEquals(PluginHostBootstrapState.NoCallerSelected, bootstrap.openPreparedHost())
+            assertTrue(bootstrap.attackEntries().isEmpty())
             assertEquals(revision, (manager.standardDomain(domain) as StandardDomainDiagnostic.Valid).stored.revision)
             listOf("1.0.0", "2.0.0").forEachIndexed { index, version ->
                 val archive = root.resolve("diagnose-$version.zip")
@@ -857,6 +857,11 @@ class DiagnoseCallerRuntimeDeviceTest {
                 val identity = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
                 visible += identity
                 manager.setFeatureGloballyEnabled(identity, true)
+                // Global enablement alone must not offer a caller outside this Host domain.
+                assertTrue(bootstrap.attackEntries().none { it.exactRef.module.plugin.archiveSha256 == identity.archiveSha256 })
+                revision = manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible), revision).revision
+                assertEquals(PluginHostBootstrapState.NoCallerSelected, bootstrap.openPreparedHost())
+                assertTrue(bootstrap.attackEntries().any { it.exactRef.module.plugin.archiveSha256 == identity.archiveSha256 })
                 val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
                 val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
                     .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
@@ -866,7 +871,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                 val opened = bootstrap.openPreparedHost() as PluginHostBootstrapState.NoAttackSelected
                 opened.runtime.use { host ->
                     val entries = host.attacks.entries()
-                    assertEquals(index + 1, entries.size)
+                    assertEquals(2 * (index + 1), entries.size)
                     assertEquals(entries.size, entries.map { it.exactRef }.distinct().size)
                     assertEquals(null, host.activation)
                     entries.forEach { entry ->
@@ -1566,7 +1571,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                 runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver)).use { data ->
                     val coordinator = runtime.runCoordinator(data, root.toPath().resolve("runs"), noContainer)
                     runtime.openAttackHost(data, coordinator, "diagnose-provider-close", ExecutionDomain.APP_UID).use { host ->
-                        val attack = host.entries().single().exactRef
+                        val attack = host.entries().single { it.id == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition" }.exactRef
                         val handle = host.open(attack)
                         assertEquals(0, count("constructionCount"))
                         paused.set(true)
@@ -1643,7 +1648,10 @@ class DiagnoseCallerRuntimeDeviceTest {
                         .get(null) as java.util.concurrent.atomic.AtomicReference<RuntimeException>
                     pending.set(failure)
                 }
-                val attackRoute = captured.plan.providers.single { it.metadata.extensionPointId == "lsprivilege.attack" }
+                val attackRoute = captured.plan.providers.single {
+                    it.metadata.extensionPointId == "lsprivilege.attack" &&
+                        it.exactReference.extensionId == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition"
+                }
                 val attackDefinition = runtime.contribution(attackRoute.exactReference,
                     org.lsposed.lsprivilege.plugin.api.AttackDefinition::class.java)
                 val providerRoute = captured.plan.providers.single { it.metadata.extensionPointId == "diagnose.planProviders" }
@@ -1652,7 +1660,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                 runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver)).use { data ->
                     val coordinator = runtime.runCoordinator(data, root.toPath().resolve("runs"), noContainer)
                     runtime.openAttackHost(data, coordinator, "diagnose-provider-close", ExecutionDomain.APP_UID).use { host ->
-                        val attack = host.entries().single().exactRef
+                        val attack = host.entries().single { it.id == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition" }.exactRef
                         val attackFailure = IllegalStateException("Diagnose intentional Attack open failure")
                         arm(attackDefinition, attackFailure)
                         assertSame(attackFailure, runCatching { host.open(attack) }.exceptionOrNull())
@@ -1753,7 +1761,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             val coordinator = captured.runtime.runCoordinator(data, root.toPath().resolve("runs"),
                 PluginRunLauncher { error("Provider preparation must not start a Container") })
             captured.runtime.openAttackHost(data, coordinator, "diagnose-contributions", ExecutionDomain.APP_UID).use { attacks ->
-                attacks.open(attacks.entries().single().exactRef).use { handle ->
+                attacks.open(attacks.entries().single { it.id == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition" }.exactRef).use { handle ->
                     handle.prepareProvider("diagnose.planProviders")
                     val document = suspendCoroutineUninterceptedOrReturn<Any> { continuation ->
                         try {

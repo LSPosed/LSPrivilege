@@ -4,7 +4,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasContentDescription
@@ -13,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -202,10 +202,27 @@ class DiagnosePluginManagementUiTest {
         compose.activity.setShowWhenLocked(true)
         compose.activity.setTurnScreenOn(true)
         compose.setContent {
-            CompositionLocalProvider(LocalUiCompositionOwner provides app, LocalUiMode provides mode.value) {
+            val navigator = org.lsposed.lsprivilege.ui.navigation3.rememberNavigator(
+                org.lsposed.lsprivilege.ui.navigation3.Route.Main,
+            )
+            CompositionLocalProvider(
+                LocalUiCompositionOwner provides app,
+                LocalUiMode provides mode.value,
+                org.lsposed.lsprivilege.ui.navigation3.LocalNavigator provides navigator,
+                org.lsposed.lsprivilege.ui.kit.LocalUiKit provides if (mode.value == UiMode.Miuix)
+                    org.lsposed.lsprivilege.ui.kit.MiuixKit else org.lsposed.lsprivilege.ui.kit.MaterialKit,
+            ) {
                 LSPrivilegeAppTheme(uiMode = mode.value) {
                     snapshot.set(app.pluginManagementState())
-                    PluginPage(0.dp)
+                    top.yukonga.miuix.kmp.nav.core.NavDisplay(
+                        backStack = navigator.backStack,
+                        onBack = { navigator.pop() },
+                    ) {
+                        entry<org.lsposed.lsprivilege.ui.navigation3.Route.Main> { PluginPage(0.dp) }
+                        entry<org.lsposed.lsprivilege.ui.navigation3.Route.PluginDetails> { route ->
+                            org.lsposed.lsprivilege.ui.screen.plugin.PluginDetailsScreen(route.pluginKey)
+                        }
+                    }
                 }
             }
         }
@@ -238,6 +255,13 @@ class DiagnosePluginManagementUiTest {
         try {
             runBlocking { app.installPlugin(uri); app.setPluginEnabled(original.key, false) }
             compose.waitUntil(10_000) { diagnose()?.let { !it.enabled && !it.withdrawn } == true }
+            compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag("plugin.card.${original.key}"))
+            compose.onNodeWithTag("plugin.card.${original.key}").performClick()
+            compose.onNodeWithTag("plugin.details.${original.key}").assertIsDisplayed()
+            compose.onNode(hasText(original.coordinate) and hasAnyAncestor(hasTestTag("plugin.details.${original.key}")),
+                useUnmergedTree = true).assertIsDisplayed()
+            compose.onNode(hasContentDescription("Back") or hasContentDescription("返回")).performClick()
+            compose.onNodeWithTag("plugin.list").assertIsDisplayed()
             compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag("plugin.toggle.${original.key}"))
             compose.onNodeWithTag("plugin.toggle.${original.key}").performClick()
             compose.waitUntil(10_000) { diagnose()?.enabled == true }
@@ -249,8 +273,9 @@ class DiagnosePluginManagementUiTest {
             compose.onNodeWithTag("plugin.uninstall.${original.key}").performClick()
             compose.onNode(hasText(app.getString(android.R.string.ok))).performClick()
             compose.waitUntil(10_000) { diagnose()?.withdrawn == true }
-            compose.onNodeWithTag("plugin.toggle.${original.key}", useUnmergedTree = true).assertIsNotEnabled()
-            compose.onNodeWithTag("plugin.uninstall.${original.key}", useUnmergedTree = true).assertIsNotEnabled()
+            compose.onNodeWithTag("plugin.card.${original.key}", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("plugin.toggle.${original.key}", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("plugin.uninstall.${original.key}", useUnmergedTree = true).assertDoesNotExist()
         } finally {
             runBlocking {
                 app.installPlugin(uri)

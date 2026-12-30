@@ -199,7 +199,8 @@ fun MainScreen(
                     WithMiuixPageRailInsets(freeze = { !isCurrentPage }) {
                     Box(Modifier.testTag("main.page.$page").then(if (uiMode == UiMode.Miuix && page == 1) Modifier.windowInsetsPadding(miuixPageHorizontalInsets()) else Modifier)) {
                     when (page) {
-                        0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
+                        0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage,
+                            onOpenRun = { onPageChanged(1); mainPagerState.animateToPage(1) })
                         /* 2026-10-18 用户裁定：路径页与执行页互换位置（路径在前）。 */
                         1 -> if (contentReady || isCurrentPage) {
                             BackendPager(
@@ -213,6 +214,7 @@ fun MainScreen(
                             org.lsposed.lsprivilege.ui.screen.plugin.PluginPage(
                                 bottomInnerPadding = bottomInnerPadding,
                                 isCurrentPage = isCurrentPage,
+                                onOpenRun = { onPageChanged(1); mainPagerState.animateToPage(1) },
                             )
                         }
                         3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)

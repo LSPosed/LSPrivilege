@@ -104,6 +104,9 @@ class HomeViewModel(
                 fingerprint = deviceStatus.fingerprint,
                 selinuxStatus = deviceStatus.selinuxStatus,
                 seccompStatus = deviceStatus.seccompStatus,
+                socManufacturer = deviceStatus.socManufacturer,
+                socModel = deviceStatus.socModel,
+                androidVersion = deviceStatus.androidVersion,
             ),
             privilege = privilege.value.toUiState(),
         )

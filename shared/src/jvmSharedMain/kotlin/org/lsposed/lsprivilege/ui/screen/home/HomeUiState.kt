@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.ui.screen.home
 
 import androidx.compose.runtime.Immutable
+import org.lsposed.lsprivilege.PluginAttackUiEntry
 import org.lsposed.lsprivilege.domain.privilege.AttackExecutorKind
 import org.lsposed.lsprivilege.domain.update.AppUpdateInfo
 
@@ -35,6 +36,7 @@ data class HomeUiState(
     val currentAppVersionCode: Long,
     val systemInfo: SystemInfo,
     val privilege: PrivilegeUiState,
+    val run: HomeRunUiState = HomeRunUiState(),
 ) {
     /** @return True when the update source reports a newer application build. */
     val hasUpdate: Boolean
@@ -46,4 +48,25 @@ data class HomeUiState(
 data class HomeActions(
     val onOpenUrl: (String) -> Unit,
     val onOpenPrivilege: () -> Unit,
+    val onOpenRun: () -> Unit = {},
 )
+
+@Immutable
+data class HomeRunUiState(
+    val kind: HomeRunStatusKind = HomeRunStatusKind.Unknown,
+    val title: String? = null,
+    val description: String? = null,
+    val selectionError: String? = null,
+    val definition: PluginAttackUiEntry? = null,
+)
+
+enum class HomeRunStatusKind {
+    Loading,
+    NoAttackSelected,
+    UiProfileRequired,
+    Unavailable,
+    Unknown,
+    Supported,
+    Unsupported,
+    MissingConfiguration,
+}

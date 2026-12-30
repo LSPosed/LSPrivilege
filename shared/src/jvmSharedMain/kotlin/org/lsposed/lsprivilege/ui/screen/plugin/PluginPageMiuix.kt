@@ -52,8 +52,6 @@ import org.lsposed.lsprivilege.shared.generated.resources.action
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_install_archive
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_repository
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort
-import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort_action_first
-import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort_enabled_first
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_update
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_version
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_author
@@ -71,6 +69,7 @@ import org.lsposed.lsprivilege.ui.util.shouldShowSplitPane
 import org.lsposed.lsprivilege.ui.util.horizontalOnly
 import org.lsposed.lsprivilege.ui.util.verticalOnly
 import org.lsposed.lsprivilege.ui.util.withContentPadding
+import org.lsposed.lsprivilege.ui.component.PluginIcon
 import org.lsposed.lsprivilege.ui.component.SearchStatus
 import org.lsposed.lsprivilege.ui.component.miuix.GlassMenuButton
 import org.lsposed.lsprivilege.ui.component.miuix.GlassSearchRoute
@@ -112,18 +111,17 @@ fun PluginPageMiuix(
     content: PluginPageContent,
     searchStatus: SearchStatus,
     onSearchStatusChange: (SearchStatus) -> Unit,
-    actionFirst: Boolean,
-    enabledFirst: Boolean,
-    onToggleActionFirst: () -> Unit,
-    onToggleEnabledFirst: () -> Unit,
+    sort: PluginSort,
+    onSortChange: (PluginSort) -> Unit,
     bottomInnerPadding: Dp,
     isCurrentPage: Boolean,
     onOpenRepository: (() -> Unit)?,
     onRefresh: () -> Unit,
     onInstall: (() -> Unit)?,
     onToggle: ((String, Boolean) -> Unit)?,
+    onOpenDetails: (String) -> Unit,
     onUninstall: ((String) -> Unit)?,
-    onAction: ((String) -> Unit)?,
+    onAction: ((org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) -> Unit)?,
     onUpdate: ((String) -> Unit)?,
     onShortcut: ((String) -> Unit)?,
 ) {
@@ -156,22 +154,13 @@ fun PluginPageMiuix(
                                 icon = MiuixIcons.Symbol.Sort1.toImageVector(),
                                 contentDescription = stringResource(Res.string.plugin_sort),
                             ) { dismiss ->
-                                GlassPopupItem(
-                                    text = stringResource(Res.string.plugin_sort_action_first),
-                                    selected = actionFirst,
-                                    onClick = {
-                                        onToggleActionFirst()
-                                        dismiss()
-                                    },
-                                )
-                                GlassPopupItem(
-                                    text = stringResource(Res.string.plugin_sort_enabled_first),
-                                    selected = enabledFirst,
-                                    onClick = {
-                                        onToggleEnabledFirst()
-                                        dismiss()
-                                    },
-                                )
+                                PluginSort.entries.forEach { option ->
+                                    GlassPopupItem(
+                                        text = pluginSortLabel(option),
+                                        selected = sort == option,
+                                        onClick = { onSortChange(option); dismiss() },
+                                    )
+                                }
                             }
                         }
                     },
@@ -264,6 +253,7 @@ fun PluginPageMiuix(
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = contentPadding,
                     onToggle = onToggle,
+                    onOpenDetails = onOpenDetails,
                     onUninstall = onUninstall,
                     onAction = onAction,
                     onUpdate = onUpdate,
@@ -282,6 +272,7 @@ fun PluginPageMiuix(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = searchPadding,
                     onToggle = onToggle,
+                    onOpenDetails = onOpenDetails,
                     onUninstall = onUninstall,
                     onAction = onAction,
                     onUpdate = onUpdate,
@@ -300,8 +291,9 @@ private fun PluginModuleList(
     modifier: Modifier,
     contentPadding: PaddingValues,
     onToggle: ((String, Boolean) -> Unit)?,
+    onOpenDetails: (String) -> Unit,
     onUninstall: ((String) -> Unit)?,
-    onAction: ((String) -> Unit)?,
+    onAction: ((org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) -> Unit)?,
     onUpdate: ((String) -> Unit)?,
     onShortcut: ((String) -> Unit)?,
 ) {
@@ -319,7 +311,7 @@ private fun PluginModuleList(
             }
         }
         items(plugins, key = PluginModuleItem::key, contentType = { "plugin" }) { plugin ->
-            PluginModuleCard(plugin, onToggle, onUninstall, onAction, onUpdate, onShortcut)
+            PluginModuleCard(plugin, onToggle, onOpenDetails, onUninstall, onAction, onUpdate, onShortcut)
         }
         if (content is PluginPageContent.Ready) {
             items(content.invalidInstallations, key = { "invalid:$it" }) { reason ->
@@ -344,8 +336,9 @@ private fun PluginStatusCard(text: String) {
 private fun PluginModuleCard(
     plugin: PluginModuleItem,
     onToggle: ((String, Boolean) -> Unit)?,
+    onOpenDetails: (String) -> Unit,
     onUninstall: ((String) -> Unit)?,
-    onAction: ((String) -> Unit)?,
+    onAction: ((org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) -> Unit)?,
     onUpdate: ((String) -> Unit)?,
     onShortcut: ((String) -> Unit)?,
 ) {
@@ -354,7 +347,6 @@ private fun PluginModuleCard(
     val updateBg = colorScheme.tertiaryContainer.copy(alpha = 0.6f)
     val updateTint = colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
     val hasUpdate = plugin.updateAvailable
-    var expanded by rememberSaveable(plugin.key) { mutableStateOf(false) }
 
     Card(
         modifier = Modifier
@@ -362,16 +354,20 @@ private fun PluginModuleCard(
             .padding(bottom = 12.dp)
             .testTag("plugin.card.${plugin.key}"),
         insideMargin = PaddingValues(16.dp),
-        onClick = if (plugin.description.isNotBlank()) ({ expanded = !expanded }) else null,
+        onClick = { onOpenDetails(plugin.key) },
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            plugin.icon?.let { PluginIcon(it, Modifier.size(40.dp)) }
             Column(Modifier.weight(1f).padding(end = 4.dp)) {
                 Text(plugin.name, fontSize = 17.sp, fontWeight = FontWeight(550), color = colorScheme.onSurface)
                 Text("${stringResource(Res.string.plugin_version)}: ${plugin.version}", fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp), fontWeight = FontWeight(550), color = colorScheme.onSurfaceVariantSummary)
-                Text("${stringResource(Res.string.plugin_author)}: ${plugin.author}", fontSize = 12.sp, modifier = Modifier.padding(bottom = 1.dp), fontWeight = FontWeight(550), color = colorScheme.onSurfaceVariantSummary)
+                if (plugin.coordinate.isNotBlank()) Text(plugin.coordinate,
+                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body2,
+                    color = colorScheme.onSurfaceVariantSummary)
+                if (plugin.author.isNotBlank()) Text("${stringResource(Res.string.plugin_author)}: ${plugin.author}", fontSize = 12.sp, modifier = Modifier.padding(bottom = 1.dp), fontWeight = FontWeight(550), color = colorScheme.onSurfaceVariantSummary)
             }
             Switch(
                 modifier = Modifier.testTag("plugin.toggle.${plugin.key}"),
@@ -385,7 +381,7 @@ private fun PluginModuleCard(
             Text(
                 text = plugin.description,
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                maxLines = 3,
                 fontSize = 14.sp,
                 color = colorScheme.onSurfaceVariantSummary,
                 textDecoration = TextDecoration.None,
@@ -400,30 +396,35 @@ private fun PluginModuleCard(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(visible = plugin.enabled && plugin.actionAvailable, enter = fadeIn(), exit = fadeOut()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .heightIn(min = 35.dp)
-                            .widthIn(min = 35.dp)
-                            .clip(CircleShape)
-                            .background(secondaryContainer)
-                            .alpha(if (onAction == null) 0.38f else 1f)
-                            .semantics { if (onAction == null) disabled() }
-                            .combinedClickable(
-                                enabled = onAction != null,
-                                onClick = { onAction?.invoke(plugin.key) },
-                                onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
-                            )
-                            .padding(
-                                start = if (!hasUpdate) 6.dp else 0.dp,
-                                end = if (!hasUpdate) 8.dp else 0.dp,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, stringResource(Res.string.action), Modifier.size(24.dp), tint = actionIconTint)
-                        if (!hasUpdate) {
-                            Text(stringResource(Res.string.action), Modifier.padding(start = 3.dp, end = 4.dp), color = actionIconTint, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                org.lsposed.lsprivilege.ui.component.ActionChoices(
+                    items = plugin.attacks.map { it.name },
+                    onSelect = { index -> plugin.attacks.getOrNull(index)?.let { onAction?.invoke(it.exactRef) } },
+                ) { choose ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 35.dp)
+                                .widthIn(min = 35.dp)
+                                .clip(CircleShape)
+                                .background(secondaryContainer)
+                                .alpha(if (onAction == null) 0.38f else 1f)
+                                .semantics { if (onAction == null) disabled() }
+                                .combinedClickable(
+                                    enabled = onAction != null,
+                                    onClick = choose,
+                                    onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
+                                )
+                                .padding(
+                                    start = if (!hasUpdate) 6.dp else 0.dp,
+                                    end = if (!hasUpdate) 8.dp else 0.dp,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, stringResource(Res.string.action), Modifier.size(24.dp), tint = actionIconTint)
+                            if (!hasUpdate) {
+                                Text(stringResource(Res.string.action), Modifier.padding(start = 3.dp, end = 4.dp), color = actionIconTint, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                            }
                         }
                     }
                 }
@@ -447,8 +448,8 @@ private fun PluginModuleCard(
 
             IconButton(
                 modifier = Modifier.testTag("plugin.uninstall.${plugin.key}")
-                    .semantics { if (plugin.withdrawn || onUninstall == null) disabled() },
-                enabled = !plugin.withdrawn && onUninstall != null,
+                    .semantics { if (plugin.withdrawn || plugin.pending || onUninstall == null) disabled() },
+                enabled = !plugin.withdrawn && !plugin.pending && onUninstall != null,
                 minHeight = 35.dp,
                 minWidth = 35.dp,
                 onClick = { onUninstall?.invoke(plugin.key) },

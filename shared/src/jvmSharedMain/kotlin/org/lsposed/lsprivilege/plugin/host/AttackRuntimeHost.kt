@@ -31,9 +31,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.locks.ReentrantLock
 
 data class AttackRuntimeEntry(val id: String, val exactRef: ExactExtensionRef)
+
+internal enum class AttackRuntimePhase { Idle, Running, Outcome, InfrastructureFailure }
 
 /** Discovers and owns Attack contributions from the already loaded package set. */
 class AttackRuntimeHost internal constructor(
@@ -218,10 +222,14 @@ class AttackRuntimeHandle<R> internal constructor(
     private val lifecycleLock = ReentrantLock()
     private val lifecycleChanged = lifecycleLock.newCondition()
     private var running = false
+    private var runRequested = false
     private var executed = false
     private var closed = false
     private var closeComplete = false
     private var job: Job? = null
+    private var requestRunOwner: ((() -> Unit) -> Unit)? = null
+    private val phase = MutableStateFlow(AttackRuntimePhase.Idle)
+    internal val phaseState = phase.asStateFlow()
     private val providerLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val openedProviders = mutableMapOf<String, OpenedProvider>()
     private val providerPreparations = LinkedHashSet<Deferred<Unit>>()
@@ -229,11 +237,18 @@ class AttackRuntimeHandle<R> internal constructor(
     fun selectProfile(exactRef: ExactExtensionRef) {
         withLifecycleLock {
             check(!closed) { "Attack session is closed" }
-            check(!running) { "Attack UI profile cannot change while a run is active" }
+            check(!running && !runRequested) { "Attack UI profile cannot change while a run is active" }
             require(uiProfiles.any { it.exactRef == exactRef }) {
                 "UI profile is not selected for this Attack: $exactRef"
             }
             selectedProfileRef.value = exactRef
+        }
+    }
+
+    internal fun bindRunOwner(owner: ((() -> Unit) -> Unit)) {
+        withLifecycleLock {
+            check(requestRunOwner == null && !closed && !executed && !runRequested) { "Attack run owner is already bound or active" }
+            requestRunOwner = owner
         }
     }
 
@@ -245,35 +260,53 @@ class AttackRuntimeHandle<R> internal constructor(
             check(!executed) { "Attack session already executed" }
             check(!running) { "Attack session already owns a run" }
             running = true
+            runRequested = false
             executed = true
+            phase.value = AttackRuntimePhase.Running
         }
+        var completedPhase = AttackRuntimePhase.Outcome
         try {
             val result = session.execute(container)
             session.onResult(result)
             outcomeState.value = result
         } catch (failure: RunInfrastructureFailure) {
             infrastructureFailureState.value = failure
+            completedPhase = AttackRuntimePhase.InfrastructureFailure
         } catch (failure: AttackInputException) {
             inputFailureState.value = failure
+            completedPhase = AttackRuntimePhase.InfrastructureFailure
         } catch (cancelled: CancellationException) {
+            completedPhase = AttackRuntimePhase.InfrastructureFailure
             throw cancelled
         } catch (failure: Throwable) {
             infrastructureFailureState.value = RunInfrastructureFailure(
                 "Attack session failed before Host could publish its outcome",
                 failure,
             )
+            completedPhase = AttackRuntimePhase.InfrastructureFailure
         } finally {
-            withLifecycleLock { running = false }
+            withLifecycleLock {
+                running = false
+                phase.value = completedPhase
+            }
         }
     }
 
     override fun requestRun() {
+        val owner = withLifecycleLock { requestRunOwner }
+        if (owner == null) requestRunNow() else owner(::requestRunNow)
+    }
+
+    private fun requestRunNow() {
         withLifecycleLock {
             check(!closed) { "Attack session is closed" }
             check(providerPreparations.isEmpty()) { "provider preparation is still active" }
             check(selectedProfileRef.value != null) { "select an Attack UI profile before running" }
+            check(!executed && !running && !runRequested) { "Attack session already owns a run" }
             check(job == null || job?.isCompleted == true) { "Attack run is already requested" }
-            job = scope.launch { execute() }
+            runRequested = true
+            phase.value = AttackRuntimePhase.Running
+            job = scope.launch(start = CoroutineStart.LAZY) { execute() }.also { it.start() }
         }
     }
 
@@ -285,7 +318,7 @@ class AttackRuntimeHandle<R> internal constructor(
         }
         try {
             withLifecycleLock {
-                check(!closed && !running) { "provider preparation requires an idle Attack" }
+                check(!closed && !running && !runRequested) { "provider preparation requires an idle Attack" }
                 providerPreparations += preparation
             }
         } catch (failure: Throwable) {
@@ -368,13 +401,13 @@ class AttackRuntimeHandle<R> internal constructor(
             @Suppress("UNCHECKED_CAST")
             (opened.provider as ResourceProvider<Any>).prepare(publisher)
             withLifecycleLock {
-                check(!closed && !running) { "Attack closed or started during provider preparation" }
+                check(!closed && !running && !runRequested) { "Attack closed or started during provider preparation" }
             }
             val value = requireNotNull(publisher.value) { "provider completed without publishing a resource" }
             val providerRef = opened.reference
             val ref = commitErased(resourceLibrary, opened.resourceType, value, providerRef)
             withLifecycleLock {
-                check(!closed && !running) { "Attack closed or started during provider publication" }
+                check(!closed && !running && !runRequested) { "Attack closed or started during provider publication" }
                 session.onResourceSelected(ref)
             }
         }

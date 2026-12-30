@@ -2,6 +2,11 @@ package org.lsposed.lsprivilege
 
 import android.app.Application
 import android.content.Context
+import org.jetbrains.compose.resources.stringResource
+import org.lsposed.lsprivilege.shared.generated.resources.Res
+import org.lsposed.lsprivilege.shared.generated.resources.run_execution_failed
+import org.lsposed.lsprivilege.shared.generated.resources.run_input_invalid
+import org.lsposed.lsprivilege.shared.generated.resources.run_return_to_preparation
 import androidx.lifecycle.ViewModelProvider
 import org.lsposed.lsprivilege.data.device.AndroidDeviceStatusAdapter
 import org.lsposed.lsprivilege.data.diagnostics.AndroidDiagnosticReportBuilder
@@ -10,7 +15,7 @@ import org.lsposed.lsprivilege.data.finish.DataStoreFinishRepository
 import org.lsposed.lsprivilege.data.payload.DataStorePayloadRepository
 import org.lsposed.lsprivilege.data.plugin.AndroidPluginHostBootstrap
 import org.lsposed.lsprivilege.data.plugin.PluginHostBootstrapState
-import org.lsposed.lsprivilege.data.plugin.PluginAttackSelectionUiState
+import org.lsposed.lsprivilege.data.plugin.PluginHostRuntime
 import org.lsposed.lsprivilege.data.privilege.AndroidPrivilegeAdapter
 import org.lsposed.lsprivilege.data.rootscript.PreviewRootScriptPublisher
 import org.lsposed.lsprivilege.data.rootscript.RootScriptArtifactPublisher
@@ -44,27 +49,22 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.SideEffect
-import org.jetbrains.compose.resources.stringResource
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import org.lsposed.lsprivilege.shared.generated.resources.Res
-import org.lsposed.lsprivilege.shared.generated.resources.run_attack_none_available
-import org.lsposed.lsprivilege.shared.generated.resources.run_attack_select
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
+import org.lsposed.lsprivilege.plugin.host.AttackRuntimeHandle
+import org.lsposed.lsprivilege.plugin.host.AttackRuntimePhase
 import org.lsposed.lsprivilege.plugin.host.PluginManagementSnapshot
 import org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic
 import org.lsposed.lsprivilege.plugin.host.FeatureManagementState
@@ -88,45 +88,92 @@ class AppContainer(
     private val pluginHostBootstrap = AndroidPluginHostBootstrap(applicationContext, pluginRunLauncher)
     private val logProducts = AndroidLogProducts.forApplication(applicationContext)
     private val managementState = MutableStateFlow<PluginManagementUiState>(PluginManagementUiState.Loading)
+    private val pluginCommands = kotlinx.coroutines.sync.Mutex()
+    private val presentedContext = MutableStateFlow<org.lsposed.lsprivilege.plugin.host.AttackRuntimeHandle<*>?>(null)
+    private val runOwnerLock = Any()
+    private var runRuntime: PluginHostRuntime? = null
+    private var selectionGeneration = 0L
+    private var runObservation: kotlinx.coroutines.Job? = null
+    private val runState = MutableStateFlow(PluginRunUiState())
+    val pluginRunState: StateFlow<PluginRunUiState> = runState.asStateFlow()
+
+    private fun acceptManagementSnapshot(snapshot: PluginManagementSnapshot): PluginManagementUiState {
+        val state = snapshot.toManagementUiState()
+        val plugins = (state as? PluginManagementUiState.Ready)?.plugins.orEmpty()
+        val attacks = pluginHostBootstrap.attackEntries(snapshot).map { entry ->
+            val identity = entry.exactRef.module.plugin
+            val plugin = plugins.singleOrNull { it.identity == identity }
+            PluginAttackUiEntry(entry.exactRef, entry.id, plugin?.name ?: identity.release.artifactId,
+                "${identity.release.groupId}:${identity.release.artifactId}", plugin?.versionName ?: identity.release.version)
+        }
+        managementState.value = state
+        synchronized(runOwnerLock) {
+            runState.value = runState.value.copy(attacks = attacks)
+            publishRunStateLocked()
+        }
+        return state
+    }
 
     @Composable
     fun pluginManagementState(): PluginManagementUiState {
         val state by managementState.collectAsStateWithLifecycle()
-        return state
+        val handle by presentedContext.collectAsStateWithLifecycle()
+        val prepared = handle ?: return state
+        val manifest = prepared.manifest
+        val presentation = androidx.compose.runtime.key(manifest) {
+            manifest.presentation.collectAsStateWithLifecycle().value
+        }
+        val ready = state as? PluginManagementUiState.Ready ?: return state
+        return ready.copy(plugins = ready.plugins.map { plugin ->
+            if (plugin.identity != prepared.manifest.plugin) plugin else plugin.copy(
+                name = presentation.displayName,
+                description = presentation.description,
+                icon = presentation.icon,
+                runtime = PluginContextUi(prepared.domainId, prepared.module.moduleId, presentation.locale, android.os.Process.myUid()),
+            )
+        })
     }
 
-    fun refreshPlugins() {
+    fun refreshPlugins(): kotlinx.coroutines.Job? {
         val previous = managementState.value
         if (previous == PluginManagementUiState.Loading ||
-            (previous as? PluginManagementUiState.Ready)?.refreshing == true) return
+            (previous as? PluginManagementUiState.Ready)?.refreshing == true) return null
         val refreshing = (previous as? PluginManagementUiState.Ready)?.copy(refreshing = true)
             ?: PluginManagementUiState.Loading
-        if (!managementState.compareAndSet(previous, refreshing)) return
-        applicationScope.launch {
+        if (!managementState.compareAndSet(previous, refreshing)) return null
+        return applicationScope.launch {
             loadPluginManagement()
         }
     }
 
-    suspend fun installPlugin(uri: String) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+    suspend fun installPlugin(uri: String): Unit = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val caller = kotlinx.coroutines.currentCoroutineContext()
         pluginHostBootstrap.installPlugin(uri) { !caller[kotlinx.coroutines.Job]!!.isActive }
-        managementState.value = pluginHostBootstrap.managementSnapshot().toManagementUiState()
+        acceptManagementSnapshot(pluginHostBootstrap.managementSnapshot())
     }
 
-    suspend fun setPluginEnabled(key: String, enabled: Boolean) = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        pluginHostBootstrap.setPluginEnabled(key, enabled)
-        managementState.value = pluginHostBootstrap.managementSnapshot().toManagementUiState()
-    }
+    suspend fun setPluginEnabled(key: String, enabled: Boolean): Unit = applicationScope.async<Unit>(start = CoroutineStart.UNDISPATCHED) {
+        pluginCommands.withLock {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                pluginHostBootstrap.setPluginEnabled(key, enabled)
+                acceptManagementSnapshot(pluginHostBootstrap.managementSnapshot())
+            }
+        }
+    }.await()
 
-    suspend fun uninstallPlugin(key: String) = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        pluginHostBootstrap.uninstallPlugin(key)
-        managementState.value = pluginHostBootstrap.managementSnapshot().toManagementUiState()
-    }
+    suspend fun uninstallPlugin(key: String): Unit = applicationScope.async<Unit>(start = CoroutineStart.UNDISPATCHED) {
+        pluginCommands.withLock {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                pluginHostBootstrap.uninstallPlugin(key)
+                acceptManagementSnapshot(pluginHostBootstrap.managementSnapshot())
+            }
+        }
+    }.await()
 
     private fun loadPluginManagement(): PluginManagementUiState {
         val state = try {
             pluginHostBootstrap.importBundled()
-            pluginHostBootstrap.managementSnapshot().toManagementUiState()
+            acceptManagementSnapshot(pluginHostBootstrap.managementSnapshot())
         } catch (failure: Throwable) {
             PluginManagementUiState.Unavailable(failure.message ?: failure.javaClass.simpleName)
         }
@@ -146,170 +193,235 @@ class AppContainer(
 
     @Composable
     fun PluginRunPanel(onRunController: (PluginRunController) -> Unit) {
-        val state by pluginHostState.collectAsStateWithLifecycle()
-        when (val current = state) {
-            PluginHostBootstrapState.Loading -> {
-                SideEffect { onRunController(PluginRunController(PluginRunReadiness.Loading, PluginRunPhase.Idle)) }
-                Text("Loading plugins…")
+        val state by pluginRunState.collectAsStateWithLifecycle()
+        val handle by presentedContext.collectAsStateWithLifecycle()
+        SideEffect { onRunController(state.controller) }
+        val prepared = handle ?: return
+        val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
+        Column {
+            if (prepared.selectedProfile != null) {
+                if (state.controller.phase == PluginRunPhase.Idle) prepared.Preparation() else prepared.Runtime()
             }
-            is PluginHostBootstrapState.Unavailable -> {
-                SideEffect {
-                    onRunController(PluginRunController(PluginRunReadiness.Unavailable, PluginRunPhase.Idle, current.reason))
+            prepared.infrastructureFailureState.value?.let { kit.Banner(it.message ?: stringResource(Res.string.run_execution_failed)) }
+            prepared.inputFailureState.value?.let { kit.Banner(it.message ?: stringResource(Res.string.run_input_invalid)) }
+            if (state.controller.phase == PluginRunPhase.Outcome || state.controller.phase == PluginRunPhase.InfrastructureFailure) {
+                kit.SecondaryButton(stringResource(Res.string.run_return_to_preparation), enabled = !state.preparing) {
+                    applicationScope.launch { selectAttack(prepared.entry.exactRef) }
                 }
-                Text("Plugin host unavailable: ${current.reason}")
-            }
-            is PluginHostBootstrapState.NoAttackSelected -> {
-                val selection = PluginAttackSelectionUiState(current.runtime.attacks.entries())
-                SideEffect {
-                    onRunController(PluginRunController(PluginRunReadiness.NoAttackSelected, PluginRunPhase.Idle))
-                }
-                Column {
-                    Text(stringResource(Res.string.run_attack_select))
-                    if (selection.isEmpty) {
-                        Text(stringResource(Res.string.run_attack_none_available))
-                    } else {
-                        selection.entries.forEach { entry ->
-                            TextButton(modifier = Modifier.testTag("plugin.attack.candidate"), onClick = {
-                                selectAttack(current.runtime, selection.requireCandidate(entry.exactRef).exactRef)
-                            }) {
-                                Text(selection.label(entry))
-                            }
-                        }
-                    }
-                }
-            }
-            is PluginHostBootstrapState.Ready -> {
-                var generation by remember(current.runtime) { mutableIntStateOf(0) }
-                val handle = remember(current.runtime, generation) {
-                    current.runtime.attacks.open(requireNotNull(current.runtime.activation).attack)
-                }
-                DisposableEffect(handle) {
-                    onDispose { applicationScope.launch { handle.close() } }
-                }
-                var phase by remember(handle) {
-                    mutableStateOf(PluginRunPhase.Idle)
-                }
-                val outcome = handle.outcomeState.value
-                val infrastructureFailure = handle.infrastructureFailureState.value
-                val inputFailure = handle.inputFailureState.value
-                val selectedProfileRef = handle.selectedProfileState.value
-                val selectedProfile = handle.selectedProfile
-                androidx.compose.runtime.LaunchedEffect(handle, outcome, infrastructureFailure, inputFailure) {
-                    when {
-                        outcome != null -> phase = PluginRunPhase.Outcome
-                        infrastructureFailure != null || inputFailure != null ->
-                            phase = PluginRunPhase.InfrastructureFailure
-                    }
-                }
-                val requestRun = remember(handle, selectedProfileRef) {
-                    if (selectedProfileRef != null) ({
-                        phase = PluginRunPhase.Running
-                        handle.requestRun()
-                    }) else null
-                }
-                SideEffect {
-                    onRunController(
-                        PluginRunController(
-                            if (selectedProfileRef == null) PluginRunReadiness.UiProfileRequired
-                            else PluginRunReadiness.Ready,
-                            phase,
-                            reason = if (selectedProfileRef == null) "Select an attack UI profile before running" else null,
-                            requestRun = requestRun,
-                        ),
-                    )
-                }
-                Column {
-                    Text("Plugin attack · APP UID")
-                    if (handle.uiProfiles.size > 1) {
-                        handle.uiProfiles.forEach { option ->
-                            val label = uiProfileLabel(option.exactRef)
-                            TextButton(
-                                modifier = Modifier.testTag(uiProfileTestTag(option.exactRef)),
-                                onClick = { handle.selectProfile(option.exactRef) },
-                                enabled = phase != PluginRunPhase.Running,
-                            ) {
-                                Text(if (option.exactRef == selectedProfileRef) "✓ $label" else label)
-                            }
-                        }
-                    }
-                    if (selectedProfile == null) Text("Select an attack UI profile before running.")
-                    if (selectedProfile != null) handle.Preparation()
-                }
-                if (phase == PluginRunPhase.Running ||
-                    phase == PluginRunPhase.Outcome ||
-                    phase == PluginRunPhase.InfrastructureFailure
-                ) {
-                    val canReturn = phase != PluginRunPhase.Running
-                    AlertDialog(
-                        onDismissRequest = {
-                            if (canReturn) generation++
-                        },
-                        title = { Text("Plugin attack") },
-                        text = {
-                            Column {
-                                if (handle.uiProfiles.size > 1) {
-                                    handle.uiProfiles.forEach { option ->
-                                        val label = uiProfileLabel(option.exactRef)
-                                        TextButton(
-                                            modifier = Modifier.testTag(uiProfileTestTag(option.exactRef)),
-                                            onClick = { handle.selectProfile(option.exactRef) },
-                                            enabled = phase != PluginRunPhase.Running,
-                                        ) {
-                                            Text(if (option.exactRef == selectedProfileRef) "✓ $label" else label)
-                                        }
-                                    }
-                                }
-                                if (selectedProfile != null) handle.Runtime()
-                                if (infrastructureFailure != null) {
-                                    Text("Infrastructure failure: ${infrastructureFailure.message}")
-                                }
-                                if (inputFailure != null) Text("Input failure: ${inputFailure.message}")
-                            }
-                        },
-                        confirmButton = {
-                            if (canReturn) TextButton(onClick = { generation++ }) {
-                                Text("Return to preparation")
-                            }
-                        },
-                    )
-                }
-            }
-        }
-    }
-    init {
-        applicationScope.launch {
-            val management = loadPluginManagement()
-            if (management is PluginManagementUiState.Unavailable) {
-                pluginHostState.value = PluginHostBootstrapState.Unavailable(management.reason)
-                return@launch
-            }
-            pluginHostState.value = try {
-                pluginHostBootstrap.openPreparedHost()
-            } catch (failure: Throwable) {
-                PluginHostBootstrapState.Unavailable(failure.message ?: failure.javaClass.simpleName)
             }
         }
     }
 
-    private fun selectAttack(runtime: org.lsposed.lsprivilege.data.plugin.PluginHostRuntime, exactRef: ExactExtensionRef) {
-        val current = pluginHostState.value as? PluginHostBootstrapState.NoAttackSelected ?: return
-        if (current.runtime !== runtime) return
-        val candidate = PluginAttackSelectionUiState(runtime.attacks.entries()).requireCandidate(exactRef)
-        pluginHostState.value = PluginHostBootstrapState.Loading
+    init {
         applicationScope.launch {
-            try {
-                pluginHostBootstrap.selectAttack(runtime, candidate.exactRef)
-            } catch (_: Throwable) {
-                pluginHostState.value = PluginHostBootstrapState.NoAttackSelected(runtime)
+            val management = loadPluginManagement()
+            if (management is PluginManagementUiState.Unavailable) {
+                synchronized(runOwnerLock) {
+                    pluginHostState.value = PluginHostBootstrapState.Unavailable(management.reason)
+                    publishRunStateLocked()
+                }
                 return@launch
             }
-            pluginHostState.value = try {
-                pluginHostBootstrap.reloadAfterActivationChange(runtime)
+            var opened: PluginHostRuntime? = null
+            try {
+                val state = pluginHostBootstrap.openPreparedHost()
+                val runtime = when (state) {
+                    is PluginHostBootstrapState.Ready -> state.runtime
+                    is PluginHostBootstrapState.NoAttackSelected -> state.runtime
+                    else -> null
+                }
+                opened = runtime
+                val handle = runtime?.activation?.attack?.let { runtime.attacks.open(it) }
+                synchronized(runOwnerLock) {
+                    pluginHostState.value = state
+                    runRuntime = runtime
+                    if (handle != null) attachHandleLocked(requireNotNull(runtime), handle)
+                    publishRunStateLocked()
+                }
+                opened = null
             } catch (failure: Throwable) {
-                PluginHostBootstrapState.Unavailable(failure.message ?: failure.javaClass.simpleName)
+                opened?.let { runCatching(it::close).onFailure(failure::addSuppressed) }
+                synchronized(runOwnerLock) {
+                    pluginHostState.value = PluginHostBootstrapState.Unavailable(failure.message ?: failure.javaClass.simpleName)
+                    publishRunStateLocked()
+                }
             }
         }
     }
+
+    suspend fun selectAttack(exactRef: ExactExtensionRef): PluginAttackSelectionResult {
+        val request = synchronized(runOwnerLock) {
+            if (presentedContext.value?.phaseState?.value == AttackRuntimePhase.Running) {
+                runState.value = runState.value.copy(selectionError = "Finish the current run before switching")
+                return PluginAttackSelectionResult.Busy
+            }
+            if (runRuntime == null && pluginHostState.value == PluginHostBootstrapState.Loading) {
+                val reason = "Plugin runtime is still loading"
+                runState.value = runState.value.copy(selectionError = reason)
+                return PluginAttackSelectionResult.Failed(reason)
+            }
+            if (runState.value.attacks.none { it.exactRef == exactRef }) {
+                val reason = "The exact Attack is no longer available"
+                runState.value = runState.value.copy(selectionError = reason)
+                return PluginAttackSelectionResult.Failed(reason)
+            }
+            val generation = ++selectionGeneration
+            runState.value = runState.value.copy(preparing = true, selectionError = null)
+            publishRunStateLocked()
+            AttackSelectionRequest(runRuntime, presentedContext.value, generation)
+        }
+        var committed = false
+        return try {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                var candidate: PluginHostRuntime? = null
+                var previous: PluginHostRuntime? = null
+                try {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val prepared = pluginHostBootstrap.prepareAttack(request.runtime, exactRef).also { candidate = it }
+                    val handle = prepared.attacks.open(exactRef)
+                    val caller = kotlinx.coroutines.currentCoroutineContext()
+                    caller.ensureActive()
+                    val result = synchronized(runOwnerLock) {
+                        when {
+                            selectionGeneration != request.generation || runRuntime !== request.runtime || presentedContext.value !== request.handle ->
+                                PluginAttackSelectionResult.Superseded
+                            request.handle?.phaseState?.value == AttackRuntimePhase.Running -> PluginAttackSelectionResult.Busy
+                            else -> {
+                                caller.ensureActive()
+                                val selected = pluginHostBootstrap.selectAttack(prepared, exactRef)
+                                previous = runRuntime
+                                runRuntime = selected
+                                attachHandleLocked(selected, handle)
+                                pluginHostState.value = PluginHostBootstrapState.Ready(selected)
+                                runState.value = runState.value.copy(preparing = false, selectionError = null)
+                                publishRunStateLocked()
+                                committed = true
+                                PluginAttackSelectionResult.Selected
+                            }
+                        }
+                    }
+                    if (!committed) finishAttackSelection(request, when (result) {
+                        PluginAttackSelectionResult.Busy -> "Finish the current run before switching"
+                        else -> "The Attack selection request has expired"
+                    })
+                    result
+                } catch (cancelled: CancellationException) {
+                    finishAttackSelection(request, "Attack selection was cancelled")
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    val reason = failure.message ?: failure.javaClass.simpleName
+                    finishAttackSelection(request, reason)
+                    if (failure is org.lsposed.lsprivilege.plugin.host.StandardEntryPreparationException &&
+                        failure.preparation is org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection) {
+                        PluginAttackSelectionResult.NeedsSelection(reason)
+                    } else PluginAttackSelectionResult.Failed(reason)
+                } finally {
+                    val unused = if (committed) previous else candidate
+                    unused?.let { runtime ->
+                        runCatching(runtime::close).onFailure { failure ->
+                            synchronized(runOwnerLock) {
+                                if (selectionGeneration == request.generation) {
+                                    runState.value = runState.value.copy(selectionError = failure.message ?: failure.javaClass.simpleName)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            if (!committed) finishAttackSelection(request, "Attack selection was cancelled")
+            throw cancelled
+        }
+    }
+
+    fun selectAttackUiProfile(exactRef: ExactExtensionRef): Boolean = synchronized(runOwnerLock) {
+        val handle = presentedContext.value ?: return false
+        if (handle.phaseState.value == AttackRuntimePhase.Running) return false
+        try {
+            handle.selectProfile(exactRef)
+            publishRunStateLocked()
+            true
+        } catch (failure: Throwable) {
+            runState.value = runState.value.copy(selectionError = failure.message ?: failure.javaClass.simpleName)
+            false
+        }
+    }
+
+    private fun finishAttackSelection(request: AttackSelectionRequest, reason: String) = synchronized(runOwnerLock) {
+        if (selectionGeneration == request.generation) {
+            runState.value = runState.value.copy(preparing = false, selectionError = reason)
+            publishRunStateLocked()
+        }
+    }
+
+    private fun attachHandleLocked(runtime: PluginHostRuntime, handle: AttackRuntimeHandle<*>) {
+        handle.bindRunOwner { start ->
+            synchronized(runOwnerLock) {
+                if (runRuntime === runtime && presentedContext.value === handle && handle.phaseState.value == AttackRuntimePhase.Idle) {
+                    try {
+                        start()
+                        ++selectionGeneration
+                        runState.value = runState.value.copy(preparing = false, selectionError = null)
+                    } catch (failure: Throwable) {
+                        runState.value = runState.value.copy(selectionError = failure.message ?: failure.javaClass.simpleName)
+                    }
+                    publishRunStateLocked()
+                }
+            }
+        }
+        runObservation?.cancel()
+        presentedContext.value = handle
+        runObservation = applicationScope.launch {
+            combine(handle.session.status, handle.phaseState, handle.manifest.presentation) { _, _, _ -> Unit }
+                .collect {
+                    synchronized(runOwnerLock) {
+                        if (presentedContext.value === handle) publishRunStateLocked()
+                    }
+                }
+        }
+    }
+
+    private fun publishRunStateLocked() {
+        val handle = presentedContext.value
+        val phase = when (handle?.phaseState?.value) {
+            AttackRuntimePhase.Running -> PluginRunPhase.Running
+            AttackRuntimePhase.Outcome -> PluginRunPhase.Outcome
+            AttackRuntimePhase.InfrastructureFailure -> PluginRunPhase.InfrastructureFailure
+            else -> PluginRunPhase.Idle
+        }
+        val readiness = when {
+            handle != null && handle.selectedProfile == null -> PluginRunReadiness.UiProfileRequired
+            handle != null -> PluginRunReadiness.Ready
+            runState.value.preparing || pluginHostState.value == PluginHostBootstrapState.Loading -> PluginRunReadiness.Loading
+            pluginHostState.value is PluginHostBootstrapState.Unavailable -> PluginRunReadiness.Unavailable
+            else -> PluginRunReadiness.NoAttackSelected
+        }
+        val reason = when (readiness) {
+            PluginRunReadiness.UiProfileRequired -> "Select an attack UI profile before running"
+            PluginRunReadiness.Unavailable -> (pluginHostState.value as PluginHostBootstrapState.Unavailable).reason
+            else -> null
+        }
+        val presentation = handle?.manifest?.presentation?.value
+        runState.value = runState.value.copy(
+            controller = PluginRunController(readiness, phase, reason,
+                if (handle != null && handle.selectedProfile != null) ({ handle.requestRun() }) else null),
+            attacks = runState.value.attacks.map { entry ->
+                if (entry.exactRef.module.plugin == handle?.manifest?.plugin && presentation != null)
+                    entry.copy(pluginName = presentation.displayName) else entry
+            },
+            selectedAttack = handle?.entry?.exactRef,
+            selectedEntry = handle?.let { selected ->
+                val identity = selected.entry.exactRef.module.plugin
+                PluginAttackUiEntry(selected.entry.exactRef, selected.entry.id, selected.manifest.displayName,
+                    "${identity.release.groupId}:${identity.release.artifactId}", selected.manifest.versionName)
+            },
+            uiProfiles = handle?.uiProfiles.orEmpty().map { PluginAttackUiProfileEntry(it.exactRef, uiProfileLabel(it.exactRef)) },
+            selectedUiProfile = handle?.selectedProfileState?.value,
+            status = handle?.session?.status?.value ?: org.lsposed.lsprivilege.plugin.api.AttackStatus(),
+        )
+    }
+
+    private data class AttackSelectionRequest(val runtime: PluginHostRuntime?, val handle: AttackRuntimeHandle<*>?, val generation: Long)
     private val uiPreferencesRepository = DataStoreUiPreferencesRepository.create(
         applicationContext,
         applicationScope,
@@ -398,9 +510,6 @@ class AppContainer(
 private fun uiProfileLabel(ref: ExactExtensionRef): String =
     "${ref.module.plugin.release}/${ref.module.moduleId}/${ref.extensionId}"
 
-private fun uiProfileTestTag(ref: ExactExtensionRef): String =
-    "plugin.attack-ui-profile." + ("${uiProfileLabel(ref)}.${ref.module.plugin.archiveSha256}.${ref.module.contentSha256}").replace(Regex("[^A-Za-z0-9._-]"), "_")
-
 private fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiState {
     val management = when (val diagnostic = standardFeatureManagement) {
         is FeatureManagementDiagnostic.Valid -> diagnostic.state
@@ -414,13 +523,30 @@ private fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiSt
                 val declarations = installed.declarationCatalog.single { it.release == release.identity }.modules
                     .flatMap { (it.state as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)?.declarations.orEmpty() }
                 val coordinate = release.identity
+                val mainDescription = installed.bundleFor(release.identity, "main").description
+                val presentation = mainDescription.presentation
+                val pluginIdentity = org.lsposed.lsprivilege.plugin.host.projectIdentity(release.identity, installed.archiveSha256)
+                val publicCapabilities = declarations.filter { it.kind in setOf("operation", "contribution", "extension-point") }
+                    .map { "${it.kind}:${it.id}" }.distinct().sorted()
+                val target = when (mainDescription.target.platform) {
+                    "android" -> "Android API ${mainDescription.target.minimumApi}+"
+                    "jvm" -> "JVM ${mainDescription.target.minimumJava}+"
+                    else -> mainDescription.target.platform
+                }
                 ManagedPluginUi(
                     key = "$coordinate:${installed.archiveSha256}",
-                    name = coordinate.artifactId,
-                    versionName = coordinate.version,
-                    vendor = coordinate.groupId,
+                    identity = pluginIdentity,
+                    name = presentation.displayName ?: coordinate.artifactId,
+                    versionName = presentation.versionName ?: coordinate.version,
                     coordinate = "${coordinate.groupId}:${coordinate.artifactId}",
-                    target = "Android",
+                    target = target,
+                    versionCode = presentation.versionCode,
+                    author = presentation.author,
+                    description = presentation.description,
+                    updateUrl = presentation.updateUrl,
+                    icon = org.lsposed.lsprivilege.plugin.host.staticPluginManifestIcon(installed, release.identity),
+                    publicCapabilities = publicCapabilities,
+                    modules = release.moduleIds,
                     enabled = identity in management.enabled && identity !in management.withdrawn,
                     withdrawn = identity in management.withdrawn,
                     bundled = installed.source?.kind == org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind.BUNDLED,

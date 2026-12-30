@@ -259,7 +259,7 @@ class DiagnoseContainerDeviceTest {
                 runtime.openDataRuntime(org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver)).use { data ->
                     val coordinator = runtime.runCoordinator(data, directory.toPath().resolve("runs"), launcher)
                     runtime.openAttackHost(data, coordinator, "diagnose-attack-close", ExecutionDomain.APP_UID).use { host ->
-                        val handle = host.open(host.entries().single().exactRef)
+                        val handle = host.open(host.entries().single { it.id == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition" }.exactRef)
                         try {
                             handle.prepareProvider("diagnose.planProviders")
                             withTimeout(60_000) { handle.execute() }

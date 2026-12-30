@@ -96,19 +96,26 @@ import top.yukonga.miuix.kmp.icon.symbol.Back as MiuixBack
 import top.yukonga.miuix.kmp.icon.symbol.Background as MiuixBackground
 import top.yukonga.miuix.kmp.icon.symbol.Backup as MiuixBackup
 import top.yukonga.miuix.kmp.icon.symbol.Blocklist as MiuixBlocklist
+import top.yukonga.miuix.kmp.icon.symbol.CheckmarkWithCircleBottom as MiuixCheckmarkWithCircleBottom
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward as MiuixChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close1 as MiuixClose
 import top.yukonga.miuix.kmp.icon.symbol.Contacts as MiuixContacts
 import top.yukonga.miuix.kmp.icon.symbol.Create as MiuixCreate
 import top.yukonga.miuix.kmp.icon.symbol.Delete as MiuixDelete
+import top.yukonga.miuix.kmp.icon.symbol.DoNotDisturbModeMoon as MiuixDoNotDisturbModeMoon
 import top.yukonga.miuix.kmp.icon.symbol.Edit as MiuixEdit
+import top.yukonga.miuix.kmp.icon.symbol.Error1 as MiuixError1
+import top.yukonga.miuix.kmp.icon.symbol.Error2 as MiuixError2
 import top.yukonga.miuix.kmp.icon.symbol.File as MiuixFile
 import top.yukonga.miuix.kmp.icon.symbol.Folder as MiuixFolder
 import top.yukonga.miuix.kmp.icon.symbol.GridView as MiuixGridView
+import top.yukonga.miuix.kmp.icon.symbol.HighBrightness as MiuixHighBrightness
 import top.yukonga.miuix.kmp.icon.symbol.Help as MiuixHelp
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen as MiuixHome
 import top.yukonga.miuix.kmp.icon.symbol.Info as MiuixInfo
+import top.yukonga.miuix.kmp.icon.symbol.LightDarkMode as MiuixLightDarkMode
 import top.yukonga.miuix.kmp.icon.symbol.Lock as MiuixLock
+import top.yukonga.miuix.kmp.icon.symbol.LowBrightness as MiuixLowBrightness
 import top.yukonga.miuix.kmp.icon.symbol.MindMap as MiuixMindMap
 import top.yukonga.miuix.kmp.icon.symbol.More as MiuixMore
 import top.yukonga.miuix.kmp.icon.symbol.Notes as MiuixNotes
@@ -117,6 +124,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Pause as MiuixPause
 import top.yukonga.miuix.kmp.icon.symbol.Phone as MiuixPhone
 import top.yukonga.miuix.kmp.icon.symbol.Pin as MiuixPin
 import top.yukonga.miuix.kmp.icon.symbol.Play as MiuixPlay
+import top.yukonga.miuix.kmp.icon.symbol.Power as MiuixPower
 import top.yukonga.miuix.kmp.icon.symbol.Refresh as MiuixRefresh
 import top.yukonga.miuix.kmp.icon.symbol.Report as MiuixReport
 import top.yukonga.miuix.kmp.icon.symbol.Reset as MiuixReset
@@ -188,19 +196,19 @@ object Icons {
         /** @return Project pair for AdminPanelSettings in the Material Filled variant. */
         val AdminPanelSettings: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledAdminPanelSettings, miuix = MiuixIcons.Symbol.MiuixLock.toImageVector())
         /** @return Project pair for Brightness1 in the Material Filled variant. */
-        val Brightness1: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness1, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
+        val Brightness1: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness1, miuix = MiuixIcons.Symbol.MiuixLowBrightness.toImageVector())
         /** @return Project pair for Brightness3 in the Material Filled variant. */
-        val Brightness3: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness3, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
+        val Brightness3: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness3, miuix = MiuixIcons.Symbol.MiuixDoNotDisturbModeMoon.toImageVector())
         /** @return Project pair for Brightness4 in the Material Filled variant. */
-        val Brightness4: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness4, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
+        val Brightness4: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness4, miuix = MiuixIcons.Symbol.MiuixLightDarkMode.toImageVector())
         /** @return Project pair for Brightness7 in the Material Filled variant. */
-        val Brightness7: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness7, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
+        val Brightness7: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBrightness7, miuix = MiuixIcons.Symbol.MiuixHighBrightness.toImageVector())
         /** @return Project pair for BugReport in the Material Filled variant. */
         val BugReport: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledBugReport, miuix = MiuixIcons.Symbol.MiuixReport.toImageVector())
         /** @return Project pair for Check in the Material Filled variant. */
         val Check: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledCheck, miuix = MiuixIcons.Symbol.MiuixOk.toImageVector())
         /** @return Project pair for CheckCircle in the Material Filled variant. */
-        val CheckCircle: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledCheckCircle, miuix = MiuixIcons.Symbol.MiuixOk.toImageVector())
+        val CheckCircle: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledCheckCircle, miuix = MiuixIcons.Symbol.MiuixCheckmarkWithCircleBottom.toImageVector())
         /** @return Project pair for Close in the Material Filled variant. */
         val Close: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledClose, miuix = MiuixIcons.Symbol.MiuixClose.toImageVector())
         /** @return Project pair for Create in the Material Filled variant. */
@@ -240,7 +248,7 @@ object Icons {
         /** @return Project pair for PlayArrow in the Material Filled variant. */
         val PlayArrow: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPlayArrow, miuix = MiuixIcons.Symbol.MiuixPlay.toImageVector())
         /** @return Project pair for PowerSettingsNew in the Material Filled variant. */
-        val PowerSettingsNew: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPowerSettingsNew, miuix = MiuixIcons.Symbol.MiuixReset.toImageVector())
+        val PowerSettingsNew: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledPowerSettingsNew, miuix = MiuixIcons.Symbol.MiuixPower.toImageVector())
         /** @return Project pair for Refresh in the Material Filled variant. */
         val Refresh: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledRefresh, miuix = MiuixIcons.Symbol.MiuixRefresh.toImageVector())
         /** @return Project pair for RestartAlt in the Material Filled variant. */
@@ -303,9 +311,9 @@ object Icons {
         /** @return Project pair for Check in the Material Rounded variant. */
         val Check: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheck, miuix = MiuixIcons.Symbol.MiuixOk.toImageVector())
         /** @return Project pair for CheckCircle in the Material Rounded variant. */
-        val CheckCircle: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheckCircle, miuix = MiuixIcons.Symbol.MiuixOk.toImageVector())
+        val CheckCircle: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheckCircle, miuix = MiuixIcons.Symbol.MiuixCheckmarkWithCircleBottom.toImageVector())
         /** @return Project pair for CheckCircleOutline in the Material Rounded variant. */
-        val CheckCircleOutline: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheckCircleOutline, miuix = MiuixIcons.Symbol.MiuixOk.toImageVector())
+        val CheckCircleOutline: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheckCircleOutline, miuix = MiuixIcons.Symbol.MiuixCheckmarkWithCircleBottom.toImageVector())
         /** @return Project pair for Colorize in the Material Rounded variant. */
         val Colorize: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedColorize, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
         /** @return Project pair for Cottage in the Material Rounded variant. */
@@ -315,7 +323,7 @@ object Icons {
         /** @return Project pair for DesignServices in the Material Rounded variant. */
         val DesignServices: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedDesignServices, miuix = MiuixIcons.Symbol.MiuixEdit.toImageVector())
         /** @return Project pair for ErrorOutline in the Material Rounded variant. */
-        val ErrorOutline: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedErrorOutline, miuix = MiuixIcons.Symbol.MiuixReport.toImageVector())
+        val ErrorOutline: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedErrorOutline, miuix = MiuixIcons.Symbol.MiuixError1.toImageVector())
         /** @return Project pair for Info in the Material Rounded variant. */
         val Info: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedInfo, miuix = MiuixIcons.Symbol.MiuixInfo.toImageVector())
         /** @return Project pair for Palette in the Material Rounded variant. */
@@ -347,7 +355,7 @@ object Icons {
         /** @return Project pair for Wallpaper in the Material Rounded variant. */
         val Wallpaper: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedWallpaper, miuix = MiuixIcons.Symbol.MiuixBackground.toImageVector())
         /** @return Project pair for Warning in the Material Rounded variant. */
-        val Warning: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedWarning, miuix = MiuixIcons.Symbol.MiuixReport.toImageVector())
+        val Warning: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedWarning, miuix = MiuixIcons.Symbol.MiuixError2.toImageVector())
         /** @return Project pair for WaterDrop in the Material Rounded variant. */
         val WaterDrop: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedWaterDrop)
     }

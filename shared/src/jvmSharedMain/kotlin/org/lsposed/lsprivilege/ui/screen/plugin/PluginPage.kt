@@ -1,5 +1,6 @@
 package org.lsposed.lsprivilege.ui.screen.plugin
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,27 +31,35 @@ import org.lsposed.lsprivilege.ui.UiMode
 fun PluginPage(
     bottomInnerPadding: Dp,
     isCurrentPage: Boolean = true,
+    onOpenRun: () -> Unit = {},
 ) {
     val owner = LocalUiCompositionOwner.current
     val state = owner.pluginManagementState()
+    val runState by owner.pluginRunState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
-    var actionFirst by rememberSaveable { mutableStateOf(false) }
-    var enabledFirst by rememberSaveable { mutableStateOf(true) }
+    var sort by rememberSaveable { mutableStateOf(PluginSort.NAME) }
     val refreshing = state == PluginManagementUiState.Loading ||
         (state as? PluginManagementUiState.Ready)?.refreshing == true
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    var pendingCounts by remember { mutableStateOf(emptyMap<String, Int>()) }
+    var requestedEnabled by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+    val pendingKeys = pendingCounts.keys
+    val notify = org.lsposed.lsprivilege.ui.platform.rememberPlatformMessage()
+    val busyMessage = stringResource(Res.string.run_selection_busy)
+    val navigator = org.lsposed.lsprivilege.ui.navigation3.LocalNavigator.current
+    var orderRevision by remember { mutableStateOf(0) }
+    val orderedKeys = remember(sort, orderRevision) { mutableListOf<String>() }
     val confirmation = rememberConfirmDialog()
     val failureDialog = rememberConfirmDialog()
     val loading = rememberLoadingDialog()
     val failureTitle = stringResource(Res.string.plugin_command_failed)
     val uninstallTitle = stringResource(Res.string.uninstall)
     val uninstallMessage = stringResource(Res.string.plugin_uninstall_message)
-    val withdrawnMessage = stringResource(Res.string.plugin_withdrawn)
 
     fun submit(block: suspend () -> Unit) {
-        if (busy || refreshing) return
+        if (busy || refreshing || pendingKeys.isNotEmpty()) return
         busy = true
         scope.launch {
             try {
@@ -68,17 +77,49 @@ fun PluginPage(
     val install = rememberDocumentPicker(DocumentPickerMode.File, listOf("*/*")) { uri ->
         if (uri != null) submit { loading.withLoading { owner.installPlugin(uri) } }
     }
-    val toggle: ((String, Boolean) -> Unit)? = if (busy || refreshing) null else { key, enabled ->
-        submit { loading.withLoading { owner.setPluginEnabled(key, enabled) } }
-    }
-    val uninstall: ((String) -> Unit)? = if (busy || refreshing) null else { key ->
-        submit {
-            if (confirmation.awaitConfirm(uninstallTitle, uninstallMessage) == ConfirmResult.Confirmed) {
-                loading.withLoading { owner.uninstallPlugin(key) }
+    fun submitItem(key: String, block: suspend () -> Unit) {
+        if (busy || refreshing) return
+        pendingCounts = pendingCounts + (key to (pendingCounts.getOrDefault(key, 0) + 1))
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                failureDialog.showConfirm(failureTitle, failure.message ?: failure.javaClass.simpleName)
+            } finally {
+                val remaining = pendingCounts.getValue(key) - 1
+                if (remaining == 0) {
+                    pendingCounts = pendingCounts - key
+                    requestedEnabled = requestedEnabled - key
+                } else pendingCounts = pendingCounts + (key to remaining)
             }
         }
     }
 
+    val toggle: ((String, Boolean) -> Unit)? = if (busy || refreshing) null else { key, enabled ->
+        requestedEnabled = requestedEnabled + (key to enabled)
+        submitItem(key) { owner.setPluginEnabled(key, enabled) }
+    }
+    val uninstall: ((String) -> Unit)? = if (busy || refreshing) null else { key ->
+        submit {
+            if (confirmation.awaitConfirm(uninstallTitle, uninstallMessage) == ConfirmResult.Confirmed) {
+                owner.uninstallPlugin(key)
+            }
+        }
+    }
+
+
+
+    val refresh: () -> Unit = {
+        if (!busy && pendingKeys.isEmpty()) {
+            val job = owner.refreshPlugins()
+            if (job != null) scope.launch {
+                job.join()
+                orderRevision++
+            }
+        }
+    }
 
     LaunchedEffect(isCurrentPage) {
         if (!isCurrentPage) {
@@ -87,21 +128,43 @@ fun PluginPage(
         }
     }
 
+    val action: (org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) -> Unit = { exact ->
+        scope.launch {
+            when (val result = owner.selectAttack(exact)) {
+                org.lsposed.lsprivilege.PluginAttackSelectionResult.Selected -> onOpenRun()
+                org.lsposed.lsprivilege.PluginAttackSelectionResult.Busy -> notify(busyMessage)
+                org.lsposed.lsprivilege.PluginAttackSelectionResult.Superseded -> Unit
+                is org.lsposed.lsprivilege.PluginAttackSelectionResult.NeedsSelection -> notify(result.reason)
+                is org.lsposed.lsprivilege.PluginAttackSelectionResult.Failed -> notify(result.reason)
+            }
+        }
+    }
+
     val content = when (state) {
         PluginManagementUiState.Loading -> PluginPageContent.Loading
         is PluginManagementUiState.Unavailable -> PluginPageContent.Unavailable(state.reason)
         is PluginManagementUiState.Ready -> {
-            val plugins = state.plugins
+            val available = state.plugins.filterNot { it.withdrawn }.map { plugin ->
+                plugin.copy(actionAvailable = runState.attacks.any { it.exactRef.module.plugin == plugin.identity })
+            }
+            if (orderedKeys.isEmpty()) {
+                orderedKeys.addAll(available.sortedWith(
+                    compareByDescending<ManagedPluginUi> { sort == PluginSort.ACTION && it.actionAvailable }
+                        .thenByDescending { sort == PluginSort.STATUS && it.enabled }
+                        .thenBy { it.name.lowercase() }
+                        .thenBy { it.key },
+                ).map { it.key })
+            }
+            val known = orderedKeys.toSet()
+            orderedKeys.addAll(available.filter { it.key !in known }.map { it.key })
+            val positions = orderedKeys.withIndex().associate { it.value to it.index }
+            val plugins = available
                 .filter { plugin ->
-                    query.isBlank() || listOf(plugin.name, plugin.coordinate, plugin.vendor, plugin.versionName)
+                    query.isBlank() || listOfNotNull(plugin.name, plugin.coordinate, plugin.author, plugin.versionName)
                         .any { it.contains(query, ignoreCase = true) }
                 }
-                .sortedWith(
-                    compareByDescending<ManagedPluginUi> { actionFirst && it.actionAvailable }
-                        .thenByDescending { enabledFirst && it.enabled }
-                        .thenBy { it.name.lowercase() },
-                )
-                .map { it.toModuleItem(withdrawnMessage) }
+                .sortedBy { positions.getValue(it.key) }
+                .map { it.toModuleItem(runState.attacks.filter { entry -> entry.exactRef.module.plugin == it.identity }).copy(pending = it.key in pendingKeys, enabled = requestedEnabled[it.key] ?: it.enabled) }
             PluginPageContent.Ready(plugins, state.invalidInstallations, state.refreshing)
         }
     }
@@ -111,17 +174,16 @@ fun PluginPage(
             content = content,
             query = query,
             onQueryChange = { query = it },
-            actionFirst = actionFirst,
-            enabledFirst = enabledFirst,
-            onToggleActionFirst = { actionFirst = !actionFirst },
-            onToggleEnabledFirst = { enabledFirst = !enabledFirst },
+            sort = sort,
+            onSortChange = { sort = it },
+            onOpenDetails = { navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginDetails(it)) },
             bottomInnerPadding = bottomInnerPadding,
             onOpenRepository = null,
-            onRefresh = { if (!busy) owner.refreshPlugins() },
-            onInstall = if (busy || refreshing) null else install,
+            onRefresh = refresh,
+            onInstall = if (busy || refreshing || pendingKeys.isNotEmpty()) null else install,
             onToggle = toggle,
             onUninstall = uninstall,
-            onAction = null,
+            onAction = action,
             onUpdate = null,
             onShortcut = null,
         )
@@ -138,33 +200,34 @@ fun PluginPage(
                 query = it.searchText
                 searchExpanded = it.shouldExpand()
             },
-            actionFirst = actionFirst,
-            enabledFirst = enabledFirst,
-            onToggleActionFirst = { actionFirst = !actionFirst },
-            onToggleEnabledFirst = { enabledFirst = !enabledFirst },
+            sort = sort,
+            onSortChange = { sort = it },
+            onOpenDetails = { navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginDetails(it)) },
             bottomInnerPadding = bottomInnerPadding,
             isCurrentPage = isCurrentPage,
             onOpenRepository = null,
-            onRefresh = { if (!busy) owner.refreshPlugins() },
-            onInstall = if (busy || refreshing) null else install,
+            onRefresh = refresh,
+            onInstall = if (busy || refreshing || pendingKeys.isNotEmpty()) null else install,
             onToggle = toggle,
             onUninstall = uninstall,
-            onAction = null,
+            onAction = action,
             onUpdate = null,
             onShortcut = null,
         )
     }
 }
 
-private fun ManagedPluginUi.toModuleItem(withdrawnMessage: String) = PluginModuleItem(
+private fun ManagedPluginUi.toModuleItem(attacks: List<org.lsposed.lsprivilege.PluginAttackUiEntry>) = PluginModuleItem(
     key = key,
     name = name,
     version = versionName,
-    author = vendor,
-    description = listOf(coordinate, target, if (withdrawn) withdrawnMessage else "").filter(String::isNotBlank).joinToString("\n"),
+    author = author.orEmpty(),
+    coordinate = coordinate,
+    description = description.orEmpty(),
     enabled = enabled,
     bundled = bundled,
     withdrawn = withdrawn,
-    actionAvailable = actionAvailable,
+    attacks = attacks,
     updateAvailable = false,
+    icon = icon,
 )

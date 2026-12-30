@@ -1,6 +1,9 @@
 package org.lsposed.lsprivilege.plugin.api
 
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 
@@ -22,10 +25,22 @@ interface AttackDefinition<R> {
 }
 
 interface AttackSession<R> {
+    /** Plugin-reported support for this session's current configuration; never execution admission. */
+    val status: StateFlow<AttackStatus> get() = unknownAttackStatus
     fun onResourceSelected(ref: ResourceRef<*>) {}
     suspend fun execute(container: Container): R
     fun onResult(outcome: R)
 }
+
+enum class AttackStatusKind { Unknown, Supported, Unsupported, MissingConfiguration }
+
+data class AttackStatus(
+    val kind: AttackStatusKind = AttackStatusKind.Unknown,
+    val title: String? = null,
+    val description: String? = null,
+)
+
+private val unknownAttackStatus = MutableStateFlow(AttackStatus()).asStateFlow()
 
 class AttackInputException(message: String) : IllegalArgumentException(message)
 

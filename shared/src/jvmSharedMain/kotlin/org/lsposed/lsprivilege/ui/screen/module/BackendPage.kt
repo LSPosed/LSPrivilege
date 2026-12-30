@@ -22,6 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.Dp
@@ -129,6 +131,7 @@ private fun BackendPageMaterial(
                 .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = bottomInnerPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            PluginExecutionContent()
             PayloadCardMaterial(payloadState, onOpenPayload)
             FinishSettingsCardMaterial(finishState, onOpenFinishSettings)
         }
@@ -152,8 +155,46 @@ private fun BackendPageMiuix(
                 .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = bottomInnerPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            PluginExecutionContent()
             PayloadCardMiuix(payloadState, onOpenPayload)
             FinishSettingsCardMiuix(finishState, onOpenFinishSettings)
         }
     }
+}
+
+/** The page renders the application-owned selection and handle; leaving it does not end a run. */
+@Composable
+private fun PluginExecutionContent() {
+    val owner = org.lsposed.lsprivilege.LocalUiCompositionOwner.current
+    val state by owner.pluginRunState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
+    org.lsposed.lsprivilege.ui.component.SelectionField(
+        title = stringResource(Res.string.run_definition_title),
+        items = state.attacks.map { "${it.name} — ${it.pluginName}\n${it.coordinate} · ${it.versionName}" },
+        selectedIndex = state.attacks.indexOfFirst { it.exactRef == state.selectedAttack },
+        selectedLabel = state.selectedEntry?.let { "${it.name} — ${it.pluginName}\n${it.coordinate} · ${it.versionName}" },
+        placeholder = stringResource(if (state.attacks.isEmpty()) Res.string.run_attack_none_available else Res.string.run_definition_none),
+        onSelect = { index -> state.attacks.getOrNull(index)?.let { selected ->
+            scope.launch { owner.selectAttack(selected.exactRef) }
+        } },
+    )
+    if (state.uiProfiles.isNotEmpty() || state.controller.readiness == org.lsposed.lsprivilege.PluginRunReadiness.UiProfileRequired) {
+        org.lsposed.lsprivilege.ui.component.SelectionField(
+            title = stringResource(Res.string.run_ui_profile_title),
+            items = state.uiProfiles.map { it.name },
+            selectedIndex = state.uiProfiles.indexOfFirst { it.exactRef == state.selectedUiProfile },
+            placeholder = stringResource(Res.string.run_ui_profile_none),
+            onSelect = { index -> state.uiProfiles.getOrNull(index)?.let { owner.selectAttackUiProfile(it.exactRef) } },
+        )
+    }
+    if (state.preparing) kit.Body(stringResource(Res.string.run_definition_preparing), Modifier)
+    state.selectionError?.let { kit.Body(it, Modifier) }
+    owner.PluginRunPanel { }
+    kit.PrimaryButton(
+        text = stringResource(if (state.controller.phase == org.lsposed.lsprivilege.PluginRunPhase.Running)
+            Res.string.action_running else Res.string.action_run),
+        enabled = state.controller.canRequestRun,
+        onClick = { state.controller.requestRunIfReady() },
+    )
 }

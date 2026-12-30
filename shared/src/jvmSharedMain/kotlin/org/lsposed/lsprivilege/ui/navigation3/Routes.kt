@@ -18,4 +18,7 @@ sealed interface Route : NavKey {
     @Serializable
     data object ColorPalette : Route
 
+    @Serializable
+    data class PluginDetails(val pluginKey: String) : Route
+
 }

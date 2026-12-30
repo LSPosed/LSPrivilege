@@ -86,8 +86,6 @@ import org.lsposed.lsprivilege.shared.generated.resources.plugin_author
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_install_archive
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_repository
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort
-import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort_action_first
-import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort_enabled_first
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_update
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_version
 import org.lsposed.lsprivilege.shared.generated.resources.plugins
@@ -96,6 +94,7 @@ import org.lsposed.lsprivilege.shared.generated.resources.uninstall
 import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
 import org.lsposed.lsprivilege.ui.component.material.ExpressiveSwitch
 import org.lsposed.lsprivilege.ui.component.material.SearchAppBar
+import org.lsposed.lsprivilege.ui.component.PluginIcon
 import org.lsposed.lsprivilege.ui.component.material.TonalCard
 
 @Composable
@@ -103,17 +102,16 @@ fun PluginPageMaterial(
     content: PluginPageContent,
     query: String,
     onQueryChange: (String) -> Unit,
-    actionFirst: Boolean,
-    enabledFirst: Boolean,
-    onToggleActionFirst: () -> Unit,
-    onToggleEnabledFirst: () -> Unit,
+    sort: PluginSort,
+    onSortChange: (PluginSort) -> Unit,
     bottomInnerPadding: Dp,
     onOpenRepository: (() -> Unit)?,
     onRefresh: () -> Unit,
     onInstall: (() -> Unit)?,
     onToggle: ((String, Boolean) -> Unit)?,
+    onOpenDetails: (String) -> Unit,
     onUninstall: ((String) -> Unit)?,
-    onAction: ((String) -> Unit)?,
+    onAction: ((org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) -> Unit)?,
     onUpdate: ((String) -> Unit)?,
     onShortcut: ((String) -> Unit)?,
 ) {
@@ -154,33 +152,24 @@ fun PluginPageMaterial(
                 },
                 actions = {
                     var menuExpanded by remember { mutableStateOf(false) }
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Filled.MoreVert, stringResource(Res.string.plugin_sort))
+                    androidx.compose.foundation.layout.Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Filled.MoreVert, stringResource(Res.string.plugin_sort))
+                        }
                         DropdownMenuPopup(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                         ) {
                             DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
-                                SelectableDropdownMenuItem(
-                                    selected = actionFirst,
-                                    onClick = {
-                                        onToggleActionFirst()
-                                        menuExpanded = false
-                                    },
-                                    text = { Text(stringResource(Res.string.plugin_sort_action_first)) },
-                                    leadingIcon = if (actionFirst) ({ Icon(Icons.Filled.Check, null) }) else null,
-                                    shapes = MenuDefaults.itemShape(index = 0, count = 2),
-                                )
-                                SelectableDropdownMenuItem(
-                                    selected = enabledFirst,
-                                    onClick = {
-                                        onToggleEnabledFirst()
-                                        menuExpanded = false
-                                    },
-                                    text = { Text(stringResource(Res.string.plugin_sort_enabled_first)) },
-                                    leadingIcon = if (enabledFirst) ({ Icon(Icons.Filled.Check, null) }) else null,
-                                    shapes = MenuDefaults.itemShape(index = 1, count = 2),
-                                )
+                                PluginSort.entries.forEachIndexed { index, option ->
+                                    SelectableDropdownMenuItem(
+                                        selected = sort == option,
+                                        onClick = { onSortChange(option); menuExpanded = false },
+                                        text = { Text(pluginSortLabel(option)) },
+                                        leadingIcon = if (sort == option) ({ Icon(Icons.Filled.Check, null) }) else null,
+                                        shapes = MenuDefaults.itemShape(index = index, count = PluginSort.entries.size),
+                                    )
+                                }
                             }
                         }
                     }
@@ -193,7 +182,8 @@ fun PluginPageMaterial(
                         listState = searchListState,
                         bottomPadding = searchBottomPadding,
                         onToggle = onToggle,
-                        onUninstall = onUninstall,
+                        onOpenDetails = onOpenDetails,
+                    onUninstall = onUninstall,
                         onAction = onAction,
                         onUpdate = onUpdate,
                         onShortcut = onShortcut,
@@ -256,7 +246,8 @@ fun PluginPageMaterial(
                 bottomPadding = bottomInnerPadding,
                 modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                 onToggle = onToggle,
-                onUninstall = onUninstall,
+                onOpenDetails = onOpenDetails,
+                    onUninstall = onUninstall,
                 onAction = onAction,
                 onUpdate = onUpdate,
                 onShortcut = onShortcut,
@@ -273,8 +264,9 @@ private fun PluginMaterialList(
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
     onToggle: ((String, Boolean) -> Unit)?,
+    onOpenDetails: (String) -> Unit,
     onUninstall: ((String) -> Unit)?,
-    onAction: ((String) -> Unit)?,
+    onAction: ((org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) -> Unit)?,
     onUpdate: ((String) -> Unit)?,
     onShortcut: ((String) -> Unit)?,
 ) {
@@ -292,7 +284,7 @@ private fun PluginMaterialList(
             }
         }
         items(plugins, key = PluginModuleItem::key, contentType = { "plugin" }) { plugin ->
-            PluginMaterialCard(plugin, onToggle, onUninstall, onAction, onUpdate, onShortcut)
+            PluginMaterialCard(plugin, onToggle, onOpenDetails, onUninstall, onAction, onUpdate, onShortcut)
         }
         if (content is PluginPageContent.Ready) {
             items(content.invalidInstallations, key = { "invalid:$it" }) { PluginMaterialStatusCard(it) }
@@ -311,34 +303,40 @@ private fun PluginMaterialStatusCard(text: String) {
 private fun PluginMaterialCard(
     plugin: PluginModuleItem,
     onToggle: ((String, Boolean) -> Unit)?,
+    onOpenDetails: (String) -> Unit,
     onUninstall: ((String) -> Unit)?,
-    onAction: ((String) -> Unit)?,
+    onAction: ((org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) -> Unit)?,
     onUpdate: ((String) -> Unit)?,
     onShortcut: ((String) -> Unit)?,
 ) {
     val hasDescription = plugin.description.isNotBlank()
-    var expanded by rememberSaveable(plugin.key) { mutableStateOf(false) }
 
     TonalCard(
         modifier = Modifier.fillMaxWidth().testTag("plugin.card.${plugin.key}"),
-        onClick = if (hasDescription) ({ expanded = !expanded }) else null,
+        onClick = { onOpenDetails(plugin.key) },
     ) {
         Column(Modifier.padding(16.dp, 14.dp, 16.dp, 10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.fillMaxWidth(0.8f)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                plugin.icon?.let { PluginIcon(it, Modifier.size(40.dp)) }
+                Column(Modifier.weight(1f)) {
                     Text(plugin.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                     Text(
                         "${stringResource(Res.string.plugin_version)}: ${plugin.version}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Text(
+                    if (plugin.coordinate.isNotBlank()) Text(
+                        plugin.coordinate,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (plugin.author.isNotBlank()) Text(
                         "${stringResource(Res.string.plugin_author)}: ${plugin.author}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Spacer(Modifier.weight(1f))
                 ExpressiveSwitch(
                     modifier = Modifier.testTag("plugin.toggle.${plugin.key}"),
                     enabled = !plugin.withdrawn && onToggle != null,
@@ -351,7 +349,7 @@ private fun PluginMaterialCard(
                 Text(
                     plugin.description,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    maxLines = if (expanded) Int.MAX_VALUE else 3,
+                    maxLines = 3,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -362,21 +360,26 @@ private fun PluginMaterialCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AnimatedVisibility(visible = plugin.enabled && plugin.actionAvailable, enter = fadeIn(), exit = fadeOut()) {
-                    CombinedClickableButton(
-                        enabled = onAction != null,
-                        onClick = { onAction?.invoke(plugin.key) },
-                        onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
-                        modifier = Modifier.defaultMinSize(52.dp, 32.dp),
-                        shape = ButtonDefaults.filledTonalShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ),
-                        contentPadding = ButtonDefaults.TextButtonContentPadding,
-                    ) {
-                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp))
-                        if (!plugin.updateAvailable) {
-                            Text(stringResource(Res.string.action), Modifier.padding(start = 7.dp))
+                    org.lsposed.lsprivilege.ui.component.ActionChoices(
+                        items = plugin.attacks.map { it.name },
+                        onSelect = { index -> plugin.attacks.getOrNull(index)?.let { onAction?.invoke(it.exactRef) } },
+                    ) { choose ->
+                        CombinedClickableButton(
+                            enabled = onAction != null,
+                            onClick = choose,
+                            onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
+                            modifier = Modifier.defaultMinSize(52.dp, 32.dp),
+                            shape = ButtonDefaults.filledTonalShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ),
+                            contentPadding = ButtonDefaults.TextButtonContentPadding,
+                        ) {
+                            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp))
+                            if (!plugin.updateAvailable) {
+                                Text(stringResource(Res.string.action), Modifier.padding(start = 7.dp))
+                            }
                         }
                     }
                 }
@@ -401,7 +404,7 @@ private fun PluginMaterialCard(
 
                 FilledTonalButton(
                     modifier = Modifier.defaultMinSize(52.dp, 32.dp).testTag("plugin.uninstall.${plugin.key}"),
-                    enabled = !plugin.withdrawn && onUninstall != null,
+                    enabled = !plugin.withdrawn && !plugin.pending && onUninstall != null,
                     onClick = { onUninstall?.invoke(plugin.key) },
                     contentPadding = ButtonDefaults.TextButtonContentPadding,
                 ) {

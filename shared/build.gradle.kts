@@ -54,6 +54,18 @@ val stageDiagnoseDistributionTestResources = tasks.register<Sync>("stageDiagnose
     }
     into(diagnoseDistributionTestResources.map { it.dir("diagnose-distributions") })
 }
+val stageDiagnoseDeviceTestAssets = tasks.register<Sync>("stageDiagnoseDeviceTestAssets") {
+    from(files(diagnosePluginDistribution, diagnoseProviderDistribution)) { into("lsprivilege-plugins/archives") }
+    into(layout.buildDirectory.dir("generated/diagnose-device-test-assets"))
+}
+val diagnoseDeviceTestAssets = objects.directoryProperty().value(layout.dir(stageDiagnoseDeviceTestAssets.map { it.destinationDir }))
+extensions.configure<KotlinMultiplatformAndroidComponentsExtension> {
+    onVariants { variant ->
+        variant.deviceTests.values.forEach { test ->
+            test.sources.assets?.addGeneratedSourceDirectory(stageDiagnoseDeviceTestAssets) { diagnoseDeviceTestAssets }
+        }
+    }
+}
 val diagnoseRepositoryTestResources = layout.buildDirectory.dir("generated/diagnose-repository-test/resources")
 val stageDiagnoseRepositoryTestResources = tasks.register<Sync>("stageDiagnoseRepositoryTestResources") {
     from(diagnosePluginRemoteRepository) { into("remote") }

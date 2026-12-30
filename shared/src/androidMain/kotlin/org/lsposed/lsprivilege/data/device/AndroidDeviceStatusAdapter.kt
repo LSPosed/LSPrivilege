@@ -29,6 +29,9 @@ class AndroidDeviceStatusAdapter(
             seccompStatus = runCatching {
                 Os.prctl(PR_GET_SECCOMP, 0, 0, 0, 0)
             }.getOrDefault(-1),
+            socManufacturer = Build.SOC_MANUFACTURER,
+            socModel = Build.SOC_MODEL,
+            androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
         )
     }
 

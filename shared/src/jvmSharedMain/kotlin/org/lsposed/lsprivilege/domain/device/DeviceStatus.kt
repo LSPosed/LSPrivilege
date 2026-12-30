@@ -45,4 +45,7 @@ data class DeviceStatus(
     val deviceModel: String,
     val fingerprint: String,
     val seccompStatus: Int,
+    val socManufacturer: String = "",
+    val socModel: String = "",
+    val androidVersion: String = "",
 )

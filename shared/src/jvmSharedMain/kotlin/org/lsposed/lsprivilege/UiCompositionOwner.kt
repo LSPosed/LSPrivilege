@@ -10,10 +10,13 @@ interface UiCompositionOwner {
     val viewModelFactory: ViewModelProvider.Factory
     val createDiagnosticReport: CreateDiagnosticReportUseCase
     @Composable fun pluginManagementState(): PluginManagementUiState
-    fun refreshPlugins()
+    fun refreshPlugins(): kotlinx.coroutines.Job?
     suspend fun installPlugin(uri: String)
     suspend fun setPluginEnabled(key: String, enabled: Boolean)
     suspend fun uninstallPlugin(key: String)
+    val pluginRunState: kotlinx.coroutines.flow.StateFlow<PluginRunUiState>
+    suspend fun selectAttack(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef): PluginAttackSelectionResult
+    fun selectAttackUiProfile(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef): Boolean
     @Composable fun PluginRunPanel(onRunController: (PluginRunController) -> Unit)
 }
 

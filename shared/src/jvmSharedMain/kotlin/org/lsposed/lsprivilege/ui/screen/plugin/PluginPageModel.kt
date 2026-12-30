@@ -9,12 +9,17 @@ data class PluginModuleItem(
     val version: String,
     val author: String,
     val description: String,
+    val coordinate: String = "",
     val enabled: Boolean,
     val bundled: Boolean,
     val withdrawn: Boolean = false,
-    val actionAvailable: Boolean,
+    val pending: Boolean = false,
+    val attacks: List<org.lsposed.lsprivilege.PluginAttackUiEntry> = emptyList(),
     val updateAvailable: Boolean = false,
-)
+    val icon: org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef? = null,
+) {
+    val actionAvailable: Boolean get() = attacks.isNotEmpty()
+}
 
 sealed interface PluginPageContent {
     data object Loading : PluginPageContent
@@ -29,3 +34,6 @@ sealed interface PluginPageContent {
     @Immutable
     data class Unavailable(val reason: String) : PluginPageContent
 }
+
+/** One explicit ordering, retained while individual plugin commands finish. */
+enum class PluginSort { NAME, STATUS, ACTION }

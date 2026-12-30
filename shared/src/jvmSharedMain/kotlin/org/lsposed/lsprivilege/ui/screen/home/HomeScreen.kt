@@ -23,19 +23,26 @@ import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeDialog
 import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeDialogPage
 import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeDialogState
 import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeExecutorRow
+import org.lsposed.lsprivilege.ui.component.statuscard.StatusCard
+import org.lsposed.lsprivilege.ui.component.statuscard.StatusCardTone
+import org.lsposed.lsprivilege.ui.icon.Icons
 import org.lsposed.lsprivilege.ui.navigation3.Navigator
 import org.lsposed.lsprivilege.ui.navigation3.Route
 import org.lsposed.lsprivilege.ui.viewmodel.HomeViewModel
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun HomePager(
     navigator: Navigator,
     bottomInnerPadding: Dp,
     isCurrentPage: Boolean = true,
+    onOpenRun: () -> Unit = {},
 ) {
     val app = LocalUiCompositionOwner.current
     val viewModel = viewModel<HomeViewModel>(factory = app.viewModelFactory)
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val homeState by viewModel.uiState.collectAsStateWithLifecycle()
+    val runState by app.pluginRunState.collectAsStateWithLifecycle()
+    val uiState = homeState.copy(run = runState.toHomeRunUiState())
     val uriHandler = LocalUriHandler.current
     val latestIsCurrentPage by rememberUpdatedState(isCurrentPage)
     val initialResumeHandled = rememberSaveable { mutableStateOf(false) }
@@ -62,6 +69,7 @@ fun HomePager(
             privilegePage = PrivilegeDialogPage.OVERVIEW
             showPrivilege = true
         },
+        onOpenRun = onOpenRun,
     )
 
     when (LocalUiMode.current) {
@@ -126,4 +134,48 @@ fun HomePager(
             onBack = { privilegePage = PrivilegeDialogPage.OVERVIEW },
         )
     }
+}
+
+@Composable
+internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
+    val title = state.title ?: stringResource(
+        when (state.kind) {
+            HomeRunStatusKind.Loading -> Res.string.home_status_loading
+            HomeRunStatusKind.NoAttackSelected -> Res.string.home_status_no_attack
+            HomeRunStatusKind.UiProfileRequired -> Res.string.home_status_ui_profile_required
+            HomeRunStatusKind.Unavailable -> Res.string.home_status_unavailable
+            HomeRunStatusKind.Unknown -> Res.string.home_status_unknown
+            HomeRunStatusKind.Supported -> Res.string.home_status_supported
+            HomeRunStatusKind.Unsupported -> Res.string.home_status_unsupported
+            HomeRunStatusKind.MissingConfiguration -> Res.string.home_status_missing_configuration
+        },
+    )
+    val defaultDescription = when (state.kind) {
+        HomeRunStatusKind.Loading -> Res.string.home_status_loading_summary
+        HomeRunStatusKind.NoAttackSelected -> Res.string.home_status_no_attack_summary
+        HomeRunStatusKind.UiProfileRequired -> Res.string.home_status_ui_profile_required_summary
+        HomeRunStatusKind.Unavailable -> Res.string.home_status_unavailable_summary
+        HomeRunStatusKind.Unknown -> Res.string.home_status_unknown_summary
+        else -> null
+    }
+    val (icon, tone) = when (state.kind) {
+        HomeRunStatusKind.Loading -> Icons.Filled.HourglassEmpty to StatusCardTone.Neutral
+        HomeRunStatusKind.NoAttackSelected -> Icons.Filled.Extension to StatusCardTone.Neutral
+        HomeRunStatusKind.UiProfileRequired,
+        HomeRunStatusKind.MissingConfiguration,
+        -> Icons.Rounded.Warning to StatusCardTone.Warning
+        HomeRunStatusKind.Unavailable,
+        HomeRunStatusKind.Unsupported,
+        -> Icons.Rounded.ErrorOutline to StatusCardTone.Error
+        HomeRunStatusKind.Unknown -> Icons.AutoMirrored.Filled.HelpOutline to StatusCardTone.Neutral
+        HomeRunStatusKind.Supported -> Icons.Filled.CheckCircle to StatusCardTone.Positive
+    }
+    StatusCard(
+        title = title,
+        icon = icon,
+        tone = tone,
+        description = state.description ?: defaultDescription?.let { stringResource(it) },
+        note = state.selectionError,
+        onClick = onOpenRun,
+    )
 }

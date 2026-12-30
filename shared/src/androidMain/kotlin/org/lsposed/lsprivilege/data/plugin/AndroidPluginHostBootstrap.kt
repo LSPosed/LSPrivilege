@@ -31,6 +31,7 @@ import org.apache.logging.log4j.LogManager
 
 internal sealed interface PluginHostBootstrapState {
     data object Loading : PluginHostBootstrapState
+    data object NoCallerSelected : PluginHostBootstrapState
     data class NoAttackSelected(val runtime: PluginHostRuntime) : PluginHostBootstrapState
     data class Ready(val runtime: PluginHostRuntime) : PluginHostBootstrapState
     data class Unavailable(val reason: String) : PluginHostBootstrapState
@@ -43,6 +44,7 @@ internal data class PluginHostRuntime(
     val attacks: AttackRuntimeHost,
     val activation: PluginActivationRecord?,
     val documentRequests: AndroidPluginDocumentRequests,
+    val selectionRevision: Long = runtime.input.domain.revision,
 ) : AutoCloseable {
     override fun close() {
         // Data services remain usable by ordinary objects from this captured graph.
@@ -75,16 +77,79 @@ internal class AndroidPluginHostBootstrap(
     private val localeSource = AndroidPluginLocaleSource(context)
     private val documentIo = AndroidPluginDocumentIo(context.contentResolver)
 
-    fun selectAttack(runtime: PluginHostRuntime, exactRef: ExactExtensionRef) {
+    fun selectAttack(runtime: PluginHostRuntime, exactRef: ExactExtensionRef): PluginHostRuntime {
         val captured = runtime.runtime.input.domain
         val selected = runtime.runtime.plan.providers.single { it.exactReference == exactRef }
         require(selected.metadata.extensionPointId == "lsprivilege.attack") { "Selected publication is not an Attack" }
         val previous = captured.record
-        PluginManager(runtimeRoot()).putStandardDomain(
+        val activation = runtime.attacks.defaultActivationRecord(exactRef, previous.hostDomainId, previous.executionDomain)
+        val stored = PluginManager(runtimeRoot()).putStandardDomain(
             org.lsposed.lsprivilege.plugin.host.StandardDomainRecord(previous.hostDomainId, previous.executionDomain,
                 previous.visibleFeatures, selected.publication, previous.configurations, previous.selections),
-            captured.revision,
+            runtime.selectionRevision,
         )
+        return runtime.copy(
+            activation = activation,
+            selectionRevision = stored.revision,
+        )
+    }
+
+    internal fun attackEntries(snapshot: org.lsposed.lsprivilege.plugin.host.PluginManagementSnapshot = managementSnapshot()): List<AttackRuntimeEntry> {
+        val domain = when (val diagnostic = PluginManager(runtimeRoot()).standardDomain("default-app-uid")) {
+            is org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Valid -> diagnostic.stored.record
+            org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Missing -> return emptyList()
+            is org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Corrupt -> error(diagnostic.reason)
+        }
+        val management = when (val diagnostic = snapshot.standardFeatureManagement) {
+            is org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic.Valid -> diagnostic.state
+            org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic.Missing -> org.lsposed.lsprivilege.plugin.host.FeatureManagementState()
+            is org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic.Corrupt -> error(diagnostic.reason)
+        }
+        return snapshot.standardDistributions.flatMap { installed ->
+            installed.declarationCatalog.flatMap { catalog ->
+                val identity = org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(installed.archiveSha256, catalog.release)
+                if (identity !in domain.visibleFeatures || identity !in management.enabled || identity in management.withdrawn) emptyList() else catalog.modules.flatMap { module ->
+                    (module.state as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
+                        ?.declarations.orEmpty().filter { declaration ->
+                            declaration.kind == "contribution" && declaration.contract?.id == "lsprivilege.attack" &&
+                                declaration.publication != null && (declaration.contract?.kind == "extension-point" ||
+                                domain.executionDomain.name in declaration.domains ||
+                                declaration.callables.any { domain.executionDomain.name in it.domains })
+                        }
+                        .map { declaration -> AttackRuntimeEntry(declaration.id, ExactExtensionRef(
+                            org.lsposed.lsprivilege.plugin.host.projectModuleIdentity(
+                                org.lsposed.lsprivilege.plugin.host.projectIdentity(catalog.release, installed.archiveSha256), module.moduleId, module.bundle.sha256),
+                            "lsprivilege.attack", declaration.id)) }
+                }
+            }
+        }
+    }
+
+    internal fun prepareAttack(runtime: PluginHostRuntime?, exactRef: ExactExtensionRef): PluginHostRuntime {
+        require(exactRef.extensionPointId == "lsprivilege.attack") { "Selected publication is not an Attack" }
+        val manager = PluginManager(runtimeRoot())
+        val identity = exactRef.module.plugin
+        val installed = manager.managementSnapshot().standardDistributions.single {
+            it.archiveSha256 == identity.archiveSha256 && it.releases.any { release -> release.identity == identity.release }
+        }
+        val module = installed.declarationCatalog.single { it.release == identity.release }.modules.single {
+            it.moduleId == exactRef.module.moduleId && it.bundle.sha256 == exactRef.module.contentSha256
+        }
+        val declaration = (module.state as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
+            ?.declarations.orEmpty().single {
+                it.kind == "contribution" && it.id == exactRef.extensionId && it.contract?.id == exactRef.extensionPointId && it.publication != null
+            }
+        val caller = org.lsposed.lsprivilege.plugin.host.StandardPublicationRef(
+            org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(identity.archiveSha256, identity.release),
+            module.moduleId, module.bundle.sha256, declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId,
+        )
+        val domain = runtime?.runtime?.input?.domain ?: when (val diagnostic = manager.standardDomain("default-app-uid")) {
+            is org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Valid -> diagnostic.stored
+            org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Missing -> error("The Host domain is not configured")
+            is org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Corrupt -> error(diagnostic.reason)
+        }
+        return openPreparedRuntime(prepareCaller(domain.record.hostDomainId,
+            caller = caller, expectedRevision = runtime?.selectionRevision ?: domain.revision))
     }
 
     fun reloadAfterActivationChange(runtime: PluginHostRuntime): PluginHostBootstrapState {
@@ -157,8 +222,15 @@ internal class AndroidPluginHostBootstrap(
         val prepared = try {
             prepareCaller("default-app-uid")
         } catch (error: org.lsposed.lsprivilege.plugin.host.StandardPreparationException) {
+            if (error.code == org.lsposed.lsprivilege.plugin.host.StandardPreparationFailureCode.CALLER_NOT_SELECTED)
+                return PluginHostBootstrapState.NoCallerSelected
             return PluginHostBootstrapState.Unavailable("${error.code}: ${error.message}")
         }
+        val opened = openPreparedRuntime(prepared)
+        return if (opened.activation == null) PluginHostBootstrapState.NoAttackSelected(opened) else PluginHostBootstrapState.Ready(opened)
+    }
+
+    private fun openPreparedRuntime(prepared: PluginRuntimeSet.Companion.PreparedCaller): PluginHostRuntime {
         val runtime = prepared.runtime
         var data: PluginDataRuntime? = null
         var attacks: AttackRuntimeHost? = null
@@ -170,7 +242,7 @@ internal class AndroidPluginHostBootstrap(
             val selected = prepared.plan.caller.takeIf { it.metadata.extensionPointId == "lsprivilege.attack" }
             val activation = selected?.let { openedAttacks.defaultActivationRecord(it.exactReference, domain.hostDomainId, domain.executionDomain) }
             val opened = PluginHostRuntime(runtime, openedData, coordinator, openedAttacks, activation, documentIo.requests)
-            return if (activation == null) PluginHostBootstrapState.NoAttackSelected(opened) else PluginHostBootstrapState.Ready(opened)
+            return opened
         } catch (error: Throwable) {
             listOfNotNull(attacks, data, runtime).forEach { owner -> runCatching(owner::close).onFailure(error::addSuppressed) }
             throw error
@@ -188,11 +260,12 @@ internal class AndroidPluginHostBootstrap(
                 "Plugin Settings/Storage directory is unavailable"
             }.toPath().resolve("plugin-state"),
         ),
+        caller: org.lsposed.lsprivilege.plugin.host.StandardPublicationRef? = null,
+        expectedRevision: Long? = null,
     ): PluginRuntimeSet.Companion.PreparedCaller {
         val manager = PluginManager(runtimeRoot())
-        return PluginRuntimeSet.Companion.PreparedCaller(manager.buildRuntime(hostDomainId) { input ->
-            prepareCaptured(manager, input, environment).runtime
-        })
+        val input = manager.captureStandardPreparation(hostDomainId, expectedRevision, caller)
+        return prepareCaptured(manager, input, environment)
     }
 
     private fun prepareCaptured(

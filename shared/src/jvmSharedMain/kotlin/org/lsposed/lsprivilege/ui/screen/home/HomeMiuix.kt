@@ -45,13 +45,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.lsposed.lsprivilege.shared.generated.resources.*
+import org.lsposed.lsprivilege.PluginAttackUiEntry
 import org.lsposed.lsprivilege.domain.privilege.AttackExecutorKind
 import org.lsposed.lsprivilege.ui.component.WarningLevel
 import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
@@ -119,6 +119,10 @@ fun HomePagerMiuix(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        HomeRunStatusCard(state.run, actions.onOpenRun)
+                        state.run.definition?.let { definition ->
+                            CurrentDefinitionCard(definition, actions.onOpenRun)
+                        }
                         if (state.checkUpdateEnabled) {
                             UpdateCard(state = state, actions = actions)
                         }
@@ -140,6 +144,29 @@ fun HomePagerMiuix(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CurrentDefinitionCard(definition: PluginAttackUiEntry, onOpenRun: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        ArrowPreference(
+            title = stringResource(Res.string.home_current_definition),
+            summary = buildString {
+                appendLine(definition.name.ifBlank { definition.exactRef.extensionId })
+                appendLine(definition.pluginName)
+                append("${definition.coordinate} · ${definition.versionName}")
+            },
+            startAction = {
+                Icon(
+                    ProjectIcons.Filled.Extension.miuix,
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 6.dp),
+                    tint = colorScheme.onBackground,
+                )
+            },
+            onClick = onOpenRun,
+        )
     }
 }
 
@@ -209,7 +236,7 @@ private fun SupportLinks(
             summary = stringResource(Res.string.home_click_to_learn_lsprivilege),
             startAction = {
                 Icon(
-                    imageVector = ProjectIcons.AutoMirrored.Filled.MenuBook.material,
+                    imageVector = ProjectIcons.AutoMirrored.Filled.MenuBook.miuix,
                     contentDescription = stringResource(Res.string.home_learn_lsprivilege),
                     modifier = Modifier.padding(end = 6.dp),
                     tint = colorScheme.onBackground,
@@ -251,13 +278,12 @@ private fun InfoCard(
             Column {
                 Text(
                     text = title,
-                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                    fontWeight = FontWeight.Medium,
+                    style = MiuixTheme.textStyles.headline1,
                     color = colorScheme.onSurface,
                 )
                 Text(
                     text = content,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -284,19 +310,29 @@ private fun InfoCard(
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 InfoText(
-                    icon = ProjectIcons.Filled.Tag.material,
+                    icon = ProjectIcons.Filled.DeveloperBoard.miuix,
+                    title = stringResource(Res.string.home_processor),
+                    content = systemInfo.processor.ifEmpty { stringResource(Res.string.home_processor_unknown) },
+                )
+                InfoText(
+                    icon = ProjectIcons.Filled.Tag.miuix,
                     title = stringResource(Res.string.home_manager_version),
                     content = systemInfo.appVersion,
                 )
                 InfoText(
-                    icon = ProjectIcons.Filled.DeveloperBoard.material,
+                    icon = ProjectIcons.Filled.DeveloperBoard.miuix,
                     title = stringResource(Res.string.home_kernel),
                     content = systemInfo.kernelVersion,
                 )
                 InfoText(
-                    icon = ProjectIcons.Filled.Smartphone.material,
+                    icon = ProjectIcons.Filled.Smartphone.miuix,
                     title = stringResource(Res.string.home_device_model),
                     content = systemInfo.deviceModel,
+                )
+                InfoText(
+                    icon = ProjectIcons.Filled.Smartphone.miuix,
+                    title = stringResource(Res.string.home_android_version),
+                    content = systemInfo.androidVersion.ifBlank { stringResource(Res.string.home_processor_unknown) },
                     bottomPadding = 0.dp,
                 )
             }
@@ -309,7 +345,7 @@ private fun InfoCard(
                 summary = selinuxDisplay,
                 startAction = {
                     Icon(
-                        imageVector = ProjectIcons.Filled.Security.material,
+                        imageVector = ProjectIcons.Filled.Security.miuix,
                         contentDescription = null,
                         modifier = Modifier.padding(end = 6.dp),
                         tint = colorScheme.onBackground,
@@ -321,7 +357,7 @@ private fun InfoCard(
                 summary = privilegeStatus,
                 startAction = {
                     Icon(
-                        imageVector = ProjectIcons.Filled.SupervisorAccount.material,
+                        imageVector = ProjectIcons.Filled.SupervisorAccount.miuix,
                         contentDescription = null,
                         modifier = Modifier.padding(end = 6.dp),
                         tint = colorScheme.onBackground,
@@ -349,7 +385,10 @@ private val previewSystemInfo = SystemInfo(
     deviceModel = "Xiaomi 17 Pro Max",
     fingerprint = "Xiaomi/popsicle/popsicle:16/BQ2A.250705.001-BP2A.250605.031.A3/OS3.0.313.0.WPBCNXM:user/release-keys",
     selinuxStatus = "Enforcing",
-    seccompStatus = 2
+    seccompStatus = 2,
+    socManufacturer = "Qualcomm",
+    socModel = "SM8850",
+    androidVersion = "16 (API 36)",
 )
 
 private val previewPrivilegeState = PrivilegeUiState(
