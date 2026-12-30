@@ -14,7 +14,24 @@
 
 范围：当前 Host 已知的功能入口及既有选择记录；普通 Operation 与需要单选的 SINGLE contribution 复用该选择交互。MULTIPLE / resolveAll 不改为用户勾选子集。插件可访问对象 API、未知动态请求的分析能力、独立域管理界面均不属于本 UI 批次。
 
-示例以 Diagnose 的准备入口演示，包含 20 项待选服务（18 项候选来源相同、2 项不同）及 3 项有效已有选择。这些数量和服务名仅是设计压力场景，不表示当前 Diagnose 实际声明了这些服务。功能名称是示意标签；真实展示优先既有声明/本地化名称，缺失则使用可读合同名/方法名，必要时显示完整签名；不因此要求插件作者补一套 UI 清单。
+本轮预览改用现有 Diagnose Android 1.0.0 / 2.0.0 包内 `plugin.conf` 的 release、声明、callables 和 publication 字段。中文资源仅有 contextServices，不能将自动生成的 displayNameKey 当成已翻译标题。预览将两个实际 caller 的候选与已有选择组合成压力场景，不表示一次真实 Host 请求已返回这份冲突，也不声称已核验第三方兼容工件。
+
+### 展示信息的来源与缺口
+
+- 插件名复用已有管理展示投影；没有可用名称时显示 release.artifact，不把 group 当作者认证。版本、variant、模块、publication 来自精确包/声明；完整身份可展开。
+- Operation 的合同 id/type、callable name/signature、publication.source 已在声明目录；`@Operation.displayNameKey` 和 callables 的同名字段已生成，但当前选择请求只带精确 ref，仍需原 Host 目录投影连接，不能说选项已经自带译文。
+- 标题只用可解析的已有本地化标题，否则用声明名/合同 ID；长生成类名放详情，主行优先真实合同 ID。签名按现有字段原样或无损排版，不推断现有 signature 没有表达的参数名、suspend、vararg、默认值等语法。
+- 不生成“基础信息/系统能力”等业务分类，不根据类名编写性能、质量或推荐描述。分组标题仅为“这 N 个合同可一起选择”，成员列真实合同名。
+- `DiagnoseFunctionReceiver` 的多函数当前共用 `diagnose.bound.functions`，生成目录为一个合同含多个 callable。列表必须按 Host 的域/caller/contract 键计数；函数详情不是独立选择键。`overloadedValue(Int)` 与 `(String)` 可以查看，但不能各自选择版本。
+- 已检查的 Diagnose 声明没有第三方 Operation 兼容 publication；当前预览不捏造兼容插件名称、ORIGINAL/COMPATIBLE 徽标或同插件多实现记录。这些分支保留既有目标设计，后续用真实工件/Host 来源事实展示。仅两版本候选不等于已证明第三方兼容。
+
+### 可选源码说明（讨论提案，未批准／未实施）
+
+用户提出 KDoc/Javadoc 标记。建议只提供一个可选展示说明，例如 `@uiDescription`，复用现有 displayNameKey 处理标题；不新增强制名字/分类表，也不自动公开整段工程注释。该名字是 SDK 自定义文档 tag 的提案，不是 Kotlin/Java 标准注解。Kotlin 的 KSP KSDeclaration.docString 和 Java DocTrees 提供源码注释入口；当前生成器没有读取 docString，也没有相应 manifest 字段，需明确新增薄层提取和生成投影才可运行时显示，不能依靠反射读取 class 中的注释。预编译输入无源码/已生成说明时正常回退技术名称，不要求下载源码或重打依赖。
+
+说明跟随提供者的实际声明及精确版本，不把原合同说明冒充兼容实现的特性；作为作者说明显示，不作为 Host 兼容性或性能背书。按纯文本展示，不执行 HTML/脚本；语言按作者提供，不自动翻译。源码语言适配器提取后交同一构建无关 SDK 核心写入唯一 plugin.conf，不引入新的构建系统扩展。具体 tag 命名、字段与文档工具对自定义 tag 的支持，待用户决定后细化；本轮预览完全不依赖它。
+
+参考：[KDoc](https://kotlinlang.org/docs/kotlin-doc.html)、[KSDeclaration.docString](https://github.com/google/ksp/blob/main/api/src/main/kotlin/com/google/devtools/ksp/symbol/KSDeclaration.kt)、[Java DocTrees](https://docs.oracle.com/en/java/javase/21/docs/api/jdk.compiler/com/sun/source/util/DocTrees.html)。
 
 ## 三个页面与共用选择子页
 
@@ -41,12 +58,12 @@ Diagnose 2.0.0              [启用]
 ‹ 插件             依赖与实现
 
 当前功能
-Diagnose · 读取版本信息             ›
+Diagnose · DiagnoseCallerA.read()             ›
 应用内 · Diagnose 1.0.0
-需选择：版本读取
+需选择：diagnose.version
 
 已有选择
-Diagnose · 版本读取                 ›
+Diagnose · diagnose.version                 ›
 应用内 · Diagnose 1.0.0 → Diagnose 2.0.0
 ```
 
@@ -59,10 +76,10 @@ Diagnose · 版本读取                 ›
 ### 运行页：阻断当前准备，不夺走导航
 
 ```text
-运行 · 读取版本信息
+运行 · DiagnoseCallerA.read()
 
 需要选择服务实现
-“版本读取”有 2 个可用实现。
+“diagnose.version”有 2 个可用实现。
 选择后可继续准备此功能。
                      [选择实现]
 ```
@@ -77,25 +94,25 @@ Impeccable 的 distill / Operate 与认知负担审视用于本次修订：旧�
 
 ```text
 ‹ 返回                    选择服务实现
-Diagnose · 设备检查（示意）
+diagnose · DiagnoseCallerA（示意）
 应用内 · 使用者 Diagnose 1.0.0
 同一使用者的其他相关功能也会使用这些选择。
 
 18 项服务可以一起选                  查看与逐项调整 ›
-版本读取、环境信息、设备属性等
+合同 ID 列表（纯假设数量）
 ○ Diagnose 1.0.0
 ○ Diagnose 2.0.0
 
 另外 2 项需要单独选
-符号查找                       未选择 ›
-结果格式化                     未选择 ›
+差异合同 A（假设）              未选择 ›
+差异合同 B（假设）              未选择 ›
 
 沿用已有选择 · 3 项                 查看 ›
 还需选择 20 项
                          [保存并重新检查]
 ```
 
-点一个版本后，18 个精确选择填入本页草稿，行内写“18 项已选 Diagnose 2.0.0”；两个差异项各自进入单项候选子视图，选定后点“完成”回原页，均未提交。最后主页面直接显示各组的来源及逐项例外，是提交前摘要，不再强制跳一页确认。此例从 20 次提供方判断减到 3 次；点击次数不等于判断次数，尚不是用户实验结果。保存之后仍重新准备，不自动运行。
+上图 18+2 仅说明分组算法，不是本轮真实材料预览；其中项名必须由真实合同填入。点一个版本后，18 个精确选择填入本页草稿，行内写“18 项已选 Diagnose 2.0.0”；两个差异项各自进入单项候选子视图，选定后点“完成”回原页，均未提交。最后主页面直接显示各组的来源及逐项例外，是提交前摘要，不再强制跳一页确认。此例从 20 次提供方判断减到 3 次；点击次数不等于判断次数，尚不是用户实验结果。保存之后仍重新准备，不自动运行。
 
 #### 合并条件：重复选择，而非偏好策略
 
