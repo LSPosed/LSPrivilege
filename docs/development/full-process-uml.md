@@ -6,6 +6,27 @@
 >
 > **导航**：开发环境、Beads / OpenSpec 日常用法与工程工具职责见[开发环境与规划工具](development-environment.md#planning-tools)和[规划工具职责分工](documentation-standards.md#planning-tool-authority)。历史旧图只在[归档快照](../archive/20261203-1934-old-full-process-uml.md)保留。
 >
+### Manifest 与联网接口增量
+
+唯一 SDK 的 presentation 输入与 KSP 发现的可选 PluginManifest，现已写入同一 plugin.conf；Host 严格解析后沿原精确工厂和捕获 Context 求值。列表和正常详情页共用管理投影及双主题组件。动态展示仅来自已经存在的准备 handle；查看详情不会创建业务实例。准备 handle 的页面外持有及运行入口仍由 gl-75t.4 接通，不能据此视为完成。
+
+```mermaid
+flowchart LR
+  SDK[唯一 SDK presentation / KSP Manifest] --> Conf[plugin.conf]
+  Conf --> Static[原管理快照静态投影]
+  Conf --> Factory[原精确 factory]
+  Factory --> View[捕获 Context 的 manifest 视图]
+  Handle[已有准备 handle] --> View
+  View --> Projection[同一管理展示投影]
+  Static --> Projection
+  Projection --> List[插件列表]
+  Projection --> Details[正常详情页 / component]
+  Update[原 AppUpdatePort] --> Deferred[DisabledAppUpdateAdapter / NO_UPDATE]
+  Upload[DiagnosticReportUploadPort] --> Pending[Deferred adapter / 未配置或未实现]
+```
+
+本体更新占位不发请求；日志上传接口不生成成功回执。真实网络行为仍为 TODO，插件仓库和上传控制器的剩余 UI 接线尚未完成。本截面不替代 Beads 中各项的验证和关闭证据。
+
 ### 按入口 Operation 准备增量
 
 SDK 核心从实际 class 和原生成 factory 提取入口绑定事实，随原 plugin.conf 声明进入安装与捕获目录；不把 API 类型引用或其它方法的绑定升级成全插件必需依赖。Host 非 UI 准备与选择已接原链，UI 展示尚未接入。
