@@ -25,14 +25,16 @@ flowchart LR
   Direct[原直接 resolve] --> Host
   Scoped --> Host
   Host --> Choice[受影响入口需要选择]
-  Management[插件管理页入口] --> Choice
-  Choice --> User[Host 双主题选择子页面]
+  Management[插件管理页 依赖与实现] --> Choice
+  RunEntry[运行页就地需选择提示] --> Choice
+  Choice --> User[共用双主题完整选择子页]
   User --> Recheck[原选择记录 / revision 重验]
   Recheck --> Host
+  Host --> Return[返回来源 / 用户另行开始运行]
   Host --> Ready[已准备实例 / callable]
 ```
 
-插件不取得依赖图或修改 Host 绑定；不增加独立隔离域 Tab，未受影响入口继续使用。下面历史图中的单实现绑定由此准备选择细化，不改变原实例/冻结所有权。
+选择 UI 具体页面与取消/失效流程见 [独立子设计](../../tools/engineering/openspec/changes/ui-followups/operation-choice-ui.md)，本轮待批准实施。插件不取得依赖图或修改 Host 绑定；不增加独立隔离域 Tab，未受影响入口继续使用。下面历史图中的单实现绑定由此准备选择细化，不改变原实例/冻结所有权。
 
 
 > 时间视点：当前有效活跃计划按依赖顺序完成后的合并目标；当前事实见[当前状态全局 UML](full-process-uml.md#global-current-view)。
