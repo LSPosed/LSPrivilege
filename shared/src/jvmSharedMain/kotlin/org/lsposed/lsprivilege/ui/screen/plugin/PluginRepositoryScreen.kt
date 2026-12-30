@@ -1,5 +1,41 @@
 package org.lsposed.lsprivilege.ui.screen.plugin
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons as MaterialIcons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import org.lsposed.lsprivilege.PluginRepositoryUiState
+import org.lsposed.lsprivilege.PluginRepositoryReleaseUi
+import org.lsposed.lsprivilege.ui.LocalUiMode
+import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.ui.component.CatalogItemCard
+import org.lsposed.lsprivilege.ui.component.CenteredListState
+import org.lsposed.lsprivilege.ui.component.SearchStatus
+import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
+import org.lsposed.lsprivilege.ui.component.material.SearchAppBar
+import org.lsposed.lsprivilege.ui.component.miuix.GlassSearchRoute
+import org.lsposed.lsprivilege.ui.component.miuix.GlassSearchButton
+import org.lsposed.lsprivilege.ui.component.miuix.GlassMenuButton
+import org.lsposed.lsprivilege.ui.component.miuix.SearchPager
+import org.lsposed.lsprivilege.ui.component.miuix.searchPageModifier
+import org.lsposed.lsprivilege.ui.icon.Icons
+import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
+import org.lsposed.lsprivilege.ui.util.rememberTopBarOverlap
+import org.lsposed.lsprivilege.ui.util.shouldShowSplitPane
+import org.lsposed.lsprivilege.ui.util.horizontalOnly
+import org.lsposed.lsprivilege.ui.util.verticalOnly
+import org.lsposed.lsprivilege.ui.util.withContentPadding
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,34 +78,223 @@ fun PluginRepositoryScreen() {
     val owner = LocalUiCompositionOwner.current
     val state by owner.pluginRepositoryState.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
-    val kit = LocalUiKit.current
     var query by rememberSaveable { mutableStateOf("") }
+    var showingSources by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(owner) { owner.refreshPluginRepositories() }
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = showingSources,
+        onBackCompleted = { showingSources = false },
+    )
+    if (showingSources) {
+        RepositorySources(state, onBack = { showingSources = false })
+        return
+    }
     val releases = state.releases.filter { release ->
         query.isBlank() || listOf(release.name, release.release.groupId, release.release.artifactId,
             release.author, release.versionName, release.repositoryId).any { it.contains(query, ignoreCase = true) }
     }
-    kit.Page(topBar = { BackTopBar(stringResource(Res.string.plugin_repository), navigator::pop) }, bottomBar = {}) {
-        LazyColumn(
-            Modifier.fillMaxSize().testTag("plugin.repository").navigationBarsPadding().imePadding().padding(Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
-            item("network") { kit.Banner(stringResource(Res.string.repository_network_deferred)) }
-            item("commands") {
-                kit.SecondaryButton(stringResource(Res.string.repository_reload_local), !state.loading) {
-                    owner.refreshPluginRepositories()
-                }
-                kit.SecondaryButton(stringResource(Res.string.repository_add_source), !state.loading) {
-                    navigator.push(Route.PluginRepositorySource())
-                }
+    val onRefresh: () -> Unit = { owner.refreshPluginRepositories() }
+    val onOpenSources = { showingSources = true }
+    when (LocalUiMode.current) {
+        UiMode.Material -> RepositoryMaterial(state, releases, query, { query = it }, navigator::pop, onRefresh, onOpenSources)
+        UiMode.Miuix -> RepositoryMiuix(state, releases, query, { query = it }, navigator::pop, onRefresh, onOpenSources)
+    }
+}
+
+// Layout source: KernelSU 747fc27, screen/modulerepo/ModuleRepoMaterial.kt.
+@Composable
+private fun RepositoryMaterial(
+    state: PluginRepositoryUiState,
+    releases: List<PluginRepositoryReleaseUi>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenSources: () -> Unit,
+) {
+    val scrollBehavior = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val listState = rememberLazyListState()
+    val searchListState = rememberLazyListState()
+    ExpressiveScaffold(
+        modifier = Modifier.testTag("plugin.repository"),
+        topBar = {
+            SearchAppBar(
+                title = { androidx.compose.material3.Text(stringResource(Res.string.plugin_repository)) },
+                searchText = query, onSearchTextChange = onQueryChange, onClearClick = { onQueryChange("") },
+                snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() },
+                scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    androidx.compose.material3.IconButton(onClick = onBack) {
+                        androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack.material, stringResource(Res.string.action_back))
+                    }
+                },
+                actions = {
+                    var menuExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        androidx.compose.material3.IconButton(onClick = { menuExpanded = true }) {
+                            androidx.compose.material3.Icon(MaterialIcons.Filled.MoreVert, stringResource(Res.string.repository_actions))
+                        }
+                        androidx.compose.material3.DropdownMenu(menuExpanded, { menuExpanded = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { androidx.compose.material3.Text(stringResource(Res.string.repository_source_configuration)) },
+                                onClick = { menuExpanded = false; onOpenSources() },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { androidx.compose.material3.Text(stringResource(Res.string.repository_reload_local)) },
+                                enabled = !state.loading, onClick = { menuExpanded = false; onRefresh() },
+                            )
+                        }
+                    }
+                },
+                searchContent = { bottomPadding, _ ->
+                    RepositoryContent(state, releases, query, searchListState, Modifier.fillMaxSize(),
+                        PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding + 16.dp))
+                },
+            )
+        },
+    ) { padding ->
+        RepositoryContent(state, releases, query, listState,
+            Modifier.fillMaxSize().padding(padding).nestedScroll(scrollBehavior.nestedScrollConnection),
+            PaddingValues(horizontal = 16.dp, vertical = 6.dp))
+    }
+}
+
+// Layout source: KernelSU 747fc27, screen/modulerepo/ModuleRepoMiuix.kt.
+@Composable
+private fun RepositoryMiuix(
+    state: PluginRepositoryUiState,
+    releases: List<PluginRepositoryReleaseUi>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenSources: () -> Unit,
+) {
+    val label = stringResource(Res.string.plugin_search)
+    var searchStatus by remember {
+        mutableStateOf(SearchStatus(label, query,
+            current = if (query.isNotBlank()) SearchStatus.Status.EXPANDED else SearchStatus.Status.COLLAPSED,
+            resultStatus = SearchStatus.ResultStatus.SHOW))
+    }
+    val scrollBehavior = top.yukonga.miuix.kmp.basic.MiuixScrollBehavior()
+    val listState = rememberLazyListState()
+    val overlap = rememberTopBarOverlap(listState, scrollBehavior, releases.isNotEmpty())
+    val backdrop = rememberBlurBackdrop(LocalEnableBlur.current)
+    GlassSearchRoute(active = true) {
+        Box(Modifier.fillMaxSize().testTag("plugin.repository")) {
+            top.yukonga.miuix.kmp.basic.Scaffold(
+                modifier = searchStatus.searchPageModifier(),
+                topBar = {
+                    top.yukonga.miuix.kmp.glass.GlassTopAppBar(
+                        expandable = !shouldShowSplitPane(),
+                        contentModifier = Modifier.glassSearchBarTransition(searchStatus.shouldExpand(), LocalEnableBlur.current) { 1f },
+                        backdrop = backdrop, progressiveBlur = true,
+                        title = stringResource(Res.string.plugin_repository),
+                        navigationIcon = {
+                            top.yukonga.miuix.kmp.glass.GlassIconButton(onClick = onBack) {
+                                top.yukonga.miuix.kmp.basic.Icon(Icons.AutoMirrored.Filled.ArrowBack.material,
+                                    stringResource(Res.string.action_back), tint = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurface)
+                            }
+                        },
+                        actions = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GlassSearchButton(label) { searchStatus = searchStatus.copy(current = SearchStatus.Status.EXPANDED) }
+                                GlassMenuButton(MaterialIcons.Filled.MoreVert, stringResource(Res.string.repository_actions)) { dismiss ->
+                                    top.yukonga.miuix.kmp.glass.GlassPopupItem(
+                                        text = stringResource(Res.string.repository_source_configuration),
+                                        onClick = { dismiss(); onOpenSources() },
+                                    )
+                                    top.yukonga.miuix.kmp.glass.GlassPopupItem(
+                                        text = stringResource(Res.string.repository_reload_local),
+                                        enabled = !state.loading, onClick = { dismiss(); onRefresh() },
+                                    )
+                                }
+                            }
+                        },
+                        scrollBehavior = scrollBehavior, isContentScrolled = overlap.value,
+                        backgroundAlpha = { if (overlap.value) 1f else 0f },
+                    )
+                }, popupHost = {},
+            ) { padding ->
+                RepositoryContent(state, releases, query, listState,
+                    Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                        .padding(padding.horizontalOnly()).padding(horizontal = 12.dp).nestedScroll(scrollBehavior.nestedScrollConnection),
+                    padding.verticalOnly().withContentPadding(extraTop = 6.dp))
+            }
+            searchStatus.SearchPager(onSearchStatusChange = {
+                searchStatus = it
+                onQueryChange(it.searchText)
+            }) { searchListState, padding ->
+                RepositoryContent(state, releases, query, searchListState, Modifier.fillMaxSize().padding(horizontal = 12.dp), padding)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepositoryContent(
+    state: PluginRepositoryUiState,
+    releases: List<PluginRepositoryReleaseUi>,
+    query: String,
+    listState: LazyListState,
+    modifier: Modifier,
+    contentPadding: PaddingValues,
+) {
+    val kit = LocalUiKit.current
+    val navigator = LocalNavigator.current
+    if (releases.isEmpty()) {
+        CenteredListState(
+            message = state.failure ?: stringResource(when {
+                state.loading || !state.loaded -> Res.string.repository_loading_local
+                query.isNotBlank() -> Res.string.repository_no_matches
+                state.sources.isEmpty() -> Res.string.repository_unconfigured
+                else -> Res.string.repository_no_releases
+            }),
+            loading = state.loading,
+            modifier = modifier.padding(contentPadding),
+            detail = if (!state.loading && query.isBlank() && state.failure == null)
+                stringResource(Res.string.repository_network_deferred) else null,
+        )
+        return
+    }
+    LazyColumn(modifier, state = listState, contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        item("cache") { kit.Body(stringResource(Res.string.repository_network_deferred), Modifier.padding(horizontal = 4.dp)) }
+        state.failure?.let { failure -> item("failure") { kit.Body(failure, Modifier.padding(horizontal = 4.dp)) } }
+        if (state.sources.any { it.stale }) item("stale") {
+            kit.Body(stringResource(Res.string.repository_cache_stale), Modifier.padding(horizontal = 4.dp))
+        }
+        items(releases, key = { "release:${it.key}" }) { release ->
+            CatalogItemCard(
+                title = release.name,
+                metadata = listOf("${release.release.groupId}:${release.release.artifactId}") + listOfNotNull(
+                    release.author.takeIf(String::isNotBlank)?.let { "${stringResource(Res.string.plugin_author)}: $it" }),
+                description = release.description,
+                footer = (listOf("${release.versionName} · ${release.release.variant} · ${release.repositoryId}") +
+                    listOfNotNull(when (release.installed) {
+                        true -> stringResource(Res.string.repository_installed)
+                        null -> stringResource(Res.string.repository_installed_unknown)
+                        false -> null
+                    })).joinToString(" · "),
+                onClick = { navigator.push(Route.PluginRepositoryRelease(release.key)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RepositorySources(state: PluginRepositoryUiState, onBack: () -> Unit) {
+    val kit = LocalUiKit.current
+    val navigator = LocalNavigator.current
+    kit.Page(topBar = { BackTopBar(stringResource(Res.string.repository_source_configuration), onBack) }, bottomBar = {}) {
+        LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().padding(Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            item("add") {
+                kit.TextAction(stringResource(Res.string.repository_add_source)) { navigator.push(Route.PluginRepositorySource()) }
             }
             state.failure?.let { failure -> item("failure") { kit.Banner(failure, warn = false) } }
-            if (state.loading) item("loading") { kit.Body(stringResource(Res.string.repository_loading_local), Modifier) }
-            if (state.loaded && state.sources.isEmpty()) item("unconfigured") {
-                kit.Section(stringResource(Res.string.repository_unconfigured)) {
-                    kit.Body(stringResource(Res.string.repository_configuration_hint), Modifier)
-                }
-            }
+            if (state.sources.isEmpty()) item("empty") { kit.Body(stringResource(Res.string.repository_unconfigured), Modifier) }
             items(state.sources, key = { "source:${it.repositoryId}" }) { source ->
                 kit.Section(source.repositoryId) {
                     source.baseUrl?.let { kit.Body(it, Modifier) }
@@ -84,23 +309,6 @@ fun PluginRepositoryScreen() {
                     source.lastFailure?.let { kit.Banner(it, warn = false) }
                     kit.TextAction(stringResource(Res.string.repository_edit_source)) {
                         navigator.push(Route.PluginRepositorySource(source.repositoryId))
-                    }
-                }
-            }
-            item("search") {
-                InputField(stringResource(Res.string.plugin_search), query, { query = it }, singleLine = true)
-            }
-            if (state.loaded && releases.isEmpty()) item("empty") {
-                kit.Body(stringResource(if (query.isBlank()) Res.string.repository_no_releases else Res.string.repository_no_matches), Modifier)
-            }
-            items(releases, key = { "release:${it.key}" }) { release ->
-                kit.Section(release.name) {
-                    kit.Body("${release.release.groupId}:${release.release.artifactId}", Modifier)
-                    kit.Body("${release.versionName} · ${release.release.variant} · ${release.repositoryId}", Modifier)
-                    if (release.installed == true) kit.Body(stringResource(Res.string.repository_installed), Modifier)
-                    if (release.installed == null) kit.Body(stringResource(Res.string.repository_installed_unknown), Modifier)
-                    kit.TextAction(stringResource(Res.string.repository_release_details)) {
-                        navigator.push(Route.PluginRepositoryRelease(release.key))
                     }
                 }
             }

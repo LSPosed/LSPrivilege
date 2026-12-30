@@ -473,6 +473,7 @@
     <string name="run_execution_failed">未能完成执行</string>
     <string name="run_input_invalid">请检查执行配置</string>
     <string name="run_return_to_preparation">返回配置</string>
+    <string name="repository_actions">仓库操作</string>
     <string name="repository_network_deferred">在线刷新暂不可用。这里显示的是本地缓存的发行。</string>
     <string name="repository_reload_local">重新读取本地缓存</string>
     <string name="repository_loading_local">正在读取本地仓库数据…</string>

@@ -9,6 +9,9 @@ LSPrivilege adapts manager/app/src/main/java/me/weishu/kernelsu/ui:
 - screen/home/HomeMaterial.kt and HomeMiuix.kt: page structure and styling;
 - screen/module/ModuleMaterial.kt and ModuleMiuix.kt: plugin list, search,
   refresh and actions layout, under screen/plugin locally;
+- screen/modulerepo/ModuleRepoMaterial.kt and ModuleRepoMiuix.kt: repository
+  toolbar/search, centered state and catalog card layout; local source configuration,
+  cached release identities and deferred network behavior are retained;
 - screen/settings and screen/colorpalette: page layout and theme previews;
   local settings, platform capabilities and palette calculation are retained.
 - component: shared Material/Miuix visual primitives, navigation, dialogs,

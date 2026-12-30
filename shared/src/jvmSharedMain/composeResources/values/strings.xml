@@ -846,6 +846,7 @@
     <string name="run_execution_failed">Could not complete the run</string>
     <string name="run_input_invalid">Check the run configuration</string>
     <string name="run_return_to_preparation">Back to setup</string>
+    <string name="repository_actions">Repository actions</string>
     <string name="repository_network_deferred">Online refresh is not available yet. Releases shown here come from the local cache.</string>
     <string name="repository_reload_local">Reload local cache</string>
     <string name="repository_loading_local">Reading local repository data…</string>
