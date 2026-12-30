@@ -161,6 +161,33 @@ internal class AndroidPluginHostBootstrap(
     internal fun managementSnapshot(): org.lsposed.lsprivilege.plugin.host.PluginManagementSnapshot =
         PluginManager(runtimeRoot()).managementSnapshot()
 
+    internal fun saveRepositoryConfig(input: org.lsposed.lsprivilege.PluginRepositoryConfigInput) {
+        val manager = PluginManager(runtimeRoot())
+        val current = manager.repositorySnapshot().repositories.singleOrNull { it.repositoryId == input.repositoryId }?.config
+        val valid = current as? org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryConfigDiagnostic.Valid
+        require(current == null || valid != null) { "Remove the invalid repository configuration before adding this source again" }
+        require(input.expectedRevision != null || current == null) { "Repository ID already exists; open its configuration to edit it" }
+        require(input.expectedRevision == valid?.revision) { "Repository configuration changed; reopen it before saving" }
+        val keys = input.pinnedKeys.map { key ->
+            org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryPinnedKey(key.keyId, key.publicKeyBase64)
+        }
+        val config = valid?.config?.copy(baseUrl = input.baseUrl, enabled = input.enabled, pinnedKeys = keys)
+            ?: org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryConfig(
+                repositoryId = input.repositoryId, baseUrl = input.baseUrl, enabled = input.enabled, pinnedKeys = keys,
+            )
+        val saved = manager.putRepositoryConfig(config, input.expectedRevision ?: 0L)
+        require(saved is org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryConfigDiagnostic.Valid) {
+            (saved as org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryConfigDiagnostic.Invalid).diagnostic
+        }
+    }
+
+    internal fun repositorySnapshot(): org.lsposed.lsprivilege.plugin.host.PluginRepositoryLocalSnapshot =
+        PluginManager(runtimeRoot()).repositorySnapshot()
+
+    internal fun deleteRepositoryConfig(repositoryId: String, expectedRevision: Long?) {
+        PluginManager(runtimeRoot()).deleteRepositoryConfig(repositoryId, expectedRevision ?: 0L)
+    }
+
     internal fun installPlugin(uri: String, isCanceled: () -> Boolean) {
         PluginManager(runtimeRoot()).installDistribution(
             AndroidContentUriPluginArchiveSource(context.contentResolver, android.net.Uri.parse(uri)),

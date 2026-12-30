@@ -55,6 +55,12 @@ internal class PluginRepositoryConfigStore(private val root: Path) {
                     "expected repository revision $expectedRevision but found $currentRevision"
                 }
             }
+            try {
+                validate(config)
+            } catch (error: Exception) {
+                return@withLock PluginRepositoryConfigDiagnostic.Invalid(config.repositoryId,
+                    error.message ?: error::class.java.simpleName, currentRevision)
+            }
             val revision = currentRevision + 1
             atomicWrite(path(config.repositoryId), encode(config, revision).toString().encodeToByteArray())
             requireNotNull(read(config.repositoryId))

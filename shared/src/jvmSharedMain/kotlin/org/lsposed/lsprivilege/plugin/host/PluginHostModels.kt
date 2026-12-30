@@ -95,6 +95,11 @@ internal data class PluginActivationManagementRecord(
     val revision: Long? = null,
 )
 
+internal data class PluginRepositoryLocalSnapshot(
+    val repositories: List<PluginRepositoryManagementRecord>,
+    val downloads: List<PluginDownloadSnapshot>,
+)
+
 internal data class PluginManagementSnapshot(
     val activations: List<PluginActivationManagementRecord>,
     val actions: List<PluginActionDescriptor>,

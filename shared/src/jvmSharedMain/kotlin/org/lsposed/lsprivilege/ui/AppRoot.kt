@@ -99,6 +99,15 @@ fun LSPrivilegeAppRoot(
                     entry<Route.PluginDetails>(swipeDismiss = swipeDismiss) { route ->
                         org.lsposed.lsprivilege.ui.screen.plugin.PluginDetailsScreen(route.pluginKey)
                     }
+                    entry<Route.PluginRepository>(swipeDismiss = swipeDismiss) {
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginRepositoryScreen()
+                    }
+                    entry<Route.PluginRepositorySource>(swipeDismiss = swipeDismiss) { route ->
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginRepositorySourceScreen(route.repositoryId)
+                    }
+                    entry<Route.PluginRepositoryRelease>(swipeDismiss = swipeDismiss) { route ->
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginRepositoryReleaseScreen(route.releaseKey)
+                    }
                     entry<Route.ColorPalette>(swipeDismiss = swipeDismiss) { ColorPaletteScreen() }
                 }
             }

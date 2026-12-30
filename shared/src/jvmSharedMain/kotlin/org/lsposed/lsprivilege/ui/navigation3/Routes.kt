@@ -21,4 +21,13 @@ sealed interface Route : NavKey {
     @Serializable
     data class PluginDetails(val pluginKey: String) : Route
 
+    @Serializable
+    data object PluginRepository : Route
+
+    @Serializable
+    data class PluginRepositorySource(val repositoryId: String? = null) : Route
+
+    @Serializable
+    data class PluginRepositoryRelease(val releaseKey: String) : Route
+
 }

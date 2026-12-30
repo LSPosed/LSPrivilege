@@ -206,10 +206,10 @@ class PluginRepositoryDistributionTest {
     fun `no key and expired catalogs are invalid without restricting local import`() {
         val root = createTempDirectory("plugin-repository-invalid")
         val manager = PluginManager(root)
-        manager.putRepositoryConfig(config("unsigned", keyPair()).copy(pinnedKeys = emptyList()))
         assertIs<PluginRepositoryConfigDiagnostic.Invalid>(
-            manager.refreshManagement().repositories.single().config,
+            manager.putRepositoryConfig(config("unsigned", keyPair()).copy(pinnedKeys = emptyList())),
         )
+        assertTrue(manager.repositorySnapshot().repositories.isEmpty())
         val local = manager.installDistribution(PathPluginArchiveSource(dataPluginArchive(root.resolve("local.zip"), "local.free"), PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
         assertEquals("local.free", local.releases.single().identity.artifactId)
 
@@ -551,7 +551,13 @@ class PluginRepositoryDistributionTest {
                 ),
             ),
         )
-        assertIs<PluginRepositoryConfigDiagnostic.Valid>(manager.putRepositoryConfig(config("valid", keyPair())))
+        val valid = config("valid", keyPair())
+        val saved = assertIs<PluginRepositoryConfigDiagnostic.Valid>(manager.putRepositoryConfig(valid))
+        val rejected = assertIs<PluginRepositoryConfigDiagnostic.Invalid>(
+            manager.putRepositoryConfig(valid.copy(pinnedKeys = listOf(random)), saved.revision),
+        )
+        assertEquals(saved.revision, rejected.revision)
+        assertEquals(saved, manager.repositorySnapshot().repositories.single().config)
         val calls = AtomicInteger()
         val error = assertFailsWith<PluginRepositoryException> {
             manager.refreshRepository("random", PluginRepositoryTransport {

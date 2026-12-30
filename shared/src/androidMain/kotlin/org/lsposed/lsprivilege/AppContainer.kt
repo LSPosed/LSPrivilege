@@ -65,6 +65,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import org.lsposed.lsprivilege.plugin.host.AttackRuntimeHandle
@@ -95,6 +96,9 @@ class AppContainer(
     private val pluginUpdatePort: PluginUpdatePort = DisabledPluginUpdateAdapter()
     private val updatesState = MutableStateFlow(PluginUpdatesUiState())
     val pluginUpdatesState: StateFlow<PluginUpdatesUiState> = updatesState.asStateFlow()
+    private val repositoryState = MutableStateFlow(PluginRepositoryUiState())
+    val pluginRepositoryState: StateFlow<PluginRepositoryUiState> = repositoryState.asStateFlow()
+    private val repositoryCommands = kotlinx.coroutines.sync.Mutex()
     private val pluginCommands = kotlinx.coroutines.sync.Mutex()
     private val presentedContext = MutableStateFlow<org.lsposed.lsprivilege.plugin.host.AttackRuntimeHandle<*>?>(null)
     private val runOwnerLock = Any()
@@ -113,7 +117,7 @@ class AppContainer(
             PluginAttackUiEntry(entry.exactRef, entry.id, plugin?.name ?: identity.release.artifactId,
                 "${identity.release.groupId}:${identity.release.artifactId}", plugin?.versionName ?: identity.release.version)
         }
-        managementState.value = state
+        publishManagementState(state)
         synchronized(runOwnerLock) {
             runState.value = runState.value.copy(attacks = attacks)
             publishRunStateLocked()
@@ -177,6 +181,57 @@ class AppContainer(
         }
     }
 
+    fun refreshPluginRepositories(): kotlinx.coroutines.Job? {
+        val previous = repositoryState.value
+        if (previous.loading || !repositoryState.compareAndSet(previous, previous.copy(loading = true, failure = null))) return null
+        return applicationScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    repositoryCommands.withLock {
+                        // TODO(hostnetwork): refresh through the existing transport when concrete networking is enabled.
+                        publishRepositorySnapshot(pluginHostBootstrap.repositorySnapshot())
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                repositoryState.update { it.copy(loading = false) }
+                throw cancelled
+            } catch (failure: Exception) {
+                repositoryState.update { it.copy(loading = false,
+                    failure = failure.message ?: failure.javaClass.simpleName) }
+            }
+        }
+    }
+
+    suspend fun savePluginRepository(input: PluginRepositoryConfigInput): Unit = applicationScope.async<Unit> {
+        repositoryCommands.withLock {
+            pluginHostBootstrap.saveRepositoryConfig(input)
+            publishRepositorySnapshot(pluginHostBootstrap.repositorySnapshot())
+        }
+    }.await()
+
+    suspend fun deletePluginRepository(repositoryId: String, expectedRevision: Long?): Unit = applicationScope.async<Unit> {
+        repositoryCommands.withLock {
+            pluginHostBootstrap.deleteRepositoryConfig(repositoryId, expectedRevision)
+            publishRepositorySnapshot(pluginHostBootstrap.repositorySnapshot())
+        }
+    }.await()
+
+    private fun publishRepositorySnapshot(snapshot: org.lsposed.lsprivilege.plugin.host.PluginRepositoryLocalSnapshot) {
+        synchronized(repositoryState) {
+            repositoryState.value = snapshot.toRepositoryUiState(managementState.value)
+        }
+    }
+
+    private fun publishManagementState(management: PluginManagementUiState) = synchronized(repositoryState) {
+        managementState.value = management
+        val plugins = (management as? PluginManagementUiState.Ready)?.plugins
+        repositoryState.update { current -> current.copy(releases = current.releases.map { release ->
+            release.copy(installed = plugins?.any {
+                !it.withdrawn && it.identity.release == release.release && it.identity.archiveSha256 == release.archiveSha256
+            })
+        }) }
+    }
+
     suspend fun installPlugin(uri: String): Unit = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val caller = kotlinx.coroutines.currentCoroutineContext()
         pluginHostBootstrap.installPlugin(uri) { !caller[kotlinx.coroutines.Job]!!.isActive }
@@ -208,7 +263,7 @@ class AppContainer(
         } catch (failure: Throwable) {
             PluginManagementUiState.Unavailable(failure.message ?: failure.javaClass.simpleName)
         }
-        managementState.value = state
+        publishManagementState(state)
         return state
     }
     init {
@@ -541,6 +596,48 @@ class AppContainer(
 
 private fun uiProfileLabel(ref: ExactExtensionRef): String =
     "${ref.module.plugin.release}/${ref.module.moduleId}/${ref.extensionId}"
+
+private fun org.lsposed.lsprivilege.plugin.host.PluginRepositoryLocalSnapshot.toRepositoryUiState(
+    management: PluginManagementUiState,
+) = PluginRepositoryUiState(
+    loaded = true,
+    sources = repositories.map { record ->
+        val valid = record.config as? org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryConfigDiagnostic.Valid
+        PluginRepositorySourceUi(
+            repositoryId = record.repositoryId,
+            baseUrl = valid?.config?.baseUrl,
+            enabled = valid?.config?.enabled ?: false,
+            revision = valid?.revision ?: (record.config as? org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryConfigDiagnostic.Invalid)?.revision,
+            pinnedKeys = valid?.config?.pinnedKeys.orEmpty().map { PluginRepositoryKeyUi(it.keyId, it.x509PublicKeyBase64) },
+            configurationFailure = (record.config as? org.lsposed.lsprivilege.plugin.host.distribution.PluginRepositoryConfigDiagnostic.Invalid)?.diagnostic,
+            catalogGeneration = record.catalog?.generation,
+            stale = record.stale,
+            lastFailure = record.lastFailure?.message,
+        )
+    },
+    releases = repositories.flatMap { repository -> repository.catalog?.let { catalog -> catalog.entries.map { entry ->
+        PluginRepositoryReleaseUi(
+            repositoryId = repository.repositoryId,
+            catalogGeneration = catalog.generation,
+            release = entry.identity.release,
+            descriptionSha256 = entry.identity.descriptionSha256,
+            archiveSha256 = entry.archiveSha256,
+            archiveLength = entry.archiveLength,
+            name = entry.presentation.displayName ?: entry.identity.release.artifactId,
+            versionName = entry.presentation.versionName ?: entry.identity.release.version,
+            versionCode = entry.presentation.versionCode,
+            author = entry.presentation.author,
+            description = entry.presentation.description,
+            installed = (management as? PluginManagementUiState.Ready)?.plugins?.any {
+                !it.withdrawn && it.identity.release == entry.identity.release && it.identity.archiveSha256 == entry.archiveSha256
+            },
+        )
+    } }.orEmpty() },
+    downloads = downloads.map { download ->
+        PluginRepositoryDownloadUi(download.downloadId, download.repositoryId, download.identity.release,
+            download.status.name, download.bytesRead, download.totalBytes, download.diagnostic)
+    },
+)
 
 private fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiState {
     val management = when (val diagnostic = standardFeatureManagement) {

@@ -567,6 +567,10 @@ class PluginManager(
 
     internal fun refreshManagement(): PluginManagementSnapshot = managementSnapshot()
 
+    internal fun repositorySnapshot(): PluginRepositoryLocalSnapshot = PluginStoreTransactionLock.withLock(root) {
+        PluginRepositoryLocalSnapshot(repositoryCoordinator.managementRecords(), repositoryDownloads.snapshots())
+    }
+
     internal fun managementSnapshot(): PluginManagementSnapshot = PluginStoreTransactionLock.withLock(root) {
         val standardInstallations = standardFeatureInstallations(distributions.inventory())
         val featureManagement = selections.readFeatureManagementDiagnostic()

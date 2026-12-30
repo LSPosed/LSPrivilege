@@ -15,6 +15,10 @@ interface UiCompositionOwner {
     fun refreshPlugins(): kotlinx.coroutines.Job?
     val pluginUpdatesState: kotlinx.coroutines.flow.StateFlow<PluginUpdatesUiState>
     fun checkPluginUpdates(): kotlinx.coroutines.Job?
+    val pluginRepositoryState: kotlinx.coroutines.flow.StateFlow<PluginRepositoryUiState>
+    fun refreshPluginRepositories(): kotlinx.coroutines.Job?
+    suspend fun savePluginRepository(input: PluginRepositoryConfigInput)
+    suspend fun deletePluginRepository(repositoryId: String, expectedRevision: Long?)
     suspend fun installPlugin(uri: String)
     suspend fun setPluginEnabled(key: String, enabled: Boolean)
     suspend fun uninstallPlugin(key: String)

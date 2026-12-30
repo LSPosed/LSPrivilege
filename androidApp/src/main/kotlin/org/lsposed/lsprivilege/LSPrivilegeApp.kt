@@ -30,6 +30,11 @@ class LSPrivilegeApp : Application(), UiCompositionOwner {
     override fun refreshPlugins() = container.refreshPlugins()
     override val pluginUpdatesState get() = container.pluginUpdatesState
     override fun checkPluginUpdates() = container.checkPluginUpdates()
+    override val pluginRepositoryState get() = container.pluginRepositoryState
+    override fun refreshPluginRepositories() = container.refreshPluginRepositories()
+    override suspend fun savePluginRepository(input: PluginRepositoryConfigInput) = container.savePluginRepository(input)
+    override suspend fun deletePluginRepository(repositoryId: String, expectedRevision: Long?) =
+        container.deletePluginRepository(repositoryId, expectedRevision)
     override suspend fun installPlugin(uri: String) = container.installPlugin(uri)
     override suspend fun setPluginEnabled(key: String, enabled: Boolean) = container.setPluginEnabled(key, enabled)
     override suspend fun uninstallPlugin(key: String) = container.uninstallPlugin(key)
