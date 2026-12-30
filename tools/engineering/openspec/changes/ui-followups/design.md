@@ -15,7 +15,7 @@
 <!-- migrated-source: 043fdf6a Beads gl-75t description -->
 本节是迁入OpenSpec的现行设计/验收正文；Beads只保存执行状态、原批准和实际证据。历史来源仅作追溯。
 此前步骤12已获用户实施授权（当前新增批次暂停生产，见上文最新范围）：原位将 Android Host UI 接到已完成的非 UI 调用链；沿用下文 app/shared、Host Compose Multiplatform resources、plugin i18n、platform shells 与 feature/presentation 边界。Material/Miuix 共用业务命令和状态，页面不复制安装、选择、执行或回收逻辑，不新增管理机制。Desktop 产品仍属后继步骤13。实际进度和验证以 Beads gl-75t 为准。
-最新范围（2026-12-30）：已获后续批准的页面批次及证据由 Beads 保留；本轮仅修订[安装助理](host-pages.md#installation-impact)，纳入确认前依赖预解析、兼容性影响与 Operation／contract 差异，复用原 Host 判定并提供完整流程／双主题预览，按协作规则审查。安装助理完整细化尚待实施批准，本轮不改生产代码；不以设计通过代替实现或设备证据。
+最新范围（2026-12-30）：已获后续批准的页面批次及证据由 Beads 保留；[安装助理](host-pages.md#installation-impact) 已完成完整设计、预览及独立审查，并获用户明确批准实施。当前原位接通依赖预解析、兼容性影响、Operation／contract 差异与统一助理，复用原 Host 判定及 component 双主题；只做必要验证，不新增管理层。实现和验证结果由 gl-75t.8 记录，不以设计批准代替设备证据。
 Operation 按入口引用事实与 Host 非 UI 选择命令已按后续授权实施；用户现要求将冲突选择 UI 单独设计、审查，暂不改生产代码。具体页面与交互以 [冲突选择 UI 子设计](operation-choice-ui.md) 为唯一正文，共享选择语义仍见 [Operation 合同](../felix-connect-plugin-runtime/design.md#operation-access-and-host-choice)。插件显示信息复用父合同的可选 PluginInfo 与 context.manifest，作者使用自己的 i18n；contract 名默认显示，有可用译名则显示译名，否则原名或 ID；总览每项显示当前插件或待选择，所选插件完整包标识 group:artifact 和版本默认可见；点击进入该项候选页，简介进插件详情，只有 Operation 签名及实现诊断收起。插件管理入口与运行准备共用完整子页，采用每合同一行的总览与单项选择，完成回填草稿、返回取消单项修改，总览统一保存；原批量分组/例外状态退役，页面组合 component 的双主题入口；不引入持续偏好策略，不增加独立隔离域 Tab；此 UI 子批次待用户批准实施，不沿用此前步骤12的笼统批准，不影响其他既有 UI 工作。
 原始来源（已归档/承接）：docs/archive/20261121-1301-backend-root-execution-unification-plan.md#p-ui-core-001
 

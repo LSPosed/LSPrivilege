@@ -21,7 +21,7 @@ flowchart LR
   Repo[仓库页 / 发行详情] --> Existing[原Manager catalog / ticket / installer]
   Existing --> Cards
   Sources[文件 / 内置 / 已下载材料] --> Draft[原暂存与严格描述读取]
-  Draft --> Impact[待批准：原Host前后视图检查<br/>依赖 / 合同变更 / 实际入口影响]
+  Draft --> Impact[原Host前后视图检查<br/>依赖 / 合同变更 / 实际入口影响]
   Existing --> Impact
   Impact --> Assistant[共享component安装助理<br/>详情 / 替换或并存 / 确认影响]
   Assistant --> Recheck[原Manager事实重核]
