@@ -4,6 +4,6 @@ package org.lsposed.lsprivilege.domain.update
 class CheckAppUpdateUseCase(
     private val port: AppUpdatePort,
 ) {
-    /** @return Latest known release, or an empty result when no update source is wired. */
+    /** @return Latest release information and the outcome of checking its applicability. */
     suspend operator fun invoke(): AppUpdateInfo = port.check()
 }

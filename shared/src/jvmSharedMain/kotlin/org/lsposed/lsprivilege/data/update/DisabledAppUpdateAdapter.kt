@@ -2,9 +2,10 @@ package org.lsposed.lsprivilege.data.update
 
 import org.lsposed.lsprivilege.domain.update.AppUpdateInfo
 import org.lsposed.lsprivilege.domain.update.AppUpdatePort
+import org.lsposed.lsprivilege.domain.update.AppUpdateStatus
 
-/** Explicit data adapter used while remote release lookup is not connected. */
+/** Temporary no-update policy while remote release lookup is deferred. */
 class DisabledAppUpdateAdapter : AppUpdatePort {
-    /** @return Empty update data without network or filesystem access. */
-    override suspend fun check(): AppUpdateInfo = AppUpdateInfo()
+    // TODO: Connect the approved release source and version/asset identity checks when networking resumes.
+    override suspend fun check(): AppUpdateInfo = AppUpdateInfo(status = AppUpdateStatus.NO_UPDATE)
 }
