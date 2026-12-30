@@ -368,7 +368,7 @@ private fun PluginMaterialCard(
                             enabled = onAction != null,
                             onClick = choose,
                             onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
-                            modifier = Modifier.defaultMinSize(52.dp, 32.dp),
+                            modifier = Modifier.defaultMinSize(52.dp, 32.dp).testTag("plugin.action.${plugin.key}"),
                             shape = ButtonDefaults.filledTonalShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,

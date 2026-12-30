@@ -1,9 +1,6 @@
 package org.lsposed.lsprivilege.ui.component
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -62,13 +59,11 @@ fun ActionChoices(
                     backdrop = backdrop,
                     anchorContent = { content {} },
                 ) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        items.forEachIndexed { index, label ->
-                            GlassMenuItem(text = label, onClick = {
-                                menu.dismiss()
-                                onSelect(index)
-                            })
-                        }
+                    items.forEachIndexed { index, label ->
+                        GlassMenuItem(text = label, onClick = {
+                            menu.dismiss()
+                            onSelect(index)
+                        })
                     }
                 }
             }

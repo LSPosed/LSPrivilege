@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -170,6 +171,7 @@ private fun PluginExecutionContent() {
     val scope = rememberCoroutineScope()
     val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
     org.lsposed.lsprivilege.ui.component.SelectionField(
+        modifier = Modifier.testTag("run.definition.selector"),
         title = stringResource(Res.string.run_definition_title),
         items = state.attacks.map { "${it.name} — ${it.pluginName}\n${it.coordinate} · ${it.versionName}" },
         selectedIndex = state.attacks.indexOfFirst { it.exactRef == state.selectedAttack },

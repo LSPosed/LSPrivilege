@@ -405,6 +405,7 @@ private fun PluginModuleCard(
                             modifier = Modifier
                                 .heightIn(min = 35.dp)
                                 .widthIn(min = 35.dp)
+                                .testTag("plugin.action.${plugin.key}")
                                 .clip(CircleShape)
                                 .background(secondaryContainer)
                                 .alpha(if (onAction == null) 0.38f else 1f)

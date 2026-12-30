@@ -8,6 +8,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -171,6 +173,7 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
         HomeRunStatusKind.Supported -> Icons.Filled.CheckCircle to StatusCardTone.Positive
     }
     StatusCard(
+        modifier = Modifier.testTag("home.run.status"),
         title = title,
         icon = icon,
         tone = tone,

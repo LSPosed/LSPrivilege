@@ -1,0 +1,261 @@
+package org.lsposed.lsprivilege.data.plugin
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.util.Log
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.compose.resources.getString
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.lsposed.lsprivilege.AppBuildInfo
+import org.lsposed.lsprivilege.AppContainer
+import org.lsposed.lsprivilege.PluginAttackUiEntry
+import org.lsposed.lsprivilege.PluginRunPhase
+import org.lsposed.lsprivilege.PluginRunReadiness
+import org.lsposed.lsprivilege.UiCompositionOwner
+import org.lsposed.lsprivilege.plugin.api.AttackStatusKind
+import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
+import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
+import org.lsposed.lsprivilege.plugin.host.PluginManager
+import org.lsposed.lsprivilege.plugin.host.PluginRunLauncher
+import org.lsposed.lsprivilege.plugin.host.StandardDomainRecord
+import org.lsposed.lsprivilege.shared.generated.resources.Res
+import org.lsposed.lsprivilege.shared.generated.resources.home
+import org.lsposed.lsprivilege.shared.generated.resources.home_status_missing_configuration
+import org.lsposed.lsprivilege.shared.generated.resources.home_status_supported
+import org.lsposed.lsprivilege.shared.generated.resources.plugins
+import org.lsposed.lsprivilege.testing.SharedComposeTestActivity
+import org.lsposed.lsprivilege.ui.LSPrivilegeAppRoot
+import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.ui.viewmodel.MainScreenViewModel
+import org.lsposed.lsprivilege.ui.viewmodel.SettingsViewModel
+
+@RunWith(AndroidJUnit4::class)
+class DiagnoseRunPagesDeviceTest {
+    @get:Rule val compose = createAndroidComposeRule<SharedComposeTestActivity>()
+
+    @Test
+    fun bothThemesSelectTheRealActionAndShareSessionStatusAcrossHomeAndExecution() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val application = compose.activity.applicationContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-run-pages-").toRealPath().toFile()
+        val assets = instrumentation.context.assets
+        val context = object : ContextWrapper(application) {
+            override fun getApplicationContext(): Context = this
+            override fun getAssets() = assets
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
+            override fun getCacheDir() = root.resolve("cache").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").resolve(type.orEmpty()).apply { mkdirs() }
+        }
+        val launches = AtomicInteger()
+        val launcher = PluginRunLauncher {
+            launches.incrementAndGet()
+            error("Action and page navigation must not invoke Container or native execution")
+        }
+        AndroidPluginHostBootstrap(context, launcher).importBundled()
+        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
+        val distributions = manager.managementSnapshot().standardDistributions
+        val installations = listOf("diagnose", "diagnose-plan-provider").map { artifact ->
+            val digest = MessageDigest.getInstance("SHA-256")
+            assets.open("lsprivilege-plugins/archives/$artifact-1.0.0-android.zip").use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            val distribution = distributions.single { it.archiveSha256 == sha }
+            InstalledFeatureIdentity(sha, distribution.releases.single { it.identity.artifactId == artifact }.identity)
+        }.toSet()
+        installations.forEach { manager.setFeatureGloballyEnabled(it, true) }
+        manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, installations), 0)
+        val diagnose = installations.single { it.release.artifactId == "diagnose" }
+        val actionTag = "plugin.action.${diagnose.release}:${diagnose.archiveSha256}"
+        val buildInfo = AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider")
+        val container = AppContainer(context, buildInfo, launcher)
+        val owner = ContainerUiOwner(container)
+        val provider = ViewModelProvider(compose.activity, container.viewModelFactory)
+        val main = provider[MainScreenViewModel::class.java]
+        val settings = provider[SettingsViewModel::class.java]
+        val showApp = mutableStateOf(true)
+        val previousOrientation = compose.activity.requestedOrientation
+        Log.i(LOG_TAG, "TEST_ROOT=${root.absolutePath}")
+        try {
+            compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            compose.waitUntil(10_000) {
+                compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+            }
+            runBlocking { withTimeout(30_000) { container.initialize() } }
+            compose.runOnUiThread {
+                settings.setUiMode(UiMode.Material.value)
+                main.setSelectedMainPage(2)
+            }
+            compose.waitUntil(30_000) { main.uiState.value.uiMode == UiMode.Material }
+            compose.setContent {
+                if (showApp.value) LSPrivilegeAppRoot(owner, buildInfo, main)
+            }
+            compose.waitUntil(60_000) {
+                container.pluginRunState.value.controller.readiness != PluginRunReadiness.Loading
+            }
+            assertEquals(PluginRunReadiness.NoAttackSelected, container.pluginRunState.value.controller.readiness)
+            val entries = container.pluginRunState.value.attacks
+            assertEquals(2, entries.size)
+            val lifecycle = entries.single { it.exactRef.extensionId == "diagnose.ui-lifecycle" }
+            val original = entries.single { it.exactRef != lifecycle.exactRef }
+            assertEquals(lifecycle.exactRef.module.plugin, original.exactRef.module.plugin)
+            val homeLabel = runBlocking { getString(Res.string.home) }
+            val pluginsLabel = runBlocking { getString(Res.string.plugins) }
+            val missingTitle = runBlocking { getString(Res.string.home_status_missing_configuration) }
+            val supportedTitle = runBlocking { getString(Res.string.home_status_supported) }
+
+            listOf(UiMode.Material, UiMode.Miuix).forEach { mode ->
+                compose.runOnIdle { settings.setUiMode(mode.value) }
+                compose.waitUntil(30_000) { main.uiState.value.uiMode == mode }
+                compose.waitForIdle()
+                compose.onNodeWithContentDescription(pluginsLabel).performClick()
+                awaitPage(main, 2)
+                compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag(actionTag))
+                compose.onNodeWithTag(actionTag).assertIsDisplayed().performClick()
+                compose.onNodeWithText(original.name, useUnmergedTree = true).assertIsDisplayed()
+                compose.onNodeWithText(lifecycle.name, useUnmergedTree = true).assertIsDisplayed().performClick()
+
+                awaitSelection(container, lifecycle.exactRef)
+                awaitPage(main, 1)
+                assertDefinition(lifecycle)
+                assertEquals(AttackStatusKind.MissingConfiguration, container.pluginRunState.value.status.kind)
+                val profile = container.pluginRunState.value.selectedUiProfile
+                assertNotNull(profile)
+                compose.onNodeWithTag(CONFIGURE_TAG).performScrollTo().assertIsDisplayed()
+
+                compose.onNodeWithContentDescription(homeLabel).performClick()
+                awaitPage(main, 0)
+                assertHomeStatus(missingTitle)
+                assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
+                compose.onNodeWithTag(HOME_STATUS_TAG).performClick()
+                awaitPage(main, 1)
+                assertEquals(profile, container.pluginRunState.value.selectedUiProfile)
+                compose.onNodeWithTag(CONFIGURE_TAG).performScrollTo().performClick()
+                compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Supported }
+
+                compose.onNodeWithContentDescription(homeLabel).performClick()
+                awaitPage(main, 0)
+                assertHomeStatus(supportedTitle)
+                compose.onNodeWithTag(HOME_STATUS_TAG).performClick()
+                awaitPage(main, 1)
+                compose.onNodeWithTag(CONFIGURE_TAG).performScrollTo().assertIsDisplayed()
+                assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
+                assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
+                assertEquals(profile, container.pluginRunState.value.selectedUiProfile)
+                assertDefinition(lifecycle)
+
+                compose.onNodeWithTag(DEFINITION_TAG).performScrollTo().performClick()
+                compose.onNodeWithText(original.name, substring = true, useUnmergedTree = true).assertIsDisplayed().performClick()
+                awaitSelection(container, original.exactRef)
+                awaitPage(main, 1)
+                assertDefinition(original)
+                assertEquals(AttackStatusKind.Unknown, container.pluginRunState.value.status.kind)
+                assertEquals(PluginRunPhase.Idle, container.pluginRunState.value.controller.phase)
+                assertEquals(0, launches.get())
+            }
+        } finally {
+            compose.runOnIdle { showApp.value = false }
+            val idle = runBlocking {
+                withTimeoutOrNull(15_000) {
+                    container.pluginRunState.first { it.controller.phase != PluginRunPhase.Running }
+                }
+            }
+            if (idle != null) {
+                when (val state = container.pluginHostState.value) {
+                    is PluginHostBootstrapState.Ready -> state.runtime.close()
+                    is PluginHostBootstrapState.NoAttackSelected -> state.runtime.close()
+                    else -> Unit
+                }
+            } else Log.w(LOG_TAG, "Run is still active; leaving its owner open")
+            compose.activity.requestedOrientation = previousOrientation
+            // AppContainer's application scopes keep their directories until the test process exits.
+            Log.i(LOG_TAG, "PROCESS_EXIT_CLEANUP_ROOT=${root.absolutePath}")
+        }
+    }
+
+    private fun awaitPage(main: MainScreenViewModel, page: Int) {
+        compose.waitUntil(15_000) { main.selectedMainPage.value == page }
+        compose.waitForIdle()
+        compose.onNodeWithTag("main.page.$page").assertIsDisplayed()
+    }
+
+    private fun awaitSelection(container: AppContainer, exact: ExactExtensionRef) {
+        compose.waitUntil(60_000) {
+            val state = container.pluginRunState.value
+            state.selectedAttack == exact && !state.preparing
+        }
+        assertEquals(null, container.pluginRunState.value.selectionError)
+    }
+
+    private fun assertDefinition(entry: PluginAttackUiEntry) {
+        compose.onNodeWithTag(DEFINITION_TAG).performScrollTo().assertIsDisplayed()
+        compose.onNode(
+            hasText(entry.name, substring = true) and hasAnyAncestor(hasTestTag(DEFINITION_TAG)),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+    }
+
+    private fun assertHomeStatus(title: String) {
+        compose.onNodeWithTag(HOME_STATUS_TAG).assertIsDisplayed()
+        compose.onNode(hasText(title) and hasAnyAncestor(hasTestTag(HOME_STATUS_TAG)), useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    private class ContainerUiOwner(private val container: AppContainer) : UiCompositionOwner {
+        override val viewModelFactory get() = container.viewModelFactory
+        override val createDiagnosticReport get() = container.createDiagnosticReport
+        @Composable override fun pluginManagementState() = container.pluginManagementState()
+        override fun refreshPlugins() = container.refreshPlugins()
+        override suspend fun installPlugin(uri: String) = container.installPlugin(uri)
+        override suspend fun setPluginEnabled(key: String, enabled: Boolean) = container.setPluginEnabled(key, enabled)
+        override suspend fun uninstallPlugin(key: String) = container.uninstallPlugin(key)
+        override val pluginRunState get() = container.pluginRunState
+        override suspend fun selectAttack(exactRef: ExactExtensionRef) = container.selectAttack(exactRef)
+        override fun selectAttackUiProfile(exactRef: ExactExtensionRef) = container.selectAttackUiProfile(exactRef)
+        @Composable override fun PluginRunPanel(onRunController: (org.lsposed.lsprivilege.PluginRunController) -> Unit) =
+            container.PluginRunPanel(onRunController)
+    }
+
+    private companion object {
+        const val LOG_TAG = "DiagnoseRunPagesTest"
+        const val CONFIGURE_TAG = "diagnose.ui-lifecycle.configure"
+        const val DEFINITION_TAG = "run.definition.selector"
+        const val HOME_STATUS_TAG = "home.run.status"
+    }
+}
