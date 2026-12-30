@@ -6,6 +6,26 @@
 >
 > **导航**：开发环境、Beads / OpenSpec 日常用法与工程工具职责见[开发环境与规划工具](development-environment.md#planning-tools)和[规划工具职责分工](documentation-standards.md#planning-tool-authority)。历史旧图只在[归档快照](../archive/20261203-1934-old-full-process-uml.md)保留。
 >
+### 按入口 Operation 准备增量
+
+SDK 核心从实际 class 和原生成 factory 提取入口绑定事实，随原 plugin.conf 声明进入安装与捕获目录；不把 API 类型引用或其它方法的绑定升级成全插件必需依赖。Host 非 UI 准备与选择已接原链，UI 展示尚未接入。
+
+```mermaid
+flowchart LR
+  Classes[编译 class / factory / 同源来源] --> Conf[plugin.conf 入口事实]
+  Conf --> Captured[原安装目录 / 捕获固定图]
+  Entry[PreparedCaller 指定方法入口] --> Plan[StandardBindingPlan]
+  Captured --> Plan
+  Plan --> Ready[Ready / 构造前检查]
+  Plan --> Choice[NeedsSelection / 精确候选]
+  Plan --> Failure[Unavailable / 仅影响所请求入口]
+  Choice --> Manager[PluginManager 原事务重验候选与 revision]
+  Manager --> Domain[原 StandardDomainRecord]
+  Domain --> Captured
+```
+
+仅构造对象的旧入口检查构造闭包；显式方法准备覆盖已确定引用，动态未知如实返回诊断。这里不表示任意后续调用或 AppContainer/插件管理页选择已经接通。
+
 > **当前实现截面（源码基线 `cc5a81b4`）**：Android APK 构建以 paths-only `lsprivilege-plugins/index.json` 收录产品选择的 bundled archives；各插件由普通 `PluginManager` installer/runtime 加载。Android `CODE` 由 package Gradle 插件用 D8 转成含 `classes.dex` 的 code-root JAR，并保留 KSP Operation metadata。SDK API 与 Host path 不带 v1/v2 package generation；正式源码没有 `.java` 源码。Host 统一发现 exact Attack、按 exact activation 绑定 Operation/Extension、创建 AttackSession，并通过 `PluginRunController` 给 RunPage 提供统一运行入口。无 activation 且只有一个 eligible Attack 时，bootstrap 自动持久化其 exact default APP_UID activation 并验证后进入 Ready；零个或多个候选时保持 `NoAttackSelected`，由用户明确选择。旧产品 catalog/backend/RunViewModel 与对应 UI 已删除，Payload/Finish 应用选择仍保留。
 >
 > App UID 执行由 `LSPrivilegeApp` 显式注入 `AppUidPluginRunLauncher`：`FrozenRunSnapshot` 经 `PreparedPluginRun` 转成冻结标准 Feature/domain descriptor、只读输入与独立 callable 对象图，随后通过 `IRunHost.prepareExecution` 交给 `:flowhost`；execution 与日志使用同一个 composite KRPC transport。停止请求沿 KRPC `Cancel` 交给插件协作清理。收到业务 terminal 后，Host 请求关闭、等待日志收尾并关闭 transport、destroy/unbind、观察 worker 退出；收尾故障只记 Host warning 并隔离存活 worker，不改写已收到的插件结果。JVM Host fixtures 显式选择本地 launcher。Marker recovery 按当前恢复路径实现。

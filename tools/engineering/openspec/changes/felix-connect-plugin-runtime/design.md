@@ -150,7 +150,7 @@
 
 **可选不等于吞错。** 显式可选绑定仅在当前冻结选择中无可用候选时返回 null。单选歧义与失效的精确选择由 Host 在对应调用入口准备时处理，不再以插件捕获 AmbiguousOperation 作为正常交互。合同/实际 Class 不兼容由 Host 阻止对应准备；构造异常和循环依赖仍是实际构造失败，不降为 null。必需依赖缺失使依赖它的入口不能就绪，不阻止其他独立入口；不为发现候选执行 factory。损坏的工件/声明/类型来源图仍可阻止对应图准备，不能承诺任意坏插件都无影响。可选引用不能解决调用者字节码缺少合同类型导致的链接失败：合同 API 工件仍须可分发、可链接，缺的是实现候选。
 
-**本轮范围与取代关系（设计更新，未授权实施）。** 用户要求返回可访问插件的结构化对象，提供 manifest 与 Operation 访问，保留直接 resolve；Host 准备阶段解决冲突，插件管理页提供入口，暂不增加隔离域 Tab。本节取代“歧义留到插件 resolve 时抛错即可”的目标；旧代码/测试证据只证明旧行为。公开环境图和插件可修改绑定计划不纳入本批；用户本轮补充允许 resolveAll，并要求查询原始/兼容实现来源，以下原位细化。对象列表支持枚举各插件及其全部公开 Operation 描述，不等于一次构造所有业务实例。
+**本轮范围与取代关系（SDK 引用阶段已实施；按入口事实及 Host 选择阶段已获实施授权）。** 用户要求返回可访问插件的结构化对象，提供 manifest 与 Operation 访问，保留直接 resolve；Host 准备阶段解决冲突，插件管理页提供入口，暂不增加隔离域 Tab。本节取代“歧义留到插件 resolve 时抛错即可”的目标；旧代码/测试证据只证明旧行为。公开环境图和插件可修改绑定计划不纳入本批；用户本轮补充允许 resolveAll，并要求查询原始/兼容实现来源，以下原位细化。对象列表支持枚举各插件及其全部公开 Operation 描述，不等于一次构造所有业务实例。
 
 **可访问插件对象。** 拟议 SDK 入口为 `context.plugins.available(): List<AccessiblePlugin>`；每项对应捕获视图内的一个精确安装版本，提供只读 `manifest` 与 `operations`，同时保留原 `context.operations.resolve<T>()` / `resolveOrNull<T>()`。`manifest` 是唯一 plugin.conf 已解析模型的公开只读投影（group/id/version、模块、平台与公开声明等），不暴露 Host 私有路径、内部 binding graph 或可写管理状态，不建立第二份 manifest 格式。多版本保留独立列表项，不按 id 合并、不自动选择最新版本。列表是当前 caller 的可访问安装集合；全局已安装但当前不可访问的插件只属于 Host 管理清单，不能从插件对象反向扩大可见性。这是 SDK 可见性规则，不是阻止可信插件使用 JVM/native 的安全沙箱。
 
@@ -214,11 +214,11 @@ DTO 构造、copy、getter、helper、反射资源或 native 继续在原提供�
 
 **SDK 首批实施截面（2026-12-29）。** 用户批准先收口核心、Gradle 与真实 bundled 引用链。原投影、factory 编译器扩展、native 检查和 bundle builder 移入同一 `plugin-devel/sdk-core`，原 Gradle task 委托核心；删除原 `androidPluginJvmApiElements` 全实现出口，真实 Diagnose Provider 改用确定编译视图。标准 `<id>-<target>-references` 发布主编译视图及 `api` classifier，依赖元数据包含原实际编译依赖；UI API 补齐标准 KMP 发布，`available-at` 用 Gradle 的 resolved variant owner 对应实际文件。`api.jar` 仅合同 class/来源，原运行共享类型根改名 `runtime-types.jar` 并继续由原 Host 精确加载；包格式升为 2，旧格式明确要求重建，未加兼容层。入口与非 Gradle KSP/编译器接法见 [SDK 核心说明](../../../../../plugin-devel/sdk-core/README.md)。
 
-同源 API/确定编译视图与真实 Diagnose 的 DTO、默认/命名参数、callback、既有第三方类型和双版本冻结调用已有本批证据；独立 KSP/编译器调用覆盖实际 Diagnose 成员函数绑定和生成 factory。以上不关闭按入口引用事实、可访问插件对象、ORIGINAL/COMPATIBLE、第三方具体类适配覆盖或 Host/UI 选择闭环；也不声称 Maven/Ant 专用扩展、任意 Kotlin 签名与任意第三方依赖路由已完成。具体命令、审查及结果归 Beads `gl-75t`，不重复跑已通过范围。
+同源 API/确定编译视图与真实 Diagnose 的 DTO、默认/命名参数、callback、既有第三方类型和双版本冻结调用已有本批证据；独立 KSP/编译器调用覆盖实际 Diagnose 成员函数绑定和生成 factory。该首批证据不关闭按入口引用事实；后续入口事实及 Host 非 UI 命令见本节下方增量，仍不关闭可访问插件对象、ORIGINAL/COMPATIBLE、第三方具体类适配覆盖或 UI 选择闭环；也不声称 Maven/Ant 专用扩展、任意 Kotlin 签名与任意第三方依赖路由已完成。具体命令、审查及结果归 Beads `gl-75t`，不重复跑已通过范围。
 
 标准依据：[Gradle Java Library](https://docs.gradle.org/current/userguide/java_library_plugin.html)、[Maven 依赖 scope](https://maven.apache.org/guides/introduction/introduction-to-dependency-mechanism.html)、[Kotlin Maven 编译配置](https://kotlinlang.org/docs/maven-kotlin-compiler.html)、[Ant Java task](https://ant.apache.org/manual/Tasks/java.html)。这些机制证明可接入的构建基础，不代表本 SDK 的 Maven/Ant 支持已实现或已验证。
 
-**原始来源与引用关系自动生成。** API JAR 内携带由同次声明生成的合同来源（原提供插件稳定身份、module、publication、原版本及生成输入身份），原 plugin.conf 的同一声明来源生成该信息；API 发布元数据指向此 JAR，消费者 SDK 记录实际解析到的 API 工件摘要、variant 和所引用合同，形成 caller 侧引用事实。避免自引用摘要循环：嵌入来源标识使用原声明/输入身份，JAR 自身摘要由消费方计算；不在 JAR 内嵌自己的最终摘要。类型继承/重导出保留原声明来源，包装插件不变成原作者；legacy/外部非 SDK 来源仍明确未确定。Host 对引用工件、类型路由和候选合同关联核验，形成 describe 的 ORIGINAL/COMPATIBLE；来源不是签名信任认证。当前 DeclarationContract 只有 kind/id/type，因此来源记录和统一发布适配已进入 SDK 首批；按入口请求关系仍待实现，不把旧投影证据当完成。
+**原始来源与引用关系自动生成。** API JAR 内携带由同次声明生成的合同来源（原提供插件稳定身份、module、publication、原版本及生成输入身份），原 plugin.conf 的同一声明来源生成该信息；API 发布元数据指向此 JAR，消费者 SDK 记录实际解析到的 API 工件摘要、variant 和所引用合同，形成 caller 侧引用事实。避免自引用摘要循环：嵌入来源标识使用原声明/输入身份，JAR 自身摘要由消费方计算；不在 JAR 内嵌自己的最终摘要。类型继承/重导出保留原声明来源，包装插件不变成原作者；legacy/外部非 SDK 来源仍明确未确定。Host 对引用工件、类型路由和候选合同关联核验，形成 describe 的 ORIGINAL/COMPATIBLE；来源不是签名信任认证。当前 DeclarationContract 只有 kind/id/type，因此来源记录和统一发布适配已进入 SDK 首批；本批已在同一声明投影生成按入口请求关系，覆盖范围如下；不把旧投影证据当完成。
 
 **D8 与性能边界。** 标准 class JAR 是 D8 支持的输入；现有构建期转换完成后，Android 执行 DEX，不在每次 Operation 调用增加转换或反射层。合同 JAR 不含 DTO 实现闭包，但原插件的 DTO/依赖运行材料仍可能很大，构建时间、包体与加载成本需以实际产物判断，本轮不承诺数值或新增基准门。官方机制见 [D8](https://developer.android.com/tools/d8)；标准公开/私有依赖发布语义见 [Gradle Java Library](https://docs.gradle.org/current/userguide/java_library_plugin.html)。
 
@@ -226,21 +226,27 @@ DTO 构造、copy、getter、helper、反射资源或 native 继续在原提供�
 
 **准备和用户选择。** 复用 PluginManager/StandardBindingPlan 与既有 AppContainer/UiCompositionOwner 准备入口，由 Host 返回三类准备结果：可交付、需要用户选择、不可准备（名称为语义，不新增插件侧结果包装）。多候选且无有效精确选择时，Host 返回调用者、受影响入口、合同与精确候选的只读展示数据；在业务构造/执行前停止该入口。用户选择后写回既有记录，重验管理状态及 revision，再重新准备；显示期间发生禁用、卸载或更新则刷新候选，不回退最新版或旧窗口候选。取消选择只取消该准备，不禁用整个插件、不清除原有效选择、不重放已经执行的业务。后台/无界面准备把需要选择交给 Host 状态，不能静默选第一个，也不阻塞 Binder 等待 UI。
 
-冲突只作用于准备请求实际需要的依赖闭包及它将交付的 Operation，不能遍历全部已安装/可见插件后将任意歧义升级为全局失败。可选缺失正常交付 null；可选项有多个候选仍是需选择，不能把歧义伪装成缺失。SINGLE contribution 同样复用 Host 单选；MULTIPLE 仍保留完整有效贡献集合，不改为用户任选子集。shape/default/Class 不兼容是对应准备失败，不把不兼容候选交给用户点选后强转。
+冲突只作用于准备请求实际需要的依赖闭包及它将交付的 Operation，不能遍历全部已安装/可见插件后将任意歧义升级为全局失败。可选缺失正常交付 null；可选项有多个候选仍是需选择，不能把歧义伪装成缺失。生成引用事实时，同一次可选绑定派生的空值保护按其冻结绑定结果判断，不能把普通 `resolveOrNull<T>()?.method()` 一律降为未知条件；其它运行期条件仍不作必需边。SINGLE contribution 同样复用 Host 单选；MULTIPLE 仍保留完整有效贡献集合，不改为用户任选子集。shape/default/Class 不兼容是对应准备失败，不把不兼容候选交给用户点选后强转。
 
 **Host 以引用关系准备，不以导入合同判定必需。** 替换此前将普通方法体 resolve 一概视作不可提前获知的描述：`resolve<ScanOperations>()` 引用生成 API 中已知合同，SDK/Host 可以在业务执行前列出其候选与冲突，不需要先实例化候选。API 来源提供“有哪些可引用合同”，消费方引用事实提供“哪个 caller/入口、哪种获取方式、引用哪个合同”；两者不能合并为全插件强制依赖集合。
 
-引用事实区分纯类型可见（仅依赖/导入 API）、实际绑定请求（单个必需/可选/全部、可选精确 provider）及无法确定的动态目标。复用构造元数据、生成函数入口、Host 已知准备入口，并在现有 SDK 中新增对编译产物中可确切识别的类型化获取/调用关系的生成（待实现，不能当作现有 KSP 能力）；不把所有 API 依赖或所有声明当必需边，不新增 OperationReference 注解。Host 按这次功能入口所请求的闭包准备：仅数据类型引用或另一个入口的 Operation 冲突不影响当前入口；可选无实现可就绪、全部集合为空可就绪，单选多候选交 Host 用户选择。获取集合时只准备该集合成员的实际依赖，不遍历全局插件。运行中调用依然使用冻结选择。
+引用事实区分纯类型可见（仅依赖/导入 API）、实际绑定请求（单个必需/可选/全部、可选精确 provider）及无法确定的动态目标。复用构造元数据、生成函数入口、Host 已知准备入口，并在现有 SDK 中新增对编译产物中可确切识别的类型化获取/调用关系的生成（现由 SDK 核心读取编译后 class，不能当作原 KSP 已有能力）；不把所有 API 依赖或所有声明当必需边，不新增 OperationReference 注解。Host 按这次功能入口所请求的闭包准备：仅数据类型引用或另一个入口的 Operation 冲突不影响当前入口；可选无实现可就绪、全部集合为空可就绪，单选多候选交 Host 用户选择。获取集合时只准备该集合成员的实际依赖，不遍历全局插件。运行中调用依然使用冻结选择。
 
 **剩余具名可行性边界。** 引用 API 能确定合同身份，但仅凭 JAR 依赖不能确定任意方法的控制流和必需性。实施前需在真实 SDK/Diagnose 上落实“引用事实→具体准备入口”的来源：直接 typed resolve、生成 bind 与已有构造依赖分别验证，不能只导出一个插件级合同集合。同一方法的运行时条件分支、第三方预编译代码或运行时外部 Class 输入若无法静态确定，标为该入口的未知需求，不擅自升为全局必需、不删掉现有动态调用，也不宣称已完成预拦截。必要的准备输入/分支选择若需作者或 Host 新增公开责任，必须定点裁定；本轮不预先承诺全程序分析或新增编译器插件。不能靠插件捕获歧义、阻塞同步调用等 UI、执行副作用后重放来填空。该未知只阻断未闭合形态的实施；普通已知 API 引用不再整体列为不可预知。
 
-**原位实施与删除顺序（步骤12新增设计差异；SDK 首批已获实施授权）。**
+**按入口事实及 Host 非 UI 实施截面。** 用户在 SDK 首批推送后授权继续入口事实与 Host 冲突选择。SDK 核心在现有打包链读取原 class、已有 factory 及同源引用来源，将 `operationEntries` 写入原 plugin.conf 声明，不增加旁路描述或作者注解。入口用方法名和 JVM descriptor 区分重载，构造单列；普通类型引用不产生绑定边。已接通直接 typed resolve/resolveOrNull、生成 bind 和现有构造依赖；本地可追踪调用的实际方法依赖继续按所选 provider 的事实准备，不把被引用类的全部方法合并成必需集合。
+
+原 `PreparedCaller.prepareEntry(name, descriptor)` 返回 Ready / NeedsSelection / Unavailable，`create(type, name, descriptor)` 在构造前消费结果；仅创建对象的原入口仍只检查构造闭包，不声称拦截其后任意方法。原 factory 包装消费同一构造准备结果，取消不会执行 factory。`PluginManager.selectEntryImplementations` 在原写事务内重验域 revision、caller 和完整候选集合，写回原 StandardDomainRecord，再沿原 Android bootstrap 重新捕获。删除旧的所有存量选择全局前置检查及 Diagnose 捕获歧义为正常流程的断言；必要的未准备动态访问错误仍保留，不包装成新增插件接口。
+
+本批不是任意程序的完整静态分析：运行条件使绑定可能不发生、动态 Class、来源不能确定的接收者、未闭合 SAM/回调调用、本地 abstract/native 派发及相关外部代码，保留具名 unknown；显式方法准备返回不可确定，不把它当全插件必需引用或通过执行副作用探测。原不指定方法的普通对象使用没有被全局禁止。当前结果可供 Host 非 UI 消费；AppContainer/插件管理页的选择展示、自动调用入口适配、插件对象、resolveAll 和来源查询仍属后续接线，不以 Diagnose 调用 Host 命令宣称 UI 完成。
+
+**原位实施与删除顺序（步骤12新增设计差异；SDK 与本批 Host 非 UI 已获实施授权）。**
 1. SDK：先将同一 API 生成输出接到编译发布与包内 class 引用，Android D8 只派生运行根；补齐 Kotlin 元数据、确定的仅编译期视图、精确类型材料引用及来源/入口引用事实，核心不依赖 Gradle；迁移真实 bundled 编译消费者，删除旧完整业务 JAR 冒充 API 的出口及重复投影路径；再在原 PluginContext 增加只读插件对象投影，原 Operations 上支持精确 provider 范围、resolveAll 与 describe/describeAll，并生成可核验的引用来源；复用 plugin.conf 和现有声明身份，先落实上段动态请求边界，不另建发现注册表。
 2. Host：原准备结果和选择记录接候选/冲突状态、精确 provider 限定、revision 重验及局部失败；替换 ScopedOperations 以 AmbiguousOperation 向插件交付待选择状态的正常路径。类型误用与构造失败的必要错误处理保留。
 3. UI：插件管理页提供“依赖与实现”入口及受影响项提示，打开面向具体 caller/功能的选择子页面；正常准备遇冲突也进入同一页。显示合同、提供插件/版本及当前选择，提交和重试调用既有 Host 命令，Material/Miuix 同功能；不在 UI 解析依赖，不新增独立隔离域 Tab，也不默设一个切换全应用行为的全局当前域。
 4. 仅在 Diagnose 真实调用链验证新增差异：A/B 同合同需要选择、取消不执行且独立入口 C 可用；选择后进入原调用链；两插件对象分别读取 manifest/描述且不构造，按精确插件获取不覆盖直接 resolve；同名多版本 Class 核验、选择期间失效与捕获后撤出仍用原材料。增加消费者凭生成合同及仅编译期材料编译，消费者运行包不重复携带 DTO/提供方实现/库，API JAR 不含 DTO/helper 闭包、第三方不同包名实现同一 API、真实 DTO 构造/copy/嵌套及 callback 往返、一个已有 Maven 类型进入签名的编译传递与运行 Class 同一性、私有不同版本不串用；未使用的合同冲突不阻断另一个入口、已知 typed resolve 在业务副作用前拦截。增加 resolveAll 与单选互不裁剪、空集合、成员失败不静默跳过；同包名第三方/不同包名兼容项、原提供者升级、来源缺失及转发引用的分类；describe 后构造、更新后旧引用查询一致性。为动态请求增加能区分“预拦截”和“运行到一半才失败”的副作用反例。旧断言要求插件捕获歧义的用例原位替换，不重复已有通用 Operation、冻结/native 全套验证。
 
-**事实与取舍。** 已核实：ScopedOperations 在获取时抛歧义、StandardBindingPlan 已有精确候选/诊断、StandardDomainRecord 已持久化 caller/合同选择；未实现：插件对象 API、Host 选择闭环及本次 UI。选择复用原目录与准备链，避免公开图或新增插件管理系统；直接 resolve 保持最简。关键未知包括按入口生成的引用事实覆盖，以及统一 API 的 Kotlin 语义、canonical 编译视图、精确类型来源与第三方具体类适配覆盖，以及非 Gradle 生成入口；按上段保留具名缺口，不能标 PASS。当前用户已批准先实施 SDK 核心/Gradle/真实 bundled 引用链；本批不扩入 Host 选择闭环。
+**事实与取舍。** 已核实：ScopedOperations 在获取时抛歧义、StandardBindingPlan 已有精确候选/诊断、StandardDomainRecord 已持久化 caller/合同选择；本批已接通按入口事实与 Host 非 UI 选择命令；未实现：插件对象 API及本次 UI。选择复用原目录与准备链，避免公开图或新增插件管理系统；直接 resolve 保持最简。关键未知包括按入口生成的引用事实覆盖，以及统一 API 的 Kotlin 语义、canonical 编译视图、精确类型来源与第三方具体类适配覆盖，以及非 Gradle 生成入口；按上段保留具名缺口，不能标 PASS。当前用户已追加批准按入口事实及 Host 冲突选择，非 UI 命令闭环按上段实施；插件对象与 UI 未计作本批完成。
 
 **构造能力边界（用户后续裁定）。** 保留现有构造器、PluginContext/已支持业务依赖与贡献集合注入、声明 factory；不把默认 SDK 收缩为仅能注入 PluginContext，也不为可选引用扩展通用 DI。可选依赖由作者显式调用 `resolveOrNull` 或等价的生成函数绑定入口，在业务代码/factory 中处理缺失。本轮撤销新增的“nullable 参数自动可选”和“有候选覆盖默认值、无候选采用默认值”规则；不改变已有默认参数调用行为，不新增可选构造依赖元数据。函数绑定仍须携带生成入口的声明身份；只有 `(A) -> B` 的构造参数不足以判定哪个函数，不能用参数名或发现顺序猜测。
 
@@ -1073,7 +1079,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 | 提前项 / gl-c84.10 | **Bundled Desktop JVM与本机native**：唯一SDK的标准jvm目标、三个真实插件、原固定图/factory/共享材料owner；KernelSnitch非Linux明确拒绝 | 用户2026-12-29明确提前授权；不以完整Desktop UI/Container为前置 | 真实JVM Diagnose调用及晚加载验证；其他OS native和Linux内核效果分列，不关闭步骤13 |
 | 10 / gl-c84.8 | **完整Android worker服务**：App UID/Shizuku双域、bounded log writer/导出接线、stop/death/close、PFD/workspace、构建发布；Settings/Storage共用目录与MultiProcessDataStore，精确路径随图捕获；复用carrier | 9；已完成，gl-c84.8关闭；最终产品日志UI门仍保留 | 两个执行域都贯通通用Container；身份、资源、日志、取消与进程死亡有实际Android证据；原gl-bvj/gl-f47失败门不改判据 |
 | 11 / gl-luo.4→gl-c84.9 | **已完成：native与非UI整体收口**：JNI/JNA加载/双版本/晚加载、真实Diagnose+独立Provider全链、资源回收、旧层删除清单、非UI全部业务审计 | 10及原物理门 | 原V1–V7在Android及适用主机测试范围完成；无legacy fallback/假adapter；全部非UI要求有直接证据；基础native smoke在2/8提前做，不把可行性风险留到末尾 |
-| 12 / gl-75t | **完整Android Host UI与产品验收**：先按 [统一 API 引用产物](#unified-operation-api-artifact) 完成 API 同源生成/仅编译期视图/精确材料与入口引用事实/构建无关核心，再 SDK 对象→Host 局部冲突准备→插件管理页选择入口→Diagnose；未知动态形态单列，不将普通 typed resolve 全部阻断；本轮仅设计，不新增隔离域 Tab。其余插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
+| 12 / gl-75t | **完整Android Host UI与产品验收**：先按 [统一 API 引用产物](#unified-operation-api-artifact) 完成 API 同源生成/仅编译期视图/精确材料与入口引用事实/构建无关核心，再 SDK 对象→Host 局部冲突准备→插件管理页选择入口→Diagnose；未知动态形态单列，不将普通 typed resolve 全部阻断；SDK 引用与按入口 Host 非 UI 阶段已实施；插件对象与选择 UI 待接，不新增隔离域 Tab。其余插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
 | 13 / gl-thq | **Desktop actual最后补齐**：平台files/storage/资源访问、Desktop Container/进程、UI平台接线与端到端；bundled JVM工件及本机native加载已由gl-c84.10提前接线 | 12及Android完整非UI审计/运行时收口 | 复用稳定公共模块和同一作者体验，验证Desktop实际行为；只替换平台实现，缺口定点回合同，不用Android证据冒称Desktop支持 |
 
 **步骤9历史实现（2026-12-28，原标准路径曾关闭；统一描述补正重开，生产暂缓）。** 第一段已原位接通 data-only Artifact（`24b90eb0`）：唯一 SDK 的原 AndroidDexBundleTask 在没有 KSP 输出时生成空业务目录并合并 data 声明；无代码根不调用 D8。原 PluginModuleRuntime 仍核验完整精确依赖图与实际 class-path 内容，只跳过无字节码、无 native 模块的 ClassLoader，保留它的依赖传递与内容材料。隐式目录根（只有子文件、无 ZIP directory entry）与现有物化器保持一致。没有新运行时、SDK 入口或独立资格工程。
