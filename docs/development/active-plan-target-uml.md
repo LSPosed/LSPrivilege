@@ -44,7 +44,7 @@ flowchart LR
   Host --> Objects[PluginContext 可访问插件对象列表]
   Objects --> Info[统一只读 manifest / Operation 描述]
   Manifest --> View[Context manifest 静态缺省]
-  Presentation[可选 PluginManifest / 插件自有 i18n] --> View
+  Presentation[可选 PluginInfo / 插件自有 i18n] --> View
   View --> Info
   View --> User
   Host --> Provenance[describe / describeAll 原引用与实际实现来源]
