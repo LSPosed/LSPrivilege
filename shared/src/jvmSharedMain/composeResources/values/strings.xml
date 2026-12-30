@@ -903,4 +903,20 @@
     <string name="plugin_choice_no_candidates">No available implementations</string>
     <string name="plugin_choice_saved_more">Previous choices were saved. More dependencies need a selection.</string>
     <string name="plugin_choice_saved_unready">Choices were saved. This feature is not ready yet.</string>
+    <string name="plugin_choice_directory_summary">Choose which plugins each feature uses</string>
+    <string name="plugin_choice_known_entries">Available features</string>
+    <string name="plugin_choice_saved_entries">Saved choices</string>
+    <string name="plugin_choice_unchecked">Not checked yet</string>
+    <string name="plugin_choice_directory_empty">No plugin choices yet. If a feature needs a plugin choice when opened, you can view and change it here.</string>
+    <string name="plugin_choice_save">Save selection</string>
+    <string name="plugin_choice_no_editable">No editable selections were found for this feature.</string>
+    <string name="plugin_choice_scope_label">Scope</string>
+    <string name="plugin_choice_caller">Used by</string>
+    <string name="plugin_choice_implementation">Current plugin</string>
+    <string name="plugin_choice_unavailable_saved">The original selection is unavailable</string>
+    <string name="plugin_choice_directory_refresh">Refresh</string>
+    <string name="plugin_choice_read_only">Read only</string>
+    <string name="plugin_choice_domain_app">In app</string>
+    <string name="plugin_choice_domain_shell">Shizuku shell</string>
+    <string name="plugin_choice_inspection_unavailable">This feature cannot currently provide editable selections.</string>
 </resources>

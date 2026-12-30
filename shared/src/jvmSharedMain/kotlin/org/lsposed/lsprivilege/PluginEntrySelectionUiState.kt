@@ -1,6 +1,9 @@
 package org.lsposed.lsprivilege
 
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
+import org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity
+import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
 import org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation
 import org.lsposed.lsprivilege.plugin.host.StandardOperationChoice
 import org.lsposed.lsprivilege.plugin.host.StandardPublicationRef
@@ -20,6 +23,9 @@ class PluginEntryChoice internal constructor(
     internal val source: StandardOperationChoice,
     val caller: PluginEntryPublication,
     candidates: List<PluginEntryPublication>,
+    val selected: PluginEntryPublication? = null,
+    val selectionUnavailableReason: String? = null,
+    val readOnlyReason: String? = null,
 ) {
     val candidates: List<PluginEntryPublication> = java.util.Collections.unmodifiableList(candidates.toList())
     val contractKind: String get() = source.contractKind
@@ -39,3 +45,62 @@ class PluginEntryPublication internal constructor(
 
 /** One draft decision; only the explicit whole-request submit writes Host selections. */
 data class PluginEntrySelection(val choice: PluginEntryChoice, val implementation: PluginEntryPublication)
+
+@kotlinx.serialization.Serializable
+enum class PluginEntrySelectionTargetKind { FUNCTION, SAVED_SELECTION }
+
+/** Exact scalar navigation identity; no runtime, Class or pending request is persisted. */
+@kotlinx.serialization.Serializable
+data class PluginEntrySelectionTarget(
+    val kind: PluginEntrySelectionTargetKind,
+    val domainId: String,
+    val groupId: String,
+    val artifactId: String,
+    val version: String,
+    val variant: String,
+    val archiveSha256: String,
+    val moduleId: String,
+    val moduleSha256: String,
+    val declarationKind: String,
+    val declarationId: String,
+    val publicationId: String,
+    val contractKind: String? = null,
+    val contractId: String? = null,
+) {
+    internal fun publication() = StandardPublicationRef(
+        InstalledFeatureIdentity(archiveSha256, PluginReleaseIdentity(groupId, artifactId, version, variant)),
+        moduleId, moduleSha256, declarationKind, declarationId, publicationId,
+    )
+}
+
+data class PluginEntryManagementEntry(
+    val target: PluginEntrySelectionTarget,
+    val entry: PluginEntryPublication,
+    val executionDomain: ExecutionDomain,
+)
+
+data class PluginEntrySavedSelection(
+    val target: PluginEntrySelectionTarget,
+    val caller: PluginEntryPublication,
+    val contractKind: String,
+    val contractId: String,
+    val implementation: PluginEntryPublication,
+    val executionDomain: ExecutionDomain,
+    val unavailableReason: String? = null,
+)
+
+data class PluginEntrySelectionDirectory(
+    val knownEntries: List<PluginEntryManagementEntry> = emptyList(),
+    val savedSelections: List<PluginEntrySavedSelection> = emptyList(),
+    val diagnostics: List<String> = emptyList(),
+)
+
+enum class PluginEntryInspectionStatus { Ready, NeedsSelection, Unavailable }
+
+data class PluginEntrySelectionInspection(
+    val target: PluginEntrySelectionTarget,
+    val status: PluginEntryInspectionStatus,
+    val choices: List<PluginEntryChoice> = emptyList(),
+    val request: PluginEntrySelectionRequest? = null,
+    val diagnostics: List<String> = emptyList(),
+)

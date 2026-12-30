@@ -276,6 +276,7 @@ private fun PluginMaterialList(
         verticalArrangement = Arrangement.spacedBy(13.dp),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + bottomPadding + 56.dp + 16.dp),
     ) {
+        item("selection-directory") { PluginSelectionDirectoryLink() }
         when (content) {
             PluginPageContent.Loading -> item("loading") { PluginMaterialStatusCard("…") }
             is PluginPageContent.Unavailable -> item("unavailable") { PluginMaterialStatusCard(content.reason) }

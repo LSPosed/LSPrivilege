@@ -48,15 +48,29 @@ import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
 
 /** Ordinary PluginUi and run preparation use the same request editor, never a UI resolver. */
 @Composable
-fun PluginEntryScreen(identity: PluginEntryIdentity, ordinaryPage: Boolean) {
+fun PluginEntryScreen(
+    identity: PluginEntryIdentity? = null,
+    ordinaryPage: Boolean,
+    managementTarget: org.lsposed.lsprivilege.PluginEntrySelectionTarget? = null,
+) {
     val owner = LocalUiCompositionOwner.current
     val navigator = LocalNavigator.current
     val model: PluginEntryViewModel = viewModel(factory = remember {
         viewModelFactory { initializer { PluginEntryViewModel() } }
     })
-    val exact = remember(identity) { identity.exactRef() }
-    LaunchedEffect(model) { model.start(owner, exact, ordinaryPage) }
-    val currentRoute = if (ordinaryPage) Route.PluginUi(identity) else Route.PluginEntrySelection(identity)
+    val exact = remember(identity) { identity?.exactRef() }
+    val management = managementTarget != null
+    val mode = when {
+        management -> PluginEntryMode.Management
+        ordinaryPage -> PluginEntryMode.OrdinaryPage
+        else -> PluginEntryMode.RunPreparation
+    }
+    LaunchedEffect(model) { model.start(owner, exact, mode, managementTarget) }
+    val currentRoute = when (mode) {
+        PluginEntryMode.Management -> Route.PluginSelectionManagement(requireNotNull(managementTarget))
+        PluginEntryMode.OrdinaryPage -> Route.PluginUi(requireNotNull(identity))
+        PluginEntryMode.RunPreparation -> Route.PluginEntrySelection(requireNotNull(identity))
+    }
     LaunchedEffect(model.complete, navigator.current()) {
         if (model.complete && navigator.current() == currentRoute) navigator.pop()
     }
@@ -74,31 +88,41 @@ fun PluginEntryScreen(identity: PluginEntryIdentity, ordinaryPage: Boolean) {
             }
         }
         request != null -> key(request) {
-            val management = owner.pluginManagementState()
-            val plugins = (management as? org.lsposed.lsprivilege.PluginManagementUiState.Ready)?.plugins.orEmpty()
+            val managementState = owner.pluginManagementState()
+            val plugins = (managementState as? org.lsposed.lsprivilege.PluginManagementUiState.Ready)?.plugins.orEmpty()
             PluginEntrySelectionScreen(
                 request = request,
                 model = model,
+                management = management,
                 displayName = { publication ->
                     plugins.firstOrNull { it.identity == publication.exactRef.module.plugin }?.name ?: publication.pluginName
                 },
                 icon = { publication -> plugins.firstOrNull { it.identity == publication.exactRef.module.plugin }?.icon },
                 onBack = navigator::pop,
-                onSave = { model.save(owner, ordinaryPage) },
-                onRefresh = { model.retry(owner, request.entry.exactRef, ordinaryPage) },
+                onSave = { model.save(owner, mode) },
+                onRefresh = { model.retry(owner, request.entry.exactRef, mode) },
             )
         }
         else -> kit.Page(
-            topBar = { BackTopBar(stringResource(Res.string.plugin_ui_open), navigator::pop) },
+            topBar = { BackTopBar(stringResource(if (management) Res.string.plugin_choice_title else Res.string.plugin_ui_open), navigator::pop) },
             bottomBar = {},
         ) {
-            Column(Modifier.fillMaxSize().navigationBarsPadding().padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Column(Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                if (management && !model.preparing && !model.complete) model.inspection?.let { inspection ->
+                    kit.Body("${inspection.target.groupId}:${inspection.target.artifactId} · ${inspection.target.version}\n${inspection.target.declarationId}", Modifier)
+                    kit.Body(stringResource(Res.string.plugin_choice_scope, inspection.target.domainId), Modifier)
+                    kit.Body(stringResource(if (inspection.status == org.lsposed.lsprivilege.PluginEntryInspectionStatus.Unavailable)
+                        Res.string.plugin_choice_inspection_unavailable else Res.string.plugin_choice_no_editable), Modifier)
+                    inspection.choices.forEach { PluginSelectionReadOnlyChoice(it, inspection.target.domainId) }
+                    inspection.diagnostics.forEach { kit.Body(it, Modifier) }
+                    ActionButton(stringResource(Res.string.plugin_choice_refresh), { model.retry(owner, exact, mode) })
+                }
                 if (model.preparing || model.saving) kit.Body(stringResource(Res.string.run_definition_preparing), Modifier)
                 if (model.saved && model.failure != null) kit.Body(stringResource(Res.string.plugin_choice_saved_unready), Modifier)
                 if (model.busy && model.failure == null) kit.Body(stringResource(Res.string.run_selection_busy), Modifier)
                 model.failure?.let { kit.Body(it, Modifier) }
                 if (model.failure != null || model.busy) {
-                    ActionButton(stringResource(Res.string.plugin_choice_recheck), { model.retry(owner, exact, ordinaryPage) })
+                    ActionButton(stringResource(Res.string.plugin_choice_recheck), { model.retry(owner, exact, mode) })
                 }
             }
         }
@@ -120,6 +144,7 @@ private sealed interface ChoiceRoute : NavKey {
 private fun PluginEntrySelectionScreen(
     request: PluginEntrySelectionRequest,
     model: PluginEntryViewModel,
+    management: Boolean,
     displayName: (PluginEntryPublication) -> String,
     icon: (PluginEntryPublication) -> org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef?,
     onBack: () -> Unit,
@@ -143,7 +168,11 @@ private fun PluginEntrySelectionScreen(
                 bottomBar = {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(Spacing.lg)) {
                         ActionButton(
-                            stringResource(if (model.saving) Res.string.plugin_choice_saving else Res.string.plugin_choice_save_recheck),
+                            stringResource(when {
+                                model.saving -> Res.string.plugin_choice_saving
+                                management -> Res.string.plugin_choice_save
+                                else -> Res.string.plugin_choice_save_recheck
+                            }),
                             onSave,
                             Modifier.fillMaxWidth().testTag("plugin.choice.save"),
                             enabled = !model.saving && !model.preparing && !model.needsRefresh && model.drafts.size == request.choices.size,
@@ -154,18 +183,25 @@ private fun PluginEntrySelectionScreen(
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     kit.Body(stringResource(Res.string.plugin_choice_scope, request.domainId), Modifier)
                     kit.Body(stringResource(Res.string.plugin_choice_pending_count, request.choices.size - model.drafts.size), Modifier)
-                    if (model.saved) kit.Body(stringResource(Res.string.plugin_choice_saved_more), Modifier)
+                    if (model.saved && !management) kit.Body(stringResource(Res.string.plugin_choice_saved_more), Modifier)
                     model.failure?.let { kit.Body(it, Modifier) }
+                    if (management) {
+                        model.inspection?.diagnostics?.forEach { kit.Body(it, Modifier) }
+                        model.inspection?.choices?.filter { it.readOnlyReason != null }?.forEach {
+                            PluginSelectionReadOnlyChoice(it, request.domainId)
+                        }
+                    }
                     if (model.needsRefresh) ActionButton(stringResource(Res.string.plugin_choice_refresh), onRefresh, enabled = !model.preparing)
                     request.choices.withIndex().groupBy { it.value.caller.exactRef }.values.forEach { choices ->
                         val caller = choices.first().value.caller
                         kit.Section("${displayName(caller)} · ${caller.declarationId}\n${caller.coordinate} · ${versionLabel(caller)}") {
                             choices.forEach { (index, choice) ->
-                                val selected = model.drafts[index]
+                                val selected = model.drafts[index] ?: choice.selected
                                 ChoiceListItem(
                                     title = choice.contractId,
                                     summary = selected?.let { "${displayName(it)} · ${versionLabel(it)}" } ?: stringResource(Res.string.plugin_choice_pending),
-                                    detail = selected?.let { "${it.coordinate}\n${it.publicationId}" },
+                                    detail = listOfNotNull(selected?.let { "${it.coordinate}\n${it.publicationId}" },
+                                        choice.selectionUnavailableReason?.takeIf { model.drafts[index] == null }).joinToString("\n").takeIf { it.isNotEmpty() },
                                     enabled = !model.saving && !model.preparing,
                                     modifier = Modifier.focusRequester(focusTargets[index]).testTag("plugin.choice.contract.$index"),
                                     onClick = {
@@ -227,13 +263,13 @@ private class CandidateChoiceViewModel(initial: PluginEntryPublication?) : ViewM
     var selected by mutableStateOf(initial)
 }
 
-private fun versionLabel(publication: PluginEntryPublication): String {
+internal fun versionLabel(publication: PluginEntryPublication): String {
     val version = publication.exactRef.module.plugin.release.version
     return if (publication.versionName == version) version else "${publication.versionName} ($version)"
 }
 
 /** Presentation-only disambiguation; compatibility and candidate order remain Host-owned. */
-private fun candidateDisambiguation(candidate: PluginEntryPublication, candidates: List<PluginEntryPublication>): String? {
+internal fun candidateDisambiguation(candidate: PluginEntryPublication, candidates: List<PluginEntryPublication>): String? {
     val sameRelease = candidates.filter { it.coordinate == candidate.coordinate && it.versionName == candidate.versionName }
     if (sameRelease.size < 2) return null
     val publication = "${candidate.exactRef.module.moduleId} · ${candidate.declarationId} · ${candidate.publicationId}"

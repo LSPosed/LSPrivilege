@@ -109,6 +109,12 @@ fun LSPrivilegeAppRoot(
                     entry<Route.PluginEntrySelection>(swipeDismiss = NavSwipeDirection.None) { route ->
                         org.lsposed.lsprivilege.ui.screen.plugin.PluginEntryScreen(route.entry, ordinaryPage = false)
                     }
+                    entry<Route.PluginSelectionDirectory>(swipeDismiss = swipeDismiss) {
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginSelectionDirectoryScreen()
+                    }
+                    entry<Route.PluginSelectionManagement>(swipeDismiss = NavSwipeDirection.None) { route ->
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginEntryScreen(ordinaryPage = false, managementTarget = route.target)
+                    }
                     entry<Route.PluginRepository>(swipeDismiss = swipeDismiss) {
                         org.lsposed.lsprivilege.ui.screen.plugin.PluginRepositoryScreen()
                     }

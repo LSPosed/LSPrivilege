@@ -178,6 +178,10 @@ class PluginManager(
     internal fun standardDomain(hostDomainId: String): StandardDomainDiagnostic =
         PluginStoreTransactionLock.withLock(root) { activations.readStandard(hostDomainId) }
 
+    internal fun selectionManagementSnapshot(): StandardSelectionManagementSnapshot = PluginStoreTransactionLock.withLock(root) {
+        StandardSelectionManagementSnapshot(activations.standardDomains(), managementSnapshot())
+    }
+
     internal fun copyStandardPreparation(input: StandardPreparationInput, destination: Path, register: (StandardBundleCopy) -> Unit) = mutateState {
         copyStandardPreparationInputs(root, input, destination, register)
     }

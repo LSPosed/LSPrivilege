@@ -32,6 +32,9 @@ internal class StandardProviderRoutes(
     operationDiagnostics: Map<String, StandardBindingDiagnostic>, extensionDiagnostics: Map<String, StandardBindingDiagnostic>,
     constructionDiagnostics: List<StandardBindingDiagnostic>, diagnostics: List<StandardBindingDiagnostic>,
     val operationEntries: List<OperationEntryReferences> = emptyList(),
+    selectionChoices: Map<Pair<String, String>, () -> StandardSelectionChoice> = emptyMap(),
+    constructionContracts: Set<Pair<String, String>> = emptySet(),
+    operationContracts: Map<String, List<String>> = emptyMap(),
 ) {
     val moduleIdentity = projectModuleIdentity(projectIdentity(publication.installation.featureId, publication.installation.archiveSha256),
         publication.bundleId, publication.bundleSha256)
@@ -49,6 +52,10 @@ internal class StandardProviderRoutes(
     val extensionDiagnostics = immutableMap(extensionDiagnostics)
     val constructionDiagnostics = immutableList(constructionDiagnostics)
     val diagnostics = immutableList(diagnostics)
+    private val selectionChoices = immutableMap(selectionChoices)
+    fun selectionChoice(kind: String, id: String): StandardSelectionChoice? = selectionChoices[kind to id]?.invoke()
+    val constructionContracts = Collections.unmodifiableSet(constructionContracts.toSet())
+    val operationContracts = immutableMap(operationContracts.mapValues { immutableList(it.value) })
 }
 
 /** Frozen caller bindings and generated construction keys for one captured publication set. */
@@ -61,10 +68,22 @@ internal class StandardBindingPlan private constructor(
     val caller: StandardProviderRoutes get() = providers.single { it.exactKey == callerKey }
 
     /** Inspect only the requested entry and its selected construction/call dependencies. */
-    fun prepareEntry(publication: StandardPublicationRef, name: String? = null, descriptor: String? = null): StandardEntryPreparation {
+    fun prepareEntry(publication: StandardPublicationRef, name: String? = null, descriptor: String? = null): StandardEntryPreparation =
+        inspectEntry(publication, name, descriptor, collectChoices = false).preparation
+
+    fun inspectEntry(publication: StandardPublicationRef, name: String? = null, descriptor: String? = null,
+        collectChoices: Boolean = true): StandardEntryInspection {
         val choices = linkedMapOf<Triple<StandardPublicationRef, String, String>, StandardOperationChoice>()
+        val editable = linkedMapOf<Triple<StandardPublicationRef, String, String>, StandardSelectionChoice>()
         val failures = arrayListOf<StandardBindingDiagnostic>()
         val visited = hashSetOf<Triple<String, String?, String?>>()
+        fun track(routes: StandardProviderRoutes, kind: String, id: String) {
+            val key = Triple(routes.publication, kind, id)
+            if (!collectChoices || key in editable) return
+            routes.selectionChoice(kind, id)?.let {
+                editable[key] = it
+            }
+        }
         fun diagnostic(routes: StandardProviderRoutes, issue: StandardBindingDiagnostic) {
             if (issue.code in setOf("AmbiguousOperation", "AmbiguousExtensionSelection") && issue.candidates.isNotEmpty()) {
                 val kind = requireNotNull(issue.contractKind); val contract = requireNotNull(issue.contractId)
@@ -74,6 +93,7 @@ internal class StandardBindingPlan private constructor(
         }
         fun visit(routes: StandardProviderRoutes, method: String?, desc: String?) {
             if (!visited.add(Triple(routes.exactKey, method, desc))) return
+            routes.constructionContracts.forEach { (kind, id) -> track(routes, kind, id) }
             routes.constructionDiagnostics.forEach { diagnostic(routes, it) }
             (routes.dependencyKeys.values + routes.collectionKeys.values.flatten()).distinct().forEach { key ->
                 visit(providers.single { it.exactKey == key }, null, null)
@@ -86,6 +106,9 @@ internal class StandardBindingPlan private constructor(
                 if (entry.name == "<construction>" || name != null) entry.unknown.forEach { failures += StandardBindingDiagnostic("UnknownOperationRequirement", routes.exactKey, it) }
                 entry.requests.forEach { request ->
                     val error = routes.operationDiagnostics[request.type]
+                    if (!request.conditional && !(request.optional && error?.code == "MissingOperation")) {
+                        routes.operationContracts[request.type].orEmpty().forEach { track(routes, "operation", it) }
+                    }
                     if (request.optional && error?.code == "MissingOperation") {
                         // Even a null-guarded call cannot execute when the captured optional binding is absent.
                     } else if (request.conditional) {
@@ -109,12 +132,16 @@ internal class StandardBindingPlan private constructor(
             }
         }
         visit(providers.single { it.publication == publication }, name, descriptor)
-        return when {
+        val preparation = when {
             failures.isNotEmpty() -> StandardEntryPreparation.Unavailable(failures.distinct())
             choices.isNotEmpty() -> StandardEntryPreparation.NeedsSelection(hostDomainId, revision, publication, name, descriptor, choices.values.toList())
             else -> StandardEntryPreparation.Ready
         }
+        return StandardEntryInspection(preparation, editable.values.toList())
     }
+
+    fun inspectSelection(publication: StandardPublicationRef, kind: String, id: String): StandardSelectionChoice? =
+        providers.single { it.publication == publication }.selectionChoice(kind, id)
 
     /** Creates definitions, not products. Context and business construction happen only on demand. */
     fun definitions(
@@ -229,7 +256,10 @@ internal class StandardBindingPlan private constructor(
             }
             val routes = candidates.map { requester ->
                 val notes = arrayListOf<StandardBindingDiagnostic>()
-                fun select(identity: Contract, requiredType: Class<*>? = null): Selection {
+                val selectionQueries = linkedMapOf<Contract, MutableList<() -> StandardSelectionChoice>>()
+                val constructionContracts = linkedSetOf<Pair<String, String>>()
+                val operationContracts = linkedMapOf<String, MutableList<String>>()
+                fun resolveSelection(identity: Contract, requiredType: Class<*>? = null, editing: Boolean = false): Selection {
                     val declarations = contracts.getValue(identity)
                     val subject = "${requester.key}/${identity.kind}/${identity.id}"
                     fun failure(code: String, detail: String, type: Class<*>? = requiredType,
@@ -254,9 +284,10 @@ internal class StandardBindingPlan private constructor(
                     if (identity.kind == "extension-point" && cardinalities.size != 1)
                         return failure("ContractMetadataUnavailable", "Point cardinality has no unique declaration")
                     val multiple = identity.kind == "extension-point" && cardinalities.single() == "MULTIPLE"
+                    if (editing && multiple) return failure("MultipleSelectionNotEditable", "MULTIPLE preserves the complete contribution set")
                     if (multiple && explicit != null) return failure("InvalidMultipleSelection", "MULTIPLE preserves the complete contribution set")
-                    var selected = if (explicit == null) eligible else eligible.filter { it.fact.ref == explicit.implementation }
-                    if (explicit != null && selected.size != 1) return failure("SelectedPublicationUnavailable",
+                    val selected = if (editing || explicit == null) eligible else eligible.filter { it.fact.ref == explicit.implementation }
+                    if (!editing && explicit != null && selected.size != 1) return failure("SelectedPublicationUnavailable",
                         "The exact captured selection is missing or inapplicable: ${explicit.implementation}")
                     val types = declarations.map(::contractType).distinct()
                     val resolved = types.mapNotNull { resolveClass(requester.fact.location, it) }.distinct()
@@ -267,11 +298,27 @@ internal class StandardBindingPlan private constructor(
                     // The same actual contract Class needs no cross-implementation structural substitute.
                     if (incompleteShape && selected.any { it.metadata.serviceType !== type })
                         return failure("ContractMetadataUnavailable", "Cross-Class compatibility still needs an exact shape: $shapeGaps")
-                    if (!multiple && selected.size != 1) return failure(
+                    if (!multiple && (selected.isEmpty() || !editing && selected.size != 1)) return failure(
                         if (identity.kind == "operation") if (selected.isEmpty()) "MissingOperation" else "AmbiguousOperation"
                         else if (selected.isEmpty()) "MissingExtensionSelection" else "AmbiguousExtensionSelection",
                         "Exact candidates: ${selected.map { it.key }}", type, selected.map { requireNotNull(it.fact.ref) })
                     return Selection(selected.map { it.key }, type, null, shapeNote)
+                }
+                fun select(identity: Contract, requiredType: Class<*>? = null): Selection {
+                    val selected = resolveSelection(identity, requiredType)
+                    selectionQueries.getOrPut(identity) { arrayListOf() }.add {
+                        val complete = resolveSelection(identity, requiredType, editing = true)
+                        val explicit = input.domain.record.selections.singleOrNull {
+                            it.caller == requester.fact.ref && it.contractKind == identity.kind && it.contractId == identity.id
+                        }?.implementation
+                        val completeCandidates = complete.keys.map { candidateKey -> requireNotNull(candidates.single { it.key == candidateKey }.fact.ref) }
+                        StandardSelectionChoice(
+                            StandardOperationChoice(requireNotNull(requester.fact.ref), identity.kind, identity.id, completeCandidates),
+                            explicit ?: selected.keys.singleOrNull()?.let { key -> candidates.single { it.key == key }.fact.ref },
+                            selected.failure, complete.failure,
+                        )
+                    }
+                    return selected
                 }
                 val operations = linkedMapOf<Class<*>, String>()
                 val missingOperations = linkedSetOf<Class<*>>()
@@ -283,6 +330,7 @@ internal class StandardBindingPlan private constructor(
                     val selection = select(identity)
                     notes += selection.notes
                     val names = contracts.getValue(identity).map(::contractType).distinct()
+                    names.forEach { operationContracts.getOrPut(it) { arrayListOf() }.add(identity.id) }
                     if (selection.failure?.code == "MissingOperation") missingOperations += requireNotNull(selection.type)
                     if (selection.failure != null) names.forEach { name ->
                         operationErrors[name] = selection.failure
@@ -318,6 +366,7 @@ internal class StandardBindingPlan private constructor(
                     if (identities.size != 1) constructionErrors += StandardBindingDiagnostic("UnresolvedDependency", "${requester.key}/${dependency.parameter}",
                         "No unique declared business contract: ${dependency.contract.name}, point=${dependency.point}")
                     else {
+                        constructionContracts += identities.single().let { it.kind to it.id }
                         val selection = select(identities.single(), dependency.contract)
                         notes += selection.notes
                         if (selection.failure != null) constructionErrors += selection.failure
@@ -330,7 +379,17 @@ internal class StandardBindingPlan private constructor(
                     }
                 }
                 StandardProviderRoutes(requireNotNull(requester.fact.ref).snapshot(), requester.key, input.domain.record.configuration(requireNotNull(requester.fact.ref)), requester.metadata,
-                    dependencies, collections, operations, missingOperations.toList(), extensions, operationErrors, extensionErrors, constructionErrors, notes, requester.fact.declaration.operationEntries)
+                    dependencies, collections, operations, missingOperations.toList(), extensions, operationErrors, extensionErrors, constructionErrors, notes,
+                    requester.fact.declaration.operationEntries,
+                    selectionQueries.mapKeys { it.key.kind to it.key.id }.mapValues { (_, queries) -> {
+                        val checked = queries.map { it() }
+                        val first = checked.first()
+                        first.copy(selectionFailure = checked.firstNotNullOfOrNull { it.selectionFailure },
+                            unavailable = checked.firstNotNullOfOrNull { it.unavailable } ?: checked.takeIf {
+                                it.any { result -> result.choice.candidates.toSet() != first.choice.candidates.toSet() }
+                            }?.let { StandardBindingDiagnostic("ClassSpaceMismatch", requester.key,
+                                "Requester types do not prove the same complete candidate set") })
+                    } }, constructionContracts, operationContracts)
             }
             val root = requireNotNull(input.domain.record.caller)
             val caller = routes.singleOrNull { it.publication == root }
@@ -345,6 +404,9 @@ private fun <K, V> immutableMap(value: Map<K, V>): Map<K, V> = Collections.unmod
 
 internal data class StandardOperationChoice(val caller: StandardPublicationRef, val contractKind: String,
     val contractId: String, val candidates: List<StandardPublicationRef>)
+internal data class StandardSelectionChoice(val choice: StandardOperationChoice, val selected: StandardPublicationRef?,
+    val selectionFailure: StandardBindingDiagnostic?, val unavailable: StandardBindingDiagnostic?)
+internal data class StandardEntryInspection(val preparation: StandardEntryPreparation, val choices: List<StandardSelectionChoice>)
 internal sealed interface StandardEntryPreparation {
     data object Ready : StandardEntryPreparation
     data class NeedsSelection(val hostDomainId: String, val revision: Long, val publication: StandardPublicationRef,

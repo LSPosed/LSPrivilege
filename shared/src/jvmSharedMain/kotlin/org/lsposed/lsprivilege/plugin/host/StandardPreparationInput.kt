@@ -80,6 +80,10 @@ internal class StandardDomainRecord(
 }
 
 internal data class StoredStandardDomain(val record: StandardDomainRecord, val revision: Long)
+internal data class StandardSelectionManagementSnapshot(
+    val domains: Map<String, StandardDomainDiagnostic>,
+    val management: PluginManagementSnapshot,
+)
 internal sealed interface StandardDomainDiagnostic {
     data object Missing : StandardDomainDiagnostic
     data class Valid(val stored: StoredStandardDomain) : StandardDomainDiagnostic

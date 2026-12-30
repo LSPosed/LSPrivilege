@@ -6,6 +6,13 @@ import org.lsposed.lsprivilege.PluginEntryChoice
 import org.lsposed.lsprivilege.PluginEntryPublication
 import org.lsposed.lsprivilege.PluginEntrySelection
 import org.lsposed.lsprivilege.PluginEntrySelectionRequest
+import org.lsposed.lsprivilege.PluginEntrySelectionDirectory
+import org.lsposed.lsprivilege.PluginEntrySelectionInspection
+import org.lsposed.lsprivilege.PluginEntrySelectionTarget
+import org.lsposed.lsprivilege.PluginEntrySelectionTargetKind
+import org.lsposed.lsprivilege.PluginEntryManagementEntry
+import org.lsposed.lsprivilege.PluginEntrySavedSelection
+import org.lsposed.lsprivilege.PluginEntryInspectionStatus
 import org.lsposed.lsprivilege.PluginUiEntry
 import org.lsposed.lsprivilege.PluginUiOpenResult
 import org.lsposed.lsprivilege.PreparedPluginUi
@@ -25,6 +32,11 @@ import org.lsposed.lsprivilege.plugin.host.PluginRunCoordinator
 import org.lsposed.lsprivilege.plugin.host.PluginRunLauncher
 import org.lsposed.lsprivilege.plugin.host.PluginRuntimeEnvironment
 import org.lsposed.lsprivilege.plugin.host.PluginRuntimeSet
+import org.lsposed.lsprivilege.plugin.host.StandardPublicationRef
+import org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation
+import org.lsposed.lsprivilege.plugin.host.StandardSelectionChoice
+import org.lsposed.lsprivilege.plugin.host.StandardOperationChoice
+import org.lsposed.lsprivilege.plugin.host.StandardBindingDiagnostic
 import org.lsposed.lsprivilege.plugin.host.BundledPluginArchiveIndex
 import org.lsposed.lsprivilege.plugin.host.distribution.PathPluginArchiveSource
 import org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact
@@ -166,20 +178,7 @@ internal class AndroidPluginHostBootstrap(
         runtime: PluginRuntimeSet,
         request: org.lsposed.lsprivilege.plugin.host.StandardEntryPreparation.NeedsSelection,
     ): PluginEntrySelectionRequest {
-        fun publication(reference: org.lsposed.lsprivilege.plugin.host.StandardPublicationRef): PluginEntryPublication {
-            val feature = runtime.input.features.single { it.installation == reference.installation }
-            val bundle = feature.bundles.single { it.id == reference.bundleId && it.sha256 == reference.bundleSha256 }
-            val declaration = (bundle.declarationState as org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
-                .declarations.single { it.kind == reference.kind && it.id == reference.declarationId &&
-                    it.publication?.publicationId == reference.publicationId }
-            val identity = org.lsposed.lsprivilege.plugin.host.projectIdentity(reference.installation.featureId, reference.installation.archiveSha256)
-            val presentation = feature.bundles.first { it.id == "main" }.description.presentation
-            return PluginEntryPublication(reference.snapshot(), ExactExtensionRef(
-                org.lsposed.lsprivilege.plugin.host.projectModuleIdentity(identity, bundle.id, bundle.sha256),
-                declaration.contract?.id ?: declaration.id, declaration.id),
-                presentation.displayName ?: identity.release.artifactId,
-                "${identity.release.groupId}:${identity.release.artifactId}", presentation.versionName ?: identity.release.version)
-        }
+        fun publication(reference: StandardPublicationRef) = capturedPublication(runtime, reference)
         require(request.hostDomainId == runtime.plan.hostDomainId && request.revision == runtime.plan.revision) {
             "Entry selection request differs from its captured runtime"
         }
@@ -188,7 +187,151 @@ internal class AndroidPluginHostBootstrap(
         })
     }
 
+    internal fun pluginEntrySelectionDirectory(): PluginEntrySelectionDirectory {
+        val snapshot = PluginManager(runtimeRoot()).selectionManagementSnapshot()
+        val diagnostics = arrayListOf<String>()
+        val management = when (val state = snapshot.management.standardFeatureManagement) {
+            is org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic.Valid -> state.state
+            org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic.Missing -> org.lsposed.lsprivilege.plugin.host.FeatureManagementState()
+            is org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic.Corrupt -> {
+                diagnostics += state.reason
+                null
+            }
+        }
+        val facts = snapshot.management.standardDistributions.flatMap { installed ->
+            installed.declarationCatalog.flatMap { catalog -> catalog.modules.flatMap { module ->
+                val state = module.state as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available
+                state?.declarations.orEmpty().mapNotNull { declaration -> declaration.publication?.let { publication ->
+                    val reference = StandardPublicationRef(
+                        org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(installed.archiveSha256, catalog.release),
+                        module.moduleId, module.bundle.sha256, declaration.kind, declaration.id, publication.publicationId)
+                    val presentation = installed.bundleFor(catalog.release, "main").description.presentation
+                    Triple(reference, declaration, publicationView(reference, declaration.contract?.id,
+                        presentation.displayName, presentation.versionName))
+                } }
+            } }
+        }
+        val byPublication = facts.groupBy { it.first }
+        fun display(reference: StandardPublicationRef): PluginEntryPublication =
+            byPublication[reference]?.singleOrNull()?.third ?: publicationView(reference)
+        val entries = arrayListOf<PluginEntryManagementEntry>()
+        val saved = arrayListOf<PluginEntrySavedSelection>()
+        snapshot.domains.forEach { (storageKey, diagnostic) ->
+            if (diagnostic !is org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Valid) {
+                diagnostics += "$storageKey: $diagnostic"
+                return@forEach
+            }
+            val domain = diagnostic.stored.record
+            val domainId = domain.hostDomainId
+            fun unavailable(reference: StandardPublicationRef): String? = when {
+                reference.installation !in domain.visibleFeatures -> "Exact publication is outside this domain"
+                management == null -> "Feature management state is unavailable"
+                reference.installation in management.withdrawn -> "Exact plugin installation was withdrawn"
+                reference.installation !in management.enabled -> "Exact plugin installation is disabled"
+                byPublication[reference]?.size != 1 -> "Exact publication or its declaration metadata is unavailable"
+                else -> null
+            }
+            facts.filter { (reference, declaration, _) ->
+                unavailable(reference) == null && declaration.kind == "contribution" &&
+                    declaration.contract?.id in setOf("lsprivilege.attack", "lsprivilege.pluginUi")
+            }.forEach { (reference, _, publication) ->
+                entries += PluginEntryManagementEntry(selectionTarget(domainId, reference), publication, domain.executionDomain)
+            }
+            domain.selections.distinctBy { Triple(it.caller, it.contractKind, it.contractId) }.forEach { selection ->
+                val contractPresent = facts.any { (reference, declaration, _) ->
+                    unavailable(reference) == null && (declaration.contract?.kind ?: declaration.kind) == selection.contractKind &&
+                        (declaration.contract?.id ?: declaration.id) == selection.contractId
+                }
+                val reason = unavailable(selection.caller) ?: if (!contractPresent) "The saved contract is unavailable in this domain"
+                    else unavailable(selection.implementation)
+                saved += PluginEntrySavedSelection(
+                    selectionTarget(domainId, selection.caller, selection.contractKind, selection.contractId),
+                    display(selection.caller), selection.contractKind, selection.contractId, display(selection.implementation), domain.executionDomain, reason)
+            }
+        }
+        return PluginEntrySelectionDirectory(entries, saved, diagnostics)
+    }
+
+    internal fun preparePluginEntrySelection(target: PluginEntrySelectionTarget): PluginEntrySelectionInspection {
+        val reference = target.publication()
+        val prepared = prepareCaller(target.domainId, caller = reference)
+        val runtime = prepared.runtime
+        try {
+            val plan = prepared.plan
+            val inspection = if (target.kind == PluginEntrySelectionTargetKind.FUNCTION) {
+                require(plan.caller.metadata.extensionPointId in setOf("lsprivilege.attack", "lsprivilege.pluginUi")) {
+                    "The requested function is not a known Attack or PluginUi entry"
+                }
+                plan.inspectEntry(reference)
+            } else null
+            val audited = if (inspection != null) inspection.choices.filter {
+                it.unavailable?.code != "MultipleSelectionNotEditable"
+            } else {
+                val kind = requireNotNull(target.contractKind)
+                val id = requireNotNull(target.contractId)
+                val saved = runtime.input.domain.record.selections.singleOrNull {
+                    it.caller == reference && it.contractKind == kind && it.contractId == id
+                } ?: error("The saved caller/contract selection no longer exists")
+                listOf(plan.inspectSelection(reference, kind, id) ?: StandardSelectionChoice(
+                    StandardOperationChoice(reference, kind, id, emptyList()), saved.implementation, null,
+                    StandardBindingDiagnostic("ContractUnavailable", reference.toString(), "The saved contract has no current declaration")))
+            }
+            val choices = audited.map { audit -> PluginEntryChoice(audit.choice, capturedPublication(runtime, audit.choice.caller),
+                audit.choice.candidates.map { capturedPublication(runtime, it) },
+                audit.selected?.let { capturedPublication(runtime, it) },
+                audit.selectionFailure?.takeIf { audit.selected != null }?.toString(), audit.unavailable?.toString()) }
+            val editable = choices.filter { it.readOnlyReason == null && it.candidates.isNotEmpty() }
+            val request = editable.takeIf { it.isNotEmpty() }?.let {
+                PluginEntrySelectionRequest(StandardEntryPreparation.NeedsSelection(plan.hostDomainId, plan.revision, reference,
+                    null, null, it.map { choice -> choice.source }), capturedPublication(runtime, reference), it)
+            }
+            val diagnostics = ((inspection?.preparation as? StandardEntryPreparation.Unavailable)?.diagnostics.orEmpty() +
+                audited.mapNotNull { it.unavailable } + audited.mapNotNull { it.selectionFailure?.takeIf { _ -> it.selected != null } })
+                .map { it.toString() }.distinct()
+            val status = when (inspection?.preparation) {
+                StandardEntryPreparation.Ready -> PluginEntryInspectionStatus.Ready
+                is StandardEntryPreparation.NeedsSelection -> PluginEntryInspectionStatus.NeedsSelection
+                is StandardEntryPreparation.Unavailable -> PluginEntryInspectionStatus.Unavailable
+                null -> when {
+                    audited.any { it.unavailable != null || it.selectionFailure != null && it.selected != null } -> PluginEntryInspectionStatus.Unavailable
+                    audited.any { it.selected == null } -> PluginEntryInspectionStatus.NeedsSelection
+                    else -> PluginEntryInspectionStatus.Ready
+                }
+            }
+            return PluginEntrySelectionInspection(target, status, choices, request, diagnostics)
+        } finally {
+            runtime.close()
+        }
+    }
+
+    private fun selectionTarget(domainId: String, reference: StandardPublicationRef, kind: String? = null, id: String? = null): PluginEntrySelectionTarget {
+        val release = reference.installation.release
+        return PluginEntrySelectionTarget(if (kind == null) PluginEntrySelectionTargetKind.FUNCTION else PluginEntrySelectionTargetKind.SAVED_SELECTION,
+            domainId, release.groupId, release.artifactId, release.version, release.variant, reference.installation.archiveSha256,
+            reference.bundleId, reference.bundleSha256, reference.kind, reference.declarationId, reference.publicationId, kind, id)
+    }
+
+    private fun capturedPublication(runtime: PluginRuntimeSet, reference: StandardPublicationRef): PluginEntryPublication {
+        val feature = runtime.input.features.singleOrNull { it.installation == reference.installation }
+        val bundle = feature?.bundles?.singleOrNull { it.id == reference.bundleId && it.sha256 == reference.bundleSha256 }
+        val declaration = (bundle?.declarationState as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
+            ?.declarations?.singleOrNull { it.kind == reference.kind && it.id == reference.declarationId &&
+                it.publication?.publicationId == reference.publicationId }
+        val presentation = feature?.bundles?.singleOrNull { it.id == "main" }?.description?.presentation
+        return publicationView(reference, declaration?.contract?.id, presentation?.displayName, presentation?.versionName)
+    }
+
+    private fun publicationView(reference: StandardPublicationRef, contractId: String? = null,
+        displayName: String? = null, versionName: String? = null): PluginEntryPublication {
+        val identity = org.lsposed.lsprivilege.plugin.host.projectIdentity(reference.installation.release, reference.installation.archiveSha256)
+        return PluginEntryPublication(reference.snapshot(), ExactExtensionRef(
+            org.lsposed.lsprivilege.plugin.host.projectModuleIdentity(identity, reference.bundleId, reference.bundleSha256),
+            contractId ?: reference.declarationId, reference.declarationId), displayName ?: identity.release.artifactId,
+            "${identity.release.groupId}:${identity.release.artifactId}", versionName ?: identity.release.version)
+    }
+
     internal fun selectEntryImplementations(request: PluginEntrySelectionRequest, selections: List<PluginEntrySelection>) {
+        require(request.choices.all { it.readOnlyReason == null }) { "Read-only relations cannot be submitted" }
         require(selections.all { selected -> request.choices.any { it === selected.choice } }) {
             "Selection belongs to another entry request"
         }

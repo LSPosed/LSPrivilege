@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.lsposed.lsprivilege.PluginAttackSelectionResult
+import org.lsposed.lsprivilege.PluginEntrySelectionInspection
+import org.lsposed.lsprivilege.PluginEntrySelectionTarget
 import org.lsposed.lsprivilege.PluginEntryPublication
 import org.lsposed.lsprivilege.PluginEntrySelection
 import org.lsposed.lsprivilege.PluginEntrySelectionRequest
@@ -15,6 +17,8 @@ import org.lsposed.lsprivilege.PluginUiOpenResult
 import org.lsposed.lsprivilege.PreparedPluginUi
 import org.lsposed.lsprivilege.UiCompositionOwner
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
+
+internal enum class PluginEntryMode { OrdinaryPage, RunPreparation, Management }
 
 /** The navigation entry retains ordinary objects; removing it only drops these references. */
 internal class PluginEntryViewModel : ViewModel() {
@@ -38,16 +42,20 @@ internal class PluginEntryViewModel : ViewModel() {
         private set
     var complete by mutableStateOf(false)
         private set
+    var inspection by mutableStateOf<PluginEntrySelectionInspection?>(null)
+        private set
+    private var managementTarget: PluginEntrySelectionTarget? = null
     var lastChoice by mutableStateOf<Int?>(null)
     private var started = false
 
-    fun start(owner: UiCompositionOwner, exact: ExactExtensionRef, ordinaryPage: Boolean) {
+    fun start(owner: UiCompositionOwner, exact: ExactExtensionRef?, mode: PluginEntryMode, target: PluginEntrySelectionTarget? = null) {
         if (started) return
         started = true
+        managementTarget = target
         val pending = owner.pluginRunState.value.entrySelection
-        if (!ordinaryPage && pending?.entry?.exactRef == exact) {
+        if (mode == PluginEntryMode.RunPreparation && pending != null && pending.entry.exactRef == exact) {
             accept(pending)
-        } else retry(owner, exact, ordinaryPage)
+        } else retry(owner, exact, mode)
     }
 
     fun choose(index: Int, candidate: PluginEntryPublication) {
@@ -56,14 +64,14 @@ internal class PluginEntryViewModel : ViewModel() {
         }
     }
 
-    fun retry(owner: UiCompositionOwner, exact: ExactExtensionRef, ordinaryPage: Boolean) {
+    fun retry(owner: UiCompositionOwner, exact: ExactExtensionRef?, mode: PluginEntryMode) {
         if (preparing || saving) return
         preparing = true
         busy = false
         viewModelScope.launch {
             failure = null
             try {
-                prepare(owner, exact, ordinaryPage)
+                prepare(owner, exact, mode)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -74,7 +82,7 @@ internal class PluginEntryViewModel : ViewModel() {
         }
     }
 
-    fun save(owner: UiCompositionOwner, ordinaryPage: Boolean) {
+    fun save(owner: UiCompositionOwner, mode: PluginEntryMode) {
         val current = request ?: return
         if (saving || preparing || needsRefresh || drafts.size != current.choices.size) return
         val decisions = current.choices.mapIndexed { index, choice ->
@@ -89,8 +97,12 @@ internal class PluginEntryViewModel : ViewModel() {
                 saved = true
                 request = null
                 drafts = emptyMap()
-                // The conflict may be in an injected UiProfile. Retry the original entry, never the candidate.
-                prepare(owner, current.entry.exactRef, ordinaryPage)
+                if (mode == PluginEntryMode.Management) {
+                    complete = true
+                } else {
+                    // The conflict may be in an injected UiProfile. Retry the original entry, never the candidate.
+                    prepare(owner, current.entry.exactRef, mode)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -108,7 +120,7 @@ internal class PluginEntryViewModel : ViewModel() {
             val previousIndex = previous?.choices?.indexOfFirst {
                 it.caller.exactRef == choice.caller.exactRef && it.contractKind == choice.contractKind && it.contractId == choice.contractId
             } ?: -1
-            val selected = drafts[previousIndex]
+            val selected = drafts[previousIndex] ?: choice.selected?.takeIf { choice.selectionUnavailableReason == null }
             choice.candidates.find { it.exactRef == selected?.exactRef }?.let { index to it }
         }.toMap()
         request = next
@@ -116,15 +128,22 @@ internal class PluginEntryViewModel : ViewModel() {
         needsRefresh = false
     }
 
-    private suspend fun prepare(owner: UiCompositionOwner, exact: ExactExtensionRef, ordinaryPage: Boolean) {
-        if (ordinaryPage) {
-            when (val result = owner.openPluginUi(exact)) {
+    private suspend fun prepare(owner: UiCompositionOwner, exact: ExactExtensionRef?, mode: PluginEntryMode) {
+        if (mode == PluginEntryMode.Management) {
+            val result = owner.preparePluginEntrySelection(requireNotNull(managementTarget))
+            inspection = result
+            if (result.request != null) accept(result.request) else {
+                request = null
+                drafts = emptyMap()
+            }
+        } else if (mode == PluginEntryMode.OrdinaryPage) {
+            when (val result = owner.openPluginUi(requireNotNull(exact))) {
                 is PluginUiOpenResult.Ready -> { page = result.page; request = null }
                 is PluginUiOpenResult.NeedsSelection -> accept(result.request)
                 is PluginUiOpenResult.Failed -> { request = null; failure = result.reason }
             }
         } else {
-            when (val result = owner.selectAttack(exact)) {
+            when (val result = owner.selectAttack(requireNotNull(exact))) {
                 PluginAttackSelectionResult.Selected -> { request = null; complete = true }
                 is PluginAttackSelectionResult.NeedsSelection -> accept(result.request)
                 is PluginAttackSelectionResult.Failed -> { request = null; failure = result.reason }
@@ -138,5 +157,6 @@ internal class PluginEntryViewModel : ViewModel() {
         page = null
         request = null
         drafts = emptyMap()
+        inspection = null
     }
 }

@@ -274,6 +274,31 @@ class AppContainer(
             }
         }.await()
 
+    suspend fun pluginEntrySelectionDirectory(): PluginEntrySelectionDirectory = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        try {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            pluginCommands.withLock { pluginHostBootstrap.pluginEntrySelectionDirectory() }
+                .also { kotlinx.coroutines.currentCoroutineContext().ensureActive() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            PluginEntrySelectionDirectory(diagnostics = listOf(failure.message ?: failure.javaClass.simpleName))
+        }
+    }
+
+    suspend fun preparePluginEntrySelection(target: PluginEntrySelectionTarget): PluginEntrySelectionInspection =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            try {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                pluginHostBootstrap.preparePluginEntrySelection(target).also { kotlinx.coroutines.currentCoroutineContext().ensureActive() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                PluginEntrySelectionInspection(target, PluginEntryInspectionStatus.Unavailable,
+                    diagnostics = listOf(failure.message ?: failure.javaClass.simpleName))
+            }
+        }
+
     private fun loadPluginManagement(): PluginManagementUiState {
         val state = try {
             pluginHostBootstrap.importBundled()

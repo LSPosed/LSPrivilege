@@ -530,4 +530,20 @@
     <string name="plugin_choice_no_candidates">没有可用实现</string>
     <string name="plugin_choice_saved_more">上一轮选择已保存，仍有依赖需要选择。</string>
     <string name="plugin_choice_saved_unready">选择已保存，此功能尚未准备完成。</string>
+    <string name="plugin_choice_directory_summary">选择各项功能使用的插件</string>
+    <string name="plugin_choice_known_entries">可用功能</string>
+    <string name="plugin_choice_saved_entries">已保存的选择</string>
+    <string name="plugin_choice_unchecked">尚未检查</string>
+    <string name="plugin_choice_directory_empty">暂无插件选择。打开功能时如需选择插件，可在这里查看和更改。</string>
+    <string name="plugin_choice_save">保存选择</string>
+    <string name="plugin_choice_no_editable">此功能当前没有可编辑的选择。</string>
+    <string name="plugin_choice_scope_label">使用范围</string>
+    <string name="plugin_choice_caller">使用者</string>
+    <string name="plugin_choice_implementation">当前插件</string>
+    <string name="plugin_choice_unavailable_saved">原选择不可用</string>
+    <string name="plugin_choice_directory_refresh">刷新</string>
+    <string name="plugin_choice_read_only">只读</string>
+    <string name="plugin_choice_domain_app">应用内</string>
+    <string name="plugin_choice_domain_shell">Shizuku Shell</string>
+    <string name="plugin_choice_inspection_unavailable">此功能目前无法提供可编辑的选择。</string>
 </resources>

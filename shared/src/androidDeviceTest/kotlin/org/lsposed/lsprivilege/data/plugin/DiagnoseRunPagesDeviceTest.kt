@@ -184,6 +184,167 @@ class DiagnoseRunPagesDeviceTest {
     }
 
     @Test
+    fun savedPluginChoicesCancelWithoutWritingAndApplyOnlyToFuturePages() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val application = compose.activity.applicationContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-saved-choices-").toRealPath().toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getApplicationContext(): Context = this
+            override fun getAssets() = instrumentation.context.assets
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
+            override fun getCacheDir() = root.resolve("cache").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").resolve(type.orEmpty()).apply { mkdirs() }
+        }
+        val launches = AtomicInteger()
+        val launcher = PluginRunLauncher {
+            launches.incrementAndGet()
+            error("Opening a plugin page must not execute Container")
+        }
+        val bootstrap = AndroidPluginHostBootstrap(context, launcher)
+        bootstrap.importBundled()
+        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
+        val archive = root.resolve("diagnose-2.0.0.zip")
+        requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-2.0.0-android.zip"))
+            .use { input -> archive.outputStream().use(input::copyTo) }
+        val installedTwo = manager.installDistribution(org.lsposed.lsprivilege.plugin.host.distribution.PathPluginArchiveSource(
+            archive.toPath(), org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceFact(
+                org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind.BUNDLED)))
+        val originalSha = context.assets.open("lsprivilege-plugins/archives/diagnose-1.0.0-android.zip").use {
+            MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { byte -> "%02x".format(byte) }
+        }
+        val installedOne = manager.managementSnapshot().standardDistributions.single { it.archiveSha256 == originalSha }
+        val original = InstalledFeatureIdentity(originalSha, installedOne.releases.single { it.identity.artifactId == "diagnose" }.identity)
+        val installations = setOf(original, InstalledFeatureIdentity(installedTwo.archiveSha256,
+            installedTwo.releases.single { it.identity.artifactId == "diagnose" }.identity))
+        installations.forEach { manager.setFeatureGloballyEnabled(it, true) }
+        manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, installations), 0)
+        val buildInfo = AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider")
+        val container = AppContainer(context, buildInfo, launcher)
+        val owner = ContainerUiOwner(container)
+        val provider = ViewModelProvider(compose.activity, container.viewModelFactory)
+        val main = provider[MainScreenViewModel::class.java]
+        val settings = provider[SettingsViewModel::class.java]
+        val renderedPage = mutableStateOf<org.lsposed.lsprivilege.PreparedPluginUi?>(null)
+        val showApp = mutableStateOf(true)
+        try {
+            runBlocking { withTimeout(30_000) { container.initialize() } }
+            val directory = runBlocking { container.pluginEntrySelectionDirectory() }
+            val tools = directory.knownEntries.single {
+                it.entry.exactRef.module.plugin.archiveSha256 == original.archiveSha256 &&
+                    it.entry.declarationId == "diagnose.tools"
+            }
+            val initial = runBlocking { container.openPluginUi(tools.entry.exactRef) }
+                as org.lsposed.lsprivilege.PluginUiOpenResult.NeedsSelection
+            val choice = initial.request.choices.single()
+            val versionTwo = choice.candidates.single { it.exactRef.module.plugin.release.version == "2.0.0" }
+            runBlocking { container.selectPluginEntryImplementations(initial.request,
+                listOf(org.lsposed.lsprivilege.PluginEntrySelection(choice, versionTwo))) }
+            val held = (runBlocking { container.openPluginUi(tools.entry.exactRef) }
+                as org.lsposed.lsprivilege.PluginUiOpenResult.Ready).page
+            fun stored() = (manager.standardDomain("default-app-uid") as
+                org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Valid).stored
+            val before = stored()
+            val savedIndex = runBlocking { container.pluginEntrySelectionDirectory() }.savedSelections.indexOfFirst {
+                it.contractId == "diagnose.version" && it.caller.exactRef == choice.caller.exactRef
+            }
+            check(savedIndex >= 0)
+            compose.runOnUiThread {
+                settings.setUiMode(UiMode.Material.value)
+                main.setSelectedMainPage(2)
+            }
+            compose.waitUntil(30_000) { main.uiState.value.uiMode == UiMode.Material }
+            compose.setContent {
+                if (showApp.value) {
+                    val page = renderedPage.value
+                    if (page == null) LSPrivilegeAppRoot(owner, buildInfo, main) else page.ui.Content()
+                }
+            }
+            compose.onNodeWithTag("plugin.selection.directory").performClick()
+            fun openSavedChoice() {
+                compose.waitUntil(30_000) {
+                    compose.onAllNodes(hasTestTag("plugin.selection.saved.$savedIndex")).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("plugin.selection.saved.$savedIndex").performScrollTo().performClick()
+                compose.waitUntil(30_000) {
+                    compose.onAllNodes(hasTestTag("plugin.choice.contract.0")).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("plugin.choice.contract.0").performClick()
+            }
+            openSavedChoice()
+            val oneIndex = requireNotNull(owner.lastChoice).choices.single().candidates.indexOfFirst {
+                it.exactRef.module.plugin.release.version == "1.0.0"
+            }
+            check(oneIndex >= 0)
+            compose.onNodeWithTag("plugin.choice.candidate.$oneIndex").performClick()
+            instrumentation.runOnMainSync { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            instrumentation.runOnMainSync { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+            val cancelled = stored()
+            assertEquals(before.revision, cancelled.revision)
+            assertEquals(before.record.caller, cancelled.record.caller)
+            assertEquals(before.record.selections, cancelled.record.selections)
+            assertEquals(before.record.visibleFeatures, cancelled.record.visibleFeatures)
+            assertEquals(before.record.configurations, cancelled.record.configurations)
+            compose.runOnIdle { settings.setUiMode(UiMode.Miuix.value) }
+            compose.waitUntil(30_000) { main.uiState.value.uiMode == UiMode.Miuix }
+            openSavedChoice()
+            compose.onNodeWithTag("plugin.choice.candidate.$oneIndex").performClick()
+            compose.onNodeWithTag("plugin.choice.done").performClick()
+            // Hold the existing command mutex to reproduce Back after acceptance but before commit.
+            val commandLock = AppContainer::class.java.getDeclaredField("pluginCommands").let {
+                it.isAccessible = true
+                it.get(container) as kotlinx.coroutines.sync.Mutex
+            }
+            runBlocking { commandLock.lock() }
+            try {
+                compose.onNodeWithTag("plugin.choice.save").performClick()
+                compose.waitUntil(10_000) { owner.selectionSaves.get() == 1 }
+                instrumentation.runOnMainSync { compose.activity.onBackPressedDispatcher.onBackPressed() }
+                compose.waitForIdle()
+                compose.onNodeWithTag("plugin.selection.directory.page").assertIsDisplayed()
+                assertEquals(before.revision, stored().revision)
+            } finally {
+                commandLock.unlock()
+            }
+            compose.waitUntil(30_000) {
+                stored().revision > before.revision &&
+                    compose.onAllNodes(hasTestTag("plugin.choice.save")).fetchSemanticsNodes().isEmpty() &&
+                    compose.onAllNodes(hasTestTag("plugin.selection.directory.page")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag("plugin.selection.saved.$savedIndex")).fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodes(hasText("2.0.0", substring = true) and
+                        hasAnyAncestor(hasTestTag("plugin.selection.saved.$savedIndex")), useUnmergedTree = true)
+                        .fetchSemanticsNodes().isEmpty()
+            }
+            compose.onNodeWithTag("plugin.selection.saved.$savedIndex").assertIsDisplayed()
+            assertEquals(null, stored().record.caller)
+            assertEquals("1.0.0", stored().record.selections.single().implementation.installation.release.version)
+            assertEquals(null, container.pluginRunState.value.selectedAttack)
+            assertEquals(0, owner.openedPages.size)
+            val next = (runBlocking { container.openPluginUi(tools.entry.exactRef) }
+                as org.lsposed.lsprivilege.PluginUiOpenResult.Ready).page
+            fun read(page: org.lsposed.lsprivilege.PreparedPluginUi, expected: String) {
+                compose.runOnIdle { renderedPage.value = page }
+                compose.onNodeWithTag("diagnose.tools.read").performClick()
+                compose.waitUntil(30_000) {
+                    compose.onAllNodes(hasTestTag("diagnose.tools.result") and hasText(expected))
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            read(next, "package=one|operation=1:one:1|content=diagnose-context-services")
+            read(held, "package=one|operation=1:two:1|content=diagnose-context-services")
+            assertEquals(0, launches.get())
+        } finally {
+            compose.runOnIdle { showApp.value = false }
+            Log.i(LOG_TAG, "PROCESS_EXIT_CLEANUP_ROOT=${root.absolutePath}")
+        }
+    }
+
+    @Test
     fun bothThemesSelectTheRealActionAndShareSessionStatusAcrossHomeAndExecution() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val application = compose.activity.applicationContext
@@ -361,6 +522,7 @@ class DiagnoseRunPagesDeviceTest {
     private class ContainerUiOwner(private val container: AppContainer) : UiCompositionOwner {
         val openedPages = java.util.concurrent.CopyOnWriteArrayList<org.lsposed.lsprivilege.PreparedPluginUi>()
         @Volatile var lastChoice: org.lsposed.lsprivilege.PluginEntrySelectionRequest? = null
+        val selectionSaves = AtomicInteger()
         override val viewModelFactory get() = container.viewModelFactory
         override val createDiagnosticReport get() = container.createDiagnosticReport
         override val diagnosticReportUpload get() = container.diagnosticReportUpload
@@ -381,10 +543,16 @@ class DiagnoseRunPagesDeviceTest {
             if (it is org.lsposed.lsprivilege.PluginUiOpenResult.Ready) openedPages += it.page
             if (it is org.lsposed.lsprivilege.PluginUiOpenResult.NeedsSelection) lastChoice = it.request
         }
+        override suspend fun pluginEntrySelectionDirectory() = container.pluginEntrySelectionDirectory()
+        override suspend fun preparePluginEntrySelection(target: org.lsposed.lsprivilege.PluginEntrySelectionTarget) =
+            container.preparePluginEntrySelection(target).also { lastChoice = it.request }
         override suspend fun selectPluginEntryImplementations(
             request: org.lsposed.lsprivilege.PluginEntrySelectionRequest,
             selections: List<org.lsposed.lsprivilege.PluginEntrySelection>,
-        ) = container.selectPluginEntryImplementations(request, selections)
+        ) {
+            selectionSaves.incrementAndGet()
+            container.selectPluginEntryImplementations(request, selections)
+        }
         override val pluginRunState get() = container.pluginRunState
         override suspend fun selectAttack(exactRef: ExactExtensionRef) = container.selectAttack(exactRef)
         override fun selectAttackUiProfile(exactRef: ExactExtensionRef) = container.selectAttackUiProfile(exactRef)

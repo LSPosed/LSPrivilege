@@ -303,6 +303,7 @@ private fun PluginModuleList(
         contentPadding = contentPadding,
         overscrollEffect = null,
     ) {
+        item("selection-directory") { PluginSelectionDirectoryLink() }
         when (content) {
             PluginPageContent.Loading -> item("loading") { PluginStatusCard("…") }
             is PluginPageContent.Unavailable -> item("unavailable") { PluginStatusCard(content.reason) }

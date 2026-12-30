@@ -164,6 +164,28 @@ internal class PluginActivationStore(private val root: Path) {
 
     private fun pathFor(hostDomainId: String): Path = directory.resolve("$hostDomainId.json")
 
+    internal fun standardDomains(): Map<String, StandardDomainDiagnostic> = PluginStoreTransactionLock.withLock(root) {
+        try {
+            for (parent in listOf(directory, standardDirectory)) {
+                if (Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) require(
+                    Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(parent)) {
+                    "standard domain root is not a regular directory"
+                }
+            }
+            if (Files.notExists(standardDirectory, LinkOption.NOFOLLOW_LINKS)) return@withLock emptyMap()
+            Files.list(standardDirectory).use { paths ->
+                paths.sorted().iterator().asSequence().associate { file ->
+                    val key = file.fileName.toString()
+                    if (key.matches(Regex("[A-Za-z0-9._-]+\\.json"))) {
+                        key to readStandard(key.removeSuffix(".json"))
+                    } else key to StandardDomainDiagnostic.Corrupt("standard domain has an unsupported filename")
+                }
+            }
+        } catch (failure: Exception) {
+            mapOf("." to StandardDomainDiagnostic.Corrupt(failure.message ?: failure::class.java.simpleName))
+        }
+    }
+
     internal fun readStandard(hostDomainId: String): StandardDomainDiagnostic = PluginStoreTransactionLock.withLock(root) {
         require(hostDomainId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid Host domain ID" }
         try {
