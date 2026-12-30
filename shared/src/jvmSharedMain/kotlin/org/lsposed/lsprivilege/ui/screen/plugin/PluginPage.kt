@@ -13,7 +13,6 @@ import org.lsposed.lsprivilege.ui.component.dialog.rememberLoadingDialog
 import org.lsposed.lsprivilege.ui.platform.DocumentPickerMode
 import org.lsposed.lsprivilege.ui.platform.rememberDocumentPicker
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
@@ -102,47 +101,46 @@ fun PluginPage(
         }
     }
 
-    key(isCurrentPage) {
-        when (LocalUiMode.current) {
-            UiMode.Material -> PluginPageMaterial(
-                content = content,
-                query = query,
-                onQueryChange = { query = it },
-                actionFirst = actionFirst,
-                enabledFirst = enabledFirst,
-                onToggleActionFirst = { actionFirst = !actionFirst },
-                onToggleEnabledFirst = { enabledFirst = !enabledFirst },
-                bottomInnerPadding = bottomInnerPadding,
-                onOpenRepository = null,
-                onRefresh = { if (!busy) owner.refreshPlugins() },
-                onInstall = if (busy || refreshing) null else install,
-                onToggle = toggle,
-                onUninstall = uninstall,
-                onAction = null,
-                onUpdate = null,
-                onShortcut = null,
-            )
+    when (LocalUiMode.current) {
+        UiMode.Material -> PluginPageMaterial(
+            isCurrentPage = isCurrentPage,
+            content = content,
+            query = query,
+            onQueryChange = { query = it },
+            actionFirst = actionFirst,
+            enabledFirst = enabledFirst,
+            onToggleActionFirst = { actionFirst = !actionFirst },
+            onToggleEnabledFirst = { enabledFirst = !enabledFirst },
+            bottomInnerPadding = bottomInnerPadding,
+            onOpenRepository = null,
+            onRefresh = { if (!busy) owner.refreshPlugins() },
+            onInstall = if (busy || refreshing) null else install,
+            onToggle = toggle,
+            onUninstall = uninstall,
+            onAction = null,
+            onUpdate = null,
+            onShortcut = null,
+        )
 
-            UiMode.Miuix -> PluginPageMiuix(
-                content = content,
-                query = query,
-                onQueryChange = { query = it },
-                actionFirst = actionFirst,
-                enabledFirst = enabledFirst,
-                onToggleActionFirst = { actionFirst = !actionFirst },
-                onToggleEnabledFirst = { enabledFirst = !enabledFirst },
-                bottomInnerPadding = bottomInnerPadding,
-                isCurrentPage = isCurrentPage,
-                onOpenRepository = null,
-                onRefresh = { if (!busy) owner.refreshPlugins() },
-                onInstall = if (busy || refreshing) null else install,
-                onToggle = toggle,
-                onUninstall = uninstall,
-                onAction = null,
-                onUpdate = null,
-                onShortcut = null,
-            )
-        }
+        UiMode.Miuix -> PluginPageMiuix(
+            content = content,
+            query = query,
+            onQueryChange = { query = it },
+            actionFirst = actionFirst,
+            enabledFirst = enabledFirst,
+            onToggleActionFirst = { actionFirst = !actionFirst },
+            onToggleEnabledFirst = { enabledFirst = !enabledFirst },
+            bottomInnerPadding = bottomInnerPadding,
+            isCurrentPage = isCurrentPage,
+            onOpenRepository = null,
+            onRefresh = { if (!busy) owner.refreshPlugins() },
+            onInstall = if (busy || refreshing) null else install,
+            onToggle = toggle,
+            onUninstall = uninstall,
+            onAction = null,
+            onUpdate = null,
+            onShortcut = null,
+        )
     }
 }
 

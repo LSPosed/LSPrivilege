@@ -66,6 +66,7 @@ fun SearchAppBar(
     navigationIcon: @Composable (() -> Unit)? = null,
     actions: @Composable (() -> Unit)? = null,
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    active: Boolean = true,
     defaultContent: @Composable BoxScope.(bottomPadding: Dp, closeSearch: () -> Unit) -> Unit = { _, _ -> },
     searchContent: @Composable BoxScope.(bottomPadding: Dp, closeSearch: () -> Unit) -> Unit = { _, _ -> }
 ) {
@@ -92,6 +93,10 @@ fun SearchAppBar(
         scope.launch { searchBarState.animateToCollapsed() }
         focusManager.clearFocus()
         keyboardController?.hide()
+    }
+
+    LaunchedEffect(active) {
+        if (!active && isSearchExpanded) collapseAndClear()
     }
 
     DisposableEffect(Unit) {

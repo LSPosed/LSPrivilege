@@ -59,6 +59,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,7 @@ import org.lsposed.lsprivilege.ui.component.material.TonalCard
 
 @Composable
 fun PluginPageMaterial(
+    isCurrentPage: Boolean,
     content: PluginPageContent,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -139,6 +141,7 @@ fun PluginPageMaterial(
     ExpressiveScaffold(
         topBar = {
             SearchAppBar(
+                active = isCurrentPage,
                 title = { Text(stringResource(Res.string.plugins)) },
                 searchText = query,
                 onSearchTextChange = onQueryChange,
@@ -154,10 +157,13 @@ fun PluginPageMaterial(
                 },
                 actions = {
                     var menuExpanded by remember { mutableStateOf(false) }
+                    LaunchedEffect(isCurrentPage) {
+                        if (!isCurrentPage) menuExpanded = false
+                    }
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(Icons.Filled.MoreVert, stringResource(Res.string.plugin_sort))
                         DropdownMenuPopup(
-                            expanded = menuExpanded,
+                            expanded = isCurrentPage && menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                         ) {
                             DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {

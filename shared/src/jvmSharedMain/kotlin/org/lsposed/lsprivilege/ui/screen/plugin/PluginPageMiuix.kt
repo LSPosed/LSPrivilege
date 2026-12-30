@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,6 +139,9 @@ fun PluginPageMiuix(
         resultStatus = SearchStatus.ResultStatus.SHOW,
     )
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isCurrentPage) {
+        if (!isCurrentPage) searchExpanded = false
+    }
     val effectiveSearch = searchStatus.copy(
         current = if (searchExpanded) SearchStatus.Status.EXPANDED else SearchStatus.Status.COLLAPSED,
     )
@@ -166,6 +170,7 @@ fun PluginPageMiuix(
                             GlassMenuButton(
                                 icon = MiuixIcons.Symbol.Sort1.toImageVector(),
                                 contentDescription = stringResource(Res.string.plugin_sort),
+                                active = isCurrentPage,
                             ) { dismiss ->
                                 GlassPopupItem(
                                     text = stringResource(Res.string.plugin_sort_action_first),
