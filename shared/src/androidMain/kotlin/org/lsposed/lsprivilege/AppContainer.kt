@@ -24,6 +24,7 @@ import org.lsposed.lsprivilege.data.settings.DataStoreAppSelectionRepository
 import org.lsposed.lsprivilege.data.settings.DataStoreOperationalPreferencesRepository
 import org.lsposed.lsprivilege.data.settings.DataStoreUiPreferencesRepository
 import org.lsposed.lsprivilege.data.update.DisabledAppUpdateAdapter
+import org.lsposed.lsprivilege.data.update.DisabledPluginUpdateAdapter
 import org.lsposed.lsprivilege.domain.device.ReadDeviceStatusUseCase
 import org.lsposed.lsprivilege.domain.diagnostics.CreateDiagnosticReportUseCase
 import org.lsposed.lsprivilege.domain.diagnostics.DiagnosticReportUploadPort
@@ -44,6 +45,7 @@ import org.lsposed.lsprivilege.domain.settings.SaveOperationalPreferencesUseCase
 import org.lsposed.lsprivilege.domain.settings.SelectLogExportDirectoryUseCase
 import org.lsposed.lsprivilege.domain.settings.SetNavigationRailExpandedUseCase
 import org.lsposed.lsprivilege.domain.update.CheckAppUpdateUseCase
+import org.lsposed.lsprivilege.domain.update.PluginUpdatePort
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.host.PluginRunLauncher
 import kotlinx.coroutines.CoroutineScope
@@ -90,6 +92,9 @@ class AppContainer(
     private val pluginHostBootstrap = AndroidPluginHostBootstrap(applicationContext, pluginRunLauncher)
     private val logProducts = AndroidLogProducts.forApplication(applicationContext)
     private val managementState = MutableStateFlow<PluginManagementUiState>(PluginManagementUiState.Loading)
+    private val pluginUpdatePort: PluginUpdatePort = DisabledPluginUpdateAdapter()
+    private val updatesState = MutableStateFlow(PluginUpdatesUiState())
+    val pluginUpdatesState: StateFlow<PluginUpdatesUiState> = updatesState.asStateFlow()
     private val pluginCommands = kotlinx.coroutines.sync.Mutex()
     private val presentedContext = MutableStateFlow<org.lsposed.lsprivilege.plugin.host.AttackRuntimeHandle<*>?>(null)
     private val runOwnerLock = Any()
@@ -145,6 +150,30 @@ class AppContainer(
         if (!managementState.compareAndSet(previous, refreshing)) return null
         return applicationScope.launch {
             loadPluginManagement()
+        }
+    }
+
+    fun checkPluginUpdates(): kotlinx.coroutines.Job? {
+        val plugins = (managementState.value as? PluginManagementUiState.Ready)?.plugins ?: return null
+        val previous = updatesState.value
+        if (previous.checking || !updatesState.compareAndSet(previous, previous.copy(checking = true, failure = null))) {
+            return null
+        }
+        return applicationScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val results = plugins.filterNot { it.withdrawn }.associate { plugin ->
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    plugin.key to pluginUpdatePort.check(plugin.key)
+                }
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                updatesState.value = PluginUpdatesUiState(results = results)
+            } catch (cancelled: CancellationException) {
+                updatesState.value = previous
+                throw cancelled
+            } catch (failure: Exception) {
+                updatesState.value = previous.copy(failure = failure.message ?: failure.javaClass.simpleName)
+            }
         }
     }
 

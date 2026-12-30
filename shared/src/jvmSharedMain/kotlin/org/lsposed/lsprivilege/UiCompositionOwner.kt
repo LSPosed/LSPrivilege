@@ -13,6 +13,8 @@ interface UiCompositionOwner {
     val diagnosticReportUpload: DiagnosticReportUploadPort
     @Composable fun pluginManagementState(): PluginManagementUiState
     fun refreshPlugins(): kotlinx.coroutines.Job?
+    val pluginUpdatesState: kotlinx.coroutines.flow.StateFlow<PluginUpdatesUiState>
+    fun checkPluginUpdates(): kotlinx.coroutines.Job?
     suspend fun installPlugin(uri: String)
     suspend fun setPluginEnabled(key: String, enabled: Boolean)
     suspend fun uninstallPlugin(key: String)

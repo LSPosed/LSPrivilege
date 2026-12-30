@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import org.lsposed.lsprivilege.LocalUiCompositionOwner
 import org.lsposed.lsprivilege.ManagedPluginUi
 import org.lsposed.lsprivilege.PluginManagementUiState
+import org.lsposed.lsprivilege.domain.update.PluginUpdateStatus
 import org.lsposed.lsprivilege.ui.LocalUiMode
 import org.lsposed.lsprivilege.ui.UiMode
 
@@ -35,6 +36,7 @@ fun PluginPage(
 ) {
     val owner = LocalUiCompositionOwner.current
     val state = owner.pluginManagementState()
+    val updates by owner.pluginUpdatesState.collectAsStateWithLifecycle()
     val runState by owner.pluginRunState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -113,6 +115,7 @@ fun PluginPage(
 
     val refresh: () -> Unit = {
         if (!busy && pendingKeys.isEmpty()) {
+            owner.checkPluginUpdates()
             val job = owner.refreshPlugins()
             if (job != null) scope.launch {
                 job.join()
@@ -164,7 +167,15 @@ fun PluginPage(
                         .any { it.contains(query, ignoreCase = true) }
                 }
                 .sortedBy { positions.getValue(it.key) }
-                .map { it.toModuleItem(runState.attacks.filter { entry -> entry.exactRef.module.plugin == it.identity }).copy(pending = it.key in pendingKeys, enabled = requestedEnabled[it.key] ?: it.enabled) }
+                .map { plugin ->
+                    plugin.toModuleItem(
+                        attacks = runState.attacks.filter { entry -> entry.exactRef.module.plugin == plugin.identity },
+                        updateStatus = updates.results[plugin.key],
+                    ).copy(
+                        pending = plugin.key in pendingKeys,
+                        enabled = requestedEnabled[plugin.key] ?: plugin.enabled,
+                    )
+                }
             PluginPageContent.Ready(plugins, state.invalidInstallations, state.refreshing)
         }
     }
@@ -217,7 +228,10 @@ fun PluginPage(
     }
 }
 
-private fun ManagedPluginUi.toModuleItem(attacks: List<org.lsposed.lsprivilege.PluginAttackUiEntry>) = PluginModuleItem(
+private fun ManagedPluginUi.toModuleItem(
+    attacks: List<org.lsposed.lsprivilege.PluginAttackUiEntry>,
+    updateStatus: PluginUpdateStatus?,
+) = PluginModuleItem(
     key = key,
     name = name,
     version = versionName,
@@ -228,6 +242,6 @@ private fun ManagedPluginUi.toModuleItem(attacks: List<org.lsposed.lsprivilege.P
     bundled = bundled,
     withdrawn = withdrawn,
     attacks = attacks,
-    updateAvailable = false,
+    updateAvailable = updateStatus == PluginUpdateStatus.UPDATE_AVAILABLE,
     icon = icon,
 )

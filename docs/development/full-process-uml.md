@@ -28,6 +28,9 @@ flowchart LR
   Projection --> List[插件列表]
   Projection --> Details[正常详情页 / component]
   Update[原 AppUpdatePort] --> Deferred[DisabledAppUpdateAdapter / NO_UPDATE]
+  Refresh[插件页手动刷新] --> PluginUpdates[AppContainer 独立插件更新状态]
+  PluginUpdates --> PluginDeferred[PluginUpdatePort / DisabledPluginUpdateAdapter / NO_UPDATE]
+  PluginUpdates --> Cards[按精确安装 key 投影卡片更新状态]
   Report[设置诊断报告 / 双主题组件] -->|无 IO 可用性查询| Upload
   Report --> Transfer[原报告保存 / 系统分享]
   Upload[DiagnosticReportUploadPort] --> Pending[Deferred adapter / 未配置或未实现]
