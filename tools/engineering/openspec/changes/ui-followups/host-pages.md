@@ -126,6 +126,8 @@ Android处理器优先Build.SOC_MANUFACTURER／SOC_MODEL（项目minSdk31），�
 
 ## 仓库、检查更新与无服务器场景
 
+仓库页面视觉沿本轮固定的 KernelSU 上游仓库页移植，复用其搜索、列表、空态与工具栏布局，经现有 component 保持 Material／Miuix 功能一致。不能用一组大提示卡、大操作按钮和配置表单替代仓库浏览页；来源配置留在次级入口，网络暂缓提示保持简短，不占据主视觉。保留现有本地控制器和真实数据字段，不为模仿上游虚构分类、评分或远程状态。
+
 插件页仓库按钮进入正常子页：搜索、可安装发行列表、已安装／有更新标识；发行详情显示来源、目标平台、版本和真实可用的更新说明，再执行安装／更新。安装和更新按钮按精确release／variant／archive身份工作，不按展示名匹配。
 
 复用原远程catalog、签名校验、下载票据、下载安装和replaceFrom流程。原AppContainer增加仓库状态和命令，再从UiCompositionOwner供两个主题调用；页面只呈现，无第二仓库管理器。updateUrl只指向同一既有catalog合同的检查入口，筛选本插件group:artifact，不引入KernelSU updateJson解码器或第二版本判断。作者不提供updateUrl时，已有catalog来源仍可检查；两者均无则详情不展示检查动作。URL自身不构成完整可信repository配置；缺少原repositoryId/key等配置时显示“更新来源尚未配置”，提供配置入口，不请求占位key或裸ZIP。对指定updateUrl的失败不静默换另一来源。签名catalog由SDK从同一plugin.conf投影静态名称／作者／描述／版本号，安装前与实际描述核对，不另维护metadata表。
