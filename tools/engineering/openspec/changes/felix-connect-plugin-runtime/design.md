@@ -156,7 +156,7 @@
 
 <a id="plugin-manifest-presentation"></a>
 
-**插件 Manifest 展示信息（用户已确认设计范围，未授权生产实现）。** 本次按 EVOLUTION 原位细化 Context/manifest，不另建元数据服务。用户确认只增加可选 `displayName`、`description`、`icon`，复用插件自己的 i18n，通过 `context.manifest` 统一访问；Host 冲突页主要选择插件，不让作者维护 Operation 解释文案。取代 uiDescription/KDoc tag 和强制 Host 文案资源提案。已核对事实：当前 PluginContext 尚无 manifest 属性，管理页直接以 artifactId 显示；已有 Operation.displayNameKey 不是插件显示名；包已有精确身份、files、localization 与生成 factory。以下均为目标，不将现有元数据字段误报为已接通。
+**插件 Manifest 展示信息（本轮统一页面设计，生产实施暂停）。** 本次按 EVOLUTION 原位细化 Context/manifest，不另建元数据服务。既定动态展示保留可选 `displayName`、`description`、`icon`；本轮另补静态产品信息，见下节，复用插件自己的 i18n，通过 `context.manifest` 统一访问；Host 冲突页主要选择插件，不让作者维护 Operation 解释文案。取代 uiDescription/KDoc tag 和强制 Host 文案资源提案。已核对事实：当前 PluginContext 尚无 manifest 属性，管理页直接以 artifactId 显示；已有 Operation.displayNameKey 不是插件显示名；包已有精确身份、files、localization 与生成 factory。以下均为目标，不将现有元数据字段误报为已接通。
 
 作者实现入口的目标形态（SDK 名称在本节统一）：
 
@@ -189,7 +189,44 @@ MyI18n 是作者自己的库示意，不是 SDK 新增 i18n。未实现字段走
 
 **所有权与图标。** 展示实现/Context 只随原 owner 或普通对象引用持有，不放全局 provider/Class/闭包缓存；发布到 UI 的是文本与已绑定的图标资源值。图标沿既有 files 打开精确包资源，复用页面图像解码与流关闭，不引入独立图标仓库/下载器；读取或解码失败用通用图标。旧视图/图标引用继续保留原材料，禁用或更新不使已持有对象强制失效；管理页新捕获视图才采用新安装。普通名称、翻译或图标变化不改变选择键、候选资格、Class 身份或冻结绑定。动态展示值不是新的加载权威，简介也不是 Host 对功能/性能/兼容性的背书。
 
-**最小接线顺序及范围。** 先在原 SDK/唯一 plugin.conf 增加可选实现入口和只读视图；再接原 Context factory、精确 files/locale 与共享 presentation；最后原管理页和冲突页共用展示投影。原位删除管理页固定 `name = artifactId` 作为唯一名称的接线，保留 artifactId 缺省；撤掉 UI 文档 tag 提案；冲突页默认显示 contract 名，有现成译名则使用，否则显示声明原名或 ID，只有方法签名及实现细节收进详情。原已有 Operation.displayNameKey 的其它消费者不在本轮批量删除。description 只进插件详情；总览每个合同只显示当前插件或待选择，点入单项页选候选、完成回填草稿、返回总览统一保存；所选插件与候选均显示完整包标识 group:artifact 及精确 version，候选附 icon/name，身份不随动态名称或语言变化；不扩展 releaseNotes、菜单、设置、生命周期回调或第二 i18n 框架。设计验收反例为：名称 getter 依赖尚未裁定的 Operation、切语言时旧请求迟到、同名不同版本图标晚读取；这些情形均不得改变候选/冻结或阻止用户选择。后续获准实施后只在 Diagnose 原链补展示新增差异的必要验证，不重跑已通过基础运行门。
+**最小接线顺序及范围。** 先在原 SDK/唯一 plugin.conf 增加可选实现入口和只读视图；再接原 Context factory、精确 files/locale 与共享 presentation；最后原管理页和冲突页共用展示投影。原位删除管理页固定 `name = artifactId` 作为唯一名称的接线，保留 artifactId 缺省；撤掉 UI 文档 tag 提案；冲突页默认显示 contract 名，有现成译名则使用，否则显示声明原名或 ID，只有方法签名及实现细节收进详情。原已有 Operation.displayNameKey 的其它消费者不在本轮批量删除。description 只进插件详情；总览每个合同只显示当前插件或待选择，点入单项页选候选、完成回填草稿、返回总览统一保存；所选插件与候选均显示完整包标识 group:artifact 及精确 version，候选附 icon/name，身份不随动态名称或语言变化；不扩展 releaseNotes、生命周期回调或第二 i18n 框架；本轮新增工具／设置页面及Attack入口由下节承接，不再受先前“无菜单／设置”范围限制。设计验收反例为：名称 getter 依赖尚未裁定的 Operation、切语言时旧请求迟到、同名不同版本图标晚读取；这些情形均不得改变候选/冻结或阻止用户选择。后续获准实施后只在 Diagnose 原链补展示新增差异的必要验证，不重跑已通过基础运行门。
+
+<a id="host-ui-contracts"></a>
+
+### Host页面所需共享合同（本轮目标，未实施）
+
+页面、字段排列及接线验收唯一正文在 [Host页面设计](../ui-followups/host-pages.md)。本节仅定义SDK／运行时合同，不在UI文档再维护一份接口。
+
+**静态Manifest产品信息。** 唯一plugin.conf中既有release.group/artifact/version/variant及工件摘要继续决定精确身份；`id`只读映射artifact，不新增可分别填写的另一ID。`presentation`增加可选versionName、versionCode（整数）、author及updateUrl，与已有可选静态displayName/description/icon和动态入口同源生成。版本名缺省release.version；版本号缺失为null，不推算。versionCode仅为发行展示信息；现有ComparableVersion(release.version)候选／降级规则不变，不让UI另用数字决定更新。author是作者声明原文，不从group推断。updateUrl是现有签名catalog检查地址，不是裸ZIP或KernelSU updateJson；没有匹配的可信repository配置时提示配置来源，不能因URL来自插件就跳过原验签。签名catalog可由构建器投影静态展示字段，下载后与plugin.conf核对，不手填第二份元数据。Context.manifest及AccessiblePlugin.manifest共用这些静态字段和既定动态展示；动态回调不能修改版本、作者、来源或候选资格。名字／简介可由插件自己i18n，ID／版本／署名／URL不强制翻译。
+
+构建无关sdk-core承接这些输入，现有lsprivilegePlugin Gradle入口仅适配；不增加Maven/Ant扩展、targets DSL或第二描述文件。同步原生成器及严格解析器字段集合，不只改DSL接受项。
+
+**普通Compose页面扩展点。** 在原ui-api新增以下目标合同，复用Contribution、factory、Context与Compose运行时：
+
+```kotlin
+@ExtensionPoint(id = "lsprivilege.pluginUi", cardinality = ExtensionCardinality.MULTIPLE)
+interface PluginUi {
+    val title: String
+    @Composable fun Content()
+}
+
+@Contribution(id = "tools")
+class ToolsUi(private val context: PluginContext) : PluginUi {
+    override val title: String
+        get() = if (context.localization.locale.value.startsWith("zh")) "工具" else "Tools"
+    @Composable override fun Content() {
+        Text(context.manifest.displayName) // 目标manifest视图；其余为普通Compose
+    }
+}
+```
+
+示例的两种文字仅为普通Kotlin示例，作者可换成自己的i18n，不存在localization.text等虚构API。title属于页面，不重复写到插件名。列表仅查本插件精确公开目录，不构造页面。多入口菜单先用声明ID／已有精确实例标题，不为取所有标题构造所有页面；只在选中后准备其构造闭包，未使用页面的Operation依赖不能阻止其他页面。选中后实际title随原locale观察更新，失败回退ID。不是强制标题静态提取或新翻译协议。
+
+原capture／prepare增加本次精确入口输入，沿现有domain可见集合与binding固定图，不覆写持久Attack caller；插件页面无需Attack。现有导航owner持有普通PluginUi实例及材料，重组／配置重建复用；退出结束Compose effect、释放本页引用，不强制失效仍被普通对象持有的Context／类／资源／native。不增加UI session、close协议、全局实例缓存或UiManager。进程死亡后的对象恢复不属于冻结承诺。
+
+**Attack状态。** 现有AttackDefinition没有支持性报告。本轮向它创建的AttackSession添加只读`status: StateFlow<AttackStatus>`，默认不可变Unknown；旧插件未报告不得变成Supported。AttackStatus具有Unknown／Supported／Unsupported／MissingConfiguration语义以及可选作者本地化标题和说明。正文允许作者提供具体业务文字，Host只按语义选图标和颜色，不解析文字、不自动翻译、不将状态当另一套执行准入。配置/资源变化由同一session更新；首页与执行页订阅同一捕获session，不调用execute探测、不新建session或轮询。Host的未选择／准备中／准备失败与UiProfile缺失为外层准备状态，不伪造业务状态。
+
+**选择与owner。** 卡片Action与执行页选择器复用同一精确选择命令。只认AttackDefinition，不以AttackUiProfile冒充。现有AppContainer持有当前准备handle及订阅，移除页面DisposableEffect的run关闭责任；Running时owner内原子拒绝切换，既有运行继续，不隐式cancel或排队。Idle切换保留旧handle/session及配置直至新capture准备成功；失败、取消或需选择不释放旧项。新结果提交与运行启动在现有owner同一裁定点重验owner身份、请求代次及Running；仅成功提交后更新持久选择并释放旧准备引用。迟到／过期／运行已开始时释放未交付新引用，不替换旧run。旧普通对象仍按原寿命；页面导航不取消run。共享层不直接依赖Android实现，新增调用仍走UiCompositionOwner，Desktop的actual仍后置。
 
 `plugin.operations.available()` 返回该精确插件的公开 Operation 描述（声明身份、合同、class/object/函数形态与可展示签名），不执行构造/factory、激活或 native 业务代码。描述枚举包括尚需 Host 准备的项，描述存在不等于可执行；不是 `List<Any>`。单项描述不含 Host 候选选择图。`plugin.operations.resolve<T>()` / `resolveOrNull<T>()` 表达从该精确插件取得类型 T，复用已有构造/注入及类型化函数 bind 入口；不会转到其他插件，插件内同合同多个发布项仍交 Host 精确选择。未知类型只能浏览描述，不新增按字符串反射调用任意方法的通用分发器。
 
@@ -1116,7 +1153,7 @@ JVM/AVD/真机结论分列；API35旧实验不能外推31/37，DEX descriptor检
 | 提前项 / gl-c84.10 | **Bundled Desktop JVM与本机native**：唯一SDK的标准jvm目标、三个真实插件、原固定图/factory/共享材料owner；KernelSnitch非Linux明确拒绝 | 用户2026-12-29明确提前授权；不以完整Desktop UI/Container为前置 | 真实JVM Diagnose调用及晚加载验证；其他OS native和Linux内核效果分列，不关闭步骤13 |
 | 10 / gl-c84.8 | **完整Android worker服务**：App UID/Shizuku双域、bounded log writer/导出接线、stop/death/close、PFD/workspace、构建发布；Settings/Storage共用目录与MultiProcessDataStore，精确路径随图捕获；复用carrier | 9；已完成，gl-c84.8关闭；最终产品日志UI门仍保留 | 两个执行域都贯通通用Container；身份、资源、日志、取消与进程死亡有实际Android证据；原gl-bvj/gl-f47失败门不改判据 |
 | 11 / gl-luo.4→gl-c84.9 | **已完成：native与非UI整体收口**：JNI/JNA加载/双版本/晚加载、真实Diagnose+独立Provider全链、资源回收、旧层删除清单、非UI全部业务审计 | 10及原物理门 | 原V1–V7在Android及适用主机测试范围完成；无legacy fallback/假adapter；全部非UI要求有直接证据；基础native smoke在2/8提前做，不把可行性风险留到末尾 |
-| 12 / gl-75t | **完整Android Host UI与产品验收**：先按 [统一 API 引用产物](#unified-operation-api-artifact) 完成 API 同源生成/仅编译期视图/精确材料与入口引用事实/构建无关核心，再 SDK 对象→Host 局部冲突准备→插件管理页选择入口→Diagnose；未知动态形态单列，不将普通 typed resolve 全部阻断；SDK 引用与按入口 Host 非 UI 阶段已实施；插件对象与选择 UI 待接，不新增隔离域 Tab。其余插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
+| 12 / gl-75t | **完整Android Host UI与产品验收**：本轮生产暂停，仅统一 [页面与接线设计](../ui-followups/host-pages.md)／Beads／预览及审查；详情、PluginUi、Attack Action与常驻选择器、首页session状态、仓库控制器、设置与图标纳入同一实施序列。此前局部工作树不代表完成。先按 [统一 API 引用产物](#unified-operation-api-artifact) 完成 API 同源生成/仅编译期视图/精确材料与入口引用事实/构建无关核心，再 SDK 对象→Host 局部冲突准备→插件管理页选择入口→Diagnose；未知动态形态单列，不将普通 typed resolve 全部阻断；SDK 引用与按入口 Host 非 UI 阶段已实施；插件对象与选择 UI 待接，不新增隔离域 Tab。其余插件管理、导入/更新/选择、执行页、资源/Provider选择、进度/日志/结果/导出等已定业务界面，Material/Miuix双主题 | 11；保留原非UI完成后再做UI要求 | 用户可在Android App完成安装→配置/准备→执行→停止/结果/导出；回归重启/升级/失败场景。已有UI工作保全、按新合同适配；这一行完成才表示本路线图Android功能完成 |
 | 13 / gl-thq | **Desktop actual最后补齐**：平台files/storage/资源访问、Desktop Container/进程、UI平台接线与端到端；bundled JVM工件及本机native加载已由gl-c84.10提前接线 | 12及Android完整非UI审计/运行时收口 | 复用稳定公共模块和同一作者体验，验证Desktop实际行为；只替换平台实现，缺口定点回合同，不用Android证据冒称Desktop支持 |
 
 **步骤9历史实现（2026-12-28，原标准路径曾关闭；统一描述补正重开，生产暂缓）。** 第一段已原位接通 data-only Artifact（`24b90eb0`）：唯一 SDK 的原 AndroidDexBundleTask 在没有 KSP 输出时生成空业务目录并合并 data 声明；无代码根不调用 D8。原 PluginModuleRuntime 仍核验完整精确依赖图与实际 class-path 内容，只跳过无字节码、无 native 模块的 ClassLoader，保留它的依赖传递与内容材料。隐式目录根（只有子文件、无 ZIP directory entry）与现有物化器保持一致。没有新运行时、SDK 入口或独立资格工程。

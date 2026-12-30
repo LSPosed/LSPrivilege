@@ -33,3 +33,5 @@ Container通用execute { ... }、原返回R与自动捕获/映射保持后续需
 用户已批准3c6167a4的固定图/Android加载器/Koin设计并曾恢复实施；后续构造层比较已完成独立审查，用户已批准a8e5191b直接生成factory并恢复实施，固定图加载架构不重开。新实现接替原职责，随批退役旧入口及重复层；历史批准和DS/Connect/IR/Koin资格保留原范围，新固定图及具体类多版本未实现未验证。Beads由Lead同步，路线图仍在design.md#roadmap，批准不等于实现或产品验证完成。
 
 构造层比较见design.md §4：现有Koin只消费exactKey factory和递归get，生成器已决定Context、普通参数、完整贡献列表与具体构造表达式。直接桥删除容器注册、Scope/qualifier ABI及仅绑定它们的依赖；新增精确factory索引、同次构造重入循环诊断、并发独立路径及失败清栈，保持每次请求构造和显式object/factory身份，不缓存半成品或擅自关闭已逸出依赖。未发现默认single/scope/lazy消费者不等于禁止插件自用DI；KSP、绑定、SINGLE、类型和材料不计作DI删除收益。替换同一内部入口并迁走消费者后退役旧桥，不并排新建第二链。
+
+本轮Android Host页面合同修订仅授权设计与审查，暂停相关生产实施：静态产品信息与context.manifest同源、普通PluginUi contribution、同一AttackSession状态及页面外准备owner；参见 [共享合同](design.md#host-ui-contracts) 与 [统一页面设计](../ui-followups/host-pages.md)。不新增实例管理层、更新协议或服务器。

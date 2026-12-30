@@ -758,3 +758,78 @@ The default construction bridge SHALL execute generated concrete constructor, ob
 - **THEN** each executes its factory without default instance caching or concurrent coalescing; author object or explicit factory sharing retains its own declared identity
 - **AND** exact constructor dependencies and the complete ordered contribution list retain their fixed selection and actual Class checks
 - **AND** definition closures and lookup state do not become application-wide roots; existing caller-held objects and late material access survive preparation completion
+
+### Requirement: Host product metadata has one static authority and optional localized presentation
+
+The SDK SHALL generate optional product metadata in the sole plugin.conf. Context.manifest and management views SHALL project the same facts. Existing exact release identity and version comparison SHALL remain authoritative.
+
+#### Scenario: Product fields and localization
+
+- **WHEN** versionName, integer versionCode, author or updateUrl are declared
+- **THEN** they are generated alongside the existing presentation fields; ID maps to artifact identity and group is not shown as author
+- **AND** versionCode does not independently decide update ordering, while names and descriptions may use plugin-owned i18n without a second translation registry
+
+#### Scenario: Metadata before activation
+
+- **WHEN** a disabled plugin has no prepared Context or dynamic presentation
+- **THEN** its details show static identity and declared metadata, with explicit missing-value fallbacks, without constructing business instances
+- **AND** opening details does not select an Attack or resolve every Operation
+
+#### Scenario: Optional update address
+
+- **WHEN** a plugin declares an updateUrl without a matching configured trusted repository
+- **THEN** the Host reports that the source requires configuration rather than treating the URL as trust or using a naked archive download path
+- **AND** configured checks and updates reuse the existing verified catalog, precise ticket and installer
+
+### Requirement: Ordinary Compose contributions are separate from Attack actions
+
+PluginUi SHALL be a MULTIPLE extension point with title and Composable Content, constructed through existing factories and Context injection. No Attack SHALL be required. The Host SHALL hide Open when no PluginUi is declared and SHALL hide Action when no AttackDefinition is declared. AttackUiProfile alone SHALL imply neither capability.
+
+#### Scenario: Several UI entries in one plugin
+
+- **WHEN** a plugin publishes several PluginUi contributions
+- **THEN** Open presents the precise entry set and prepares only the selected entry's required construction closure
+- **AND** unavailable dependencies of unused pages do not block the selected page, and missing titles fall back to declaration identities without constructing all entries
+
+#### Scenario: Page navigation and frozen objects
+
+- **WHEN** an opened UI page outlives plugin update or withdrawal
+- **THEN** its captured Context and material identity remain fixed, and returning from the page releases its owner references without invalidating other caller-held objects
+- **AND** the UI entry does not overwrite the persistent Attack caller
+
+### Requirement: Attack selection and business status share the existing Host owner
+
+The current prepared handle SHALL belong to the existing application owner, not to execution-page composition. AttackSession SHALL offer a read-only status flow defaulting to Unknown, with Supported, Unsupported and MissingConfiguration semantics and optional plugin-localized text. Home and execution SHALL observe the same session; Host readiness SHALL NOT be interpreted as business support.
+
+#### Scenario: Action and persistent execution selector
+
+- **WHEN** a plugin declares one AttackDefinition or several definitions
+- **THEN** Action respectively selects that exact definition directly or offers a menu before navigating to execution, without executing automatically
+- **AND** the execution page retains its definition selector after an initial selection
+
+#### Scenario: Navigation or selection during a run
+
+- **WHEN** the user leaves the execution page or requests another definition while a run is active
+- **THEN** navigation does not close the run, and the existing owner atomically rejects the selection with a visible busy result without cancelling or queuing it
+
+#### Scenario: Home status before business reporting
+
+- **WHEN** no definition is selected or the selected session has not reported support
+- **THEN** the Host shows No selection or Unknown respectively, never deriving Supported from permission, GKI, loaded code or a prepared runtime
+
+#### Scenario: Preparation fails or finishes after a run starts
+
+- **WHEN** a proposed replacement fails, is cancelled, needs user selection, or completes after the previous session starts running
+- **THEN** the previous handle, configuration and persisted selection remain intact, and the uncommitted replacement references are released
+- **AND** replacement commit and run start share the existing owner arbitration point; only a current successful commit may release the previous prepared reference
+
+
+### Requirement: Repository UI reuses the existing download and installation chain
+
+Repository controllers SHALL expose configured sources, verified catalog state and existing candidate/download states through the existing application owner. No configured server SHALL be a valid explicit unconfigured state, not an empty-success or network-failure result. Failures SHALL preserve last good display data without allowing invalid or expired catalogs to authorize new installations.
+
+#### Scenario: Installation or update via a repository
+
+- **WHEN** the user chooses an exact available release for installation or replacement
+- **THEN** the controller uses the original download ticket, cancellation, identity verification and installer, refreshes state after success and preserves prior installations on failure
+- **AND** already captured plugin objects do not reselect a current release as a side effect

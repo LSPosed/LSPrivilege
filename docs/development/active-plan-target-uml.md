@@ -2,6 +2,31 @@
 
 <a id="global-active-plan-target-view"></a>
 
+### Android Host页面统一目标（设计待批准，生产暂停）
+
+[唯一页面设计](../../tools/engineering/openspec/changes/ui-followups/host-pages.md)承接步骤12；图中新增PluginUi、状态流、元信息与仓库UI不是已实现事实。
+
+```mermaid
+flowchart LR
+  Package[唯一 plugin.conf / SDK生成] --> Manifest[统一 manifest 投影]
+  Manifest --> Cards[插件卡片 / 正常详情]
+  Cards -->|Action 精确定义| Select[现有AppContainer选择命令]
+  Selector[执行页常驻选择器] --> Select
+  Select --> Owner[AppContainer 当前准备handle]
+  Owner --> Run[实际执行页 / 原PluginRunPanel]
+  Owner --> Status[同一AttackSession状态]
+  Status --> Home[首页大状态卡 / SoC]
+  Cards -->|打开 精确UI入口| Prepare[原capture/factory 本次入口]
+  Prepare --> Page[导航owner / 任意PluginUi Compose]
+  Repo[仓库页 / 发行详情] --> Existing[原Manager catalog / ticket / installer]
+  Existing --> Cards
+  Http[共用HTTP客户端] --> Existing
+  Http --> Upload[原报告上传adapter / 独立状态]
+  Http --> Update[原本体更新port / GitHub Releases]
+  Update --> Apk[Android系统APK安装]
+  Page -.不修改Attack caller.-> Select
+```
+
 ### 可访问插件对象与 Host 选择（SDK 引用及 Host 非 UI 入口阶段已实施）
 
 [Operation 访问与 Host 准备选择](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#operation-access-and-host-choice) 是此差异的唯一合同；SDK 首批已接通同源合同 API、确定编译视图、原精确材料引用和构建无关核心，Gradle 仍为唯一专用适配；按入口引用事实已写入同一 plugin.conf，原准备链已接通具名结果及原域记录选择命令。下面的插件对象、第三方兼容实现覆盖及选择 UI 仍待实施；未指定方法的原对象获取不宣称已准备其任意后续调用。仅未知动态形态的准备输入边界仍待关闭，不将普通 typed resolve 一概视为不可预知。
