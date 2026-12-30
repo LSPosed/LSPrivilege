@@ -189,7 +189,7 @@ MyI18n 是作者自己的库示意，不是 SDK 新增 i18n。未实现字段走
 
 **所有权与图标。** 展示实现/Context 只随原 owner 或普通对象引用持有，不放全局 provider/Class/闭包缓存；发布到 UI 的是文本与已绑定的图标资源值。图标沿既有 files 打开精确包资源，复用页面图像解码与流关闭，不引入独立图标仓库/下载器；读取或解码失败用通用图标。旧视图/图标引用继续保留原材料，禁用或更新不使已持有对象强制失效；管理页新捕获视图才采用新安装。普通名称、翻译或图标变化不改变选择键、候选资格、Class 身份或冻结绑定。动态展示值不是新的加载权威，简介也不是 Host 对功能/性能/兼容性的背书。
 
-**最小接线顺序及范围。** 先在原 SDK/唯一 plugin.conf 增加可选实现入口和只读视图；再接原 Context factory、精确 files/locale 与共享 presentation；最后原管理页和冲突页共用展示投影。原位删除管理页固定 `name = artifactId` 作为唯一名称的接线，保留 artifactId 缺省；撤掉 UI 文档 tag 提案及冲突页默认合同/方法墙。原已有 Operation.displayNameKey 的其它消费者不在本轮批量删除。description 只进插件详情，icon/name/version 用于候选列表；不扩展 releaseNotes、菜单、设置、生命周期回调或第二 i18n 框架。设计验收反例为：名称 getter 依赖尚未裁定的 Operation、切语言时旧请求迟到、同名不同版本图标晚读取；这些情形均不得改变候选/冻结或阻止用户选择。后续获准实施后只在 Diagnose 原链补展示新增差异的必要验证，不重跑已通过基础运行门。
+**最小接线顺序及范围。** 先在原 SDK/唯一 plugin.conf 增加可选实现入口和只读视图；再接原 Context factory、精确 files/locale 与共享 presentation；最后原管理页和冲突页共用展示投影。原位删除管理页固定 `name = artifactId` 作为唯一名称的接线，保留 artifactId 缺省；撤掉 UI 文档 tag 提案；冲突页默认显示 contract 名，有现成译名则使用，否则显示声明原名或 ID，只有方法签名及实现细节收进详情。原已有 Operation.displayNameKey 的其它消费者不在本轮批量删除。description 只进插件详情；合同名下方的候选列表默认显示 icon/name、完整包标识 group:artifact 及精确 version，身份不随动态名称或语言变化；不扩展 releaseNotes、菜单、设置、生命周期回调或第二 i18n 框架。设计验收反例为：名称 getter 依赖尚未裁定的 Operation、切语言时旧请求迟到、同名不同版本图标晚读取；这些情形均不得改变候选/冻结或阻止用户选择。后续获准实施后只在 Diagnose 原链补展示新增差异的必要验证，不重跑已通过基础运行门。
 
 `plugin.operations.available()` 返回该精确插件的公开 Operation 描述（声明身份、合同、class/object/函数形态与可展示签名），不执行构造/factory、激活或 native 业务代码。描述枚举包括尚需 Host 准备的项，描述存在不等于可执行；不是 `List<Any>`。单项描述不含 Host 候选选择图。`plugin.operations.resolve<T>()` / `resolveOrNull<T>()` 表达从该精确插件取得类型 T，复用已有构造/注入及类型化函数 bind 入口；不会转到其他插件，插件内同合同多个发布项仍交 Host 精确选择。未知类型只能浏览描述，不新增按字符串反射调用任意方法的通用分发器。
 

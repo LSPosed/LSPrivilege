@@ -366,7 +366,8 @@ Plugins MAY provide displayName, description and icon using their own i18n and e
 #### Scenario: Choose by plugin presentation
 
 - **WHEN** Host presents an unresolved selection
-- **THEN** the main choices SHALL use plugin icon, displayName and version; description belongs to plugin details
+- **THEN** every contract name SHALL be visible above the plugin choices, using an available localized name or falling back to its declared original name or ID; a group count SHALL NOT replace these labels
+- **AND** the main choices SHALL show plugin icon, displayName, full package identity (group:artifact) and exact version without opening details; description belongs to plugin details
 - **AND** contract signatures and implementation diagnostics SHALL be secondary details, except the minimal discriminator needed to distinguish otherwise identical options
 - **AND** multiple eligible implementations within one plugin SHALL NOT be silently reduced to the first implementation
 

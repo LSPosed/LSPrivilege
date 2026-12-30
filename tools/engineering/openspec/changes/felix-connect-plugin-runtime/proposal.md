@@ -6,7 +6,7 @@
 
 ## What Changes
 
-本轮用户确认并要求更新设计：插件可选实现 displayName/description/icon，复用自身 i18n，经 context.manifest 统一访问；静态加载事实保持 plugin.conf 权威。冲突页以插件为选择单位展示，Operation 细节收起。只设计与审查，生产实现尚未授权；目标合同见 design.md#plugin-manifest-presentation。
+本轮用户确认并要求更新设计：插件可选实现 displayName/description/icon，复用自身 i18n，经 context.manifest 统一访问；静态加载事实保持 plugin.conf 权威。冲突页默认显示 contract 名（可用译名，否则原名或 ID），下方选择插件，默认展示完整包标识 group:artifact 和精确版本；只有签名及实现细节收起。只设计与审查，生产实现尚未授权；目标合同见 design.md#plugin-manifest-presentation。
 
 本轮设计目标：增加可访问插件结构化对象，公开只读 manifest 与 Operation 描述/获取，保留直接 resolve；冲突选择归 Host 准备阶段，插件管理页提供入口，不增加独立隔离域 Tab。复用原目录与绑定记录，不公开环境图；用户补充 resolveAll 与相对编译引用来源的 ORIGINAL/COMPATIBLE 查询，来源不足明确未确定。SDK 统一生成 JVM class API 引用产物，编译消费者/第三方实现与包内 API 同源，Android 通过既有 D8 派生运行 DEX；API JAR 仅含生成合同及来源，DTO/实现/依赖由仅编译期视图提供，运行时复用精确插件材料，不递归抽取类型实现闭包或重复打包。SDK 核心及产物协议不依赖构建系统；现有 Gradle 是薄适配，Maven 专用适配按需，Ant 可调用共用工具，本批不新增这两套实现。自动记录精确材料与入口引用事实。Host 按实际入口需求准备，不能将未使用合同当必需；未知动态形态的具体准备边界需在实施前关闭，详见 [设计](design.md#operation-access-and-host-choice)。用户先批准并实施构建系统无关 SDK 核心、现有 Gradle 和真实 bundled 引用链，随后批准按入口引用事实及 Host 冲突选择。本批接通原 PreparedCaller/StandardBindingPlan 的入口准备及 PluginManager 原域选择写入；插件对象与选择 UI 等后续目标不计作本批完成。
 
