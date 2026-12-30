@@ -152,7 +152,44 @@
 
 **本轮范围与取代关系（SDK 引用阶段已实施；按入口事实及 Host 选择阶段已获实施授权）。** 用户要求返回可访问插件的结构化对象，提供 manifest 与 Operation 访问，保留直接 resolve；Host 准备阶段解决冲突，插件管理页提供入口，暂不增加隔离域 Tab。本节取代“歧义留到插件 resolve 时抛错即可”的目标；旧代码/测试证据只证明旧行为。公开环境图和插件可修改绑定计划不纳入本批；用户本轮补充允许 resolveAll，并要求查询原始/兼容实现来源，以下原位细化。对象列表支持枚举各插件及其全部公开 Operation 描述，不等于一次构造所有业务实例。
 
-**可访问插件对象。** 拟议 SDK 入口为 `context.plugins.available(): List<AccessiblePlugin>`；每项对应捕获视图内的一个精确安装版本，提供只读 `manifest` 与 `operations`，同时保留原 `context.operations.resolve<T>()` / `resolveOrNull<T>()`。`manifest` 是唯一 plugin.conf 已解析模型的公开只读投影（group/id/version、模块、平台与公开声明等），不暴露 Host 私有路径、内部 binding graph 或可写管理状态，不建立第二份 manifest 格式。多版本保留独立列表项，不按 id 合并、不自动选择最新版本。列表是当前 caller 的可访问安装集合；全局已安装但当前不可访问的插件只属于 Host 管理清单，不能从插件对象反向扩大可见性。这是 SDK 可见性规则，不是阻止可信插件使用 JVM/native 的安全沙箱。
+**可访问插件对象。** 拟议 SDK 入口为 `context.plugins.available(): List<AccessiblePlugin>`；每项对应捕获视图内的一个精确安装版本，提供只读 `manifest` 与 `operations`，同时保留原 `context.operations.resolve<T>()` / `resolveOrNull<T>()`。`manifest` 是统一只读访问视图：静态身份来自唯一 plugin.conf，展示信息按下文可选 PluginManifest 实现求值（group/id/version、模块、平台与公开声明仍为静态），不暴露 Host 私有路径、内部 binding graph 或可写管理状态，不建立第二份 manifest 格式。多版本保留独立列表项，不按 id 合并、不自动选择最新版本。列表是当前 caller 的可访问安装集合；全局已安装但当前不可访问的插件只属于 Host 管理清单，不能从插件对象反向扩大可见性。这是 SDK 可见性规则，不是阻止可信插件使用 JVM/native 的安全沙箱。
+
+<a id="plugin-manifest-presentation"></a>
+
+**插件 Manifest 展示信息（用户已确认设计范围，未授权生产实现）。** 本次按 EVOLUTION 原位细化 Context/manifest，不另建元数据服务。用户确认只增加可选 `displayName`、`description`、`icon`，复用插件自己的 i18n，通过 `context.manifest` 统一访问；Host 冲突页主要选择插件，不让作者维护 Operation 解释文案。取代 uiDescription/KDoc tag 和强制 Host 文案资源提案。已核对事实：当前 PluginContext 尚无 manifest 属性，管理页直接以 artifactId 显示；已有 Operation.displayNameKey 不是插件显示名；包已有精确身份、files、localization 与生成 factory。以下均为目标，不将现有元数据字段误报为已接通。
+
+作者实现入口的目标形态（SDK 名称在本节统一）：
+
+```kotlin
+interface PluginManifest {
+    fun displayName(context: PluginContext): String? = null
+    fun description(context: PluginContext): String? = null
+    // 已声明的包内图标资源 id，由此实现所属的精确 module 解释。
+    fun icon(context: PluginContext): String? = null
+}
+
+object Manifest : PluginManifest {
+    override fun displayName(context: PluginContext): String =
+        MyI18n.pluginName(context.localization.locale.value)
+}
+
+// 绑定后的只读视图，不要求调用者再次传 Context。
+val name = context.manifest.displayName
+val description = context.manifest.description
+val icon = context.manifest.icon
+```
+
+MyI18n 是作者自己的库示意，不是 SDK 新增 i18n。未实现字段走默认；没有实现也能发布。作者实现只提供展示值，不实现 id/version/依赖等加载事实。`context.manifest` 的公开只读视图（与作者回调接口分开）保留静态字段，并给出非空显示名、可空简介、可空的精确包资源图标引用；视图图标已绑定资源 owner，不把裸 id 留给 UI 用当前版本重新解析。AccessiblePlugin.manifest 复用同一视图合同，绑定目标插件自己的 Context，不能传访问者的 Context 冒充目标。读取静态属性或枚举 available 不触发展示实现/业务构造。
+
+**发现与唯一产物。** SDK 从作者本插件声明中识别显式实现 PluginManifest 的具体 object/class，允许零个或一个入口；多个入口需作者消除歧义，不能扫描依赖 JAR 自动选一个。复用原生成 factory 及既有构造能力，不新增 manifest 注解、Operation 标记或专用 DI。SDK 在唯一 plugin.conf 内记录入口的 module 与生成 factory 精确引用，构建无关核心接受同一事实；Gradle 不另造一份注册 DSL。新增可选 presentation 区只承载此入口及可选静态缺省 displayName/description/icon 引用，不重复发布目录；没有入口/静态缺省时旧包自然继续工作。可选静态缺省只写一次，动态作者无需额外维护同义字符串或翻译表。具体 schema/入口生成接线在实施批次落实，本轮不修改 schema 或生成器。
+
+**求值与失败。** Host 先显示静态缺省，displayName 最终回退 release.artifact；description 最终为 null，icon 最终用 Host 通用图标。加载前、被禁用或上下文不可准备时均可完成管理与冲突选择。只对现有加载路径能够提供精确目标 Context 的入口求值；若其构造依赖仍需选择，不为显示名称发起另一个选择循环，不构造整套业务 Operation、不自动启用插件。待原准备完成再刷新动态信息。动态回调在既有 presentation owner 的后台工作中调用，不在 Compose 重组或 UI 主线程执行；静态页面及选择按钮不等待其完成。字段 null/空名称/普通异常只令该字段回退，取消沿既有机制传播；不能保证强行中断不合作的第三方代码，不增加超时、后台重试或常驻管理器。初始化未完成/回调重入读取自身展示字段时给静态缺省，不递归触发新求值；读取 context.manifest 的静态身份不受影响。
+
+视图显示最近一次属于本精确 Context 与当前 locale 的结果，尚无结果时为静态缺省。Host 复用既有 locale StateFlow 在页面/Context owner 内重新求值三项；语言变化后立即使用缺省直至新结果完成，旧语言迟到结果不覆盖新结果，插件更新的迟到结果同样不能覆盖另一安装。作者可用自己的 i18n 实现返回文字，不强制提供 Host 资源 key、不自动翻译、不要求框架理解作者的 locale 库；框架只传递 Context 的既有 locale 输入。首批不承诺插件任意内部状态变化会自动推送刷新。
+
+**所有权与图标。** 展示实现/Context 只随原 owner 或普通对象引用持有，不放全局 provider/Class/闭包缓存；发布到 UI 的是文本与已绑定的图标资源值。图标沿既有 files 打开精确包资源，复用页面图像解码与流关闭，不引入独立图标仓库/下载器；读取或解码失败用通用图标。旧视图/图标引用继续保留原材料，禁用或更新不使已持有对象强制失效；管理页新捕获视图才采用新安装。普通名称、翻译或图标变化不改变选择键、候选资格、Class 身份或冻结绑定。动态展示值不是新的加载权威，简介也不是 Host 对功能/性能/兼容性的背书。
+
+**最小接线顺序及范围。** 先在原 SDK/唯一 plugin.conf 增加可选实现入口和只读视图；再接原 Context factory、精确 files/locale 与共享 presentation；最后原管理页和冲突页共用展示投影。原位删除管理页固定 `name = artifactId` 作为唯一名称的接线，保留 artifactId 缺省；撤掉 UI 文档 tag 提案及冲突页默认合同/方法墙。原已有 Operation.displayNameKey 的其它消费者不在本轮批量删除。description 只进插件详情，icon/name/version 用于候选列表；不扩展 releaseNotes、菜单、设置、生命周期回调或第二 i18n 框架。设计验收反例为：名称 getter 依赖尚未裁定的 Operation、切语言时旧请求迟到、同名不同版本图标晚读取；这些情形均不得改变候选/冻结或阻止用户选择。后续获准实施后只在 Diagnose 原链补展示新增差异的必要验证，不重跑已通过基础运行门。
 
 `plugin.operations.available()` 返回该精确插件的公开 Operation 描述（声明身份、合同、class/object/函数形态与可展示签名），不执行构造/factory、激活或 native 业务代码。描述枚举包括尚需 Host 准备的项，描述存在不等于可执行；不是 `List<Any>`。单项描述不含 Host 候选选择图。`plugin.operations.resolve<T>()` / `resolveOrNull<T>()` 表达从该精确插件取得类型 T，复用已有构造/注入及类型化函数 bind 入口；不会转到其他插件，插件内同合同多个发布项仍交 Host 精确选择。未知类型只能浏览描述，不新增按字符串反射调用任意方法的通用分发器。
 

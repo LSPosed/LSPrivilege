@@ -18,7 +18,11 @@ flowchart LR
   Refs --> Host[原 Host 可见性与精确准备]
   Manifest[唯一 plugin.conf / 原声明目录] --> Host
   Host --> Objects[PluginContext 可访问插件对象列表]
-  Objects --> Info[只读 manifest / Operation 描述]
+  Objects --> Info[统一只读 manifest / Operation 描述]
+  Manifest --> View[Context manifest 静态缺省]
+  Presentation[可选 PluginManifest / 插件自有 i18n] --> View
+  View --> Info
+  View --> User
   Host --> Provenance[describe / describeAll 原引用与实际实现来源]
   All[resolveAll 完整类型化集合] --> Host
   Objects --> Scoped[指定插件的类型化 Operation 获取]
@@ -28,7 +32,7 @@ flowchart LR
   Management[插件管理页 依赖与实现] --> Choice
   RunEntry[运行页就地需选择提示] --> Choice
   Choice --> Group[同域同 caller 精确候选分组]
-  Group --> User[双主题一起选择 / 差异项逐项选择]
+  Group --> User[双主题选择插件 / 必要差异展开]
   User --> Recheck[原选择记录 / revision 重验]
   Recheck --> Host
   Host --> Return[返回来源 / 用户另行开始运行]

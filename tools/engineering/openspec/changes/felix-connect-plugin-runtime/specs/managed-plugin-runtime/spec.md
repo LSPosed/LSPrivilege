@@ -338,6 +338,38 @@ Class, object and function Operations SHALL bind to the frozen caller selection 
 - **THEN** Host preparation handles ambiguity or invalid exact selection before the affected business entry is delivered; type failures block that preparation and construction failures remain failures rather than null or fallback
 - **AND** no missing implementation forces execution of its optional factory during discovery
 
+### Requirement: Optional plugin presentation shares the manifest view
+
+Plugins MAY provide displayName, description and icon using their own i18n and exact Context. Context.manifest and accessible-plugin manifests SHALL share a read-only view. Static identity and loading facts SHALL remain authoritative in plugin.conf. Presentation SHALL NOT change bindings or eligibility.
+
+#### Scenario: Optional author implementation
+
+- **WHEN** a plugin declares a PluginManifest implementation
+- **THEN** SDK SHALL record its unique optional entry through existing generation and packaging in plugin.conf
+- **AND** authors SHALL NOT need a second descriptor or mandatory Operation documentation
+
+
+#### Scenario: Missing or unavailable presentation
+
+- **WHEN** no presentation implementation is declared, it is not ready, a field is absent, or ordinary evaluation fails
+- **THEN** Host SHALL keep management and selection usable using static defaults, ultimately release.artifact (artifactId) for the name, no description and a generic icon
+- **AND** Host SHALL NOT activate a disabled plugin or request Operation conflict choices merely to obtain its name
+- **AND** static manifest access and plugin enumeration SHALL NOT execute presentation code
+
+#### Scenario: Locale or installation changes during evaluation
+
+- **WHEN** a display result arrives for an older locale or a different exact Context/installation than the current view
+- **THEN** it SHALL NOT replace current presentation or alter selected exact identities
+- **AND** current-locale results SHALL use the plugin implementation rather than require a Host-specific translation registry
+- **AND** existing captured views and icon resources SHALL retain their original material ownership
+
+#### Scenario: Choose by plugin presentation
+
+- **WHEN** Host presents an unresolved selection
+- **THEN** the main choices SHALL use plugin icon, displayName and version; description belongs to plugin details
+- **AND** contract signatures and implementation diagnostics SHALL be secondary details, except the minimal discriminator needed to distinguish otherwise identical options
+- **AND** multiple eligible implementations within one plugin SHALL NOT be silently reduced to the first implementation
+
 ### Requirement: Accessible plugin objects preserve Host ownership
 
 PluginContext SHALL expose captured accessible plugin objects with read-only manifest and Operation access, preserving direct resolve/resolveOrNull. Objects SHALL retain exact installation identity without exposing Host graphs, selection plans or global inventory.
