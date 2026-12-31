@@ -59,6 +59,27 @@
 
 审查时沿原交付说明所选两侧组件和必要差异即可，不新增映射账本。结合实际两主题效果核对共享动作／状态是否一致、各自 token／布局是否合理；不因上游长检查表而扩大测试范围，也不把其评分当作本项目的新门禁。
 
+## component 使用约定：来源与本地组合经验
+
+以下约定落实既有组件边界，不新增门禁或设计系统。区分三种依据，不能把本地归纳称为 KernelSU 官方规范。
+
+- **上游库规则／实际 API**：Miuix 的 [groups](../../tools/engineering/skills/vendor/miuix/references/groups.md) 明确分开组标题、卡片和行，并计算父级内边距；Material 的 [组件参考](../../tools/engineering/skills/vendor/material-3/references/component-catalog.md) 区分 List 与 Card。以项目解析版本为准：Miuix 0.9.5-rc07 的 Scaffold 默认 surface，Card 默认 surfaceContainer；原生列表行自带内容边距，不能假设 ListItem 就是完整圆角卡片。
+- **KernelSU 源码／提交证据**：固定引入版本 [SettingsMiuix](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/settings/SettingsMiuix.kt) 用 Card 承载 preference 行；[a81201f](https://github.com/tiann/KernelSU/commit/a81201f368c690da503d8bb8bde4a69d7605b8f3) 修圆角与点击层级，[68fc357](https://github.com/tiann/KernelSU/commit/68fc357f4fb377be6b135d9c4c8c0b62b706eb8b) 区分卡片外边距、内容内边距和末行留白，[5aea275](https://github.com/tiann/KernelSU/commit/5aea275e8ab1c58d87b86f453adf7edf37e5ad58) 成对修正容器与前景颜色。这些是具体实现证据，不是集中发布的组件使用规范。
+- **本地组合经验**：以下职责来自本项目安装助理／详情页的实际问题及修正，适用于现有 component，不要求所有页面长成同一外观。
+
+| 组件／层级 | 自己负责 | 调用方避免 |
+| --- | --- | --- |
+| Page | 不透明页面底色、顶部／底部区域；Miuix 页面使用 surface 与卡片 surfaceContainer 配对 | 用同色 background 抹平卡片层级，或给每张卡硬补描边 |
+| PluginInformationGroup | 组标题、卡片形状／背景；普通 content 的内容边距；rows 槽不重复加水平内容边距 | 在 rows 外再加一层内容 padding，或把整页装进组组件 |
+| PluginInformationContent | 混合行分组中的纯文本／说明内容边距 | 用任意 Spacer 或负 padding 抵消原生行缩进 |
+| CheckListItem／ChoiceListItem | 行内部文字／控件排列、点击和原生内容边距；ChoiceListItem 在 grouped 用法下继承分组底色 | 当成独立卡片；没有摘要仍传空 supportingContent |
+| SelectionField | 默认自带卡片；嵌入组的用法只画选择行与菜单 | 在已有组内再嵌套一个独立卡片 |
+| PluginInformationDisclosure | 展开按钮语义与本层文字起始线；展开内容仍由相应内容组件负责 | 为追求同像素外观混用另一主题控件，或重复添加按钮的水平缩进 |
+
+实际用例以 `PluginInstallationScreen` 的插件信息＋安装选项、检查结果导航组和 `PluginDetailsScreen` 为参照。检查最终文字起始线：页面边距＋组内容边距＋行自带边距是叠加关系；同级标签、正文、无前导图标的行文字应对齐。标题、字段标签、字段值、操作入口各保留语义层级，不能全靠相同字号区分。
+
+视觉复核必须同时判断：外轮廓是否属于正确分组、卡片与页面是否有预期层级、点击反馈是否受圆角裁剪、首末项是否留白合理、空摘要是否占位、展开前后是否改变同级缩进。Material 卡内标题与 Miuix 卡外小标题可以不同；颜色融成一片、裸行漏容器、父子重复缩进不是正常主题差异。只核对本批受影响状态，不由此扩大测试矩阵。
+
 ## 用证据判断交付
 
 对本次改动选择最能暴露问题的内容与状态：例如长名称、多候选、部分失败或大字体，而不是无差别跑所有主题／语言／尺寸组合。双主题涉及的共同功能和本次视觉差异都要核对，复用有效证据。
