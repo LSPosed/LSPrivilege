@@ -15,7 +15,7 @@
 <!-- migrated-source: 043fdf6a Beads gl-75t description -->
 本节是迁入OpenSpec的现行设计/验收正文；Beads只保存执行状态、原批准和实际证据。历史来源仅作追溯。
 此前步骤12已获用户实施授权（当前新增批次暂停生产，见上文最新范围）：原位将 Android Host UI 接到已完成的非 UI 调用链；沿用下文 app/shared、Host Compose Multiplatform resources、plugin i18n、platform shells 与 feature/presentation 边界。Material/Miuix 共用业务命令和状态，页面不复制安装、选择、执行或回收逻辑，不新增管理机制。Desktop 产品仍属后继步骤13。实际进度和验证以 Beads gl-75t 为准。
-最新范围：安装助理、按入口 Operation 冲突选择及先前 UI 接线已经实施，批准与适用证据保留在 Beads。用户否定 gl-75t.13 上一版附属页面视觉，要求按固定 KernelSU ModuleRepoDetail 自述／版本／信息、Install／Flash、Template／AppProfile／TemplateConfig 重新设计。本轮只更新 [统一页面设计](host-pages.md#details)、[冲突子设计](operation-choice-ui.md)、双主题预览与 Beads，并做独立审查；不修改生产代码，不继承上一版的视觉验收或实施授权。共享 Host 合同不变，后续获准后原位替换并删除旧布局，不另开页面或管理链。
+最新范围：安装助理、按入口 Operation 冲突选择及先前 UI 接线已经实施，批准与适用证据保留在 Beads。用户否定 gl-75t.13 上一版附属页面视觉，要求按固定 KernelSU ModuleRepoDetail 自述／版本／信息、Install／Flash、Template／AppProfile／TemplateConfig 重新设计。本轮 [统一页面设计](host-pages.md#details)、[冲突子设计](operation-choice-ui.md) 与双主题预览已经独立审查并获用户实施批准；原位替换并删除旧布局，保持共享 Host 合同，只在 AVD 验证受影响页面，不另开页面或管理链。上一版视觉验收不作为新布局验收。
 Operation 选择继续每合同当前值总览→单项临时选择→完成回填→统一保存，contract 名、插件包标识与版本默认可见，无独立隔离域 Tab。父合同的 PluginInfo／context.manifest 继续负责展示来源；详细字段与行为只在上述子设计维护。
 原始来源（已归档/承接）：docs/archive/20261121-1301-backend-root-execution-unification-plan.md#p-ui-core-001
 
