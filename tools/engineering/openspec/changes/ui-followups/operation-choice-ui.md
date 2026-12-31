@@ -1,6 +1,6 @@
 # Operation 冲突选择 UI
 
-状态：总览／单项选择与 Host 接线已有实现；`gl-75t.13` 重新设计页面表达，保持原已定交互。本轮只交设计与双主题预览，未批准实施；审查记录归 Beads `gl-75t.13`。
+状态：总览／单项选择与 Host 接线已有实现；`gl-75t.13` 重新设计页面表达，保持原已定交互。用户已批准按审定设计实施，只在 AVD 验证受影响页面；审查与证据归 Beads `gl-75t.13`。
 
 父设计：[KMP UI / gl-75t](design.md#record-gl-75t)、[Operation 访问与 Host 选择合同](../felix-connect-plugin-runtime/design.md#operation-access-and-host-choice)。本文件只细化页面、交互及 UI 接线，不改变域/caller/合同选择键、实例寿命或冻结语义。可选插件展示 API 的唯一合同见父设计的 [Manifest 展示信息](../felix-connect-plugin-runtime/design.md#plugin-manifest-presentation)。
 
@@ -128,7 +128,7 @@ MetadataReader                           ›
 
 一次只展示当前有效准备结果，不用长期持有加载器/业务对象来保活选择页。回退、多窗口结果过期与配置更新沿既有 owner/取消机制处理，不增加全局选择会话管理器。写入后产生的新准备读取新选择；已捕获 Context 不回读 live selection。
 
-## Vendor 页面组合（gl-75t.13 提案）
+## Vendor 页面组合（gl-75t.13 已批准）
 
 | 页面 | 默认内容 | 进入与返回 |
 |---|---|---|
