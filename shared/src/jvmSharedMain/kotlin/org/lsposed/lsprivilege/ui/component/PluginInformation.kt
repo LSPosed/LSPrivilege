@@ -1,12 +1,8 @@
 package org.lsposed.lsprivilege.ui.component
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import org.jetbrains.compose.resources.stringResource
@@ -93,14 +89,16 @@ fun PluginInformationDisclosure(title: String, modifier: Modifier = Modifier, in
                 modifier = Modifier.semantics { stateDescription = state },
                 contentPadding = PaddingValues(horizontal = if (inGroup) 0.dp else 16.dp, vertical = 8.dp),
             ) { androidx.compose.material3.Text("$title · $action") }
-            UiMode.Miuix -> top.yukonga.miuix.kmp.basic.Text(
-                "$title · $action",
-                modifier = Modifier.heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClickLabel = action) { expanded = !expanded }
-                    .semantics { stateDescription = state }
-                    .padding(horizontal = if (inGroup) 0.dp else 16.dp).wrapContentHeight(),
-                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
-                color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary,
+            UiMode.Miuix -> top.yukonga.miuix.kmp.basic.TextButton(
+                text = "$title · $action",
+                onClick = { expanded = !expanded },
+                modifier = Modifier.semantics { stateDescription = state },
+                minHeight = 48.dp,
+                insideMargin = PaddingValues(horizontal = if (inGroup) 0.dp else 16.dp, vertical = 8.dp),
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors(
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    textColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary,
+                ),
             )
         }
         if (expanded) content()
