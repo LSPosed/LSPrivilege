@@ -1,6 +1,6 @@
 # Operation 冲突选择 UI
 
-状态：总览／单项选择与 Host 接线已有实现；`gl-75t.13` 重新设计页面表达，保持原已定交互。用户已批准按审定设计实施，只在 AVD 验证受影响页面；审查与证据归 Beads `gl-75t.13`。
+状态：总览／单项选择与 Host 接线已有实现；`gl-75t.13` 重新设计页面表达，保持原已定交互。上一版视觉已被用户否定，本轮仅重新设计与预览，等待新方案确认，不修改生产代码；审查与证据归 Beads `gl-75t.13`。
 
 父设计：[KMP UI / gl-75t](design.md#record-gl-75t)、[Operation 访问与 Host 选择合同](../felix-connect-plugin-runtime/design.md#operation-access-and-host-choice)。本文件只细化页面、交互及 UI 接线，不改变域/caller/合同选择键、实例寿命或冻结语义。可选插件展示 API 的唯一合同见父设计的 [Manifest 展示信息](../felix-connect-plugin-runtime/design.md#plugin-manifest-presentation)。
 
@@ -8,7 +8,7 @@
 
 当前 `PluginSelectionDirectoryScreen`、`PluginEntryScreen`、`PluginEntryViewModel` 已接通 Host 目录、精确入口准备、候选检查与统一保存。`gl-75t.12` 已把插件选择入口移入插件页更多菜单，不恢复旧列表常驻大行；卡片 Action 仍是选 AttackDefinition 并导航，不代替 Host 冲突选择。
 
-本轮选择：保持目录→contract 总览→单项候选的正常子页；按 KernelSU vendor Settings 分组／选择页惯例重新组合 component。移除当前总览每行常驻 publicationId 和目录整块拼接的多层身份长文本，但不隐藏完整包标识、版本及实际同名歧义需要的最短身份。没有全局冲突扫描、批量套用策略、自动推荐或新的隔离域 Tab。Host 的非 UI 判定和已捕获对象寿命不变。
+本轮选择：保持目录→contract 总览→单项候选的正常子页；直接采用固定 KernelSU vendor 的 Template 列表、AppProfile／TemplateConfig 当前值行和选择列表结构，重新组合 component。移除当前总览每行常驻 publicationId 和目录整块拼接的多层身份长文本，但不隐藏完整包标识、版本及实际同名歧义需要的最短身份。没有全局冲突扫描、批量套用策略、自动推荐或新的隔离域 Tab。Host 的非 UI 判定和已捕获对象寿命不变。
 
 范围：当前 Host 已知的功能入口及既有选择记录；普通 Operation 与需要单选的 SINGLE contribution 复用该选择交互。MULTIPLE / resolveAll 不改为用户勾选子集。插件可访问对象 API、未知动态请求的分析能力、独立域管理界面均不属于本 UI 批次。
 
@@ -128,7 +128,7 @@ MetadataReader                           ›
 
 一次只展示当前有效准备结果，不用长期持有加载器/业务对象来保活选择页。回退、多窗口结果过期与配置更新沿既有 owner/取消机制处理，不增加全局选择会话管理器。写入后产生的新准备读取新选择；已捕获 Context 不回读 live selection。
 
-## Vendor 页面组合（gl-75t.13 已批准）
+## Vendor 页面组合（gl-75t.13 重新设计，待确认）
 
 | 页面 | 默认内容 | 进入与返回 |
 |---|---|---|
@@ -138,7 +138,9 @@ MetadataReader                           ›
 
 不恢复同时展开所有合同候选的单选长列表，不添加“这些合同使用同一插件”等抽象批量文案。contract 名保持默认可见，实际无译名直接用原名／ID；长 ID 换行而不是省略到无法区分。没有候选时明确不可选并允许返回；候选或 revision 失效时保留实际失效提示并提供原刷新，不能悄悄换成同名新版。已保存但重新准备仍有其它待选项时，显示下一次真实请求，不声称已经可运行。
 
-**component 对照**：目录／总览用 `PluginInformationGroup(rows=...)` 承载 `ChoiceListItem(grouped=true)`，单项候选也由组容器承载原生选择行，不把裸 ChoiceListItem 当圆角卡片。返回栏、底部 ActionButton、WarningCard 与 `PluginInformationDisclosure` 沿共享封装；Material 的 tonal/segmented 形状与 Miuix 的 Card／原生选择反馈分别保持。页面不再自行拼长字符串形成“所有信息同一字号”的行；必要复合文本能力补在现有通用行，不能复制一套页面控制器。
+**具体上游映射**：固定 `747fc27a` 的 TemplateMaterial 185–261 为分段列表，TemplateMiuix 的 TemplateItem 为对象卡；目录采用这个对象列表层级，去掉无关模板操作。AppProfile／TemplateConfig 用配置项和当前值打开单选，作为总览依据；本地 contract 名是配置项，插件名及包标识／版本是当前值。候选借其 Material SingleSelectDialog 与 Miuix GlassDropdownPreference 的原生选择行，因已定全页与长身份而放入既有子页；不是上游已经提供 Operation 冲突页。上游未匹配时回退首项和确认后即时应用不能照搬，本地仍允许待选择并保留临时值、草稿、统一保存。
+
+**component 对照**：目录按对象列表，overview 按连续 preference 行，避免每条 contract 一个独立大卡；Material 分段圆角由组／首末行承担，Miuix 同组 Card 承载行。复用现有列表／选择与组槽，必要的共享行能力只在 component 原位补齐。返回栏、底部 ActionButton、WarningCard 与 `PluginInformationDisclosure` 沿共享封装；Material 的 tonal/segmented 形状与 Miuix 的 Card／原生选择反馈分别保持。页面不再自行拼长字符串形成“所有信息同一字号”的行；必要复合文本能力补在现有通用行，不能复制一套页面控制器。
 
 ## Host 与 UI 接线边界
 

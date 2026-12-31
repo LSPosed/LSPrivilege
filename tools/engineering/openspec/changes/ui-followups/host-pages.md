@@ -4,7 +4,7 @@
 
 ## 范围与授权
 
-本文件承接步骤12／gl-75t 的 Host 页面合同。此前页面与插件管理各批实施／验证见 Beads 原任务；不因正文保留早期调研而撤销已批准结果。**当前 gl-75t.13 已获用户实施批准：按已审设计原位替换插件详情、安装／升级助理和冲突解决页，保持 Host 业务与已定交互，只在 AVD 验证受影响页面。** 不重开已完成插件主页，也不混入其他页面重排。
+本文件承接步骤12／gl-75t 的 Host 页面合同。此前页面与插件管理各批实施／验证见 Beads 原任务；不因正文保留早期调研而撤销已批准结果。**当前 gl-75t.13 已重新打开：用户否定上一版视觉方案，要求按 KernelSU 现成页面重新设计、更新 OpenSpec／Beads、提交双主题预览和独立审查；本轮不修改生产代码。** 上一版实施与 AVD 功能证据保留为历史事实，不作为新方案视觉验收或继续实施的批准。 不重开已完成插件主页，也不混入其他页面重排。
 
 模式为 CDA EVOLUTION、Impeccable Operate。保留 KernelSU 的大状态卡＋图标、模块卡片、工具入口及更新交互；保留现有 Material/Miuix 各自组件风格，统一信息和行为。Android 优先，Desktop actual仍在步骤13。本页不设计执行攻击算法、服务器、第三方商店协议、后台自动升级、迁移或新的实例管理层。完整原步骤12的日志、结果和导出责任继续保留，不因本轮页面设计自动关单。
 
@@ -74,36 +74,40 @@
 - 下拉一开始即有可见反馈，网络开始立即进入刷新反馈。先用PullToRefresh官方topAppBarScrollBehavior协调滚动，移除重复nestedScroll接管；上游延迟不冒充本地状态bug。若rc07仍不能达到反馈时机，原位在component中用同库的现成指示器随已有pull progress/isRefreshing展示，复用原刷新手势与状态，不fork库、不新增第二刷新状态机、不加延时；实施时只比较这一差异。
 - 卸载成功即从可用列表移除；后台材料回收沿原冻结责任。失败保留卡片。撤出不等于立即删除仍被引用的类、资源或native材料。
 
-### 附属页面重设计（gl-75t.13，已批准实施）
+### 附属页面重设计（gl-75t.13，设计待确认）
 
-用户已确认方案／预览及独立设计审查，批准以 KernelSU vendor 页面为基底原位实施详情、安装／升级助理和冲突解决页；保留双主题和已定交互，不改 Host 业务逻辑。本轮沿用固定 vendor `747fc27a73651f152578496f953ee0efb6787919`，不把更新上游当成前置任务。
+本轮取代上一版将三类页面统一成信息卡列表的展示方案；尤其撤回作者自行加入的“不引入 README／Releases tab”限制。采用固定 vendor `747fc27a73651f152578496f953ee0efb6787919` 的具体页面结构，不升级上游、不新建 UI 管理层。旧实现 `4659999e` 尚在生产源码中，本轮仅修订设计；后续获准后在原 screen 内替换并删掉旧布局。
 
-| 页面 | 上游依据 | 本地保留／改变 |
+| 页面 | 直接采用的上游结构 | 本地适配与保留 |
 |---|---|---|
-| 插件详情 | ModuleRepo 的对象信息层级、Settings 的信息分组 | 保留完整 manifest 信息及按需 Context；不引入 README／Releases tab，不为展示初始化运行环境。 |
-| 安装／升级助理 | Install 的选项与条件展开、Flash 的提交状态与结果 | 使用原 Host 检查与部分完成语义；主确认区固定在 Page.bottomBar，这属于本地长批次适配，上游 Install 的下一步随正文滚动。 |
-| 冲突解决 | Settings 的分组行与选择控件 | KernelSU 没有等价 Operation 冲突业务；原 contract 总览→单项候选→统一保存保持不变，具体正文仍在 [冲突子设计](operation-choice-ui.md)。 |
+| 插件详情 | ModuleRepoDetail 的插件名顶栏＋自述／版本／信息三标签＋HorizontalPager；Material 为 ExpressiveTabRow，Miuix 为 GlassSegmentedTabRow | 自述用现有 description；版本用实际已安装精确版本；信息用现有 manifest／Context。没有远端 README、发行说明或下载动作时不编造，不引入新的 manifest 字段。 |
+| 安装／升级助理 | Install 的选项列表与随选择展开的配置；提交／结束采用 Flash 的状态、输出主体及后续动作层级 | 原精确替换／并存、检查、风险确认和部分完成不变。固定底部确认是已定本地偏差，上游 Install 下一步随正文滚动；Flash 的 shell 输出不移入，没有日志就展示真实逐项结果。 |
+| 冲突目录 | Template 的对象列表；Material SegmentedItem／SegmentedListItem，Miuix TemplateItem Card | 对象换成现有可配置入口，保留实际来源及范围；不搬入模板新增／导入等无关操作。 |
+| 冲突总览与候选 | AppProfile／TemplateConfig 的“配置项→当前值→打开选择”结构；Material SingleSelectDialog、Miuix GlassDropdownPreference 的选择行视觉 | 因包名／版本长且已定为子页，候选沿用全页；每个 contract 只显示当前值。绝不照搬上游默认第一项或即时写入，仍临时选择→完成回填→总览统一保存。 |
 
-**共用页面骨架**：正常二／三级 Page、不透明页面底色、BackTopBar；子页不带主导航栏。页面从 component 拼，内容组负责圆角和底色，行负责内部边距，禁止裸行冒充卡片或每条字段单独套卡。Material 沿现有 tonal/segmented 表面与 typography，Miuix 沿 Card／组外小标题；不强求两者像素相同。固定底栏只用于确有提交的助理与冲突总览／候选，正文避让由 Page 槽和系统 inset 计算；详情没有空底栏占位。按压反馈同样受原生形状裁剪。
+**页面与组件边界**：详情保留上游大标题／滚动栏／标签页结构，安装和选择沿各自上游结构，不再强制共用一张“信息页”模板。页面在 screen 组合 component；既有 Page／BackTopBar／列表、选择、按钮与披露能力优先复用；当前未找到可直接使用的共享详情标签栏，按上游两份标签栏在 component 补双主题薄封装，不把整页塞进 component。Material 的分段列表与 tonal 表面、Miuix 的分组 Card 与玻璃标签栏各自保持，不只是同一 HTML 换颜色。容器决定圆角和底色、行决定内容起始线、Page 只计算一次 inset；无空图标槽、嵌套大卡或逐行手工补 padding。
 
-**本轮预览**：[三页双主题交互预览](/Users/nickji/.codex/visualizations/2026/12/22/01a2a00e-89d0-76e1-bfcd-bfb833e18d4b/plugin-secondary-pages.html)。外部场景控件只为检查草稿、未知／阻断和部分完成，不属于产品界面；页面内部只显示实际用户任务所需信息。
-
-**实现状态**：本轮已原位替换详情、安装助理和冲突目录／编辑页，复用已有 Host 候选、安装检查／提交、选择草稿、精确导航及 component。详情 Action 与列表共用原选择回调，通过既有导航结果通道返回执行页。实际 AVD 证据与非作者复核归 Beads gl-75t.13；早期 HTML 预览仍只作设计参照，不代替原生页面证据。验证限受影响页面，不重开解析／冻结／运行能力资格。
+**本轮预览**：[三类页面双主题交互预览](/Users/nickji/.codex/visualizations/2026/12/22/01a2a00e-89d0-76e1-bfcd-bfb833e18d4b/plugin-secondary-pages.html)。只为设计近似；场景和主题控件放设备框外。模拟兼容候选、检查结果或额外版本明确注明，不能当成 Host 事实。
 
 <a id="details"></a>
 
-## 插件详情：信息页，不是原始对象转储
+## 插件详情：自述／版本／信息
 
-正常二级页面，有返回栏；不弹大对话框，不另加主Tab。名称只在主识别区完整出现，顶部用“插件详情”，滚动折叠后可沿既有栏行为显示名称，不叠加两行同字号大标题。图标只在有真实资源时占位；没有图标不留64dp空框。
+从插件卡片进入正常二级页面；返回恢复插件列表位置，无主导航栏。顶部直接使用插件名，沿 ModuleRepoDetail 大标题折叠，不再叠加“插件详情”标题和概览大卡。三标签可点击切换／横向翻页，分别保存阅读位置；返回只退出详情，不把翻过的标签逐个压入导航栈。页面始终绑定同一精确安装 key，标签切换不重新准备插件。
 
-**默认阅读顺序（gl-75t.13 已批准）**：
+| 标签 | 内容与真实来源 | 动作与边界 |
+|---|---|---|
+| 自述（默认） | 现有 PluginInfo／manifest 的 description 正文，按原本地化优先级；直接阅读，不再把说明塞进信息卡。没有 README 文件接口、Markdown 正文合同、远程文档或作者未提供的章节。短说明就保持短，不编使用教程来填空。 | 原“打开”／Action 在详情共用的紧凑底部操作区，只在实际贡献存在时显示；一个直达、多个菜单，停用沿原提示，Action 只选定义并转执行页。没有操作不留按钮占位。 |
+| 版本 | 当前精确安装的 versionName 与 Long versionCode，当前项有明确标识；同 group:artifact 的其它实际已安装版本按 versionCode 排序，同 code 用稳定精确身份区分，平台／variant 不同需默认可见。只有一版仍展示真实一条。 | 点其它已安装版本进入它的精确详情，沿原导航返回；不替换正在运行的对象、不改已保存选择。无可靠 catalog／changelog 不显示虚构历史或“最新”；本轮不新增联网、更新或卸载入口。 |
+| 信息 | 上游 InfoPage 的分组信息行：ID、完整包标识、名称、作者、版本名、版本号、平台、可选更新地址；能力、运行环境及技术身份按下文披露。 | 完整包标识可复制，长值换行；不把信息都放入等权大卡，也不显示原始对象转储。缺少可选更新地址就不留空行。 |
 
-1. **插件概览**：名称、版本名与版本号、作者、已启用／已停用；完整简介直接阅读，不再套一个“描述”标题大卡。身份信息只展示一份，不在概览和后续信息组重复版本／作者。
-2. **实际操作**：仅有贡献才出现“打开”或 Action；沿原单入口直达／多入口菜单与停用提示，不创建另一个动作控制器。Action 只跳转执行页并选中定义，不自动运行。详情已与列表复用同一 Action 结果处理，选择后进入执行页，不自动运行。
-3. **插件信息**：ID、完整包标识（可复制）、平台，以及存在时的更新地址；不把更新地址藏到技术身份后面，也不新增联网检查按钮。长包名／URL自然换行，复制反馈用现有机制。
-4. **提供的功能**：默认一条可展开行，展开原静态 Operation／contribution 声明，不为名称构造业务对象；没有声明不造空列表或写“作者未提供”代替真实空集合。
-5. **运行环境**：默认“尚未准备”或已捕获环境的简短实际范围；展开后展示实际 domain、进程 UID、module、locale。不能将 Host 当前进程冒充插件已捕获 Context。仅现有 PluginContextUi 的事实可显示，服务正文、私有路径与用户数据不展示。
-6. **技术信息**：精确发行版本、模块清单、安装身份等放一个带圆角容器的展开组；不在主阅读区铺长摘要。沿已有精确 key 定位，安装撤出后显示不可用并返回，不转到新版同名插件。
+**身份与操作**：自述只显示正文；底部操作区随三个标签共用，不因切页丢失入口，无实际操作时完全隐藏。信息字段在信息页集中展示，名称在标题中承担导航识别，不另做重复概览。版本页的版本是比较对象，信息页的版本是当前对象字段，两者不在同一屏重复铺陈。精确安装撤出后显示不可用并允许返回，不自动跳同名新版；版本列表只读现有管理快照，不把依赖材料当成用户已安装版本。
+
+**信息页的披露**：
+
+- “提供的功能”展开原静态 Operation／contribution 声明，不为名称构造业务对象；空集合不造空组。
+- “运行环境”默认显示真实“尚未准备”或已捕获环境概况；展开仅现有 PluginContextUi 的 domain、UID、module、locale。不将 Host 进程或当前新环境冒充原捕获环境，不展示私有路径／用户数据。
+- “技术信息”容纳精确安装身份、模块清单等；组件承担展开内容的圆角、背景和缩进。保留原回调和可复制信息，不新增初始化／刷新运行环境命令。
 
 | 页面字段 | 权威与默认值 | i18n |
 |---|---|---|
@@ -182,16 +186,16 @@ versionCode 按用户最新裁定为必填 Long，统一决定升级／降级，
 
 ### 完整页面与交互流程
 
-**gl-75t.13 展示修订已批准，业务规则保持上文已批准合同。** 不增加持久步骤状态或新的助理管理器，阶段直接来自 `PluginInstallationUiState.phase`。来源仅在批次共同时显示一次；混合来源在各候选中显示，不隐去真实差异。
+**gl-75t.13 当前展示修订待确认，业务规则保持上文已批准合同。** 按上游 Install 的“选择项—条件选项—下一步”阅读顺序组织，删除上一版顶部概览卡／检查卡／字段卡叠加结构。一个候选的身份和选项组成一个连续区域，选项用原生行，不把每条字段独立装卡。 不增加持久步骤状态或新的助理管理器，阶段直接来自 `PluginInstallationUiState.phase`。来源仅在批次共同时显示一次；混合来源在各候选中显示，不隐去真实差异。
 
 | 阶段 | 正文 | 主操作与返回 |
 |---|---|---|
 | 准备材料 | 保留标题与读取状态；失败用实际原因及原重试入口 | 沿原取消，尚无确认按钮。 |
-| 选择安装内容 | 每个候选一组：名称、包标识、新版本名／versionCode；勾选安装、当前版本→新版本、替换目标／同时保留、安装后启用。多旧版用原 SelectionField 明确精确目标；同名同版本时追加最短身份，不默选第一项。 | 底部“检查安装影响”；空选择不可检查。返回／稍后取消本次未提交选择，不影响已安装项。 |
+| 选择安装内容 | 沿 Install 选项布局，每个候选先显示勾选、名称、包标识和新版本；选中才展开当前版本→新版本、替换目标／同时保留、安装后启用；未选项摘要仍可读。多旧版用原 SelectionField 明确精确目标；同名同版本时追加最短身份，不默选第一项。 | 底部“检查安装影响”；空选择不可检查。返回／稍后取消本次未提交选择，不影响已安装项。 |
 | 检查中 | 保留所选摘要与检查状态，不将全页换成空白；控件暂不可修改 | 原取消可用，不伪造进度百分比。 |
-| 检查完成 | 当前选择保持可见；顶部只给一个最重要结论，下方三条详情入口：“安装影响”“Operation 与合同变更”“依赖变化”，数量来自原结果条目，不把逐合同检查条目数写成功能数；同时保留已检查范围／未知项。零变化不造大量空卡。 | 无材料错误才允许确认。有风险显示“仍然安装／替换”及实际影响，不写“全部兼容”。改任一选项即沿原逻辑使检查失效并回到“检查安装影响”。 |
+| 检查完成 | 当前选择保持可见；在同一选项正文之后只给一个最重要结论，下方紧凑导航行：“安装影响”“Operation 与合同变更”“依赖变化”，数量来自原结果条目，不把逐合同检查条目数写成功能数；同时保留已检查范围／未知项。零变化不造大量空卡。 | 无材料错误才允许确认。有风险显示“仍然安装／替换”及实际影响，不写“全部兼容”。改任一选项即沿原逻辑使检查失效并回到“检查安装影响”。 |
 | 材料不满足 | 明确“无法安装”和具体受阻项；其它已知信息可读 | 不提供风险绕过；取消受阻项或换材料后重查。 |
-| 提交中 | 当前提交状态与逐项已完成事实，沿原安装 owner | 只保留原取消安装能力；返回离页不冒充取消，也不撤销已接受命令。 |
+| 提交中 | 沿 Flash 的输出主体布局展示当前提交状态与逐项已完成事实；不复刻终端、不假造日志，沿原安装 owner | 只保留原取消安装能力；返回离页不冒充取消，也不撤销已接受命令。 |
 | 完成／部分完成 | 名称＋每项结果；未完成项保留已发布／启用／加入范围的真实事实与展开原因，不能只写红色“失败”或“全部完成” | “完成”与原可用重试动作；重试沿现有命令核对已完成部分，不重造回滚／恢复机制。 |
 
 检查详情仍是同一助理的普通子页，返回保留勾选／目标和有效检查。第一屏显示能决定是否继续的信息；逐合同 before/after、精确 key 和原始诊断放详情中，不隐藏已确定的不可用或未知结果。声明差异与影响不能混为一栏：声明删除但未被使用，不得显示整插件不可用。并存、降级、同版本替换和 APK 内置批次沿同一结构，按钮文案随真实 versionCode 关系改变。
@@ -294,9 +298,9 @@ Host新增页只组合component双主题入口；标题、正文、次级标识�
 
 ## 必要验收（结果与证据见 Beads，不以设计正文宣称 PASS）
 
-**gl-75t.13 的设计与实施证据边界**：设计阶段只检查页面／交互预览和正式合同一致性；实施已获批准，运行必要 APK 构建与受影响页面的 AVD 验证。预览必须可区分真实 manifest／声明和假设安装结果、兼容关系；不能把模拟结果写成 Host 资格。作者及独立审查实际查看两主题，不仅检查 DOM 文本。后续实施只验证被替换页面：
+**gl-75t.13 的设计与实施证据边界**：本轮只检查页面／交互预览和正式合同一致性，不运行构建或设备测试。旧版 AVD 功能证据不代表本轮结构获视觉认可；新方案待用户确认后才实施。预览必须可区分真实 manifest／声明和假设安装结果、兼容关系；不能把模拟结果写成 Host 资格。作者及独立审查实际查看两主题，不仅检查 DOM 文本。后续实施只验证被替换页面：
 
-- 详情真实无图标、长标识、尚无 Context，以及有实际入口时的原回调；默认信息可读、展开信息有容器，不触发新的准备。
+- 详情自述／版本／信息的实际层级、独立滚动位置与精确版本导航；无图标、长标识、尚无 Context 的字段正常显示，有入口走原回调。只验证新增标签／导航展示差异，不重复执行已通过的 Action 业务资格。
 - 助理代表性子集／替换目标变化使检查失效；材料硬阻断与允许确认的业务风险不同；部分完成显示原权威事实、重试不假装回滚。复用原 Host 检查证据，不重新跑依赖／冻结全套。
 - 冲突用不同 contract 候选集合、有效已有选择与待选混合场景：局部返回取消、完成回填、总览统一保存，候选失效走原刷新；不可将同名不同 publication 合并或把 MULTIPLE 改为单选。
 - 同一批受影响页面核对不透明背景、外组圆角、内部按压裁剪、字段换行、同级文字起始线、固定底栏避让和返回位置。已通过且未改动的行为不重复测试。
@@ -328,3 +332,5 @@ Host新增页只组合component双主题入口；标题、正文、次级标识�
 - 共用客户端依据：[OkHttp Calls](https://square.github.io/okhttp/features/calls/)；本体来源合同：[GitHub latest release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)。项目现有DisabledAppUpdateAdapter未联网，ReportTransfer.android仅ACTION_SEND，均不算新能力完成。
 
 - gl-75t.13 固定 vendor 对照：[Install Miuix](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/install/InstallMiuix.kt)、[Settings Material](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/settings/SettingsMaterial.kt)、[ModuleRepo Miuix](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/modulerepo/ModuleRepoMiuix.kt)。借用页面组织与原生组件，不引入其不同的安装／选择业务。
+
+- gl-75t.13 本轮结构依据（同一固定 SHA）：[ModuleRepo Material](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/modulerepo/ModuleRepoMaterial.kt#L481)、[ModuleRepo Miuix](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/modulerepo/ModuleRepoMiuix.kt#L1150)、[Install Material](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/install/InstallMaterial.kt)、[Flash Miuix](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/flash/FlashMiuix.kt)、[Template Material](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/template/TemplateMaterial.kt#L185)、[TemplateConfig Material](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/component/profile/TemplateConfigMaterial.kt#L53)、[TemplateConfig Miuix](https://github.com/tiann/KernelSU/blob/747fc27a73651f152578496f953ee0efb6787919/manager/app/src/main/java/me/weishu/kernelsu/ui/component/profile/TemplateConfigMiuix.kt)。
