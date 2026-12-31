@@ -11,7 +11,7 @@ sealed interface PluginManagementUiState {
     @Immutable
     data class Ready(
         val plugins: List<ManagedPluginUi>,
-        val invalidInstallations: List<String> = emptyList(),
+        val invalidInstallations: Map<String, String> = emptyMap(),
         val refreshing: Boolean = false,
     ) : PluginManagementUiState
 

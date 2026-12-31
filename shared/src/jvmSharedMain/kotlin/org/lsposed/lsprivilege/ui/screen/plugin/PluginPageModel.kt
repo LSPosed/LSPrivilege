@@ -28,7 +28,7 @@ sealed interface PluginPageContent {
     @Immutable
     data class Ready(
         val plugins: List<PluginModuleItem>,
-        val invalidInstallations: List<String> = emptyList(),
+        val invalidInstallations: Map<String, String> = emptyMap(),
         val refreshing: Boolean = false,
     ) : PluginPageContent
 

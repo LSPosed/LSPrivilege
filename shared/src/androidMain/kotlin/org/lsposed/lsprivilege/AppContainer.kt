@@ -936,7 +936,7 @@ internal fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiS
         is FeatureManagementDiagnostic.Corrupt -> return PluginManagementUiState.Unavailable(diagnostic.reason)
     }
     return PluginManagementUiState.Ready(
-        invalidInstallations = invalidDistributions.map { (archive, reason) -> "$archive: $reason" },
+        invalidInstallations = invalidDistributions,
         plugins = standardDistributions.flatMap { installed ->
             installed.releases.map { release ->
                 val identity = org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(installed.archiveSha256, release.identity)

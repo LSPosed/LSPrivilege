@@ -51,6 +51,9 @@ import org.lsposed.lsprivilege.plugin.host.PluginManager
 import org.lsposed.lsprivilege.plugin.host.PluginRunLauncher
 import org.lsposed.lsprivilege.plugin.host.StandardDomainRecord
 import org.lsposed.lsprivilege.shared.generated.resources.Res
+import org.lsposed.lsprivilege.shared.generated.resources.plugins_load_issue_details
+import org.lsposed.lsprivilege.shared.generated.resources.plugins_none_available
+import org.lsposed.lsprivilege.shared.generated.resources.plugins_empty
 import org.lsposed.lsprivilege.shared.generated.resources.home
 import org.lsposed.lsprivilege.shared.generated.resources.home_status_missing_configuration
 import org.lsposed.lsprivilege.shared.generated.resources.home_status_supported
@@ -64,6 +67,122 @@ import org.lsposed.lsprivilege.ui.viewmodel.SettingsViewModel
 @RunWith(AndroidJUnit4::class)
 class DiagnoseRunPagesDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<SharedComposeTestActivity>()
+
+    @Test
+    fun vendorPluginPageKeepsDiagnosticsBehindOneNoticeInBothThemes() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val application = compose.activity.applicationContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-vendor-page-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getApplicationContext(): Context = this
+            override fun registerComponentCallbacks(callback: android.content.ComponentCallbacks) = application.registerComponentCallbacks(callback)
+            override fun unregisterComponentCallbacks(callback: android.content.ComponentCallbacks) = application.unregisterComponentCallbacks(callback)
+            override fun getAssets() = instrumentation.context.assets
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
+            override fun getCacheDir() = root.resolve("cache").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").resolve(type.orEmpty()).apply { mkdirs() }
+        }
+        val launcher = PluginRunLauncher { error("List inspection must not execute a plugin") }
+        val bootstrap = AndroidPluginHostBootstrap(context, launcher)
+        bootstrap.importBundled()
+        val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
+        val manager = PluginManager(store)
+        val installed = manager.managementSnapshot().standardDistributions
+        val identities = installed.flatMap { archive -> archive.releases.map { InstalledFeatureIdentity(archive.archiveSha256, it.identity) } }
+        val diagnoseSha = context.assets.open("lsprivilege-plugins/archives/diagnose-1.0.0-android.zip").use {
+            MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { byte -> "%02x".format(byte) }
+        }
+        val diagnose = identities.single { it.release.artifactId == "diagnose" && it.archiveSha256 == diagnoseSha }
+        val key = "${diagnose.release}:${diagnose.archiveSha256}"
+        // One unreadable package next to real bundled plugins, through the original inventory and UI projection.
+        val rejectedAddress = "a".repeat(64)
+        val rejectedDirectory = Files.createDirectory(store.resolve("distributions").resolve(rejectedAddress))
+        val buildInfo = AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider")
+        val container = AppContainer(context, buildInfo, launcher)
+        val provider = ViewModelProvider(compose.activity, container.viewModelFactory)
+        val main = provider[MainScreenViewModel::class.java]
+        val settings = provider[SettingsViewModel::class.java]
+        val showApp = mutableStateOf(true)
+        val previousOrientation = compose.activity.requestedOrientation
+        fun capture(name: String) {
+            compose.waitForIdle()
+            val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+            try {
+                application.cacheDir.resolve("vendor-$name-${main.uiState.value.uiMode.value}.png").outputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } finally { bitmap.recycle() }
+        }
+        fun theme(mode: UiMode) {
+            compose.runOnUiThread { settings.setUiMode(mode.value); main.setSelectedMainPage(2) }
+            compose.waitUntil(30_000) { main.uiState.value.uiMode == mode }
+            compose.waitForIdle()
+        }
+        fun back() {
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+        }
+        try {
+            compose.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            compose.waitUntil(10_000) { compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT }
+            runBlocking { withTimeout(30_000) { container.initialize() } }
+            compose.runOnUiThread { settings.setUiMode(UiMode.Material.value); main.setSelectedMainPage(2) }
+            compose.waitUntil(30_000) { main.uiState.value.uiMode == UiMode.Material }
+            val owner = ContainerUiOwner(container)
+            compose.setContent { if (showApp.value) LSPrivilegeAppRoot(owner, buildInfo, main) }
+            val errorDetails = runBlocking { getString(org.lsposed.lsprivilege.shared.generated.resources.Res.string.plugins_load_issue_details) }
+            listOf(UiMode.Material, UiMode.Miuix).forEach { mode ->
+                theme(mode)
+                compose.onNodeWithTag("plugin.issues.open").assertIsDisplayed()
+                assertEquals(1, compose.onAllNodes(hasTestTag("plugin.issues.open")).fetchSemanticsNodes().size)
+                compose.onNodeWithTag("plugin.card.$key").assertIsDisplayed()
+                compose.onNodeWithText("org.lsposed.lsprivilege.firstparty:diagnose", substring = true).assertDoesNotExist()
+                compose.onNodeWithText(rejectedAddress, substring = true).assertDoesNotExist()
+                compose.onNodeWithTag("plugin.selection.directory").assertDoesNotExist()
+                capture("mixed")
+                compose.onNodeWithTag("plugin.issues.open").performClick()
+                compose.onNodeWithTag("plugin.issues.page").assertIsDisplayed()
+                compose.onNodeWithText(rejectedAddress, substring = true).assertDoesNotExist()
+                compose.onNodeWithText(errorDetails, substring = true).performClick()
+                compose.onNodeWithText(rejectedAddress, substring = true).assertIsDisplayed()
+                capture("issue-details")
+                back()
+                compose.onNodeWithTag("plugin.more").performClick()
+                compose.onNodeWithTag("plugin.selection.directory").performClick()
+                compose.onNodeWithTag("plugin.selection.directory.page").assertIsDisplayed()
+                back()
+            }
+            identities.forEach { manager.requestFeatureUninstall(it) }
+            runBlocking { container.refreshPlugins()?.join() }
+            val unavailable = runBlocking { getString(org.lsposed.lsprivilege.shared.generated.resources.Res.string.plugins_none_available) }
+            listOf(UiMode.Material, UiMode.Miuix).forEach { mode ->
+                theme(mode)
+                compose.onNodeWithTag("plugin.issues.open").assertIsDisplayed()
+                compose.onNodeWithText(unavailable).assertIsDisplayed()
+                capture("unavailable")
+            }
+            Files.delete(rejectedDirectory)
+            runBlocking { container.refreshPlugins()?.join() }
+            val empty = runBlocking { getString(org.lsposed.lsprivilege.shared.generated.resources.Res.string.plugins_empty) }
+            listOf(UiMode.Material, UiMode.Miuix).forEach { mode ->
+                theme(mode)
+                compose.onNodeWithTag("plugin.issues.open").assertDoesNotExist()
+                compose.onNodeWithText(empty).assertIsDisplayed()
+                capture("empty")
+            }
+        } finally {
+            compose.runOnIdle { showApp.value = false }
+            when (val state = container.pluginHostState.value) {
+                is PluginHostBootstrapState.Ready -> state.runtime.close()
+                is PluginHostBootstrapState.NoAttackSelected -> state.runtime.close()
+                else -> Unit
+            }
+            compose.activity.requestedOrientation = previousOrientation
+            Log.i(LOG_TAG, "PROCESS_EXIT_CLEANUP_ROOT=${root.absolutePath}")
+        }
+    }
 
     @Test
     fun pluginPagesPrepareOnlySelectedEntryAndKeepTheirCapturedVersion() {
@@ -266,6 +385,7 @@ class DiagnoseRunPagesDeviceTest {
                     if (page == null) LSPrivilegeAppRoot(owner, buildInfo, main) else page.ui.Content()
                 }
             }
+            compose.onNodeWithTag("plugin.more").performClick()
             compose.onNodeWithTag("plugin.selection.directory").performClick()
             fun captureSelectionPage(name: String) {
                 compose.waitForIdle()

@@ -31,6 +31,9 @@ sealed interface Route : NavKey {
     data object PluginSelectionDirectory : Route
 
     @Serializable
+    data object PluginLoadIssues : Route
+
+    @Serializable
     data class PluginSelectionManagement(val target: org.lsposed.lsprivilege.PluginEntrySelectionTarget) : Route
 
     @Serializable

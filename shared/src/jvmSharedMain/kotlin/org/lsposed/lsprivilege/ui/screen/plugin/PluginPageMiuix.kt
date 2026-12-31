@@ -52,12 +52,12 @@ import org.lsposed.lsprivilege.shared.generated.resources.action
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_install_bundled
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_install_archive
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_repository
-import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_update
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_version
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_author
 import org.lsposed.lsprivilege.shared.generated.resources.plugins
-import org.lsposed.lsprivilege.shared.generated.resources.plugins_empty
+import org.lsposed.lsprivilege.shared.generated.resources.plugin_more_options
+import org.lsposed.lsprivilege.shared.generated.resources.plugin_choice_title
 import org.lsposed.lsprivilege.shared.generated.resources.refresh_complete
 import org.lsposed.lsprivilege.shared.generated.resources.refresh_pulling
 import org.lsposed.lsprivilege.shared.generated.resources.refresh_refresh
@@ -100,7 +100,7 @@ import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AppUninstall
 import top.yukonga.miuix.kmp.icon.symbol.Download
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import androidx.compose.material.icons.filled.MoreVert
 import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -127,6 +127,7 @@ fun PluginPageMiuix(
     onUpdate: ((String) -> Unit)?,
     onShortcut: ((String) -> Unit)?,
 ) {
+    val navigator = org.lsposed.lsprivilege.ui.navigation3.LocalNavigator.current
     val plugins = (content as? PluginPageContent.Ready)?.plugins.orEmpty()
     val scrollBehavior = MiuixScrollBehavior()
     val listState = rememberLazyListState()
@@ -153,21 +154,30 @@ fun PluginPageMiuix(
                                 onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDED))
                             }
                             GlassMenuButton(
-                                icon = MiuixIcons.Symbol.Sort1.toImageVector(),
-                                contentDescription = stringResource(Res.string.plugin_sort),
+                                icon = Icons.Filled.MoreVert,
+                                modifier = Modifier.testTag("plugin.more"),
+                                contentDescription = stringResource(Res.string.plugin_more_options),
                             ) { dismiss ->
-                                if (onInstallBundled != null) {
-                                    GlassPopupItem(
-                                        text = stringResource(Res.string.plugin_install_bundled),
-                                        selected = false,
-                                        onClick = { dismiss(); onInstallBundled() },
-                                    )
-                                }
                                 PluginSort.entries.forEach { option ->
                                     GlassPopupItem(
                                         text = pluginSortLabel(option),
                                         selected = sort == option,
                                         onClick = { onSortChange(option); dismiss() },
+                                    )
+                                }
+                                HorizontalDivider()
+                                GlassPopupItem(
+                                    text = stringResource(Res.string.plugin_choice_title),
+                                    modifier = Modifier.testTag("plugin.selection.directory"),
+                                    onClick = {
+                                        dismiss()
+                                        navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginSelectionDirectory)
+                                    },
+                                )
+                                if (onInstallBundled != null) {
+                                    GlassPopupItem(
+                                        text = stringResource(Res.string.plugin_install_bundled),
+                                        onClick = { dismiss(); onInstallBundled() },
                                     )
                                 }
                             }
@@ -243,7 +253,7 @@ fun PluginPageMiuix(
                     .fillMaxSize()
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                     .padding(scaffoldPadding.horizontalOnly()),
-                isRefreshing = content is PluginPageContent.Loading || (content as? PluginPageContent.Ready)?.refreshing == true,
+                isRefreshing = (content as? PluginPageContent.Ready)?.refreshing == true,
                 pullToRefreshState = rememberPullToRefreshState(),
                 onRefresh = onRefresh,
                 contentPadding = contentPadding,
@@ -256,6 +266,7 @@ fun PluginPageMiuix(
                 ) {
                     PluginModuleList(
                     content = content,
+                    searching = searchStatus.searchText.isNotBlank(),
                     plugins = plugins,
                     listState = listState,
                     modifier = Modifier.fillMaxSize().scrollEndHaptic().overScrollTopAppBar(scrollBehavior)
@@ -276,6 +287,7 @@ fun PluginPageMiuix(
             ) { searchListState, searchPadding ->
                 PluginModuleList(
                     content = content,
+                    searching = searchStatus.searchText.isNotBlank(),
                     plugins = plugins,
                     listState = searchListState,
                     modifier = Modifier.fillMaxSize(),
@@ -295,6 +307,7 @@ fun PluginPageMiuix(
 @Composable
 private fun PluginModuleList(
     content: PluginPageContent,
+    searching: Boolean,
     plugins: List<PluginModuleItem>,
     listState: LazyListState,
     modifier: Modifier,
@@ -312,34 +325,24 @@ private fun PluginModuleList(
         contentPadding = contentPadding,
         overscrollEffect = null,
     ) {
-        item("selection-directory") { PluginSelectionDirectoryLink() }
-        when (content) {
-            PluginPageContent.Loading -> item("loading") { PluginStatusCard("…") }
-            is PluginPageContent.Unavailable -> item("unavailable") { PluginStatusCard(content.reason) }
-            is PluginPageContent.Ready -> {
-                if (plugins.isEmpty()) item("empty") { PluginStatusCard(stringResource(Res.string.plugins_empty)) }
+        if (plugins.isEmpty()) {
+            item("status") {
+                PluginListStatus(content, searching, Modifier.fillParentMaxHeight().padding(horizontal = 12.dp))
             }
-        }
-        items(plugins, key = PluginModuleItem::key, contentType = { "plugin" }) { plugin ->
-            PluginModuleCard(plugin, onToggle, onOpenDetails, onUninstall, onAction, onUpdate, onShortcut)
-        }
-        if (content is PluginPageContent.Ready) {
-            items(content.invalidInstallations, key = { "invalid:$it" }) { reason ->
-                PluginStatusCard(reason)
+        } else {
+            if (!searching && content is PluginPageContent.Ready && content.invalidInstallations.isNotEmpty()) {
+                item("issues") {
+                    PluginLoadIssuesNotice(content.invalidInstallations.size,
+                        Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp))
+                }
+            }
+            items(plugins, key = PluginModuleItem::key, contentType = { "plugin" }) { plugin ->
+                PluginModuleCard(plugin, onToggle, onOpenDetails, onUninstall, onAction, onUpdate, onShortcut)
             }
         }
     }
 }
 
-@Composable
-private fun PluginStatusCard(text: String) {
-    Card(
-        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
-        insideMargin = PaddingValues(16.dp),
-    ) {
-        Text(text, color = colorScheme.onSurfaceVariantSummary)
-    }
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -374,9 +377,6 @@ private fun PluginModuleCard(
             Column(Modifier.weight(1f).padding(end = 4.dp)) {
                 Text(plugin.name, fontSize = 17.sp, fontWeight = FontWeight(550), color = colorScheme.onSurface)
                 Text("${stringResource(Res.string.plugin_version)}: ${plugin.version}", fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp), fontWeight = FontWeight(550), color = colorScheme.onSurfaceVariantSummary)
-                if (plugin.coordinate.isNotBlank()) Text(plugin.coordinate,
-                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body2,
-                    color = colorScheme.onSurfaceVariantSummary)
                 if (plugin.author.isNotBlank()) Text("${stringResource(Res.string.plugin_author)}: ${plugin.author}", fontSize = 12.sp, modifier = Modifier.padding(bottom = 1.dp), fontWeight = FontWeight(550), color = colorScheme.onSurfaceVariantSummary)
             }
             Switch(

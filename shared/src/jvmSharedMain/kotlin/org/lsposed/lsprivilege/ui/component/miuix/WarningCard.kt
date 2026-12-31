@@ -9,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.lsposed.lsprivilege.ui.component.WarningLevel
 import org.lsposed.lsprivilege.ui.theme.isInDarkTheme
 import top.yukonga.miuix.kmp.basic.Card
@@ -46,7 +45,9 @@ fun WarningCard(
         ) {
             Text(
                 text = message,
-                fontSize = 14.sp
+                modifier = Modifier.weight(1f),
+                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body2,
+                color = level.contentColor(),
             )
             action?.invoke()
         }

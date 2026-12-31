@@ -615,4 +615,22 @@
     <string name="plugin_details_collapsed">已收起</string>
     <string name="plugin_details_expand">展开</string>
     <string name="plugin_details_collapse">收起</string>
+    <string name="plugins_empty">尚未安装插件</string>
+    <string name="plugins_loading">正在加载插件…</string>
+    <string name="plugins_unavailable">无法读取插件列表</string>
+    <string name="plugins_search_empty">没有匹配的插件</string>
+    <string name="plugins_search_hint">试试其他名称或包名</string>
+    <string name="plugins_empty_hint">点击安装按钮添加插件</string>
+    <string name="plugins_none_available">没有可用的插件</string>
+    <string name="plugins_none_available_hint">点按上方提示查看原因</string>
+    <string name="plugin_more_options">更多选项</string>
+    <plurals name="plugins_load_issues_count">
+        <item quantity="other">有 %1$d 个插件包无法加载</item>
+    </plurals>
+    <string name="plugins_load_issues_title">无法加载的插件</string>
+    <string name="plugins_load_issues_summary">这些插件包未加载，其他插件不受影响。展开错误详情可查看完整原因。</string>
+    <string name="plugins_load_issues_none">没有无法加载的插件</string>
+    <string name="plugins_load_issue_package">插件包 · %1$s</string>
+    <string name="plugins_load_issue_not_loaded">此插件包未加载</string>
+    <string name="plugins_load_issue_details">错误详情</string>
 </resources>

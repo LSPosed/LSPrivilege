@@ -586,7 +586,7 @@
     <string name="plugin_version">Version</string>
     <string name="plugin_author">Author</string>
     <string name="plugins_summary">Imported countermeasure plugins</string>
-    <string name="plugins_empty">No plugins imported yet</string>
+    <string name="plugins_empty">No plugins installed</string>
     <string name="plugin_import">Import plugin</string>
     <string name="plugin_import_summary">Pick a .so; it is hashed and described before it is installed</string>
     <string name="plugin_import_blocked">The native probe is not available yet, so importing is disabled</string>
@@ -988,4 +988,22 @@
     <string name="plugin_details_collapsed">Collapsed</string>
     <string name="plugin_details_expand">Show</string>
     <string name="plugin_details_collapse">Hide</string>
+    <string name="plugins_loading">Loading plugins…</string>
+    <string name="plugins_unavailable">Could not read the plugin list</string>
+    <string name="plugins_search_empty">No matching plugins</string>
+    <string name="plugins_search_hint">Try another name or package name</string>
+    <string name="plugins_empty_hint">Use the install button to add a plugin</string>
+    <string name="plugins_none_available">No plugins available</string>
+    <string name="plugins_none_available_hint">Tap the notice above to see why</string>
+    <string name="plugin_more_options">More options</string>
+    <plurals name="plugins_load_issues_count">
+        <item quantity="one">%1$d plugin package could not be loaded</item>
+        <item quantity="other">%1$d plugin packages could not be loaded</item>
+    </plurals>
+    <string name="plugins_load_issues_title">Plugins that could not be loaded</string>
+    <string name="plugins_load_issues_summary">These packages were not loaded. Other plugins are unaffected. Expand the error details to see why.</string>
+    <string name="plugins_load_issues_none">No plugin loading issues</string>
+    <string name="plugins_load_issue_package">Plugin package · %1$s</string>
+    <string name="plugins_load_issue_not_loaded">This plugin package was not loaded</string>
+    <string name="plugins_load_issue_details">Error details</string>
 </resources>

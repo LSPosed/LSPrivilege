@@ -86,11 +86,11 @@ import org.lsposed.lsprivilege.shared.generated.resources.plugin_author
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_install_bundled
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_install_archive
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_repository
-import org.lsposed.lsprivilege.shared.generated.resources.plugin_sort
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_update
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_version
 import org.lsposed.lsprivilege.shared.generated.resources.plugins
-import org.lsposed.lsprivilege.shared.generated.resources.plugins_empty
+import org.lsposed.lsprivilege.shared.generated.resources.plugin_more_options
+import org.lsposed.lsprivilege.shared.generated.resources.plugin_choice_title
 import org.lsposed.lsprivilege.shared.generated.resources.uninstall
 import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
 import org.lsposed.lsprivilege.ui.component.material.ExpressiveSwitch
@@ -117,6 +117,7 @@ fun PluginPageMaterial(
     onUpdate: ((String) -> Unit)?,
     onShortcut: ((String) -> Unit)?,
 ) {
+    val navigator = org.lsposed.lsprivilege.ui.navigation3.LocalNavigator.current
     val plugins = (content as? PluginPageContent.Ready)?.plugins.orEmpty()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val listState = rememberLazyListState()
@@ -155,19 +156,13 @@ fun PluginPageMaterial(
                 actions = {
                     var menuExpanded by remember { mutableStateOf(false) }
                     androidx.compose.foundation.layout.Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Filled.MoreVert, stringResource(Res.string.plugin_sort))
+                        IconButton(onClick = { menuExpanded = true }, modifier = Modifier.testTag("plugin.more")) {
+                            Icon(Icons.Filled.MoreVert, stringResource(Res.string.plugin_more_options))
                         }
                         DropdownMenuPopup(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                         ) {
-                            if (onInstallBundled != null) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(Res.string.plugin_install_bundled)) },
-                                    onClick = { menuExpanded = false; onInstallBundled() },
-                                )
-                            }
                             DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
                                 PluginSort.entries.forEachIndexed { index, option ->
                                     SelectableDropdownMenuItem(
@@ -179,6 +174,22 @@ fun PluginPageMaterial(
                                     )
                                 }
                             }
+                            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.plugin_choice_title)) },
+                                    modifier = Modifier.testTag("plugin.selection.directory"),
+                                    onClick = {
+                                        menuExpanded = false
+                                        navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginSelectionDirectory)
+                                    },
+                                )
+                                if (onInstallBundled != null) {
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.plugin_install_bundled)) },
+                                        onClick = { menuExpanded = false; onInstallBundled() },
+                                    )
+                                }
+                            }
                         }
                     }
                 },
@@ -186,12 +197,13 @@ fun PluginPageMaterial(
                 searchContent = { searchBottomPadding, _ ->
                     PluginMaterialList(
                         content = content,
+                        searching = query.isNotBlank(),
                         plugins = plugins,
                         listState = searchListState,
                         bottomPadding = searchBottomPadding,
                         onToggle = onToggle,
                         onOpenDetails = onOpenDetails,
-                    onUninstall = onUninstall,
+                        onUninstall = onUninstall,
                         onAction = onAction,
                         onUpdate = onUpdate,
                         onShortcut = onShortcut,
@@ -236,19 +248,20 @@ fun PluginPageMaterial(
     ) { innerPadding ->
         PullToRefreshBox(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
-            isRefreshing = content is PluginPageContent.Loading || (content as? PluginPageContent.Ready)?.refreshing == true,
+            isRefreshing = (content as? PluginPageContent.Ready)?.refreshing == true,
             onRefresh = onRefresh,
             state = refreshState,
             indicator = {
                 PullToRefreshDefaults.LoadingIndicator(
                     modifier = Modifier.align(Alignment.TopCenter),
-                    isRefreshing = content is PluginPageContent.Loading || (content as? PluginPageContent.Ready)?.refreshing == true,
+                    isRefreshing = (content as? PluginPageContent.Ready)?.refreshing == true,
                     state = refreshState,
                 )
             },
         ) {
             PluginMaterialList(
                 content = content,
+                searching = query.isNotBlank(),
                 plugins = plugins,
                 listState = listState,
                 bottomPadding = bottomInnerPadding,
@@ -267,6 +280,7 @@ fun PluginPageMaterial(
 @Composable
 private fun PluginMaterialList(
     content: PluginPageContent,
+    searching: Boolean,
     plugins: List<PluginModuleItem>,
     listState: LazyListState,
     bottomPadding: Dp,
@@ -284,28 +298,18 @@ private fun PluginMaterialList(
         verticalArrangement = Arrangement.spacedBy(13.dp),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp + bottomPadding + 56.dp + 16.dp),
     ) {
-        item("selection-directory") { PluginSelectionDirectoryLink() }
-        when (content) {
-            PluginPageContent.Loading -> item("loading") { PluginMaterialStatusCard("…") }
-            is PluginPageContent.Unavailable -> item("unavailable") { PluginMaterialStatusCard(content.reason) }
-            is PluginPageContent.Ready -> if (plugins.isEmpty()) item("empty") {
-                PluginMaterialStatusCard(stringResource(Res.string.plugins_empty))
+        if (plugins.isEmpty()) {
+            item("status") { PluginListStatus(content, searching, Modifier.fillParentMaxHeight()) }
+        } else {
+            if (!searching && content is PluginPageContent.Ready && content.invalidInstallations.isNotEmpty()) {
+                item("issues") { PluginLoadIssuesNotice(content.invalidInstallations.size) }
+            }
+            items(plugins, key = PluginModuleItem::key, contentType = { "plugin" }) { plugin ->
+                PluginMaterialCard(plugin, onToggle, onOpenDetails, onUninstall, onAction, onUpdate, onShortcut)
             }
         }
-        items(plugins, key = PluginModuleItem::key, contentType = { "plugin" }) { plugin ->
-            PluginMaterialCard(plugin, onToggle, onOpenDetails, onUninstall, onAction, onUpdate, onShortcut)
-        }
-        if (content is PluginPageContent.Ready) {
-            items(content.invalidInstallations, key = { "invalid:$it" }) { PluginMaterialStatusCard(it) }
-        }
     }
-}
 
-@Composable
-private fun PluginMaterialStatusCard(text: String) {
-    TonalCard(Modifier.fillMaxWidth()) {
-        Text(text, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
 }
 
 @Composable
@@ -332,11 +336,6 @@ private fun PluginMaterialCard(
                     Text(plugin.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                     Text(
                         "${stringResource(Res.string.plugin_version)}: ${plugin.version}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (plugin.coordinate.isNotBlank()) Text(
-                        plugin.coordinate,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
