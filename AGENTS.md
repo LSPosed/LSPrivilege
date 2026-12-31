@@ -42,6 +42,8 @@
 - native 依赖、全局状态与语言风格：[工程规范 §2.3–§2.4](/docs/development/engineering-standards.md#engineering-native-boundaries)、[§6.1–§6.3](/docs/development/engineering-standards.md#engineering-code-style)。
 - 配置权威、版本与运行时数据：[§3.1](/docs/development/engineering-standards.md#engineering-configuration)；跨端合同改动还须遵守 [§5.1 双侧一致性](/docs/development/engineering-standards.md#engineering-cross-side)。
 - 构建逻辑、工具链、manifest 与产物目录：[§6.5](/docs/development/engineering-standards.md#engineering-build)；命令直达 [§8.1](/docs/development/engineering-standards.md#engineering-gate-commands)。
+- **UI 设计与审查入口**：设计页面、调整布局／交互或审查 UI 交付时，使用 [lsprivilege-ui-design-review](/tools/engineering/skills/lsprivilege-ui-design-review/SKILL.md)，按相关页面范围检查信息层级、文案、实际视觉和双主题一致性；它补充现有自检／审查视角，不新增审批或测试轮次。
+
 
 ## 5. 核心攻击代码审查（仅触及时执行）
 
