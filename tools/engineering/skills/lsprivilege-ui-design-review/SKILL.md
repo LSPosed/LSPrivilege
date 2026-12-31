@@ -23,6 +23,8 @@ description: 设计或审查 LSPrivilege 的页面、交互流程、文案和实
 
 页面组合与组件修正时，使用实践文档的「component 使用约定」核对标题、容器、底色和最终文字起始线。明确区分上游库规则、KernelSU 源码证据和本地经验；不能仅凭用了 component 或点击通过认定视觉正确。
 
+页面类型与导航检查按实践文档的[页面使用惯例](../../../../docs/development/ui-design-principles.md#page-conventions)：标清 KernelSU 源码做法与本地已定约束；逐类报告具体问题与最小修正，不为照搬上游改变卡片点击、固定主操作或统一保存等交互。
+
 ## 与现有流程衔接
 
 本 skill 是 UI 视角，不新增审批、岗位、独立报告或强制测试轮次。作者仍按 [作者自检](../lsprivilege-author-self-check/SKILL.md) 修正原交付；独立设计／代码审查的触发和身份沿用 [AGENTS §7](../../../../AGENTS.md#agents-review)，在原审查中使用本 skill，不额外串联一轮。纯设计授权不允许改生产代码。

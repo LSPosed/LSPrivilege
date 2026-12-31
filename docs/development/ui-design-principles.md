@@ -80,6 +80,27 @@
 
 视觉复核必须同时判断：外轮廓是否属于正确分组、卡片与页面是否有预期层级、点击反馈是否受圆角裁剪、首末项是否留白合理、空摘要是否占位、展开前后是否改变同级缩进。Material 卡内标题与 Miuix 卡外小标题可以不同；颜色融成一片、裸行漏容器、父子重复缩进不是正常主题差异。只核对本批受影响状态，不由此扩大测试矩阵。
 
+<a id="page-conventions"></a>
+
+## 页面使用惯例：上游做法与本地约束
+
+下表是对 KernelSU 源码的归纳，不是上游发布的强制规范。本轮参考固定到 `388134249f2d48c55478b9531755d6c87ce60047`；不意味着本项目已同步该版本。上游页面是参照，已批准的本地交互决定取舍，不能为了外观接近而改变导航、业务状态或保存语义。
+
+| 页面类型 | KernelSU 源码中的做法 | 本地采用边界 |
+| --- | --- | --- |
+| 首页／概览 | [Home](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/home/HomeMiuix.kt) 用大状态区域、条件提示和设备信息形成层级，不把所有内容画成同等重要的条目 | 保留由 AttackDefinition 提供的实际状态、图标及处理器信息；不复制 KernelSU 的 root 状态语义，不因提示卡顺序不同就重排已定首页 |
+| 对象管理列表 | [Module](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/module/ModuleMiuix.kt) 将名称、版本／作者、说明及对象操作放在同一卡片；搜索、排序和安装属于页面级动作。[SuperUser](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/superuser/SuperUserMaterial.kt) 则使用更密的条目，说明不是所有列表都需要独立大卡片 | 插件卡片点击进入详情；开关不整页 loading 或重排；只有实现 UI 才展示打开，Action 按实际 AttackDefinition 数量直接进入或选择。不能照搬上游卡片点击打开 WebUI／展开说明的行为 |
+| 设置 | [Settings Material](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/settings/SettingsMaterial.kt) 使用分段行，[Miuix](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/settings/SettingsMiuix.kt) 用 Card 承载 preference；组负责轮廓，行负责内部布局 | 按相关性分组，标题确有区分用途才添加；沿用双主题 component，不把每个开关再套独立卡片，不恢复已删除的未接线设置 |
+| 仓库与对象详情 | [ModuleRepo](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/modulerepo/ModuleRepoMiuix.kt) 区分说明、版本发布和结构化信息；有内容时保留内容并提示刷新状态，空信息组不占位 | 按真实内容选择分组，不为照搬增加 README／Releases tab。插件详情默认展示用户要求的身份信息；Context 技术信息按需展开。联网暂缓和无更新是既定范围，不能作为布局修复顺便接通 |
+| 安装与编辑 | [Install](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/install/InstallMiuix.kt) 按选择、可展开选项和下一步组织；上游下一步随内容滚动。[TemplateEditor](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/templateeditor/TemplateEditorMiuix.kt) 将编辑内容和保存／删除动作分层 | 安装助理保留已定的预解析、变更提示和安装选择；不改确认时机。是否固定主按钮按本页任务决定，不能由上游一个页面推出所有页面都滚动或都固定 |
+| 执行／输出 | [Flash](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/flash/FlashMiuix.kt) 以输出为主体，阶段与后续操作分层，内容避让悬浮操作 | 本地执行页保留 AttackDefinition 选择器；Run 固定在内容下方、导航栏上方，不参与正文滚动。输出、设置和选择不因借鉴 Flash 而改成另一个运行流程 |
+| 主题／关于 | [ColorPalette](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/colorpalette/ColorPaletteScreenMiuix.kt) 先预览再配置；[About](https://github.com/tiann/KernelSU/blob/388134249f2d48c55478b9531755d6c87ce60047/manager/app/src/main/java/me/weishu/kernelsu/ui/screen/about/AboutMiuix.kt) 强调图标、名称与版本 | 主题页保留实际预览和已定设置；关于页可以有识别性留白，不将其密度标准套到插件管理页 |
+| 冲突选择（本地设计） | 不声称 KernelSU 存在等价 Operation 冲突页 | 列表默认展示 contract 名和当前插件／待选择；包名、版本默认可见，进入候选页后选择，返回列表统一保存。签名与实现细节收起；确有同名同版本歧义时仍提供辨识信息。不新增隔离域 tab，不恢复一长串同时展开的单选框 |
+
+**跨页面组合惯例。** 上游 `Screen` 通常负责取得状态、构造动作和选择主题，主题页面组织各自布局；本地继续复用控制器和共享语义，不在两套视觉实现中重复业务判定。页面私有的状态卡、条目留在页面附近，真正跨页面复用的能力才进入 component。页面底部留白从导航栏、系统栏和实际固定操作推导；标题栏滚动行为与正文使用同一连接。不同主题的 12／13／16 dp、标题内外位置及列表密度不要求机械统一。
+
+**审查时的落点。** 先沿当前路由确认活跃页面，再按概览、列表、详情、设置、编辑、选择、输出逐类检查。分别记录已确认源码问题、需实际画面核实的风险、符合现有交互无需修改的部分；不能把源码检查写成全部页面视觉通过。修正优先复用现有分组、行、披露和按钮组件，保留控制器回调、选择状态、返回及提交时机，不为统一外观增加页面管理层。
+
 ## 用证据判断交付
 
 对本次改动选择最能暴露问题的内容与状态：例如长名称、多候选、部分失败或大字体，而不是无差别跑所有主题／语言／尺寸组合。双主题涉及的共同功能和本次视觉差异都要核对，复用有效证据。
