@@ -970,7 +970,7 @@ internal fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiS
                     enabled = identity in management.enabled && identity !in management.withdrawn,
                     withdrawn = identity in management.withdrawn,
                     bundled = installed.source?.kind == org.lsposed.lsprivilege.plugin.host.distribution.PluginArchiveSourceKind.BUNDLED,
-                    actionAvailable = declarations.any { it.contract?.id == "lsprivilege.attack" || it.contract?.id == "lsprivilege.attackUiProfile" },
+                    actionAvailable = declarations.any { it.kind == "contribution" && it.contract?.id == "lsprivilege.attack" && it.publication != null },
                     pluginUiEntries = installed.declarationCatalog.single { it.release == release.identity }.modules.flatMap { module ->
                         (module.state as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
                             ?.declarations.orEmpty().filter { declaration ->

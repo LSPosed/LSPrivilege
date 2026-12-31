@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -97,7 +98,7 @@ class DiagnosePluginManagementUiTest {
                     }
                 }
             }
-            compose.onNodeWithTag("plugin.installation").performScrollToNode(hasText("Check installation impact") or hasText("检查安装影响"))
+            compose.onNode(hasText("Check installation impact") or hasText("检查安装影响")).assertIsDisplayed().assertIsEnabled()
             compose.onNode(hasText("Check installation impact") or hasText("检查安装影响")).performClick()
             compose.waitUntil(30_000) { app.pluginInstallationState.value.phase == PluginInstallationPhase.Checked }
             val checked = requireNotNull(app.pluginInstallationState.value.check)
@@ -116,12 +117,15 @@ class DiagnosePluginManagementUiTest {
             compose.waitForIdle()
             org.junit.Assert.assertSame(checked, app.pluginInstallationState.value.check)
             compose.runOnIdle { renderer.value = mode }
+            val selections = app.pluginInstallationState.value.selections
+            compose.onNodeWithTag("plugin.installation.confirm").assertIsDisplayed()
             compose.onNodeWithTag("plugin.installation").performScrollToNode(hasTestTag("plugin.installation.open.declarations"))
             compose.onNodeWithTag("plugin.installation.open.declarations").performClick()
             compose.onNodeWithTag("plugin.installation.declarations").performScrollToNode(hasText("Back to installation summary") or hasText("返回安装汇总"))
             compose.onNode(hasText("Back to installation summary") or hasText("返回安装汇总")).performClick()
             org.junit.Assert.assertSame(checked, app.pluginInstallationState.value.check)
-            compose.onNodeWithTag("plugin.installation").performScrollToNode(hasText("Back to plugins") or hasText("返回插件"))
+            assertEquals(selections, app.pluginInstallationState.value.selections)
+            compose.onNode(hasText("Back to plugins") or hasText("返回插件")).assertIsDisplayed()
             compose.onNode(hasText("Back to plugins") or hasText("返回插件")).performClick()
             compose.waitUntil(10_000) { app.pluginInstallationState.value.phase == PluginInstallationPhase.Empty }
         } finally {
@@ -188,9 +192,10 @@ class DiagnosePluginManagementUiTest {
             }
             compose.waitForIdle()
             compose.onNodeWithTag("plugin.details.${candidate.key}").assertIsDisplayed()
-            compose.onNode(hasText(candidate.coordinate)).assertIsDisplayed()
-            compose.onNode(hasText("${candidate.versionName} · ${candidate.versionCode}")).assertIsDisplayed()
+            compose.onNode(hasText(candidate.coordinate)).performScrollTo().assertIsDisplayed()
+            compose.onNode(hasText("${candidate.versionName} · ${candidate.versionCode}")).performScrollTo().assertIsDisplayed()
             compose.onNode(hasText("LSPrivilege contributors")).assertIsDisplayed()
+            compose.onNodeWithTag("plugin.action.${candidate.key}").assertDoesNotExist()
             savePageScreenshot(app, "plugin-details-${mode.value}")
             compose.onNode(hasClickAction() and hasAnyAncestor(hasTestTag("plugin.details.technical")))
                 .performScrollTo().performClick()

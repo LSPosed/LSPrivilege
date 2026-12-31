@@ -116,7 +116,10 @@ fun LSPrivilegeAppRoot(
                     entry<Route.Main>(swipeDismiss = swipeDismiss) { mainScreenEntry() }
                     entry<Route.About>(swipeDismiss = swipeDismiss) { AboutScreen() }
                     entry<Route.PluginDetails>(swipeDismiss = swipeDismiss) { route ->
-                        org.lsposed.lsprivilege.ui.screen.plugin.PluginDetailsScreen(route.pluginKey)
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginDetailsScreen(route.pluginKey, onOpenRun = {
+                            navigator.setResult("plugin-action-main-page", 1)
+                            navigator.popUntil { it == Route.Main }
+                        })
                     }
                     entry<Route.PluginUi>(swipeDismiss = NavSwipeDirection.None) { route ->
                         org.lsposed.lsprivilege.ui.screen.plugin.PluginEntryScreen(route.entry, ordinaryPage = true)

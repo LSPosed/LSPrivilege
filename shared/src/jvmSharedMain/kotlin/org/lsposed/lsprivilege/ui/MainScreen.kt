@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -148,6 +149,14 @@ fun MainScreen(
     val blurBackdrop = rememberBlurBackdrop(enableBlur)
 
     val backdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
+
+    LaunchedEffect(navController) {
+        navController.observeResult<Int>("plugin-action-main-page").collect { page ->
+            navController.clearResult("plugin-action-main-page")
+            onPageChanged(page)
+            mainPagerState.animateToPage(page)
+        }
+    }
 
     val settledPage = mainPagerState.pagerState.settledPage
     LaunchedEffect(settledPage) {

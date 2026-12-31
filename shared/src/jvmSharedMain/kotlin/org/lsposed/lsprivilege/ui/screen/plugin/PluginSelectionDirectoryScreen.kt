@@ -32,7 +32,9 @@ import org.lsposed.lsprivilege.PluginManagementUiState
 import org.lsposed.lsprivilege.UiCompositionOwner
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.component.ActionButton
+import org.lsposed.lsprivilege.ui.component.TopBarAction
+import org.lsposed.lsprivilege.ui.icon.Icons
+import org.lsposed.lsprivilege.ui.component.PluginInformationText
 import org.lsposed.lsprivilege.ui.component.BackTopBar
 import org.lsposed.lsprivilege.ui.component.ChoiceListItem
 import org.lsposed.lsprivilege.ui.component.PluginInformationField
@@ -60,7 +62,9 @@ fun PluginSelectionDirectoryScreen() {
         plugins.firstOrNull { it.identity == publication.exactRef.module.plugin }?.name ?: publication.pluginName
     val directory = model.directory
     kit.Page(
-        topBar = { BackTopBar(stringResource(Res.string.plugin_choice_title), navigator::pop) },
+        topBar = { BackTopBar(stringResource(Res.string.plugin_choice_title), navigator::pop, actions = {
+            if (!model.loading) TopBarAction(Icons.Filled.Refresh.material, stringResource(Res.string.plugin_choice_directory_refresh)) { model.refresh(owner) }
+        }) },
         bottomBar = {},
     ) {
         Column(
@@ -68,7 +72,6 @@ fun PluginSelectionDirectoryScreen() {
                 .testTag("plugin.selection.directory.page"),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
-            ActionButton(stringResource(Res.string.plugin_choice_directory_refresh), { model.refresh(owner) }, enabled = !model.loading)
             if (model.loading) kit.Body(stringResource(Res.string.run_definition_preparing), Modifier)
             model.failure?.let { kit.Body(it, Modifier) }
             if (directory != null) {
@@ -76,41 +79,50 @@ fun PluginSelectionDirectoryScreen() {
                 if (directory.knownEntries.isEmpty() && directory.savedSelections.isEmpty()) {
                     kit.Body(stringResource(Res.string.plugin_choice_directory_empty), Modifier)
                 }
-                if (directory.savedSelections.isNotEmpty()) PluginInformationGroup(stringResource(Res.string.plugin_choice_saved_entries), rows = {
-                    directory.savedSelections.forEachIndexed { index, item ->
-                        ChoiceListItem(
-                            grouped = true,
-                            title = item.contractId,
-                            summary = "${name(item.caller)} · ${item.caller.declarationId}\n${item.caller.coordinate} · ${versionLabel(item.caller)}",
-                            detail = listOfNotNull(
-                                "${executionDomainLabel(item.executionDomain)} · ${item.target.domainId}",
-                                candidateDisambiguation(item.caller, directory.savedSelections.map { it.caller }.distinctBy { it.exactRef }),
-                                "${stringResource(Res.string.plugin_choice_implementation)}: ${name(item.implementation)} · ${versionLabel(item.implementation)}",
-                                item.implementation.coordinate,
-                                candidateDisambiguation(item.implementation, directory.savedSelections.map { it.implementation }.distinctBy { it.exactRef }),
-                                item.unavailableReason?.let { "${stringResource(Res.string.plugin_choice_unavailable_saved)}: $it" },
-                            ).joinToString("\n"),
-                            modifier = Modifier.testTag("plugin.selection.saved.$index"),
-                            onClick = { navigator.push(Route.PluginSelectionManagement(item.target)) },
-                        )
-                    }
-                })
-                if (directory.knownEntries.isNotEmpty()) PluginInformationGroup(stringResource(Res.string.plugin_choice_known_entries), rows = {
-                    directory.knownEntries.forEachIndexed { index, item ->
-                        ChoiceListItem(
-                            grouped = true,
-                            title = "${name(item.entry)} · ${item.entry.declarationId}",
-                            summary = "${item.entry.coordinate} · ${versionLabel(item.entry)}",
-                            detail = listOfNotNull(
-                                "${executionDomainLabel(item.executionDomain)} · ${item.target.domainId}",
-                                candidateDisambiguation(item.entry, directory.knownEntries.map { it.entry }.distinctBy { it.exactRef }),
-                                stringResource(Res.string.plugin_choice_unchecked),
-                            ).joinToString("\n"),
-                            modifier = Modifier.testTag("plugin.selection.entry.$index"),
-                            onClick = { navigator.push(Route.PluginSelectionManagement(item.target)) },
-                        )
-                    }
-                })
+                directory.savedSelections.withIndex().groupBy { it.value.executionDomain to it.value.target.domainId }.forEach { (scope, entries) ->
+                    PluginInformationGroup(stringResource(Res.string.plugin_choice_saved_entries), content = {
+                        PluginInformationText("${executionDomainLabel(scope.first)} · ${scope.second}", secondary = true)
+                    }, rows = {
+                        entries.forEach { (index, item) ->
+                            ChoiceListItem(
+                                grouped = true,
+                                title = "${name(item.caller)} · ${item.caller.declarationId}",
+                                summary = "${item.caller.coordinate} · ${versionLabel(item.caller)}",
+                                detail = listOfNotNull(
+                                    item.contractId,
+                                    candidateDisambiguation(item.caller, directory.savedSelections.map { it.caller }
+                                        .filter { it.declarationId == item.caller.declarationId }.distinctBy { it.exactRef }),
+                                    "${stringResource(Res.string.plugin_choice_implementation)}: ${name(item.implementation)} · ${versionLabel(item.implementation)}",
+                                    item.implementation.coordinate,
+                                    candidateDisambiguation(item.implementation, directory.savedSelections.map { it.implementation }.distinctBy { it.exactRef }),
+                                    item.unavailableReason?.let { "${stringResource(Res.string.plugin_choice_unavailable_saved)}: $it" },
+                                ).joinToString("\n"),
+                                modifier = Modifier.testTag("plugin.selection.saved.$index"),
+                                onClick = { navigator.push(Route.PluginSelectionManagement(item.target)) },
+                            )
+                        }
+                    })
+                }
+                directory.knownEntries.withIndex().groupBy { it.value.executionDomain to it.value.target.domainId }.forEach { (scope, entries) ->
+                    PluginInformationGroup(stringResource(Res.string.plugin_choice_known_entries), content = {
+                        PluginInformationText("${executionDomainLabel(scope.first)} · ${scope.second}", secondary = true)
+                    }, rows = {
+                        entries.forEach { (index, item) ->
+                            ChoiceListItem(
+                                grouped = true,
+                                title = "${name(item.entry)} · ${item.entry.declarationId}",
+                                summary = "${item.entry.coordinate} · ${versionLabel(item.entry)}",
+                                detail = listOfNotNull(
+                                    candidateDisambiguation(item.entry, directory.knownEntries.map { it.entry }
+                                        .filter { it.declarationId == item.entry.declarationId }.distinctBy { it.exactRef }),
+                                    stringResource(Res.string.plugin_choice_unchecked),
+                                ).joinToString("\n"),
+                                modifier = Modifier.testTag("plugin.selection.entry.$index"),
+                                onClick = { navigator.push(Route.PluginSelectionManagement(item.target)) },
+                            )
+                        }
+                    })
+                }
             }
         }
     }

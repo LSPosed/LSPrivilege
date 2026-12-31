@@ -41,7 +41,8 @@ fun ChoiceListItem(
             supportingContent = if (summary == null && detail == null) null else ({
                 Column {
                     summary?.let { androidx.compose.material3.Text(it) }
-                    detail?.let { androidx.compose.material3.Text(it) }
+                    detail?.let { androidx.compose.material3.Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }),
             trailingContent = {

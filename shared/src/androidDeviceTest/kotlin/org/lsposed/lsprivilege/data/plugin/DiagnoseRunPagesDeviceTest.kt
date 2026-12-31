@@ -409,6 +409,7 @@ class DiagnoseRunPagesDeviceTest {
                 }
                 captureSelectionPage("selection-overview")
                 compose.onNodeWithTag("plugin.choice.contract.0").performClick()
+                captureSelectionPage("selection-candidates")
             }
             openSavedChoice()
             val oneIndex = requireNotNull(owner.lastChoice).choices.single().candidates.indexOfFirst {

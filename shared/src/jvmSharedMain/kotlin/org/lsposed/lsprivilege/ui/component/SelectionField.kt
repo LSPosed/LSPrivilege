@@ -35,6 +35,7 @@ fun SelectionField(
     modifier: Modifier = Modifier,
     selectedLabel: String? = null,
     grouped: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val summary = selectedLabel ?: items.getOrNull(selectedIndex) ?: placeholder
     when (LocalUiMode.current) {
@@ -47,9 +48,9 @@ fun SelectionField(
                         headlineContent = { Text(title) },
                         supportingContent = { Text(summary) },
                         trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight.material, null) },
-                        modifier = Modifier.clickable(enabled = items.isNotEmpty()) { expanded = true },
+                        modifier = Modifier.clickable(enabled = enabled && items.isNotEmpty()) { expanded = true },
                     )
-                    DropdownMenu(expanded = expanded && items.isNotEmpty(), onDismissRequest = { expanded = false }) {
+                    DropdownMenu(expanded = expanded && enabled && items.isNotEmpty(), onDismissRequest = { expanded = false }) {
                         items.forEachIndexed { index, label ->
                             DropdownMenuItem(text = { Text(label) }, onClick = {
                                 expanded = false
@@ -70,7 +71,7 @@ fun SelectionField(
                     items = items,
                     selectedIndex = selectedIndex,
                     showValue = false,
-                    enabled = items.isNotEmpty(),
+                    enabled = enabled && items.isNotEmpty(),
                     onSelectedIndexChange = onSelect,
                     backdrop = LocalPageBackdrop.current,
                     modifier = Modifier,

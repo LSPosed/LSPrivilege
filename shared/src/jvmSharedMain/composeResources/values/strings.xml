@@ -890,6 +890,8 @@
     <string name="repository_download_failed">Download failed</string>
     <string name="plugin_ui_open">Open</string>
     <string name="plugin_ui_enable_first">Enable this plugin to open its pages</string>
+    <string name="plugin_enable_actions">Enable this plugin to use its actions</string>
+    <string name="plugin_choice_cancel">Cancel</string>
     <string name="plugin_choice_title">Plugin selection</string>
     <string name="plugin_choice_scope">Applies to: %1$s</string>
     <string name="plugin_choice_required">Choose implementations to prepare this feature</string>
@@ -946,11 +948,10 @@
     <string name="install_impacts">Installation impact (%1$d)</string>
     <string name="install_declarations">Operation and contract changes (%1$d)</string>
     <string name="install_dependencies">Dependency changes (%1$d)</string>
-    <string name="install_confirm_risks">Some features may need you to select a plugin again, or may be unavailable. Continue installing?</string>
     <string name="install_item_completed">Installed</string>
     <string name="install_item_incomplete">Not completed</string>
     <string name="install_actual_result">Files installed: %1$s · Enabled: %2$s · Added to app scope: %3$s</string>
-    <string name="install_confirm_anyway">Install / replace despite these impacts</string>
+    <string name="install_confirm_anyway">Install anyway</string>
     <string name="install_confirm">Confirm installation</string>
     <string name="install_check">Check installation impact</string>
     <string name="install_cancel">Cancel / later</string>

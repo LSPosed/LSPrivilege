@@ -2,6 +2,7 @@ package org.lsposed.lsprivilege.ui.screen.plugin
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -35,6 +36,10 @@ import org.lsposed.lsprivilege.PluginEntrySelectionRequest
 import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.ui.component.ActionButton
 import org.lsposed.lsprivilege.ui.component.BackTopBar
+import org.lsposed.lsprivilege.ui.component.PluginInformationDisclosure
+import org.lsposed.lsprivilege.ui.component.PluginInformationContent
+import org.lsposed.lsprivilege.ui.component.PluginInformationText
+import org.lsposed.lsprivilege.ui.component.PluginInformationRows
 import org.lsposed.lsprivilege.ui.component.PluginInformationGroup
 import org.lsposed.lsprivilege.ui.component.ChoiceListItem
 import org.lsposed.lsprivilege.ui.component.PluginIcon
@@ -167,7 +172,11 @@ private fun PluginEntrySelectionScreen(
             kit.Page(
                 topBar = { BackTopBar(stringResource(Res.string.plugin_choice_title), onBack) },
                 bottomBar = {
-                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(Spacing.lg)) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                        Column(Modifier.weight(1f)) {
+                            kit.SecondaryButton(stringResource(if (model.saving) Res.string.action_back else Res.string.plugin_choice_cancel), true, onBack)
+                        }
+                        Column(Modifier.weight(1f)) {
                         ActionButton(
                             stringResource(when {
                                 model.saving -> Res.string.plugin_choice_saving
@@ -178,6 +187,7 @@ private fun PluginEntrySelectionScreen(
                             Modifier.fillMaxWidth().testTag("plugin.choice.save"),
                             enabled = !model.saving && !model.preparing && !model.needsRefresh && model.drafts.size == request.choices.size,
                         )
+                        }
                     }
                 },
             ) {
@@ -195,14 +205,16 @@ private fun PluginEntrySelectionScreen(
                     if (model.needsRefresh) ActionButton(stringResource(Res.string.plugin_choice_refresh), onRefresh, enabled = !model.preparing)
                     request.choices.withIndex().groupBy { it.value.caller.exactRef }.values.forEach { choices ->
                         val caller = choices.first().value.caller
-                        PluginInformationGroup("${displayName(caller)} · ${caller.declarationId}\n${caller.coordinate} · ${versionLabel(caller)}", rows = {
+                        PluginInformationGroup("${displayName(caller)} · ${caller.declarationId}", content = {
+                            PluginInformationText("${caller.coordinate} · ${versionLabel(caller)}", secondary = true)
+                        }, rows = {
                             choices.forEach { (index, choice) ->
                                 val selected = model.drafts[index] ?: choice.selected
                                 ChoiceListItem(
                                     grouped = true,
                                     title = choice.contractId,
                                     summary = selected?.let { "${displayName(it)} · ${versionLabel(it)}" } ?: stringResource(Res.string.plugin_choice_pending),
-                                    detail = listOfNotNull(selected?.let { "${it.coordinate}\n${it.publicationId}" },
+                                    detail = listOfNotNull(selected?.coordinate, selected?.let { candidateDisambiguation(it, choice.candidates) },
                                         choice.selectionUnavailableReason?.takeIf { model.drafts[index] == null }).joinToString("\n").takeIf { it.isNotEmpty() },
                                     enabled = !model.saving && !model.preparing,
                                     modifier = Modifier.focusRequester(focusTargets[index]).testTag("plugin.choice.contract.$index"),
@@ -239,17 +251,35 @@ private fun PluginEntrySelectionScreen(
                         }
                     },
                 ) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).selectableGroup().padding(Spacing.lg)) {
-                        choice.candidates.forEachIndexed { index, candidate ->
-                            ChoiceListItem(
-                                title = "${displayName(candidate)} · ${versionLabel(candidate)}",
-                                summary = candidate.coordinate,
-                                detail = candidateDisambiguation(candidate, choice.candidates),
-                                selected = temporary.selected?.exactRef == candidate.exactRef,
-                                modifier = Modifier.testTag("plugin.choice.candidate.$index"),
-                                leadingContent = { PluginIcon(icon(candidate), Modifier.size(32.dp)) },
-                                onClick = { temporary.selected = candidate },
-                            )
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                        if (choice.candidates.isNotEmpty()) PluginInformationRows {
+                            Column(Modifier.selectableGroup()) {
+                                choice.candidates.forEachIndexed { index, candidate ->
+                                    val candidateIcon = icon(candidate)
+                                    val leading: (@Composable () -> Unit)? = if (candidateIcon == null) null
+                                        else ({ PluginIcon(candidateIcon, Modifier.size(32.dp)) })
+                                    ChoiceListItem(
+                                        grouped = true,
+                                        title = "${displayName(candidate)} · ${versionLabel(candidate)}",
+                                        summary = candidate.coordinate,
+                                        detail = candidateDisambiguation(candidate, choice.candidates),
+                                        selected = temporary.selected?.exactRef == candidate.exactRef,
+                                        modifier = Modifier.testTag("plugin.choice.candidate.$index"),
+                                        leadingContent = leading,
+                                        onClick = { temporary.selected = candidate },
+                                    )
+                                }
+                            }
+                        }
+                        if (choice.candidates.isNotEmpty()) PluginInformationRows {
+                            PluginInformationDisclosure(stringResource(Res.string.plugin_technical_details), Modifier.testTag("plugin.choice.technical")) {
+                                PluginInformationContent {
+                                    choice.candidates.forEach { candidate ->
+                                        PluginInformationText("${displayName(candidate)} · ${versionLabel(candidate)}")
+                                        PluginInformationText("${candidate.exactRef.module.moduleId} · ${candidate.declarationId} · ${candidate.publicationId}", secondary = true)
+                                    }
+                                }
+                            }
                         }
                         if (choice.candidates.isEmpty()) kit.Body(stringResource(Res.string.plugin_choice_no_candidates), Modifier)
                     }

@@ -48,8 +48,6 @@ fun PluginPage(
     var pendingCounts by remember { mutableStateOf(emptyMap<String, Int>()) }
     var requestedEnabled by remember { mutableStateOf(emptyMap<String, Boolean>()) }
     val pendingKeys = pendingCounts.keys
-    val notify = org.lsposed.lsprivilege.ui.platform.rememberPlatformMessage()
-    val busyMessage = stringResource(Res.string.run_selection_busy)
     val navigator = org.lsposed.lsprivilege.ui.navigation3.LocalNavigator.current
     var orderRevision by remember { mutableStateOf(0) }
     val orderedKeys = remember(sort, orderRevision) { mutableListOf<String>() }
@@ -131,24 +129,7 @@ fun PluginPage(
         }
     }
 
-    val action: (org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) -> Unit = { exact ->
-        scope.launch {
-            when (val result = owner.selectAttack(exact)) {
-                org.lsposed.lsprivilege.PluginAttackSelectionResult.Selected -> onOpenRun()
-                org.lsposed.lsprivilege.PluginAttackSelectionResult.Busy -> notify(busyMessage)
-                org.lsposed.lsprivilege.PluginAttackSelectionResult.Superseded -> Unit
-                is org.lsposed.lsprivilege.PluginAttackSelectionResult.NeedsSelection -> if (
-                    navigator.current() == org.lsposed.lsprivilege.ui.navigation3.Route.Main
-                ) {
-                    onOpenRun()
-                    navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginEntrySelection(
-                        org.lsposed.lsprivilege.ui.navigation3.PluginEntryIdentity.from(result.request.entry.exactRef),
-                    ))
-                }
-                is org.lsposed.lsprivilege.PluginAttackSelectionResult.Failed -> notify(result.reason)
-            }
-        }
-    }
+    val action = rememberPluginAction(onOpenRun)
 
     val content = when (state) {
         PluginManagementUiState.Loading -> PluginPageContent.Loading
