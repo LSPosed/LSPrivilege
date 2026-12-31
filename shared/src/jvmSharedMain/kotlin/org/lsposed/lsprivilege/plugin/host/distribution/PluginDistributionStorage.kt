@@ -77,6 +77,11 @@ internal class PreparedPluginDistribution internal constructor(
     }
 }
 
+internal data class PluginDistributionInventory(
+    val installed: List<InstalledPluginDistribution>,
+    val invalid: Map<String, String>,
+)
+
 /** Prepares private immutable content; publication uses the Manager's existing transaction lock. */
 internal class PluginDistributionStorage(private val root: Path) {
     private val published = root.resolve("distributions")
@@ -165,11 +170,29 @@ internal class PluginDistributionStorage(private val root: Path) {
         require(Files.size(path) == length && digest(path) == sha256) { "Prepared distribution content identity changed" }
     }
 
-    fun inventory(): List<InstalledPluginDistribution> {
-        if (Files.notExists(published, LinkOption.NOFOLLOW_LINKS)) return emptyList()
-        return Files.list(published).use { entries ->
-            entries.iterator().asSequence().sortedBy { it.fileName.toString() }.map(::read).toList()
+    fun inventory(): List<InstalledPluginDistribution> = inventoryDiagnostic().installed
+
+    fun inventoryDiagnostic(): PluginDistributionInventory {
+        if (Files.notExists(published, LinkOption.NOFOLLOW_LINKS)) return PluginDistributionInventory(emptyList(), emptyMap())
+        val installed = arrayListOf<InstalledPluginDistribution>()
+        val invalid = linkedMapOf<String, String>()
+        Files.list(published).use { entries ->
+            entries.iterator().asSequence().sortedBy { it.fileName.toString() }.forEach { directory ->
+                try {
+                    installed += read(directory)
+                } catch (cancelled: java.util.concurrent.CancellationException) {
+                    throw cancelled
+                } catch (interrupted: java.io.InterruptedIOException) {
+                    throw interrupted
+                } catch (interrupted: java.nio.channels.ClosedByInterruptException) {
+                    throw interrupted
+                } catch (failure: Exception) {
+                    // A rejected package must not hide unrelated installations. Keep its files and diagnosis.
+                    invalid[directory.fileName.toString()] = failure.message ?: failure.javaClass.simpleName
+                }
+            }
         }
+        return PluginDistributionInventory(installed, invalid)
     }
 
     private fun read(directory: Path): InstalledPluginDistribution {

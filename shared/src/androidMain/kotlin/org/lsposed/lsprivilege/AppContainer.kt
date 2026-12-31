@@ -929,13 +929,14 @@ private fun org.lsposed.lsprivilege.plugin.host.PluginRepositoryLocalSnapshot.to
     },
 )
 
-private fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiState {
+internal fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiState {
     val management = when (val diagnostic = standardFeatureManagement) {
         is FeatureManagementDiagnostic.Valid -> diagnostic.state
         FeatureManagementDiagnostic.Missing -> FeatureManagementState()
         is FeatureManagementDiagnostic.Corrupt -> return PluginManagementUiState.Unavailable(diagnostic.reason)
     }
     return PluginManagementUiState.Ready(
+        invalidInstallations = invalidDistributions.map { (archive, reason) -> "$archive: $reason" },
         plugins = standardDistributions.flatMap { installed ->
             installed.releases.map { release ->
                 val identity = org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(installed.archiveSha256, release.identity)

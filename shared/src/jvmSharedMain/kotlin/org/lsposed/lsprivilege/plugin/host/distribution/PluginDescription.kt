@@ -103,7 +103,7 @@ internal object PluginDescriptionCodec {
         val requiredRootKeys = setOf("schemaVersion", "release", "sourceArtifactSha256", "target", "hostApi", "dependencies",
             "modules", "declarations", "data", "content", "nativeLibraries", "presentation")
         require(root.keys == requiredRootKeys) {
-            "Unexpected plugin.conf fields in $where"
+            "Unexpected plugin.conf fields in $where: missing=${requiredRootKeys - root.keys}, unknown=${root.keys - requiredRootKeys}"
         }
         require(root.getValue("schemaVersion").jsonPrimitive.intOrNull == 2) { "Unsupported plugin.conf schema in $where; rebuild the plugin with the current SDK" }
         require(root.getValue("sourceArtifactSha256").jsonPrimitive.content.matches(digest)) {

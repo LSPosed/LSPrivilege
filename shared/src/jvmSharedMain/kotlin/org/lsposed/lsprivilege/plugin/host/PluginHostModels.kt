@@ -113,6 +113,7 @@ internal data class PluginManagementSnapshot(
     /** Verified standard releases and static declarations; not activated or Ready instances. */
     val standardDistributions: List<InstalledPluginDistribution>,
     val standardFeatureManagement: FeatureManagementDiagnostic,
+    val invalidDistributions: Map<String, String> = emptyMap(),
 )
 
 internal enum class PluginActionKind {

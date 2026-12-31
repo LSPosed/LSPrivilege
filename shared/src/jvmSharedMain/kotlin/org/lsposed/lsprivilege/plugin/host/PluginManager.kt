@@ -818,7 +818,8 @@ class PluginManager(
     }
 
     internal fun managementSnapshot(): PluginManagementSnapshot = PluginStoreTransactionLock.withLock(root) {
-        val standardInstallations = standardFeatureInstallations(distributions.inventory())
+        val inventory = distributions.inventoryDiagnostic()
+        val standardInstallations = standardFeatureInstallations(inventory.installed)
         val featureManagement = selections.readFeatureManagementDiagnostic()
         val activationRecords = activations.readDiagnostics().map { diagnostic ->
             reconcileActivation(diagnostic, standardInstallations, featureManagement)
@@ -833,8 +834,9 @@ class PluginManager(
             updateDecisions = repositoryAudit.readDecisions(),
             repositoryAudit = updatePolicies.readAuditFacts(),
             downloads = repositoryDownloads.snapshots(),
-            standardDistributions = distributions.inventory(),
-            standardFeatureManagement = selections.readFeatureManagementDiagnostic(),
+            standardDistributions = inventory.installed,
+            standardFeatureManagement = featureManagement,
+            invalidDistributions = inventory.invalid,
         )
     }
 

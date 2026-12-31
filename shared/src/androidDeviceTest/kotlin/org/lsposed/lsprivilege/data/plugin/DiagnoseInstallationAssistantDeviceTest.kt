@@ -1,5 +1,6 @@
 package org.lsposed.lsprivilege.data.plugin
 
+import org.lsposed.lsprivilege.toManagementUiState
 import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -46,6 +47,61 @@ class DiagnoseInstallationAssistantDeviceTest {
         }.single { it.second.id == id && it.second.publication != null }
         return StandardPublicationRef(identity, bundle.moduleId, bundle.bundle.sha256, declaration.kind, declaration.id,
             requireNotNull(declaration.publication).publicationId)
+    }
+
+    @Test
+    fun malformedInstalledDescriptionDoesNotBlockHealthyPluginManagement() {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-invalid-package-")
+        val manager = PluginManager(root.resolve("store"))
+        try {
+            val old = manager.installDistribution(source(root, "diagnose-1.0.0-android.zip"))
+            val healthy = manager.installDistribution(source(root, "diagnose-2.0.0-android.zip"))
+            val healthyId = identity(healthy)
+            manager.setFeatureGloballyEnabled(healthyId, true)
+            // Reproduce an intact old-format archive, not just a digest mismatch.
+            val archive = old.directory.resolve("archive.zip")
+            fun rewriteZip(bytes: ByteArray, transform: (String, ByteArray) -> ByteArray): ByteArray {
+                val output = java.io.ByteArrayOutputStream()
+                java.util.zip.ZipOutputStream(output).use { target ->
+                    java.util.zip.ZipInputStream(bytes.inputStream()).use { input ->
+                        while (true) {
+                            val entry = input.nextEntry ?: break
+                            target.putNextEntry(java.util.zip.ZipEntry(entry.name))
+                            target.write(transform(entry.name, input.readBytes()))
+                            target.closeEntry()
+                        }
+                    }
+                }
+                return output.toByteArray()
+            }
+            val changed = rewriteZip(Files.readAllBytes(archive)) { name, bytes ->
+                if (!name.endsWith(".jar")) bytes else rewriteZip(bytes) { path, content ->
+                    if (!path.endsWith("plugin.conf")) content else {
+                        val document = kotlinx.serialization.json.Json.parseToJsonElement(content.decodeToString())
+                            as kotlinx.serialization.json.JsonObject
+                        kotlinx.serialization.json.JsonObject(document - "presentation").toString().encodeToByteArray()
+                    }
+                }.also { Files.write(old.directory.resolve("content").resolve(name), it) }
+            }
+            Files.write(archive, changed)
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(changed)
+                .joinToString("") { "%02x".format(it) }
+            val rejectedDirectory = Files.move(old.directory, old.directory.resolveSibling(digest))
+            fun ready(): org.lsposed.lsprivilege.PluginManagementUiState.Ready =
+                manager.managementSnapshot().toManagementUiState() as org.lsposed.lsprivilege.PluginManagementUiState.Ready
+            val snapshot = manager.managementSnapshot()
+            assertEquals(listOf(healthy.archiveSha256), snapshot.standardDistributions.map { it.archiveSha256 })
+            assertTrue(snapshot.invalidDistributions.getValue(digest).contains("missing=[presentation]"))
+            assertEquals(1, ready().invalidInstallations.size)
+            assertTrue(ready().plugins.single { it.identity.release.artifactId == "diagnose" }.enabled)
+            manager.setFeatureGloballyEnabled(healthyId, false)
+            assertFalse(ready().plugins.single { it.identity.release.artifactId == "diagnose" }.enabled)
+            manager.setFeatureGloballyEnabled(healthyId, true)
+            assertTrue(ready().plugins.single { it.identity.release.artifactId == "diagnose" }.enabled)
+            assertTrue(Files.isRegularFile(rejectedDirectory.resolve("archive.zip")))
+            assertEquals(listOf(healthy.archiveSha256), manager.distributionInventory().map { it.archiveSha256 })
+        } finally { root.toFile().deleteRecursively() }
     }
 
     @Test
