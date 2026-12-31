@@ -24,8 +24,9 @@ fun CheckListItem(
     when (LocalUiMode.current) {
         UiMode.Material -> androidx.compose.material3.ListItem(
             modifier = row,
+            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             headlineContent = { androidx.compose.material3.Text(title) },
-            supportingContent = { summary?.let { androidx.compose.material3.Text(it) } },
+            supportingContent = if (summary == null) null else ({ androidx.compose.material3.Text(summary) }),
             trailingContent = { androidx.compose.material3.Checkbox(checked, null, enabled = enabled) },
         )
         UiMode.Miuix -> top.yukonga.miuix.kmp.basic.BasicComponent(
@@ -34,8 +35,8 @@ fun CheckListItem(
             endActions = { top.yukonga.miuix.kmp.basic.Checkbox(checked = checked, onCheckedChange = null, enabled = enabled) },
         ) {
             Column {
-                top.yukonga.miuix.kmp.basic.Text(title)
-                summary?.let { top.yukonga.miuix.kmp.basic.Text(it) }
+                top.yukonga.miuix.kmp.basic.Text(title, style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body1)
+                summary?.let { top.yukonga.miuix.kmp.basic.Text(it, style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body2, color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceVariantSummary) }
             }
         }
     }

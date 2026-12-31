@@ -3,6 +3,9 @@ package org.lsposed.lsprivilege
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -64,18 +67,7 @@ class DiagnosePluginManagementUiTest {
         runBlocking { app.container.initialize() }
         app.cancelPluginInstallation()
         val renderer = mutableStateOf(mode)
-        val archive = File.createTempFile("diagnose-install-ui-", ".zip", File(app.cacheDir, "logs").apply { mkdirs() })
-        val index = JSONObject(app.assets.open("lsprivilege-plugins/index.json").bufferedReader().use { it.readText() })
-            .getJSONArray("archives")
-        val archivePath = (0 until index.length()).map(index::getString).single { asset ->
-            java.util.zip.ZipInputStream(app.assets.open(asset)).use { zip ->
-                generateSequence { zip.nextEntry }.filter { !it.isDirectory }.map { it.name }.toList() ==
-                    listOf("org/lsposed/lsprivilege/firstparty/diagnose/1.0.0/diagnose-1.0.0-android.jar")
-            }
-        }
-        app.assets.open(archivePath).use { input ->
-            archive.outputStream().use(input::copyTo)
-        }
+        val archive = copyDiagnoseArchive(app)
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.lsprivilege.fileprovider", archive).toString()
         try {
             runBlocking { app.preparePluginInstallation(uri) }
@@ -112,6 +104,8 @@ class DiagnosePluginManagementUiTest {
             org.junit.Assert.assertTrue(checked.materialFailures.isEmpty())
             org.junit.Assert.assertTrue(app.pluginInstallationState.value.canConfirm)
             compose.waitForIdle()
+            compose.onNode(hasText("LOCAL_USER", substring = true)).assertDoesNotExist()
+            compose.onNodeWithTag("plugin.installation").performScrollToIndex(0)
             requireNotNull(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()).let { bitmap ->
                 File(app.cacheDir, "logs/installation-assistant-${mode.value}.png").outputStream().use {
                     bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
@@ -122,8 +116,8 @@ class DiagnosePluginManagementUiTest {
             compose.waitForIdle()
             org.junit.Assert.assertSame(checked, app.pluginInstallationState.value.check)
             compose.runOnIdle { renderer.value = mode }
-            compose.onNodeWithTag("plugin.installation").performScrollToNode(hasText("Operation and contract changes", substring = true) or hasText("Operation 和 contract 变更", substring = true))
-            compose.onNode(hasText("Operation and contract changes", substring = true) or hasText("Operation 和 contract 变更", substring = true)).performClick()
+            compose.onNodeWithTag("plugin.installation").performScrollToNode(hasTestTag("plugin.installation.open.declarations"))
+            compose.onNodeWithTag("plugin.installation.open.declarations").performClick()
             compose.onNodeWithTag("plugin.installation.declarations").performScrollToNode(hasText("Back to installation summary") or hasText("返回安装汇总"))
             compose.onNode(hasText("Back to installation summary") or hasText("返回安装汇总")).performClick()
             org.junit.Assert.assertSame(checked, app.pluginInstallationState.value.check)
@@ -133,6 +127,88 @@ class DiagnosePluginManagementUiTest {
         } finally {
             app.cancelPluginInstallation()
             archive.delete()
+        }
+    }
+
+    @Test
+    fun materialShowsRealDiagnoseDetails() = pluginDetails(UiMode.Material)
+
+    @Test
+    fun miuixShowsRealDiagnoseDetails() = pluginDetails(UiMode.Miuix)
+
+    private fun copyDiagnoseArchive(app: LSPrivilegeApp): File {
+        val archive = File.createTempFile("diagnose-page-ui-", ".zip", File(app.cacheDir, "logs").apply { mkdirs() })
+        val index = JSONObject(app.assets.open("lsprivilege-plugins/index.json").bufferedReader().use { it.readText() })
+            .getJSONArray("archives")
+        val archivePath = (0 until index.length()).map(index::getString).single { asset ->
+            java.util.zip.ZipInputStream(app.assets.open(asset)).use { zip ->
+                generateSequence { zip.nextEntry }.filter { !it.isDirectory }.map { it.name }.toList() ==
+                    listOf("org/lsposed/lsprivilege/firstparty/diagnose/1.0.0/diagnose-1.0.0-android.jar")
+            }
+        }
+        app.assets.open(archivePath).use { input ->
+            archive.outputStream().use(input::copyTo)
+        }
+        return archive
+    }
+
+    private fun pluginDetails(mode: UiMode) {
+        val app = compose.activity.application as LSPrivilegeApp
+        runBlocking { app.container.initialize() }
+        app.cancelPluginInstallation()
+        val archive = copyDiagnoseArchive(app)
+        try {
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.lsprivilege.fileprovider", archive).toString()
+            runBlocking { app.preparePluginInstallation(uri) }
+            val candidate = app.pluginInstallationState.value.candidates.single {
+                it.coordinate == "org.lsposed.lsprivilege.firstparty:diagnose"
+            }
+            app.pluginInstallationState.value.selections.forEach {
+                app.updatePluginInstallationSelection(it.copy(selected = it.candidateKey == candidate.key, enabled = false))
+            }
+            runBlocking {
+                app.checkPluginInstallation()
+                requireNotNull(app.confirmPluginInstallation(acceptRisks = true)).join()
+            }
+            org.junit.Assert.assertTrue(app.pluginInstallationState.value.results.single().completed)
+            app.cancelPluginInstallation()
+            compose.setContent {
+                val navigator = org.lsposed.lsprivilege.ui.navigation3.rememberNavigator(org.lsposed.lsprivilege.ui.navigation3.Route.Main)
+                CompositionLocalProvider(
+                    LocalUiCompositionOwner provides app,
+                    LocalUiMode provides mode,
+                    org.lsposed.lsprivilege.ui.navigation3.LocalNavigator provides navigator,
+                    org.lsposed.lsprivilege.ui.kit.LocalUiKit provides
+                        if (mode == UiMode.Material) org.lsposed.lsprivilege.ui.kit.MaterialKit else org.lsposed.lsprivilege.ui.kit.MiuixKit,
+                ) {
+                    LSPrivilegeAppTheme(uiMode = mode) {
+                        org.lsposed.lsprivilege.ui.screen.plugin.PluginDetailsScreen(candidate.key)
+                    }
+                }
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag("plugin.details.${candidate.key}").assertIsDisplayed()
+            compose.onNode(hasText(candidate.coordinate)).assertIsDisplayed()
+            compose.onNode(hasText("${candidate.versionName} · ${candidate.versionCode}")).assertIsDisplayed()
+            compose.onNode(hasText("LSPrivilege contributors")).assertIsDisplayed()
+            savePageScreenshot(app, "plugin-details-${mode.value}")
+            compose.onNode(hasClickAction() and hasAnyAncestor(hasTestTag("plugin.details.technical")))
+                .performScrollTo().performClick()
+            compose.onNode(hasText(candidate.key)).performScrollTo().assertIsDisplayed()
+            savePageScreenshot(app, "plugin-details-technical-${mode.value}")
+        } finally {
+            app.cancelPluginInstallation()
+            archive.delete()
+        }
+    }
+
+    private fun savePageScreenshot(app: LSPrivilegeApp, name: String) {
+        compose.waitForIdle()
+        requireNotNull(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()).let { bitmap ->
+            File(app.cacheDir, "logs/$name.png").outputStream().use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+            bitmap.recycle()
         }
     }
 

@@ -21,6 +21,8 @@ import org.lsposed.lsprivilege.ui.component.BackTopBar
 import org.lsposed.lsprivilege.ui.component.PluginIcon
 import org.lsposed.lsprivilege.ui.component.PluginInformationField
 import org.lsposed.lsprivilege.ui.component.PluginInformationGroup
+import org.lsposed.lsprivilege.ui.component.PluginInformationText
+import org.lsposed.lsprivilege.ui.component.PluginInformationDisclosure
 import org.lsposed.lsprivilege.ui.kit.LocalUiKit
 import org.lsposed.lsprivilege.ui.kit.Spacing
 import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
@@ -44,48 +46,47 @@ fun PluginDetailsScreen(pluginKey: String) {
                 if (plugin.enabled) PluginUiOpenButton(plugin.pluginUiEntries, plugin.key)
                 else if (plugin.pluginUiEntries.isNotEmpty()) kit.Body(stringResource(Res.string.plugin_ui_enable_first), Modifier)
                 PluginInformationGroup(stringResource(Res.string.plugin_identity), listOf(
-                    PluginInformationField(stringResource(Res.string.plugin_name), plugin.name),
-                    PluginInformationField(stringResource(Res.string.plugin_header_id), plugin.identity.release.artifactId),
                     PluginInformationField(stringResource(Res.string.plugin_package), plugin.coordinate),
-                    PluginInformationField(stringResource(Res.string.plugin_exact_version), plugin.identity.release.version),
-                    PluginInformationField(stringResource(Res.string.plugin_version_name), plugin.versionName),
-                    PluginInformationField(stringResource(Res.string.plugin_version_code), plugin.versionCode.toString()),
+                    PluginInformationField(stringResource(Res.string.plugin_version), "${plugin.versionName} · ${plugin.versionCode}"),
                     PluginInformationField(stringResource(Res.string.plugin_author), plugin.author),
-                ) + (plugin.updateUrl?.let {
-                    listOf(PluginInformationField(stringResource(Res.string.plugin_update_url), it))
-                } ?: emptyList()))
-                plugin.description.takeIf(String::isNotBlank)?.let { description ->
-                    PluginInformationGroup(stringResource(Res.string.plugin_description), listOf(
-                        PluginInformationField(stringResource(Res.string.plugin_description), description),
-                    ))
-                } ?: PluginInformationGroup(stringResource(Res.string.plugin_description), listOf(
-                    PluginInformationField(stringResource(Res.string.plugin_description), stringResource(Res.string.plugin_no_description)),
-                ))
-                PluginInformationGroup(stringResource(Res.string.plugin_public_capabilities), listOf(
-                    PluginInformationField(stringResource(Res.string.plugin_platform), plugin.target),
-                    PluginInformationField(stringResource(Res.string.plugin_modules), plugin.modules.joinToString(", ")),
-                    PluginInformationField(stringResource(Res.string.plugin_public_capabilities),
-                        plugin.publicCapabilities.takeIf { it.isNotEmpty() }?.joinToString("\n")
-                            ?: stringResource(Res.string.plugin_author_not_provided)),
-                ))
-                PluginInformationGroup(stringResource(Res.string.plugin_status), listOf(
                     PluginInformationField(stringResource(Res.string.plugin_status),
                         stringResource(if (plugin.enabled) Res.string.plugin_enabled else Res.string.plugin_disabled)),
                 ))
+                PluginInformationGroup(stringResource(Res.string.plugin_description)) {
+                    PluginInformationText(plugin.description.takeIf(String::isNotBlank)
+                        ?: stringResource(Res.string.plugin_no_description))
+                }
+                PluginInformationDisclosure(stringResource(Res.string.plugin_public_capabilities),
+                    Modifier.testTag("plugin.details.capabilities")) {
+                    PluginInformationText(plugin.publicCapabilities.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                        ?: stringResource(Res.string.plugin_author_not_provided))
+                }
                 val runtime = plugin.runtime
-                PluginInformationGroup(stringResource(Res.string.plugin_runtime_environment),
-                    if (runtime == null) listOf(
-                        PluginInformationField(stringResource(Res.string.plugin_status),
-                            stringResource(Res.string.plugin_runtime_not_prepared)),
-                    ) else listOf(
-                        PluginInformationField(stringResource(Res.string.plugin_context_domain), runtime.domainId),
-                        PluginInformationField(stringResource(Res.string.plugin_context_process), "App UID ${runtime.processUid}"),
-                        PluginInformationField(stringResource(Res.string.plugin_context_module), runtime.moduleId),
-                        PluginInformationField(stringResource(Res.string.plugin_context_locale), runtime.locale),
-                        PluginInformationField(stringResource(Res.string.plugin_context_services),
-                            "operations, extensions, localization, files, settings, storage, resourceLibrary, artifacts"),
-                    ),
-                )
+                PluginInformationGroup(stringResource(Res.string.plugin_runtime_environment)) {
+                    PluginInformationText(stringResource(if (runtime == null) Res.string.plugin_runtime_not_prepared
+                        else Res.string.plugin_runtime_prepared))
+                    if (runtime != null) PluginInformationDisclosure(stringResource(Res.string.plugin_runtime_details),
+                        Modifier.testTag("plugin.details.runtime")) {
+                        PluginInformationText(stringResource(Res.string.plugin_context_domain) + ": " + runtime.domainId)
+                        PluginInformationText(stringResource(Res.string.plugin_context_process) + ": " + runtime.processUid)
+                        PluginInformationText(stringResource(Res.string.plugin_context_module) + ": " + runtime.moduleId)
+                        PluginInformationText(stringResource(Res.string.plugin_context_locale) + ": " + runtime.locale)
+                        PluginInformationText(stringResource(Res.string.plugin_context_services) + ": " +
+                            stringResource(Res.string.plugin_context_services_description), secondary = true)
+                    }
+                }
+                PluginInformationDisclosure(stringResource(Res.string.plugin_technical_details),
+                    Modifier.testTag("plugin.details.technical")) {
+                    PluginInformationGroup(stringResource(Res.string.plugin_installation_details), listOf(
+                        PluginInformationField(stringResource(Res.string.plugin_header_id), plugin.identity.release.artifactId),
+                        PluginInformationField(stringResource(Res.string.plugin_exact_version), plugin.identity.release.version),
+                        PluginInformationField(stringResource(Res.string.plugin_platform), plugin.target),
+                        PluginInformationField(stringResource(Res.string.plugin_modules), plugin.modules.joinToString(", ")),
+                        PluginInformationField(stringResource(Res.string.plugin_installation_key), plugin.key),
+                    ) + listOfNotNull(plugin.updateUrl?.let {
+                        PluginInformationField(stringResource(Res.string.plugin_update_url), it)
+                    }))
+                }
             } else {
                 kit.Body(when (state) {
                     PluginManagementUiState.Loading -> "…"
