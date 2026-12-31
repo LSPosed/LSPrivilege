@@ -1,26 +1,24 @@
 # Operation 冲突选择 UI
 
-状态：用户已确认总览与单项选择交互，待批准生产实施。本轮仅设计，不改生产代码；审查与实际验证记录归 Beads `gl-75t`。
+状态：总览／单项选择与 Host 接线已有实现；`gl-75t.13` 重新设计页面表达，保持原已定交互。本轮只交设计与双主题预览，未批准实施；审查记录归 Beads `gl-75t.13`。
 
 父设计：[KMP UI / gl-75t](design.md#record-gl-75t)、[Operation 访问与 Host 选择合同](../felix-connect-plugin-runtime/design.md#operation-access-and-host-choice)。本文件只细化页面、交互及 UI 接线，不改变域/caller/合同选择键、实例寿命或冻结语义。可选插件展示 API 的唯一合同见父设计的 [Manifest 展示信息](../felix-connect-plugin-runtime/design.md#plugin-manifest-presentation)。
 
 ## 依据、范围与方案选择
 
-当前 PluginPage 已用同一 Host 快照/命令供 Material 与 Miuix 显示插件卡片、开关、卸载、搜索、排序与安装。它没有冲突入口；顶栏更多菜单现用于排序，卡片的 action 表示插件自己的动作，不能拿来冒充 Host 选择。AppContainer.PluginRunPanel 仍只有 Loading / NoAttackSelected / Ready / Unavailable，Ready 分支在 remember 中 open Attack；不能把 NeedsSelection 拼成 Unavailable 字符串，也不能等到该 open 的副作用之后再弹选择页。
+当前 `PluginSelectionDirectoryScreen`、`PluginEntryScreen`、`PluginEntryViewModel` 已接通 Host 目录、精确入口准备、候选检查与统一保存。`gl-75t.12` 已把插件选择入口移入插件页更多菜单，不恢复旧列表常驻大行；卡片 Action 仍是选 AttackDefinition 并导航，不代替 Host 冲突选择。
 
-已实现的 PreparedCaller.prepareEntry、StandardEntryPreparation、PluginManager.selectEntryImplementations 是业务基础；不代表 UI 已有当前选择编辑、友好标签、运行入口适配或完整影响分析。
-
-作者选择：保留插件页原卡片主体，在搜索/顶栏下、列表上增加一个普通导航行“依赖与实现”；运行页显示就地待处理状态，用户点击后进入同一完整子页。子页有正常返回栈，不增加顶层 Tab。相比只藏在菜单中，此入口可被发现；相比连弹多个对话框，完整子页能容纳多项合同、准确作用范围和长版本身份。首批不叠加每张插件卡片按钮，不改启用开关含义，不重写上游卡片布局。
+本轮选择：保持目录→contract 总览→单项候选的正常子页；按 KernelSU vendor Settings 分组／选择页惯例重新组合 component。移除当前总览每行常驻 publicationId 和目录整块拼接的多层身份长文本，但不隐藏完整包标识、版本及实际同名歧义需要的最短身份。没有全局冲突扫描、批量套用策略、自动推荐或新的隔离域 Tab。Host 的非 UI 判定和已捕获对象寿命不变。
 
 范围：当前 Host 已知的功能入口及既有选择记录；普通 Operation 与需要单选的 SINGLE contribution 复用该选择交互。MULTIPLE / resolveAll 不改为用户勾选子集。插件可访问对象 API、未知动态请求的分析能力、独立域管理界面均不属于本 UI 批次。
 
-当前预览使用明确标注的模拟插件（Quick Scan、Archive Kit、Pixel Reader 等）与不同候选集合，便于辨认列表、进入单项和返回的行为；不代表已有插件实现或兼容资格。早先 Diagnose 真实产物预览只保留其原范围证据，不作为本轮模拟关系的依据。正式产品只使用 Host 实际候选与 manifest 信息，不编造功能介绍。
+本轮预览入口为 `plugin-secondary-pages.html`，与详情／安装助理共用主题切换。实际插件名称、manifest 和合同声明注明来源；为演示不同合同候选集合而构造的关系／版本／检查结果显式标“设计示例，非设备状态”，不称已通过兼容资格。旧 `operation-choice.html` 只保留历史预览，不再作为本轮入口。
 
 ### 展示来源与本轮收缩
 
 用户已确认：插件可选提供 displayName、description、icon，复用自己的 i18n，经 context.manifest 统一访问。具体接口、默认值、入口发现、生命周期与 locale 规则只在 [父合同](../felix-connect-plugin-runtime/design.md#plugin-manifest-presentation) 维护。旧 uiDescription/KDoc tag 和要求作者维护 Operation 解释文案的提案撤回，不实施。
 
-冲突页候选默认显示图标、插件显示名、完整包标识（plugin.conf 的 group:artifact）、精确版本及选中状态；包标识与版本不折叠到详情，不用 Android applicationId 或实现类包名代替插件身份。简介仅在插件详情。未提供动态信息或未加载时使用静态缺省，名称最终回退 artifactId、图标用通用占位。不能为了美化预览捏造 Diagnose 已提供动态名称/图标；可切换明确标为“拟议接口返回值演示”的模式对照，既有产物模式仍使用真实字段。
+冲突页候选默认显示图标、插件显示名、完整包标识（plugin.conf 的 group:artifact）、精确版本及选中状态；包标识与版本不折叠到详情，不用 Android applicationId 或实现类包名代替插件身份。简介仅在插件详情。未提供动态信息或未加载时使用静态缺省，名称最终回退 artifactId；没有真实图标则不占图标槽。不能为了美化预览捏造 Diagnose 已提供动态名称/图标；可切换明确标为“拟议接口返回值演示”的模式对照，既有产物模式仍使用真实字段。
 
 总览默认每个 contract 一行，只显示当前插件或“待选择”，不显示候选单选组。contract 名默认可见；有实际可用的本地化名称就显示该名称，否则显示声明原名或 ID，不要求作者补翻译。同名合同补 ID 区分，项数不能代替合同列表。只有方法签名、生成类名、实现身份及来源诊断移入详情。总览顶端只说明一次使用者与当前范围；同一插件内不同 caller 不能假装同一个选择：主标签相同才追加最短可区分 caller 名。两个候选的名称/版本相同则就地追加 module/variant/短安装身份。一个插件对同一合同有多个候选时，选择该插件后仅对该项显示最小 publication 区分；不能选择插件后偷偷取第一个实现。
 
@@ -32,20 +30,7 @@
 
 ### 插件页：一个稳定入口
 
-```text
-插件                         搜索 / 排序
-┌──────────────────────────────────┐
-│ 依赖与实现                     › │
-│ 查看和调整功能使用的服务          │
-└──────────────────────────────────┘
-Diagnose 1.0.0              [启用]
-  原插件信息、原管理动作
-Diagnose 2.0.0              [启用]
-  原插件信息、原管理动作
-                              [安装]
-```
-
-该入口始终存在，不依赖已经产生冲突。不新增全局“冲突数”；不能为徽标遍历所有 Operation 并推导全插件不可用。若现有活动准备请求确有待选择项，可在行内写“当前功能有待选择项”，不计作全局清单。页面的搜索、安装、排序与启用状态保持原含义。
+插件页更多菜单中的“插件选择”进入原目录；入口稳定存在，不依赖已经产生冲突，不新增全局“冲突数”。搜索、排序、启停和安装均保持原含义。准备入口只在原 Host 返回 NeedsSelection 时出现相应就地提示，不禁用其他功能。
 
 ### “依赖与实现”：按真实使用者查找
 
@@ -143,12 +128,25 @@ MetadataReader                           ›
 
 一次只展示当前有效准备结果，不用长期持有加载器/业务对象来保活选择页。回退、多窗口结果过期与配置更新沿既有 owner/取消机制处理，不增加全局选择会话管理器。写入后产生的新准备读取新选择；已捕获 Context 不回读 live selection。
 
-## Host 与 UI 接线边界（后续实施）
+## Vendor 页面组合（gl-75t.13 提案）
 
-1. 复用现有 Host 候选投影的精确键与安装身份；共享 presentation/UiCompositionOwner 持有总览草稿、单项临时选择、导航来源和当前项。Material/Miuix 消费同一状态、事件和命令。UI 不遍历 wiring、不判断 Class 兼容，不计算候选分组。提交继续用原 selectEntryImplementations；删除旧设计中只为批量分组引入的投影与组例外状态，不增加替代策略引擎。编辑投影与 UI 接线待实施，不能把现有非 UI 命令当作页面已接通。
+| 页面 | 默认内容 | 进入与返回 |
+|---|---|---|
+| 管理目录 | “已有选择”“可配置的功能”沿现有来源分组。条目先显示真实插件名／入口名，下一层完整包标识与版本；执行方式和作用范围只在所属组展示一次。只读／失效条目保留状态，不伪装可编辑。 | 点实际条目进入该精确入口的总览；刷新放原顶栏动作，已有内容不被刷新占位抹掉。相同显示名仍按原精确 target 区分，不按文字去重。 |
+| contract 总览 | 顶端一次说明为哪个插件／入口选择；列表每项 contract 原名或 ID→当前插件／待选择→所选插件包标识与版本。仅同名同版本存在歧义时追加原最短区分标识；常规 publication 不再默认出现。 | 点击任一行进对应候选；返回后保留滚动位置与其它草稿。底部统一“保存选择”，准备来源为“保存并重新检查”，保存不自动运行。 |
+| 单项候选 | 标题是 contract；只列 Host 给此项的候选。每行插件名、完整包标识、版本和选择状态；多个候选来自同插件也不能合并成一个。签名／实现和诊断在展开详情。 | 点行只改本页临时值；“完成”回填总览草稿；返回取消本页临时修改。总览再返回取消尚未保存的草稿。 |
+
+不恢复同时展开所有合同候选的单选长列表，不添加“这些合同使用同一插件”等抽象批量文案。contract 名保持默认可见，实际无译名直接用原名／ID；长 ID 换行而不是省略到无法区分。没有候选时明确不可选并允许返回；候选或 revision 失效时保留实际失效提示并提供原刷新，不能悄悄换成同名新版。已保存但重新准备仍有其它待选项时，显示下一次真实请求，不声称已经可运行。
+
+**component 对照**：目录／总览用 `PluginInformationGroup(rows=...)` 承载 `ChoiceListItem(grouped=true)`，单项候选也由组容器承载原生选择行，不把裸 ChoiceListItem 当圆角卡片。返回栏、底部 ActionButton、WarningCard 与 `PluginInformationDisclosure` 沿共享封装；Material 的 tonal/segmented 形状与 Miuix 的 Card／原生选择反馈分别保持。页面不再自行拼长字符串形成“所有信息同一字号”的行；必要复合文本能力补在现有通用行，不能复制一套页面控制器。
+
+## Host 与 UI 接线边界
+
+以下为已定合同，主要链已存在，本轮仅重组页面而不重新实现。
+1. 复用现有 Host 候选投影的精确键与安装身份；共享 presentation/UiCompositionOwner 持有总览草稿、单项临时选择、导航来源和当前项。Material/Miuix 消费同一状态、事件和命令。UI 不遍历 wiring、不判断 Class 兼容，不计算候选分组。提交继续用原 selectEntryImplementations；删除旧设计中只为批量分组引入的投影与组例外状态，不增加替代策略引擎。本轮复用已存在的目录、检查与草稿投影，不把 HTML 预览当作新布局已接通。
 2. 现有 NeedsSelection 足以表达未裁定冲突，但不包含友好标签/已有选择编辑的完整候选。需要在同一 StandardBindingPlan/PluginManager 中暴露相同范围的候选及当前项以供编辑，复用原枚举、Class 校验及选择记录；不能在 UI 删除现有选择来人为制造冲突。编辑同样重验完整候选与 revision，不增加另一套选择数据库或 resolver。
 3. 原 AppContainer/运行准备将 Ready、NeedsSelection、Unavailable 分支交给共享 presentation，并给既有 Run readiness 增加需选择状态。原 remember 内直接 open 的入口必须迁到受控准备/创建阶段，完整闭包 Ready 后才能交付 handle。不要在两个主题 Composable 内各自调用 factory 或自动重试。新状态不能沿旧全局 Unavailable 分支关掉独立功能。
-4. 原导航新增“依赖与实现”、选择总览及其单项选择子路由，复用 NavDisplay/back stack；只有原顶层目的地保持底部导航，子页使用返回导航。返回来源是原准备功能/管理列表，不跳到默认运行目标。宽窗口仍用同一语义，不另造第二套流程。
+4. 原导航已有“插件选择”、选择总览及其单项选择子路由，本轮复用，复用 NavDisplay/back stack；只有原顶层目的地保持底部导航，子页使用返回导航。返回来源是原准备功能/管理列表，不跳到默认运行目标。宽窗口仍用同一语义，不另造第二套流程。
 5. 可选缺失无需选择；可选多候选正常进入此页。SINGLE contribution 如出现相同 Host 冲突可同页展示服务名；不把 MULTIPLE/resolveAll 排成单选。新的可访问插件对象 API不作为此 UI 设计的前置。
 
 ## Material / Miuix 对等与布局约束
@@ -161,7 +159,7 @@ MetadataReader                           ›
 
 ## 最小实施顺序与验收
 
-先落实父合同中的可选 Manifest 展示与 Context 接线，再补现有 Host 的只读编辑投影及具体运行入口适配；再做共享状态/返回栈；最后两主题渲染同一页面。原位退役旧“歧义拼 Unavailable 字符串”、受影响入口在 Compose remember 中直接构造、测试中手工调用选择命令替代 UI 的验收方式；必要业务错误、普通对象冻结与现有管理动作保留。未知 Operation 形态的能力扩展不混入本批。
+gl-75t.13 只按目录／总览→单项候选→受影响的返回与保存交互原位替换展示，保留已经存在的 Host 编辑投影、PluginInfo 展示、共享状态／导航栈与运行入口接线。删除重复身份长文本和缺组容器的裸行，不再实施历史方案中的第二次 Host 适配。未知 Operation 形态、SDK API 或实例冻结能力扩展均不混入本批。
 
 后续获准实施后，只在真实 Diagnose 的受影响 UI 调用链补必要验证，不重跑已通过非 UI/native 全套：
 
