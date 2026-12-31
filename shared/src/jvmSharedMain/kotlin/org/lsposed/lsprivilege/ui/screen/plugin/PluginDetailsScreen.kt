@@ -20,6 +20,7 @@ import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.ui.component.BackTopBar
 import org.lsposed.lsprivilege.ui.component.PluginIcon
 import org.lsposed.lsprivilege.ui.component.PluginInformationField
+import org.lsposed.lsprivilege.ui.component.PluginInformationContent
 import org.lsposed.lsprivilege.ui.component.PluginInformationGroup
 import org.lsposed.lsprivilege.ui.component.PluginInformationText
 import org.lsposed.lsprivilege.ui.component.PluginInformationDisclosure
@@ -58,15 +59,17 @@ fun PluginDetailsScreen(pluginKey: String) {
                 }
                 PluginInformationDisclosure(stringResource(Res.string.plugin_public_capabilities),
                     Modifier.testTag("plugin.details.capabilities")) {
-                    PluginInformationText(plugin.publicCapabilities.takeIf { it.isNotEmpty() }?.joinToString("\n")
-                        ?: stringResource(Res.string.plugin_author_not_provided))
+                    PluginInformationContent {
+                        PluginInformationText(plugin.publicCapabilities.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                            ?: stringResource(Res.string.plugin_author_not_provided))
+                    }
                 }
                 val runtime = plugin.runtime
                 PluginInformationGroup(stringResource(Res.string.plugin_runtime_environment)) {
                     PluginInformationText(stringResource(if (runtime == null) Res.string.plugin_runtime_not_prepared
                         else Res.string.plugin_runtime_prepared))
                     if (runtime != null) PluginInformationDisclosure(stringResource(Res.string.plugin_runtime_details),
-                        Modifier.testTag("plugin.details.runtime")) {
+                        Modifier.testTag("plugin.details.runtime"), inGroup = true) {
                         PluginInformationText(stringResource(Res.string.plugin_context_domain) + ": " + runtime.domainId)
                         PluginInformationText(stringResource(Res.string.plugin_context_process) + ": " + runtime.processUid)
                         PluginInformationText(stringResource(Res.string.plugin_context_module) + ": " + runtime.moduleId)

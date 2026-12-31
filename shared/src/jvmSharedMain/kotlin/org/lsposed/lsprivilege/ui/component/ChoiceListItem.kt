@@ -24,6 +24,7 @@ fun ChoiceListItem(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
     leadingContent: @Composable (() -> Unit)? = null,
+    grouped: Boolean = false,
     onClick: () -> Unit,
 ) {
     when (LocalUiMode.current) {
@@ -32,14 +33,17 @@ fun ChoiceListItem(
                 if (selected == null) Modifier.clickable(enabled = enabled, onClick = onClick)
                 else Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
             ),
+            colors = if (grouped) androidx.compose.material3.ListItemDefaults.colors(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            ) else androidx.compose.material3.ListItemDefaults.colors(),
             headlineContent = { androidx.compose.material3.Text(title) },
             leadingContent = leadingContent,
-            supportingContent = {
+            supportingContent = if (summary == null && detail == null) null else ({
                 Column {
                     summary?.let { androidx.compose.material3.Text(it) }
                     detail?.let { androidx.compose.material3.Text(it) }
                 }
-            },
+            }),
             trailingContent = {
                 if (selected == null) androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight.material, null)
                 else androidx.compose.material3.RadioButton(selected, null, enabled = enabled)

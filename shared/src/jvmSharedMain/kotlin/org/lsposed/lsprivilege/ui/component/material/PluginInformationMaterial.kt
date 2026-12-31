@@ -11,11 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun PluginInformationGroupMaterial(title: String, content: @Composable () -> Unit) {
+internal fun PluginInformationGroupMaterial(title: String, rows: (@Composable () -> Unit)?, content: @Composable () -> Unit) {
     TonalCard(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            content()
+        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            org.lsposed.lsprivilege.ui.component.PluginInformationContent {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                content()
+            }
+            rows?.invoke()
         }
     }
 }

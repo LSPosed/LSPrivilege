@@ -34,12 +34,13 @@ fun SelectionField(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     selectedLabel: String? = null,
+    grouped: Boolean = false,
 ) {
     val summary = selectedLabel ?: items.getOrNull(selectedIndex) ?: placeholder
     when (LocalUiMode.current) {
         UiMode.Material -> {
             var expanded by remember { mutableStateOf(false) }
-            Card(modifier.fillMaxWidth()) {
+            val row: @Composable () -> Unit = {
                 Box {
                     ListItem(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -58,19 +59,25 @@ fun SelectionField(
                     }
                 }
             }
+            if (grouped) Box(modifier.fillMaxWidth()) { row() }
+            else Card(modifier.fillMaxWidth()) { row() }
         }
-        UiMode.Miuix -> MiuixCard(modifier.fillMaxWidth()) {
-            GlassDropdownPreference(
-                title = title,
-                summary = summary,
-                items = items,
-                selectedIndex = selectedIndex,
-                showValue = false,
-                enabled = items.isNotEmpty(),
-                onSelectedIndexChange = onSelect,
-                backdrop = LocalPageBackdrop.current,
-                modifier = Modifier,
-            )
+        UiMode.Miuix -> {
+            val row: @Composable () -> Unit = {
+                GlassDropdownPreference(
+                    title = title,
+                    summary = summary,
+                    items = items,
+                    selectedIndex = selectedIndex,
+                    showValue = false,
+                    enabled = items.isNotEmpty(),
+                    onSelectedIndexChange = onSelect,
+                    backdrop = LocalPageBackdrop.current,
+                    modifier = Modifier,
+                )
+            }
+            if (grouped) Box(modifier.fillMaxWidth()) { row() }
+            else MiuixCard(modifier.fillMaxWidth()) { row() }
         }
     }
 }

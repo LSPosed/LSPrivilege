@@ -629,7 +629,7 @@ object MiuixKit : LSPrivilegeKit {
         bottomBar: @Composable () -> Unit,
         content: @Composable () -> Unit,
     ) {
-        Column(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
+        Column(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
             topBar()
             Box(Modifier.weight(1f)) { content() }
             bottomBar()

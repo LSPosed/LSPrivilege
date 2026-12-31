@@ -1,6 +1,9 @@
 package org.lsposed.lsprivilege.ui.component
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.semantics.Role
@@ -36,10 +39,27 @@ fun PluginInformationGroup(title: String, fields: List<PluginInformationField>) 
 }
 
 @Composable
-fun PluginInformationGroup(title: String, content: @Composable () -> Unit) {
+fun PluginInformationGroup(title: String, rows: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     when (LocalUiMode.current) {
-        UiMode.Material -> org.lsposed.lsprivilege.ui.component.material.PluginInformationGroupMaterial(title, content)
-        UiMode.Miuix -> org.lsposed.lsprivilege.ui.component.miuix.PluginInformationGroupMiuix(title, content)
+        UiMode.Material -> org.lsposed.lsprivilege.ui.component.material.PluginInformationGroupMaterial(title, rows, content)
+        UiMode.Miuix -> org.lsposed.lsprivilege.ui.component.miuix.PluginInformationGroupMiuix(title, rows, content)
+    }
+}
+
+/** Text in a mixed group uses the same inset as a native list row. */
+@Composable
+fun PluginInformationContent(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        content()
+    }
+}
+
+/** Native rows own their content insets; this surface only groups and clips them. */
+@Composable
+fun PluginInformationRows(content: @Composable () -> Unit) {
+    when (LocalUiMode.current) {
+        UiMode.Material -> org.lsposed.lsprivilege.ui.component.material.TonalCard(Modifier.fillMaxWidth()) { content() }
+        UiMode.Miuix -> top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth()) { content() }
     }
 }
 
@@ -62,7 +82,7 @@ fun PluginInformationText(text: String, secondary: Boolean = false) {
 }
 
 @Composable
-fun PluginInformationDisclosure(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun PluginInformationDisclosure(title: String, modifier: Modifier = Modifier, inGroup: Boolean = false, content: @Composable () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val state = stringResource(if (expanded) Res.string.plugin_details_expanded else Res.string.plugin_details_collapsed)
@@ -71,12 +91,14 @@ fun PluginInformationDisclosure(title: String, modifier: Modifier = Modifier, co
             UiMode.Material -> androidx.compose.material3.TextButton(
                 onClick = { expanded = !expanded },
                 modifier = Modifier.semantics { stateDescription = state },
+                contentPadding = PaddingValues(horizontal = if (inGroup) 0.dp else 16.dp, vertical = 8.dp),
             ) { androidx.compose.material3.Text("$title · $action") }
             UiMode.Miuix -> top.yukonga.miuix.kmp.basic.Text(
                 "$title · $action",
                 modifier = Modifier.heightIn(min = 48.dp)
                     .clickable(role = Role.Button, onClickLabel = action) { expanded = !expanded }
-                    .semantics { stateDescription = state }.wrapContentHeight(),
+                    .semantics { stateDescription = state }
+                    .padding(horizontal = if (inGroup) 0.dp else 16.dp).wrapContentHeight(),
                 style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.button,
                 color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary,
             )

@@ -27,6 +27,8 @@ import org.lsposed.lsprivilege.ui.component.BackTopBar
 import org.lsposed.lsprivilege.ui.component.CheckListItem
 import org.lsposed.lsprivilege.ui.component.ChoiceListItem
 import org.lsposed.lsprivilege.ui.component.SelectionField
+import org.lsposed.lsprivilege.ui.component.PluginInformationContent
+import org.lsposed.lsprivilege.ui.component.PluginInformationRows
 import org.lsposed.lsprivilege.ui.component.PluginInformationGroup
 import org.lsposed.lsprivilege.ui.component.PluginInformationText
 import org.lsposed.lsprivilege.ui.component.PluginInformationDisclosure
@@ -81,20 +83,7 @@ fun PluginInstallationScreen(detail: String? = null) {
             if (detail == null) {
                 items(state.candidates, key = { it.key }) { candidate ->
                     val selection = state.selections.singleOrNull { it.candidateKey == candidate.key }
-                    PluginInformationGroup(candidate.name) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            PluginInformationText(candidate.coordinate, secondary = true)
-                            PluginInformationText("${candidate.versionName} · ${candidate.versionCode}")
-                            PluginInformationText(installationSourceLabel(candidate.source), secondary = true)
-                            if (state.candidates.count { it.coordinate == candidate.coordinate && it.versionCode == candidate.versionCode && it.versionName == candidate.versionName } > 1)
-                                PluginInformationText(candidate.key, secondary = true)
-                        }
-                        PluginInformationDisclosure(stringResource(Res.string.plugin_technical_details),
-                            Modifier.testTag("plugin.installation.identity.${candidate.key}")) {
-                            PluginInformationText("${candidate.source} · ${candidate.platform} · ${candidate.key}", secondary = true)
-                        }
-                        if (candidate.alreadyInstalled) kit.Body(stringResource(Res.string.install_already_installed), Modifier)
-                        if (candidate.withdrawn) kit.Banner(stringResource(Res.string.install_withdrawn))
+                    PluginInformationGroup(candidate.name, rows = {
                         if (selection != null) {
                             CheckListItem(stringResource(Res.string.install_select), checked = selection.selected,
                                 enabled = !busy, modifier = Modifier.testTag("plugin.installation.select.${candidate.key}")) {
@@ -103,6 +92,7 @@ fun PluginInstallationScreen(detail: String? = null) {
                             val old = candidate.existing.singleOrNull { it.key == selection.replaceKey }
                             if (candidate.existing.isNotEmpty()) {
                                 if (!busy) SelectionField(
+                                    grouped = true,
                                     title = stringResource(Res.string.install_operation),
                                     items = listOf(stringResource(Res.string.install_keep_both)) + candidate.existing.map {
                                         val version = "${it.versionName} · ${it.versionCode}"
@@ -116,16 +106,18 @@ fun PluginInstallationScreen(detail: String? = null) {
                                         enabled = candidate.existing.getOrNull(index - 1)?.enabled ?: candidate.bundled,
                                     )) },
                                 )
-                                kit.Body(stringResource(when {
-                                    old == null -> Res.string.install_keep_both
-                                    candidate.versionCode > old.versionCode -> Res.string.install_upgrade
-                                    candidate.versionCode < old.versionCode -> Res.string.install_downgrade
-                                    else -> Res.string.install_replace_same
-                                }), Modifier)
-                                if (old != null) {
-                                    kit.Body("${old.versionName} · ${old.versionCode} → ${candidate.versionName} · ${candidate.versionCode}", Modifier)
-                                    PluginInformationDisclosure(stringResource(Res.string.install_previous_details)) {
-                                        PluginInformationText(old.key, secondary = true)
+                                PluginInformationContent {
+                                    kit.Body(stringResource(when {
+                                        old == null -> Res.string.install_keep_both
+                                        candidate.versionCode > old.versionCode -> Res.string.install_upgrade
+                                        candidate.versionCode < old.versionCode -> Res.string.install_downgrade
+                                        else -> Res.string.install_replace_same
+                                    }), Modifier)
+                                    if (old != null) {
+                                        kit.Body("${old.versionName} · ${old.versionCode} → ${candidate.versionName} · ${candidate.versionCode}", Modifier)
+                                        PluginInformationDisclosure(stringResource(Res.string.install_previous_details), inGroup = true) {
+                                            PluginInformationText(old.key, secondary = true)
+                                        }
                                     }
                                 }
                             }
@@ -135,6 +127,20 @@ fun PluginInstallationScreen(detail: String? = null) {
                                 owner.updatePluginInstallationSelection(selection.copy(enabled = it))
                             }
                         }
+                    }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            PluginInformationText(candidate.coordinate, secondary = true)
+                            PluginInformationText("${candidate.versionName} · ${candidate.versionCode}")
+                            PluginInformationText(installationSourceLabel(candidate.source), secondary = true)
+                            if (state.candidates.count { it.coordinate == candidate.coordinate && it.versionCode == candidate.versionCode && it.versionName == candidate.versionName } > 1)
+                                PluginInformationText(candidate.key, secondary = true)
+                        }
+                        PluginInformationDisclosure(stringResource(Res.string.plugin_technical_details),
+                            Modifier.testTag("plugin.installation.identity.${candidate.key}"), inGroup = true) {
+                            PluginInformationText("${candidate.source} · ${candidate.platform} · ${candidate.key}", secondary = true)
+                        }
+                        if (candidate.alreadyInstalled) kit.Body(stringResource(Res.string.install_already_installed), Modifier)
+                        if (candidate.withdrawn) kit.Banner(stringResource(Res.string.install_withdrawn))
                         state.check?.let { check ->
                             check.materialFailures[candidate.key]?.let { kit.Banner(it) }
                         }
@@ -150,9 +156,11 @@ fun PluginInstallationScreen(detail: String? = null) {
                             .forEach { (key, reason) -> kit.Body("${labels[key] ?: key}: $reason", Modifier) }
                         PluginInformationText(stringResource(Res.string.install_coverage, check.checkedEntries,
                             check.impacts.count { it.status == PluginInstallationImpactStatus.Unknown || it.status == PluginInstallationImpactStatus.NotChecked }), secondary = true)
-                        ChoiceListItem(stringResource(Res.string.install_impacts, check.impacts.distinctBy { listOf(it.pluginKey, it.domainId, it.entry, it.contract) }.size), null, modifier = Modifier.testTag("plugin.installation.open.impacts")) { navigator.push(Route.PluginInstallationDetails("impacts")) }
-                        ChoiceListItem(stringResource(Res.string.install_declarations, check.declarations.distinctBy { listOf(it.pluginKey, it.kind, it.id) }.size), null, modifier = Modifier.testTag("plugin.installation.open.declarations")) { navigator.push(Route.PluginInstallationDetails("declarations")) }
-                        ChoiceListItem(stringResource(Res.string.install_dependencies, check.dependencies.distinctBy { listOf(it.pluginKey, it.kind, it.id) }.size), null, modifier = Modifier.testTag("plugin.installation.open.dependencies")) { navigator.push(Route.PluginInstallationDetails("dependencies")) }
+                        PluginInformationRows {
+                        ChoiceListItem(stringResource(Res.string.install_impacts, check.impacts.distinctBy { listOf(it.pluginKey, it.domainId, it.entry, it.contract) }.size), null, grouped = true, modifier = Modifier.testTag("plugin.installation.open.impacts")) { navigator.push(Route.PluginInstallationDetails("impacts")) }
+                        ChoiceListItem(stringResource(Res.string.install_declarations, check.declarations.distinctBy { listOf(it.pluginKey, it.kind, it.id) }.size), null, grouped = true, modifier = Modifier.testTag("plugin.installation.open.declarations")) { navigator.push(Route.PluginInstallationDetails("declarations")) }
+                        ChoiceListItem(stringResource(Res.string.install_dependencies, check.dependencies.distinctBy { listOf(it.pluginKey, it.kind, it.id) }.size), null, grouped = true, modifier = Modifier.testTag("plugin.installation.open.dependencies")) { navigator.push(Route.PluginInstallationDetails("dependencies")) }
+                        }
                         if (check.needsRiskConfirmation) {
                             check.impacts.distinctBy { it.pluginKey }.forEach { impact ->
                                 PluginInformationText(labels[impact.pluginKey] ?: impact.pluginKey, secondary = true)
@@ -207,7 +215,7 @@ fun PluginInstallationScreen(detail: String? = null) {
                 if (detail == "impacts") items(check?.impacts.orEmpty()) { impact ->
                     PluginInformationGroup(impact.contract ?: impact.entry) {
                         kit.Body(labels[impact.pluginKey] ?: impact.pluginKey, Modifier)
-                        PluginInformationDisclosure(stringResource(Res.string.plugin_installation_key)) {
+                        PluginInformationDisclosure(stringResource(Res.string.plugin_installation_key), inGroup = true) {
                             PluginInformationText(impact.pluginKey, secondary = true)
                         }
                         kit.Body("${impact.domainId} · ${impact.entry}", Modifier)
@@ -224,7 +232,7 @@ fun PluginInstallationScreen(detail: String? = null) {
                 } else items(if (detail == "declarations") check?.declarations.orEmpty() else check?.dependencies.orEmpty()) { change ->
                     PluginInformationGroup(change.id) {
                         kit.Body("${labels[change.pluginKey] ?: change.pluginKey} · ${change.kind}", Modifier)
-                        PluginInformationDisclosure(stringResource(Res.string.plugin_installation_key)) {
+                        PluginInformationDisclosure(stringResource(Res.string.plugin_installation_key), inGroup = true) {
                             PluginInformationText(change.pluginKey, secondary = true)
                         }
                         kit.Body(when (change.change) {
