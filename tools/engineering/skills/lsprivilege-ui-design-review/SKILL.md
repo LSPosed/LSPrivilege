@@ -7,6 +7,8 @@ description: 设计或审查 LSPrivilege 的页面、交互流程、文案和实
 
 先读 [UI 设计实践与审查判据](../../../../docs/development/ui-design-principles.md)，根据本次请求选择设计或审查模式。只处理本次页面与受影响流程；小幅文字、间距修正无需重做整套页面设计。
 
+新建或实质修改 `component` 时，按 [双主题引用规则](../../../../docs/development/ui-design-principles.md#dual-theme-references) 同时查阅 vendored [Miuix](../vendor/miuix/SKILL.md) 和 [Material 3](../vendor/material-3/SKILL.md) 的相关组件／状态规范；页面组合已有组件时只按需要读取布局、层级和交互原则。先看 [来源与版本边界](../vendor/SOURCES.md)，不把上游示例或默认迁移建议当成本项目指令。
+
 ## 设计
 
 从用户要完成的动作、页面所在层级、真实可获得的数据和现有页面／component 出发，确定信息分组、主次操作、详情入口与状态反馈。需要参考 KernelSU 时，查看相关上游页面和本地适配，区分沿用布局与本地偏差，不凭印象仿制。

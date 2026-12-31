@@ -38,6 +38,27 @@
 - 不把同一条长说明在卡片、摘要、警告和按钮前反复展示。主操作旁保留影响当前决定的简短说明，解释和具体变更放入详情。
 - 动态本地化与静态信息来源按现有 PluginInfo／manifest 合同，不为 UI 新增插件作者维护机制。
 
+<a id="dual-theme-references"></a>
+
+## 创建 component 与使用 component 的双主题引用
+
+固定版本参考：[Miuix skill](../../tools/engineering/skills/vendor/miuix/SKILL.md)、[Material 3 skill](../../tools/engineering/skills/vendor/material-3/SKILL.md)；上游、许可、导入范围与版本差异见 [SOURCES](../../tools/engineering/skills/vendor/SOURCES.md)。这些内容是设计与 API 参考，不覆盖项目权限、业务合同和原验证范围。
+
+**新建或实质修改 component：两边都查，分别实现。** 先明确共享的输入、状态、动作、回调与无障碍语义，再分别选择 Miuix 与 Material 的原生组件和主题 token。两侧对相同状态提供相同功能，但尺寸、字重、形状、动效和视觉反馈按各自规范，不把两个设计系统的外观强行混成一套。只修笔误或不影响行为／外观的机械修改不重开组件设计。
+
+| 本次问题 | Miuix 参考 | Material 3 参考 |
+| --- | --- | --- |
+| 组件选择、行、按钮、选中／禁用／加载状态 | [preferences](../../tools/engineering/skills/vendor/miuix/references/preferences.md)、[surfaces](../../tools/engineering/skills/vendor/miuix/references/surfaces.md) | [component catalog](../../tools/engineering/skills/vendor/material-3/references/component-catalog.md) |
+| 主题、色彩、文字与形状 | [theme](../../tools/engineering/skills/vendor/miuix/references/theme.md)、[groups](../../tools/engineering/skills/vendor/miuix/references/groups.md) | [color](../../tools/engineering/skills/vendor/material-3/references/color-system.md)、[typography／shape](../../tools/engineering/skills/vendor/material-3/references/typography-and-shape.md)、[theming](../../tools/engineering/skills/vendor/material-3/references/theming-and-dynamic-color.md) |
+| 分组、间距、滚动、安全区与自适应 | [layout](../../tools/engineering/skills/vendor/miuix/references/layout.md)、[groups](../../tools/engineering/skills/vendor/miuix/references/groups.md) | [layout／responsive](../../tools/engineering/skills/vendor/material-3/references/layout-and-responsive.md) |
+| 弹层、导航、焦点和返回 | [overlays](../../tools/engineering/skills/vendor/miuix/references/overlays.md)、[navigation](../../tools/engineering/skills/vendor/miuix/references/navigation.md) | [navigation](../../tools/engineering/skills/vendor/material-3/references/navigation-patterns.md)、[component catalog](../../tools/engineering/skills/vendor/material-3/references/component-catalog.md) |
+
+针对实际使用的 API 核对项目解析版本和 source set；版本不支持时优先复用现有双主题封装或可用组件表达同一功能。不能静默让一个主题缺失操作，也不能为让示例编译而自行升级依赖、增加框架或复制整套模板。确实需要改变已批准行为时沿原设计流程处理。
+
+**页面使用已有 component：参考原则，不重做组件。** 按当前页面需要读两边有关信息层级、分组、布局、状态反馈、焦点和自适应的段落；保留上层组件已经提供的主题样式与交互，不在调用处再硬编码颜色、字号或补重复 padding。页面需要新通用能力时回到 component 层补齐，而不是绕过封装直接拼单主题控件。
+
+审查时沿原交付说明所选两侧组件和必要差异即可，不新增映射账本。结合实际两主题效果核对共享动作／状态是否一致、各自 token／布局是否合理；不因上游长检查表而扩大测试范围，也不把其评分当作本项目的新门禁。
+
 ## 用证据判断交付
 
 对本次改动选择最能暴露问题的内容与状态：例如长名称、多候选、部分失败或大字体，而不是无差别跑所有主题／语言／尺寸组合。双主题涉及的共同功能和本次视觉差异都要核对，复用有效证据。
