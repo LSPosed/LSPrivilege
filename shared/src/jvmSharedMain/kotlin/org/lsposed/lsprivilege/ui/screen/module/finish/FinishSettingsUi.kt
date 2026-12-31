@@ -14,9 +14,11 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
+import org.lsposed.lsprivilege.ui.component.TopBarAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.Dp
@@ -77,13 +79,8 @@ private fun FinishSettingsPageMiuix(
             MiuixTopAppBar(
                 title = stringResource(Res.string.finish_settings_title),
                 navigationIcon = {
-                    androidx.compose.material3.IconButton(onClick = actions.onBack) {
-                        Icon(
-                            ProjectIcons.AutoMirrored.Filled.ArrowBack.material,
-                            contentDescription = stringResource(Res.string.action_back),
-                            tint = MiuixTheme.colorScheme.onBackground,
-                        )
-                    }
+                    TopBarAction(ProjectIcons.AutoMirrored.Filled.ArrowBack.material,
+                        stringResource(Res.string.action_back), actions.onBack)
                 },
                 scrollBehavior = scroll,
             )
@@ -91,6 +88,7 @@ private fun FinishSettingsPageMiuix(
     ) { inner ->
         Column(
             modifier = Modifier.fillMaxSize().padding(inner)
+                .nestedScroll(scroll.nestedScrollConnection)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .padding(bottom = bottomInnerPadding),
@@ -147,6 +145,7 @@ private fun FinishSettingsPageMaterial(
     ) { inner ->
         Column(
             modifier = Modifier.fillMaxSize().padding(inner)
+                .nestedScroll(scroll.nestedScrollConnection)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .padding(bottom = bottomInnerPadding),

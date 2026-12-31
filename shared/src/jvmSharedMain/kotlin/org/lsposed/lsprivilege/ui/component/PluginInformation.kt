@@ -39,7 +39,7 @@ fun PluginInformationGroup(title: String, fields: List<PluginInformationField>) 
 }
 
 @Composable
-fun PluginInformationGroup(title: String, rows: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+fun PluginInformationGroup(title: String, rows: (@Composable () -> Unit)? = null, content: (@Composable () -> Unit)? = null) {
     when (LocalUiMode.current) {
         UiMode.Material -> org.lsposed.lsprivilege.ui.component.material.PluginInformationGroupMaterial(title, rows, content)
         UiMode.Miuix -> org.lsposed.lsprivilege.ui.component.miuix.PluginInformationGroupMiuix(title, rows, content)

@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.stringResource
@@ -129,7 +130,7 @@ private fun BackendPageMaterial(
         },
     ) { insets ->
         Column(
-            Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().padding(insets).nestedScroll(scroll.nestedScrollConnection).verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -148,13 +149,14 @@ private fun BackendPageMiuix(
     onOpenPayload: () -> Unit,
     onOpenFinishSettings: () -> Unit,
 ) {
+    val scroll = MiuixScrollBehavior()
     MiuixScaffold(
         bottomBar = { PluginRunActionBar(bottomInnerPadding) },
-        topBar = { MiuixTopAppBar(title = stringResource(Res.string.paths), scrollBehavior = MiuixScrollBehavior()) },
+        topBar = { MiuixTopAppBar(title = stringResource(Res.string.paths), scrollBehavior = scroll) },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { insets ->
         Column(
-            Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().padding(insets).nestedScroll(scroll.nestedScrollConnection).verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

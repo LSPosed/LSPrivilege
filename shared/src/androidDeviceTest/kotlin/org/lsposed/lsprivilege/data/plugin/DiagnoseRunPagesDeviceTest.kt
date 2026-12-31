@@ -190,6 +190,11 @@ class DiagnoseRunPagesDeviceTest {
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-saved-choices-").toRealPath().toFile()
         val context = object : ContextWrapper(application) {
             override fun getApplicationContext(): Context = this
+            // API 31's Context implementation delegates these back to applicationContext.
+            override fun registerComponentCallbacks(callback: android.content.ComponentCallbacks) =
+                application.registerComponentCallbacks(callback)
+            override fun unregisterComponentCallbacks(callback: android.content.ComponentCallbacks) =
+                application.unregisterComponentCallbacks(callback)
             override fun getAssets() = instrumentation.context.assets
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
             override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
@@ -262,14 +267,27 @@ class DiagnoseRunPagesDeviceTest {
                 }
             }
             compose.onNodeWithTag("plugin.selection.directory").performClick()
+            fun captureSelectionPage(name: String) {
+                compose.waitForIdle()
+                val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    application.cacheDir.resolve("$name-${main.uiState.value.uiMode.value}.png").outputStream().use {
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
             fun openSavedChoice() {
                 compose.waitUntil(30_000) {
                     compose.onAllNodes(hasTestTag("plugin.selection.saved.$savedIndex")).fetchSemanticsNodes().isNotEmpty()
                 }
+                captureSelectionPage("selection-directory")
                 compose.onNodeWithTag("plugin.selection.saved.$savedIndex").performScrollTo().performClick()
                 compose.waitUntil(30_000) {
                     compose.onAllNodes(hasTestTag("plugin.choice.contract.0")).fetchSemanticsNodes().isNotEmpty()
                 }
+                captureSelectionPage("selection-overview")
                 compose.onNodeWithTag("plugin.choice.contract.0").performClick()
             }
             openSavedChoice()

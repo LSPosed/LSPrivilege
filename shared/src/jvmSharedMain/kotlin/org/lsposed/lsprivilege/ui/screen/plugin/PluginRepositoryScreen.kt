@@ -65,6 +65,7 @@ import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.ui.component.BackTopBar
 import org.lsposed.lsprivilege.ui.component.InputField
 import org.lsposed.lsprivilege.ui.component.PluginInformationField
+import org.lsposed.lsprivilege.ui.component.PluginInformationText
 import org.lsposed.lsprivilege.ui.component.PluginInformationGroup
 import org.lsposed.lsprivilege.ui.component.dialog.ConfirmResult
 import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
@@ -368,9 +369,11 @@ fun PluginRepositoryReleaseScreen(releaseKey: String) {
                     }))
                 }
                 if (release.description.isNotBlank()) item("description") {
-                    PluginInformationGroup(stringResource(Res.string.plugin_description), listOf(
-                        PluginInformationField(stringResource(Res.string.plugin_description), release.description),
-                    ))
+                    PluginInformationGroup(stringResource(Res.string.plugin_description)) {
+                        androidx.compose.foundation.text.selection.SelectionContainer {
+                            PluginInformationText(release.description)
+                        }
+                    }
                 }
                 item("install") {
                     kit.Banner(stringResource(Res.string.repository_install_deferred))

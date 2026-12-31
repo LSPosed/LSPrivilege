@@ -71,6 +71,7 @@ fun LSPrivilegeAppRoot(
 
     CompositionLocalProvider(
         LocalUiCompositionOwner provides uiCompositionOwner,
+        LocalAppBuildInfo provides appBuildInfo,
         LocalNavigator provides navigator,
         LocalDensity provides density,
         LocalColorMode provides appSettings.colorMode.value,

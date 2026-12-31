@@ -35,6 +35,7 @@ import org.lsposed.lsprivilege.PluginEntrySelectionRequest
 import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.ui.component.ActionButton
 import org.lsposed.lsprivilege.ui.component.BackTopBar
+import org.lsposed.lsprivilege.ui.component.PluginInformationGroup
 import org.lsposed.lsprivilege.ui.component.ChoiceListItem
 import org.lsposed.lsprivilege.ui.component.PluginIcon
 import org.lsposed.lsprivilege.ui.kit.LocalUiKit
@@ -194,10 +195,11 @@ private fun PluginEntrySelectionScreen(
                     if (model.needsRefresh) ActionButton(stringResource(Res.string.plugin_choice_refresh), onRefresh, enabled = !model.preparing)
                     request.choices.withIndex().groupBy { it.value.caller.exactRef }.values.forEach { choices ->
                         val caller = choices.first().value.caller
-                        kit.Section("${displayName(caller)} · ${caller.declarationId}\n${caller.coordinate} · ${versionLabel(caller)}") {
+                        PluginInformationGroup("${displayName(caller)} · ${caller.declarationId}\n${caller.coordinate} · ${versionLabel(caller)}", rows = {
                             choices.forEach { (index, choice) ->
                                 val selected = model.drafts[index] ?: choice.selected
                                 ChoiceListItem(
+                                    grouped = true,
                                     title = choice.contractId,
                                     summary = selected?.let { "${displayName(it)} · ${versionLabel(it)}" } ?: stringResource(Res.string.plugin_choice_pending),
                                     detail = listOfNotNull(selected?.let { "${it.coordinate}\n${it.publicationId}" },
@@ -210,7 +212,7 @@ private fun PluginEntrySelectionScreen(
                                     },
                                 )
                             }
-                        }
+                        })
                     }
                 }
             }

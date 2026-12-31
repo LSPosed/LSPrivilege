@@ -19,13 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon as MaterialIcon
-import androidx.compose.material3.IconButton as MaterialIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text as MaterialText
+import org.lsposed.lsprivilege.ui.component.TopBarAction
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import org.jetbrains.compose.resources.painterResource
@@ -50,13 +50,8 @@ fun AboutScreenMiuix(state: AboutUiState, actions: AboutActions) {
                 title = stringResource(Res.string.about),
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
-                    MaterialIconButton(onClick = actions.onBack) {
-                        MaterialIcon(
-                            imageVector = ProjectIcons.AutoMirrored.Filled.ArrowBack.material,
-                            contentDescription = stringResource(Res.string.action_back),
-                            tint = MiuixTheme.colorScheme.onBackground,
-                        )
-                    }
+                    TopBarAction(ProjectIcons.AutoMirrored.Filled.ArrowBack.material,
+                        stringResource(Res.string.action_back), actions.onBack)
                 },
             )
         },
@@ -65,6 +60,7 @@ fun AboutScreenMiuix(state: AboutUiState, actions: AboutActions) {
         Column(
             modifier = Modifier
                 .padding(innerPadding)
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

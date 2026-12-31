@@ -41,6 +41,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
+import org.lsposed.lsprivilege.ui.component.TopBarAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -215,15 +216,13 @@ private fun PayloadPageMiuix(
             topBar = {
                 MiuixTopAppBar(
                     title = stringResource(Res.string.payload_title),
-                    navigationIcon = { IconButton(onClick = actions.onBack) { Icon(ProjectIcons.AutoMirrored.Filled.ArrowBack.material, null, tint = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onBackground) } },
+                    navigationIcon = { TopBarAction(ProjectIcons.AutoMirrored.Filled.ArrowBack.material, stringResource(Res.string.action_back), actions.onBack) },
                     actions = {
-                        IconButton(onClick = actions.onToggleEditMode) {
-                            Icon(
-                                imageVector = if (editMode) ProjectIcons.Filled.Check.material else ProjectIcons.Filled.Edit.material,
-                                contentDescription = stringResource(if (editMode) Res.string.payload_edit_done else Res.string.payload_edit),
-                                tint = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onBackground,
-                            )
-                        }
+                        TopBarAction(
+                            icon = if (editMode) ProjectIcons.Filled.Check.material else ProjectIcons.Filled.Edit.material,
+                            label = stringResource(if (editMode) Res.string.payload_edit_done else Res.string.payload_edit),
+                            onClick = actions.onToggleEditMode,
+                        )
                     },
                     scrollBehavior = scrollBehavior,
                 )
@@ -236,6 +235,7 @@ private fun PayloadPageMiuix(
             Column(modifier = Modifier.fillMaxSize().padding(inner).imePadding()) {
                 Column(
                     modifier = Modifier.weight(1f).fillMaxWidth()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .verticalScroll(pageScroll)
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                         .padding(bottom = bottomInnerPadding),

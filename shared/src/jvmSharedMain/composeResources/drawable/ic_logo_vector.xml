@@ -22,7 +22,7 @@
                 <clip-path android:pathData="M70,50 H450 V70 H70 L50,50 Z" />
                 <path
                     android:name="outline_a_horizontal"
-                    android:fillColor="@android:color/transparent"
+                    android:fillColor="#00000000"
                     android:pathData="M60,60 H440"
                     android:strokeWidth="20"
                     android:strokeColor="#FF1E110D"
@@ -33,7 +33,7 @@
                 <clip-path android:pathData="M430,50 H450 V450 H430 L430,450 Z" />
                 <path
                     android:name="outline_a_vertical"
-                    android:fillColor="@android:color/transparent"
+                    android:fillColor="#00000000"
                     android:pathData="M440,60 V440"
                     android:strokeWidth="20"
                     android:strokeColor="#FF1E110D"
@@ -44,7 +44,7 @@
                 <clip-path android:pathData="M50,430 H430 L450,450 H50 Z" />
                 <path
                     android:name="outline_b_horizontal"
-                    android:fillColor="@android:color/transparent"
+                    android:fillColor="#00000000"
                     android:pathData="M440,440 H60"
                     android:strokeWidth="20"
                     android:strokeColor="#FF1E110D"
@@ -55,7 +55,7 @@
                 <clip-path android:pathData="M50,50 H70 V450 H50 Z" />
                 <path
                     android:name="outline_b_vertical"
-                    android:fillColor="@android:color/transparent"
+                    android:fillColor="#00000000"
                     android:pathData="M60,440 V60"
                     android:strokeWidth="20"
                     android:strokeColor="#FF1E110D"

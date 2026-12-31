@@ -13,14 +13,14 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun PluginInformationGroupMiuix(title: String, rows: (@Composable () -> Unit)?, content: @Composable () -> Unit) {
+internal fun PluginInformationGroupMiuix(title: String, rows: (@Composable () -> Unit)?, content: (@Composable () -> Unit)?) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, modifier = Modifier.padding(horizontal = 16.dp),
             style = MiuixTheme.textStyles.subtitle,
             color = MiuixTheme.colorScheme.onBackgroundVariant)
         Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(vertical = 16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                org.lsposed.lsprivilege.ui.component.PluginInformationContent { content() }
+                if (content != null) org.lsposed.lsprivilege.ui.component.PluginInformationContent(content)
                 rows?.invoke()
             }
         }

@@ -15,21 +15,13 @@ fun BackTopBar(title: String, onBack: () -> Unit) {
         UiMode.Material -> androidx.compose.material3.TopAppBar(
             title = { androidx.compose.material3.Text(title) },
             navigationIcon = {
-                androidx.compose.material3.IconButton(onClick = onBack) {
-                    androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack.material, stringResource(Res.string.action_back))
-                }
+                TopBarAction(Icons.AutoMirrored.Filled.ArrowBack.material, stringResource(Res.string.action_back), onBack)
             },
         )
         UiMode.Miuix -> top.yukonga.miuix.kmp.basic.SmallTopAppBar(
             title = title,
             navigationIcon = {
-                top.yukonga.miuix.kmp.basic.IconButton(onClick = onBack) {
-                    top.yukonga.miuix.kmp.basic.Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack.material,
-                        stringResource(Res.string.action_back),
-                        tint = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurface,
-                    )
-                }
+                TopBarAction(Icons.AutoMirrored.Filled.ArrowBack.material, stringResource(Res.string.action_back), onBack)
             },
         )
     }

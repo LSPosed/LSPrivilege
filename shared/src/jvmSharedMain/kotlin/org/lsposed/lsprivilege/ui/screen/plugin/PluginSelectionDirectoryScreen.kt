@@ -76,9 +76,10 @@ fun PluginSelectionDirectoryScreen() {
                 if (directory.knownEntries.isEmpty() && directory.savedSelections.isEmpty()) {
                     kit.Body(stringResource(Res.string.plugin_choice_directory_empty), Modifier)
                 }
-                if (directory.savedSelections.isNotEmpty()) kit.Section(stringResource(Res.string.plugin_choice_saved_entries)) {
+                if (directory.savedSelections.isNotEmpty()) PluginInformationGroup(stringResource(Res.string.plugin_choice_saved_entries), rows = {
                     directory.savedSelections.forEachIndexed { index, item ->
                         ChoiceListItem(
+                            grouped = true,
                             title = item.contractId,
                             summary = "${name(item.caller)} · ${item.caller.declarationId}\n${item.caller.coordinate} · ${versionLabel(item.caller)}",
                             detail = listOfNotNull(
@@ -93,10 +94,11 @@ fun PluginSelectionDirectoryScreen() {
                             onClick = { navigator.push(Route.PluginSelectionManagement(item.target)) },
                         )
                     }
-                }
-                if (directory.knownEntries.isNotEmpty()) kit.Section(stringResource(Res.string.plugin_choice_known_entries)) {
+                })
+                if (directory.knownEntries.isNotEmpty()) PluginInformationGroup(stringResource(Res.string.plugin_choice_known_entries), rows = {
                     directory.knownEntries.forEachIndexed { index, item ->
                         ChoiceListItem(
+                            grouped = true,
                             title = "${name(item.entry)} · ${item.entry.declarationId}",
                             summary = "${item.entry.coordinate} · ${versionLabel(item.entry)}",
                             detail = listOfNotNull(
@@ -108,7 +110,7 @@ fun PluginSelectionDirectoryScreen() {
                             onClick = { navigator.push(Route.PluginSelectionManagement(item.target)) },
                         )
                     }
-                }
+                })
             }
         }
     }
