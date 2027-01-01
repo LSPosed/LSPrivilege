@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -58,6 +59,10 @@ import org.lsposed.lsprivilege.shared.generated.resources.plugins_load_issue_det
 import org.lsposed.lsprivilege.shared.generated.resources.plugins_none_available
 import org.lsposed.lsprivilege.shared.generated.resources.plugins_empty
 import org.lsposed.lsprivilege.shared.generated.resources.home
+import org.lsposed.lsprivilege.shared.generated.resources.plugin_context_domain
+import org.lsposed.lsprivilege.shared.generated.resources.plugin_context_module
+import org.lsposed.lsprivilege.shared.generated.resources.plugin_context_process
+import org.lsposed.lsprivilege.shared.generated.resources.plugin_context_locale
 import org.lsposed.lsprivilege.shared.generated.resources.plugins
 import org.lsposed.lsprivilege.testing.SharedComposeTestActivity
 import org.lsposed.lsprivilege.ui.LSPrivilegeAppRoot
@@ -187,6 +192,34 @@ class DiagnoseRunPagesDeviceTest {
                         homeBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
                     }
                 } finally { homeBitmap.recycle() }
+
+                // Information must use the selected real Context, without constructing another backend.
+                val pluginKey = "${target.exactRef.module.plugin.release}:${target.exactRef.module.plugin.archiveSha256}"
+                compose.onNodeWithContentDescription(runBlocking { getString(Res.string.plugins) }).performClick()
+                awaitPage(main, 2)
+                compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag("plugin.card.$pluginKey"))
+                // A partly visible card may extend behind the bottom bar; touch its visible title.
+                compose.onNode(hasText("诊断") and hasAnyAncestor(hasTestTag("plugin.card.$pluginKey")),
+                    useUnmergedTree = true).performClick()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(hasTestTag("plugin.details.$pluginKey")).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNode(hasText("Information") or hasText("信息")).performClick()
+                compose.onNode(hasClickAction() and hasAnyAncestor(hasTestTag("plugin.details.runtime")))
+                    .performScrollTo().performClick()
+                listOf(
+                    Res.string.plugin_context_domain to "default-app-uid",
+                    Res.string.plugin_context_module to target.exactRef.module.moduleId,
+                    Res.string.plugin_context_process to android.os.Process.myUid().toString(),
+                    Res.string.plugin_context_locale to "zh-Hans",
+                ).forEach { (label, value) ->
+                    compose.onNodeWithText(runBlocking { getString(label) } + ": " + value)
+                        .performScrollTo().assertIsDisplayed()
+                }
+                assertEquals("1", System.getProperty(constructed))
+                assertEquals("1", System.getProperty(opened))
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                compose.waitForIdle()
             }
             // Withdraw the live source, then force each failure path. The retained handle must
             // still fall back to its captured static declaration, not today's inventory.
