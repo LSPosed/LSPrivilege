@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.component
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -42,6 +44,8 @@ fun Badge(
     labelPadding: PaddingValues = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
     valuePadding: PaddingValues = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
     shape: Shape = RoundedCornerShape(4.dp),
+    border: BorderStroke? = null,
+    divider: BorderStroke? = border,
     onClick: (() -> Unit)? = null,
 ) {
     Box(
@@ -50,12 +54,14 @@ fun Badge(
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.height(IntrinsicSize.Min).clip(shape)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
             .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.fillMaxHeight().background(labelBackground).padding(labelPadding),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(iconSpacing)) {
                 icon?.invoke(Modifier.size(iconSize).clearAndSetSemantics {}, iconColor)
                 BasicText(label, style = labelStyle.copy(color = labelColor))
             }
+            divider?.let { Spacer(Modifier.fillMaxHeight().width(it.width).background(it.brush)) }
             Box(Modifier.weight(1f, fill = false).fillMaxHeight().background(valueBackground)
                 .padding(valuePadding), contentAlignment = Alignment.CenterStart) {
                 BasicText(text, style = valueStyle.copy(color = valueColor))
