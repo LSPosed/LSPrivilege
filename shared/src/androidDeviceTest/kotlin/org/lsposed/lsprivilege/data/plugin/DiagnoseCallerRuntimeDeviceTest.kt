@@ -890,6 +890,124 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
+    fun javaCppVersionsRemainIndependentAfterWithdrawal() = runBlocking<Unit> {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-javacpp-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir(): File = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?): File = root.resolve("external").apply { mkdirs() }
+            override fun getCodeCacheDir(): File = root.resolve("code-cache").apply { mkdirs() }
+        }
+        val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
+        val manager = PluginManager(store)
+        val runtimes = mutableListOf<PluginRuntimeSet>()
+        val operations = mutableListOf<Any>()
+        fun call(operation: Any, name: String, value: Int? = null): Any? =
+            if (value == null) operation.javaClass.getMethod(name).invoke(operation)
+            else operation.javaClass.getMethod(name, Int::class.javaPrimitiveType).invoke(operation, value)
+        try {
+            val distributions = listOf("1.0.0", "2.0.0").map { version ->
+                val archive = root.resolve("diagnose-$version.zip")
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-$version-android.zip"))
+                    .use { input -> archive.outputStream().use(input::copyTo) }
+                manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
+                    PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            }
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("JavaCPP must use the ordinary plugin runtime") })
+            distributions.forEachIndexed { index, distribution ->
+                val identity = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+                val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
+                val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
+                    .single { it.kind == "operation" && it.id == "diagnose.javacpp" }
+                val publication = StandardPublicationRef(identity, bundle.moduleId, bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+                manager.setFeatureGloballyEnabled(identity, true)
+                val domain = "diagnose-javacpp-$index"
+                manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, setOf(identity), publication), 0)
+                val prepared = bootstrap.prepareCaller(domain)
+                runtimes += prepared.runtime
+                operations += prepared.create(prepared.plan.caller.metadata.serviceType)
+                manager.requestFeatureUninstall(identity)
+                Files.delete(distribution.directory.resolve("archive.zip"))
+                distribution.bundles.map(distribution::bundleFile).distinct().forEach(Files::delete)
+                prepared.runtime.close()
+            }
+            val (one, two) = operations
+            assertNotSame(one.javaClass.classLoader, two.javaClass.classLoader)
+            assertEquals("1.5.13", call(one, "allocate", 13))
+            assertEquals("1.5.14", call(two, "allocate", 14))
+            assertEquals(13, call(one, "read"))
+            assertEquals(14, call(two, "read"))
+            call(one, "write", 31)
+            assertEquals(31, call(one, "read"))
+            assertEquals(14, call(two, "read"))
+            call(two, "write", 41)
+            assertEquals(31, call(one, "read"))
+            assertEquals(41, call(two, "read"))
+            val paths = operations.map { call(it, "nativePath") as String }
+            assertTrue(paths[0] != paths[1])
+            val maps = File("/proc/self/maps").readText()
+            paths.forEach { assertTrue("Native library is not mapped: $it", maps.contains(it)) }
+            android.util.Log.i("DiagnoseJavaCpp", "JavaCPP 1.5.13 + 1.5.14, native allocation and independent writes passed; paths=$paths")
+        } finally {
+            operations.asReversed().forEach { runCatching { call(it, "close") } }
+            runtimes.asReversed().forEach { runCatching(it::close) }
+            root.deleteRecursively()
+        }
+    }
+
+    private class CancellingDocumentIo(private val delegate: AndroidPluginDocumentIo) : PluginDataIo by delegate {
+        var cancelNextImport = false
+        var cancelNextExport = false
+        var importReads = 0
+        var importClosed = false
+        var exportWrites = 0
+        var exportFinished = false
+        var exportClosed = false
+
+        override suspend fun openImport(request: PluginDataImportRequest): ArtifactReader? {
+            val source = delegate.openImport(request) ?: return null
+            if (!cancelNextImport) return source
+            cancelNextImport = false
+            val job = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
+            return object : ArtifactReader by source {
+                override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                    val count = source.read(buffer, offset, length)
+                    importReads++
+                    job.cancel()
+                    return count
+                }
+                override fun close() { source.close(); importClosed = true }
+            }
+        }
+
+        override suspend fun openExport(request: PluginDataExportRequest): PluginDataExportTarget? {
+            val target = delegate.openExport(request) ?: return null
+            if (!cancelNextExport) return target
+            cancelNextExport = false
+            val job = requireNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job])
+            return PluginDataExportTarget(target.destinationFact,
+                object : org.lsposed.lsprivilege.plugin.api.ArtifactWriter by target.writer {
+                    override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                        target.writer.write(buffer, offset, length)
+                        exportWrites++
+                        job.cancel()
+                    }
+                    override fun finish(): Long { exportFinished = true; return target.writer.finish() }
+                    override fun close() { target.writer.close(); exportClosed = true }
+                })
+        }
+    }
+
+    data class PlanHeading(val displayName: String)
+    private class ReleasedCaller(
+        val product: java.util.concurrent.atomic.AtomicReference<Any?>,
+        val loader: java.lang.ref.WeakReference<ClassLoader>,
+        val collected: java.lang.ref.ReferenceQueue<ClassLoader>,
+        val directory: File,
+    )
+
+    @Test
     fun ordinaryCallerKeepsMaterialUntilItsReferencesAreReleased() = runBlocking {
         assertCallerReclaimed(useResource = false)
     }
@@ -2179,7 +2297,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             listOf(first, second).forEach { distribution ->
                 Files.delete(distribution.directory.resolve("archive.zip"))
-                distribution.bundles.forEach { Files.delete(distribution.bundleFile(it)) }
+                distribution.bundles.map(distribution::bundleFile).distinct().forEach(Files::delete)
             }
             frozen.runtime.close()
             val firstLoader = requireNotNull(singletons[0]).javaClass.classLoader

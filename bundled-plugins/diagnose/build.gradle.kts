@@ -33,8 +33,50 @@ kotlin {
 }
 val androidComponents = extensions.getByType<KotlinMultiplatformAndroidComponentsExtension>()
 
+fun privateJavaCpp(name: String, release: String) = configurations.create(name) {
+    isCanBeConsumed = false
+    isTransitive = false
+}.also { configuration ->
+    dependencies.add(configuration.name, "org.bytedeco:javacpp:$release")
+    dependencies.add(configuration.name, "org.bytedeco:javacpp:$release:android-arm64")
+    dependencies.add(configuration.name, "org.bytedeco:javacpp:$release:android-x86_64")
+}
+val javaCppOne = privateJavaCpp("privateJavaCppOne", "1.5.13")
+val javaCppTwo = privateJavaCpp("privateJavaCppTwo", "1.5.14")
+fun prepareJavaCpp(name: String, artifacts: Configuration) = tasks.register<Sync>(name) {
+    from(artifacts) {
+        include("javacpp-*.jar")
+        exclude("*-android-*.jar")
+        rename { "javacpp.jar" }
+        into("resources/libs")
+    }
+    listOf("android-arm64", "android-x86_64").forEach { classifier ->
+        from(zipTree(artifacts.elements.map { files ->
+            files.single { it.asFile.name.endsWith("-$classifier.jar") }.asFile
+        })) {
+            include("lib/*/libjnijavacpp.so")
+            eachFile { path = path.replaceFirst("lib/", "jni/") }
+            includeEmptyDirs = false
+        }
+    }
+    into(layout.buildDirectory.dir("generated/$name"))
+}
+val prepareJavaCppOne = prepareJavaCpp("prepareJavaCppOne", javaCppOne)
+val prepareJavaCppTwo = prepareJavaCpp("prepareJavaCppTwo", javaCppTwo)
+val javaCppResources = objects.directoryProperty().apply {
+    set(layout.dir(prepareJavaCppOne.map { it.destinationDir.resolve("resources") }))
+}
+val javaCppNatives = objects.directoryProperty().apply {
+    set(layout.dir(prepareJavaCppOne.map { it.destinationDir.resolve("jni") }))
+}
+androidComponents.onVariants { variant ->
+    variant.sources.resources?.addGeneratedSourceDirectory(prepareJavaCppOne) { javaCppResources }
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(prepareJavaCppOne) { javaCppNatives }
+}
+
 dependencies {
     listOf("androidMain", "jvmMain").forEach { add("${it}CompileOnly", kotlin("reflect")) }
+    add("androidMainCompileOnly", "org.bytedeco:javacpp:1.5.13")
     listOf("androidMain", "jvmMain").forEach { add("${it}Implementation", project(":plugin-devel:api")) }
     listOf("androidMain", "jvmMain").forEach { add("${it}Implementation", project(":plugin-devel:ui-api")) }
     listOf("androidMain", "jvmMain").forEach { add("${it}Implementation", "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0") }
@@ -80,9 +122,11 @@ dependencies.add(versionTwoPrivateJna.name, "net.java.dev.jna:jna:5.19.1@aar")
 val primaryAndroid = tasks.named<AndroidDexBundleTask>("androidPluginBundle")
 val versionTwoJvm = tasks.register<Jar>("diagnoseVersionTwoJar") {
     from(primaryAndroid.flatMap { it.jvmBundle }.map { zipTree(it) }) {
-        exclude("META-INF/MANIFEST.MF", "META-INF/lsprivilege/plugin-producer.json", "diagnose-version.txt", "diagnose-package-plan.json")
+        exclude("META-INF/MANIFEST.MF", "META-INF/lsprivilege/plugin-producer.json", "diagnose-version.txt", "diagnose-package-plan.json", "libs/javacpp.jar", "jni/*/libjnijavacpp.so")
     }
     from(layout.projectDirectory.dir("src/test/pluginResources"))
+    from(prepareJavaCppTwo.map { it.destinationDir.resolve("resources") })
+    from(prepareJavaCppTwo.map { it.destinationDir }) { include("jni/**") }
     val privateJna = zipTree(versionTwoPrivateJna.elements.map { it.single().asFile })
     from(privateJna) {
         include("classes.jar")
@@ -104,7 +148,7 @@ val versionTwoAndroid = tasks.register<AndroidDexBundleTask>("diagnoseVersionTwo
         val modules = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ArrayNode
         val main = modules.single { it.path("id").asText() == "main" } as com.fasterxml.jackson.databind.node.ObjectNode
         main.putArray("codeRoots").also { roots ->
-            listOf(".", "libs/jna.jar").forEach(roots::add)
+            listOf(".", "libs/jna.jar", "libs/javacpp.jar").forEach(roots::add)
         }
         main.put("codeRootsExplicit", true)
         mapper.writeValueAsString(modules)

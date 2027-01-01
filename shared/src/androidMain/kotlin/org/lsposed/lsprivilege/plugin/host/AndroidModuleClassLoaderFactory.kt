@@ -126,7 +126,7 @@ private class AndroidDependencyClassLoader(
     @Synchronized
     override fun loadClass(name: String, resolve: Boolean): Class<*> {
         findLoadedClass(name)?.let { return it }
-        val loaded = if (isPlatformClass(name) || (name.startsWith(JNA_PREFIX) && name !in classSources)) {
+        val loaded = if (isPlatformClass(name) || name.startsWith("dalvik.") || (name.startsWith(JNA_PREFIX) && name !in classSources)) {
             platformLoader.loadClass(name)
         } else {
             val owner = classSources[name] ?: throw ClassNotFoundException("No fixed class source: $name")
