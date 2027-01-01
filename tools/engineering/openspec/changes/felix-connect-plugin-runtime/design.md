@@ -266,6 +266,36 @@ class ExampleBackend : AttackDefinition<ExampleInput, String> {
 
 **参数读取与调用。** Host接受运行请求时，在原owner启动裁定点对当前精确definition只读取一次executeParam，然后把同一个T交给该definition.execute(param)。读参数沿现有UI状态线程进行，读取后切换执行协程不重新取值；原防重入和迟到选择校验保留。getter应是快速的配置取值／校验，不承担I/O或后台准备。取值失败不调用execute，沿现有输入／基础设施错误分类展示并释放运行占用；取消仍传播。T无Serializable限制，不新增DTO注册、映射器、自动深拷贝或注入规则。不可变data class适合固定本次输入；传入可变对象就是普通引用，作者负责需要的复制，不把它叫自动快照。冻结Context／Resource仍沿原捕获材料规则，参数取值不能重新选择live版本。
 
+<a id="container-transfer"></a>
+
+**本轮Transfer增量（用户批准先设计再实施）。** Host将execute(T)放入Container，UI留在App；取代此前“execute直接修改App实例字段”的示例含义。当前批次只验证通用Container的`@Transfer suspend`成员方法入口改写：真实Diagnose的class、object、普通返回、等待交互取消、并发运行原接收对象不串。完整Attack接口／PluginEnv迁移及实际页面接线不在本批，不能把此增量PASS记作这些上层已完成。不恢复旧独立Container测试工程或已删除整套测试。
+
+**合同与归属。** Transfer注解属于通用Container SDK，表示在本次Container调用的发起侧原接收对象执行，非固定Android进程名。未标注方法和字段遵循当前进程普通Kotlin语义；无自动执行位置分析、字段同步、隐式远程Operation或作者重复接口。调用方仍用原Container.execute，标注方法直接调用；参数／返回值用原对象图，不要求业务Serializable。首批覆盖class/object中的非inline suspend实例方法，其他声明形态不冒充已支持，打包遇到无法转换的标注给具名错误而非静默忽略；此范围只界定本次交付，不新增永久SDK禁令。
+
+**原位生成。** 在原SDK实现工件打包链、D8前改写标注方法入口，保留普通调用名和原Kotlin类型。优先保留原方法体与continuation恢复入口，前置分支在当前执行协程有Transfer调用信息时进入挂起反向调用，否则执行原body；App分发不得带worker转发标记，避免挂起恢复后重复转发。标记从CoroutineContext传递，不用ThreadLocal或插件级PluginEnv保存当前运行。改写放原入口引用分析和Operation合同投影之后、实现class写回工件之前，以投影后的真实owner/name/descriptor分发（包括__Implementation），不硬编码源码类名；不把分发桥进入纯API合同产物。不得通过手写测试替代真实转换。需要改名移动原body时必须同步continuation调用并说明原因，不可只改方法名。
+
+**原对象与作用域。** 原Container捕获链保留本次所需的发起侧接收对象及精确类来源，worker携带同一运行内的接收者标识；反向请求只在该运行查找，不能按类名或插件ID选一个全局对象。class的两个实例必须分别路由；class接收者复用初始Kryo图的对象引用编号，App保留编号→原对象，worker保留恢复对象→编号；参数／返回图不得覆盖初始编号。object的GETSTATIC可能不经过对象图，故以graphId＋精确定义来源＋实际Class名在原捕获runtime取得App的INSTANCE并核验真实Class身份，不能全局Class.forName或只按FQN选取；不把worker实例当App实例。执行期间的引用由原FrozenContainerInvocation／捕获owner持有，终结释放；不建立进程全局receiver manager。worker临时new且未关联App原对象的class接收者不能在App偷偷重建，反向调用报告具名基础设施失败；本批class入口是App创建并由闭包捕获的对象。仅有Transfer接收者而无其他Context服务时仍保留本次owner，不能沿原空services早返丢失关联。字段普通传值／恢复不等于状态共享，后续参数／返回对象不自动成为原接收者，Compose状态迁移不属于本批验证。
+
+**传输与终结。** 沿原RunExecutionRpc双向Flow、ContainerGraphTransfer和对象图传输增加具名Transfer请求／响应／取消分支，不以Storage操作名冒充业务回调、不新开连接或另套传输。已有请求关联与终结清理原位扩展。接收循环只分发，挂起交互在子协程中执行，不阻塞取消及其他响应。调用侧业务异常通过已有对象图／远端异常回退返回；取消继续传播，不自动重试有副作用方法。运行取消、transport结束或worker终结必须取消在途回调，使App方法finally执行并释放关联；迟到回复不能进入其他运行。复用ContainerGraphTransfer逐片ACK背压，Storage与Transfer必须共用唯一图编号分配或明确隔离命名空间，不允许相同id互相取图。单次Transfer取消同时终结对应pending job、回包、半成图及ACK等待；取消不能被挂起回调或发送等待阻住，迟到分片沿原机制丢弃／应答，不等待排空才能终结。不新增排空超时或固定容量满即断开规则。通用Transfer默认遵循原调用侧可用执行上下文，UI主线程调度由后续Attack接线明确，不把本批普通回调测试当Compose线程接线已通过。
+
+```kotlin
+// 目标作者形态；本批在真实Diagnose提供等价实现。
+class Probe {
+    var last = 0
+    @Transfer
+    suspend fun report(value: Int): Int {
+        last = value
+        return last + 1
+    }
+    suspend fun work(value: Int): Int = report(value)
+}
+val original = Probe()
+val result = container.execute { original.work(7) }
+// App原original.last == 7，result == 8；普通work确实在另一个PID。
+```
+
+**必要验证。** 真实bundled Diagnose经过SDK打包、安装、原Host准备与真实App UID worker/kRPC执行：class与object回调记录App PID／对象标识，worker本地代码记录不同PID；正常值和带挂起恢复的返回正确且回调仅一次；等待交互时在App确认已进入再取消，检查App finally完成和原运行终结，无靠超时排空退出；两个重叠运行使用不同原对象及令牌，交错回调／返回不串。测试超时只作为失败上限，不代替取消证据。仅新增这些用例及受影响编译/API/打包检查，复用已通过的native、存储和旧Container证据。具名增量失败定位后再改／重跑受影响项，不追加全矩阵。
+
 **两个无参UI入口（最新用户裁定）。** ConfigurationContent()编辑本实例配置，Content()读取本实例自行持有的可观察业务进度／结果。Host按既有阶段展示配置或执行内容；作者无需接收scope、运行阶段或错误参数。删除AttackUiScope及Host对它的实现，不以另一个UiState、参数包或CompositionLocal恢复该包装。业务状态由作者按普通Compose State／StateFlow管理，需要展示返回结果时可在execute内保存后返回；不增加onResult回调、自动状态复制或DI。Host仍接收execute返回值，持有自身运行阶段，负责通用运行状态、输入错误、基础设施错误、日志及执行／取消按钮；这些不要求插件重复渲染。执行前取值失败保留配置入口及Host错误；execute失败／取消沿原终结链处理，不合成业务成功结果。插件需要业务内清理时使用原协程try/finally，不吞取消。两个UI入口都可省略，不影响Host通用功能。重组或页面离开不启动／取消执行，不改变现有实例及材料寿命。
 
 **真实链与原位删层。** 当前AttackRuntimeHost.open先构造贡献再definition.open(context)，handle保存definition+session；execute调用session.execute后又session.onResult。目标沿原Host准备链仅持有选中的一个definition，状态订阅、Content、execute均使用它；Host内部open方法可以保留，不能将其改名当成作者open仍存在。删除session工厂及双对象回滚/关闭分支、独立Session实现、AttackUiScope接口及Host适配成员和相关API dump/keep/fixture；原handle、Container、取消、运行防重入、结果与日志链继续复用，不宣称能删整个AttackRuntimeHost。
