@@ -272,7 +272,7 @@ private fun RepositoryContent(
                 metadata = listOfNotNull(
                     release.author.takeIf(String::isNotBlank)?.let { "${stringResource(Res.string.plugin_author)}: $it" }),
                 description = release.description,
-                footer = (listOf("${release.versionName} · ${release.release.variant} · ${release.repositoryId}") +
+                footer = (listOf("${release.versionName} (${release.versionCode}) · ${release.release.variant} · ${release.repositoryId}") +
                     listOfNotNull(when (release.installed) {
                         true -> stringResource(Res.string.repository_installed)
                         null -> stringResource(Res.string.repository_installed_unknown)
@@ -317,7 +317,7 @@ private fun RepositorySources(state: PluginRepositoryUiState, onBack: () -> Unit
                 PluginInformationGroup(stringResource(Res.string.repository_saved_download), listOf(
                     PluginInformationField(stringResource(Res.string.repository_source_id), download.repositoryId),
                     PluginInformationField(stringResource(Res.string.plugin_header_id),
-                        "${download.release.artifactId} · ${download.release.version} · ${download.release.variant}"),
+                        "${download.release.artifactId} · ${download.versionName} (${download.versionCode}) · ${download.release.variant}"),
                     PluginInformationField(stringResource(Res.string.plugin_status), stringResource(when (download.status) {
                         "PREPARED" -> Res.string.repository_download_prepared
                         "DOWNLOADING" -> Res.string.repository_download_running

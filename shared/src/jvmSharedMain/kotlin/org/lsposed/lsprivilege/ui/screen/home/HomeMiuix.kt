@@ -186,7 +186,7 @@ private fun UpdateCard(
         exit = shrinkVertically() + fadeOut()
     ) {
         WarningCard(
-            message = stringResource(resource = Res.string.new_version_available, newVersion.versionCode),
+            message = stringResource(resource = Res.string.new_version_available, "${newVersion.releaseName} (${newVersion.versionCode})"),
             level = WarningLevel.Notice,
             onClick = {
                 if (newVersion.changelog.isEmpty()) {

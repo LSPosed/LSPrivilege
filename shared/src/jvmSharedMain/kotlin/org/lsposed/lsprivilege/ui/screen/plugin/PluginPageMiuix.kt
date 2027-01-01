@@ -418,13 +418,13 @@ private fun PluginModuleCard(
                         onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
                         modifier = Modifier.testTag("plugin.action.${plugin.key}"),
                         icon = Icons.Rounded.PlayArrow,
-                        showLabel = false,
+                        showLabel = plugin.pluginUiEntries.isEmpty(),
                     )
                 }
             }
 
             if (plugin.enabled && plugin.actionAvailable && plugin.pluginUiEntries.isNotEmpty()) Spacer(Modifier.width(8.dp))
-            if (plugin.enabled) PluginUiOpenButton(plugin.pluginUiEntries, plugin.key, enabled = !plugin.pending, cardStyle = true)
+            if (plugin.enabled) PluginUiOpenButton(plugin.pluginUiEntries, plugin.key, enabled = !plugin.pending, cardStyle = true, showLabel = !plugin.actionAvailable)
 
             Spacer(Modifier.weight(1f))
 

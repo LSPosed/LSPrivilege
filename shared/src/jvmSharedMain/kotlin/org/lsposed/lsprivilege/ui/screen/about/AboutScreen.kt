@@ -56,7 +56,7 @@ fun AboutScreen() {
 /** @return Localized About-page content with one authoritative ordered URL list. */
 @Composable
 internal fun defaultAboutUiState(buildInfo: AppBuildInfo): AboutUiState = AboutUiState(
-    versionLabel = "v${buildInfo.versionName} (${buildInfo.versionCode})",
+    versionLabel = "${buildInfo.versionName} (${buildInfo.versionCode})",
     sections = listOf(
         AboutSectionUiState(
             title = stringResource(Res.string.about_project),

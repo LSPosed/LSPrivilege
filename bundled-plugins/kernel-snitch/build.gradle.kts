@@ -41,7 +41,7 @@ lsprivilegePlugin {
     id = "kernel-snitch"
     version = "1.0.0"
     presentation {
-        versionCode = 1L
+        versionCode = rootProject.extra["repositoryVersionCode"] as Long
         author = "LSPrivilege contributors"
         displayName = "Kernel Snitch"
         description = "Collects kernel structure and slab allocation evidence."

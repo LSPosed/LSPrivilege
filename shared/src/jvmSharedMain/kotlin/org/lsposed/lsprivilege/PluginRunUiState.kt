@@ -22,6 +22,7 @@ data class PluginAttackUiEntry(
     val pluginName: String,
     val coordinate: String,
     val versionName: String,
+    val versionCode: Long?,
     val description: String = "",
 )
 

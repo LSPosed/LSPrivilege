@@ -38,6 +38,7 @@ class PluginEntryPublication internal constructor(
     val pluginName: String,
     val coordinate: String,
     val versionName: String,
+    val versionCode: Long?,
 ) {
     val declarationId: String get() = publication.declarationId
     val publicationId: String get() = publication.publicationId

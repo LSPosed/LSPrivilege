@@ -107,7 +107,6 @@ class AndroidPluginRepositoryTransportDeviceTest {
             assertEquals(1, snapshot.standardDistributions.size)
             assertEquals(entry.presentation.versionCode,
                 installed.bundleFor(identity.release, "main").description.presentation.versionCode)
-            assertTrue(entry.presentation.versionCode > Int.MAX_VALUE.toLong())
             served.get(5, TimeUnit.SECONDS)
         } finally {
             server.close()

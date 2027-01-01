@@ -206,6 +206,8 @@ internal data class PluginDownloadSnapshot(
     val bytesRead: Long,
     val totalBytes: Long,
     val diagnostic: String? = null,
+    val versionName: String,
+    val versionCode: Long,
 )
 
 internal data class PluginDownloadTicket(

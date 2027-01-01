@@ -224,7 +224,7 @@ private fun ManagedPluginUi.toModuleItem(
 ) = PluginModuleItem(
     key = key,
     name = name,
-    version = versionName,
+    version = "$versionName ($versionCode)",
     author = author.orEmpty(),
     coordinate = coordinate,
     description = description.orEmpty(),

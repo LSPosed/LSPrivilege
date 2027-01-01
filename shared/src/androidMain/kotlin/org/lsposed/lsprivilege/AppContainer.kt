@@ -137,7 +137,7 @@ class AppContainer(
             val identity = entry.exactRef.module.plugin
             val plugin = plugins.singleOrNull { it.identity == identity }
             PluginAttackUiEntry(entry.exactRef, entry.name.takeUnless { it == entry.id } ?: plugin?.name ?: identity.release.artifactId, plugin?.name ?: identity.release.artifactId,
-                "${identity.release.groupId}:${identity.release.artifactId}", plugin?.versionName ?: identity.release.version, entry.description)
+                "${identity.release.groupId}:${identity.release.artifactId}", plugin?.versionName ?: identity.release.version, plugin?.versionCode, entry.description)
         }
         publishManagementState(state)
         synchronized(runOwnerLock) {
@@ -752,7 +752,7 @@ class AppContainer(
             selectedEntry = handle?.let { selected ->
                 val identity = selected.entry.exactRef.module.plugin
                 PluginAttackUiEntry(selected.entry.exactRef, requireNotNull(backend).name.takeUnless { it == backend.id } ?: selected.manifest.displayName, selected.manifest.displayName,
-                    "${identity.release.groupId}:${identity.release.artifactId}", selected.manifest.versionName, backend.description)
+                    "${identity.release.groupId}:${identity.release.artifactId}", selected.manifest.versionName, selected.manifest.versionCode, backend.description)
             },
             uiProfiles = display?.profiles.orEmpty().map { PluginAttackUiProfileEntry(it.exactRef, it.name, it.description) },
             selectedUiProfile = handle?.selectedProfileState?.value,
@@ -929,7 +929,7 @@ private fun org.lsposed.lsprivilege.plugin.host.PluginRepositoryLocalSnapshot.to
     } }.orEmpty() },
     downloads = downloads.map { download ->
         PluginRepositoryDownloadUi(download.downloadId, download.repositoryId, download.identity.release,
-            download.status.name, download.bytesRead, download.totalBytes, download.diagnostic)
+            download.status.name, download.bytesRead, download.totalBytes, download.diagnostic, download.versionName, download.versionCode)
     },
 )
 

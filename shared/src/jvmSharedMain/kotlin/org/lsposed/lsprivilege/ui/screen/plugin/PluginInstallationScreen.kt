@@ -49,8 +49,8 @@ fun PluginInstallationScreen(detail: String? = null) {
         SideEffect { owner.markPluginInstallationPresented() }
     }
     val managed = (owner.pluginManagementState() as? PluginManagementUiState.Ready)?.plugins.orEmpty()
-    val labels = managed.associate { it.key to "${it.name} · ${it.coordinate} · ${it.versionName} · ${it.versionCode}" } +
-        state.candidates.associate { it.key to "${it.name} · ${it.coordinate} · ${it.versionName} · ${it.versionCode}" }
+    val labels = managed.associate { it.key to "${it.name} · ${it.coordinate} · ${it.versionName} (${it.versionCode})" } +
+        state.candidates.associate { it.key to "${it.name} · ${it.coordinate} · ${it.versionName} (${it.versionCode})" }
     val navigator = LocalNavigator.current
     val kit = LocalUiKit.current
     val scope = rememberCoroutineScope()
@@ -167,7 +167,7 @@ fun PluginInstallationScreen(detail: String? = null) {
                                     enabled = !busy && selection.selected,
                                     title = stringResource(Res.string.install_operation),
                                     items = listOf(stringResource(Res.string.install_keep_both)) + candidate.existing.map {
-                                        val version = "${it.versionName} · ${it.versionCode}"
+                                        val version = "${it.versionName} (${it.versionCode})"
                                         if (candidate.existing.count { other -> other.versionName == it.versionName && other.versionCode == it.versionCode } > 1)
                                             "$version · ${it.key}" else version
                                     },
@@ -186,7 +186,7 @@ fun PluginInstallationScreen(detail: String? = null) {
                                         else -> Res.string.install_replace_same
                                     }), Modifier)
                                     if (old != null) {
-                                        kit.Body("${old.versionName} · ${old.versionCode} → ${candidate.versionName} · ${candidate.versionCode}", Modifier)
+                                        kit.Body("${old.versionName} (${old.versionCode}) → ${candidate.versionName} (${candidate.versionCode})", Modifier)
                                         PluginInformationDisclosure(stringResource(Res.string.install_previous_details), inGroup = true) {
                                             PluginInformationText(old.key, secondary = true)
                                         }
@@ -202,7 +202,7 @@ fun PluginInstallationScreen(detail: String? = null) {
                     }) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             PluginInformationText(candidate.coordinate, secondary = true)
-                            PluginInformationText("${candidate.versionName} · ${candidate.versionCode}")
+                            PluginInformationText("${candidate.versionName} (${candidate.versionCode})")
                             if (state.candidates.map { it.source }.distinct().size > 1)
                                 PluginInformationText(installationSourceLabel(candidate.source), secondary = true)
                             if (state.candidates.count { it.coordinate == candidate.coordinate && it.versionCode == candidate.versionCode && it.versionName == candidate.versionName } > 1)

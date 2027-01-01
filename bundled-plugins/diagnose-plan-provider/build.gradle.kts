@@ -76,7 +76,7 @@ lsprivilegePlugin {
     id = "diagnose-plan-provider"
     version = "1.0.0"
     presentation {
-        versionCode = 1L
+        versionCode = rootProject.extra["repositoryVersionCode"] as Long
         author = "LSPrivilege contributors"
         displayName = "Diagnose Plan Provider"
         description = "Provides a packaged plan document for Diagnose."

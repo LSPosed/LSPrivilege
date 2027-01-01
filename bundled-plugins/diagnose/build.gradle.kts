@@ -49,7 +49,7 @@ lsprivilegePlugin {
     id = "diagnose"
     version = "1.0.0"
     presentation {
-        versionCode = 3_000_000_001L
+        versionCode = rootProject.extra["repositoryVersionCode"] as Long
         author = "LSPrivilege contributors"
         displayName = "Diagnose"
         description = "Checks the installed plugin Host and its available services."

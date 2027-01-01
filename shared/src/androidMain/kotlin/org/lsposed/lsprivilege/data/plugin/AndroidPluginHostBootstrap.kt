@@ -207,7 +207,7 @@ internal class AndroidPluginHostBootstrap(
                         module.moduleId, module.bundle.sha256, declaration.kind, declaration.id, publication.publicationId)
                     val presentation = installed.bundleFor(catalog.release, "main").description.presentation
                     Triple(reference, declaration, publicationView(reference, declaration.contract?.id,
-                        presentation.displayName, presentation.versionName))
+                        presentation.displayName, presentation.versionName, presentation.versionCode))
                 } }
             } }
         }
@@ -318,16 +318,16 @@ internal class AndroidPluginHostBootstrap(
             ?.declarations?.singleOrNull { it.kind == reference.kind && it.id == reference.declarationId &&
                 it.publication?.publicationId == reference.publicationId }
         val presentation = feature?.bundles?.singleOrNull { it.id == "main" }?.description?.presentation
-        return publicationView(reference, declaration?.contract?.id, presentation?.displayName, presentation?.versionName)
+        return publicationView(reference, declaration?.contract?.id, presentation?.displayName, presentation?.versionName, presentation?.versionCode)
     }
 
     private fun publicationView(reference: StandardPublicationRef, contractId: String? = null,
-        displayName: String? = null, versionName: String? = null): PluginEntryPublication {
+        displayName: String? = null, versionName: String? = null, versionCode: Long? = null): PluginEntryPublication {
         val identity = org.lsposed.lsprivilege.plugin.host.projectIdentity(reference.installation.release, reference.installation.archiveSha256)
         return PluginEntryPublication(reference.snapshot(), ExactExtensionRef(
             org.lsposed.lsprivilege.plugin.host.projectModuleIdentity(identity, reference.bundleId, reference.bundleSha256),
             contractId ?: reference.declarationId, reference.declarationId), displayName ?: identity.release.artifactId,
-            "${identity.release.groupId}:${identity.release.artifactId}", versionName ?: identity.release.version)
+            "${identity.release.groupId}:${identity.release.artifactId}", versionName ?: identity.release.version, versionCode)
     }
 
     internal fun selectEntryImplementations(request: PluginEntrySelectionRequest, selections: List<PluginEntrySelection>) {

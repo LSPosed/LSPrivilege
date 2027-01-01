@@ -153,14 +153,7 @@ abstract class UnitTestAllureReportTask : org.gradle.api.DefaultTask() {
     }
 }
 
-val gitVersionCode = runCatching {
-    providers.exec {
-        commandLine("git", "rev-list", "--count", "HEAD")
-    }.standardOutput.asText.get().trim().toInt()
-}.getOrElse {
-    logger.warn("git rev-list failed (${it.message}); versionCode falls back to 1")
-    1
-}
+val gitVersionCode = Math.toIntExact(rootProject.extra["repositoryVersionCode"] as Long)
 
 val buildInfoSrc = layout.buildDirectory.dir("generated/source/buildInfo")
 val bundledPluginProjects = listOf(

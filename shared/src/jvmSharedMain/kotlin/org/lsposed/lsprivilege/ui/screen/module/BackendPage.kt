@@ -185,9 +185,9 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
     org.lsposed.lsprivilege.ui.component.SelectionField(
         modifier = Modifier.testTag("run.definition.selector"),
         title = stringResource(Res.string.run_definition_title),
-        items = state.attacks.map { "${it.name}\n$pluginLabel: ${it.pluginName} · ${it.versionName}" },
+        items = state.attacks.map { "${it.name}\n$pluginLabel: ${it.pluginName} · ${it.versionName} (${it.versionCode ?: "—"})" },
         selectedIndex = state.attacks.indexOfFirst { it.exactRef == state.selectedAttack },
-        selectedLabel = state.selectedEntry?.let { listOf("$backendLabel: ${it.name}", it.description.takeIf(String::isNotBlank), "$pluginLabel: ${it.pluginName} · ${it.versionName}").filterNotNull().joinToString("\n") },
+        selectedLabel = state.selectedEntry?.let { listOf("$backendLabel: ${it.name}", it.description.takeIf(String::isNotBlank), "$pluginLabel: ${it.pluginName} · ${it.versionName} (${it.versionCode ?: "—"})").filterNotNull().joinToString("\n") },
         placeholder = stringResource(if (state.attacks.isEmpty()) Res.string.run_attack_none_available else Res.string.run_definition_none),
         onSelect = { index -> state.attacks.getOrNull(index)?.let { selected ->
             scope.launch {

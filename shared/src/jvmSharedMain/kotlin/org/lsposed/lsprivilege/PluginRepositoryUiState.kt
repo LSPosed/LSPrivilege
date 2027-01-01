@@ -61,4 +61,6 @@ data class PluginRepositoryDownloadUi(
     val bytesRead: Long,
     val totalBytes: Long,
     val diagnostic: String?,
+    val versionName: String,
+    val versionCode: Long,
 )

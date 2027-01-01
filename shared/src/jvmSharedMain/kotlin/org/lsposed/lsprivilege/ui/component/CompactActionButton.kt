@@ -45,7 +45,7 @@ fun CompactActionButton(
         UiMode.Material -> {
             val colors = ButtonDefaults.filledTonalButtonColors()
             Surface(
-                modifier = modifier.defaultMinSize(if (showLabel) 52.dp else 40.dp, 40.dp).then(semantics)
+                modifier = modifier.defaultMinSize(52.dp, 32.dp).then(semantics)
                     .clip(ButtonDefaults.filledTonalShape)
                     .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
                 shape = ButtonDefaults.filledTonalShape,
@@ -53,8 +53,8 @@ fun CompactActionButton(
                 contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
             ) {
                 Row(
-                    Modifier.defaultMinSize(if (showLabel) ButtonDefaults.MinWidth else 40.dp, ButtonDefaults.MinHeight)
-                        .padding(if (showLabel) ButtonDefaults.TextButtonContentPadding else PaddingValues(8.dp)),
+                    Modifier.defaultMinSize(ButtonDefaults.MinWidth, ButtonDefaults.MinHeight)
+                        .padding(ButtonDefaults.TextButtonContentPadding),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

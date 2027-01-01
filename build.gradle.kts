@@ -9,6 +9,11 @@ plugins {
 }
 
 
+// Repository convention only: SDK consumers may supply any increasing Long versionCode.
+extra["repositoryVersionCode"] = providers.exec {
+    commandLine("git", "rev-list", "--count", "HEAD")
+}.standardOutput.asText.get().trim().toLong()
+
 /*
  * Gradle outputs stay INSIDE the repository, under each module build/
  * directory (the Gradle default: <module>/build/, plus the root build/).

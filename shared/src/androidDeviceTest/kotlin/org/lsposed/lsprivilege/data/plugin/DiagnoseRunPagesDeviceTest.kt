@@ -763,7 +763,7 @@ class DiagnoseRunPagesDeviceTest {
 
                 compose.onNodeWithTag(DEFINITION_TAG).performScrollTo().performClick()
                 val fromPlugin = runBlocking { getString(Res.string.run_from_plugin) }
-                compose.onNodeWithText("${original.name}\n$fromPlugin: ${original.pluginName} · ${original.versionName}",
+                compose.onNodeWithText("${original.name}\n$fromPlugin: ${original.pluginName} · ${original.versionName} (${original.versionCode})",
                     useUnmergedTree = true).assertIsDisplayed().performClick()
                 awaitSelection(container, original.exactRef)
                 awaitPage(main, 1)

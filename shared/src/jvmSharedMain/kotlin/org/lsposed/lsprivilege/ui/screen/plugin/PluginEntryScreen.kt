@@ -115,7 +115,13 @@ fun PluginEntryScreen(
         ) {
             Column(Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 if (management && !model.preparing && !model.complete) model.inspection?.let { inspection ->
-                    kit.Body("${inspection.target.groupId}:${inspection.target.artifactId} · ${inspection.target.version}\n${inspection.target.declarationId}", Modifier)
+                    val target = inspection.target
+                    val plugin = (owner.pluginManagementState() as? org.lsposed.lsprivilege.PluginManagementUiState.Ready)
+                        ?.plugins?.singleOrNull { it.identity.release.groupId == target.groupId &&
+                            it.identity.release.artifactId == target.artifactId && it.identity.release.version == target.version &&
+                            it.identity.release.variant == target.variant && it.identity.archiveSha256 == target.archiveSha256 }
+                    val version = plugin?.let { "${it.versionName} (${it.versionCode})" } ?: "${target.version} (—)"
+                    kit.Body("${plugin?.name ?: target.artifactId} · $version\n${target.declarationId}", Modifier)
                     kit.Body(stringResource(Res.string.plugin_choice_scope, inspection.target.domainId), Modifier)
                     kit.Body(stringResource(if (inspection.status == org.lsposed.lsprivilege.PluginEntryInspectionStatus.Unavailable)
                         Res.string.plugin_choice_inspection_unavailable else Res.string.plugin_choice_no_editable), Modifier)
@@ -296,8 +302,7 @@ private class CandidateChoiceViewModel(initial: PluginEntryPublication?) : ViewM
 }
 
 internal fun versionLabel(publication: PluginEntryPublication): String {
-    val version = publication.exactRef.module.plugin.release.version
-    return if (publication.versionName == version) version else "${publication.versionName} ($version)"
+    return "${publication.versionName} (${publication.versionCode ?: "—"})"
 }
 
 /** Presentation-only disambiguation; compatibility and candidate order remain Host-owned. */

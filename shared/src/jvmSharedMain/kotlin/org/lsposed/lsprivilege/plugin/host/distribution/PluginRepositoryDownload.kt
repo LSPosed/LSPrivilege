@@ -219,6 +219,8 @@ internal class PluginRepositoryDownloadCoordinator(
             bytesRead = bytesRead,
             totalBytes = ticket.entry.archiveLength,
             diagnostic = diagnostic,
+            versionName = ticket.entry.presentation.versionName ?: ticket.entry.identity.release.version,
+            versionCode = ticket.entry.presentation.versionCode,
         )
     }
 
