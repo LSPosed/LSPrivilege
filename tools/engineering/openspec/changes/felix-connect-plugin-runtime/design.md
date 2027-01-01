@@ -227,9 +227,9 @@ Host 在自己的 Composition 中读取已选实例的 name／description；插�
 
 #### 后端实例统一（用户已批准实施，当前接线中）
 
-本节取代本change中后端必须`open(context) -> AttackSession`及`providerPoints`的旧合同。2027-01-01用户要求：AttackDefinition自己持有状态、提供UI与执行；Provider属于插件业务，插件可嵌入Host提供的选择器。最新用户已授权本节 Attack 接线实施：删除 open／AttackSession，Host 将 execute(T) 放入原 Container，UI 保留在 App，通过 @Transfer 更新原实例。PluginEnv 与 Context 粒度迁移仍为独立待实施内容，本批不顺带扩展；既有旧接口测试证据不算新接线完成。
+本节取代本change中后端必须`open(context) -> AttackSession`及`providerPoints`的旧合同。2027-01-01用户要求：AttackDefinition自己持有状态、提供UI与执行；Provider属于插件业务，插件可嵌入Host提供的选择器。最新用户已授权本节 Attack 接线实施：删除 open／AttackSession，Host 将 execute(T) 放入原 Container，UI 保留在 App，通过 @Container.Callback 更新原实例。PluginEnv 与 Context 粒度迁移仍为独立待实施内容，本批不顺带扩展；既有旧接口测试证据不算新接线完成。
 
-**作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“插件级Context与无参PluginEnv”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力保留；Host 捕获选中 definition 与一次读取的 T，通过普通 lambda 在 worker 执行，原 App 实例继续供 UI 使用。未标注字段只修改 worker 副本，App 业务状态通过 @Transfer 原实例方法更新，不假装共享内存。
+**作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“插件级Context与无参PluginEnv”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力保留；Host 捕获选中 definition 与一次读取的 T，通过普通 lambda 在 worker 执行，原 App 实例继续供 UI 使用。未标注字段只修改 worker 副本，App 业务状态通过 @Container.Callback 原实例方法更新，不假装共享内存。
 
 **插件级Context与无参PluginEnv（最新用户批准方向；仅设计）。** 入口统一命名为`PluginEnv`，不保留旧名别名或转发包装。 同一捕获环境、同一隔离域、同一精确插件共用一个Context；不同Operation／contribution不再创建独立Host环境。精确插件沿既有安装／feature身份确定，不按显示名、裸包名或versionName合并。同一插件的不同模块共用插件级Context；模块来源仍精确保留。删除发布项级configuration及选择记录：后端业务配置归实例，其他业务配置由作者自行持有或存入原Settings／Storage；不另建插件配置JSON管理协议。合同选择键缩为域＋精确请求插件＋合同，必要时保留现有精确provider限定；同插件各入口共用该选择，不因选择入口不同变更Context。旧按caller发布项选择和传binding／owner的候选被本节取代。
 
@@ -268,11 +268,11 @@ class ExampleBackend : AttackDefinition<ExampleInput, String> {
 
 <a id="container-transfer"></a>
 
-**本轮Transfer增量（用户批准先设计再实施）。** Host将execute(T)放入Container，UI留在App；取代此前“execute直接修改App实例字段”的示例含义。当前批次只验证通用Container的`@Transfer suspend`成员方法入口改写：真实Diagnose的class、object、普通返回、等待交互取消、并发运行原接收对象不串。完整Attack接口／PluginEnv迁移及实际页面接线不在本批，不能把此增量PASS记作这些上层已完成。不恢复旧独立Container测试工程或已删除整套测试。
+**本轮Transfer增量（用户批准先设计再实施）。** Host将execute(T)放入Container，UI留在App；取代此前“execute直接修改App实例字段”的示例含义。当前批次只验证通用Container的`@Container.Callback suspend`成员方法入口改写：真实Diagnose的class、object、普通返回、等待交互取消、并发运行原接收对象不串。完整Attack接口／PluginEnv迁移及实际页面接线不在本批，不能把此增量PASS记作这些上层已完成。不恢复旧独立Container测试工程或已删除整套测试。
 
 **合同与归属。** Transfer注解属于通用Container SDK，表示在本次Container调用的发起侧原接收对象执行，非固定Android进程名。未标注方法和字段遵循当前进程普通Kotlin语义；无自动执行位置分析、字段同步、隐式远程Operation或作者重复接口。调用方仍用原Container.execute，标注方法直接调用；参数／返回值用原对象图，不要求业务Serializable。首批覆盖class/object中的非inline suspend实例方法，其他声明形态不冒充已支持，打包遇到无法转换的标注给具名错误而非静默忽略；此范围只界定本次交付，不新增永久SDK禁令。
 
-**NoTransfer 字段排除（用户已批准，差异审查阻断已关闭）。** 新增通用 SDK `@NoTransfer`，目标为 JVM 实例 FIELD、运行时保留；Kotlin 作者可在有 backing field 的属性上使用，显式形式为 `@field:NoTransfer`。在原 Container 对象图 FieldSerializer 中排除标注的实例字段边，含继承字段，不另建映射或注册层，不改变未标注字段和 Java transient 的已有规则。App 原实例及其字段不变，原 @Transfer 回调仍可访问；仅对无构造器还原的对象副本，被排除字段保持 JVM 默认值（引用 null、数值零、布尔 false），不自动初始化、代理或按需取回。作者不得把 Kotlin 非空声明理解为 worker 中有值；读取可能失败，应只在发起侧或 @Transfer 方法体中使用。仅通过被排除字段可达的普通对象不会进入初始捕获图，不能因此被当作已关联 App receiver；继续沿既有具名失败处理。static 字段本来不通过对象图，SDK 对 static backing field 上的该注解明确报错；object／companion 的本地类初始化不受该注解控制，不承诺清零，也不因此禁止 object 的 @Transfer 方法。排除只影响字段边：同一值通过其他未排除字段或参数可达时仍正常传输。过滤同样适用于 Container 与 Transfer 的参数和返回图；返回 App 的新副本不会自动补回被省字段或成为初始 receiver。该注解不表示方法本地执行，也不是安全隔离或敏感数据全面扫描。真实 Diagnose 用一个 UI-only 非空实例状态字段验证 worker 未携带、App 回调仍更新原状态；SDK 对 static 标注的具名拒绝用受影响打包检查核对，复用本批 Attack 用例而不新增独立工程。
+**Container.Ignore 字段排除（用户已批准，差异审查阻断已关闭）。** 新增通用 SDK `@Container.Ignore`，目标为 JVM 实例 FIELD、运行时保留；Kotlin 作者可在有 backing field 的属性上使用，显式形式为 `@field:NoTransfer`。在原 Container 对象图 FieldSerializer 中排除标注的实例字段边，含继承字段，不另建映射或注册层，不改变未标注字段和 Java transient 的已有规则。App 原实例及其字段不变，原 @Container.Callback 回调仍可访问；仅对无构造器还原的对象副本，被排除字段保持 JVM 默认值（引用 null、数值零、布尔 false），不自动初始化、代理或按需取回。作者不得把 Kotlin 非空声明理解为 worker 中有值；读取可能失败，应只在发起侧或 @Container.Callback 方法体中使用。仅通过被排除字段可达的普通对象不会进入初始捕获图，不能因此被当作已关联 App receiver；继续沿既有具名失败处理。static 字段本来不通过对象图，SDK 对 static backing field 上的该注解明确报错；object／companion 的本地类初始化不受该注解控制，不承诺清零，也不因此禁止 object 的 @Container.Callback 方法。排除只影响字段边：同一值通过其他未排除字段或参数可达时仍正常传输。过滤同样适用于 Container 与 Transfer 的参数和返回图；返回 App 的新副本不会自动补回被省字段或成为初始 receiver。该注解不表示方法本地执行，也不是安全隔离或敏感数据全面扫描。真实 Diagnose 用一个 UI-only 非空实例状态字段验证 worker 未携带、App 回调仍更新原状态；SDK 对 static 标注的具名拒绝用受影响打包检查核对，复用本批 Attack 用例而不新增独立工程。
 
 **原位生成。** 在原SDK实现工件打包链、D8前改写标注方法入口，保留普通调用名和原Kotlin类型。优先保留原方法体与continuation恢复入口，前置分支在当前执行协程有Transfer调用信息时进入挂起反向调用，否则执行原body；App分发不得带worker转发标记，避免挂起恢复后重复转发。标记从CoroutineContext传递，不用ThreadLocal或插件级PluginEnv保存当前运行。改写放原入口引用分析和Operation合同投影之后、实现class写回工件之前，以投影后的真实owner/name/descriptor分发（包括__Implementation），不硬编码源码类名；不把分发桥进入纯API合同产物。不得通过手写测试替代真实转换。需要改名移动原body时必须同步continuation调用并说明原因，不可只改方法名。
 
@@ -284,7 +284,7 @@ class ExampleBackend : AttackDefinition<ExampleInput, String> {
 // 目标作者形态；本批在真实Diagnose提供等价实现。
 class Probe {
     var last = 0
-    @Transfer
+    @Container.Callback
     suspend fun report(value: Int): Int {
         last = value
         return last + 1
@@ -1391,3 +1391,5 @@ Mondrian/API36/arm64 实际结果为 1 test / 0 failures，0.837 秒；设备日
 作者按原自检规则核对本批差异；非作者 sdk_unified_9a_review 复核两项新增测试及 values/context 规范同步，无本批代码阻断。converter 旧候选扫描条款已按其指定条件改为命令显式 exact 选择。OpenSpec strict 与 scoped diff-check 通过；当次审查留下旧 management repair 条款与实现差异；后续用户已明确撤销该条款，收口结果以下段及 gl-c84.9 为准。
 
 步骤11最终收口：用户明确删除独立 repair 条款与对应阻断，保留损坏状态具名诊断、不自动改选、不影响已冻结对象。container_payload_design_review 定点设计审查阻断0；sdk_unified_9a_review 复用六类现行规范及既有实现/设备证据复核，无剩余具名非UI缺口。完整映射归 complete-plugin-host-non-ui/design.md 的分层验证矩阵；gl-luo.4、gl-c84.9据此关闭。此次仅文档/任务同步，不修改生产代码或重跑测试。后续UI、Desktop、真实攻击及线上服务验收保持各自未完成边界；步骤12不作为步骤11的反向前置。
+
+**Container 注解命名（用户批准原位替换）。** 公开方法注解统一为 Container.Callback，实例字段注解为 Container.Ignore；删除顶层 Transfer／NoTransfer，不保留别名或旧描述符识别。仅调整API归属和名称，调用上下文、原对象身份、字段排除及冻结语义不变。
