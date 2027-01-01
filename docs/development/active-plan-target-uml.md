@@ -1,4 +1,4 @@
-<!-- 最新目标：同捕获/域/精确插件共享Context；每模块生成PluginHost薄入口通过自身loader访问，不保留发布项配置/选择。仅设计，尚未实施。 -->
+<!-- 最新目标：同捕获/域/精确插件共享Context；每模块生成PluginEnv薄入口通过自身loader访问，不保留发布项配置/选择。仅设计，尚未实施。 -->
 <!-- 后端对象统一目标以 felix-connect-plugin-runtime/design.md 后端实例统一为准；尚未实施。下方旧纵切沿革不恢复AttackSession。 -->
 # 活跃计划最终目标全局 UML（目标时间视点权威图）
 

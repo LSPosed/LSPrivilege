@@ -229,32 +229,32 @@ Host 在自己的 Composition 中读取已选实例的 name／description；插�
 
 本节取代本change中后端必须`open(context) -> AttackSession`及`providerPoints`的旧合同。2027-01-01用户要求：AttackDefinition自己持有状态、提供UI与执行；Provider属于插件业务，插件可嵌入Host提供的选择器。此批准仅授权设计更新，不授权生产实施；既有实现和旧测试证据不算本方案完成。
 
-**作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“插件级Context与无参PluginHost”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力不在本批删除，后端对象不因点击运行而自动跨进程搬运。
+**作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“插件级Context与无参PluginEnv”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力不在本批删除，后端对象不因点击运行而自动跨进程搬运。
 
-**插件级Context与无参PluginHost（最新用户批准方向；仅设计）。** 同一捕获环境、同一隔离域、同一精确插件共用一个Context；不同Operation／contribution不再创建独立Host环境。精确插件沿既有安装／feature身份确定，不按显示名、裸包名或versionName合并。同一插件的不同模块共用插件级Context；模块来源仍精确保留。删除发布项级configuration及选择记录：后端业务配置归实例，其他业务配置由作者自行持有或存入原Settings／Storage；不另建插件配置JSON管理协议。合同选择键缩为域＋精确请求插件＋合同，必要时保留现有精确provider限定；同插件各入口共用该选择，不因选择入口不同变更Context。旧按caller发布项选择和传binding／owner的候选被本节取代。
+**插件级Context与无参PluginEnv（最新用户批准方向；仅设计）。** 入口统一命名为`PluginEnv`，不保留旧名别名或转发包装。 同一捕获环境、同一隔离域、同一精确插件共用一个Context；不同Operation／contribution不再创建独立Host环境。精确插件沿既有安装／feature身份确定，不按显示名、裸包名或versionName合并。同一插件的不同模块共用插件级Context；模块来源仍精确保留。删除发布项级configuration及选择记录：后端业务配置归实例，其他业务配置由作者自行持有或存入原Settings／Storage；不另建插件配置JSON管理协议。合同选择键缩为域＋精确请求插件＋合同，必要时保留现有精确provider限定；同插件各入口共用该选择，不因选择入口不同变更Context。旧按caller发布项选择和传binding／owner的候选被本节取代。
 
 **保留按入口检查。** 发布项和方法仍用于声明身份、构造依赖、引用事实及prepareEntry，不把这些精确元数据删除。检查本次入口实际需要的合同，读取插件级统一选择；不把插件所有入口的依赖并成强制启动条件。动态resolve走同一冻结插件选择，缺失／歧义仍沿原Host准备／选择流程；未使用合同不提前拦其他功能。不同入口的实际类型要求分别核验，一个入口不兼容不制造另一套Context或静默重选。跨插件仍各用自己的选择，依赖插件代码不会因被别的插件调用就取得调用者Context。旧持久记录若同插件同合同存在不同选择，不能取第一条或静默覆盖，需沿原选择入口提示重新选择；过时发布项配置不自动搬成插件业务配置。
 
 **类加载核对与最简单接法。** 当前AndroidCallerPreparation每次捕获打开PluginModuleRuntime；Android/JVM模块loader已有containerOrigin，固定Class来源与捕获材料可复用。PluginModuleRuntime明确把org.lsposed.lsprivilege.plugin.api/ui前缀委派给Host，且禁止模块与依赖同名类。因此不能在共享SDK API里直接放一个持有当前Context的object，也不采用每模块同名私有类后放宽重复检查。
 
-SDK在每个使用Host能力的代码模块生成一个很薄的PluginHost入口，使用由现有插件／模块身份确定的唯一生成包名，避开Host API前缀；由该模块自己的loader加载，不进入纯Operation合同JAR。作者只需IDE导入本模块生成的PluginHost，调用始终是PluginHost.context。生成工作放原构建系统无关SDK核心，Gradle只接已有生成源码／编译输入，不新增构建DSL、插件注册或编译器插件。生成包名模块间唯一，同插件不同版本可同名但由原不同loader隔离，未修改合同／DTO身份或依赖重复类规则。不同模块的薄入口返回同一个插件级Context，无Context构造参数、owner、binding参数、线程环境或堆栈猜测。
+SDK在每个使用Host能力的代码模块生成一个很薄的PluginEnv入口，使用由现有插件／模块身份确定的唯一生成包名，避开Host API前缀；由该模块自己的loader加载，不进入纯Operation合同JAR。作者只需IDE导入本模块生成的PluginEnv，调用始终是PluginEnv.context。生成工作放原构建系统无关SDK核心，Gradle只接已有生成源码／编译输入，不新增构建DSL、插件注册或编译器插件。生成包名模块间唯一，同插件不同版本可同名但由原不同loader隔离，未修改合同／DTO身份或依赖重复类规则。不同模块的薄入口返回同一个插件级Context，无Context构造参数、owner、binding参数、线程环境或堆栈猜测。
 
-入口getter以自身PluginHost::class.java.classLoader为固定锚点，经共享SDK内部的小接口访问该loader绑定的原runtime和所属精确插件。该接口由现有Android/JVM loader实现，替代而非并列建立全局查找表；不能引用Host实现类到插件工件。Host在原runtime中把Context创建从publication收缩为精确插件，原位复用现有Context服务创建职责，不新增manager。getter不保存第二份可切换静态Context，也不触发候选业务构造。loader所属插件来自捕获模块图，不从线程或调用栈推断。
+入口getter以自身PluginEnv::class.java.classLoader为固定锚点，经共享SDK内部的小接口访问该loader绑定的原runtime和所属精确插件。该接口由现有Android/JVM loader实现，替代而非并列建立全局查找表；不能引用Host实现类到插件工件。Host在原runtime中把Context创建从publication收缩为精确插件，原位复用现有Context服务创建职责，不新增manager。getter不保存第二份可切换静态Context，也不触发候选业务构造。loader所属插件来自捕获模块图，不从线程或调用栈推断。
 
-**生成与引用事实同步。** 原SDK入口分析需识别生成PluginHost.context.operations／extensions与旧Context访问的等价性，继续记录所属发布项／方法的实际引用，不能因全局getter而全部标为unknown或提前要求插件全部依赖。使用唯一生成包名时，业务编译前先提供薄入口，API引用产物不递归收入它。普通依赖库不自动附会调用者插件身份：访问入口属于编译时引用的模块；第三方通用库需要Host服务时由业务显式调用／传普通参数，不做隐式caller替换。
+**生成与引用事实同步。** 原SDK入口分析需识别生成PluginEnv.context.operations／extensions与旧Context访问的等价性，继续记录所属发布项／方法的实际引用，不能因全局getter而全部标为unknown或提前要求插件全部依赖。使用唯一生成包名时，业务编译前先提供薄入口，API引用产物不递归收入它。普通依赖库不自动附会调用者插件身份：访问入口属于编译时引用的模块；第三方通用库需要Host服务时由业务显式调用／传普通参数，不做隐式caller替换。
 
-**启动与worker顺序。** 模块图／声明检查仍不访问业务Host服务；生成provider元数据与构造执行保持分离。原捕获runtime及插件级Context入口就绪后，才允许业务factory、object初始化或插件代码运行。Context可按需创建，但其固定来源必须已绑定；未就绪访问明确失败，绝不降级为App默认或当前选中插件。Container恢复时，先按既有冻结载体重建精确模块图、域、插件选择和服务路径并绑定loader，再恢复／执行业务对象与lambda；lambda即使仅静态调用PluginHost而没有显式捕获Context，也须从其类来源保留相应插件环境。原载体若未携带所需插件级服务事实，原位补齐，不能依赖静态字段序列化或worker安装目录。这个顺序是待实施接线，当前containerOrigin指针本身不算已完成。
+**启动与worker顺序。** 模块图／声明检查仍不访问业务Host服务；生成provider元数据与构造执行保持分离。原捕获runtime及插件级Context入口就绪后，才允许业务factory、object初始化或插件代码运行。Context可按需创建，但其固定来源必须已绑定；未就绪访问明确失败，绝不降级为App默认或当前选中插件。Container恢复时，先按既有冻结载体重建精确模块图、域、插件选择和服务路径并绑定loader，再恢复／执行业务对象与lambda；lambda即使仅静态调用PluginEnv而没有显式捕获Context，也须从其类来源保留相应插件环境。原载体若未携带所需插件级服务事实，原位补齐，不能依赖静态字段序列化或worker安装目录。这个顺序是待实施接线，当前containerOrigin指针本身不算已完成。
 
-**模块服务不冒充插件身份。** 现有PluginContext.module、files以及本地化资源读取存在模块来源，不能为多模块插件随意选第一个模块。共享Context负责插件身份、统一绑定和插件级服务；精确模块身份／模块文件等经同一个生成入口的PluginHost.module访问（薄模块视图，复用原模块服务）。实施时逐项迁移原模块来源服务，保持文件、存储路径及资源解析语义，不合并同名资源，不新增资源发现器；仅模块来源不同不产生不同Operation选择或发布项配置。作者自己的本地化仍可直接使用Compose资源。此拆分是公开API待实施变更，不宣称现有PluginContext已是纯插件级。
+**模块服务不冒充插件身份。** 现有PluginContext.module、files以及本地化资源读取存在模块来源，不能为多模块插件随意选第一个模块。共享Context负责插件身份、统一绑定和插件级服务；精确模块身份／模块文件等经同一个生成入口的PluginEnv.module访问（薄模块视图，复用原模块服务）。实施时逐项迁移原模块来源服务，保持文件、存储路径及资源解析语义，不合并同名资源，不新增资源发现器；仅模块来源不同不产生不同Operation选择或发布项配置。作者自己的本地化仍可直接使用Compose资源。此拆分是公开API待实施变更，不宣称现有PluginContext已是纯插件级。
 
 ```kotlin
-// 目标API，尚未实施。SDK生成本模块PluginHost，IDE导入即可。
+// 目标API，尚未实施。SDK生成本模块PluginEnv，IDE导入即可。
 // 作者不写构造参数或绑定代码。
 @Contribution
 class ExampleBackend : AttackDefinition<ExampleInput, String> {
     // 名称、状态、两个无参UI见下方完整示例。
     override suspend fun execute(param: ExampleInput): String {
-        PluginHost.context.logger("ExampleBackend").info("Starting")
+        PluginEnv.context.logger("ExampleBackend").info("Starting")
         return param.text.uppercase()
     }
 }
@@ -307,7 +307,7 @@ class ExampleBackend : AttackDefinition<ExampleInput, String> {
     }
 
     override suspend fun execute(param: ExampleInput): String {
-        PluginHost.context.logger("ExampleBackend").info("Starting")
+        PluginEnv.context.logger("ExampleBackend").info("Starting")
         return param.text.uppercase().also { result = it }
     }
 
@@ -319,7 +319,7 @@ class ExampleBackend : AttackDefinition<ExampleInput, String> {
 }
 ```
 
-Host的类型化调用核心等同于 `val input = definition.executeParam; val result = definition.execute(input)`，外层继续复用原owner、取消与错误处理；异构后端在现有handle内部捕获T，不把参数转换成Map或通过反射按名字调用。示例直接通过PluginHost访问Context，不接收Host构造参数或Container；业务需要Context时直接使用本模块生成的PluginHost.context，需要其他普通Operation时沿原绑定入口调用。插件UI可使用自己的Compose控件，Host可嵌入组件仍保证双主题。UI重组不重新取执行参数、不触发执行。
+Host的类型化调用核心等同于 `val input = definition.executeParam; val result = definition.execute(input)`，外层继续复用原owner、取消与错误处理；异构后端在现有handle内部捕获T，不把参数转换成Map或通过反射按名字调用。示例直接通过PluginEnv访问Context，不接收Host构造参数或Container；业务需要Context时直接使用本模块生成的PluginEnv.context，需要其他普通Operation时沿原绑定入口调用。插件UI可使用自己的Compose控件，Host可嵌入组件仍保证双主题。UI重组不重新取执行参数、不触发执行。
 
 **验收边界。** 实施仅迁移真实Diagnose两个后端：配置字段直接在definition；无AttackSession/AttackUiScope/open/providerPoints/prepareProvider残留；目录不构造未选后端；同一实例支持配置UI编辑、状态更新、executeParam只取一次、execute(T)及无参执行UI读取自身业务结果；Host通用错误和取消展示不依赖插件Content；Composable文本随插件可观察语言变化重组，候选仍只读静态信息；主题/页面切换不重置配置、独立准备不串状态；显式Provider选择/准备成功后更新自身字段，失败不丢原选择；运行取消与冻结后晚读取仍走原链。只补受影响行为，不重跑native/多版本无关矩阵。文档审查不代表这些已实现或设备通过。
 
