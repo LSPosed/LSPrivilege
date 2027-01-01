@@ -269,7 +269,7 @@ private fun RepositoryContent(
         items(releases, key = { "release:${it.key}" }) { release ->
             CatalogItemCard(
                 title = release.name,
-                metadata = listOf("${release.release.groupId}:${release.release.artifactId}") + listOfNotNull(
+                metadata = listOfNotNull(
                     release.author.takeIf(String::isNotBlank)?.let { "${stringResource(Res.string.plugin_author)}: $it" }),
                 description = release.description,
                 footer = (listOf("${release.versionName} · ${release.release.variant} · ${release.repositoryId}") +
@@ -316,8 +316,8 @@ private fun RepositorySources(state: PluginRepositoryUiState, onBack: () -> Unit
             items(state.downloads, key = { "download:${it.downloadId}" }) { download ->
                 PluginInformationGroup(stringResource(Res.string.repository_saved_download), listOf(
                     PluginInformationField(stringResource(Res.string.repository_source_id), download.repositoryId),
-                    PluginInformationField(stringResource(Res.string.plugin_package),
-                        "${download.release.groupId}:${download.release.artifactId}:${download.release.version}:${download.release.variant}"),
+                    PluginInformationField(stringResource(Res.string.plugin_header_id),
+                        "${download.release.artifactId} · ${download.release.version} · ${download.release.variant}"),
                     PluginInformationField(stringResource(Res.string.plugin_status), stringResource(when (download.status) {
                         "PREPARED" -> Res.string.repository_download_prepared
                         "DOWNLOADING" -> Res.string.repository_download_running

@@ -25,7 +25,7 @@ data class PluginAttackUiEntry(
     val description: String = "",
 )
 
-data class PluginAttackUiProfileEntry(val exactRef: ExactExtensionRef, val name: String)
+data class PluginAttackUiProfileEntry(val exactRef: ExactExtensionRef, val name: String, val description: String = "")
 
 sealed interface PluginAttackSelectionResult {
     data object Selected : PluginAttackSelectionResult

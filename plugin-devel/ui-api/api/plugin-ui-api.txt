@@ -4,9 +4,17 @@ TYPE org.lsposed.lsprivilege.plugin.ui.AttackUiProfile interface public abstract
   METHOD public abstract void Preparation(org.lsposed.lsprivilege.plugin.ui.AttackUiScope<R>,androidx.compose.runtime.Composer,int)
   METHOD public abstract void Runtime(org.lsposed.lsprivilege.plugin.ui.AttackUiScope<R>,androidx.compose.runtime.Composer,int)
   METHOD public abstract java.lang.String getAttackId()
+  METHOD public java.lang.String getDescription()
+  METHOD public java.lang.String getName()
   KOTLIN_PROPERTY attackId:kotlin.String
+  KOTLIN_PROPERTY description:kotlin.String
+  KOTLIN_PROPERTY name:kotlin.String
   KOTLIN_FUNCTION Preparation(scope:org.lsposed.lsprivilege.plugin.ui.AttackUiScope<R>):kotlin.Unit
   KOTLIN_FUNCTION Runtime(scope:org.lsposed.lsprivilege.plugin.ui.AttackUiScope<R>):kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.AttackUiProfile$DefaultImpls class public static final
+  METHOD public static java.lang.String getDescription(org.lsposed.lsprivilege.plugin.ui.AttackUiProfile<R>)
+  METHOD public static java.lang.String getName(org.lsposed.lsprivilege.plugin.ui.AttackUiProfile<R>)
 
 TYPE org.lsposed.lsprivilege.plugin.ui.AttackUiScope interface public abstract
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure getInfrastructureFailure()

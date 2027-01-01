@@ -23,6 +23,9 @@ interface AttackUiScope<R> {
 @ExtensionPoint(id = "lsprivilege.attackUiProfile", cardinality = ExtensionCardinality.MULTIPLE)
 interface AttackUiProfile<R> {
     val attackId: String
+    /** Localized display text; blank values use the contribution static text. */
+    val name: String get() = ""
+    val description: String get() = ""
     @Composable fun Preparation(scope: AttackUiScope<R>)
     @Composable fun Runtime(scope: AttackUiScope<R>)
 }

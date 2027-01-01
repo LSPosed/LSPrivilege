@@ -115,9 +115,11 @@ class DiagnoseSession(
     }
 }
 
-@Contribution
-class DiagnoseUiProfile(@Suppress("unused") private val pluginContext: PluginContext) :
+@Contribution(name = "Runtime options", description = "Configure the diagnostic report.")
+class DiagnoseUiProfile(private val pluginContext: PluginContext) :
     AttackUiProfile<DiagnoseReport> {
+    override val name get() = DiagnoseInfo.text(pluginContext, "profileName") ?: "Runtime options"
+    override val description get() = DiagnoseInfo.text(pluginContext, "profileDescription") ?: "Configure the diagnostic report."
     override val attackId: String get() = attackIdOverride ?: "org.lsposed.lsprivilege.firstparty.diagnose"
 
     companion object {

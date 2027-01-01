@@ -180,9 +180,9 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
     org.lsposed.lsprivilege.ui.component.SelectionField(
         modifier = Modifier.testTag("run.definition.selector"),
         title = stringResource(Res.string.run_definition_title),
-        items = state.attacks.map { listOf(it.name, it.description.takeIf(String::isNotBlank), "${it.pluginName} · ${it.coordinate} · ${it.versionName}").filterNotNull().joinToString("\n") },
+        items = state.attacks.map { listOf(it.name, it.description.takeIf(String::isNotBlank), "${it.pluginName} · ${it.versionName}").filterNotNull().joinToString("\n") },
         selectedIndex = state.attacks.indexOfFirst { it.exactRef == state.selectedAttack },
-        selectedLabel = state.selectedEntry?.let { listOf(it.name, it.description.takeIf(String::isNotBlank), "${it.pluginName} · ${it.coordinate} · ${it.versionName}").filterNotNull().joinToString("\n") },
+        selectedLabel = state.selectedEntry?.let { listOf(it.name, it.description.takeIf(String::isNotBlank), "${it.pluginName} · ${it.versionName}").filterNotNull().joinToString("\n") },
         placeholder = stringResource(if (state.attacks.isEmpty()) Res.string.run_attack_none_available else Res.string.run_definition_none),
         onSelect = { index -> state.attacks.getOrNull(index)?.let { selected ->
             scope.launch {
@@ -211,8 +211,14 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
     settings()
     if (state.uiProfiles.isNotEmpty() || state.controller.readiness == org.lsposed.lsprivilege.PluginRunReadiness.UiProfileRequired) {
         org.lsposed.lsprivilege.ui.component.SelectionField(
+            modifier = Modifier.testTag("run.ui-profile.selector"),
             title = stringResource(Res.string.run_ui_profile_title),
-            items = state.uiProfiles.map { it.name },
+            items = state.uiProfiles.mapIndexed { index, item ->
+                val fallback = stringResource(Res.string.run_ui_profile_title) +
+                    if (state.uiProfiles.size > 1) " ${index + 1}" else ""
+                listOfNotNull(item.name.takeIf(String::isNotBlank) ?: fallback,
+                    item.description.takeIf(String::isNotBlank)).joinToString("\n")
+            },
             selectedIndex = state.uiProfiles.indexOfFirst { it.exactRef == state.selectedUiProfile },
             placeholder = stringResource(Res.string.run_ui_profile_none),
             onSelect = { index -> state.uiProfiles.getOrNull(index)?.let { owner.selectAttackUiProfile(it.exactRef) } },

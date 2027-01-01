@@ -136,7 +136,7 @@ class AppContainer(
         val attacks = pluginHostBootstrap.attackEntries(snapshot).map { entry ->
             val identity = entry.exactRef.module.plugin
             val plugin = plugins.singleOrNull { it.identity == identity }
-            PluginAttackUiEntry(entry.exactRef, entry.name, plugin?.name ?: identity.release.artifactId,
+            PluginAttackUiEntry(entry.exactRef, entry.name.takeUnless { it == entry.id } ?: plugin?.name ?: identity.release.artifactId, plugin?.name ?: identity.release.artifactId,
                 "${identity.release.groupId}:${identity.release.artifactId}", plugin?.versionName ?: identity.release.version, entry.description)
         }
         publishManagementState(state)
@@ -714,7 +714,8 @@ class AppContainer(
 
     private fun publishRunStateLocked() {
         val handle = presentedContext.value
-        val backend = handle?.presentation?.value
+        val display = handle?.presentation?.value
+        val backend = display?.backend
         val phase = when (handle?.phaseState?.value) {
             AttackRuntimePhase.Running -> PluginRunPhase.Running
             AttackRuntimePhase.Outcome -> PluginRunPhase.Outcome
@@ -743,16 +744,17 @@ class AppContainer(
                 val pluginName = if (entry.exactRef.module.plugin == handle?.manifest?.plugin && presentation != null)
                     presentation.displayName else entry.pluginName
                 if (entry.exactRef == handle?.entry?.exactRef) {
-                    entry.copy(name = requireNotNull(backend).name, description = backend.description, pluginName = pluginName)
+                    entry.copy(name = requireNotNull(backend).name.takeUnless { it == backend.id } ?: pluginName,
+                        description = backend.description, pluginName = pluginName)
                 } else entry.copy(pluginName = pluginName)
             },
             selectedAttack = handle?.entry?.exactRef,
             selectedEntry = handle?.let { selected ->
                 val identity = selected.entry.exactRef.module.plugin
-                PluginAttackUiEntry(selected.entry.exactRef, requireNotNull(backend).name, selected.manifest.displayName,
+                PluginAttackUiEntry(selected.entry.exactRef, requireNotNull(backend).name.takeUnless { it == backend.id } ?: selected.manifest.displayName, selected.manifest.displayName,
                     "${identity.release.groupId}:${identity.release.artifactId}", selected.manifest.versionName, backend.description)
             },
-            uiProfiles = handle?.uiProfiles.orEmpty().map { PluginAttackUiProfileEntry(it.exactRef, uiProfileLabel(it.exactRef)) },
+            uiProfiles = display?.profiles.orEmpty().map { PluginAttackUiProfileEntry(it.exactRef, it.name, it.description) },
             selectedUiProfile = handle?.selectedProfileState?.value,
             status = handle?.session?.status?.value ?: org.lsposed.lsprivilege.plugin.api.AttackStatus(),
         )
@@ -888,9 +890,6 @@ class AppContainer(
         isPrBuild = buildInfo.isPrBuild,
     ))
 }
-
-private fun uiProfileLabel(ref: ExactExtensionRef): String =
-    "${ref.module.plugin.release}/${ref.module.moduleId}/${ref.extensionId}"
 
 private fun org.lsposed.lsprivilege.plugin.host.PluginRepositoryLocalSnapshot.toRepositoryUiState(
     management: PluginManagementUiState,

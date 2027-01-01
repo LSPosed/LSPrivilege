@@ -142,6 +142,10 @@ class DiagnoseRunPagesDeviceTest {
             locale("zh-Hans")
             compose.waitUntil(30_000) { app.pluginRunState.value.selectedEntry?.name == "界面生命周期" }
             assertEquals("检查后端选择与页面生命周期。", app.pluginRunState.value.selectedEntry?.description)
+            compose.waitUntil(30_000) { app.pluginRunState.value.uiProfiles.singleOrNull()?.name == "界面检查配置" }
+            val profile = app.pluginRunState.value.uiProfiles.single()
+            assertEquals("准备页面生命周期检查。", profile.description)
+            app.selectAttackUiProfile(profile.exactRef)
             assertEquals("Diagnostics", app.pluginRunState.value.attacks.single { it.exactRef != target.exactRef }.name)
             assertEquals("1", System.getProperty(constructed))
             assertEquals("1", System.getProperty(opened))
@@ -154,10 +158,17 @@ class DiagnoseRunPagesDeviceTest {
                 assertDefinition(requireNotNull(app.pluginRunState.value.selectedEntry))
                 compose.onNode(hasText("检查后端选择与页面生命周期。", substring = true) and
                     hasAnyAncestor(hasTestTag(DEFINITION_TAG)), useUnmergedTree = true).assertIsDisplayed()
+                compose.onNodeWithTag("run.ui-profile.selector").performScrollTo().assertIsDisplayed()
+                compose.onNode(hasText("界面检查配置", substring = true) and
+                    hasAnyAncestor(hasTestTag("run.ui-profile.selector")), useUnmergedTree = true).assertIsDisplayed()
+                compose.onNode(hasText("准备页面生命周期检查。", substring = true) and
+                    hasAnyAncestor(hasTestTag("run.ui-profile.selector")), useUnmergedTree = true).assertIsDisplayed()
+                compose.onNode(hasText("PluginReleaseIdentity", substring = true), useUnmergedTree = true).assertDoesNotExist()
+                compose.onNode(hasText(target.coordinate, substring = true), useUnmergedTree = true).assertDoesNotExist()
                 compose.waitForIdle()
                 val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
                 try {
-                    application.cacheDir.resolve("backend-text-${mode.value}.png").outputStream().use {
+                    application.cacheDir.resolve("profile-text-${mode.value}.png").outputStream().use {
                         bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
                     }
                 } finally { bitmap.recycle() }

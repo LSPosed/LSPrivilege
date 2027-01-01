@@ -74,7 +74,11 @@ class AttackRuntimeHost internal constructor(
             )
             val profiles = runtime.contributions(contribution.routes.publication, uiPoint)
                 .filter { (_, profile) -> profile.attackId == definition.id }
-                .map { (reference, profile) -> AttackUiProfileEntry(reference, profile) }
+                .map { (reference, profile) ->
+                    val publication = runtime.plan.providers.single { it.exactReference == reference }.publication
+                    val declaration = staticDeclaration(publication)
+                    AttackUiProfileEntry(reference, profile, declaration.name, declaration.description)
+                }
             require(profiles.isNotEmpty()) { "Attack has no matching selected UI profile: $exactRef" }
             val session = definition.open(context).also { openedSession = it }
             val container = coordinator.attackContainer(runtime)
@@ -174,14 +178,18 @@ class AttackRuntimeHost internal constructor(
                 "Attack publication has a different API Class: ${routes.exactReference}"
             }
             val publication = routes.publication
-            val bundle = runtime.input.features.single { it.installation == publication.installation }.bundles
-                .single { it.id == publication.bundleId && it.sha256 == publication.bundleSha256 }
-            val declaration = (bundle.declarationState as org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
-                .declarations.single { it.kind == publication.kind && it.id == publication.declarationId &&
-                    it.publication?.publicationId == publication.publicationId }
+            val declaration = staticDeclaration(publication)
             LoadedAttack(AttackRuntimeEntry(publication.declarationId, routes.exactReference,
                 declaration.name.ifBlank { declaration.id }, declaration.description), routes)
         }
+
+    private fun staticDeclaration(publication: StandardPublicationRef): org.lsposed.lsprivilege.plugin.host.distribution.StaticPluginDeclaration {
+        val bundle = runtime.input.features.single { it.installation == publication.installation }.bundles
+            .single { it.id == publication.bundleId && it.sha256 == publication.bundleSha256 }
+        return (bundle.declarationState as org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
+            .declarations.single { it.kind == publication.kind && it.id == publication.declarationId &&
+                it.publication?.publicationId == publication.publicationId }
+    }
 
     companion object {
         private const val ATTACK_POINT = "lsprivilege.attack"
@@ -231,13 +239,14 @@ class AttackRuntimeHandle<R> internal constructor(
     override val infrastructureFailure: RunInfrastructureFailure? get() = infrastructureFailureState.value
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val providerScope = CoroutineScope(SupervisorJob())
-    private val mutablePresentation = MutableStateFlow(entry)
+    private val staticPresentation = AttackRuntimePresentation(entry, uiProfiles)
+    private val mutablePresentation = MutableStateFlow(staticPresentation)
     internal val presentation = mutablePresentation.asStateFlow()
 
     init {
         scope.launch {
             pluginContext.localization.locale.collectLatest { locale ->
-                mutablePresentation.value = entry
+                mutablePresentation.value = staticPresentation
                 val localized = withContext(Dispatchers.IO) {
                     fun text(fallback: String, read: () -> String): String = try {
                         read().ifBlank { fallback }
@@ -250,8 +259,14 @@ class AttackRuntimeHandle<R> internal constructor(
                         pluginContext.logger("backend.presentation").warn("Backend display text is unavailable for {}", entry.exactRef, failure)
                         fallback
                     }
-                    entry.copy(name = text(entry.name) { definition.name },
-                        description = text(entry.description) { definition.description })
+                    AttackRuntimePresentation(
+                        entry.copy(name = text(entry.name) { definition.name },
+                            description = text(entry.description) { definition.description }),
+                        uiProfiles.map { item -> item.copy(
+                            name = text(item.name) { item.profile.name },
+                            description = text(item.description) { item.profile.description },
+                        ) },
+                    )
                 }
                 currentCoroutineContext().ensureActive()
                 if (pluginContext.localization.locale.value == locale) mutablePresentation.value = localized
@@ -556,6 +571,14 @@ private data class OpenedProvider(
 data class AttackUiProfileEntry<R>(
     val exactRef: ExactExtensionRef,
     val profile: AttackUiProfile<R>,
+    val name: String = "",
+    val description: String = "",
+)
+
+/** One locale snapshot for the backend and its already constructed UI configurations. */
+internal data class AttackRuntimePresentation(
+    val backend: AttackRuntimeEntry,
+    val profiles: List<AttackUiProfileEntry<*>>,
 )
 
 private class PendingResourcePublisher<T : Any> : org.lsposed.lsprivilege.plugin.api.ResourceProviderScope<T> {
