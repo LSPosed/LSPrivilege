@@ -226,7 +226,15 @@ interface AttackDefinition<R> {
 
 **必要验收。** 原 SDK ABI及真实 Diagnose Android/JVM 构建确认两个静态字段进入最终 plugin.conf；仅新增 Diagnose 实际 Host/页面链用例，检查列举无后端构造、静态候选名／描述、选中后实例本地化、语言切换和异常回退、未选项继续静态、退出／刷新及精确捕获来源不回读新版。检查受影响选择器与首页双主题展示，不启动攻击或重复旧测试。实现和设备结果按原 Beads 记录，不能将接口或编译完成当作页面成功。
 
-**UI 配置展示补齐（用户继续授权）。** AttackUiProfile 沿同一方式提供普通 `name`／`description` 属性；缺省为空以允许只填写既有 Contribution 静态字段的作者，真实 Diagnose 两配置实现本地化。这两个字段不是选择身份；不增加配置注册或构造机制。原 Host 已在所选后端准备时构造关联 profile，本次只复用这些实例，不为了列表额外构造。静态名称／描述从该 profile 对应的原精确 publication 声明获取，局部 getter 异常／空值按既有展示规则回退。原 handle 的一次 presentation 快照同时包含后端与配置展示值，复用现有 locale/scope，原 AppContainer 一次读取并发布；不在 UI 或 owner 锁内执行 getter。删除 uiProfileLabel 将 PluginReleaseIdentity.toString 拼入UI的旧分支；原 SelectionField 显示名称及描述，两主题语义一致，选择仍按 exactRef。未命名配置使用现有本地化“UI 配置”标签，多个未命名项加列表序号，不显示内部对象或包名。
+**后端自身提供 Compose 内容（用户纠正，取代独立 profile 设计）。** 用户明确原要求为“AttackDefinition里面放一个Compose元素”。AttackDefinition<R>直接增加可选的 @Composable fun Content(scope: AttackUiScope<R>) {}，只有原lsprivilege.attack贡献，不新增ComposeAttackDefinition或注册入口。API模块使用与Host一致的Compose runtime和编译插件，不引入Material/Miuix控件，不为模块边界拆出第二个后端接口。原AttackUiScope移入API，保留session、结果、错误及provider准备能力；将Host现有Idle/Running/Outcome/InfrastructureFailure阶段移为API的AttackPhase，通过原StateFlow只读提供，允许一个Content在原阶段间显示不同内容，不新建状态机或副本。
+
+Host只构造所选后端的原精确实例，创建原session后调用它的Content；未选候选继续读取静态名称和描述。重组、换主题、切页复用原后端/session/冻结材料，UI不拥有运行关闭权。未覆写Content时保留Host状态、日志和执行入口，不再以缺少UI拒绝执行。业务配置缺失仍由后端自身状态和输入处理报告，不能从空Composable推断。
+
+原位删除AttackUiProfile扩展点、独立profile贡献、attackId匹配、profile列表/选择引用/展示字段、selectAttackUiProfile和UiProfileRequired以及执行前profile检查。Host handle渲染definition.Content，AppContainer和页面删除第二选择链；真实Diagnose将两个profile内容合回各自后端，保留原配置/结果能力。原PluginUi工具/设置页贡献与卡片“打开”不受影响。旧profile专用fixture、生成声明、ABI/proguard条目与断言随被删除合同清理，不转成新需求。
+
+作者仍只有一个带@Contribution的AttackDefinition类，在该类覆写Content(scope)。需要按阶段显示时从scope.phase.collectAsState()读取原阶段，Idle显示原配置，其余显示原结果；也可始终显示同一内容。无额外类、注解、关联ID或DSL。
+
+必要验证仅在真实Diagnose：包中只有后端而无profile；选中后端直接显示自身内容，未选后端不构造；配置与结果内容、切页和换主题不创建新session；撤出后旧捕获后端仍使用原材料。无自定义Content不触发UI缺失拒绝。ABI及源码构建不代表页面已通过；安装助理/冲突重设计仍暂停，旧profile证据只作历史。
 
 **身份展示最新裁定。** 包名只在对象详情页展示。当前活跃的后端选择器、UI配置选择器、插件列表／Action、仓库卡片及保存下载摘要不再拼接包名；版本和正常名称可保留。名称缺失不能改显示完整 declaration ID／PluginReleaseIdentity，以插件名称或本地化通用标签回退。内部 exactRef、查询键、搜索能力和身份判定不改，不能以隐藏包名为由合并不同对象。安装助理和冲突页继续暂停，本次不编辑其生产布局；它们此前“包名默认可见”的设计约束被此最新裁定取代，恢复实施时再应用。详情页的完整身份与必要技术错误详情保留，不对作者自有正文做字符串黑名单替换。
 
@@ -253,7 +261,7 @@ class ToolsUi(private val context: PluginContext) : PluginUi {
 
 原capture／prepare增加本次精确入口输入，沿现有domain可见集合与binding固定图，不覆写持久Attack caller；插件页面无需Attack。现有导航owner持有普通PluginUi实例及材料，重组／配置重建复用；退出结束Compose effect、释放本页引用，不强制失效仍被普通对象持有的Context／类／资源／native。不增加UI session、close协议、全局实例缓存或UiManager。进程死亡后的对象恢复不属于冻结承诺。
 
-**Attack状态。** 现有AttackDefinition没有支持性报告。本轮向它创建的AttackSession添加只读`status: StateFlow<AttackStatus>`，默认不可变Unknown；旧插件未报告不得变成Supported。AttackStatus具有Unknown／Supported／Unsupported／MissingConfiguration语义以及可选作者本地化标题和说明。正文允许作者提供具体业务文字，Host只按语义选图标和颜色，不解析文字、不自动翻译、不将状态当另一套执行准入。配置/资源变化由同一session更新；首页与执行页订阅同一捕获session，不调用execute探测、不新建session或轮询。Host的未选择／准备中／准备失败与UiProfile缺失为外层准备状态，不伪造业务状态。
+**Attack状态。** 现有AttackDefinition没有支持性报告。本轮向它创建的AttackSession添加只读`status: StateFlow<AttackStatus>`，默认不可变Unknown；旧插件未报告不得变成Supported。AttackStatus具有Unknown／Supported／Unsupported／MissingConfiguration语义以及可选作者本地化标题和说明。正文允许作者提供具体业务文字，Host只按语义选图标和颜色，不解析文字、不自动翻译、不将状态当另一套执行准入。配置/资源变化由同一session更新；首页与执行页订阅同一捕获session，不调用execute探测、不新建session或轮询。Host的未选择／准备中／准备失败为外层准备状态，不伪造业务状态。
 
 **选择与owner。** 卡片Action与执行页选择器复用同一精确选择命令。只认AttackDefinition，不以AttackUiProfile冒充。现有AppContainer持有当前准备handle及订阅，移除页面DisposableEffect的run关闭责任；Running时owner内原子拒绝切换，既有运行继续，不隐式cancel或排队。Idle切换保留旧handle/session及配置直至新capture准备成功；失败、取消或需选择不释放旧项。新结果提交与运行启动在现有owner同一裁定点重验owner身份、请求代次及Running；仅成功提交后更新持久选择并释放旧准备引用。迟到／过期／运行已开始时释放未交付新引用，不替换旧run。旧普通对象仍按原寿命；页面导航不取消run。共享层不直接依赖Android实现，新增调用仍走UiCompositionOwner，Desktop的actual仍后置。
 

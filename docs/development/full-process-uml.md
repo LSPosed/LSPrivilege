@@ -328,9 +328,9 @@ flowchart TB
 - 统一结构化读取沿原 `ResourceLibrary.read<T>(key, source)` / `snapshot<T>`；Host 发布在原 Room revision 事务中保存完整声明 schema 与正文，查询由 SQLite 投影字段。原 `StandardBindingPlan` 提供完整的冻结 `ResourceReader<K,T>` contribution 元数据，唯一来源确定后才调用原 factory；`Operation` 本身不增加读取用途位。精确 source 固定来源图，snapshot 固定已申请内容；普通对象的可达性不由管理关闭强制失效。实现与 Android 证据见 Beads `gl-c84.6`，不把这段链路等同于整个数据/迁移模块完成。
 - `PluginActivationStore` 现有 JVM 集成测试将 exact records 写入后关闭 Store/PluginManager/runtime，再以新实例恢复 Attack/UI/Provider bindings；同一 caller 可在两个 domain 绑定不同 Provider 版本，卸载已选 Provider 后保留 invalid record 并明确失败，不回退。
 - 通用 JVM Host 的独立外部插件 fixture 覆盖 `installExternal` → PluginSet/classloader → AttackRuntimeHost → generated Operation reference → `ATTACK_ROOT` frozen snapshot；fake launcher 只验证 Host snapshot/结果处理边界，不声称物理 worker 执行。
-- `AttackRuntimeHost` 允许多个来自不同安装/模块的 UI profile；首次 activation
-  通过 Attack 声明的 point 解析贡献并以 profile `attackId` 匹配，记录 exact
-  refs，UI 可区分来源。profile 切换在无运行时保留同一 session/outcome。
+- `AttackRuntimeHost` 直接渲染所选 `AttackDefinition.Content(scope)`；独立 UI profile
+  贡献、attackId 匹配和第二选择已从源码移除。scope读取原运行阶段流，页面复用
+  同一后端/session/outcome及冻结材料；本次页面验证仍待完成。
   Provider contribution 只在对应准备请求到达时解析/open；handle close
   取消并等待准备任务完成，再释放 Container。Android 产品仍通过 generic
   `PluginRunController` 和统一 Run action 进入；Diagnose AVD 纵切证明其独立

@@ -133,7 +133,7 @@ flowchart TB
   CONTRIB --> ATTACK[AttackDefinition]
   ATTACK --> SESSION[AttackSession<br/>preparation state + complete Q + final R callback]
   ATTACK --> PREPUI[optional plugin preparation UI<br/>or explicitly selected Host template]
-  ATTACK --> RUNUI[optional runtime UI profiles<br/>graphical/terminal/custom]
+  ATTACK --> RUNUI[AttackDefinition.Content(scope)<br/>same backend and session]
   HOST[Host frame] --> SELECT[Attack selector]
   HOST --> BUTTON[one Host run button]
   HOST --> OVERLAY[runtime overlay]
@@ -147,7 +147,7 @@ flowchart TB
   WORKEROPS -->|ordinary local call| DISPATCH
 ```
 
-Host运行按钮是唯一普通攻击入口，exact Attack/domain/bindings 是产品唯一运行权威。run state 只有 `NoAttackSelected`、`Loading`、`Ready(exactAttackRef, domainId)`、`Unavailable(reason)`；只有 Ready 可以创建 session 并进入 Container，其余状态不调起任何攻击实现。Attack 可提供多个 UI profile，或明确选择 Host 最简日志终端模板；SDK 不强制每个插件实现专属 UI。普通 Operation 类、object或函数先绑定后作本地Kotlin调用，不经过Container，也不自动创建physical run。只有 AttackSession 的攻击路径经过 Host 提供的 Container：Host只调用一次`AttackSession.execute(bound Container)`，core再用`Container.execute { operation.method(q) }`显式启动物理run；worker恢复冻结的callable与捕获值后执行普通Kotlin调用。Container交付lambda原返回值R，保留业务异常与RunInfrastructureFailure的区分；Attack自行定义业务返回类型；session透传，Host在execute边界捕获、释放run占用并由当前AttackUiScope显示。`onResult`只接收真实业务结果R。Operation保留函数或类合同，普通与suspend签名直接使用；不设OperationClient、OperationExecutor或OperationCatalog。PluginContext提供插件身份、logger、文件/存储/资源、typed proxy与contribution访问，但不暴露Container。公共ServiceContainer、ProviderSlot、PluginStateComponent/PersistentStateStore、RunCleanupFact、semanticContentRoot和强制interaction lane均不属于目标。
+Host运行按钮是唯一普通攻击入口，exact Attack/domain/bindings 是产品唯一运行权威。run state 只有 `NoAttackSelected`、`Loading`、`Ready(exactAttackRef, domainId)`、`Unavailable(reason)`；只有 Ready 可以创建 session 并进入 Container，其余状态不调起任何攻击实现。AttackDefinition自身提供可选Compose内容；没有自定义内容仍显示Host状态/日志，不另选UI贡献或模板。普通 Operation 类、object或函数先绑定后作本地Kotlin调用，不经过Container，也不自动创建physical run。只有 AttackSession 的攻击路径经过 Host 提供的 Container：Host只调用一次`AttackSession.execute(bound Container)`，core再用`Container.execute { operation.method(q) }`显式启动物理run；worker恢复冻结的callable与捕获值后执行普通Kotlin调用。Container交付lambda原返回值R，保留业务异常与RunInfrastructureFailure的区分；Attack自行定义业务返回类型；session透传，Host在execute边界捕获、释放run占用并由当前AttackUiScope显示。`onResult`只接收真实业务结果R。Operation保留函数或类合同，普通与suspend签名直接使用；不设OperationClient、OperationExecutor或OperationCatalog。PluginContext提供插件身份、logger、文件/存储/资源、typed proxy与contribution访问，但不暴露Container。公共ServiceContainer、ProviderSlot、PluginStateComponent/PersistentStateStore、RunCleanupFact、semanticContentRoot和强制interaction lane均不属于目标。
 
 ## 3. Bundled Diagnose 产品纵向调用链
 
