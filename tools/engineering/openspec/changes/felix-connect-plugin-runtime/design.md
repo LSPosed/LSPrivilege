@@ -225,11 +225,11 @@ interface AttackDefinition<T, R> {
 
 Host 在自己的 Composition 中读取已选实例的 name／description；插件读取可观察的语言状态或自己的 stringResource，使语言变化正常触发重组。普通不可观察变量不会自动触发刷新，不为此补轮询或 DI。未构造候选继续用 plugin.conf 静态名称／描述，不为列举启动 Composition 或构造全部后端。非 UI 身份、日志与绑定仍用 id／静态信息，不在后台线程调用 Composable getter。旧后台读取 name／description、监听 locale 后缓存字符串的方案被本节取代。Composable getter 应只返回文本，不渲染控件或执行准备工作；不能用 try/catch 包围 Composable 调用来承诺吞掉任意插件异常。空白值使用精确静态回退；旧二进制兼容检查复用已有准备链，异常不伪装成成功本地化。
 
-#### 后端实例统一（用户批准设计方向；仅设计，尚未实施）
+#### 后端实例统一（用户已批准实施，当前接线中）
 
-本节取代本change中后端必须`open(context) -> AttackSession`及`providerPoints`的旧合同。2027-01-01用户要求：AttackDefinition自己持有状态、提供UI与执行；Provider属于插件业务，插件可嵌入Host提供的选择器。此批准仅授权设计更新，不授权生产实施；既有实现和旧测试证据不算本方案完成。
+本节取代本change中后端必须`open(context) -> AttackSession`及`providerPoints`的旧合同。2027-01-01用户要求：AttackDefinition自己持有状态、提供UI与执行；Provider属于插件业务，插件可嵌入Host提供的选择器。最新用户已授权本节 Attack 接线实施：删除 open／AttackSession，Host 将 execute(T) 放入原 Container，UI 保留在 App，通过 @Transfer 更新原实例。PluginEnv 与 Context 粒度迁移仍为独立待实施内容，本批不顺带扩展；既有旧接口测试证据不算新接线完成。
 
-**作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“插件级Context与无参PluginEnv”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力不在本批删除，后端对象不因点击运行而自动跨进程搬运。
+**作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“插件级Context与无参PluginEnv”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力保留；Host 捕获选中 definition 与一次读取的 T，通过普通 lambda 在 worker 执行，原 App 实例继续供 UI 使用。未标注字段只修改 worker 副本，App 业务状态通过 @Transfer 原实例方法更新，不假装共享内存。
 
 **插件级Context与无参PluginEnv（最新用户批准方向；仅设计）。** 入口统一命名为`PluginEnv`，不保留旧名别名或转发包装。 同一捕获环境、同一隔离域、同一精确插件共用一个Context；不同Operation／contribution不再创建独立Host环境。精确插件沿既有安装／feature身份确定，不按显示名、裸包名或versionName合并。同一插件的不同模块共用插件级Context；模块来源仍精确保留。删除发布项级configuration及选择记录：后端业务配置归实例，其他业务配置由作者自行持有或存入原Settings／Storage；不另建插件配置JSON管理协议。合同选择键缩为域＋精确请求插件＋合同，必要时保留现有精确provider限定；同插件各入口共用该选择，不因选择入口不同变更Context。旧按caller发布项选择和传binding／owner的候选被本节取代。
 
