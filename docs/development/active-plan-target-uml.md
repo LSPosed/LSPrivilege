@@ -6,14 +6,22 @@
 
 [唯一页面设计](../../tools/engineering/openspec/changes/ui-followups/host-pages.md)承接步骤12；本图表示合并目标，各项实现与验证状态仍见 Beads。按最新裁定，联网仅实施接口与控制器，真实 HTTP、上传下载与 GitHub 检查留后续 TODO，更新暂时返回无更新。
 
+后端展示新增目标见[扩展点 info 合同](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#extension-info)：静态目录与已构造实例分开取值，不为列表构造全部后端；该差异尚未实施。
+
 ```mermaid
 flowchart LR
   Package[唯一 plugin.conf / SDK生成] --> Manifest[统一 manifest 投影]
+  PointInfo[扩展点 info 注解 schema / 实现者静态填写] --> Package
+  Package --> StaticInfo[未构造候选静态 info / 不执行业务]
+  StaticInfo --> Selector
   Manifest --> Cards[插件卡片 / 正常详情]
   Cards -->|Action 精确定义| Select[现有AppContainer选择命令]
   Selector[执行页常驻选择器] --> Select
   Select --> Owner[AppContainer 当前准备handle]
   Owner --> Run[实际执行页 / 原PluginRunPanel]
+  Owner --> InstanceInfo[已构造后端自身本地化 info]
+  InstanceInfo --> Selector
+  InstanceInfo --> Home
   Owner --> Status[同一AttackSession状态]
   Status --> Home[首页大状态卡 / SoC]
   Cards -->|打开 精确UI入口| Prepare[原capture/factory 本次入口]

@@ -203,6 +203,55 @@ MyI18n 是作者自己的库示意，不是 SDK 新增 i18n。没有 PluginInfo 
 
 构建无关sdk-core承接这些输入，现有lsprivilegePlugin Gradle入口仅适配；不增加Maven/Ant扩展、targets DSL或第二描述文件。同步原生成器及严格解析器字段集合，不只改DSL接受项。
 
+<a id="extension-info"></a>
+
+#### 扩展点的静态与实例 info（用户本轮裁定；设计目标，尚未实施）
+
+**范围及取代关系。** 在现有 ExtensionPoint／Contribution、SDK 生成事实和唯一 plugin.conf 内演进。扩展点拥有自己的 info 合同；实现者在注解填写静态信息，SDK 自动生成包内信息；尚未构造只读静态数据，已构造使用该实例自己的本地化 info。撤回为展示列表构造全部 AttackDefinition 的提案及此前许可的执行方向，也不将后端信息转交插件级 PluginInfo。PluginInfo 继续只服务插件自身。无新增 info provider、注册表、管理器或工具链 DSL；本次只更新设计，不恢复生产改动或暂停中的安装／冲突页面工作。
+
+**字段只定义一次。** ExtensionPoint 新增可选 `info: KClass<out Annotation>` 参数（未指定时保持既有无 info 点行为；SDK 用既定缺省标识表达未指定）。扩展点作者定义一个 BINARY 保留的类型化注解，将它关联到点；注解构造参数就是唯一字段 schema，没有默认值即必填，有默认值则 SDK 展开默认值。该注解类型同时作为实例 `val info` 的类型，不再手写一份字段相同的 DTO 或 JSON schema。Kotlin 支持在普通代码中构造注解实例，见[语言文档](https://kotlinlang.org/docs/annotations.html#instantiation)。字段遵循语言本身支持的注解类型；SDK 复用现有 JSON 模型投影基础值、数组和嵌套注解，枚举保存限定类型与成员名，Class 字面量保存合同中的符号类型引用，列目录时不为它 Class.forName 或实例化。Long 保持整数精度。没有引入任意对象序列化协议。
+
+**唯一发布入口。** 保留现有 `@Contribution` 作为唯一贡献发布标记；扩展点关联的 `@BackendInfo` 等注解仅填写扩展信息，不重复 point／id、也不独立注册。这里的“extension 注解”指扩展点指定的类型化信息注解，不另加一个与 Contribution 并行的 `@Extension` 注册入口。只有信息注解而没有 Contribution，不会意外发布 helper。多个可发布点仍沿既有 point 选择，不凭注解名字猜用途。实现类、object 或现有贡献工厂函数均在原发布声明位置填写信息，工厂产物按原扩展点接口暴露实例 info；不新增动态 DI。
+
+**最小开发示例（目标 API，非当前可直接编译的产品示例）。** 扩展点作者定义一次；AttackDefinition 其它已有成员不变：
+
+```kotlin
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.BINARY)
+annotation class BackendInfo(val name: String, val description: String)
+
+@ExtensionPoint(
+    id = "lsprivilege.attack",
+    cardinality = ExtensionCardinality.MULTIPLE,
+    info = BackendInfo::class,
+)
+interface AttackDefinition<R> {
+    val info: BackendInfo
+    // 原有 id、providerPoints、open 合同保持。
+}
+```
+
+实现者在原 DiagnoseAttackDefinition 增加以下声明和 getter；原构造参数、providerPoints 与 open 实现不变。示例 `texts` 表示作者现有的本地化对象，不是新 SDK 服务或新增自动注入：
+
+```kotlin
+@Contribution
+@BackendInfo(name = "Diagnostics", description = "Check the runtime environment")
+class DiagnoseAttackDefinition(private val pluginContext: PluginContext)
+    : AttackDefinition<DiagnoseReport> {
+    override val info: BackendInfo
+        get() = BackendInfo(texts.backendName, texts.backendDescription)
+    // 原有业务实现保持；texts 从作者自己的本地化实现读取当前语言。
+}
+```
+
+name／description 的静态缺省只填注解一次，不再写 Gradle 或 plugin.conf；动态 getter 使用作者自己的翻译，不要求复制静态文本或改用 Host 翻译 key。后端两项静态文本及有效实例文本为非空白；不是所有扩展点的 String 字段都自动套用非空白业务规则。扩展点有 info 时 SDK 核验合同包含该类型的只读 info 属性；若多个合同 info 类型在同一类中冲突，按普通 Kotlin 类型规则由作者使用原有独立实现／factory，SDK 不改写或新增复合注册机制。
+
+**生成与读取。** 原声明提取阶段收集关联 info schema 和 contribution 的字段值（含缺省）；已有 SDK 核心将它们合入唯一 plugin.conf 的原声明记录，不增加 sidecar，也不在构建期执行注解类初始化、构造器、getter 或业务 factory。同一源码事实服务编译引用与包内合同，公共 info 注解类型和点的关联随对应扩展点合同发布；不改变 Operation API JAR 只包含合同／来源的边界，不递归打包实现。跨插件引用从已编译合同的 BINARY 注解及成员默认值恢复 schema，非 Gradle 构建可提交同一核心接受的提取事实；Host 不依赖 KSP 或 Gradle。缺必填注解／字段、类型不匹配或 schema 不一致在原 SDK 校验处报到贡献声明，Host 在原安装描述校验处复核；一个安装损坏沿既有 diagnostic inventory 隔离，不让全部插件页失败。显示名不得成为身份或候选筛选键。
+
+**运行与本地化。** 列表路径仅枚举已验证声明的静态 info，不准备全部后端、不加载作者类型、不求值 PluginInfo 作为后端名称中转；选择后沿原精确准备／factory 创建实例，已有实例的 info 由原 owner 在后台求值，页面只消费值、不在 Compose 重组构造。构造实例不因这项展示合同额外调用 open 或创建会话，原选择流程何时调用 open 保持原规则。getter 普通求值失败或后端文本空白时显示同一精确贡献的静态 info 并保留局部诊断；取消仍传播，不吞致命 VM 错误，也不使其他候选失败。这里回退整个 info，避免半份动态对象；成功的 info 整体优先。locale 变化复用现有 locale 输入重新读取已有实例的 getter，异步结果按实例精确身份与 locale 核对；未构造项继续显示静态文本，不承诺自动翻译。普通对象及其材料仍归现有调用者持有，禁用／替换不关闭它；旧实例静态回退必须使用原捕获描述，不能回读当前版本。Host 只持有所需展示值和原 owner 的实例，不为列表新增全局实例缓存或后台全量预热。
+
+**原位实施与必要验收（未运行）。** 先扩展原 API 注解／合同及源码提取、SDK 核心的 plugin.conf 生成校验；同步原 Host 声明读取、既有候选投影与已选 handle 的 info；迁移真实 Diagnose 两个后端并删除 ID 作为唯一名称的旧投影，未解析项仍可显示 ID。只在原构建及 Diagnose 实际链验证：跨插件预编译扩展点的必填字段检查／缺省投影；枚举两个候选时业务构造、open、session、任务计数均不增加；选中后实例本地化接替静态信息，切语言及失败回退不影响其他项；同 ID 新旧版本并存或更新后旧实例保持自身 info／静态回退来源。编译引用和 Android 打包同时核对，不新建资格工程，不重跑已通过基础能力。当前代码仍无 ExtensionPoint.info、BackendInfo、AttackDefinition.info 与对应生成／Host 接线；语言可行性与本次设计审查不能标成实现 PASS。
+
 **普通Compose页面扩展点。** 在原ui-api新增以下目标合同，复用Contribution、factory、Context与Compose运行时：
 
 ```kotlin

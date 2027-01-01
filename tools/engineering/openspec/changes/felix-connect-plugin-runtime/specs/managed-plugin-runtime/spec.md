@@ -797,6 +797,34 @@ PluginUi SHALL be a MULTIPLE extension point with title and Composable Content, 
 - **THEN** its captured Context and material identity remain fixed, and returning from the page releases its owner references without invalidating other caller-held objects
 - **AND** the UI entry does not overwrite the persistent Attack caller
 
+### Requirement: Extension info is declared once and does not require candidate construction
+
+An extension point MAY associate a typed annotation as its info schema; parameters without defaults SHALL be required. Contribution SHALL remain the sole publication marker. The same info type SHALL describe instance info. AttackDefinition SHALL require name and description. The SDK SHALL generate static info in the sole plugin.conf without duplicate author registration.
+
+#### Scenario: Listing unconstructed backends
+
+- **WHEN** the Host lists accessible backend contributions
+- **THEN** it displays their validated static info without constructing candidates or invoking business factories, info getters, open, sessions or tasks
+- **AND** mandatory metadata errors are diagnosed through the existing package validation and per-installation diagnostic path, without failing unrelated plugin inventory
+
+#### Scenario: Constructed instance localization and frozen fallback
+
+- **WHEN** a backend instance already exists through the ordinary preparation path
+- **THEN** the existing owner reads its localized info, and successful values replace that contribution's static display without changing identity or selection
+- **AND** an ordinary info failure falls back to that exact captured contribution's complete static info; cancellation propagates, locale or instance-stale results cannot replace current display, and updates or withdrawal do not redirect retained instances to current materials
+
+#### Scenario: No duplicate author declarations
+
+- **WHEN** a contribution author supplies the associated typed info annotation and existing Contribution marker
+- **THEN** the SDK validates required fields and applies declared defaults without asking for another manifest or Gradle registration
+- **AND** an info annotation alone does not publish an otherwise unmarked helper
+
+#### Scenario: Precompiled contracts and build adapters
+
+- **WHEN** the point contract comes from a compiled dependency
+- **THEN** the existing extraction path reads its BINARY schema annotation and member defaults, and the build-system-independent SDK core writes schema and values into existing plugin.conf declaration records
+- **AND** the Host lists these values without depending on KSP, Gradle or loading the author's classes
+
 ### Requirement: Attack selection and business status share the existing Host owner
 
 The current prepared handle SHALL belong to the existing application owner, not to execution-page composition. AttackSession SHALL offer a read-only status flow defaulting to Unknown, with Supported, Unsupported and MissingConfiguration semantics and optional plugin-localized text. Home and execution SHALL observe the same session; Host readiness SHALL NOT be interpreted as business support.
