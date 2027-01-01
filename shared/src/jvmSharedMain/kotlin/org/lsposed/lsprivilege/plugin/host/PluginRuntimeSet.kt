@@ -30,6 +30,29 @@ class PluginRuntimeSet private constructor(
     internal var containerStorage: (suspend (String, String, List<Any?>) -> Any?)? = null
     internal var containerMaterializePayload: (suspend (PhysicalPayloadDescriptor, suspend () -> ByteArray?) -> ContainerFrozenPayload)? = null
     internal val containerPayloads = java.util.concurrent.ConcurrentHashMap<String, ContainerFrozenPayload>()
+    private var containerCallback: (suspend (Any, Class<*>, String, String, Array<Any?>) -> Any?)? = null
+    private var containerCallbackEnded = false
+
+    @Synchronized
+    internal fun bindContainerCallback(callback: suspend (Any, Class<*>, String, String, Array<Any?>) -> Any?) {
+        check(!containerCallbackEnded && containerCallback == null) { "Container callback is already bound or ended" }
+        containerCallback = callback
+    }
+
+    internal suspend fun invokeContainerCallback(receiver: Any, owner: Class<*>, name: String, descriptor: String,
+        arguments: Array<Any?>): Any? {
+        val callback = synchronized(this) {
+            if (containerCallbackEnded) throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("ContainerCallbackEnded")
+            containerCallback ?: throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("ContainerCallbackNotReady")
+        }
+        return callback(receiver, owner, name, descriptor, arguments)
+    }
+
+    @Synchronized
+    internal fun endContainerCallbacks() {
+        containerCallbackEnded = true
+        containerCallback = null
+    }
     internal val content = content.toMap()
     internal var containerSources: Map<String, Path> = emptyMap()
         private set
@@ -362,6 +385,7 @@ class PluginRuntimeSet private constructor(
             }
             check(activeDataRuntimeOpenCalls == 0) { "Data runtime creation is still in progress" }
             state = RuntimeSetState.CLOSING
+            endContainerCallbacks()
         }
         val failures = ArrayList<Throwable>()
         // Management closure releases its loader handles; ordinary objects keep their captured

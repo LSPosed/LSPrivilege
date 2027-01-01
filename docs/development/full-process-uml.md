@@ -1,18 +1,21 @@
 # 当前状态全局 UML（**当前工作树权威视图**）
 
-### Container Transfer 增量（真实 Diagnose 调用链已验证）
+### Container Callback 当前绑定
 
-原SDK在Operation投影后为标注的suspend成员插入入口分支。原Container捕获owner保留App接收者，worker恢复初始对象编号并在执行协程挂接Transfer桥；class按原对象编号、object按精确定义来源回调。Transfer 基础增量已验证；Attack 接线见下节，PluginEnv 尚未实施。
+原SDK在Operation投影后为标注的suspend成员插入入口分支。入口读取接收实例定义加载器的固定 worker 角色，精确 runtime 在初始图解码后绑定已有反向通道与初始对象身份；class按原对象编号、object按精确graph/source/Class回调。原运行owner终结时解除绑定并保留worker终态，后续调用明确失败；App原对象仍遵循普通引用寿命。旧Transfer基础增量已有真实Diagnose证据，本次实例绑定、第三方线程、终结及并发隔离已在 A301SO 通过三个新增 Diagnose 用例，证据见 gl-luo.10；Attack接线见下节，PluginEnv尚未实施。
 
 ```mermaid
 flowchart LR
-  Mark[Transfer suspend成员] --> Build[原SDK入口改写 / D8]
-  Build --> Worker[原Container worker / 协程桥]
+  Mark[Callback suspend成员] --> Build[原SDK入口改写 / D8]
+  Build --> Loader[接收实例定义加载器 / 固定worker角色]
+  Loader --> Worker[精确runtime / 已有通道与初始身份绑定]
   Worker --> Rpc[原kRPC运行双向流 / Transfer消息]
   Rpc --> Owner[原捕获owner / 精确App接收对象]
   Owner --> Body[App原方法体 / 挂起恢复]
   Body --> Rpc
   Cancel[原运行或单call取消] --> Rpc
+  End[原运行owner终结] --> Closed[解除endpoint与身份图 / 保留worker终态]
+  Closed --> Failure[旧worker实例后续调用明确失败]
 ```
 
 

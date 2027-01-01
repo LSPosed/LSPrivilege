@@ -41,6 +41,23 @@ class DiagnoseContainer(private val context: PluginContext) {
         }
     }
 
+    suspend fun verifyThreadTransfer(container: Container, probe: Any, wait: Boolean): List<String> {
+        val original = probe as DiagnoseTransferProbe
+        return container.execute {
+            onDiagnoseTransferThread {
+                original.work(wait) + DiagnoseTransferSingleton.report() + Thread.currentThread().name
+            }
+        }
+    }
+
+    suspend fun verifyEndedTransfer(container: Container, probe: Any, signalPath: String, reportPath: String): Int {
+        val original = probe as DiagnoseTransferProbe
+        return container.execute {
+            retainDiagnoseTransferReceiver(original, signalPath, reportPath)
+            android.os.Process.myPid()
+        }
+    }
+
     suspend fun checkSharedDirectoryIsolation() {
         check(context.settings.data.first()[androidx.datastore.preferences.core.intPreferencesKey("shared.count")] == null)
         check(!Files.exists(context.storage.resolveData("shared-final.bin")))

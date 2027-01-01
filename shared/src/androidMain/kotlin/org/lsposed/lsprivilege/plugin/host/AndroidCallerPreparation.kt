@@ -15,8 +15,9 @@ internal fun prepareAndroidCaller(
     abi: String,
     environment: PluginRuntimeEnvironment,
     compatibility: HostCompatibility,
+    containerWorker: Boolean = false,
 ): PluginRuntimeSet.Companion.PreparedCaller {
-    val factory = AndroidModuleClassLoaderFactory(dexCacheRoot)
+    val factory = AndroidModuleClassLoaderFactory(dexCacheRoot, containerWorker)
     var modules: PluginModuleRuntime? = null
     try {
         modules = openAndroidPreparationModules(copies, retention, abi, factory)
@@ -135,7 +136,7 @@ internal fun MaterializedRunWorkspace.prepareAndroidCaller(
         return prepareAndroidCaller(input, copies, directory.resolve("archives"), retention, directory.resolve("dex"), abi,
             environment.copy(settingsStorageRoot = java.nio.file.Paths.get(requireNotNull(graph.settingsStorageRoot) {
                 "Captured Settings/Storage root is missing"
-            }), temporaryRoot = graph.temporaryRoot?.let(java.nio.file.Paths::get)), compatibility)
+            }), temporaryRoot = graph.temporaryRoot?.let(java.nio.file.Paths::get)), compatibility, containerWorker = true)
     } catch (failure: Throwable) {
         runCatching(retention::close).onFailure(failure::addSuppressed)
         throw failure
@@ -155,10 +156,12 @@ internal fun prepareAndroidContainerExecution(
     val receiverReferences = java.util.IdentityHashMap<Any, Int>()
     fun closeExecution() {
         val failures = arrayListOf<Throwable>()
+        origins.values.forEach(PluginRuntimeSet::endContainerCallbacks)
         runCatching(codec::close).onFailure(failures::add)
         origins.values.toList().asReversed().forEach { runCatching(it::close).onFailure(failures::add) }
         if (failures.isNotEmpty()) throw PluginRuntimeCloseException("Container captured graphs failed to close", failures)
     }
+    val storage = invocation.resourceStorage
     val block = try {
         workspace.descriptor.graphs.forEach { graph ->
             val runtime = workspace.prepareAndroidCaller(graph, abi, environment, compatibility).runtime
@@ -166,7 +169,7 @@ internal fun prepareAndroidContainerExecution(
             runtime.containerMaterializePayload = workspace::materializePayload
             runtime.containerStorage = { contextId, operation, args ->
                 ContainerGraphCodec(origins = LinkedHashMap(origins)).use { wire ->
-                    wire.decode(requireNotNull(invocation.resourceStorage) { "Resource storage connector is unavailable" }
+                    wire.decode(requireNotNull(storage) { "Resource storage connector is unavailable" }
                         .invoke(graph.id, contextId, operation, wire.encode(args)))
                 }
             }
@@ -178,8 +181,20 @@ internal fun prepareAndroidContainerExecution(
         }
         origins.values.forEach { it.containerPayloads.putAll(payloads) }
         @Suppress("UNCHECKED_CAST")
-        (codec.decode(invocation.graph, receiverReferences) as? (suspend () -> Any?))
+        val decoded = (codec.decode(invocation.graph, receiverReferences) as? (suspend () -> Any?))
             ?: error("Container payload is not a suspend function")
+        val transfer = invocation.transfer
+        origins.values.forEach { runtime ->
+            runtime.bindContainerCallback { receiver, owner, name, descriptor, arguments ->
+                val target = codec.transferTarget(receiver, owner, name, descriptor, receiverReferences)
+                ContainerGraphCodec(deliveredPayloads = payloads, origins = LinkedHashMap(origins)).use { wire ->
+                    val outcome = requireNotNull(transfer) { "Container Transfer connector is unavailable" }
+                        .invoke(target, wire.encode(arguments))
+                    transferValue(wire, outcome)
+                }
+            }
+        }
+        decoded
     } catch (failure: Throwable) {
         runCatching(::closeExecution).onFailure(failure::addSuppressed)
         throw failure
@@ -191,14 +206,7 @@ internal fun prepareAndroidContainerExecution(
         try {
             if (stop.get()) throw kotlinx.coroutines.CancellationException("Container was cancelled before execution")
             val result = try {
-                kotlinx.coroutines.withContext(org.lsposed.lsprivilege.plugin.api.internal.TransferRuntime.Element { receiver, owner, name, descriptor, arguments ->
-                    val target = codec.transferTarget(receiver, owner, name, descriptor, receiverReferences)
-                    ContainerGraphCodec(deliveredPayloads = payloads, origins = LinkedHashMap(origins)).use { wire ->
-                        val outcome = requireNotNull(invocation.transfer) { "Container Transfer connector is unavailable" }
-                            .invoke(target, wire.encode(arguments))
-                        transferValue(wire, outcome)
-                    }
-                }) { block() }
+                block()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 return@PluginRunRuntime ContainerExecutionResult(ContainerExecutionResult.Kind.CANCELLED, null, cancelled.message)
             } catch (body: Throwable) {

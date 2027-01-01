@@ -8,6 +8,8 @@
 
 Callback 方法体中的普通代码仍在发起侧执行，包括它再调用的第三方库或 native 函数。`withContext(IO)` 只换线程，不换进程。App 中直接调用未进入 Container 的普通方法也仍在 App；“普通代码在 worker”不是全局规则。
 
+Callback 的路由绑定在接收实例的精确运行环境，不由协程上下文判断。第三方线程或自行启动的协程调用同一个 worker 实例，仍回到本次发起侧的原实例。worker 准备尚未完成、原接收者未被捕获或运行已经结束时，调用明确失败，不转而执行 worker 方法体，也不改用后续运行。App 原对象仍可按普通 Kotlin 规则使用，不因 worker 结束而失效。
+
 Host 在 Main 读取一次 executeParam，将选中 definition 和参数捕获进原 Container。配置与执行 UI 使用 App 原实例；worker 是恢复副本，未标注字段修改不会自动同步 App。Callback 在发起调用上下文执行，当前 Attack 链回到 Main；重 I/O 应在 Callback 内切适当线程，仍属于 Host。
 
 ## 作者约定

@@ -32,7 +32,7 @@ class ContainerCapturedServiceOwner internal constructor(
 ) : AutoCloseable {
     @Volatile private var retained = servicesById.toMap()
     @Volatile private var receivers = receivers.toMap()
-    private var callerContext = callerContext.minusKey(Job).minusKey(org.lsposed.lsprivilege.plugin.api.internal.TransferRuntime.Key)
+    private var callerContext = callerContext.minusKey(Job)
     private var artifactAuthorities = bindings.values.mapNotNull { binding ->
         when (val value = retained[binding.id]) {
             is PluginContext -> ({ value.artifacts })

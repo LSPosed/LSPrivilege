@@ -10,6 +10,7 @@ import java.util.Collections
 
 class AndroidModuleClassLoaderFactory(
     private val optimizedDirectory: Path,
+    private val containerWorker: Boolean = false,
 ) : ModuleClassLoaderFactory {
     internal fun apiClassNames(bytes: ByteArray): Set<String> {
         Files.createDirectories(optimizedDirectory)
@@ -59,7 +60,7 @@ class AndroidModuleClassLoaderFactory(
         }
         return AndroidDependencyClassLoader(roots.joinToString(File.pathSeparator), optimizedDirectory.toString(),
             nativeScope?.searchPath ?: nativeDirectories.joinToString(File.pathSeparator),
-            dependencies, platformLoader, names, retention, nativeDirectories, nativeScope)
+            dependencies, platformLoader, names, retention, nativeDirectories, nativeScope, containerWorker)
     }
 
 }
@@ -91,9 +92,15 @@ private class AndroidDependencyClassLoader(
     @Suppress("unused") private val retention: PluginMaterialRetention?,
     nativeDirectories: List<Path>,
     val nativeScope: AndroidNativeLibraryScope?,
+    override val isWorker: Boolean,
 ) : DexClassLoader(dexPath, optimizedDirectory, nativeLibraryPath, ClassLoader.getSystemClassLoader().parent),
-    ModuleRuntimeClassLoader, CapturedRuntimeClassLoader {
+    ModuleRuntimeClassLoader, CapturedRuntimeClassLoader,
+    org.lsposed.lsprivilege.plugin.api.internal.TransferRuntime.Environment {
     override var containerOrigin: PluginRuntimeSet? = null
+    override suspend fun invoke(receiver: Any, owner: Class<*>, name: String, descriptor: String,
+        arguments: Array<Any?>): Any? =
+        (containerOrigin ?: throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("ContainerCallbackNotReady"))
+            .invokeContainerCallback(receiver, owner, name, descriptor, arguments)
     private val nativeResources = buildMap<String, URL> {
         nativeDirectories.forEach { directory ->
             Files.list(directory).use { files -> files.filter(Files::isRegularFile).forEach { file ->

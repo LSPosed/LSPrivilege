@@ -69,8 +69,8 @@ internal object TransferEntryInstrumentation {
                 val slots = arguments.runningFold(1) { slot, type -> slot + type.size }
                 val prefix = MethodNode()
                 InstructionAdapter(prefix).apply {
-                    load(slots[arguments.lastIndex], continuation)
-                    invokestatic(BRIDGE, "isRemote", "(Lkotlin/coroutines/Continuation;)Z", false)
+                    load(0, any)
+                    invokestatic(BRIDGE, "isRemote", "(Ljava/lang/Object;)Z", false)
                     val local = org.objectweb.asm.Label()
                     ifeq(local)
                     load(0, any)

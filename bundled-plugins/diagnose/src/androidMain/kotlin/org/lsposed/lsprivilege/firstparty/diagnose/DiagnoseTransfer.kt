@@ -2,7 +2,30 @@ package org.lsposed.lsprivilege.firstparty.diagnose
 
 import org.lsposed.lsprivilege.plugin.api.Container
 import android.os.Process
+import java.io.File
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlin.coroutines.suspendCoroutine
+
+internal suspend fun <T> onDiagnoseTransferThread(block: suspend () -> T): T = suspendCoroutine { completion ->
+    Thread({
+        completion.resumeWith(runCatching { runBlocking { block() } })
+    }, "diagnose-third-party-callback").start()
+}
+
+internal fun retainDiagnoseTransferReceiver(probe: DiagnoseTransferProbe, signalPath: String, reportPath: String) {
+    val started = CountDownLatch(1)
+    Thread({
+        started.countDown()
+        val signal = File(signalPath)
+        while (!signal.exists()) Thread.sleep(5)
+        val failure = runCatching { runBlocking { probe.report(99) } }.exceptionOrNull()
+        File(reportPath).writeText(listOf(Process.myPid().toString(), failure?.javaClass?.name.orEmpty(),
+            failure?.message.orEmpty(), probe.calls.toString(), "complete").joinToString("\n"))
+    }, "diagnose-ended-callback").start()
+    started.await()
+}
 
 class DiagnoseTransferProbe(private val token: String) {
     @Volatile var calls = 0
