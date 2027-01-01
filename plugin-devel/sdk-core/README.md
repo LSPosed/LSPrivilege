@@ -64,3 +64,7 @@ Host 继续使用原精确材料与类加载链，不从编译视图复制 DTO �
 当前验证覆盖真实 Diagnose 源码的 KSP/factory/成员函数绑定、独立外部 Gradle 消费、
 合同与包内产物一致，以及原 Host 多版本/冻结调用。没有据此声称 Maven/Ant 专用扩展、
 所有 Kotlin 签名形态或第三方兼容实现生成均已完成。
+
+## Container 与后端开发
+
+执行位置、Callback/Ignore 使用规范与完整 Android native 后端示例见[Container 执行边界](../docs/container-execution.md)。普通代码进入 Container 后在 worker 执行，只有 Callback 返回发起侧；JNA/JNI 不自动转发。

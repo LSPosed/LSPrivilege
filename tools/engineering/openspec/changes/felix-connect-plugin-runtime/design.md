@@ -1393,3 +1393,5 @@ Mondrian/API36/arm64 实际结果为 1 test / 0 failures，0.837 秒；设备日
 步骤11最终收口：用户明确删除独立 repair 条款与对应阻断，保留损坏状态具名诊断、不自动改选、不影响已冻结对象。container_payload_design_review 定点设计审查阻断0；sdk_unified_9a_review 复用六类现行规范及既有实现/设备证据复核，无剩余具名非UI缺口。完整映射归 complete-plugin-host-non-ui/design.md 的分层验证矩阵；gl-luo.4、gl-c84.9据此关闭。此次仅文档/任务同步，不修改生产代码或重跑测试。后续UI、Desktop、真实攻击及线上服务验收保持各自未完成边界；步骤12不作为步骤11的反向前置。
 
 **Container 注解命名（用户批准原位替换）。** 公开方法注解统一为 Container.Callback，实例字段注解为 Container.Ignore；删除顶层 Transfer／NoTransfer，不保留别名或旧描述符识别。仅调整API归属和名称，调用上下文、原对象身份、字段排除及冻结语义不变。
+
+**执行位置与作者规范（用户确认，不改变执行模型）。** 进入 Container 后普通代码、辅助方法和 JNA/JNI 调用均在 worker；只有 Container.Callback 显式回发起侧原实例，Attack 中即 App/Host。Callback 内普通调用仍在 Host，切 IO 线程不切进程。Host 专属字段用 Ignore，外部/第三方库本身不是回调判据；worker native 资源在 worker 创建使用释放。static 按真实进程和精确 Class 归属，不做共享或自动合并。作者以完整业务动作封装 Host 回调，不造远程属性层。规范和完整示例见[SDK Container 开发规范](../../../../../plugin-devel/docs/container-execution.md)，真实 Diagnose 源码核对见同页；本轮仅文档，不重跑已有门禁。
