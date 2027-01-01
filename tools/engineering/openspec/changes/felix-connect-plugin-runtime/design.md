@@ -218,11 +218,13 @@ interface AttackDefinition<R> {
 }
 ```
 
-**本批实施范围。** 用户本轮明确要求将两个属性加入 AttackDefinition：原位修改 API、真实 Diagnose 两个后端的本地化实现及已有编译消费者，更新 ABI。属性读取不创建会话或启动任务；不为了取得未选候选的文案而构造所有后端，不新增自动 DI。既有 factory 对带 PluginContext 构造参数的支持照常使用。业务侧直接读取 `definition.name`／`description`，无需读取 plugin.conf；值不参与身份、候选资格或支持状态判定。
+**本批页面接线（用户继续实施授权）。** 已有普通 name／description API 保持。原 Contribution 注解增加可选 `name: String = ""`、`description: String = ""`，作为未构造时的静态展示值；不增加注册、info 对象或新 DSL。KSP 从实际发布声明（类／object／factory）读取并沿原声明记录写入唯一 plugin.conf，SDK 核心复用原打包链；未填写时名称回退声明 ID、描述不展示，旧无展示字段的包按原规则可读。非空静态字段保持字符串，不执行 getter 推算值。真实 Diagnose 两后端填写默认英文值，实例 getter 继续读取自己的中英文资源。
 
-**静态候选与后续边界。** 上轮讨论的既有 Contribution 增加 name／description 静态缺省字段，是避免构造候选的后续接线方向，不是本批已实现能力；本次不扩改 SDK 包格式或注解参数，不恢复任意 info 字段体系。该接线完成前，未构造候选保持现有 ID／插件信息，不能声称候选列表已本地化。当前 Host 已选项仍以原投影为准，两个新属性的页面消费和 locale 刷新未在本批实现，不把接口完成冒称展示完成。不会全量构造，也不会由生成器执行 getter 推算静态文本。实例中的名称／描述跟随实例和作者自己的语言来源，冻结材料继续沿既有精确 Context，不回读新版对象。
+**精确静态与实例链。** 管理目录只读已校验的声明字段，原 AttackRuntimeEntry／PluginAttackUiEntry 增加名称与描述，始终以 exactRef 区分；不为目录建立 loader、构造后端或创建会话。已选后端复用原 factory 的同一个实例，原 handle 持有它并在既有 scope 后台读取 name／description，观察原 Context locale；页面及 runOwnerLock 中不执行插件 getter。已选实例的静态回退来自原捕获 preparation 中对应 exact publication，不能读取 live inventory。普通求值异常或旧二进制缺少属性时局部回退并用现有日志记录；取消传播、致命 VM 错误不吞。每个字段非空白实例文本优先，否则用该字段静态值；不把展示失败变成执行失败。切语言先使用静态值，再发布同一实例／当前 locale 结果，过期结果不覆盖新语言；旧 handle 不覆盖新选择。后台读取不增加全量预热或全局对象缓存，生命周期复用已有 scope 关闭与原材料保留。
 
-**最小作者用法。** 保留原 `@Contribution`，在既有后端类中增加 `override val name get() = texts.backendName` 与 `override val description get() = texts.backendDescription` 即可；texts 为作者现有本地化对象，不是 SDK 新入口。原业务构造与 open 保持。只做受影响 API 和真实 bundled 后端的编译／ABI核对，不新建资格工程、不重跑旧设备场景。安装助理／冲突及先前未提交页面改动继续暂停和保留。
+**页面。** 原执行页 SelectionField 同时呈现候选名称、描述及既有插件／包／版本信息，使用现有双主题组件而不另造选择页。插件 Action 菜单复用同一候选状态显示名称；首页状态卡复用原已选项名称，业务支持状态仍只由原 session 决定。已构造项的当前文案仅覆盖 exactRef 相同的候选；切换后先前项恢复自己的静态字段，不能遗留上一个实例的翻译。无需为了显示描述重新排序或重建插件列表。已有未提交页面布局改动保留，安装助理／冲突继续暂停。
+
+**必要验收。** 原 SDK ABI及真实 Diagnose Android/JVM 构建确认两个静态字段进入最终 plugin.conf；仅新增 Diagnose 实际 Host/页面链用例，检查列举无后端构造、静态候选名／描述、选中后实例本地化、语言切换和异常回退、未选项继续静态、退出／刷新及精确捕获来源不回读新版。检查受影响选择器与首页双主题展示，不启动攻击或重复旧测试。实现和设备结果按原 Beads 记录，不能将接口或编译完成当作页面成功。
 
 **普通Compose页面扩展点。** 在原ui-api新增以下目标合同，复用Contribution、factory、Context与Compose运行时：
 

@@ -233,7 +233,7 @@ versionCode 按用户最新裁定为必填 Long，统一决定升级／降级，
 
 **默认入口**：用户已裁定默认启用所有 bundled 插件，实际安装及 APK 升级后的内置插件处理统一走[安装助理](#installation)，不再采用启动时直接导入再统一启用的方案。作者建议助理提交后接入原默认 App 域，首次建域时 caller 留空供用户选择；已有域仅在 caller 引用被替换旧身份时清空，其余保留；这部分新默认域行为已与上节完整细化一起获用户批准实施。已有启停、撤出选择和冻结运行不被启动重置。
 
-后端合同收缩为[普通 name／description 属性](../felix-connect-plugin-runtime/design.md#extension-info)，撤回通用 info 生成体系。此次只加入 API 与后端实现，不为候选名称构造全部后端；静态候选字段和已选项页面消费仍待接线，现有 ID 展示不能被记为本地化完成。
+后端页面沿[普通 name／description 接线](../felix-connect-plugin-runtime/design.md#extension-info)：未构造候选读取包内静态名称／描述，已构造项使用原实例本地化文本，空白或读取失败回退原精确静态信息。原 SelectionField 展示描述及既有身份信息；Action 菜单与首页使用同源名称，不为文案构造全部后端。
 
 Action与“打开”是不同动作，卡片中共用紧凑的双主题按钮样式；Action长按快捷方式、单项直达及多项菜单保留，“打开”仍进入实际插件UI。Action菜单列本插件所有实际AttackDefinition，单项直达执行页。执行页顶部永久保留“选择后端”选择器（空态也可选），选中项显示后端名、插件名、完整包标识和版本；正文顺序为选择后端及必要选择反馈→载荷→收尾→插件UI配置及执行panel，不能用UiProfile代替Definition。执行域App UID／Shizuku及原选择入口不变。首页缺少UiProfile时文案为“后端需要配置”，说明引导前往执行页选择后端配置，不暴露内部UI术语。
 

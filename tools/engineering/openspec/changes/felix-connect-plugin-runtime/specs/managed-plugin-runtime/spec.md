@@ -811,7 +811,14 @@ AttackDefinition SHALL expose mandatory name and description String properties. 
 
 - **WHEN** the Host lists candidates without constructed backend instances
 - **THEN** adding these properties does not trigger candidate construction or session execution
-- **AND** existing static ID display remains until the separate static presentation wiring is implemented
+- **AND** existing Contribution name and description values flow through the original SDK declaration projection into plugin.conf; missing static names fall back to the declaration ID and missing descriptions are omitted
+
+#### Scenario: Selected backend display follows its captured instance
+
+- **WHEN** an already constructed backend is selected or its Context locale changes
+- **THEN** the existing handle scope reads its name and description off the UI thread, and pages receive values for that exact reference only
+- **AND** blank or failed fields fall back to the captured static declaration, cancellation propagates, and stale locale or replaced-handle results cannot overwrite the current display
+- **AND** unselected candidates remain static without construction, while Action menus, the execution selector and Home use the same projected name
 
 ### Requirement: Attack selection and business status share the existing Host owner
 

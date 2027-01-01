@@ -6,19 +6,19 @@
 
 [唯一页面设计](../../tools/engineering/openspec/changes/ui-followups/host-pages.md)承接步骤12；本图表示合并目标，各项实现与验证状态仍见 Beads。按最新裁定，联网仅实施接口与控制器，真实 HTTP、上传下载与 GitHub 检查留后续 TODO，更新暂时返回无更新。
 
-后端展示合同已收缩为[普通 name／description 属性](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#extension-info)：不生成 info 包装，候选保持惰性；页面消费及静态候选文案仍待接线。
+后端展示合同已收缩为[普通 name／description 属性](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#extension-info)：不生成 info 包装，候选仅读静态字段，已构造项读取自身本地化文本。
 
 ```mermaid
 flowchart LR
   Package[唯一 plugin.conf / SDK生成] --> Manifest[统一 manifest 投影]
-  Package --> StaticInfo[未构造候选现有 ID / 后续静态文案]
+  Package --> StaticInfo[未构造候选静态 name / description]
   StaticInfo --> Selector
   Manifest --> Cards[插件卡片 / 正常详情]
   Cards -->|Action 精确定义| Select[现有AppContainer选择命令]
   Selector[执行页常驻选择器] --> Select
   Select --> Owner[AppContainer 当前准备handle]
   Owner --> Run[实际执行页 / 原PluginRunPanel]
-  Owner --> InstanceInfo[后端 name / description / 页面待接线]
+  Owner --> InstanceInfo[已构造后端本地化 name / description]
   InstanceInfo --> Selector
   InstanceInfo --> Home
   Owner --> Status[同一AttackSession状态]
