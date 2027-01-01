@@ -53,7 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.PluginAttackUiEntry
 import org.lsposed.lsprivilege.domain.privilege.AttackExecutorKind
 import org.lsposed.lsprivilege.ui.component.WarningLevel
 import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
@@ -86,9 +85,6 @@ fun HomePagerMaterial(
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             HomeRunStatusCard(state.run, actions.onOpenRun)
-            state.run.definition?.let { definition ->
-                CurrentDefinitionCard(definition, actions.onOpenRun)
-            }
             if (state.checkUpdateEnabled) {
                 UpdateCard(state = state, actions = actions)
             }
@@ -102,32 +98,6 @@ fun HomePagerMaterial(
             )
             SupportLinks(onOpenUrl = actions.onOpenUrl)
             Spacer(Modifier.height(bottomInnerPadding))
-        }
-    }
-}
-
-@Composable
-private fun CurrentDefinitionCard(definition: PluginAttackUiEntry, onOpenRun: () -> Unit) {
-    SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
-        item {
-            SegmentedListItem(
-                onClick = onOpenRun,
-                headlineContent = { Text(stringResource(Res.string.home_current_definition)) },
-                supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            definition.name.ifBlank { definition.exactRef.extensionId },
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(definition.pluginName)
-                        Text("${definition.coordinate} · ${definition.versionName}")
-                    }
-                },
-                leadingContent = { Icon(ProjectIcons.Filled.Extension.material, contentDescription = null) },
-                trailingContent = {
-                    Icon(ProjectIcons.AutoMirrored.Filled.KeyboardArrowRight.material, contentDescription = null)
-                },
-            )
         }
     }
 }

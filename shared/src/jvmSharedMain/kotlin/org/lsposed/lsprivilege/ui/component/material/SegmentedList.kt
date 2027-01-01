@@ -427,21 +427,18 @@ fun SegmentedDropdownItem(
     onClick: (() -> Unit)? = null,
     selectedIndex: Int,
     onItemSelected: (Int) -> Unit,
+    showValue: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
     var expanded by remember { mutableStateOf(false) }
     var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
 
     val hasItems = items.isNotEmpty()
-    val safeIndex = if (hasItems) {
-        selectedIndex.coerceIn(0, items.lastIndex)
-    } else {
-        -1
-    }
+    val safeIndex = selectedIndex.takeIf { it in items.indices } ?: -1
 
     Box(modifier = Modifier.trackPressPosition { anchorOffset = it.round() }) {
         SegmentedListItem(
-            onClick = if (enabled) {
+            onClick = if (enabled && hasItems) {
                 {
                     onClick?.invoke()
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -454,16 +451,19 @@ fun SegmentedDropdownItem(
             headlineContent = { Text(text = title) },
             supportingContent = summary?.let { { Text(it) } },
             trailingContent = {
-                Text(
+                if (showValue) Text(
                     text = if (hasItems && safeIndex >= 0) items[safeIndex] else "",
                     textAlign = TextAlign.End,
                     modifier = Modifier.fillMaxWidth(0.3f),
                     color = if (enabled) colorScheme.primary else colorScheme.onSurfaceVariant
+                ) else Icon(
+                    org.lsposed.lsprivilege.ui.icon.Icons.AutoMirrored.Filled.KeyboardArrowRight.material,
+                    contentDescription = null,
                 )
             }
         )
         OffsetAnchoredExpressiveMenu(
-            expanded = expanded,
+            expanded = expanded && enabled && hasItems,
             onDismissRequest = { expanded = false },
             anchorOffset = anchorOffset,
         ) {
@@ -471,8 +471,9 @@ fun SegmentedDropdownItem(
                 SelectableDropdownMenuItem(
                     text = { Text(text) },
                     selected = index == safeIndex,
+                    enabled = enabled,
                     onClick = {
-                        if (index in items.indices) {
+                        if (enabled && index in items.indices) {
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onItemSelected(index)
                         }

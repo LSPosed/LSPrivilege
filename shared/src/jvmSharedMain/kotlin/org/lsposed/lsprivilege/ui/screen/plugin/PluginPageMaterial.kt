@@ -363,6 +363,7 @@ private fun PluginMaterialCard(
                 )
             }
 
+            Spacer(Modifier.size(8.dp))
             HorizontalDivider(thickness = Dp.Hairline)
             Spacer(Modifier.size(4.dp))
 

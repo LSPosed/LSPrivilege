@@ -1,28 +1,16 @@
 package org.lsposed.lsprivilege.ui.component
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.SelectableDropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import org.lsposed.lsprivilege.ui.LocalUiMode
 import org.lsposed.lsprivilege.ui.UiMode
-import org.lsposed.lsprivilege.ui.icon.Icons
 import org.lsposed.lsprivilege.ui.util.LocalPageBackdrop
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 
 /** A selection stays visible when empty; both themes open a menu rather than cycling values. */
 @Composable
@@ -40,41 +28,42 @@ fun SelectionField(
     val summary = selectedLabel ?: items.getOrNull(selectedIndex) ?: placeholder
     when (LocalUiMode.current) {
         UiMode.Material -> {
-            var expanded by remember { mutableStateOf(false) }
             val row: @Composable () -> Unit = {
-                Box {
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        headlineContent = { Text(title) },
-                        supportingContent = { Text(summary) },
-                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight.material, null) },
-                        modifier = Modifier.clickable(enabled = enabled && items.isNotEmpty()) { expanded = true },
-                    )
-                    DropdownMenu(expanded = expanded && enabled && items.isNotEmpty(), onDismissRequest = { expanded = false }) {
-                        items.forEachIndexed { index, label ->
-                            SelectableDropdownMenuItem(text = { Text(label) }, selected = index == selectedIndex,
-                                shapes = androidx.compose.material3.MenuDefaults.itemShape(index = index, count = items.size),
-                                selectedLeadingIcon = { Icon(Icons.Filled.Check.material, null) }, onClick = {
-                                expanded = false
-                                onSelect(index)
-                            })
-                        }
-                    }
-                }
-            }
-            if (grouped) Box(modifier.fillMaxWidth()) { row() }
-            else org.lsposed.lsprivilege.ui.component.material.TonalCard(modifier.fillMaxWidth()) { row() }
-        }
-        UiMode.Miuix -> {
-            val row: @Composable () -> Unit = {
-                GlassDropdownPreference(
+                org.lsposed.lsprivilege.ui.component.material.SegmentedDropdownItem(
                     title = title,
                     summary = summary,
                     items = items,
                     selectedIndex = selectedIndex,
                     showValue = false,
                     enabled = enabled && items.isNotEmpty(),
-                    onSelectedIndexChange = onSelect,
+                    onItemSelected = onSelect,
+                )
+            }
+            if (grouped || org.lsposed.lsprivilege.ui.component.material.LocalListItemShapes.current != null) {
+                Box(modifier.fillMaxWidth()) { row() }
+            } else {
+                org.lsposed.lsprivilege.ui.component.material.SegmentedColumn(modifier.fillMaxWidth()) {
+                    item { row() }
+                }
+            }
+        }
+        UiMode.Miuix -> {
+            val row: @Composable () -> Unit = {
+                GlassDropdownPreference(
+                    title = title,
+                    summary = summary,
+                    // Miuix menu titles are single-line; preserve the caller's supporting text separately.
+                    entry = DropdownEntry(items = items.mapIndexed { index, label ->
+                        DropdownItem(
+                            text = label.substringBefore('\n'),
+                            summary = label.substringAfter('\n', "").takeIf(String::isNotEmpty),
+                            selected = index == selectedIndex,
+                            enabled = enabled,
+                            onClick = { onSelect(index) },
+                        )
+                    }),
+                    showValue = false,
+                    enabled = enabled && items.isNotEmpty(),
                     backdrop = LocalPageBackdrop.current,
                     modifier = Modifier,
                 )

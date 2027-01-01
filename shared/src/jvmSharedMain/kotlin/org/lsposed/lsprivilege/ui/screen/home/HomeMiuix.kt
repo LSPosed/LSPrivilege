@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.PluginAttackUiEntry
 import org.lsposed.lsprivilege.domain.privilege.AttackExecutorKind
 import org.lsposed.lsprivilege.ui.component.WarningLevel
 import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
@@ -120,9 +119,6 @@ fun HomePagerMiuix(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         HomeRunStatusCard(state.run, actions.onOpenRun)
-                        state.run.definition?.let { definition ->
-                            CurrentDefinitionCard(definition, actions.onOpenRun)
-                        }
                         if (state.checkUpdateEnabled) {
                             UpdateCard(state = state, actions = actions)
                         }
@@ -144,29 +140,6 @@ fun HomePagerMiuix(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun CurrentDefinitionCard(definition: PluginAttackUiEntry, onOpenRun: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        ArrowPreference(
-            title = stringResource(Res.string.home_current_definition),
-            summary = buildString {
-                appendLine(definition.name.ifBlank { definition.exactRef.extensionId })
-                appendLine(definition.pluginName)
-                append("${definition.coordinate} · ${definition.versionName}")
-            },
-            startAction = {
-                Icon(
-                    ProjectIcons.Filled.Extension.miuix,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = onOpenRun,
-        )
     }
 }
 

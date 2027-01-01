@@ -766,9 +766,18 @@ class DiagnoseRunPagesDeviceTest {
                 assertDefinition(lifecycle)
 
                 compose.onNodeWithTag(DEFINITION_TAG).performScrollTo().performClick()
+                compose.waitForIdle()
+                val selectorBitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    application.cacheDir.resolve("backend-selection-menu-${mode.value}.png").outputStream().use {
+                        selectorBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                } finally { selectorBitmap.recycle() }
                 val fromPlugin = runBlocking { getString(Res.string.run_from_plugin) }
-                compose.onNodeWithText("${original.name}\n$fromPlugin: ${original.pluginName} · ${original.versionName} (${original.versionCode})",
-                    useUnmergedTree = true).assertIsDisplayed().performClick()
+                val optionText = "$fromPlugin: ${original.pluginName} · ${original.versionName} (${original.versionCode})"
+                val option = if (mode == UiMode.Material) hasText("${original.name}\n$optionText")
+                    else hasText(original.name) and hasText(optionText)
+                compose.onNode(option).assertIsDisplayed().performClick()
                 awaitSelection(container, original.exactRef)
                 awaitPage(main, 1)
                 assertDefinition(original)
