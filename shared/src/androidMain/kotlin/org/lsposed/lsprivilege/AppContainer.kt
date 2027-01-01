@@ -130,6 +130,22 @@ class AppContainer(
     private val runState = MutableStateFlow(PluginRunUiState())
     val pluginRunState: StateFlow<PluginRunUiState> = runState.asStateFlow()
 
+    @Composable
+    fun pluginRunState(): PluginRunUiState {
+        val state by pluginRunState.collectAsStateWithLifecycle()
+        val handle by presentedContext.collectAsStateWithLifecycle()
+        val prepared = handle ?: return state
+        val name = prepared.name()
+        val description = prepared.description()
+        fun PluginAttackUiEntry.localized() = if (exactRef == prepared.entry.exactRef) {
+            copy(name = name, description = description)
+        } else this
+        return state.copy(
+            attacks = state.attacks.map { it.localized() },
+            selectedEntry = state.selectedEntry?.localized(),
+        )
+    }
+
     private fun acceptManagementSnapshot(snapshot: PluginManagementSnapshot): PluginManagementUiState {
         val state = snapshot.toManagementUiState()
         val plugins = (state as? PluginManagementUiState.Ready)?.plugins.orEmpty()
@@ -650,7 +666,7 @@ class AppContainer(
                 } finally {
                     val unused = if (committed) previous else candidate
                     unused?.let { runtime ->
-                        runCatching(runtime::close).onFailure { failure ->
+                        runCatching { runtime.closeAndJoin() }.onFailure { failure ->
                             synchronized(runOwnerLock) {
                                 if (selectionGeneration == request.generation) {
                                     runState.value = runState.value.copy(selectionError = failure.message ?: failure.javaClass.simpleName)
@@ -691,7 +707,7 @@ class AppContainer(
         runObservation?.cancel()
         presentedContext.value = handle
         runObservation = applicationScope.launch {
-            combine(handle.session.status, handle.phaseState, handle.manifest.presentation, handle.presentation) { _, _, _, _ -> Unit }
+            combine(handle.status, handle.phaseState, handle.manifest.presentation) { _, _, _ -> Unit }
                 .collect {
                     synchronized(runOwnerLock) {
                         if (presentedContext.value === handle) publishRunStateLocked()
@@ -702,8 +718,7 @@ class AppContainer(
 
     private fun publishRunStateLocked() {
         val handle = presentedContext.value
-        val display = handle?.presentation?.value
-        val backend = display?.backend
+        val backend = handle?.entry
         val phase = when (handle?.phaseState?.value) {
             AttackPhase.Running -> PluginRunPhase.Running
             AttackPhase.Outcome -> PluginRunPhase.Outcome
@@ -740,7 +755,7 @@ class AppContainer(
                 PluginAttackUiEntry(selected.entry.exactRef, requireNotNull(backend).name.takeUnless { it == backend.id } ?: selected.manifest.displayName, selected.manifest.displayName,
                     "${identity.release.groupId}:${identity.release.artifactId}", selected.manifest.versionName, selected.manifest.versionCode, backend.description)
             },
-            status = handle?.session?.status?.value ?: org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus(),
+            status = handle?.status?.value ?: org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus(),
         )
     }
 

@@ -1,25 +1,32 @@
 package org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack
 
 import androidx.compose.runtime.Composable
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition
+import kotlinx.coroutines.flow.StateFlow
 import org.lsposed.lsprivilege.plugin.api.*
 
 @ExtensionPoint(id = "lsprivilege.attack", cardinality = ExtensionCardinality.MULTIPLE)
-interface AttackDefinition<R> {
+interface AttackDefinition<T, R> {
     val id: String
 
-    /** Localized backend name, read from an already constructed definition. */
+    @get:Composable
     val name: String
 
-    /** Localized description supplied by this backend. */
+    @get:Composable
     val description: String
 
-    /** Named provider points the Host exposes for this Attack activation. */
-    val providerPoints: List<ExtensionPointName<ProviderDefinition<*>>> get() = emptyList()
+    /** Plugin-reported configuration status; never execution admission. */
+    val status: StateFlow<AttackStatus>
+
+    /** Read once on the UI thread when the Host accepts this run. */
+    val executeParam: T
 
     @Composable
-    fun Content(scope: AttackUiScope<R>) {
+    fun ConfigurationContent() {
     }
 
-    fun open(context: PluginContext): AttackSession<R>
+    @Composable
+    fun Content() {
+    }
+
+    suspend fun execute(param: T): R
 }

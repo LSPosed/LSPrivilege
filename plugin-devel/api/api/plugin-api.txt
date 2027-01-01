@@ -460,7 +460,9 @@ TYPE org.lsposed.lsprivilege.plugin.api.ExecutionDomain enum public final
 
 TYPE org.lsposed.lsprivilege.plugin.api.ExtensionArea interface public abstract
   METHOD public abstract java.util.List<T> extensions(org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>)
+  METHOD public abstract java.util.List<org.lsposed.lsprivilege.plugin.api.ExactExtensionRef> references(org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>)
   KOTLIN_FUNCTION extensions(VALUE:point:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>:optional=false:vararg=false):kotlin.collections.List<T>:suspend=false:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
+  KOTLIN_FUNCTION references(VALUE:point:org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>:optional=false:vararg=false):kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ExactExtensionRef>:suspend=false:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ExtensionCardinality enum public final
   ENUM_CONSTANTS SINGLE,MULTIPLE
@@ -569,6 +571,12 @@ TYPE org.lsposed.lsprivilege.plugin.api.NativeLoggerBridge class public final
   KOTLIN_FUNCTION emit(VALUE:logger:org.apache.logging.log4j.Logger:optional=false:vararg=false,VALUE:level:kotlin.Int:optional=false:vararg=false,VALUE:file:kotlin.String?:optional=false:vararg=false,VALUE:line:kotlin.Int:optional=false:vararg=false,VALUE:message:kotlin.String:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION readFd(VALUE:input:java.io.FileInputStream:optional=false:vararg=false,VALUE:logger:org.apache.logging.log4j.Logger:optional=false:vararg=false):kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION readFdLines(VALUE:input:java.io.InputStream:optional=false:vararg=false,VALUE:logger:org.apache.logging.log4j.Logger:optional=false:vararg=false):kotlin.Int:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.NoTransfer annotation public abstract
+  IMPLEMENTS java.lang.annotation.Annotation
+  KOTLIN_CTOR():typeParameters=[]
+  KOTLIN_ANNOTATION_RETENTION RUNTIME
+  KOTLIN_ANNOTATION_TARGETS FIELD
 
 TYPE org.lsposed.lsprivilege.plugin.api.Operation annotation public abstract
   IMPLEMENTS java.lang.annotation.Annotation
@@ -1364,31 +1372,35 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceContractId$Companion class publi
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest class public final
   FIELD public static final int $stable=0
-  CTOR public ResourceCreateRequest(java.lang.Object,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata,java.lang.String,int,kotlin.jvm.internal.DefaultConstructorMarker)
-  CTOR public ResourceCreateRequest(java.lang.Object,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata,java.lang.String,kotlin.jvm.internal.DefaultConstructorMarker)
+  CTOR public ResourceCreateRequest(java.lang.Object,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata,java.lang.String,org.lsposed.lsprivilege.plugin.api.ExactExtensionRef,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  CTOR public ResourceCreateRequest(java.lang.Object,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata,java.lang.String,org.lsposed.lsprivilege.plugin.api.ExactExtensionRef,kotlin.jvm.internal.DefaultConstructorMarker)
   METHOD public final T component1()
   METHOD public final java.lang.String component2()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata component3()
   METHOD public final java.lang.String component4-YnoVdmE()
-  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest<T> copy-8mVmX-Q(T,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata,java.lang.String)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ExactExtensionRef component5()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest<T> copy-5UIA3ig(T,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata,java.lang.String,org.lsposed.lsprivilege.plugin.api.ExactExtensionRef)
   METHOD public boolean equals(java.lang.Object)
   METHOD public final java.lang.String getContract-YnoVdmE()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata getDisplay()
   METHOD public final java.lang.String getMediaType()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ExactExtensionRef getProvider()
   METHOD public final T getValue()
   METHOD public int hashCode()
   METHOD public java.lang.String toString()
   KOTLIN_TYPE_PARAMETER 0:T:INVARIANT:reified=false:bounds=kotlin.Any
-  KOTLIN_CTOR(VALUE:value:T:optional=false:vararg=false,VALUE:mediaType:kotlin.String:optional=true:vararg=false,VALUE:display:org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata:optional=true:vararg=false,VALUE:contract:org.lsposed.lsprivilege.plugin.api.ResourceContractId?:optional=true:vararg=false):typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
+  KOTLIN_CTOR(VALUE:value:T:optional=false:vararg=false,VALUE:mediaType:kotlin.String:optional=true:vararg=false,VALUE:display:org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata:optional=true:vararg=false,VALUE:contract:org.lsposed.lsprivilege.plugin.api.ResourceContractId?:optional=true:vararg=false,VALUE:provider:org.lsposed.lsprivilege.plugin.api.ExactExtensionRef?:optional=true:vararg=false):typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
   KOTLIN_PROPERTY contract:org.lsposed.lsprivilege.plugin.api.ResourceContractId?
   KOTLIN_PROPERTY display:org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata
   KOTLIN_PROPERTY mediaType:kotlin.String
+  KOTLIN_PROPERTY provider:org.lsposed.lsprivilege.plugin.api.ExactExtensionRef?
   KOTLIN_PROPERTY value:T
   KOTLIN_FUNCTION component1():T:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION component2():kotlin.String:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION component3():org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION component4():org.lsposed.lsprivilege.plugin.api.ResourceContractId?:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION copy(VALUE:value:T:optional=true:vararg=false,VALUE:mediaType:kotlin.String:optional=true:vararg=false,VALUE:display:org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata:optional=true:vararg=false,VALUE:contract:org.lsposed.lsprivilege.plugin.api.ResourceContractId?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest<T>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component5():org.lsposed.lsprivilege.plugin.api.ExactExtensionRef?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:value:T:optional=true:vararg=false,VALUE:mediaType:kotlin.String:optional=true:vararg=false,VALUE:display:org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata:optional=true:vararg=false,VALUE:contract:org.lsposed.lsprivilege.plugin.api.ResourceContractId?:optional=true:vararg=false,VALUE:provider:org.lsposed.lsprivilege.plugin.api.ExactExtensionRef?:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest<T>:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
@@ -2211,23 +2223,28 @@ TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProviderScop
   KOTLIN_FUNCTION publish(VALUE:value:T:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition interface public abstract
-  METHOD public void Content(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackUiScope<R>,androidx.compose.runtime.Composer,int)
-  METHOD public abstract java.lang.String getDescription()
+  METHOD public void ConfigurationContent(androidx.compose.runtime.Composer,int)
+  METHOD public void Content(androidx.compose.runtime.Composer,int)
+  METHOD public abstract java.lang.Object execute(T,kotlin.coroutines.Continuation<? super R>)
+  METHOD public abstract java.lang.String getDescription(androidx.compose.runtime.Composer,int)
+  METHOD public abstract T getExecuteParam()
   METHOD public abstract java.lang.String getId()
-  METHOD public abstract java.lang.String getName()
-  METHOD public java.util.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition<?>>> getProviderPoints()
-  METHOD public abstract org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession<R> open(org.lsposed.lsprivilege.plugin.api.PluginContext)
-  KOTLIN_TYPE_PARAMETER 0:R:INVARIANT:reified=false:bounds=kotlin.Any?
+  METHOD public abstract java.lang.String getName(androidx.compose.runtime.Composer,int)
+  METHOD public abstract kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus> getStatus()
+  KOTLIN_TYPE_PARAMETER 0:T:INVARIANT:reified=false:bounds=kotlin.Any?
+  KOTLIN_TYPE_PARAMETER 1:R:INVARIANT:reified=false:bounds=kotlin.Any?
   KOTLIN_PROPERTY description:kotlin.String
+  KOTLIN_PROPERTY executeParam:T
   KOTLIN_PROPERTY id:kotlin.String
   KOTLIN_PROPERTY name:kotlin.String
-  KOTLIN_PROPERTY providerPoints:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition<*>>>
-  KOTLIN_FUNCTION Content(VALUE:scope:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackUiScope<R>:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION open(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession<R>:suspend=false:typeParameters=[]
+  KOTLIN_PROPERTY status:kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus>
+  KOTLIN_FUNCTION ConfigurationContent():kotlin.Unit:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION Content():kotlin.Unit:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION execute(VALUE:param:T:optional=false:vararg=false):R:suspend=true:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition$DefaultImpls class public static final
-  METHOD public static void Content(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition<R>,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackUiScope<R>,androidx.compose.runtime.Composer,int)
-  METHOD public static java.util.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition<?>>> getProviderPoints(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition<R>)
+  METHOD public static void ConfigurationContent(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition<T, R>,androidx.compose.runtime.Composer,int)
+  METHOD public static void Content(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition<T, R>,androidx.compose.runtime.Composer,int)
 
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackInputException class public final
   EXTENDS java.lang.IllegalArgumentException
@@ -2244,21 +2261,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase e
   METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase> getEntries()
   METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase valueOf(java.lang.String)
   METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase[] values()
-
-TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession interface public abstract
-  METHOD public abstract java.lang.Object execute(org.lsposed.lsprivilege.plugin.api.Container,kotlin.coroutines.Continuation<? super R>)
-  METHOD public kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus> getStatus()
-  METHOD public void onResourceSelected(org.lsposed.lsprivilege.plugin.api.ResourceRef<?>)
-  METHOD public abstract void onResult(R)
-  KOTLIN_TYPE_PARAMETER 0:R:INVARIANT:reified=false:bounds=kotlin.Any?
-  KOTLIN_PROPERTY status:kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus>
-  KOTLIN_FUNCTION execute(VALUE:container:org.lsposed.lsprivilege.plugin.api.Container:optional=false:vararg=false):R:suspend=true:typeParameters=[]
-  KOTLIN_FUNCTION onResourceSelected(VALUE:ref:org.lsposed.lsprivilege.plugin.api.ResourceRef<*>:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION onResult(VALUE:outcome:R:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession$DefaultImpls class public static final
-  METHOD public static kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus> getStatus(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession<R>)
-  METHOD public static void onResourceSelected(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession<R>,org.lsposed.lsprivilege.plugin.api.ResourceRef<?>)
 
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus class public final
   FIELD public static final int $stable=0
@@ -2294,27 +2296,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusK
   METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusKind> getEntries()
   METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusKind valueOf(java.lang.String)
   METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusKind[] values()
-
-TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackUiScope interface public abstract
-  METHOD public abstract org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure getInfrastructureFailure()
-  METHOD public abstract androidx.compose.runtime.State<org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure> getInfrastructureFailureState()
-  METHOD public abstract androidx.compose.runtime.State<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackInputException> getInputFailureState()
-  METHOD public abstract R getOutcome()
-  METHOD public abstract androidx.compose.runtime.State<R> getOutcomeState()
-  METHOD public abstract kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase> getPhase()
-  METHOD public abstract org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession<R> getSession()
-  METHOD public abstract java.lang.Object prepareProvider(java.lang.String,kotlin.coroutines.Continuation<? super kotlin.Unit>)
-  METHOD public abstract void requestRun()
-  KOTLIN_TYPE_PARAMETER 0:R:INVARIANT:reified=false:bounds=kotlin.Any?
-  KOTLIN_PROPERTY infrastructureFailure:org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure?
-  KOTLIN_PROPERTY infrastructureFailureState:androidx.compose.runtime.State<org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure?>
-  KOTLIN_PROPERTY inputFailureState:androidx.compose.runtime.State<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackInputException?>
-  KOTLIN_PROPERTY outcome:R?
-  KOTLIN_PROPERTY outcomeState:androidx.compose.runtime.State<R?>
-  KOTLIN_PROPERTY phase:kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase>
-  KOTLIN_PROPERTY session:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession<R>
-  KOTLIN_FUNCTION prepareProvider(VALUE:pointId:kotlin.String:optional=false:vararg=false):kotlin.Unit:suspend=true:typeParameters=[]
-  KOTLIN_FUNCTION requestRun():kotlin.Unit:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ExportSink interface public abstract
   IMPLEMENTS java.lang.AutoCloseable

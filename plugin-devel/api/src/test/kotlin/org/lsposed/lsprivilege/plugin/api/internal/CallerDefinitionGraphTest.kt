@@ -135,6 +135,8 @@ class CallerDefinitionGraphTest {
             override fun <T : Any> resolveOrNull(contract: Class<T>): T? = error("Optional lookup is not used by this graph fixture")
         }
         override val extensions = object : ExtensionArea {
+            override fun <T : Any> references(point: ExtensionPointName<T>): List<org.lsposed.lsprivilege.plugin.api.ExactExtensionRef> =
+                error("Reference metadata is not used by this graph fixture")
             override fun <T : Any> extensions(point: ExtensionPointName<T>): List<T> =
                 listOf(point.type.cast(graph().get(point.name)))
         }

@@ -51,6 +51,7 @@ class LSPrivilegeApp : Application(), UiCompositionOwner {
     override suspend fun pluginEntrySelectionDirectory() = container.pluginEntrySelectionDirectory()
     override suspend fun preparePluginEntrySelection(target: PluginEntrySelectionTarget) = container.preparePluginEntrySelection(target)
     override val pluginRunState get() = container.pluginRunState
+    @Composable override fun pluginRunState() = container.pluginRunState()
     override suspend fun selectAttack(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) = container.selectAttack(exactRef)
     @Composable override fun PluginRunPanel(onRunController: (PluginRunController) -> Unit) =
         container.PluginRunPanel(onRunController)

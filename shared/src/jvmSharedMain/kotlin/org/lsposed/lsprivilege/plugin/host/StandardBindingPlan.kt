@@ -196,18 +196,23 @@ internal class StandardBindingPlan private constructor(
                 }
             }
 
-            override fun <T : Any> extensions(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<T> {
+            private fun <T : Any> selected(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<StandardProviderRoutes> {
                 routes.extensionDiagnostics[point.name]?.let { error(it.toString()) }
                 val keys = routes.extensions[point.name] ?: error("No frozen extension point: ${point.name}")
-                // Validate the whole set before constructing its first member.
-                keys.forEach { key ->
-                    val selected = providers.single { it.exactKey == key }
-                    require(point.type.isAssignableFrom(selected.metadata.serviceType)) {
-                        "Extension Class identity differs for ${point.name}: $key"
+                return keys.map { key -> providers.single { it.exactKey == key } }.also { selected ->
+                    selected.forEach { provider ->
+                        require(point.type.isAssignableFrom(provider.metadata.serviceType)) {
+                            "Extension Class identity differs for ${point.name}: ${provider.exactKey}"
+                        }
                     }
                 }
-                return keys.map { point.type.cast(graph.get(it)) }
             }
+
+            override fun <T : Any> references(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<org.lsposed.lsprivilege.plugin.api.ExactExtensionRef> =
+                selected(point).map { it.exactReference }
+
+            override fun <T : Any> extensions(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<T> =
+                selected(point).map { point.type.cast(graph.get(it.exactKey)) }
         }
         return create(routes, operations, extensions)
     }

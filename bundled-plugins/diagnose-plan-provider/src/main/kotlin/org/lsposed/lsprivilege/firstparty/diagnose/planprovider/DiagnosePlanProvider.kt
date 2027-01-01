@@ -13,15 +13,15 @@ import org.lsposed.lsprivilege.plugin.api.ResourceType
 private val planType = ResourceType.of<DiagnosePlanDocument>("org.lsposed.lsprivilege.firstparty.diagnose.plan")
 
 class DiagnosePlanProviderDefinition(
-    @Suppress("unused") private val pluginContext: PluginContext,
+    private val pluginContext: PluginContext,
     override val id: String,
 ) : DiagnosePlanProviderContract {
     override val resourceType: ResourceType<DiagnosePlanDocument> = planType
 
     override fun open(context: PluginContext): ResourceProvider<DiagnosePlanDocument> {
         nextOpenFailure.getAndSet(null)?.let { throw it }
-        val release = context.plugin.release
-        val installationKey = "${release.groupId}:${release.artifactId}:${release.version}:${release.variant}@${context.plugin.archiveSha256}"
+        val release = pluginContext.plugin.release
+        val installationKey = "${release.groupId}:${release.artifactId}:${release.version}:${release.variant}@${pluginContext.plugin.archiveSha256}"
         return DefaultDiagnosePlanProvider(release.version, installationKey)
     }
 

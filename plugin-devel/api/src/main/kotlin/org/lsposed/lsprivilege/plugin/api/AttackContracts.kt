@@ -118,6 +118,7 @@ data class ResourceCreateRequest<T : Any>(
     val mediaType: String = "application/octet-stream",
     val display: ResourceDisplayMetadata = ResourceDisplayMetadata(),
     val contract: ResourceContractId? = null,
+    val provider: ExactExtensionRef? = null,
 )
 
 data class ResourceUpdateRequest<T : Any>(

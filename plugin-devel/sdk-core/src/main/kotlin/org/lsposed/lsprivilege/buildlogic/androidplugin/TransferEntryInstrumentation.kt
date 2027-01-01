@@ -16,6 +16,7 @@ import org.objectweb.asm.tree.MethodNode
 
 internal object TransferEntryInstrumentation {
     private const val ANNOTATION = "Lorg/lsposed/lsprivilege/plugin/api/Transfer;"
+    private const val NO_TRANSFER = "Lorg/lsposed/lsprivilege/plugin/api/NoTransfer;"
     private const val BRIDGE = "org/lsposed/lsprivilege/plugin/api/internal/TransferRuntime"
     private val continuation = Type.getObjectType("kotlin/coroutines/Continuation")
     private val any = Type.getType(Any::class.java)
@@ -26,6 +27,13 @@ internal object TransferEntryInstrumentation {
     @Suppress("UNCHECKED_CAST")
     fun validate(classes: Map<String, ByteArray>): Int = classes.values.sumOf { bytes ->
         val node = ClassNode().also { ClassReader(bytes).accept(it, 0) }
+        node.fields.forEach { field ->
+            if ((field.visibleAnnotations.orEmpty() + field.invisibleAnnotations.orEmpty()).any { it.desc == NO_TRANSFER }) {
+                require(field.access and Opcodes.ACC_STATIC == 0) {
+                    "UnsupportedNoTransferDeclaration: ${node.name}.${field.name}: static fields are not part of the object graph"
+                }
+            }
+        }
         val methods = node.methods.filter(::marked)
         if (methods.isEmpty()) return@sumOf 0
         fun unsupported(detail: String): Nothing = error("UnsupportedTransferDeclaration: ${node.name}: $detail")

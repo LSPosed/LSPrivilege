@@ -34,6 +34,7 @@ interface UiCompositionOwner {
     suspend fun pluginEntrySelectionDirectory(): PluginEntrySelectionDirectory
     suspend fun preparePluginEntrySelection(target: PluginEntrySelectionTarget): PluginEntrySelectionInspection
     val pluginRunState: kotlinx.coroutines.flow.StateFlow<PluginRunUiState>
+    @Composable fun pluginRunState(): PluginRunUiState
     suspend fun selectAttack(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef): PluginAttackSelectionResult
     @Composable fun PluginRunPanel(onRunController: (PluginRunController) -> Unit)
 }

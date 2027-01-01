@@ -3,22 +3,25 @@ package org.lsposed.lsprivilege.firstparty.diagnose
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackInputException
-import org.lsposed.lsprivilege.plugin.api.Container
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.api.ResourceType
 import org.lsposed.lsprivilege.plugin.api.ResourceReadResult
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
 import org.lsposed.lsprivilege.plugin.api.Contribution
+import org.lsposed.lsprivilege.plugin.api.Transfer
+import org.lsposed.lsprivilege.plugin.api.NoTransfer
 import org.lsposed.lsprivilege.plugin.api.resolve
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase
-import androidx.compose.runtime.collectAsState
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackUiScope
-import kotlinx.serialization.json.Json
-import kotlinx.coroutines.launch
 
 internal val planType = ResourceType.of<DiagnosePlanDocument>(
     "org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanFormat.currentContract,
@@ -26,63 +29,115 @@ internal val planType = ResourceType.of<DiagnosePlanDocument>(
 
 @Contribution(name = "Diagnostics", description = "Check the plugin runtime and services.")
 class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
-    AttackDefinition<DiagnoseReport> {
+    AttackDefinition<DiagnoseRequest, DiagnoseReport> {
     init {
-        // Opt-in observation for the real Diagnose Host test; normal use records nothing.
         System.getProperties().computeIfPresent("lsprivilege.diagnose.backend.constructed") { _, value ->
             (value.toString().toInt() + 1).toString()
         }
     }
-    override val id: String = "org.lsposed.lsprivilege.firstparty.diagnose"
+    override val id = "org.lsposed.lsprivilege.firstparty.diagnose"
     override val name: String
-        get() = DiagnoseInfo.text(pluginContext, "backendName") ?: "Diagnostics"
+        @Composable get() = DiagnoseInfo.localizedText(pluginContext, "backendName") ?: "Diagnostics"
     override val description: String
-        get() = DiagnoseInfo.text(pluginContext, "backendDescription") ?: "Check the plugin runtime and services."
-    @Suppress("UNCHECKED_CAST")
-    override val providerPoints = listOf(
-        ExtensionPointName("diagnose.planProviders", org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition::class.java)
-            as ExtensionPointName<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition<*>>,
-    )
-    override fun open(context: PluginContext): AttackSession<DiagnoseReport> {
-        nextOpenFailure.getAndSet(null)?.let { throw it }
-        return DiagnoseSession(context)
+        @Composable get() = DiagnoseInfo.localizedText(pluginContext, "backendDescription") ?: "Check the plugin runtime and services."
+    @field:NoTransfer override val status = MutableStateFlow(AttackStatus())
+    private var selected: ResourceRef<DiagnosePlanDocument>? = null
+    @field:NoTransfer val label = mutableStateOf("Diagnose")
+    @field:NoTransfer val plan = mutableStateOf(DiagnosePlanDocument.defaultPlan())
+    @field:NoTransfer val report = mutableStateOf<DiagnoseReport?>(null)
+    @field:NoTransfer val preparationFailure = mutableStateOf<String?>(null)
+    @field:NoTransfer private val preparationLock = Mutex()
+    var parameterReads = 0
+        private set
+    var parameterThread = ""
+        private set
+    var callbackThread = ""
+        private set
+    var workerPid = 0
+        private set
+    var callbackPid = 0
+        private set
+    val appPid = diagnoseProcessId()
+
+    override val executeParam: DiagnoseRequest
+        get() {
+            parameterReads++
+            parameterThread = Thread.currentThread().name
+            val reference = selected ?: throw AttackInputException("Create a plan before running Diagnose")
+            val text = label.value.trim()
+            if (text.isBlank()) throw AttackInputException("Enter a report label")
+            return DiagnoseRequest(reference, plan.value, text, java.util.UUID.randomUUID().toString())
+        }
+
+    suspend fun createPlan() = preparationLock.withLock {
+        val point = ExtensionPointName("diagnose.planProviders", DiagnosePlanProviderContract::class.java)
+        val reference = pluginContext.extensions.references(point).single()
+        val definition = pluginContext.extensions.extensions(point).single()
+        val provider = definition.open(pluginContext)
+        val value = try {
+            var published: DiagnosePlanDocument? = null
+            provider.prepare(object : org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProviderScope<DiagnosePlanDocument> {
+                override fun publish(value: DiagnosePlanDocument) {
+                    check(published == null) { "Provider published more than one Diagnose plan" }
+                    published = value
+                }
+            })
+            requireNotNull(published) { "Provider completed without a Diagnose plan" }
+        } finally {
+            (provider as? AutoCloseable)?.close()
+        }
+        val saved = pluginContext.resourceLibrary.create(planType,
+            org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value, provider = reference))
+        check(saved is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.Committed) { "Diagnose plan save failed: $saved" }
+        withContext(Dispatchers.Main.immediate) {
+            selected = saved.record.ref
+            plan.value = value
+            preparationFailure.value = null
+        }
     }
 
-    @Composable override fun Content(scope: AttackUiScope<DiagnoseReport>) {
-        val phase = scope.phase.collectAsState().value
-        if (phase == AttackPhase.Idle) Preparation(scope) else Runtime(scope)
+    suspend fun refreshPlan(): DiagnosePlanDocument {
+        val reference = withContext(Dispatchers.Main.immediate) {
+            selected ?: throw AttackInputException("Create a plan before running Diagnose")
+        }
+        val value = when (val result = pluginContext.resourceLibrary.read(planType, reference, reference.revision)) {
+            is ResourceReadResult.Value -> result.value
+            else -> throw AttackInputException("The selected Diagnose plan could not be read: $result")
+        }
+        withContext(Dispatchers.Main.immediate) {
+            if (selected == reference) plan.value = value
+        }
+        return value
     }
 
-    @Composable private fun Preparation(scope: AttackUiScope<DiagnoseReport>) {
-        val session = scope.session as DiagnoseSession
-        val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    @Composable override fun ConfigurationContent() {
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
         androidx.compose.material3.OutlinedTextField(
             modifier = androidx.compose.ui.Modifier.testTag("diagnose.label"),
-            value = session.label.value,
-            onValueChange = { session.label.value = it },
+            value = label.value,
+            onValueChange = { label.value = it },
             label = { androidx.compose.material3.Text("Report label") },
         )
         androidx.compose.material3.Button(modifier = androidx.compose.ui.Modifier.testTag("diagnose.create-plan"), onClick = {
-            coroutineScope.launch {
-                scope.prepareProvider(session.providerPointId)
-                session.refreshPlan()
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { createPlan() }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    preparationFailure.value = failure.message ?: failure.javaClass.simpleName
+                }
             }
-        }) {
-            androidx.compose.material3.Text("Create default plan")
-        }
-        androidx.compose.material3.Text(session.plan.value.displayName, modifier = androidx.compose.ui.Modifier.testTag("diagnose.plan-name"))
+        }) { androidx.compose.material3.Text("Create default plan") }
+        androidx.compose.material3.Text(plan.value.displayName, modifier = androidx.compose.ui.Modifier.testTag("diagnose.plan-name"))
+        preparationFailure.value?.let { androidx.compose.material3.Text(it) }
     }
 
-    @Composable private fun Runtime(scope: AttackUiScope<DiagnoseReport>) {
-        val outcome = scope.outcomeState.value
-        val failure = scope.infrastructureFailureState.value
-        val inputFailure = scope.inputFailureState.value
-        val report = outcome
-        androidx.compose.material3.Text(
-            outcome?.toString() ?: failure?.message ?: inputFailure?.message ?: "Waiting",
-            modifier = androidx.compose.ui.Modifier.testTag("diagnose.runtime-result"),
-        )
-        report?.checks?.forEach { check ->
+    @Composable override fun Content() {
+        val value = report.value
+        androidx.compose.material3.Text(value?.toString() ?: "Waiting",
+            modifier = androidx.compose.ui.Modifier.testTag("diagnose.runtime-result"))
+        value?.checks?.forEach { check ->
             androidx.compose.material3.Text(
                 "${check.id}: ${if (check.passed) "PASS" else "FAIL"} (${check.detail})",
                 modifier = androidx.compose.ui.Modifier.testTag("diagnose.check.${check.id}"),
@@ -90,76 +145,29 @@ class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
         }
     }
 
-    companion object {
-        @JvmField val nextOpenFailure = java.util.concurrent.atomic.AtomicReference<RuntimeException>()
+    override suspend fun execute(param: DiagnoseRequest): DiagnoseReport {
+        val pid = diagnoseProcessId()
+        check(pid != appPid) { "Attack must execute in the Container worker" }
+        check(javaClass.getDeclaredField("report").get(this) == null) { "NoTransfer UI state reached the worker" }
+        prepareApp()
+        val result = pluginContext.operations.resolve<DiagnoseOperation>().run(param)
+        publishReport(result, pid)
+        return result
+    }
+
+    @Transfer
+    suspend fun prepareApp() {
+        withContext(Dispatchers.IO) { DiagnoseContextServices.prepareApp(pluginContext) }
+    }
+
+    @Transfer
+    suspend fun publishReport(value: DiagnoseReport, pid: Int) {
+        callbackThread = Thread.currentThread().name
+        callbackPid = diagnoseProcessId()
+        workerPid = pid
+        report.value = value
     }
 }
-
-class DiagnoseSession(
-    private val context: PluginContext,
-) : AttackSession<DiagnoseReport>, AutoCloseable {
-    var nextCloseFailure: RuntimeException? = null
-    var closeCalls: Int = 0
-        private set
-    private var selected: ResourceRef<DiagnosePlanDocument>? = null
-    var label = mutableStateOf("Diagnose")
-    var plan = mutableStateOf(DiagnosePlanDocument.defaultPlan())
-        private set
-    var report = mutableStateOf<DiagnoseReport?>(null)
-        private set
-
-    override fun onResourceSelected(ref: ResourceRef<*>) {
-        require(ref.typeId == planType.id) { "selected resource has the wrong Diagnose plan type" }
-        @Suppress("UNCHECKED_CAST")
-        val typed = ref as ResourceRef<DiagnosePlanDocument>
-        selected = typed
-    }
-
-    suspend fun refreshPlan(): DiagnosePlanDocument = readPlan(
-        selected ?: throw AttackInputException("Create a plan before running Diagnose"),
-    ).also { plan.value = it }
-
-    private suspend fun readPlan(ref: ResourceRef<DiagnosePlanDocument>): DiagnosePlanDocument =
-        when (val result = context.resourceLibrary.read(planType, ref, ref.revision)) {
-            is ResourceReadResult.Value -> result.value
-            is ResourceReadResult.Missing -> throw AttackInputException("The selected Diagnose plan is unavailable")
-            is ResourceReadResult.UnsupportedContract -> throw AttackInputException("The selected Diagnose plan has an unsupported format")
-            is ResourceReadResult.DecodeFailed -> throw AttackInputException("The selected Diagnose plan could not be decoded")
-            else -> throw AttackInputException("The selected Diagnose plan could not be read: $result")
-        }
-
-    private suspend fun buildRequest(): DiagnoseRequest {
-        val ref = selected ?: throw AttackInputException("Create a plan before running Diagnose")
-        return DiagnoseRequest(
-            ref,
-            readPlan(ref),
-            label.value.trim(),
-            java.util.UUID.randomUUID().toString(),
-        )
-            .also { if (it.label.isBlank()) throw AttackInputException("Enter a report label") }
-    }
-
-    override suspend fun execute(container: Container): DiagnoseReport {
-        DiagnoseContextServices.prepareApp(context)
-        val request = buildRequest()
-        return container.execute { context.operations.resolve<DiagnoseOperation>().run(request) }
-    }
-
-    override fun onResult(outcome: DiagnoseReport) {
-        report.value = outcome
-    }
-
-    override fun close() {
-        closeCalls++
-        val failure = nextCloseFailure
-        nextCloseFailure = null
-        failure?.let { throw it }
-    }
-}
-
-
-private val DiagnoseSession.providerPointId: String
-    get() = "diagnose.planProviders"
 
 /** Plugin-owned legacy format conversion used when importing the older Diagnose plan contract. */
 internal object DiagnosePlanFormat {

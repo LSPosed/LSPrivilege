@@ -37,7 +37,7 @@ fun PluginPage(
     val owner = LocalUiCompositionOwner.current
     val state = owner.pluginManagementState()
     val updates by owner.pluginUpdatesState.collectAsStateWithLifecycle()
-    val runState by owner.pluginRunState.collectAsStateWithLifecycle()
+    val runState = owner.pluginRunState()
     var query by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf(PluginSort.NAME) }

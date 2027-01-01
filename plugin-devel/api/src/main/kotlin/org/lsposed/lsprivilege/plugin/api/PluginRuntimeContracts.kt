@@ -84,6 +84,8 @@ class ExtensionPointName<T : Any>(
 
 interface ExtensionArea {
     fun <T : Any> extensions(point: ExtensionPointName<T>): List<T>
+    /** The same frozen members and order as extensions(point), without constructing them. */
+    fun <T : Any> references(point: ExtensionPointName<T>): List<ExactExtensionRef>
 }
 
 interface PluginContext {

@@ -176,7 +176,7 @@ private fun BackendPageMiuix(
 @Composable
 private fun PluginExecutionContent(settings: @Composable () -> Unit) {
     val owner = org.lsposed.lsprivilege.LocalUiCompositionOwner.current
-    val state by owner.pluginRunState.collectAsStateWithLifecycle()
+    val state = owner.pluginRunState()
     val scope = rememberCoroutineScope()
     val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
     val navigator = org.lsposed.lsprivilege.ui.navigation3.LocalNavigator.current
@@ -227,7 +227,7 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
 
 @Composable
 private fun PluginRunActionBar(bottomInset: Dp) {
-    val state by org.lsposed.lsprivilege.LocalUiCompositionOwner.current.pluginRunState.collectAsStateWithLifecycle()
+    val state = org.lsposed.lsprivilege.LocalUiCompositionOwner.current.pluginRunState()
     org.lsposed.lsprivilege.ui.component.RunActionBar(
         modifier = Modifier.testTag("run.action.bar"),
         bottomInset = bottomInset,

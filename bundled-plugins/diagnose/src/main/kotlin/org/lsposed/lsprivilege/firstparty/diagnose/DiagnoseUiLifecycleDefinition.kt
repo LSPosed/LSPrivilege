@@ -1,67 +1,93 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackUiScope
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackInputException
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusKind
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.PluginContext
+import org.lsposed.lsprivilege.plugin.api.Transfer
+import org.lsposed.lsprivilege.plugin.api.NoTransfer
 
 /** A harmless second definition for checking Host selection and page ownership. */
 @Contribution(id = "diagnose.ui-lifecycle", name = "UI lifecycle", description = "Check backend selection and page lifecycle.")
-class DiagnoseUiLifecycleDefinition(private val pluginContext: PluginContext) : AttackDefinition<Unit> {
+class DiagnoseUiLifecycleDefinition(private val pluginContext: PluginContext) : AttackDefinition<Unit, Unit> {
     init {
-        // Opt-in observation for the real Diagnose Host test; normal use records nothing.
         System.getProperties().computeIfPresent("lsprivilege.diagnose.backend.constructed") { _, value ->
             (value.toString().toInt() + 1).toString()
         }
     }
     override val id = "diagnose.ui-lifecycle"
     override val name: String
-        get() {
-            when (System.getProperty("lsprivilege.diagnose.backend.nameFailure")) {
-                "exception" -> {
-                    System.setProperty("lsprivilege.diagnose.backend.observedFailure", "exception")
-                    error("Diagnose display getter failure")
-                }
-                "linkage" -> {
-                    System.setProperty("lsprivilege.diagnose.backend.observedFailure", "linkage")
-                    throw AbstractMethodError("Diagnose missing name getter")
-                }
-            }
-            return DiagnoseInfo.text(pluginContext, "lifecycleBackendName") ?: "UI lifecycle"
+        @Composable get() = when (System.getProperty("lsprivilege.diagnose.backend.nameFailure")) {
+            "blank" -> ""
+            else -> DiagnoseInfo.localizedText(pluginContext, "lifecycleBackendName") ?: "UI lifecycle"
         }
     override val description: String
-        get() = DiagnoseInfo.text(pluginContext, "lifecycleBackendDescription") ?: "Check backend selection and page lifecycle."
-    override fun open(context: PluginContext): DiagnoseUiLifecycleSession {
-        System.getProperties().computeIfPresent("lsprivilege.diagnose.backend.opened") { _, value ->
-            (value.toString().toInt() + 1).toString()
-        }
-        return DiagnoseUiLifecycleSession(context)
-    }
-    @Composable override fun Content(scope: AttackUiScope<Unit>) {
-        val phase = scope.phase.collectAsState().value
-        if (phase == AttackPhase.Idle) Preparation(scope) else Runtime(scope)
-    }
+        @Composable get() = DiagnoseInfo.localizedText(pluginContext, "lifecycleBackendDescription") ?: "Check backend selection and page lifecycle."
+    @field:NoTransfer override val status = MutableStateFlow(AttackStatus(
+        AttackStatusKind.Unavailable,
+        title = DiagnoseInfo.text(pluginContext, "lifecycleNeedsConfiguration") ?: "Configure the lifecycle check",
+    ))
+    @field:NoTransfer val finished = mutableStateOf(false)
+    var parameterReads = 0
+        private set
+    var parameterThread = ""
+        private set
+    var workerPid = 0
+        private set
+    var callbackPid = 0
+        private set
+    var callbackThread = ""
+        private set
+    val appPid = diagnoseProcessId()
 
-    @Composable
-    private fun Preparation(scope: AttackUiScope<Unit>) {
-        Button(
-            modifier = Modifier.testTag("diagnose.ui-lifecycle.configure"),
-            onClick = { (scope.session as DiagnoseUiLifecycleSession).configure() },
-        ) { Text("Prepare UI lifecycle check") }
-    }
-
-    @Composable
-    private fun Runtime(scope: AttackUiScope<Unit>) {
-        Text(
-            scope.infrastructureFailure?.message ?: if (scope.outcome != null) "Finished" else "Running",
-            modifier = Modifier.testTag("diagnose.ui-lifecycle.result"),
+    fun configure() {
+        status.value = AttackStatus(
+            AttackStatusKind.Available,
+            title = DiagnoseInfo.text(pluginContext, "lifecycleReady") ?: "Lifecycle check ready",
         )
+    }
+
+    override val executeParam: Unit
+        get() {
+            parameterReads++
+            parameterThread = Thread.currentThread().name
+            if (status.value.kind != AttackStatusKind.Available) throw AttackInputException("Configure the UI lifecycle check first")
+            return Unit
+        }
+
+    @Composable override fun ConfigurationContent() {
+        Button(modifier = Modifier.testTag("diagnose.ui-lifecycle.configure"), onClick = ::configure) {
+            Text("Prepare UI lifecycle check")
+        }
+    }
+
+    @Composable override fun Content() {
+        Text(if (finished.value) "Finished" else "Running", modifier = Modifier.testTag("diagnose.ui-lifecycle.result"))
+    }
+
+    override suspend fun execute(param: Unit) {
+        val pid = diagnoseProcessId()
+        check(pid != appPid) { "Attack must execute in the Container worker" }
+        check(javaClass.getDeclaredField("finished").get(this) == null) { "NoTransfer UI state reached the worker" }
+        delay(3_000)
+        complete(pid)
+    }
+
+    @Transfer
+    suspend fun complete(pid: Int) {
+        workerPid = pid
+        callbackPid = diagnoseProcessId()
+        callbackThread = Thread.currentThread().name
+        finished.value = true
     }
 }

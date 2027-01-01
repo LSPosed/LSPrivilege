@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
 import java.io.ByteArrayOutputStream
+import androidx.compose.runtime.collectAsState
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -12,6 +13,12 @@ object DiagnoseInfo : PluginInfo {
     override fun displayName(context: PluginContext): String? = text(context, "manifestName")
 
     override fun description(context: PluginContext): String? = text(context, "manifestDescription")
+
+    @androidx.compose.runtime.Composable
+    internal fun localizedText(context: PluginContext, key: String): String? {
+        val locale = context.localization.locale.collectAsState().value
+        return androidx.compose.runtime.remember(context, locale, key) { text(context, key) }
+    }
 
     internal fun text(context: PluginContext, key: String): String? {
         val bundle = context.localization.openBundle("diagnose") as? PluginBundleOpenResult.Found ?: return null

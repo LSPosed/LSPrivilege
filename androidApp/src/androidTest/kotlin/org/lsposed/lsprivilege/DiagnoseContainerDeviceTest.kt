@@ -32,18 +32,39 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 @RunWith(AndroidJUnit4::class)
 class DiagnoseContainerDeviceTest {
 
+    private fun installation(distribution: InstalledPluginDistribution, artifactId: String) =
+        InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single { it.identity.artifactId == artifactId }.identity)
+    private fun publication(distribution: InstalledPluginDistribution, artifactId: String, kind: String, id: String, implementationId: String? = null): StandardPublicationRef {
+        val (release, bundle, declaration) = distribution.declarationCatalog.flatMap { release ->
+            release.modules.flatMap { bundle ->
+                (bundle.state as DeclarationCatalogState.Available).declarations.map { Triple(release, bundle, it) }
+            }
+        }.single { (release, _, declaration) -> release.release.artifactId == artifactId && declaration.kind == kind &&
+            (if (kind == "contribution") declaration.contract?.id == id else declaration.id == id) &&
+            (implementationId == null || declaration.id == implementationId) }
+        return StandardPublicationRef(installation(distribution, artifactId), bundle.moduleId, bundle.bundle.sha256,
+            declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+    }
+
+    private suspend fun createPlan(definition: Any): Unit = suspendCoroutineUninterceptedOrReturn { continuation ->
+        try { definition.javaClass.getMethod("createPlan", Continuation::class.java).invoke(definition, continuation) }
+        catch (failure: InvocationTargetException) { throw failure.targetException }
+    }
+
     @Test
-    fun attackSessionPreservesOutcomeAndRespectsExecutionAdmission() = runBlocking<Unit> {
+    fun attackDefinitionTransfersOriginalUiStateAndRespectsExecutionAdmission() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-attack-session-").toFile()
+        val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-attack-session-").toRealPath().toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = directory.resolve("data").apply { mkdirs() }
+            override fun getFilesDir() = directory.resolve("files").apply { mkdirs() }
+            override fun getCacheDir() = directory.resolve("cache").apply { mkdirs() }
             override fun getExternalFilesDir(type: String?): File = directory.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir() = directory.resolve("code").apply { mkdirs() }
         }
         val launcher = AndroidPluginRunLauncher(application)
-        val terminalReady = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val deliverTerminal = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var terminalReady = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var deliverTerminal = kotlinx.coroutines.CompletableDeferred<Unit>()
         var starts = 0
         val gatedLauncher = PluginRunLauncher { snapshot ->
             starts++
@@ -67,21 +88,10 @@ class DiagnoseContainerDeviceTest {
                 it.identity.artifactId == "diagnose" && it.identity.version == "1.0.0"
             } && distribution.releases.none { it.identity.artifactId == "diagnose-plan-provider" } }
             val providerDistribution = inventory.single { distribution -> distribution.releases.any {
-                it.identity.artifactId == "diagnose-plan-provider"
+                it.identity.artifactId == "diagnose-plan-provider" && it.identity.version == "1.0.0"
             } }
-            fun installation(distribution: InstalledPluginDistribution, artifactId: String) =
-                InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single { it.identity.artifactId == artifactId }.identity)
-            fun publication(distribution: InstalledPluginDistribution, artifactId: String, kind: String, id: String): StandardPublicationRef {
-                val (release, bundle, declaration) = distribution.declarationCatalog.flatMap { release ->
-                    release.modules.flatMap { bundle ->
-                        (bundle.state as DeclarationCatalogState.Available).declarations.map { Triple(release, bundle, it) }
-                    }
-                }.single { (release, _, declaration) -> release.release.artifactId == artifactId && declaration.kind == kind &&
-                    (if (kind == "contribution") declaration.contract?.id == id else declaration.id == id) }
-                return StandardPublicationRef(installation(distribution, artifactId), bundle.moduleId, bundle.bundle.sha256,
-                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
-            }
-            val attack = publication(callerDistribution, "diagnose", "contribution", "lsprivilege.attack")
+            val attack = publication(callerDistribution, "diagnose", "contribution", "lsprivilege.attack",
+                "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition")
             val operation = publication(callerDistribution, "diagnose", "operation", "diagnose.run.v1")
             val provider = publication(providerDistribution, "diagnose-plan-provider", "contribution", "diagnose.planProviders")
             val visible = setOf(installation(callerDistribution, "diagnose"), installation(providerDistribution, "diagnose-plan-provider"))
@@ -99,12 +109,12 @@ class DiagnoseContainerDeviceTest {
                         domain, ExecutionDomain.APP_UID).use { host ->
                         val handle = host.open(captured.plan.caller.exactReference)
                         try {
-                            val session = handle.session
-                            handle.prepareProvider("diagnose.planProviders")
+                            val definition = handle.definition
+                            createPlan(handle.definition)
                             val execution = async { handle.execute() }
                             try {
                                 withTimeout(60_000) { terminalReady.await() }
-                                org.junit.Assert.assertTrue(runCatching { handle.prepareProvider("diagnose.planProviders") }
+                                org.junit.Assert.assertTrue(runCatching { handle.execute() }
                                     .exceptionOrNull() is IllegalStateException)
                                 deliverTerminal.complete(Unit)
                                 withTimeout(10_000) { execution.await() }
@@ -116,16 +126,42 @@ class DiagnoseContainerDeviceTest {
                             handle.infrastructureFailure?.let { throw it }
                             val delivered = handle.outcome
                                 ?: error("Expected the real Diagnose result: ${handle.outcome}")
-                            val report = session.javaClass.getMethod("getReport").invoke(session) as androidx.compose.runtime.State<*>
-                            org.junit.Assert.assertSame(delivered, report.value)
-                            org.junit.Assert.assertSame(session, handle.session)
+                            val report = definition.javaClass.getMethod("getReport").invoke(definition) as androidx.compose.runtime.State<*>
+                            org.junit.Assert.assertEquals(delivered, report.value)
+                            org.junit.Assert.assertSame(definition, handle.definition)
                             org.junit.Assert.assertSame(delivered, handle.outcome)
                             org.junit.Assert.assertEquals(1, starts)
+                            org.junit.Assert.assertEquals(1, definition.javaClass.getMethod("getParameterReads").invoke(definition))
+                            org.junit.Assert.assertEquals("main", definition.javaClass.getMethod("getParameterThread").invoke(definition))
+                            org.junit.Assert.assertEquals("main", definition.javaClass.getMethod("getCallbackThread").invoke(definition))
+                            org.junit.Assert.assertEquals(android.os.Process.myPid(), definition.javaClass.getMethod("getCallbackPid").invoke(definition))
+                            org.junit.Assert.assertNotEquals(android.os.Process.myPid(), definition.javaClass.getMethod("getWorkerPid").invoke(definition))
                             handle.close()
-                            org.junit.Assert.assertTrue(runCatching { handle.prepareProvider("diagnose.planProviders") }
-                                .exceptionOrNull() is IllegalStateException)
                             org.junit.Assert.assertTrue(runCatching { handle.execute() }.exceptionOrNull() is IllegalStateException)
                         } finally { handle.close() }
+                        terminalReady = kotlinx.coroutines.CompletableDeferred()
+                        deliverTerminal = kotlinx.coroutines.CompletableDeferred()
+                        val closing = host.open(captured.plan.caller.exactReference)
+                        try {
+                            createPlan(closing.definition)
+                            val direct = async { closing.execute() }
+                            try {
+                                withTimeout(60_000) { terminalReady.await() }
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                                    val rejected = runCatching { closing.close() }.exceptionOrNull()
+                                    org.junit.Assert.assertTrue(rejected is IllegalStateException)
+                                    withTimeout(10_000) { closing.closeAndJoin() }
+                                }
+                                withTimeout(10_000) { direct.join() }
+                                org.junit.Assert.assertTrue("Closing must cancel and join a direct execute call", direct.isCancelled)
+                                org.junit.Assert.assertNull(closing.outcome)
+                                org.junit.Assert.assertEquals(2, starts)
+                            } finally {
+                                deliverTerminal.complete(Unit)
+                                direct.cancel()
+                                direct.join()
+                            }
+                        } finally { closing.closeAndJoin() }
                     }
                 }
             }
@@ -209,11 +245,13 @@ class DiagnoseContainerDeviceTest {
     fun cancelledBeforeWorkerStartTerminatesCapturedServices() = verify("verifyCapturedContext", cancelBeforeStart = true)
 
     @Test
-    fun attackSessionCloseFailureKeepsDeliveredContainerResult() = runBlocking<Unit> {
+    fun attackDefinitionInputFailureKeepsConfigurationAndAllowsRetry() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-attack-close-").toFile()
+        val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-attack-close-").toRealPath().toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir(): File = directory.resolve("data").apply { mkdirs() }
+            override fun getFilesDir() = directory.resolve("files").apply { mkdirs() }
+            override fun getCacheDir() = directory.resolve("cache").apply { mkdirs() }
             override fun getExternalFilesDir(type: String?): File = directory.resolve("external").apply { mkdirs() }
             override fun getCodeCacheDir(): File = directory.resolve("code").apply { mkdirs() }
         }
@@ -222,18 +260,24 @@ class DiagnoseContainerDeviceTest {
             val bootstrap = AndroidPluginHostBootstrap(context, launcher)
             bootstrap.importBundled()
             val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
-            val distribution = manager.distributionInventory().single {
-                it.releases.single().identity.artifactId == "diagnose-plan-provider"
-            }
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
-            val (bundle, declaration) = distribution.declarationCatalog.single().modules.flatMap { bundle ->
-                (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
-            }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == "diagnose.run.v1" }
-            val entry = StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
-                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
-            manager.setFeatureGloballyEnabled(installation, true)
-            manager.putStandardDomain(StandardDomainRecord("diagnose-attack-close", ExecutionDomain.APP_UID,
-                setOf(installation), entry), 0)
+            val inventory = manager.distributionInventory()
+            val callerDistribution = inventory.single { distribution -> distribution.releases.any {
+                it.identity.artifactId == "diagnose" && it.identity.version == "1.0.0"
+            } && distribution.releases.none { it.identity.artifactId == "diagnose-plan-provider" } }
+            val providerDistribution = inventory.single { distribution -> distribution.releases.any {
+                it.identity.artifactId == "diagnose-plan-provider" && it.identity.version == "1.0.0"
+            } }
+            val attack = publication(callerDistribution, "diagnose", "contribution", "lsprivilege.attack",
+                "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition")
+            val operation = publication(callerDistribution, "diagnose", "operation", "diagnose.run.v1")
+            val provider = publication(providerDistribution, "diagnose-plan-provider", "contribution", "diagnose.planProviders")
+            val visible = setOf(installation(callerDistribution, "diagnose"), installation(providerDistribution, "diagnose-plan-provider"))
+            visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
+            manager.putStandardDomain(StandardDomainRecord("diagnose-attack-close", ExecutionDomain.APP_UID, visible, attack,
+                selections = listOf(
+                    StandardCallerSelection(attack, "operation", "diagnose.run.v1", operation),
+                    StandardCallerSelection(attack, "extension-point", "diagnose.planProviders", provider),
+                )), 0)
             val captured = bootstrap.prepareCaller("diagnose-attack-close")
             captured.runtime.use { runtime ->
                 runtime.openDataRuntime(org.lsposed.lsprivilege.data.plugin.AndroidPluginDocumentIo(context.contentResolver)).use { data ->
@@ -241,28 +285,28 @@ class DiagnoseContainerDeviceTest {
                     runtime.openAttackHost(data, coordinator, "diagnose-attack-close", ExecutionDomain.APP_UID).use { host ->
                         val handle = host.open(host.entries().single { it.id == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition" }.exactRef)
                         try {
-                            val session = handle.session
-                            handle.prepareProvider("diagnose.planProviders")
+                            val definition = handle.definition
+                            withTimeout(10_000) { handle.execute() }
+                            org.junit.Assert.assertNotNull(handle.inputFailureState.value)
+                            org.junit.Assert.assertEquals(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase.Idle, handle.phase.value)
+                            org.junit.Assert.assertNull(handle.outcome)
+                            createPlan(handle.definition)
                             withTimeout(60_000) { handle.execute() }
                             check(handle.infrastructureFailure == null) { "${handle.infrastructureFailure}" }
                             val delivered = handle.outcome
                                 ?: error("Diagnose must deliver its real business result: ${handle.outcome}")
-                            val report = session.javaClass.getMethod("getReport").invoke(session) as androidx.compose.runtime.State<*>
-                            org.junit.Assert.assertSame(delivered, report.value)
-                            val closeCalls = session.javaClass.getMethod("getCloseCalls")
-                            org.junit.Assert.assertEquals(0, closeCalls.invoke(session))
-                            val original = IllegalStateException("Diagnose intentional session close failure")
-                            session.javaClass.getMethod("setNextCloseFailure", RuntimeException::class.java).invoke(session, original)
-                            val close = runCatching { handle.close() }.exceptionOrNull() as? PluginRuntimeCloseException
-                                ?: error("Expected an attributed session close failure")
-                            val failure = close.failures.single() as PluginFailure
-                            org.junit.Assert.assertEquals(PluginFailurePhase.CLOSE, failure.phase)
-                            check(failure.subject.endsWith("/session"))
-                            org.junit.Assert.assertSame(original, failure.cause)
-                            org.junit.Assert.assertSame(delivered, handle.outcome)
-                            org.junit.Assert.assertSame(delivered, report.value)
+                            val report = definition.javaClass.getMethod("getReport").invoke(definition) as androidx.compose.runtime.State<*>
+                            org.junit.Assert.assertEquals(delivered, report.value)
+                            val reads = definition.javaClass.getMethod("getParameterReads")
+                            org.junit.Assert.assertEquals(2, reads.invoke(definition))
+                            org.junit.Assert.assertEquals(android.os.Process.myPid(), definition.javaClass.getMethod("getCallbackPid").invoke(definition))
+                            org.junit.Assert.assertNotEquals(android.os.Process.myPid(), definition.javaClass.getMethod("getWorkerPid").invoke(definition))
+                            org.junit.Assert.assertEquals("main", definition.javaClass.getMethod("getParameterThread").invoke(definition))
+                            org.junit.Assert.assertEquals("main", definition.javaClass.getMethod("getCallbackThread").invoke(definition))
                             handle.close()
-                            org.junit.Assert.assertEquals(1, closeCalls.invoke(session))
+                            org.junit.Assert.assertSame(delivered, handle.outcome)
+                            org.junit.Assert.assertEquals(delivered, report.value)
+                            handle.close()
                         } finally { handle.close() }
                     }
                 }

@@ -7,10 +7,7 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.RunSessionStopHandler
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession
-import org.lsposed.lsprivilege.plugin.api.Container
 import org.lsposed.lsprivilege.plugin.api.resolve
-import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProvider
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProviderScope
@@ -35,63 +32,29 @@ interface HostFixtureOperations {
 }
 
 /** Small Attack contribution used by the shared Host runtime fixture. */
-class HostFixtureAttackDefinition(private val plugin: PluginContext) : AttackDefinition<String> {
-    override val id: String = "fixture-attack"
-    override val name: String = "Host fixture"
-    override val description: String = "Existing Host runtime fixture."
-    override val providerPoints = listOf(
-        providerPoint("dev.lsprivilege.hostfixture.provider.primary"),
-        providerPoint("dev.lsprivilege.hostfixture.provider.unused"),
-    )
-    override fun open(context: PluginContext): AttackSession<String> {
-        if (failNextOpenWithContextClose.compareAndSet(true, false)) {
-            poisonContextClose(context, "attack-open")
-            error("fixture Attack open failed")
-        }
-        return HostFixtureAttackSession(context)
-    }
-
-    companion object {
-        @JvmField val failNextOpenWithContextClose = java.util.concurrent.atomic.AtomicBoolean(false)
-    }
+class HostFixtureAttackDefinition(private val plugin: PluginContext) : AttackDefinition<HostFixtureRequest, String> {
+    override val id = "fixture-attack"
+    override val name: String
+        @androidx.compose.runtime.Composable get() = "Host fixture"
+    override val description: String
+        @androidx.compose.runtime.Composable get() = "Existing Host runtime fixture."
+    override val status = kotlinx.coroutines.flow.MutableStateFlow(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus())
+    override val executeParam get() = HostFixtureRequest("fixture-request")
+    override suspend fun execute(param: HostFixtureRequest): String =
+        plugin.operations.resolve<HostFixtureOperations>().run(param)
 }
 
-class HostFixtureSecondAttackDefinition(private val plugin: PluginContext) : AttackDefinition<String> {
-    override val id: String = "fixture-attack-2"
-    override val name: String = "Second Host fixture"
-    override val description: String = "Existing alternate Host runtime fixture."
-    override val providerPoints = listOf(
-        providerPoint("dev.lsprivilege.hostfixture.provider.primary"),
-        providerPoint("dev.lsprivilege.hostfixture.provider.unused"),
-    )
-    override fun open(context: PluginContext): AttackSession<String> = HostFixtureAttackSession(context)
+class HostFixtureSecondAttackDefinition(private val plugin: PluginContext) : AttackDefinition<HostFixtureRequest, String> {
+    override val id = "fixture-attack-2"
+    override val name: String
+        @androidx.compose.runtime.Composable get() = "Second Host fixture"
+    override val description: String
+        @androidx.compose.runtime.Composable get() = "Existing alternate Host runtime fixture."
+    override val status = kotlinx.coroutines.flow.MutableStateFlow(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus())
+    override val executeParam get() = HostFixtureRequest("fixture-request")
+    override suspend fun execute(param: HostFixtureRequest): String =
+        plugin.operations.resolve<HostFixtureOperations>().run(param)
 }
-
-class HostFixtureAttackSession(private val context: PluginContext) : AttackSession<String>, AutoCloseable {
-    var received: String? = null
-        private set
-    val selectedResources = mutableListOf<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>()
-    override suspend fun execute(container: Container): String =
-        container.execute { context.operations.resolve<HostFixtureOperations>().run(HostFixtureRequest("fixture-request")) }
-    override fun onResourceSelected(ref: org.lsposed.lsprivilege.plugin.api.ResourceRef<*>) {
-        selectedResources += ref
-    }
-    override fun onResult(outcome: String) { received = outcome }
-
-    override fun close() {
-        closeCount.incrementAndGet()
-        if (failClose.compareAndSet(true, false)) error("fixture AttackSession close failed")
-    }
-
-    companion object {
-        @JvmField val failClose = java.util.concurrent.atomic.AtomicBoolean(false)
-        @JvmField val closeCount = java.util.concurrent.atomic.AtomicInteger()
-    }
-}
-
-@Suppress("UNCHECKED_CAST")
-private fun providerPoint(id: String): ExtensionPointName<ProviderDefinition<*>> =
-    ExtensionPointName(id, ProviderDefinition::class.java as Class<ProviderDefinition<*>>)
 
 private val PRIMARY_RESOURCE_CONTRACT = ResourceContractId("fixture.primary.v1")
 private val UNUSED_RESOURCE_CONTRACT = ResourceContractId("fixture.unused.v1")

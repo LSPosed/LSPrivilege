@@ -32,7 +32,7 @@ fun PluginDetailsScreen(pluginKey: String, onOpenRun: () -> Unit = {}) {
     val state = owner.pluginManagementState()
     val installed = (state as? PluginManagementUiState.Ready)?.plugins.orEmpty().filterNot { it.withdrawn }
     val plugin = installed.find { it.key == pluginKey }
-    val runState by owner.pluginRunState.collectAsStateWithLifecycle()
+    val runState = owner.pluginRunState()
     val attacks = runState.attacks.filter { it.exactRef.module.plugin == plugin?.identity }
     val action = rememberPluginAction(onOpenRun)
     val navigator = LocalNavigator.current

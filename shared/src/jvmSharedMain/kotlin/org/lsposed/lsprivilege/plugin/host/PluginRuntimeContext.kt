@@ -173,6 +173,10 @@ internal class ScopedPluginContext(
             scope.requireOpen()
             return extensionDelegate.extensions(point)
         }
+        override fun <T : Any> references(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<org.lsposed.lsprivilege.plugin.api.ExactExtensionRef> {
+            scope.requireOpen()
+            return extensionDelegate.references(point)
+        }
     })
     private val resourceLibraryDelegate: ResourceLibrary by lazy {
         resourceLibraryProvider().also { (it as? FileResourceLibrary)?.bindContainerContext(this) }
@@ -269,7 +273,7 @@ private class ScopedResourceLibrary(
         type,
         request.value,
         request.contract ?: type.defaultContract,
-        ResourceOrigin.UserCreated,
+        request.provider?.let { ResourceOrigin.Provider(it) } ?: ResourceOrigin.UserCreated,
         request.mediaType,
         request.display,
     )

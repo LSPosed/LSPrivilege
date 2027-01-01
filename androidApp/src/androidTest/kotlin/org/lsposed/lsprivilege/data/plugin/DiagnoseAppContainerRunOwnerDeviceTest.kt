@@ -3,6 +3,7 @@ package org.lsposed.lsprivilege.data.plugin
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -14,7 +15,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.async
@@ -41,7 +41,6 @@ import org.lsposed.lsprivilege.plugin.host.PluginManager
 import org.lsposed.lsprivilege.plugin.host.PluginRunLauncher
 import org.lsposed.lsprivilege.plugin.host.StandardDomainRecord
 import org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic
-import org.lsposed.lsprivilege.testing.SharedComposeTestActivity
 import org.lsposed.lsprivilege.ui.UiMode
 import org.lsposed.lsprivilege.ui.kit.LocalUiKit
 import org.lsposed.lsprivilege.ui.kit.MaterialKit
@@ -49,14 +48,13 @@ import org.lsposed.lsprivilege.ui.theme.LSPrivilegeAppTheme
 
 @RunWith(AndroidJUnit4::class)
 class DiagnoseAppContainerRunOwnerDeviceTest {
-    @get:Rule val compose = createAndroidComposeRule<SharedComposeTestActivity>()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun realOwnerKeepsTheConfiguredDiagnoseSessionWhenItsPanelLeavesComposition() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
+    fun realOwnerKeepsTheConfiguredDiagnoseDefinitionWhenItsPanelLeavesComposition() {
         val application = compose.activity.applicationContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-app-owner-").toRealPath().toFile()
-        val testAssets = instrumentation.context.assets
+        val testAssets = application.assets
         val context = object : ContextWrapper(application) {
             override fun getApplicationContext(): Context = this
             override fun registerComponentCallbacks(callback: android.content.ComponentCallbacks) = application.registerComponentCallbacks(callback)
@@ -69,9 +67,10 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             override fun getExternalFilesDir(type: String?) = root.resolve("external").resolve(type.orEmpty()).apply { mkdirs() }
         }
         val launches = AtomicInteger()
-        val launcher = PluginRunLauncher {
+        val workerLauncher = org.lsposed.lsprivilege.data.runhost.client.AndroidPluginRunLauncher(application)
+        val launcher = PluginRunLauncher { snapshot ->
             launches.incrementAndGet()
-            error("The UI lifecycle Diagnose definition must not invoke Container or native execution")
+            workerLauncher.start(snapshot)
         }
         val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
         AndroidPluginHostBootstrap(context, launcher).importBundled()
@@ -136,7 +135,7 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             compose.onNodeWithTag(CONFIGURE_TAG).assertIsDisplayed().performClick()
             compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Available }
 
-            // A newly ineligible candidate fails without invalidating the already captured session.
+            // A newly ineligible candidate fails without invalidating the already captured definition.
             val stored = (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored
             val excluded = manager.putStandardDomain(
                 StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, emptySet()), stored.revision,
@@ -168,14 +167,14 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             assertFalse(container.pluginRunState.value.preparing)
 
             val completed = runBlocking {
-                withTimeout(15_000) {
+                withTimeout(60_000) {
                     container.pluginRunState.first { it.controller.phase != PluginRunPhase.Running }
                 }
             }
             assertEquals(PluginRunPhase.Outcome, completed.controller.phase)
             assertEquals(lifecycle.exactRef, completed.selectedAttack)
             assertEquals(AttackStatusKind.Available, completed.status.kind)
-            assertEquals(0, launches.get())
+            assertEquals(1, launches.get())
             compose.runOnIdle { showRunPanel.value = true }
             compose.onNodeWithTag(RESULT_TAG).assertIsDisplayed().assertTextEquals("Finished")
             compose.onNodeWithTag(CONFIGURE_TAG).assertDoesNotExist()
@@ -197,16 +196,16 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
                 }
             } else Log.w(LOG_TAG, "Run is still active; leaving its owner open")
             // AppContainer's application scopes remain alive until the instrumentation process exits.
+            workerLauncher.close()
             Log.i(LOG_TAG, "PROCESS_EXIT_CLEANUP_ROOT=${root.absolutePath}")
         }
     }
 
     @Test
     fun cancelledAndSupersededPreparationKeepTheConfiguredRunningOwner() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
         val application = compose.activity.applicationContext
         val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-owner-race-").toRealPath().toFile()
-        val testAssets = instrumentation.context.assets
+        val testAssets = application.assets
         val context = object : ContextWrapper(application) {
             override fun getApplicationContext(): Context = this
             override fun registerComponentCallbacks(callback: android.content.ComponentCallbacks) = application.registerComponentCallbacks(callback)
@@ -219,9 +218,10 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             override fun getExternalFilesDir(type: String?) = root.resolve("external").resolve(type.orEmpty()).apply { mkdirs() }
         }
         val launches = AtomicInteger()
-        val launcher = PluginRunLauncher {
+        val workerLauncher = org.lsposed.lsprivilege.data.runhost.client.AndroidPluginRunLauncher(application)
+        val launcher = PluginRunLauncher { snapshot ->
             launches.incrementAndGet()
-            error("The UI lifecycle Diagnose definition must not invoke Container or native execution")
+            workerLauncher.start(snapshot)
         }
         val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
         AndroidPluginHostBootstrap(context, launcher).importBundled()
@@ -309,16 +309,17 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             org.junit.Assert.assertSame(runtime, (container.pluginHostState.value as PluginHostBootstrapState.Ready).runtime)
             assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
             assertFalse(container.pluginRunState.value.preparing)
-            val finished = runBlocking { withTimeout(15_000) {
+            val finished = runBlocking { withTimeout(60_000) {
                 container.pluginRunState.first { it.controller.phase != PluginRunPhase.Running }
             } }
             assertEquals(PluginRunPhase.Outcome, finished.controller.phase)
             assertEquals(AttackStatusKind.Available, finished.status.kind)
             compose.onNodeWithTag(RESULT_TAG).assertIsDisplayed().assertTextEquals("Finished")
-            assertEquals(0, launches.get())
+            assertEquals(1, launches.get())
         } finally {
             requests.cancel()
             compose.runOnIdle { visible.value = false }
+            workerLauncher.close()
             Log.i(LOG_TAG, "PROCESS_EXIT_CLEANUP_ROOT=${root.absolutePath}")
         }
     }

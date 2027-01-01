@@ -55,7 +55,7 @@ fun HomePager(
     val app = LocalUiCompositionOwner.current
     val viewModel = viewModel<HomeViewModel>(factory = app.viewModelFactory)
     val homeState by viewModel.uiState.collectAsStateWithLifecycle()
-    val runState by app.pluginRunState.collectAsStateWithLifecycle()
+    val runState = app.pluginRunState()
     val uiState = homeState.copy(run = runState.toHomeRunUiState())
     val uriHandler = LocalUriHandler.current
     val latestIsCurrentPage by rememberUpdatedState(isCurrentPage)

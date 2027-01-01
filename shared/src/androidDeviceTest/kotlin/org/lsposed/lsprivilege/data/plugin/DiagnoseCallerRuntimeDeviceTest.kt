@@ -48,6 +48,11 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 
 @RunWith(AndroidJUnit4::class)
 class DiagnoseCallerRuntimeDeviceTest {
+
+    private suspend fun createPlan(definition: Any): Unit = suspendCoroutineUninterceptedOrReturn { continuation ->
+        try { definition.javaClass.getMethod("createPlan", Continuation::class.java).invoke(definition, continuation) }
+        catch (failure: InvocationTargetException) { throw failure.targetException }
+    }
     @Test
     fun platformPayloadAdmissionUsesRealDiagnoseDistribution() {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
@@ -721,7 +726,7 @@ class DiagnoseCallerRuntimeDeviceTest {
     @Test
     fun providerDomainsRestoreExactInstallationsAndNeverFallback() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
-        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-domains-").toFile()
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-domains-").toRealPath().toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
             override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
@@ -730,22 +735,30 @@ class DiagnoseCallerRuntimeDeviceTest {
         val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
         val manager = PluginManager(store)
         val noContainer = PluginRunLauncher { error("Provider preparation must not launch a Container") }
-        fun identity(distribution: InstalledPluginDistribution) =
-            InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
-        fun publication(distribution: InstalledPluginDistribution, point: String): StandardPublicationRef {
-            val (bundle, declaration) = distribution.declarationCatalog.single().modules.flatMap { bundle ->
-                (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
-            }.single { (_, declaration) -> declaration.kind == "contribution" && declaration.contract?.id == point }
-            return StandardPublicationRef(identity(distribution), bundle.moduleId, bundle.bundle.sha256,
+        fun identity(distribution: InstalledPluginDistribution, artifactId: String, version: String) =
+            InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single {
+                it.identity.artifactId == artifactId && it.identity.version == version
+            }.identity)
+        fun publication(distribution: InstalledPluginDistribution, installation: InstalledFeatureIdentity,
+            point: String, contributionId: String? = null): StandardPublicationRef {
+            val (bundle, declaration) = distribution.declarationCatalog.single { it.release == installation.featureId }
+                .modules.flatMap { bundle ->
+                    (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
+                }.single { (_, declaration) -> declaration.kind == "contribution" && declaration.contract?.id == point &&
+                    (contributionId == null || declaration.id == contributionId) }
+            return StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
                 declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
         }
         fun selected(session: Any) = session.javaClass.getDeclaredField("selected").apply { isAccessible = true }.get(session)
         fun count(runtime: PluginRuntimeSet, route: StandardProviderRoutes, name: String): Int {
-            val counters = runtime.modules.loader(route.metadata.location)
+            val loader = runtime.modules.loader(route.metadata.location)
+            val type = loader
                 .loadClass("org.lsposed.lsprivilege.firstparty.diagnose.planprovider.DefaultDiagnosePlanProvider")
-                .getDeclaredField("${name}ByInstallation").apply { isAccessible = true }.get(null) as Map<*, *>
+            assertSame("Provider counters must come from the selected exact module", loader, type.classLoader)
+            val counters = type.getDeclaredField("${name}ByInstallation").apply { isAccessible = true }.get(null) as Map<*, *>
             val installation = route.publication.installation
-            val key = "${installation.featureId}@${installation.archiveSha256}"
+            val release = installation.featureId
+            val key = "${release.groupId}:${release.artifactId}:${release.version}:${release.variant}@${installation.archiveSha256}"
             return (counters[key] as? java.util.concurrent.atomic.AtomicInteger)?.get() ?: 0
         }
         try {
@@ -756,10 +769,17 @@ class DiagnoseCallerRuntimeDeviceTest {
                 manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                     PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
             }
-            val visible = distributions.map(::identity).toSet()
+            val caller = identity(distributions.first(), "diagnose", "1.0.0")
+            val providerInstallations = distributions.drop(1).zip(listOf("1.0.0", "2.0.0")).map { (distribution, version) ->
+                identity(distribution, "diagnose-plan-provider", version)
+            }
+            val visible = (listOf(caller) + providerInstallations).toSet()
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
-            val attack = publication(distributions.first(), "lsprivilege.attack")
-            val providers = distributions.drop(1).map { publication(it, "diagnose.planProviders") }
+            val attack = publication(distributions.first(), caller, "lsprivilege.attack",
+                "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition")
+            val providers = distributions.drop(1).zip(providerInstallations).map { (distribution, installation) ->
+                publication(distribution, installation, "diagnose.planProviders")
+            }
             val domains = providers.mapIndexed { index, provider ->
                 val domain = "diagnose-provider-domain-$index"
                 manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible, attack,
@@ -779,7 +799,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                             runtime.openAttackHost(data, runtime.runCoordinator(data, root.toPath().resolve("runs"), noContainer),
                                 domain, ExecutionDomain.APP_UID).use { host ->
                                 host.open(captured.plan.caller.exactReference).use { handle ->
-                                    handle.prepareProvider("diagnose.planProviders")
+                                    createPlan(handle.definition)
                                     assertEquals(1, count(runtime, route, "constructionCount"))
                                     assertEquals(1, count(runtime, route, "prepareCount"))
                                     val unselected = captured.plan.providers.single {
@@ -787,7 +807,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                                     }
                                     assertEquals(0, count(runtime, unselected, "constructionCount"))
                                     assertEquals(0, count(runtime, unselected, "prepareCount"))
-                                    val ref = selected(handle.session) as ResourceRef<*>
+                                    val ref = selected(handle.definition) as ResourceRef<*>
                                     val definition = runtime.contribution(route.exactReference, org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition::class.java)
                                     @Suppress("UNCHECKED_CAST")
                                     val type = definition.resourceType as ResourceType<Any>
@@ -805,7 +825,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                     assertEquals(stored.revision, (reopened.standardDomain(domain) as StandardDomainDiagnostic.Valid).stored.revision)
                 }
             }
-            manager.requestFeatureUninstall(identity(distributions[1]))
+            manager.requestFeatureUninstall(providerInstallations.first())
             val captured = AndroidPluginHostBootstrap(context, noContainer).prepareCaller(domains.first())
             captured.runtime.use { runtime ->
                 val remaining = captured.plan.providers.single { it.publication == providers.last() }
@@ -813,9 +833,9 @@ class DiagnoseCallerRuntimeDeviceTest {
                     runtime.openAttackHost(data, runtime.runCoordinator(data, root.toPath().resolve("runs"), noContainer),
                         domains.first(), ExecutionDomain.APP_UID).use { host ->
                         host.open(captured.plan.caller.exactReference).use { handle ->
-                            val error = runCatching { handle.prepareProvider("diagnose.planProviders") }.exceptionOrNull()
+                            val error = runCatching { createPlan(handle.definition) }.exceptionOrNull()
                             assertTrue(error?.message.orEmpty().contains("SelectedPublicationUnavailable"))
-                            assertEquals(null, selected(handle.session))
+                            assertEquals(null, selected(handle.definition))
                             assertEquals(0, count(runtime, remaining, "constructionCount"))
                             assertEquals(0, count(runtime, remaining, "prepareCount"))
                         }
@@ -1652,9 +1672,9 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
-    fun closingAttackCancelsRealProviderAndNextHandleReusesItsOwnInstance() = runBlocking<Unit> {
+    fun cancellingExplicitProviderActionPreservesSelectionAndNextDefinitionIsIndependent() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
-        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-close-").toFile()
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-close-").toRealPath().toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
             override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
@@ -1668,15 +1688,27 @@ class DiagnoseCallerRuntimeDeviceTest {
             )).use { input -> archive.outputStream().use(input::copyTo) }
             val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
-            val (bundle, declaration) = distribution.declarationCatalog.single().modules.flatMap { bundle ->
-                (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
-            }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == "diagnose.run.v1" }
-            val entry = StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
-                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
-            manager.setFeatureGloballyEnabled(installation, true)
+            fun installation(artifactId: String) = InstalledFeatureIdentity(distribution.archiveSha256,
+                distribution.releases.single { it.identity.artifactId == artifactId && it.identity.version == "1.0.0" }.identity)
+            val callerInstallation = installation("diagnose")
+            val providerInstallation = installation("diagnose-plan-provider")
+            fun publication(installation: InstalledFeatureIdentity, point: String, contributionId: String? = null): StandardPublicationRef {
+                val (bundle, declaration) = distribution.declarationCatalog.single { it.release == installation.featureId }
+                    .modules.flatMap { bundle ->
+                        (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
+                    }.single { (_, declaration) -> declaration.kind == "contribution" && declaration.contract?.id == point &&
+                        (contributionId == null || declaration.id == contributionId) }
+                return StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            }
+            val attackEntry = publication(callerInstallation, "lsprivilege.attack",
+                "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition")
+            val providerEntry = publication(providerInstallation, "diagnose.planProviders")
+            val visible = setOf(callerInstallation, providerInstallation)
+            visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
             manager.putStandardDomain(StandardDomainRecord("diagnose-provider-close", ExecutionDomain.APP_UID,
-                setOf(installation), entry), 0)
+                visible, attackEntry, selections = listOf(StandardCallerSelection(attackEntry,
+                    "extension-point", "diagnose.planProviders", providerEntry))), 0)
             val noContainer = PluginRunLauncher { error("Provider preparation must not launch a Container") }
             val captured = AndroidPluginHostBootstrap(context, noContainer).prepareCaller("diagnose-provider-close")
             captured.runtime.use { runtime ->
@@ -1698,19 +1730,17 @@ class DiagnoseCallerRuntimeDeviceTest {
                         assertEquals(0, count("constructionCount"))
                         paused.set(true)
                         val preparing = async(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching { handle.prepareProvider("diagnose.planProviders") }
+                            runCatching { createPlan(handle.definition) }
                         }
                         try {
                             assertTrue("Provider must enter suspended preparation", entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
-                            val closing = async(kotlinx.coroutines.Dispatchers.IO) { handle.close() }
-                            withTimeout(5_000) { closing.await() }
-                            assertTrue(preparing.await().exceptionOrNull() is kotlinx.coroutines.CancellationException)
+                            preparing.cancel()
+                            withTimeout(5_000) { preparing.join() }
+                            assertTrue(preparing.isCancelled)
                             assertEquals(0L, cancelled.count)
-                            assertEquals(null, selected(handle.session))
+                            assertEquals(null, selected(handle.definition))
                             assertEquals(1, count("constructionCount"))
                             assertEquals(1, count("closeCount"))
-                            val afterClose = runCatching { handle.prepareProvider("diagnose.planProviders") }
-                            assertTrue(afterClose.exceptionOrNull() is IllegalStateException)
                             assertEquals(1, count("prepareCount"))
                         } finally {
                             preparing.cancel()
@@ -1719,16 +1749,16 @@ class DiagnoseCallerRuntimeDeviceTest {
                         }
                         host.open(attack).use { next ->
                             assertEquals(1, count("constructionCount"))
-                            val first = async { next.prepareProvider("diagnose.planProviders") }
-                            val second = async { next.prepareProvider("diagnose.planProviders") }
+                            val first = async { createPlan(next.definition) }
+                            val second = async { createPlan(next.definition) }
                             first.await(); second.await()
-                            assertEquals(2, count("constructionCount"))
+                            assertEquals(3, count("constructionCount"))
                             assertEquals(3, count("prepareCount"))
-                            assertEquals(1, count("closeCount"))
-                            assertTrue(selected(next.session) is ResourceRef<*>)
-                            assertEquals(null, selected(handle.session))
+                            assertEquals(3, count("closeCount"))
+                            assertTrue(selected(next.definition) is ResourceRef<*>)
+                            assertEquals(null, selected(handle.definition))
                         }
-                        assertEquals(2, count("closeCount"))
+                        assertEquals(3, count("closeCount"))
                     }
                 }
             }
@@ -1736,9 +1766,9 @@ class DiagnoseCallerRuntimeDeviceTest {
     }
 
     @Test
-    fun attackAndProviderOpenKeepOriginalFailuresAndAllowRetry() = runBlocking<Unit> {
+    fun explicitProviderOpenKeepsOriginalFailureAndAllowsRetry() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
-        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-close-").toFile()
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-provider-close-").toRealPath().toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
             override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
@@ -1752,15 +1782,27 @@ class DiagnoseCallerRuntimeDeviceTest {
             )).use { input -> archive.outputStream().use(input::copyTo) }
             val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
-            val (bundle, declaration) = distribution.declarationCatalog.single().modules.flatMap { bundle ->
-                (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
-            }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == "diagnose.run.v1" }
-            val entry = StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
-                declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
-            manager.setFeatureGloballyEnabled(installation, true)
+            fun installation(artifactId: String) = InstalledFeatureIdentity(distribution.archiveSha256,
+                distribution.releases.single { it.identity.artifactId == artifactId && it.identity.version == "1.0.0" }.identity)
+            val callerInstallation = installation("diagnose")
+            val providerInstallation = installation("diagnose-plan-provider")
+            fun publication(installation: InstalledFeatureIdentity, point: String, contributionId: String? = null): StandardPublicationRef {
+                val (bundle, declaration) = distribution.declarationCatalog.single { it.release == installation.featureId }
+                    .modules.flatMap { bundle ->
+                        (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
+                    }.single { (_, declaration) -> declaration.kind == "contribution" && declaration.contract?.id == point &&
+                        (contributionId == null || declaration.id == contributionId) }
+                return StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+                    declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
+            }
+            val attackEntry = publication(callerInstallation, "lsprivilege.attack",
+                "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition")
+            val providerEntry = publication(providerInstallation, "diagnose.planProviders")
+            val visible = setOf(callerInstallation, providerInstallation)
+            visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
             manager.putStandardDomain(StandardDomainRecord("diagnose-provider-close", ExecutionDomain.APP_UID,
-                setOf(installation), entry), 0)
+                visible, attackEntry, selections = listOf(StandardCallerSelection(attackEntry,
+                    "extension-point", "diagnose.planProviders", providerEntry))), 0)
             val noContainer = PluginRunLauncher { error("Provider preparation must not launch a Container") }
             val captured = AndroidPluginHostBootstrap(context, noContainer).prepareCaller("diagnose-provider-close")
             captured.runtime.use { runtime ->
@@ -1770,12 +1812,6 @@ class DiagnoseCallerRuntimeDeviceTest {
                         .get(null) as java.util.concurrent.atomic.AtomicReference<RuntimeException>
                     pending.set(failure)
                 }
-                val attackRoute = captured.plan.providers.single {
-                    it.metadata.extensionPointId == "lsprivilege.attack" &&
-                        it.exactReference.extensionId == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition"
-                }
-                val attackDefinition = runtime.contribution(attackRoute.exactReference,
-                    org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition::class.java)
                 val providerRoute = captured.plan.providers.single { it.metadata.extensionPointId == "diagnose.planProviders" }
                 val providerDefinition = runtime.contribution(providerRoute.exactReference,
                     org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition::class.java)
@@ -1783,18 +1819,15 @@ class DiagnoseCallerRuntimeDeviceTest {
                     val coordinator = runtime.runCoordinator(data, root.toPath().resolve("runs"), noContainer)
                     runtime.openAttackHost(data, coordinator, "diagnose-provider-close", ExecutionDomain.APP_UID).use { host ->
                         val attack = host.entries().single { it.id == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition" }.exactRef
-                        val attackFailure = IllegalStateException("Diagnose intentional Attack open failure")
-                        arm(attackDefinition, attackFailure)
-                        assertSame(attackFailure, runCatching { host.open(attack) }.exceptionOrNull())
                         host.open(attack).use { handle ->
-                            val selected = handle.session.javaClass.getDeclaredField("selected").apply { isAccessible = true }
+                            val selected = handle.definition.javaClass.getDeclaredField("selected").apply { isAccessible = true }
                             val providerFailure = IllegalArgumentException("Diagnose intentional Provider open failure")
                             arm(providerDefinition, providerFailure)
-                            val failure = runCatching { handle.prepareProvider("diagnose.planProviders") }.exceptionOrNull()
+                            val failure = runCatching { createPlan(handle.definition) }.exceptionOrNull()
                             assertSame(providerFailure, failure)
-                            assertEquals(null, selected.get(handle.session))
-                            handle.prepareProvider("diagnose.planProviders")
-                            assertTrue(selected.get(handle.session) is ResourceRef<*>)
+                            assertEquals(null, selected.get(handle.definition))
+                            createPlan(handle.definition)
+                            assertTrue(selected.get(handle.definition) is ResourceRef<*>)
                             assertEquals(null, handle.infrastructureFailure)
                         }
                     }
@@ -1884,17 +1917,17 @@ class DiagnoseCallerRuntimeDeviceTest {
                 PluginRunLauncher { error("Provider preparation must not start a Container") })
             captured.runtime.openAttackHost(data, coordinator, "diagnose-contributions", ExecutionDomain.APP_UID).use { attacks ->
                 attacks.open(attacks.entries().single { it.id == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition" }.exactRef).use { handle ->
-                    handle.prepareProvider("diagnose.planProviders")
+                    createPlan(handle.definition)
                     val document = suspendCoroutineUninterceptedOrReturn<Any> { continuation ->
                         try {
-                            handle.session.javaClass.getMethod("refreshPlan", Continuation::class.java)
-                                .invoke(handle.session, continuation)
+                            handle.definition.javaClass.getMethod("refreshPlan", Continuation::class.java)
+                                .invoke(handle.definition, continuation)
                         } catch (failure: InvocationTargetException) {
                             throw failure.targetException
                         }
                     }
                     val name = document.javaClass.getMethod("getDisplayName").invoke(document).toString()
-                    assertTrue("The session must read the independently published plan", name.startsWith("Default checks "))
+                    assertTrue("The definition must read the independently published plan", name.startsWith("Default checks "))
                     assertEquals(listOf("app-uid", "runtime"), document.javaClass.getMethod("getCheckIds").invoke(document))
                 }
             }

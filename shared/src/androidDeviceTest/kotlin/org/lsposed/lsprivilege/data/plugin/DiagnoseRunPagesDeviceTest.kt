@@ -95,10 +95,8 @@ class DiagnoseRunPagesDeviceTest {
             override fun getExternalFilesDir(type: String?) = root.resolve("external").resolve(type.orEmpty()).apply { mkdirs() }
         }
         val constructed = "lsprivilege.diagnose.backend.constructed"
-        val opened = "lsprivilege.diagnose.backend.opened"
         val failure = "lsprivilege.diagnose.backend.nameFailure"
-        val observed = "lsprivilege.diagnose.backend.observedFailure"
-        val keys = listOf(constructed, opened, failure, observed)
+        val keys = listOf(constructed, failure)
         val previous = keys.associateWith(System::getProperty)
         val launcher = PluginRunLauncher { error("Backend text must not launch execution") }
         var container: AppContainer? = null
@@ -109,9 +107,7 @@ class DiagnoseRunPagesDeviceTest {
         }
         try {
             System.setProperty(constructed, "0")
-            System.setProperty(opened, "0")
             System.clearProperty(failure)
-            System.clearProperty(observed)
             AndroidPluginHostBootstrap(context, launcher).importBundled()
             val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
             val installed = manager.managementSnapshot().standardDistributions
@@ -135,7 +131,6 @@ class DiagnoseRunPagesDeviceTest {
             assertEquals("Check backend selection and page lifecycle.", target.description)
             assertEquals("Diagnostics", static.single { it != target }.name)
             assertEquals("0", System.getProperty(constructed))
-            assertEquals("0", System.getProperty(opened))
             val provider = ViewModelProvider(compose.activity, app.viewModelFactory)
             val main = provider[MainScreenViewModel::class.java]
             val settings = provider[SettingsViewModel::class.java]
@@ -158,18 +153,19 @@ class DiagnoseRunPagesDeviceTest {
                 }
             }
             locale("zh-Hans")
-            compose.waitUntil(30_000) { app.pluginRunState.value.selectedEntry?.name == "界面生命周期" }
-            assertEquals("检查后端选择与页面生命周期。", app.pluginRunState.value.selectedEntry?.description)
+            compose.waitUntil(30_000) {
+                compose.onAllNodesWithText("界面生命周期", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
             assertEquals("Diagnostics", app.pluginRunState.value.attacks.single { it.exactRef != target.exactRef }.name)
             assertEquals("1", System.getProperty(constructed))
-            assertEquals("1", System.getProperty(opened))
             listOf(UiMode.Material, UiMode.Miuix).forEach { mode ->
                 compose.runOnUiThread { settings.setUiMode(mode.value) }
                 compose.waitUntil(30_000) { main.uiState.value.uiMode == mode }
                 compose.waitForIdle()
                 compose.onNodeWithContentDescription(backendLabel).performClick()
                 awaitPage(main, 1)
-                assertDefinition(requireNotNull(app.pluginRunState.value.selectedEntry))
+                assertDefinition(requireNotNull(app.pluginRunState.value.selectedEntry).copy(
+                    name = "界面生命周期", description = "检查后端选择与页面生命周期。"))
                 assertEquals(1, compose.onAllNodes(hasText("界面生命周期") and
                     hasAnyAncestor(hasTestTag(DEFINITION_TAG)), useUnmergedTree = true).fetchSemanticsNodes().size)
                 compose.onNode(hasText("Choose backend") and hasAnyAncestor(hasTestTag(DEFINITION_TAG)),
@@ -221,24 +217,18 @@ class DiagnoseRunPagesDeviceTest {
                         .performScrollTo().assertIsDisplayed()
                 }
                 assertEquals("1", System.getProperty(constructed))
-                assertEquals("1", System.getProperty(opened))
-                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                    instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 compose.waitForIdle()
             }
-            // Withdraw the live source, then force each failure path. The retained handle must
-            // still fall back to its captured static declaration, not today's inventory.
+            // Empty Composable text falls back to the exact captured static declaration.
             manager.requestFeatureUninstall(identities.single { it.release.artifactId == "diagnose" })
             runBlocking { app.refreshPlugins()?.join() }
-            listOf("exception" to "en", "linkage" to "zh-Hans").forEach { (kind, language) ->
-                System.setProperty(failure, kind)
-                locale(language)
-                compose.waitUntil(30_000) { System.getProperty(observed) == kind &&
-                    app.pluginRunState.value.selectedEntry?.name == "UI lifecycle" &&
-                    app.pluginRunState.value.selectedEntry?.description == if (language == "en")
-                        "Check backend selection and page lifecycle." else "检查后端选择与页面生命周期。" }
+            System.setProperty(failure, "blank")
+            locale("en")
+            compose.waitUntil(30_000) {
+                compose.onAllNodesWithText("UI lifecycle", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
             }
             assertEquals("1", System.getProperty(constructed))
-            assertEquals("1", System.getProperty(opened))
             assertEquals(PluginRunPhase.Idle, app.pluginRunState.value.controller.phase)
         } finally {
             compose.runOnIdle { showApp.value = false }
@@ -935,6 +925,7 @@ class DiagnoseRunPagesDeviceTest {
             container.selectPluginEntryImplementations(request, selections)
         }
         override val pluginRunState get() = container.pluginRunState
+        @Composable override fun pluginRunState() = container.pluginRunState()
         override suspend fun selectAttack(exactRef: ExactExtensionRef) = container.selectAttack(exactRef)
         @Composable override fun PluginRunPanel(onRunController: (org.lsposed.lsprivilege.PluginRunController) -> Unit) =
             container.PluginRunPanel(onRunController)

@@ -65,7 +65,10 @@ internal data class PluginHostRuntime(
     val documentRequests: AndroidPluginDocumentRequests,
     val selectionRevision: Long = runtime.input.domain.revision,
 ) : AutoCloseable {
+    suspend fun closeAndJoin() = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) { close() }
+
     override fun close() {
+        org.lsposed.lsprivilege.plugin.host.requireBackgroundAttackClose()
         // Data services remain usable by ordinary objects from this captured graph.
         // Physical Attack owners still cancel/join their work before management closes.
         closePluginHostRuntimeOwners(attacks, runtime)

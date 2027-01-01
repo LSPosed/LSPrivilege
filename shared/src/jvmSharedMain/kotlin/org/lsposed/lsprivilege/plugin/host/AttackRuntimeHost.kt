@@ -1,44 +1,40 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackInputException
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProvider
-import org.lsposed.lsprivilege.plugin.api.ResourceLibrary
-import org.lsposed.lsprivilege.plugin.api.ResourceRef
-import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackUiScope
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.locks.ReentrantLock
+import kotlin.coroutines.EmptyCoroutineContext
 
 data class AttackRuntimeEntry(val id: String, val exactRef: ExactExtensionRef, val name: String = id, val description: String = "")
 
+internal fun requireBackgroundAttackClose() {
+    check(Dispatchers.Main.immediate.isDispatchNeeded(EmptyCoroutineContext)) {
+        "Synchronous Attack close cannot block the UI thread; use closeAndJoin()"
+    }
+}
 
 /** Discovers and owns Attack contributions from the already loaded package set. */
 class AttackRuntimeHost internal constructor(
@@ -61,41 +57,25 @@ class AttackRuntimeHost internal constructor(
         val contribution = discovered.singleOrNull { it.entry.exactRef == exactRef }
             ?: error("Attack contribution is not active: $exactRef")
         val context = runtime.contextForAttack(exactRef)
-        var openedSession: AttackSession<Any?>? = null
         var openedContainer: org.lsposed.lsprivilege.plugin.api.Container? = null
         try {
             @Suppress("UNCHECKED_CAST")
-            val definition = runtime.contribution(exactRef, AttackDefinition::class.java) as AttackDefinition<Any?>
-            val session = definition.open(context).also { openedSession = it }
-            val container = coordinator.attackContainer(runtime)
-                .also { openedContainer = it }
+            val definition = runtime.contribution(exactRef, AttackDefinition::class.java) as AttackDefinition<Any?, Any?>
+            val status = checkNotNull(definition.status) { "Attack definition returned no status: $exactRef" }
+            checkNotNull(status.value) { "Attack definition returned an empty status: $exactRef" }
+            val container = coordinator.attackContainer(runtime).also { openedContainer = it }
             val handle = AttackRuntimeHandle(
                 contribution.entry,
                 definition,
-                session,
+                status,
                 container,
                 context,
-                definition.providerPoints,
-                context.resourceLibrary,
-                runtime::contextForAttack,
-                { point -> runtime.contributions(contribution.routes.publication, point).singleOrNull()
-                    ?: error("Provider point is absent or ambiguous: ${point.name}") },
                 runtime::closeFailure,
             ) { closed -> synchronized(openHandles) { openHandles.remove(closed) } }
-            openedSession = null
             openedContainer = null
             return handle.also { opened -> synchronized(openHandles) { openHandles += opened } }
         } catch (error: Throwable) {
             context.stopAccepting()
-            (openedSession as? AutoCloseable)?.let { closeable ->
-                try {
-                    closeable.close()
-                } catch (cleanup: Throwable) {
-                    error.addSuppressed(
-                        runtime.closeFailure(context, "${exactRef.extensionPointId}/${exactRef.extensionId}/rollback-session", cleanup),
-                    )
-                }
-            }
             (openedContainer as? AutoCloseable)?.let { closeable ->
                 try {
                     closeable.close()
@@ -147,7 +127,11 @@ class AttackRuntimeHost internal constructor(
         )
     }
 
+    suspend fun closeAndJoin() = withContext(NonCancellable + Dispatchers.IO) { close() }
+
+    /** Blocking owner cleanup. UI callers use closeAndJoin(). */
     override fun close() {
+        requireBackgroundAttackClose()
         val handles = synchronized(openHandles) { openHandles.toList().asReversed() }
         val failures = ArrayList<Throwable>()
         handles.forEach { closeInto(it, failures) }
@@ -186,58 +170,22 @@ class AttackRuntimeHost internal constructor(
 
 class AttackRuntimeHandle<R> internal constructor(
     val entry: AttackRuntimeEntry,
-    private val definition: AttackDefinition<R>,
-    override val session: AttackSession<R>,
+    val definition: AttackDefinition<*, R>,
+    val status: StateFlow<AttackStatus>,
     private val container: org.lsposed.lsprivilege.plugin.api.Container,
     private val pluginContext: ScopedPluginContext,
-    private val providerPoints: List<ExtensionPointName<ProviderDefinition<*>>>,
-    private val resourceLibrary: ResourceLibrary,
-    private val openProviderContext: (ExactExtensionRef) -> ScopedPluginContext,
-    private val resolveProvider: (ExtensionPointName<ProviderDefinition<*>>) -> Pair<ExactExtensionRef, ProviderDefinition<*>>,
     private val closeFailure: (ScopedPluginContext, String, Throwable) -> org.lsposed.lsprivilege.plugin.api.PluginFailure,
     private val onClose: (AttackRuntimeHandle<R>) -> Unit,
-) : AttackUiScope<R>, AutoCloseable {
+) : AutoCloseable {
     val manifest: org.lsposed.lsprivilege.plugin.api.PluginManifestView get() = pluginContext.manifest
     val module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity get() = pluginContext.module
     val domainId: String get() = pluginContext.domainId
-    override val outcomeState = mutableStateOf<R?>(null)
-    override val infrastructureFailureState = mutableStateOf<RunInfrastructureFailure?>(null)
-    override val inputFailureState = mutableStateOf<AttackInputException?>(null)
-    override val outcome: R? get() = outcomeState.value
-    override val infrastructureFailure: RunInfrastructureFailure? get() = infrastructureFailureState.value
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val providerScope = CoroutineScope(SupervisorJob())
-    private val staticPresentation = AttackRuntimePresentation(entry)
-    private val mutablePresentation = MutableStateFlow(staticPresentation)
-    internal val presentation = mutablePresentation.asStateFlow()
-
-    init {
-        scope.launch {
-            pluginContext.localization.locale.collectLatest { locale ->
-                mutablePresentation.value = staticPresentation
-                val localized = withContext(Dispatchers.IO) {
-                    fun text(fallback: String, read: () -> String): String = try {
-                        read().ifBlank { fallback }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        pluginContext.logger("backend.presentation").warn("Backend display text failed for {}", entry.exactRef, failure)
-                        fallback
-                    } catch (failure: LinkageError) {
-                        pluginContext.logger("backend.presentation").warn("Backend display text is unavailable for {}", entry.exactRef, failure)
-                        fallback
-                    }
-                    AttackRuntimePresentation(
-                        entry.copy(name = text(entry.name) { definition.name },
-                            description = text(entry.description) { definition.description }),
-                    )
-                }
-                currentCoroutineContext().ensureActive()
-                if (pluginContext.localization.locale.value == locale) mutablePresentation.value = localized
-            }
-        }
-    }
-
+    val outcomeState = mutableStateOf<R?>(null)
+    val infrastructureFailureState = mutableStateOf<RunInfrastructureFailure?>(null)
+    val inputFailureState = mutableStateOf<AttackInputException?>(null)
+    val outcome: R? get() = outcomeState.value
+    val infrastructureFailure: RunInfrastructureFailure? get() = infrastructureFailureState.value
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lifecycleLock = ReentrantLock()
     private val lifecycleChanged = lifecycleLock.newCondition()
     private var running = false
@@ -246,13 +194,11 @@ class AttackRuntimeHandle<R> internal constructor(
     private var closed = false
     private var closeComplete = false
     private var job: Job? = null
+    private var executionJob: Job? = null
     private var requestRunOwner: ((() -> Unit) -> Unit)? = null
     private val mutablePhase = MutableStateFlow(AttackPhase.Idle)
-    override val phase = mutablePhase.asStateFlow()
+    val phase = mutablePhase.asStateFlow()
     internal val phaseState get() = phase
-    private val providerLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
-    private val openedProviders = mutableMapOf<String, OpenedProvider>()
-    private val providerPreparations = LinkedHashSet<Deferred<Unit>>()
 
     internal fun bindRunOwner(owner: ((() -> Unit) -> Unit)) {
         withLifecycleLock {
@@ -261,55 +207,61 @@ class AttackRuntimeHandle<R> internal constructor(
         }
     }
 
-    suspend fun execute() {
+    suspend fun execute() = withContext(Dispatchers.Main.immediate) {
+        val active = requireNotNull(currentCoroutineContext()[Job])
         withLifecycleLock {
-            check(!closed) { "Attack session is closed" }
-            check(providerPreparations.isEmpty()) { "provider preparation is still active" }
-            check(!executed) { "Attack session already executed" }
-            check(!running) { "Attack session already owns a run" }
+            check(!closed) { "Attack handle is closed" }
+            check(!executed) { "Attack definition already executed" }
+            check(!running) { "Attack definition already owns a run" }
             running = true
             runRequested = false
             executed = true
+            executionJob = active
+            inputFailureState.value = null
+            infrastructureFailureState.value = null
             mutablePhase.value = AttackPhase.Running
         }
+        var captured = false
         var completedPhase = AttackPhase.Outcome
         try {
-            val result = session.execute(container)
-            session.onResult(result)
-            outcomeState.value = result
+            val invocation = execution(definition)
+            captured = true
+            outcomeState.value = container.execute(invocation)
         } catch (failure: RunInfrastructureFailure) {
             infrastructureFailureState.value = failure
-            completedPhase = AttackPhase.InfrastructureFailure
+            completedPhase = if (captured) AttackPhase.InfrastructureFailure else AttackPhase.Idle
         } catch (failure: AttackInputException) {
             inputFailureState.value = failure
-            completedPhase = AttackPhase.InfrastructureFailure
+            completedPhase = if (captured) AttackPhase.InfrastructureFailure else AttackPhase.Idle
         } catch (cancelled: CancellationException) {
-            completedPhase = AttackPhase.InfrastructureFailure
+            completedPhase = if (captured) AttackPhase.InfrastructureFailure else AttackPhase.Idle
             throw cancelled
         } catch (failure: Throwable) {
-            infrastructureFailureState.value = RunInfrastructureFailure(
-                "Attack session failed before Host could publish its outcome",
-                failure,
-            )
-            completedPhase = AttackPhase.InfrastructureFailure
+            infrastructureFailureState.value = RunInfrastructureFailure("Attack definition failed before Host could publish its outcome", failure)
+            completedPhase = if (captured) AttackPhase.InfrastructureFailure else AttackPhase.Idle
         } finally {
             withLifecycleLock {
                 running = false
+                if (!captured) executed = false
                 mutablePhase.value = completedPhase
             }
         }
     }
 
-    override fun requestRun() {
+    private fun <T> execution(selected: AttackDefinition<T, R>): suspend () -> R {
+        val param = selected.executeParam
+        return { selected.execute(param) }
+    }
+
+    fun requestRun() {
         val owner = withLifecycleLock { requestRunOwner }
         if (owner == null) requestRunNow() else owner(::requestRunNow)
     }
 
     private fun requestRunNow() {
         withLifecycleLock {
-            check(!closed) { "Attack session is closed" }
-            check(providerPreparations.isEmpty()) { "provider preparation is still active" }
-            check(!executed && !running && !runRequested) { "Attack session already owns a run" }
+            check(!closed) { "Attack handle is closed" }
+            check(!executed && !running && !runRequested) { "Attack definition already owns a run" }
             check(job == null || job?.isCompleted == true) { "Attack run is already requested" }
             runRequested = true
             mutablePhase.value = AttackPhase.Running
@@ -317,126 +269,30 @@ class AttackRuntimeHandle<R> internal constructor(
         }
     }
 
-    override suspend fun prepareProvider(pointId: String) {
-        val callerContext = currentCoroutineContext().minusKey(Job)
-        val preparationParent = requireNotNull(providerScope.coroutineContext[Job])
-        val preparation = CoroutineScope(callerContext + preparationParent).async(start = CoroutineStart.LAZY) {
-            prepareProviderNow(pointId)
-        }
-        try {
-            withLifecycleLock {
-                check(!closed && !running && !runRequested) { "provider preparation requires an idle Attack" }
-                providerPreparations += preparation
-            }
-        } catch (failure: Throwable) {
-            preparation.cancel()
-            throw failure
-        }
-        preparation.invokeOnCompletion {
-            withLifecycleLock {
-                providerPreparations.remove(preparation)
-                lifecycleChanged.signalAll()
-            }
-        }
-        preparation.start()
-        try {
-            preparation.await()
-        } catch (cancelled: CancellationException) {
-            preparation.cancel(cancelled)
-            throw cancelled
-        }
-    }
-
-    private suspend fun prepareProviderNow(pointId: String) {
-        val lock = providerLocks.computeIfAbsent(pointId) { Mutex() }
-        lock.withLock {
-            withLifecycleLock {
-                check(!closed && !running) { "provider preparation requires an idle Attack" }
-            }
-            val point = providerPoints.singleOrNull { it.name == pointId }
-                ?: throw IllegalStateException("provider point is not active: $pointId")
-            val opened = withLifecycleLock { openedProviders[pointId] } ?: run {
-                val (reference, definition) = resolveProvider(point)
-                val providerContext = openProviderContext(reference)
-                val created = try {
-                    OpenedProvider(
-                        reference,
-                        definition.resourceType,
-                        definition.open(providerContext),
-                        providerContext,
-                    )
-                } catch (error: Throwable) {
-                    try {
-                        providerContext.close()
-                    } catch (cleanup: Throwable) {
-                        error.addSuppressed(
-                            closeFailure(providerContext, "$pointId/rollback-open-context", cleanup),
-                        )
-                    }
-                    throw error
-                }
-                try {
-                    withLifecycleLock {
-                        check(!closed && !running) { "provider preparation requires an idle Attack" }
-                        check(openedProviders.putIfAbsent(pointId, created) == null) {
-                            "provider point was opened concurrently: $pointId"
-                        }
-                        created
-                    }
-                } catch (error: Throwable) {
-                    created.context.stopAccepting()
-                    (created.provider as? AutoCloseable)?.let { closeable ->
-                        try {
-                            closeable.close()
-                        } catch (cleanup: Throwable) {
-                            error.addSuppressed(
-                                closeFailure(created.context, "$pointId/rollback-provider", cleanup),
-                            )
-                        }
-                    }
-                    try {
-                        created.context.close()
-                    } catch (cleanup: Throwable) {
-                        error.addSuppressed(
-                            closeFailure(created.context, "$pointId/rollback-context", cleanup),
-                        )
-                    }
-                    throw error
-                }
-            }
-            val publisher = PendingResourcePublisher<Any>()
-            @Suppress("UNCHECKED_CAST")
-            (opened.provider as ResourceProvider<Any>).prepare(publisher)
-            withLifecycleLock {
-                check(!closed && !running && !runRequested) { "Attack closed or started during provider preparation" }
-            }
-            val value = requireNotNull(publisher.value) { "provider completed without publishing a resource" }
-            val providerRef = opened.reference
-            val ref = commitErased(resourceLibrary, opened.resourceType, value, providerRef)
-            withLifecycleLock {
-                check(!closed && !running && !runRequested) { "Attack closed or started during provider publication" }
-                session.onResourceSelected(ref)
-            }
-        }
-    }
+    @Composable
+    fun name(): String = definition.name.ifBlank { entry.name }
 
     @Composable
-    fun Content() = definition.Content(this)
+    fun description(): String = definition.description.ifBlank { entry.description }
 
+    @Composable
+    fun Content() {
+        if (phase.collectAsState().value == AttackPhase.Idle) definition.ConfigurationContent() else definition.Content()
+    }
+
+    suspend fun closeAndJoin() = withContext(NonCancellable + Dispatchers.IO) { close() }
+
+    /** Blocking cancellation and cleanup. UI callers use closeAndJoin(). */
     override fun close() {
+        requireBackgroundAttackClose()
         var closeOwner = false
-        var active: Job? = null
-        var providersToCancel: List<Deferred<Unit>> = emptyList()
-        var providersToClose: List<Pair<String, OpenedProvider>> = emptyList()
+        var active = emptyList<Job>()
         lifecycleLock.lock()
         try {
             if (closeComplete) return
             if (!closed) {
                 closed = true
-                providersToClose = openedProviders.entries.map { it.key to it.value }.asReversed()
-                openedProviders.clear()
-                active = job
-                providersToCancel = providerPreparations.toList()
+                active = listOfNotNull(job, executionJob).distinct()
                 closeOwner = true
             }
             if (!closeOwner) {
@@ -448,49 +304,21 @@ class AttackRuntimeHandle<R> internal constructor(
         }
         val failures = ArrayList<Throwable>()
         fun capture(action: () -> Unit) {
-            try {
-                action()
-            } catch (error: Throwable) {
-                failures += error
-            }
+            try { action() } catch (error: Throwable) { failures += error }
         }
         try {
-            providersToCancel.forEach { deferred -> capture { deferred.cancel() } }
-            capture { runBlocking { providersToCancel.joinAll() } }
-            capture {
-                lifecycleLock.lock()
-                try {
-                    while (providerPreparations.isNotEmpty()) lifecycleChanged.awaitUninterruptibly()
-                } finally {
-                    lifecycleLock.unlock()
-                }
-            }
-            capture { providerScope.coroutineContext[Job]?.cancel() }
-            capture { runBlocking { active?.cancelAndJoin() } }
+            active.forEach { it.cancel() }
+            capture { runBlocking { active.joinAll() } }
             capture { scope.coroutineContext[Job]?.cancel() }
-            fun closeOwned(context: ScopedPluginContext, subject: String, close: () -> Unit) {
-                try {
-                    close()
-                } catch (error: Throwable) {
-                    failures += closeFailure(context, subject, error)
-                }
-            }
-            providersToClose.forEach { (pointId, opened) ->
-                opened.context.stopAccepting()
-                (opened.provider as? AutoCloseable)?.let { provider ->
-                    closeOwned(opened.context, "provider/$pointId/instance", provider::close)
-                }
-                closeOwned(opened.context, "provider/$pointId/context", opened.context::close)
-            }
             pluginContext.stopAccepting()
             val attackSubject = "${entry.exactRef.extensionPointId}/${entry.exactRef.extensionId}"
-            (session as? AutoCloseable)?.let { closeOwned(pluginContext, "$attackSubject/session", it::close) }
-            (container as? AutoCloseable)?.let { closeOwned(pluginContext, "$attackSubject/container", it::close) }
-            closeOwned(pluginContext, "$attackSubject/context", pluginContext::close)
-            capture { onClose(this) }
-            if (failures.isNotEmpty()) {
-                throw PluginRuntimeCloseException("Attack session cleanup failed", failures)
+            fun closeOwned(subject: String, close: () -> Unit) {
+                try { close() } catch (error: Throwable) { failures += closeFailure(pluginContext, subject, error) }
             }
+            (container as? AutoCloseable)?.let { closeOwned("$attackSubject/container", it::close) }
+            closeOwned("$attackSubject/context", pluginContext::close)
+            capture { onClose(this) }
+            if (failures.isNotEmpty()) throw PluginRuntimeCloseException("Attack handle cleanup failed", failures)
         } finally {
             withLifecycleLock {
                 closeComplete = true
@@ -501,60 +329,6 @@ class AttackRuntimeHandle<R> internal constructor(
 
     private inline fun <T> withLifecycleLock(action: () -> T): T {
         lifecycleLock.lock()
-        return try {
-            action()
-        } finally {
-            lifecycleLock.unlock()
-        }
+        return try { action() } finally { lifecycleLock.unlock() }
     }
-
-}
-
-private data class OpenedProvider(
-    val reference: ExactExtensionRef,
-    val resourceType: org.lsposed.lsprivilege.plugin.api.ResourceType<*>,
-    val provider: ResourceProvider<*>,
-    val context: ScopedPluginContext,
-)
-
-/** One locale snapshot for the selected backend. */
-internal data class AttackRuntimePresentation(val backend: AttackRuntimeEntry)
-
-private class PendingResourcePublisher<T : Any> : org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProviderScope<T> {
-    var value: T? = null
-        private set
-    override fun publish(value: T) {
-        check(this.value == null) { "provider published more than one resource" }
-        this.value = value
-    }
-}
-
-@Suppress("UNCHECKED_CAST")
-private suspend fun commitErased(
-    library: ResourceLibrary,
-    type: org.lsposed.lsprivilege.plugin.api.ResourceType<*>,
-    value: Any,
-    provider: ExactExtensionRef,
-): ResourceRef<*> = when (
-    val result = (library as? HostManagedResourceLibrary
-        ?: error("Provider ResourceLibrary is not Host-owned")).createFromHost(
-        type as org.lsposed.lsprivilege.plugin.api.ResourceType<Any>,
-        value,
-        type.defaultContract,
-        org.lsposed.lsprivilege.plugin.api.ResourceOrigin.Provider(provider),
-        "application/octet-stream",
-        org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata(),
-    )
-) {
-    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.Committed -> result.record.ref
-    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.Conflict ->
-        error("Provider resource commit conflicted at revision ${result.currentRevision}")
-    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.Missing ->
-        error("Provider resource commit dependency is missing: ${result.resourceId}")
-    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.UnsupportedContract ->
-        error("Provider resource contract is unsupported: ${result.contract}")
-    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.DecodeFailed ->
-        error("Provider resource commit decode failed: ${result.code}")
-    is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.ValidationFailed ->
-        error("Provider resource commit validation failed: ${result.code}")
 }

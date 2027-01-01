@@ -2,7 +2,7 @@
 
 ### Container Transfer 增量（真实 Diagnose 调用链已验证）
 
-原SDK在Operation投影后为标注的suspend成员插入入口分支。原Container捕获owner保留App接收者，worker恢复初始对象编号并在执行协程挂接Transfer桥；class按原对象编号、object按精确定义来源回调。当前仅真实Diagnose增量，Attack／PluginEnv目标接口尚未据此完成。
+原SDK在Operation投影后为标注的suspend成员插入入口分支。原Container捕获owner保留App接收者，worker恢复初始对象编号并在执行协程挂接Transfer桥；class按原对象编号、object按精确定义来源回调。Transfer 基础增量已验证；Attack 接线见下节，PluginEnv 尚未实施。
 
 ```mermaid
 flowchart LR
@@ -16,6 +16,21 @@ flowchart LR
 ```
 
 
+### AttackDefinition 当前接线
+
+Host 已移除 AttackSession／AttackUiScope 和作者 open，选中 definition 在 App 提供无参配置／执行 UI 与 Composable 文本。Host 在 Main 只读取一次 executeParam，原 Container 在 worker 执行捕获的 definition；标注 Transfer 的回调在 App 原实例更新状态。NoTransfer 排除实例字段，worker 副本保留 JVM 默认值；它不控制 object 静态初始化。原 owner 的挂起关闭等待直接执行与请求执行终结后再释放资源。
+
+```mermaid
+flowchart LR
+  UI[App definition / ConfigurationContent与Content] --> Param[Host Main读取一次executeParam]
+  Param --> Container[原Container / worker execute T]
+  Container --> Transfer[原kRPC Transfer回调]
+  Transfer --> UI
+  Plugin[插件显式调用Provider] --> Save[原Resource create / 可选精确provider来源]
+```
+
+App 主链、NoTransfer 和 Provider 精确来源均已真实 Diagnose 通过，证据见 gl-luo.9。PluginEnv 尚未实施，不把此接线当其完成。
+
 <a id="global-current-view"></a>
 
 > **时间视点**：当前工作树；只描述源码中已经存在的结构与行为。活跃计划完成后的目标见[活跃计划最终目标全局 UML](active-plan-target-uml.md#global-active-plan-target-view)。两份图回答不同问题，不互相替代。
@@ -24,7 +39,7 @@ flowchart LR
 >
 ### Manifest 与联网接口增量
 
-唯一 SDK 的 presentation 输入与 KSP 发现的可选 PluginInfo，现已写入同一 plugin.conf；Host 严格解析后沿原精确工厂和捕获 Context 求值。列表和正常详情页共用管理投影及双主题组件。动态展示仅来自已经存在的准备 handle；查看详情不会创建业务实例。AppContainer 已在页面外持有准备 handle，插件 Action 与执行选择器共用精确选择命令，首页订阅同一 session 状态。versionCode 为必填 Long，作者和静态描述必填；运行操作栏经 component 固定在导航栏上方，正文滚动单独避让。此处描述源码接线；已配置域的交互证据见 gl-75t.4，首次安装由统一安装助理确认后接入默认 App 域，精确 caller 留给用户选择。
+唯一 SDK 的 presentation 输入与 KSP 发现的可选 PluginInfo，现已写入同一 plugin.conf；Host 严格解析后沿原精确工厂和捕获 Context 求值。列表和正常详情页共用管理投影及双主题组件。动态展示仅来自已经存在的准备 handle；查看详情不会创建业务实例。AppContainer 已在页面外持有准备 handle，插件 Action 与执行选择器共用精确选择命令，首页订阅同一 definition 状态。versionCode 为必填 Long，作者和静态描述必填；运行操作栏经 component 固定在导航栏上方，正文滚动单独避让。此处描述源码接线；已配置域的交互证据见 gl-75t.4，首次安装由统一安装助理确认后接入默认 App 域，精确 caller 留给用户选择。
 
 ```mermaid
 flowchart LR
@@ -36,11 +51,11 @@ flowchart LR
   Action[插件 Action / 执行选择器] --> Owner[AppContainer 精确选择与运行裁定]
   Domain[原域可见集合与全局启停] --> Action
   Owner --> Handle
-  Handle --> Session[同一 AttackSession 状态]
+  Handle --> Session[同一 AttackDefinition 状态]
   Session --> Home[首页状态卡]
   Handle --> Panel[执行页 PluginRunPanel]
   Conf --> BackendStatic[候选静态 name / description]
-  Handle --> BackendText[后端与配置原实例 / 同一 locale 快照 / 精确静态回退]
+  Handle --> BackendText[后端原实例 / Composable 文本 / 精确静态回退]
   BackendStatic --> BackendView[原候选与已选项投影 / exactRef]
   BackendText --> BackendView
   BackendView --> Action
@@ -109,7 +124,7 @@ flowchart LR
 
 仅构造对象的入口检查构造闭包；显式方法准备覆盖已确定引用，动态未知如实返回诊断。PluginUi 是原 MULTIPLE contribution，不依赖先选 Attack；临时页面选择提交保留持久 Attack caller。页面退出只释放导航持有的普通引用，主题切换由 Compose movableContentOf 保留原导航内容；旧页面仍使用其捕获对象。当前请求选择不自动执行，候选准备失败或需选择时不阻断原有运行项。普通保存关系也按精确 caller／contract 检查；目录不执行 factory，不清除已有选择制造歧义，MULTIPLE 保持原集合。保存中返回后，目录沿原命令锁排在已接受写入之后读取。此处只描述源码接线，管理选择验证见 gl-75t.9，首次默认域缺口仍以 gl-75t.5／gl-75t.8 为准。
 
-> **当前实现截面（源码基线 `cc5a81b4`）**：Android APK 构建以 paths-only `lsprivilege-plugins/index.json` 收录产品选择的 bundled archives；各插件由普通 `PluginManager` installer/runtime 加载。Android `CODE` 由 package Gradle 插件用 D8 转成含 `classes.dex` 的 code-root JAR，并保留 KSP Operation metadata。SDK API 与 Host path 不带 v1/v2 package generation；正式源码没有 `.java` 源码。Host 统一发现 exact Attack、按 exact activation 绑定 Operation/Extension、创建 AttackSession，并通过 `PluginRunController` 给 RunPage 提供统一运行入口。无 activation 且只有一个 eligible Attack 时，bootstrap 自动持久化其 exact default APP_UID activation 并验证后进入 Ready；零个或多个候选时保持 `NoAttackSelected`，由用户明确选择。旧产品 catalog/backend/RunViewModel 与对应 UI 已删除，Payload/Finish 应用选择仍保留。
+> **当前实现截面（源码基线 `cc5a81b4`）**：Android APK 构建以 paths-only `lsprivilege-plugins/index.json` 收录产品选择的 bundled archives；各插件由普通 `PluginManager` installer/runtime 加载。Android `CODE` 由 package Gradle 插件用 D8 转成含 `classes.dex` 的 code-root JAR，并保留 KSP Operation metadata。SDK API 与 Host path 不带 v1/v2 package generation；正式源码没有 `.java` 源码。Host 统一发现 exact Attack、按 exact activation 绑定 Operation/Extension、持有 AttackDefinition，并通过 `PluginRunController` 给 RunPage 提供统一运行入口。无 activation 且只有一个 eligible Attack 时，bootstrap 自动持久化其 exact default APP_UID activation 并验证后进入 Ready；零个或多个候选时保持 `NoAttackSelected`，由用户明确选择。旧产品 catalog/backend/RunViewModel 与对应 UI 已删除，Payload/Finish 应用选择仍保留。
 >
 > App UID 执行由 `LSPrivilegeApp` 显式注入 `AppUidPluginRunLauncher`：`FrozenRunSnapshot` 经 `PreparedPluginRun` 转成冻结标准 Feature/domain descriptor、只读输入与独立 callable 对象图，随后通过 `IRunHost.prepareExecution` 交给 `:flowhost`；execution 与日志使用同一个 composite KRPC transport。停止请求沿 KRPC `Cancel` 交给插件协作清理。收到业务 terminal 后，Host 请求关闭、等待日志收尾并关闭 transport、destroy/unbind、观察 worker 退出；收尾故障只记 Host warning 并隔离存活 worker，不改写已收到的插件结果。JVM Host fixtures 显式选择本地 launcher。Marker recovery 按当前恢复路径实现。
 >

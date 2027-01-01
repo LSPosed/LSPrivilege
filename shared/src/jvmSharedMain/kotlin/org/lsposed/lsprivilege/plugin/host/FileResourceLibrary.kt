@@ -278,7 +278,7 @@ internal class FileResourceLibrary(
         type,
         request.value,
         request.contract ?: type.defaultContract,
-        ResourceOrigin.UserCreated,
+        request.provider?.let { ResourceOrigin.Provider(it) } ?: ResourceOrigin.UserCreated,
         request.mediaType,
         request.display,
     )
