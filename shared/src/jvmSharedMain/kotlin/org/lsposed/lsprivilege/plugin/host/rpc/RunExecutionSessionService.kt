@@ -44,6 +44,7 @@ internal class RunExecutionSessionService(
             executeClaimed = true
         }
         val pending = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>>()
+        val transfers = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerExecutionResult>>()
         val nextId = java.util.concurrent.atomic.AtomicLong()
         val transportEnded = java.util.concurrent.atomic.AtomicBoolean()
         val initialGraph = kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>()
@@ -66,7 +67,7 @@ internal class RunExecutionSessionService(
                         }
                         is RunHostCommand.GraphPart -> {
                             if (command.id == 0L && cancelledBeforeStart) return@collect
-                            if (command.id != 0L && !pending.containsKey(command.id)) {
+                            if (command.id != 0L && !pending.containsKey(command.id) && !transfers.containsKey(command.id)) {
                                 graphs.discard(command.id)
                                 send(WorkerEvent.GraphAcknowledgement(command.id, command.part.sequence))
                                 return@collect
@@ -83,18 +84,52 @@ internal class RunExecutionSessionService(
                                 response.completeExceptionally(org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(command.failure))
                             } else response.complete(graphs.take(command.id))
                         } ?: graphs.discard(command.id)
+                        is RunHostCommand.TransferReply -> transfers[command.id]?.let { response ->
+                            synchronized(response) {
+                                if (transfers[command.id] !== response || response.isCompleted) graphs.discard(command.id)
+                                else if (command.failure != null) response.completeExceptionally(
+                                    org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure(command.failure))
+                                else {
+                                    val result = requireNotNull(command.result) { "Missing Transfer response" }
+                                    response.complete(RunExecutionWireCodec.result(result, if (result.hasValue) graphs.take(command.id) else null))
+                                }
+                            }
+                        } ?: graphs.cancel(command.id)
                     }
                 }
             } finally {
                 transportEnded.set(true)
                 initialGraph.cancel()
                 pending.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Resource transport ended")) }
+                transfers.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Transfer transport ended")) }
                 requestStop()
             }
         }
         var runSession: PluginRunSession? = null
         try {
-            runSession = openSession(request, initialGraph.await()) { graphId, contextId, operation, arguments ->
+            runSession = openSession(request, initialGraph.await(), transfer = { target, arguments ->
+                check(!transportEnded.get()) { "Container Transfer transport ended" }
+                val id = nextId.incrementAndGet()
+                val response = kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerExecutionResult>()
+                transfers[id] = response
+                try {
+                    check(!transportEnded.get()) { "Container Transfer transport ended" }
+                    graphs.send(id, arguments)
+                    send(WorkerEvent.TransferRequest(id, target))
+                    response.await()
+                } finally {
+                    val cancelled = synchronized(response) {
+                        transfers.remove(id, response)
+                        (!response.isCompleted).also {
+                            if (it) { response.cancel(); graphs.cancel(id) } else graphs.discard(id)
+                        }
+                    }
+                    if (cancelled && !transportEnded.get()) {
+                        // The cancelled call releases its ACK wait immediately; control delivery stays on the existing stream.
+                        launch { send(WorkerEvent.TransferCancel(id)) }
+                    }
+                }
+            }) { graphId, contextId, operation, arguments ->
                 check(!transportEnded.get()) { "Container storage transport ended" }
                 val id = nextId.incrementAndGet()
                 val response = kotlinx.coroutines.CompletableDeferred<org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph>()
@@ -125,6 +160,7 @@ internal class RunExecutionSessionService(
         } finally {
             transportEnded.set(true)
             pending.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Container execution ended")) }
+            transfers.values.forEach { it.cancel(kotlinx.coroutines.CancellationException("Container execution ended")) }
             runSession?.requestStop()
             withContext(NonCancellable) { commandJob.cancelAndJoin() }
             graphs.close()
@@ -133,6 +169,7 @@ internal class RunExecutionSessionService(
 
     private fun openSession(request: RunExecuteRequest,
         graph: org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph,
+        transfer: suspend (org.lsposed.lsprivilege.plugin.host.ContainerTransferTarget, org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph) -> org.lsposed.lsprivilege.plugin.host.ContainerExecutionResult,
         storage: suspend (Int, String, String, org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph) -> org.lsposed.lsprivilege.plugin.host.ContainerObjectGraph,
     ): PluginRunSession {
         val openingCompletion = synchronized(this) {
@@ -141,7 +178,7 @@ internal class RunExecutionSessionService(
         }
         val opened = try {
             require(request.runId == workspace.runId) { "run execution RPC runId mismatch" }
-            val invocation = FrozenContainerInvocation(graph, resourceStorage = storage)
+            val invocation = FrozenContainerInvocation(graph, resourceStorage = storage, transfer = transfer)
             val runtime = prepareExecution(workspace, invocation)
             require(runtime.workspace === workspace) { "Prepared execution owns a different workspace" }
             if (

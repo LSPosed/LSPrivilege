@@ -62,6 +62,7 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
         }
     private fun origin(id: Int): PluginRuntimeSet = origins[id] ?: error("Missing captured runtime graph: $id")
     private val hostLoader = ContainerGraphCodec::class.java.classLoader
+    private var originalReferences: Map<Int, Any> = emptyMap()
     private var writingServices: java.util.IdentityHashMap<Any, ContainerGraphServiceBinding>? = null
     private var writtenServiceBindings: LinkedHashMap<Int, ContainerGraphServiceBinding>? = null
     private var readingServiceBindings: Map<Int, ContainerGraphServiceBinding>? = null
@@ -95,19 +96,21 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
         if (failure.isNotEmpty()) throw PluginRuntimeCloseException("Container payload owners failed to close", failure)
     }
 
-    internal fun transferCapturedServiceOwner(): ContainerCapturedServiceOwner? {
-        if (origins.isEmpty() && writingServices.isNullOrEmpty()) return null
+    internal fun transferCapturedServiceOwner(callerContext: kotlin.coroutines.CoroutineContext): ContainerCapturedServiceOwner? {
+        if (origins.isEmpty() && writingServices.isNullOrEmpty() && originalReferences.isEmpty()) return null
         // Freeze the source view now; worker storage requests must not initialize Host plugin codecs.
         writingServices?.keys?.filterIsInstance<org.lsposed.lsprivilege.plugin.api.PluginContext>()?.forEach { it.resourceLibrary }
         val retained = writingServices?.entries?.associate { it.value.id to it.key }.orEmpty()
         originalServices = writingServices?.entries?.map { it.value to it.key }.orEmpty()
         writingServices = null
-        return ContainerCapturedServiceOwner(capturedOrigins(), retained, writtenServiceBindings.orEmpty().toMap(), capturedReferences.toList()) {
+        val receivers = originalReferences.also { originalReferences = emptyMap() }
+        return ContainerCapturedServiceOwner(capturedOrigins(), retained, writtenServiceBindings.orEmpty().toMap(), capturedReferences.toList(),
+            receivers, callerContext) {
                 id, payload -> dynamicPayloads[id] = payload.retainForContainer()
         }
     }
 
-    fun encode(value: Any?): ContainerObjectGraph {
+    fun encode(value: Any?, captureReferences: Boolean = false): ContainerObjectGraph {
         writingServices = java.util.IdentityHashMap()
         writtenServiceBindings = linkedMapOf()
         nextServiceId = 1
@@ -121,15 +124,26 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
                 return kryo.register(type, kryo.getDefaultSerializer(type), id)
             }
         }
-        val kryo = configured(resolver)
+        val references = linkedMapOf<Int, Any>()
+        val kryo = configured(resolver, object : MapReferenceResolver() {
+            override fun addWrittenObject(value: Any): Int = super.addWrittenObject(value).also {
+                if (captureReferences) references[it] = value
+            }
+        })
         val bytes = Output(4096, -1).use { output -> kryo.writeClassAndObject(output, value); output.toBytes() }
+        if (captureReferences) originalReferences = references.toMap()
         return ContainerObjectGraph(types.toList(), bytes, writtenServiceBindings!!.values.toList())
     }
 
-    fun decode(graph: ContainerObjectGraph): Any? {
+    fun decode(graph: ContainerObjectGraph, restoredReferences: java.util.IdentityHashMap<Any, Int>? = null): Any? {
         require(graph.services.map { it.id }.distinct().size == graph.services.size) { "Duplicate Container service ID" }
         readingServiceBindings = graph.services.associateBy(ContainerGraphServiceBinding::id)
-        val kryo = configured(DefaultClassResolver())
+        val kryo = configured(DefaultClassResolver(), object : MapReferenceResolver() {
+            override fun setReadObject(id: Int, value: Any) {
+                super.setReadObject(id, value)
+                restoredReferences?.put(value, id)
+            }
+        })
         require(graph.types.map { it.id }.distinct().size == graph.types.size) { "Duplicate Container type ID" }
         require(graph.types.map { Triple(it.graphId, it.source, it.name) }.distinct().size == graph.types.size) { "Duplicate Container type identity" }
         graph.types.forEach { entry ->
@@ -158,6 +172,12 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
         require(graphId == 0) { "Host type has a plugin graph identity" }
         Class.forName(name, false, hostLoader)
     } else origin(graphId).modules.resolveType(source, name)
+
+    internal fun transferType(type: Class<*>): ContainerGraphType = classSource(type).let {
+        ContainerGraphType(0, it.second, type.name, it.first)
+    }
+
+    internal fun transferType(type: ContainerGraphType): Class<*> = resolveType(type.graphId, type.source, type.name)
 
     private fun writeType(output: Output, type: kotlin.reflect.KType) {
         val klass = (type.classifier as? kotlin.reflect.KClass<*>)?.javaObjectType
@@ -199,7 +219,7 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
         require(prior == null || prior == identity) { "Container Context identity was rebound to different frozen data" }
     }
 
-    private fun configured(resolver: DefaultClassResolver): Kryo = Kryo(resolver, MapReferenceResolver()).apply {
+    private fun configured(resolver: DefaultClassResolver, referenceResolver: MapReferenceResolver): Kryo = Kryo(resolver, referenceResolver).apply {
         isRegistrationRequired = false
         references = true
         instantiatorStrategy = DefaultInstantiatorStrategy(StdInstantiatorStrategy())

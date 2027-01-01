@@ -1,5 +1,21 @@
 # 当前状态全局 UML（**当前工作树权威视图**）
 
+### Container Transfer 增量（真实 Diagnose 调用链已验证）
+
+原SDK在Operation投影后为标注的suspend成员插入入口分支。原Container捕获owner保留App接收者，worker恢复初始对象编号并在执行协程挂接Transfer桥；class按原对象编号、object按精确定义来源回调。当前仅真实Diagnose增量，Attack／PluginEnv目标接口尚未据此完成。
+
+```mermaid
+flowchart LR
+  Mark[Transfer suspend成员] --> Build[原SDK入口改写 / D8]
+  Build --> Worker[原Container worker / 协程桥]
+  Worker --> Rpc[原kRPC运行双向流 / Transfer消息]
+  Rpc --> Owner[原捕获owner / 精确App接收对象]
+  Owner --> Body[App原方法体 / 挂起恢复]
+  Body --> Rpc
+  Cancel[原运行或单call取消] --> Rpc
+```
+
+
 <a id="global-current-view"></a>
 
 > **时间视点**：当前工作树；只描述源码中已经存在的结构与行为。活跃计划完成后的目标见[活跃计划最终目标全局 UML](active-plan-target-uml.md#global-active-plan-target-view)。两份图回答不同问题，不互相替代。

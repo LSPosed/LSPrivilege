@@ -60,6 +60,9 @@ class PreparedPluginRun private constructor(
 
     internal fun cancelStorageWork() { executionServiceOwner?.cancelStorageWork() }
 
+    internal suspend fun transfer(target: ContainerTransferTarget, arguments: ContainerObjectGraph): ContainerExecutionResult =
+        requireNotNull(executionServiceOwner) { "Container Transfer owner has ended" }.transfer(target, arguments)
+
     @Synchronized
     fun closePhysical() {
         if (physicalClosed) return

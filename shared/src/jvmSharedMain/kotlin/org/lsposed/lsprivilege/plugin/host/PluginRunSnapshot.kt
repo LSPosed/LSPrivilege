@@ -53,6 +53,7 @@ internal data class FrozenContainerInvocation(
     val graph: ContainerObjectGraph,
     val serviceOwner: ContainerCapturedServiceOwner? = null,
     val resourceStorage: (suspend (Int, String, String, ContainerObjectGraph) -> ContainerObjectGraph)? = null,
+    val transfer: (suspend (ContainerTransferTarget, ContainerObjectGraph) -> ContainerExecutionResult)? = null,
 )
 
 internal class FrozenPhysicalRunPreparation(
@@ -180,10 +181,10 @@ class PluginRunCoordinator internal constructor(
         object : org.lsposed.lsprivilege.plugin.api.Container {
             override suspend fun <R> execute(block: suspend () -> R): R {
                 ContainerGraphCodec(runtime).use { codec ->
-                    val graph = try { codec.encode(block) } catch (failure: Throwable) {
+                    val graph = try { codec.encode(block, captureReferences = true) } catch (failure: Throwable) {
                         throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container capture failed", failure)
                     }
-                    val serviceOwner = try { codec.transferCapturedServiceOwner() } catch (failure: Throwable) {
+                    val serviceOwner = try { codec.transferCapturedServiceOwner(kotlinx.coroutines.currentCoroutineContext()) } catch (failure: Throwable) {
                         throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("Container source Resource view capture failed", failure)
                     }
                     val snapshot = try {

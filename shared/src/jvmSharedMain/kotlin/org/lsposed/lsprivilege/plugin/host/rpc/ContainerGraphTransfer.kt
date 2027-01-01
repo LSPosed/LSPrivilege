@@ -31,16 +31,20 @@ internal class ContainerGraphTransfer(
     private val sendAcknowledgement: suspend (Long, Int) -> Unit,
 ) : AutoCloseable {
     private val acknowledgements = ConcurrentHashMap<Pair<Long, Int>, CompletableDeferred<Unit>>()
-    private val receiving = HashMap<Long, Assembly>()
+    private val receiving = ConcurrentHashMap<Long, Assembly>()
+    private val cancelled = ConcurrentHashMap.newKeySet<Long>()
+    @Volatile private var closed = false
 
     suspend fun send(id: Long, graph: ContainerObjectGraph) {
         val header = Json.encodeToString(ContainerGraphHeader(graph.types, graph.services)).encodeToByteArray()
         var sequence = 0
         suspend fun part(bytes: ByteArray, isHeader: Boolean, last: Boolean) {
+            checkActive(id)
             val key = id to sequence
             val acknowledgement = CompletableDeferred<Unit>()
             check(acknowledgements.putIfAbsent(key, acknowledgement) == null) { "Duplicate outgoing graph part" }
             try {
+                checkActive(id)
                 sendPart(id, ContainerGraphPart(sequence++, header.size, graph.bytes.size, isHeader, bytes, last))
                 acknowledgement.await()
             } finally { acknowledgements.remove(key) }
@@ -65,27 +69,44 @@ internal class ContainerGraphTransfer(
 
     suspend fun receive(id: Long, part: ContainerGraphPart) {
         require(part.bytes.size <= PART_BYTES) { "Oversized Container graph part" }
-        val assembly = receiving.getOrPut(id) {
-            require(part.sequence == 0 && part.headerLength > 0 && part.bodyLength >= 0)
-            Assembly(part.headerLength, part.bodyLength)
+        synchronized(receiving) {
+            if (!closed && id !in cancelled) {
+                val assembly = receiving.getOrPut(id) {
+                    require(part.sequence == 0 && part.headerLength > 0 && part.bodyLength >= 0)
+                    Assembly(part.headerLength, part.bodyLength)
+                }
+                assembly.accept(part)
+            }
         }
-        assembly.accept(part)
         sendAcknowledgement(id, part.sequence)
     }
 
-    fun take(id: Long): ContainerObjectGraph {
+    fun take(id: Long): ContainerObjectGraph = synchronized(receiving) {
         val assembly = checkNotNull(receiving.remove(id)) { "Missing received Container graph" }
         check(assembly.complete) { "Container graph is incomplete" }
         val header = Json.decodeFromString<ContainerGraphHeader>(assembly.header.decodeToString())
-        return ContainerObjectGraph(header.types, assembly.body, header.services)
+        ContainerObjectGraph(header.types, assembly.body, header.services)
     }
 
-    fun discard(id: Long) { receiving.remove(id) }
+    fun discard(id: Long) { synchronized(receiving) { receiving.remove(id) } }
+
+    fun cancel(id: Long) {
+        synchronized(receiving) { cancelled += id; receiving.remove(id) }
+        acknowledgements.filterKeys { it.first == id }.values.forEach { it.cancel() }
+    }
+
+    fun isCancelled(id: Long): Boolean = id in cancelled
+
+    private fun checkActive(id: Long) {
+        if (closed || id in cancelled) throw kotlinx.coroutines.CancellationException("Container graph request cancelled: $id")
+    }
 
     override fun close() {
+        closed = true
         acknowledgements.values.forEach { it.cancel() }
         acknowledgements.clear()
-        receiving.clear()
+        synchronized(receiving) { receiving.clear() }
+        cancelled.clear()
     }
 
     private class Assembly(headerLength: Int, bodyLength: Int) {

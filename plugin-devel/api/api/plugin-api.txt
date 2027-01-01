@@ -2185,6 +2185,12 @@ TYPE org.lsposed.lsprivilege.plugin.api.StableExtensionRef class public final
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
+TYPE org.lsposed.lsprivilege.plugin.api.Transfer annotation public abstract
+  IMPLEMENTS java.lang.annotation.Annotation
+  KOTLIN_CTOR():typeParameters=[]
+  KOTLIN_ANNOTATION_RETENTION CLASS
+  KOTLIN_ANNOTATION_TARGETS METHOD
+
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition interface public abstract
   METHOD public abstract java.lang.String getId()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.ResourceType<T> getResourceType()

@@ -27,6 +27,20 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.container", domains = [ExecutionDomain.APP_UID])
 class DiagnoseContainer(private val context: PluginContext) {
+    fun newTransferProbe(token: String): Any = DiagnoseTransferProbe(token)
+
+    fun resetTransferObject() = DiagnoseTransferSingleton.reset()
+
+    fun transferObjectFacts(): List<Int> = listOf(System.identityHashCode(DiagnoseTransferSingleton), DiagnoseTransferSingleton.calls)
+
+    suspend fun verifyTransfer(container: Container, probe: Any, wait: Boolean): List<String> {
+        val original = probe as DiagnoseTransferProbe
+        return container.execute {
+            val result = original.work(wait)
+            if (wait) result else result + DiagnoseTransferSingleton.report()
+        }
+    }
+
     suspend fun checkSharedDirectoryIsolation() {
         check(context.settings.data.first()[androidx.datastore.preferences.core.intPreferencesKey("shared.count")] == null)
         check(!Files.exists(context.storage.resolveData("shared-final.bin")))

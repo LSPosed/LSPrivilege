@@ -152,6 +152,7 @@ internal fun prepareAndroidContainerExecution(
     val origins = linkedMapOf<Int, PluginRuntimeSet>()
     val payloads = linkedMapOf<String, ContainerFrozenPayload>()
     val codec = ContainerGraphCodec(deliveredPayloads = payloads, origins = origins)
+    val receiverReferences = java.util.IdentityHashMap<Any, Int>()
     fun closeExecution() {
         val failures = arrayListOf<Throwable>()
         runCatching(codec::close).onFailure(failures::add)
@@ -177,7 +178,7 @@ internal fun prepareAndroidContainerExecution(
         }
         origins.values.forEach { it.containerPayloads.putAll(payloads) }
         @Suppress("UNCHECKED_CAST")
-        (codec.decode(invocation.graph) as? (suspend () -> Any?))
+        (codec.decode(invocation.graph, receiverReferences) as? (suspend () -> Any?))
             ?: error("Container payload is not a suspend function")
     } catch (failure: Throwable) {
         runCatching(::closeExecution).onFailure(failure::addSuppressed)
@@ -190,7 +191,14 @@ internal fun prepareAndroidContainerExecution(
         try {
             if (stop.get()) throw kotlinx.coroutines.CancellationException("Container was cancelled before execution")
             val result = try {
-                block()
+                kotlinx.coroutines.withContext(org.lsposed.lsprivilege.plugin.api.internal.TransferRuntime.Element { receiver, owner, name, descriptor, arguments ->
+                    val target = codec.transferTarget(receiver, owner, name, descriptor, receiverReferences)
+                    ContainerGraphCodec(deliveredPayloads = payloads, origins = LinkedHashMap(origins)).use { wire ->
+                        val outcome = requireNotNull(invocation.transfer) { "Container Transfer connector is unavailable" }
+                            .invoke(target, wire.encode(arguments))
+                        transferValue(wire, outcome)
+                    }
+                }) { block() }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 return@PluginRunRuntime ContainerExecutionResult(ContainerExecutionResult.Kind.CANCELLED, null, cancelled.message)
             } catch (body: Throwable) {

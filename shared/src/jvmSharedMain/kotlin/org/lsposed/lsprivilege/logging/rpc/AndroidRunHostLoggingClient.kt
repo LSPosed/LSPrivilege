@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 sealed interface PluginRunRemoteCommand {
     data object Cancel : PluginRunRemoteCommand
@@ -46,6 +47,7 @@ class AndroidRunHostLoggingClient(
         }
         val inputJob = launch { graphs.send(0L, run.invocation.graph) }
         val storageJobs = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
+        val transferJobs = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
         try {
             client.execution.execute(RunExecuteRequest(run.runId), outbound.receiveAsFlow()).collect { event ->
                 when (event) {
@@ -67,6 +69,40 @@ class AndroidRunHostLoggingClient(
                         job.start()
                     }
                     is WorkerEvent.StorageCancel -> { storageJobs.remove(event.id)?.cancel(); graphs.discard(event.id) }
+                    is WorkerEvent.TransferRequest -> {
+                        if (graphs.isCancelled(event.id)) return@collect
+                        val arguments = graphs.take(event.id)
+                        val job = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                            var replied = false
+                            try {
+                                val result = run.transfer(event.target, arguments)
+                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                result.value?.let { graphs.send(event.id, it) }
+                                outbound.send(RunHostCommand.TransferReply(event.id, RunExecutionWireCodec.result(result)))
+                                replied = true
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                outbound.send(RunHostCommand.TransferReply(event.id,
+                                    org.lsposed.lsprivilege.plugin.host.rpc.ContainerResultWire(
+                                        org.lsposed.lsprivilege.plugin.host.ContainerExecutionResult.Kind.CANCELLED,
+                                        false, cancelled.message, emptyList())))
+                                replied = true
+                            }
+                            catch (failure: Throwable) {
+                                outbound.send(RunHostCommand.TransferReply(event.id, null, failure.stackTraceToString()))
+                                replied = true
+                            } finally {
+                                if (replied) graphs.discard(event.id) else graphs.cancel(event.id)
+                            }
+                        }
+                        check(transferJobs.putIfAbsent(event.id, job) == null) { "Duplicate Transfer request" }
+                        job.invokeOnCompletion { transferJobs.remove(event.id, job) }
+                        job.start()
+                    }
+                    is WorkerEvent.TransferCancel -> {
+                        graphs.cancel(event.id)
+                        transferJobs.remove(event.id)?.cancel()
+                    }
                     is WorkerEvent.Started -> send(PluginRunRemoteEvent.Started(event.runId))
                     is WorkerEvent.Terminal -> {
                         val graph = if (event.terminal.result?.hasValue == true) graphs.take(0L) else null
@@ -79,6 +115,7 @@ class AndroidRunHostLoggingClient(
             inputJob.cancel()
             run.cancelStorageWork()
             storageJobs.values.forEach { it.cancel() }
+            transferJobs.values.forEach { it.cancel() }
             outbound.close()
             graphs.close()
         }

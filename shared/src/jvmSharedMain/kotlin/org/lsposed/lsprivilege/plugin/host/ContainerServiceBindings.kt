@@ -26,9 +26,13 @@ class ContainerCapturedServiceOwner internal constructor(
     servicesById: Map<Int, Any>,
     bindings: Map<Int, ContainerGraphServiceBinding>,
     references: List<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>,
+    receivers: Map<Int, Any>,
+    callerContext: kotlin.coroutines.CoroutineContext,
     private val retainForResult: (String, ContainerFrozenPayload) -> Unit,
 ) : AutoCloseable {
     @Volatile private var retained = servicesById.toMap()
+    @Volatile private var receivers = receivers.toMap()
+    private var callerContext = callerContext.minusKey(Job).minusKey(org.lsposed.lsprivilege.plugin.api.internal.TransferRuntime.Key)
     private var artifactAuthorities = bindings.values.mapNotNull { binding ->
         when (val value = retained[binding.id]) {
             is PluginContext -> ({ value.artifacts })
@@ -67,6 +71,25 @@ class ContainerCapturedServiceOwner internal constructor(
             }.toMap() }
             captured
         }
+
+    internal suspend fun transfer(target: ContainerTransferTarget, arguments: ContainerObjectGraph): ContainerExecutionResult {
+        check(!storageEnded.get()) { "Container Transfer transport ended" }
+        return withContext(callerContext) {
+            ContainerGraphCodec(origins = LinkedHashMap(origins)).use { codec ->
+                val receiverType = codec.transferType(target.receiverType)
+                val receiver = if (target.receiverId != null) receivers[target.receiverId]
+                    ?: throw RunInfrastructureFailure("TransferReceiverMissing: ${target.receiverId}")
+                else transferSingleton(receiverType)
+                    ?: throw RunInfrastructureFailure("TransferSingletonMissing: ${receiverType.name}")
+                require(receiver.javaClass === receiverType) { "TransferReceiverTypeMismatch: ${receiverType.name}" }
+                val owner = codec.transferType(target.ownerType)
+                val args = codec.decode(arguments) as? Array<*>
+                    ?: throw RunInfrastructureFailure("TransferArgumentsInvalid: ${target.method}")
+                @Suppress("UNCHECKED_CAST")
+                transferOutcome(codec) { invokeTransfer(receiver, owner, target.method, target.descriptor, args as Array<Any?>) }
+            }
+        }
+    }
 
     internal suspend fun storage(graphId: Int, contextId: String, operation: String, arguments: ContainerObjectGraph,
         scope: CoroutineScope): ContainerObjectGraph {
@@ -200,7 +223,8 @@ class ContainerCapturedServiceOwner internal constructor(
         readers.clear()
         payloads.values.forEach { runCatching(it::close).onFailure(failures::add) }
         payloads.clear()
-        retained = emptyMap(); authorities = emptyMap(); artifactAuthorities = emptyMap(); revisions = emptyMap(); origins = emptyMap()
+        retained = emptyMap(); receivers = emptyMap(); callerContext = kotlin.coroutines.EmptyCoroutineContext
+        authorities = emptyMap(); artifactAuthorities = emptyMap(); revisions = emptyMap(); origins = emptyMap()
         if (failures.isNotEmpty()) throw PluginRuntimeCloseException("Container content owners failed to close", failures)
     }
 }

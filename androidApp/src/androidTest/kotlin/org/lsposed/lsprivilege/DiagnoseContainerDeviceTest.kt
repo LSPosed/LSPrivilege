@@ -247,7 +247,6 @@ class DiagnoseContainerDeviceTest {
                             check(handle.infrastructureFailure == null) { "${handle.infrastructureFailure}" }
                             val delivered = handle.outcome
                                 ?: error("Diagnose must deliver its real business result: ${handle.outcome}")
-                            val session = handle.session
                             val report = session.javaClass.getMethod("getReport").invoke(session) as androidx.compose.runtime.State<*>
                             org.junit.Assert.assertSame(delivered, report.value)
                             val closeCalls = session.javaClass.getMethod("getCloseCalls")
