@@ -231,7 +231,7 @@ Host 在自己的 Composition 中读取已选实例的 name／description；插�
 
 **作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“插件级Context与无参PluginEnv”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力保留；Host 捕获选中 definition 与一次读取的 T，通过普通 lambda 在 worker 执行，原 App 实例继续供 UI 使用。未标注字段只修改 worker 副本，App 业务状态通过 @Container.Callback 原实例方法更新，不假装共享内存。
 
-**插件级Context与无参PluginEnv（最新用户批准方向；仅设计）。** 入口统一命名为`PluginEnv`，不保留旧名别名或转发包装。 同一捕获环境、同一隔离域、同一精确插件共用一个Context；不同Operation／contribution不再创建独立Host环境。精确插件沿既有安装／feature身份确定，不按显示名、裸包名或versionName合并。同一插件的不同模块共用插件级Context；模块来源仍精确保留。删除发布项级configuration及选择记录：后端业务配置归实例，其他业务配置由作者自行持有或存入原Settings／Storage；不另建插件配置JSON管理协议。合同选择键缩为域＋精确请求插件＋合同，必要时保留现有精确provider限定；同插件各入口共用该选择，不因选择入口不同变更Context。旧按caller发布项选择和传binding／owner的候选被本节取代。
+**插件级Context与无参PluginEnv（用户已批准实施）。** 入口统一命名为`PluginEnv`，不保留旧名别名或转发包装。 同一捕获环境、同一隔离域、同一精确插件共用一个Context；不同Operation／contribution不再创建独立Host环境。精确插件沿既有安装／feature身份确定，不按显示名、裸包名或versionName合并。同一插件的不同模块共用插件级Context；模块来源仍精确保留。删除发布项级configuration及选择记录：后端业务配置归实例，其他业务配置由作者自行持有或存入原Settings／Storage；不另建插件配置JSON管理协议。合同选择键缩为域＋精确请求插件＋合同，必要时保留现有精确provider限定；同插件各入口共用该选择，不因选择入口不同变更Context。旧按caller发布项选择和传binding／owner的候选被本节取代。
 
 **保留按入口检查。** 发布项和方法仍用于声明身份、构造依赖、引用事实及prepareEntry，不把这些精确元数据删除。检查本次入口实际需要的合同，读取插件级统一选择；不把插件所有入口的依赖并成强制启动条件。动态resolve走同一冻结插件选择，缺失／歧义仍沿原Host准备／选择流程；未使用合同不提前拦其他功能。不同入口的实际类型要求分别核验，一个入口不兼容不制造另一套Context或静默重选。跨插件仍各用自己的选择，依赖插件代码不会因被别的插件调用就取得调用者Context。旧持久记录若同插件同合同存在不同选择，不能取第一条或静默覆盖，需沿原选择入口提示重新选择；过时发布项配置不自动搬成插件业务配置。
 
@@ -245,7 +245,7 @@ SDK在每个使用Host能力的代码模块生成一个很薄的PluginEnv入口�
 
 **启动与worker顺序。** 模块图／声明检查仍不访问业务Host服务；生成provider元数据与构造执行保持分离。原捕获runtime及插件级Context入口就绪后，才允许业务factory、object初始化或插件代码运行。Context可按需创建，但其固定来源必须已绑定；未就绪访问明确失败，绝不降级为App默认或当前选中插件。Container恢复时，先按既有冻结载体重建精确模块图、域、插件选择和服务路径并绑定loader，再恢复／执行业务对象与lambda；lambda即使仅静态调用PluginEnv而没有显式捕获Context，也须从其类来源保留相应插件环境。原载体若未携带所需插件级服务事实，原位补齐，不能依赖静态字段序列化或worker安装目录。这个顺序是待实施接线，当前containerOrigin指针本身不算已完成。
 
-**模块服务不冒充插件身份。** 现有PluginContext.module、files以及本地化资源读取存在模块来源，不能为多模块插件随意选第一个模块。共享Context负责插件身份、统一绑定和插件级服务；精确模块身份／模块文件等经同一个生成入口的PluginEnv.module访问（薄模块视图，复用原模块服务）。实施时逐项迁移原模块来源服务，保持文件、存储路径及资源解析语义，不合并同名资源，不新增资源发现器；仅模块来源不同不产生不同Operation选择或发布项配置。作者自己的本地化仍可直接使用Compose资源。此拆分是公开API待实施变更，不宣称现有PluginContext已是纯插件级。
+**模块服务不冒充插件身份。** 现有PluginContext.module、files以及本地化资源读取存在模块来源，不能为多模块插件随意选第一个模块。共享Context负责插件身份、统一绑定和插件级服务；精确模块身份、模块文件、本地化、Settings／Storage 及原带模块来源的 logger 经同一个生成入口的 PluginEnv.module 访问（薄模块视图，复用原模块服务）。模块存储路径与日志来源保持不变，不为共享 Context 虚构首模块或扩展日志模型。实施时逐项迁移原模块来源服务，保持文件、存储路径及资源解析语义，不合并同名资源，不新增资源发现器；仅模块来源不同不产生不同Operation选择或发布项配置。作者自己的本地化仍可直接使用Compose资源。此拆分是公开API待实施变更，不宣称现有PluginContext已是纯插件级。
 
 ```kotlin
 // 目标API，尚未实施。SDK生成本模块PluginEnv，IDE导入即可。
@@ -254,7 +254,7 @@ SDK在每个使用Host能力的代码模块生成一个很薄的PluginEnv入口�
 class ExampleBackend : AttackDefinition<ExampleInput, String> {
     // 名称、状态、两个无参UI见下方完整示例。
     override suspend fun execute(param: ExampleInput): String {
-        PluginEnv.context.logger("ExampleBackend").info("Starting")
+        PluginEnv.module.logger("ExampleBackend").info("Starting")
         return param.text.uppercase()
     }
 }
@@ -347,7 +347,7 @@ class ExampleBackend : AttackDefinition<ExampleInput, String> {
     }
 
     override suspend fun execute(param: ExampleInput): String {
-        PluginEnv.context.logger("ExampleBackend").info("Starting")
+        PluginEnv.module.logger("ExampleBackend").info("Starting")
         return param.text.uppercase().also { result = it }
     }
 
