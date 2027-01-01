@@ -129,7 +129,7 @@
 
 versionCode 按用户最新裁定为必填 Long，统一决定升级／降级，versionName 只展示；不参与 contract 兼容判定。PluginManifest 改名 PluginInfo，仅提供 i18n；实现存在时 UI 用其展示文本，没有实现才用 manifest 静态信息。SDK 共享合同见[父合同](../felix-connect-plugin-runtime/design.md#host-ui-contracts)，不保留可选字段及 release.version 排序旧规则。
 
-“运行环境”组展示当前Host范围、执行域、locale及是否已有精确Context。仅有静态信息时明确“尚未准备运行环境”，不为看详情创建AttackSession、不枚举业务实例、不触发冲突。已有Context时显示其实际绑定版本与可用服务名称；Settings／Storage正文、用户文件、密钥不展示；调试摘要放展开项，不默认显示内部图或路径。不新增隔离域Tab。
+“运行环境”组沿上述披露范围，只展示已有精确 Context 的 domain、UID、module、locale；domain 是 Host 范围标识，不充当执行域。仅有静态信息时明确“尚未准备运行环境”，不为看详情创建 AttackSession、不枚举业务实例、不触发冲突。精确安装身份和模块清单放入“技术信息”，不将它们称为全部依赖的运行时绑定图。Settings／Storage 正文、用户文件、密钥不展示；调试摘要放展开项，不默认显示内部图或路径。不新增服务发现或探活，也不新增隔离域 Tab。
 
 <a id="tool-ui"></a>
 
