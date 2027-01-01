@@ -25,6 +25,7 @@ internal fun StatusCardMaterial(
     modifier: Modifier,
     description: String?,
     note: String?,
+    footer: (@Composable () -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (tone) {
@@ -57,6 +58,10 @@ internal fun StatusCardMaterial(
                 note?.let {
                     androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
                     Text(it, style = MaterialTheme.typography.bodySmall, color = content)
+                }
+                footer?.let {
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+                    it()
                 }
             }
         }

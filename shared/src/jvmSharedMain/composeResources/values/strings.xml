@@ -1025,4 +1025,8 @@
     <string name="plugins_load_issue_unknown">Unrecognized plugin package</string>
     <string name="home_status_available">Available</string>
     <string name="home_status_backend_unavailable">Unavailable</string>
+    <string name="badge_plugin">Plugin</string>
+    <string name="badge_extension_point">Extension Point</string>
+    <string name="badge_contribution">Contribution</string>
+    <string name="badge_operation">Operation</string>
 </resources>

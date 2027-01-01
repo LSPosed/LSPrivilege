@@ -25,6 +25,10 @@ import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeDialog
 import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeDialogPage
 import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeDialogState
 import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeExecutorRow
+import org.lsposed.lsprivilege.ui.component.Badge
+import org.lsposed.lsprivilege.ui.component.BadgeType
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.ui.component.statuscard.StatusCard
 import org.lsposed.lsprivilege.ui.component.statuscard.StatusCardTone
 import org.lsposed.lsprivilege.ui.icon.Icons
@@ -173,12 +177,18 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
         icon = icon,
         tone = tone,
         description = state.description ?: defaultDescription?.let { stringResource(it) },
-        note = listOfNotNull(
-            state.definition?.let { definition ->
-                "${stringResource(Res.string.home_current_definition)}: ${definition.name}\n${stringResource(Res.string.run_from_plugin)}: ${definition.pluginName}"
-            },
-            state.selectionError,
-        ).takeIf { it.isNotEmpty() }?.joinToString("\n"),
+        note = state.selectionError,
+        footer = state.definition?.let { definition -> {
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Badge(type = BadgeType.Contribution, text = definition.name,
+                    modifier = Modifier.testTag("home.backend.badge"))
+                Badge(type = BadgeType.Plugin, text = definition.pluginName,
+                    modifier = Modifier.testTag("home.plugin.badge"))
+            }
+        } },
         onClick = onOpenRun,
     )
 }

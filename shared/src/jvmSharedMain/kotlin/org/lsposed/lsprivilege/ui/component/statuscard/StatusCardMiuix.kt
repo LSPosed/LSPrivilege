@@ -35,6 +35,7 @@ internal fun StatusCardMiuix(
     modifier: Modifier,
     description: String?,
     note: String?,
+    footer: (@Composable () -> Unit)?,
 ) {
     val colors = MiuixTheme.colorScheme
     val (container, content) = when (tone) {
@@ -71,6 +72,10 @@ internal fun StatusCardMiuix(
                 note?.let {
                     Spacer(Modifier.height(12.dp))
                     Text(it, style = MiuixTheme.textStyles.footnote1, color = content)
+                }
+                footer?.let {
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+                    it()
                 }
             }
         }

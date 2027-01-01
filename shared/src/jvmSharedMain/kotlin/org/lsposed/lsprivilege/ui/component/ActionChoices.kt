@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.ui.LocalUiMode
@@ -39,7 +40,7 @@ fun ActionChoices(
                 content { expanded = true }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     items.forEachIndexed { index, label ->
-                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                        DropdownMenuItem(modifier = Modifier.testTag("action.choice.$index"), text = { Text(label) }, onClick = {
                             expanded = false
                             onSelect(index)
                         })
@@ -60,10 +61,12 @@ fun ActionChoices(
                     anchorContent = { content {} },
                 ) {
                     items.forEachIndexed { index, label ->
-                        GlassMenuItem(text = label, onClick = {
-                            menu.dismiss()
-                            onSelect(index)
-                        })
+                        Box(Modifier.testTag("action.choice.$index")) {
+                            GlassMenuItem(text = label, onClick = {
+                                menu.dismiss()
+                                onSelect(index)
+                            })
+                        }
                     }
                 }
             }

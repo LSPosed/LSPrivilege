@@ -17,13 +17,14 @@ internal fun StatusCard(
     modifier: Modifier = Modifier,
     description: String? = null,
     note: String? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     when (LocalUiMode.current) {
         UiMode.Material -> StatusCardMaterial(
-            title, icon.material, tone, onClick, modifier, description, note,
+            title, icon.material, tone, onClick, modifier, description, note, footer,
         )
         UiMode.Miuix -> StatusCardMiuix(
-            title, icon.miuix, tone, onClick, modifier, description, note,
+            title, icon.miuix, tone, onClick, modifier, description, note, footer,
         )
     }
 }

@@ -652,4 +652,8 @@
     <string name="plugins_load_issue_unknown">无法识别的插件包</string>
     <string name="home_status_available">可用</string>
     <string name="home_status_backend_unavailable">不可用</string>
+    <string name="badge_plugin">插件</string>
+    <string name="badge_extension_point">扩展点</string>
+    <string name="badge_contribution">扩展实现</string>
+    <string name="badge_operation">操作</string>
 </resources>

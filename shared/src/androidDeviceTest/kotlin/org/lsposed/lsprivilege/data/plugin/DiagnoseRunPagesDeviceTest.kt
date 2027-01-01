@@ -780,8 +780,8 @@ class DiagnoseRunPagesDeviceTest {
                 compose.waitForIdle()
                 compose.onNodeWithText("diagnose.settings", useUnmergedTree = true).assertDoesNotExist()
                 compose.onNodeWithTag(actionTag).assertIsDisplayed().performClick()
-                compose.onNodeWithText(original.name, useUnmergedTree = true).assertIsDisplayed()
-                compose.onNodeWithText(lifecycle.name, useUnmergedTree = true).assertIsDisplayed().performClick()
+                compose.onNodeWithTag("action.choice.${entries.indexOf(original)}").assertIsDisplayed()
+                compose.onNodeWithTag("action.choice.${entries.indexOf(lifecycle)}").assertIsDisplayed().performClick()
 
                 awaitSelection(container, lifecycle.exactRef)
                 awaitPage(main, 1)
@@ -792,6 +792,17 @@ class DiagnoseRunPagesDeviceTest {
                 compose.onNodeWithContentDescription(homeLabel).performClick()
                 awaitPage(main, 0)
                 assertHomeStatus(missingTitle)
+                listOf("home.backend.badge" to listOf("Contribution", lifecycle.name),
+                    "home.plugin.badge" to listOf("Plugin", lifecycle.pluginName)).forEach { (tag, texts) ->
+                    texts.forEach { text -> compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag)),
+                        useUnmergedTree = true).assertIsDisplayed() }
+                }
+                val badgeBitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    application.cacheDir.resolve("home-identity-badges-${mode.value}.png").outputStream().use {
+                        badgeBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                } finally { badgeBitmap.recycle() }
                 assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
                 compose.onNodeWithTag(HOME_STATUS_TAG).performClick()
                 awaitPage(main, 1)
