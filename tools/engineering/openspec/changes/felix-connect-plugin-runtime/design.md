@@ -247,6 +247,15 @@ SDK在每个使用Host能力的代码模块生成一个很薄的PluginEnv入口�
 
 **模块服务不冒充插件身份。** 现有PluginContext.module、files以及本地化资源读取存在模块来源，不能为多模块插件随意选第一个模块。共享Context负责插件身份、统一绑定和插件级服务；精确模块身份、模块文件、本地化、Settings／Storage 及原带模块来源的 logger 经同一个生成入口的 PluginEnv.module 访问（薄模块视图，复用原模块服务）。模块存储路径与日志来源保持不变，不为共享 Context 虚构首模块或扩展日志模型。实施时逐项迁移原模块来源服务，保持文件、存储路径及资源解析语义，不合并同名资源，不新增资源发现器；仅模块来源不同不产生不同Operation选择或发布项配置。作者自己的本地化仍可直接使用Compose资源。此拆分是公开API待实施变更，不宣称现有PluginContext已是纯插件级。
 
+**现有实例入口（用户补充；实现与验证待完成）。** 用户进一步要求 info、manifest、resources 等同样从所属环境取得实例，不向作者注入 Context，也不要求作者手动创建。PluginInfo 的 displayName／description／icon 改为无参方法；现有生成 factory 按精确插件取得并缓存该实现，class／object 仍由作者选择，不强制 object。共享 Context.manifest 复用这个已缓存实现，无需新增公开 context.info。清单视图、Host 结构化 ResourceLibrary、包内文件与本地化继续分别通过 PluginEnv.context.manifest、PluginEnv.context.resourceLibrary、PluginEnv.module.files／localization 访问，不另造 resources 别名或统一包装，不混淆模块文件与 Host 资源库。
+
+```kotlin
+class ExampleInfo : PluginInfo {
+    override fun displayName(): String? =
+        PluginEnv.module.localization.locale.value.let { if (it.startsWith("zh")) "示例" else "Example" }
+}
+```
+
 ```kotlin
 // 目标API，尚未实施。SDK生成本模块PluginEnv，IDE导入即可。
 // 作者不写构造参数或绑定代码。
