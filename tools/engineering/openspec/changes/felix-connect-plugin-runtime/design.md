@@ -306,6 +306,8 @@ val result = container.execute { original.work(7) }
 
 **Provider退出后端管理。** 当前handle包含providerPoints、resolveProvider/openProviderContext、openedProviders、providerScope/providerPreparations/providerLocks，以及prepareProviderNow中的发布和session通知。这些从Attack句柄删除；Provider的解析继续使用当前捕获Context的普通contribution入口和Host既有冲突选择，不按名称自行挑第一个，不回读当前安装集合。插件可自行调用Provider并决定是否把返回数据存成Resource，也可嵌入Host选择器；不再要求向AttackDefinition申报允许点清单。普通Provider接口本批不整体重写，它仍可能有非Attack消费者。
 
+**插件显式保存的 Provider 来源（用户已批准最小支持）。** 在现有 `ResourceCreateRequest` 增加可选 `provider: ExactExtensionRef? = null`，未提供仍为 UserCreated，提供则沿原 create 写入既有 ResourceOrigin.Provider；不开放伪造 Package/import 等其他来源种类，不改变更新、资源 owner 或冻结规则。原 ExtensionArea 增加 `references(point): List<ExactExtensionRef>`，直接从同一捕获 binding 的既有精确 keys 返回，顺序与 extensions(point) 一致且集合相同、不构造实例、不回读当前安装。Diagnose 从同一冻结 point 的唯一 ref 与实例调用并保存，保留原精确 Provider 来源断言；缺失/歧义沿原选择规则，不按类名反推来源。只复用既有解析和存储路径，不新增注册器、Provider manager 或另一种资源格式。
+
 **可嵌入选择器（待实施能力）。** 当前SDK ui-api尚无对应可直接复用的公开选择器，不能把旧prepareProvider改名冒充完成。在现有ui-api/component边界提供一个可组合的Provider/资源选择入口：输入为插件提供的已捕获候选及当前选择，选择回调返回选中的业务值或资源引用，绝不回调AttackSession。仅选择已有项不自动运行Provider、不自动发布；需要生成新资源时由作者显式动作启动现有Provider调用并沿原ResourceLibrary提交，成功后更新选择。加载/失败/取消局限于该选择器；处理中的工作随UI协程取消，已返回的值归插件持有。所有显示和交互复用Material/Miuix component。选择器具体参数名以实施前对现有公开资源/候选类型的核对为准，不新建候选注册表、Provider manager或另一套冲突策略。
 
 **最小作者示例（目标接口，非当前可编译示例）。** `Res.string` 表示插件自己的 Compose 资源，不是新增 SDK 翻译接口。
