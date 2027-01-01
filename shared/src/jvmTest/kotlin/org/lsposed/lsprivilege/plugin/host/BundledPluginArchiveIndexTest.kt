@@ -9,13 +9,13 @@ class BundledPluginArchiveIndexTest {
     @Test
     fun acceptsOnlyPathsAndReturnsArchivePathsInDeclaredOrder() {
         val paths = BundledPluginArchiveIndex.parse(
-            """{"archives":["lsprivilege-plugins/archives/0000.glplugin.zip","lsprivilege-plugins/archives/0001.glplugin.zip"]}""",
+            """{"archives":["lsprivilege-plugins/archives/0000.zip","lsprivilege-plugins/archives/0001.zip"]}""",
         )
 
         assertEquals(
             listOf(
-                "lsprivilege-plugins/archives/0000.glplugin.zip",
-                "lsprivilege-plugins/archives/0001.glplugin.zip",
+                "lsprivilege-plugins/archives/0000.zip",
+                "lsprivilege-plugins/archives/0001.zip",
             ),
             paths,
         )
@@ -35,8 +35,8 @@ class BundledPluginArchiveIndexTest {
 
     @Test
     fun rejectsDuplicateArchivePaths() {
-        val duplicateA = "lsprivilege-plugins/archives/a.glplugin.zip"
-        val duplicateB = "lsprivilege-plugins/archives/b.glplugin.zip"
+        val duplicateA = "lsprivilege-plugins/archives/a.zip"
+        val duplicateB = "lsprivilege-plugins/archives/b.zip"
         val failure = assertFailsWith<IllegalArgumentException> {
             BundledPluginArchiveIndex.parse(
                 """{"archives":["$duplicateA","$duplicateB","$duplicateA","$duplicateB"]}""",

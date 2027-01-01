@@ -26,7 +26,7 @@ class AndroidPluginHostBootstrapTest {
         ZipOutputStream(assetArchive.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("assets/lsprivilege-plugins/index.json"))
             zip.write(
-                """{"archives":["lsprivilege-plugins/archives/missing.glplugin.zip"]}"""
+                """{"archives":["lsprivilege-plugins/archives/missing.zip"]}"""
                     .encodeToByteArray(),
             )
             zip.closeEntry()
@@ -42,7 +42,7 @@ class AndroidPluginHostBootstrapTest {
 
         try {
             val failure = assertThrows(FileNotFoundException::class.java) { bootstrap.open() }
-            assertTrue(failure.message.orEmpty().contains("missing.glplugin.zip"))
+            assertTrue(failure.message.orEmpty().contains("missing.zip"))
 
             val importDirectory = root.resolve("cache/plugin-bundle-imports")
             assertTrue(importDirectory.isDirectory)

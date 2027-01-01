@@ -1,5 +1,8 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ExportWriteResult
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ExportSink
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource
 import android.os.Process
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -8,6 +11,7 @@ import java.nio.file.Files
 import kotlin.reflect.typeOf
 import kotlin.reflect.full.createType
 import org.lsposed.lsprivilege.plugin.api.*
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.Exporter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
