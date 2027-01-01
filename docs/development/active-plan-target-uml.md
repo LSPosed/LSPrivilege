@@ -80,6 +80,28 @@ flowchart LR
 
 选择 UI 具体页面与取消/失效流程见 [独立子设计](../../tools/engineering/openspec/changes/ui-followups/operation-choice-ui.md)，本轮待批准实施。插件不取得依赖图或修改 Host 绑定；不增加独立隔离域 Tab，未受影响入口继续使用。下面历史图中的单实现绑定由此准备选择细化，不改变原实例/冻结所有权。
 
+### 内建执行环境与产物类型扩展提案视点（待实施批准）
+
+[container-owned-execution-extensions](../../tools/engineering/openspec/changes/container-owned-execution-extensions/design.md)（Beads `gl-f3x`）按用户讨论修订：环境保持内建，Payload/Finish 类型插件在运行前生成完整产物，交后端执行。本图不代表已实现或获准实施。此视点使用现行 `Container.execute(lambda)`，不沿用本页历史 rootRef/Q 表达；Operation 底层继续由原任务负责。
+
+```mermaid
+flowchart LR
+  Choice[Attack 用户选择 / 工具独立选择] --> Container[Container 内建环境管理]
+  Env[内建 App / Shizuku adapter] --> Container
+  Container --> Backend[后端实际执行]
+  Registry[现有插件声明与精确绑定] --> Types[Payload / Finish 类型 EP]
+  Targets[后端支持的合同与目标规格] --> Match[公共匹配与准备]
+  Config[独立配置与冻结资源] --> Match
+  Types --> Match
+  Match --> Source[同一份执行内容 + 编译期目标适配]
+  LLVM[LLVM 工具链插件] --> Compile[运行前编译 / 完整生成]
+  Source --> Compile
+  Compile --> Prepared[公共组合 / 完整产物包]
+  Prepared --> Backend
+  Backend --> Facts[统一业务结果 / 类型完成事实]
+```
+
+Container 管理环境，后端消费产物。共享内容按后端声明选择用户态 syscall 或内核态执行约定，不在运行中编译；脚本只是一种产物合同。Payload/Finish 保留配置与类型生成，公共层统一组合规则。退役及验收只在上述设计维护，当前事实图不变。
 
 > 时间视点：当前有效活跃计划按依赖顺序完成后的合并目标；当前事实见[当前状态全局 UML](full-process-uml.md#global-current-view)。
 >
@@ -147,7 +169,7 @@ flowchart TB
   WORKEROPS -->|ordinary local call| DISPATCH
 ```
 
-Host运行按钮是唯一普通攻击入口，exact Attack/domain/bindings 是产品唯一运行权威。run state 只有 `NoAttackSelected`、`Loading`、`Ready(exactAttackRef, domainId)`、`Unavailable(reason)`；只有 Ready 可以创建 session 并进入 Container，其余状态不调起任何攻击实现。AttackDefinition自身提供可选Compose内容；没有自定义内容仍显示Host状态/日志，不另选UI贡献或模板。普通 Operation 类、object或函数先绑定后作本地Kotlin调用，不经过Container，也不自动创建physical run。只有 AttackSession 的攻击路径经过 Host 提供的 Container：Host只调用一次`AttackSession.execute(bound Container)`，core再用`Container.execute { operation.method(q) }`显式启动物理run；worker恢复冻结的callable与捕获值后执行普通Kotlin调用。Container交付lambda原返回值R，保留业务异常与RunInfrastructureFailure的区分；Attack自行定义业务返回类型；session透传，Host在execute边界捕获、释放run占用并由当前AttackUiScope显示。`onResult`只接收真实业务结果R。Operation保留函数或类合同，普通与suspend签名直接使用；不设OperationClient、OperationExecutor或OperationCatalog。PluginContext提供插件身份、logger、文件/存储/资源、typed proxy与contribution访问，但不暴露Container。公共ServiceContainer、ProviderSlot、PluginStateComponent/PersistentStateStore、RunCleanupFact、semanticContentRoot和强制interaction lane均不属于目标。
+Host运行按钮是唯一普通攻击入口，exact Attack/domain/bindings 是产品唯一运行权威。run state 只有 `NoAttackSelected`、`Loading`、`Ready(exactAttackRef, domainId)`、`Unavailable(reason)`；只有 Ready 可以创建 session 并进入 Container，其余状态不调起任何攻击实现。AttackDefinition自身提供可选Compose内容；没有自定义内容仍显示Host状态/日志，不另选UI贡献或模板。普通 Operation 类、object或函数先绑定后作本地Kotlin调用，不经过Container，也不自动创建physical run。只有 AttackSession 的攻击路径经过 Host 提供的 Container：Host只调用一次`AttackSession.execute(bound Container)`，core再用`Container.execute { operation.method(q) }`显式启动物理run；worker恢复冻结的callable与捕获值后执行普通Kotlin调用。Container交付lambda原返回值R，保留业务异常与RunInfrastructureFailure的区分；Attack自行定义业务返回类型；session透传，Host在execute边界捕获、释放run占用并由当前AttackUiScope显示。`onResult`只接收真实业务结果R。Operation保留函数或类合同，普通与suspend签名直接使用；跨进程能力必须由声明者提供本地forwarding implementation，Host/KSP不生成透明remote proxy。KRPC是独立显式控制工具。PluginContext提供插件身份、logger、文件/存储/资源、typed proxy与contribution访问，但不暴露Container。公共ServiceContainer、ProviderSlot、PluginStateComponent/PersistentStateStore、RunCleanupFact、semanticContentRoot和强制interaction lane均不属于目标。
 
 ## 3. Bundled Diagnose 产品纵向调用链
 
@@ -182,7 +204,7 @@ sequenceDiagram
     Host->>Host: bind App UID Container
     Host->>Core: execute(bound Container)
     Core->>Container: execute lambda capturing operation and Q
-    Container->>Worker: materialize and dispatch
+    Container->>Worker: materialize frozen closure and bootstrap run
     alt business result delivered
       Worker->>Worker: restore captured callable and bound objects
       Worker->>Operation: ordinary local method call(Q)
@@ -224,41 +246,44 @@ flowchart LR
   APPLOG --> SINK[product sinks]
 ```
 
-Host运行按钮是唯一普通攻击入口，但core插件拥有攻击编排并自行经Container调用一个或多个Operation。高级控制通信可后续用KRPC扩展，不是SDK首批强制合同。取消先请求插件合作式清理；cleanup或日志收尾失败只记录，不重写已经产生的攻击结果。插件为主动安装的可信代码；Host不额外禁止其JNA/JNI/System.load或内部优化。
+Host运行按钮是唯一普通攻击入口，但core插件拥有攻击编排并经Container显式bootstrap一次物理run；该run内root和provider/tool Operation只本地调用。跨进程Operation能力由声明者自行包装forwarding implementation。KRPC是可独立选择的控制工具，不是Operation的另一种调用模式。取消先请求插件合作式清理；cleanup或日志收尾失败只记录，不重写已经产生的攻击结果。插件为主动安装的可信代码；Host不额外禁止其JNA/JNI/System.load或内部优化。
 
-## 5. 消费者驱动的活跃计划增量
+## 5. 完整 Host 非 UI 先行的活跃计划增量
 
 ```mermaid
 flowchart LR
   START[implemented Diagnose first vertical] --> GENERAL[implemented Host generalization]
-  GENERAL --> CAPABILITIES[remaining consumer-driven capability increments]
+  GENERAL --> MGMT[management, activation,<br/>Registry repair]
+  MGMT --> DIST[external import, repository,<br/>download, update, signing]
+  DIST --> CTX[localization, settings,<br/>files, storage, logging]
+  CTX --> VALUES[Resource, Artifact,<br/>Exporter]
+  VALUES --> KINDS[data-only, Extractor, Custom, toolchain,<br/>local-only Operation cleanup]
+  KINDS --> SDK[Container root bootstrap + worker-local closure,<br/>SDK publishing, explicit KRPC tools, D8, log writer]
+  SDK --> HOSTDEVICE[Host non-UI Android proof:<br/>APP_UID, Shizuku, PFD/workspace,<br/>stop/death/log drain]
+  HOSTDEVICE --> AUDIT[Host non-UI completion audit]
+  AUDIT --> UI[Host UI integration unlocked]
+  AUDIT -. later .-> FUTURE[43499/43284/98260 attack device gates,<br/>Desktop actuals, online service SLA]
 
-  CAPABILITIES --> OP[named caller:<br/>additional Operation/EP]
-  CAPABILITIES --> DATA[named caller:<br/>import/Artifact/custom hooks]
-  CAPABILITIES --> CTX[named caller:<br/>Fluent/settings/files/logs]
-  CAPABILITIES --> HOST[Diagnose consumer:<br/>Shizuku + multi-version UI]
-
-  OP --> FULL[active-plan Diagnose coverage]
-  DATA --> FULL
-  CTX --> FULL
-  HOST --> FULL
-  FULL --> DEVICE[capability-specific Android/device proof]
-  DEVICE -. later .-> FUTURE[43499/Extractor, optional native probe, Desktop, contract publishing, D8, writer, advanced KRPC/custom]
+  DIAG[Diagnose product tester] -. applicable capabilities .-> MGMT
+  DIAG -. applicable capabilities .-> CTX
+  DIAG -. applicable capabilities .-> VALUES
+  FIXTURE[external fixture / Android adapter] -. distribution and tooling proof .-> DIST
+  FIXTURE -. distribution and tooling proof .-> SDK
 ```
 
-已实现的 Host 通用化将 Diagnose 专用接线改为 generic Host，并删除旧业务 catalog/run selector、RunPage fallback 与 diagnostic-v1 产品 loader/API/assets/gates及其专属测试；第二个真实 package 已用于跨插件 contribution。Host Container 直接调用的通用 RunHost physical carrier、RPC 与日志路径保留。后续能力仍按具名 production caller、实现/物理/版本边界与用户可观察作用逐项进入；fixture不能替代consumer。本图陈述活跃计划按依赖完成后的合并目标，不把设计批准或JVM/APK证据冒充 Android device运行。
+已实现的 Host 通用化将 Diagnose 专用接线改为 generic Host，并删除旧业务 catalog/run selector、RunPage fallback 与 diagnostic-v1 产品 loader/API/assets/gates及其专属测试；第二个真实 package 已用于跨插件 contribution。现有通用 RunHost physical carrier、Container bootstrap/result、显式KRPC控制与日志路径继续复用，但普通Operation的通用encoder/transportAdapter、Host `operationRoute`与`NESTED_OPERATION`自动physical run不属于目标。较新用户裁定要求先完成完整插件系统 Host 侧非 UI，再继续 Host UI，因此这些具名基础能力不再等待每项先出现Diagnose caller；Diagnose仍逐步消费适用能力作为产品测试者，distribution、SDK发布与tooling等无适用Diagnose用法的能力必须由真实external fixture或Android adapter验证。APP_UID/Shizuku等本批Host非UI Android物理门先进入completion audit，audit逐项关闭后才解锁UI；真实攻击效果、Desktop actual和线上服务SLA仍是后继证据。本图不把设计批准或JVM/APK证据冒充Android device运行。
 
 ## 6. P-TOOL-NATIVE-001 KernelSnitch 阻塞查找与 stride 候选目标
 
 ```mermaid
 sequenceDiagram
-  participant Caller as typed Operation caller
+  participant Caller as worker-local root/caller
   participant Worker as App UID plugin worker
   participant Adapter as KernelSnitch contribution + JNA
   participant Native as exact-size native primitive
   participant Context as fresh candidate context
 
-  Caller->>Worker: findMmStruct(exact size) or probeMmStructSlabSize(step policy)
+  Caller->>Worker: local proxy call in the same worker
   Worker->>Adapter: generated synchronous dispatch
   alt exact-size find
     Adapter->>Native: ks_find_mm_struct_exact(size)
@@ -280,7 +305,7 @@ sequenceDiagram
   Worker-->>Caller: blocking call returns; no handle or profile write
 ```
 
-KernelSnitch archive仍由generic bundled index、installer、activation、Operation与native-search合同承载，Host不认识其ID。公开合同有两个互相独立、无状态、同步、阻塞的方法：`findMmStruct`必须显式接收确定size，`probeMmStructSlabSize`按sysfs、显式或seed/BTF起点与`stepBytes`尝试不同size；probe不把结果写成find默认值。native只导出共享的exact-size primitive，历史阶段与session handle均为context内部细节。正常终态每轮waiter/scan thread与mapping终结后才返回或进入下一size；终结无法证明时返回`Unknown/HELD`并保留资源到one-shot RunHost退出，绝不进入下一size。成功报告带当前RunHost owner PID/start-time；同进程root caller可在该physical run内使用地址，standalone地址仅作证据。目标在取得并验证地址后终止：不进入payload preparation、PI route、W1/W2/W3、内核写入或handoff，也不把seed、sysfs值或单次成功直接写成supported profile。本次按用户知情强制越权直接实施，host/NDK/package 状态见当前图；真机行为、后补独立设计审查与合并批准仍须由后续门禁记录证明。
+KernelSnitch archive仍由generic bundled index、installer、activation、Operation与native-search合同承载，Host不认识其ID。公开合同有两个互相独立、无状态、同步、阻塞的方法：`findMmStruct`必须显式接收确定size，`probeMmStructSlabSize`按sysfs、显式或seed/BTF起点与`stepBytes`尝试不同size；probe不把结果写成find默认值。native只导出共享的exact-size primitive，历史阶段与session handle均为context内部细节。正常终态每轮waiter/scan thread与mapping终结后才返回或进入下一size；终结无法证明时返回`Unknown/HELD`并保留资源到one-shot RunHost退出，绝不进入下一size。成功报告带当前RunHost owner PID/start-time；同进程root caller可在该physical run内使用地址。所谓standalone只能由显式Container root bootstrap或KernelSnitch声明者自带forwarder发起，不能依赖Host透明Operation route；其地址仅作证据。目标在取得并验证地址后终止：不进入payload preparation、PI route、W1/W2/W3、内核写入或handoff，也不把seed、sysfs值或单次成功直接写成supported profile。本次按用户知情强制越权直接实施，host/NDK/package 状态见当前图；真机行为、后补独立设计审查与合并批准仍须由后续门禁记录证明。
 
 
 ## 统一插件模型目标（KMP/native补正已批准实施）

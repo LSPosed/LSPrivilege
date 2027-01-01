@@ -63,15 +63,31 @@ Each module `resources[]` declaration SHALL reference a `files[]` payload with `
 - **THEN** Registry records that exact contract for the package revision
 - **AND** a current-profile consumer requires an explicitly selected converter before commit as the current contract
 
-### Requirement: Resource migration declares its contracts and target validator
+### Requirement: Resource migration declares contracts without embedding validator selection
 
-Each Resource migration declaration SHALL include source contract, target contract and the exact target codec contribution reference in addition to its exact migration implementation. Settings and storage migrations SHALL NOT carry Resource contract or codec fields. Admission SHALL verify that the referenced target codec declares support for the target contract.
+Each Resource migration declaration SHALL include source contract and target contract in addition to its exact migration implementation. It SHALL NOT embed an exact target codec contribution reference. Settings and storage migrations SHALL NOT carry Resource contract fields.
 
-#### Scenario: Resource migration names an unsupported target codec
+#### Scenario: Resource migration descriptor omits codec identity
 
-- **WHEN** the declared exact target codec does not support the migration target contract
-- **THEN** manifest/runtime admission rejects that migration
+- **WHEN** a Resource migration declares source/target contracts and an exact migration implementation without a target codec field
+- **THEN** manifest admission accepts that shape
+- **AND** validator selection remains a Host Freeze responsibility
+
+### Requirement: Resource contract owner declares one canonical codec
+
+The exact owner artifact/module of every Resource contract SHALL statically identify one canonical codec supporting that contract. During migration Freeze, Host SHALL resolve that codec from the explicitly selected target version's exact dependency closure and record its exact ref in the internal ledger. Caller/domain custom codecs SHALL NOT replace this group-wide authority validator.
+
+#### Scenario: Target contract has no unique canonical codec
+
+- **WHEN** the selected target contract owner declares no canonical codec, declares more than one, or its canonical codec does not support the contract
+- **THEN** contract admission or migration Freeze returns unsupported-contract or binding-conflict
 - **AND** no migration ledger or prepared output is created
+
+#### Scenario: Caller domain binds a custom supporting codec
+
+- **WHEN** a caller/domain binds another codec that declares support for the migration target contract
+- **THEN** the caller MAY use that codec for ordinary reads
+- **AND** group-wide migration validation still freezes the target contract owner's canonical codec
 
 ### Requirement: Directory conventions are defaults only
 

@@ -6,7 +6,7 @@
 
 ## 0. Authority 与状态
 
-本设计细化 [P-BACKEND-X-002/决策06](../plugin-architecture/design.md#p-backend-x-002-decision-06)，模式为 **CDA EVOLUTION**。它拥有既有公开 SDK class/interface、生成合同、manifest 和插件开发体验；Host 物理实现只在host-integration-exact-design细化。较新用户裁定由 [complete-plugin-host-non-ui](../complete-plugin-host-non-ui/design.md#complete-plugin-host-non-ui) 拥有以下增量差异：以`PluginLocalization`取代未完成的`PluginMessages`占位，补`ArtifactStore`/`PluginStorage`/`PluginFiles`/scoped DataStore等此前已批准但未落地的Context面，扩Resource/Artifact/Exporter合同，增加exact `PluginProxy`动态Operation、contract/runtime唯一owner与SDK发布合同。2026-12-21 用户进一步纠正：Resource 的持久语义按 contract identity 分类，codec 声明支持 contract，显式 converter 负责不同 contract 间转换；`ResourceType` 与 caller/domain binding 均不是格式权威。除此之外typed proxy、Attack/Container、普通Contribution factory、exact binding、可信插件自由和无public Service locator仍以本文为权威；新change不得借增量恢复已删除表面。
+本设计细化 [P-BACKEND-X-002/决策06](../plugin-architecture/design.md#p-backend-x-002-decision-06)，模式为 **CDA EVOLUTION**。它拥有既有公开 SDK class/interface、生成合同、manifest 和插件开发体验；Host 物理实现只在host-integration-exact-design细化。较新用户裁定由 [complete-plugin-host-non-ui](../complete-plugin-host-non-ui/design.md#complete-plugin-host-non-ui) 拥有以下增量差异：以`PluginLocalization`取代未完成的`PluginMessages`占位，补`ArtifactStore`/`PluginStorage`/`PluginFiles`/scoped DataStore等此前已批准但未落地的Context面，扩Resource/Artifact/Exporter合同，增加exact `PluginProxy`动态Operation、contract/runtime唯一owner与SDK发布合同。2026-12-21 用户恢复两项此前被错误覆盖的约束：Resource按contract identity分类并可显式转换；Operation只允许本地调用，Container在目标容器内实例化冻结的Operation闭包，跨进程转发由Operation声明者显式包装，KRPC是独立工具。codec/migration细化和转发实现所选wire都不是原话自动决定的；其当前处置见[需求账本](../plugin-architecture/design.md#current-requirements-ledger)。除此之外typed proxy、Attack/Container、普通Contribution factory、exact binding、可信插件自由和无public Service locator仍以本文为权威；新change不得借增量恢复已删除表面。
 
 实现状态更新（`f953ab22`）：SDK API 及 Android Host path 已落为不带代际 package 名的合同与实现；旧 v1 API/loader 和 Java API 已删除。typed Operation proxy、Attack/Provider/ResourceLibrary、通用 activation 与 AppUid `PreparedPluginRun` execution path 已实现。Android Provider 真实运行、AVD、Shizuku 与 Desktop 仍 `NOT_RUN`。旧草案的结构命名仅作沿革，不能作为当前 package/API 定义。具体源码与门禁见[Host exact design](../host-integration-exact-design/design.md#0-authority-与状态)和[当前 UML](../../../../../docs/development/full-process-uml.md#global-current-view)。
 
@@ -41,7 +41,7 @@ selection 仍未由本轮验证。
 | AttackDefinition<Q,R> | Host 全局 Attack EP contribution。 |
 | AttackSession<Q,R> | core preparation、Q、Container 编排和最终 R callback。 |
 | AttackInputException | 可修正的 preparation 输入错误。 |
-| Container | Host 绑定的 RunHost 执行工具。 |
+| Container | Host 绑定的 physical run bootstrap；在目标容器内装载并实例化冻结的 Operation 闭包。 |
 | ExecutionDomain | Android 首批精确值为 APP_UID / SHIZUKU_SHELL；Desktop 不预占枚举值。 |
 | ResourceRef<T> / ResourceType<T> | typed indexed resource 身份与类型。 |
 | ResourceCodec<T> | 非默认格式的可选 codec contribution。 |
@@ -88,7 +88,7 @@ settings 是 Host scoped 的便捷入口，不是唯一持久化方式。插件�
 
 ### 1.3 Generated SPI
 
-KSP/Gradle 生成 GeneratedPluginModule、contract/shape descriptor、typed proxy、dispatcher、instance/factory binding、Resource contract/type descriptor、codec supported-contract facts、converter source/target facts、默认 codec、Compose/Fluent accessor 与 contracts.jar。作者不手写这些类型。Host在运行插件构造器前即可从generated descriptor/manifest核验codec/converter contract声明；实际实现只能符合该声明，不能在运行时扩张。Generated SPI 是 Host/loader 消费面，不是普通插件开发 API。
+KSP/Gradle 生成 GeneratedPluginModule、contract/shape descriptor、本地typed proxy/dispatcher、instance/factory binding、Container root bootstrap所需的边界metadata、Resource contract/type descriptor、codec supported-contract facts、converter source/target facts、默认 codec、Compose/Fluent accessor 与 contracts.jar。作者不手写这些类型。普通Operation不得因为形状可编码就生成透明remote proxy或通用transport adapter；只有显式Container root边界和声明者自带的forwarding implementation拥有各自的wire metadata。Host在运行插件构造器前即可从generated descriptor/manifest核验codec/converter contract声明；实际实现只能符合该声明，不能在运行时扩张。Generated SPI 是 Host/loader 消费面，不是普通插件开发 API。
 
 ## 2. Operation 声明、实例与代理
 
@@ -114,7 +114,7 @@ val extractor = context.operations.resolve<ExtractorOperations>()
 val document = extractor.extract(request)
 ~~~
 
-普通 caller 不知道插件版本。Host 在准备期先建立 isolation domain，根为用户选定的精确 Attack contribution/installation 与 Host domain ID；然后解析并激活该 caller 的 Operation/Extension bindings，之后才创建 AttackSession 与 Provider UI。没有 binding 或有歧义时，activation 失败并由 Host 报告；不把搜索/选择/错误处理交给每个插件。运行开始时只冻结已激活 binding 集合，不再临时搜索或按加载顺序解析。
+该proxy只调用当前进程或当前Container runtime中已经实例化的binding；普通caller不知道插件版本，也不知道实现是否在内部主动转发。Host 在准备期先建立 isolation domain，根为用户选定的精确 Attack contribution/installation 与 Host domain ID；然后解析并激活该 caller 的 Operation/Extension bindings，之后才创建 AttackSession 与 Provider UI。没有 binding 或有歧义时，activation 失败并由 Host 报告；不把搜索/选择/错误处理交给每个插件。运行开始时只冻结已激活 binding 集合，不再临时搜索或按加载顺序解析。Host/KSP不得把一次普通proxy调用自动转换为另一个process或physical run。
 
 Custom 可以列出已启用安装版本，以 PluginInstallationRef 获取精确 PluginProxy，再调用其公开 Operation。它不通过反射后门访问未发布实现。
 
@@ -175,9 +175,13 @@ suspend fun <Q : Any, R : Any> execute(
 
 public class RunInfrastructureFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-Container 复用现有 RunHost 的 PFD/private workspace/bind/prepare/start/stop/close/destroy/death physical lifecycle，但不公开 AIDL、PFD、workspace 或 carrier DTO。收到 OperationOutcome<R> 才是业务完成；worker panic/death、transport interruption及dispatch前ref freeze/materialize/decode failure等无法交付结果时，Container 抛出RunInfrastructureFailure，AttackSession.execute向调用者传播，Host只在execute调用边界捕获并释放run占用，再向当前AttackUiScope展示该事实。Host把RunInfrastructureFailure与OperationOutcome分开处理，`onResult`只传入实际收到的OperationOutcome。它不转换成 R 或 OperationOutcome，不新增union、result callback或平行terminal通道。协程取消发送 cooperative stop；Operation 自行清理并退出。Host 不默认强杀，不定义 OperationControl，也不要求每个攻击实现 KRPC 双向控制。Desktop仍远期；高级decision transport已由较新`complete-plugin-host-non-ui`限定为exact contribution显式声明的可选lane，普通Operation继续不依赖它。
+`Container.execute(root, Q)`是一次显式physical run bootstrap，不是`Operations.resolve`的远程调用形式。Container复用现有 RunHost 的 PFD/private workspace/bind/prepare/start/stop/close/destroy/death physical lifecycle，把冻结的root module、exact binding closure和所需输入送入目标worker；worker在自身进程内构造`PluginRuntimeContext`、实例化这些Operation contributions，并通过本地proxy/dispatcher调用root。root调用provider/tool Operation时继续解析同一worker中的本地实例，不得自动另起`NESTED_OPERATION` physical run。
 
-generated transport adapter从Q同源生成encoded request及其引用的ResourceRef/ArtifactRef sidecar；Host不反射或解释Q字段。Container在dispatch前冻结sidecar所列exact ref/revision并与request同属一个run snapshot，worker-scoped ResourceLibrary/ArtifactStore只解析该snapshot声明的ref。缺失、revision变化、materialize/decode失败在Operation入口前作为RunInfrastructureFailure结束，不合成R。首个Diagnose闭环只需要ResourceRef；ArtifactRef在后续consumer增量复用同一规则。
+收到 OperationOutcome<R> 才是业务完成；worker panic/death、Container bootstrap interruption及root dispatch前ref freeze/materialize/decode failure等无法交付结果时，Container 抛出RunInfrastructureFailure，AttackSession.execute向调用者传播，Host只在execute调用边界捕获并释放run占用，再向当前AttackUiScope展示该事实。Host把RunInfrastructureFailure与OperationOutcome分开处理，`onResult`只传入实际收到的OperationOutcome。它不转换成 R 或 OperationOutcome，不新增union、result callback或平行terminal通道。协程取消发送 cooperative stop；Operation 自行清理并退出。Host 不默认强杀，不定义 OperationControl，也不要求每个攻击实现 KRPC 双向控制。
+
+若某个Operation需要让另一进程提供结果，其contract/implementation声明者必须显式贡献一个当前进程可解析的forwarding implementation，并自行定义wire、序列化、失败、取消和远端生命周期；调用者仍只进行本地函数调用。KRPC/stop/logging是可由该实现或Container显式使用的独立控制工具，不是Host为Operation自动生成的transport。现有通用`OperationRequestEncoder`、`transportAdapter`、按“单request参数且返回OperationOutcome”推断可传输性以及Host侧`operationRoute`/`NESTED_OPERATION`不是目标合同，实施时必须删除或收窄为明确的Container root bootstrap内部面。Desktop仍远期。
+
+Container root bootstrap metadata从Q同源生成边界输入及其引用的ResourceRef/ArtifactRef sidecar；它只服务Attack声明的root启动，不附着到所有普通Operation。Host不反射或解释Q字段。Container在root dispatch前冻结sidecar所列exact ref/revision并与request同属一个run snapshot，worker-scoped ResourceLibrary/ArtifactStore只解析该snapshot声明的ref。缺失、revision变化、materialize/decode失败在本地root入口前作为RunInfrastructureFailure结束，不合成R。历史首个Diagnose闭环只使用ResourceRef；当前完整Host非UI批次同时完成ArtifactRef的同规则冻结与读取，Diagnose是否立即携带Artifact不再是Host实现门。
 
 ## 6. Provider、Resource 与 Artifact
 
@@ -190,7 +194,7 @@ interface Backend43499ProfileProvider : ResourceProvider<ProfileDocument>
 
 Extractor 只实现该接口并在按需 UI 完成后 publish(document)。ResourceSelector<ProfileDocument> 按需列出 Host built-in existing/import 与当前 caller/domain 已绑定的 Provider contributions；它调用 Provider，收到 T 后执行 ResourceLibrary.create(T)，只有持久化成功才把 ResourceRef<T> 交给 AttackSession。失败、取消、UI 切换后的迟到结果均不更新当前选择。
 
-Provider 不依赖保存插件、不知道目录/数据库/codec/CRUD。`ProviderDefinition<T>` 是平坦 MULTIPLE contribution，Host/Selector 用它列出有效来源并只在用户选择后打开 `ResourceProvider<T>`；它不是 ProviderSlot 或 nested registry。每个 generated Resource contract 有 SDK/KSP 默认 codec；其他 `ResourceCodec<T>` contribution 显式列出其支持的contract。Host以`(contractId, domain, caller)`解析并冻结唯一有效codec：没有覆盖时使用支持该contract的默认codec；有一个已绑定覆盖时使用它；多个未消歧支持者是activation conflict，不按`ResourceType`或插件加载顺序择一。
+Provider 不依赖保存插件、不知道目录/数据库/codec/CRUD。`ProviderDefinition<T>` 是平坦 MULTIPLE contribution，Host/Selector 用它列出有效来源并只在用户选择后打开 `ResourceProvider<T>`；它不是 ProviderSlot 或 nested registry。每个 generated Resource contract 的owner artifact/module静态声明唯一canonical/default codec；其他 `ResourceCodec<T>` contribution 显式列出其支持的contract。普通caller以`(contractId, domain, caller)`解析并冻结唯一有效codec：没有覆盖时使用该canonical codec；有一个已绑定覆盖时使用它；多个未消歧支持者是activation conflict，不按`ResourceType`或插件加载顺序择一。canonical identity只给group-wide持久authority migration提供确定validator，并不阻止其他声明支持者解析同contract。
 
 同一 type 可贡献 `ResourceMatcher<T>`、`ResourceCrudHooks<T>` 与 UI 侧 `ResourceEditor<T>`。matcher 只回答候选是否适配，CRUD hooks 只在 Host transaction 内做 bounded validation/normalization 与 commit 后观察，editor 只产生待提交值；Host 仍唯一控制目录、transaction、revision conflict、索引和 delete retry。任何 hook/editor 失败都不更新 selection，也不产生 Attack outcome。
 
@@ -206,7 +210,7 @@ Fluent/fluent-kt 是推荐且可传递提供的 i18n 方案；generated Messages
 
 插件直接使用 Log4j2 Logger；worker RPC appender 将事件重投到 App Log4j2，native callback/fd 经 NativeLoggerBridge 进入插件 native logger。flush barrier 是日志基础设施，不进入 Operation result。writer/post-processing 远期。
 
-Host/SDK 可提供统一 JNA runtime 与 jnidispatch 并配置当前 target 的 native search directories；插件仍可自带/relocate JNA、使用 JNI/System.load/其他 FFI。同进程合同可传 native 引用；RPC 只受物理不可序列化限制。Host 不绑定插件 symbols。
+Host/SDK 可提供统一 JNA runtime 与 jnidispatch 并配置当前 target 的 native search directories；插件仍可自带/relocate JNA、使用 JNI/System.load/其他 FFI。本地Operation合同可传 native 引用；若声明者另行提供跨进程forwarding implementation，其wire只受该实现自己声明的物理序列化限制，不能反向收窄本地Operation。Host 不绑定插件 symbols。
 
 ## 8. Manifest、包与安装
 
@@ -232,9 +236,9 @@ dependencies 使用完整 `(groupId, pluginId)` 坐标，依赖版本由 Host �
 
 ### 9.1 Bundled Diagnose product vertical
 
-第一条 production vertical 是 [bundled Diagnose](../builtin-diagnose-plugin/design.md)，不是临时 backend 或 fixture。首个可运行增量同时创建真实源码/package及其消费的最小最终合同：AttackDefinition/Session、一个Plan Provider、一个typed Document/ResourceLibrary commit、一个transported root、App UID Container、preparation/runtime UI与final R。不得先实现全部SDK/Host foundation再开始插件。
+第一条 production vertical 是 [bundled Diagnose](../builtin-diagnose-plugin/design.md)，不是临时 backend 或 fixture。首个可运行增量同时创建真实源码/package及其消费的最小最终合同：AttackDefinition/Session、一个Plan Provider、一个typed Document/ResourceLibrary commit、一个由App UID Container显式bootstrap后在worker内本地dispatch的root、preparation/runtime UI与final R。不得先实现全部SDK/Host foundation再开始插件。
 
-同一活跃计划后续能力只有在Diagnose出现具名production caller、实现/物理/版本边界与用户可观察作用时才增加；未通过该判据的Operation/EP shape仅可由focused fixture覆盖，不算Diagnose consumer，也不阻断首闭环。Artifact、Payload/Finish、PluginFiles/Storage/settings/logger/Fluent、Shizuku和多版本控制同样按实际caller逐项进入。首个root只含当前使用的 `DiagnoseRequest`；若后续真实consumer需要新的Payload/Finish输入，则用新single-function contract identity，不改旧shape。默认 App UID且不要求native/JNA。真实 bundled archive始终走与外部插件相同的installer/runtime。
+这段首纵切已完成；较新用户裁定取代其“每项先等Diagnose caller”的后续排序。当前由`complete-plugin-host-non-ui`一次完成具名Host非UI能力，包括Operation/EP通用shape、Artifact、Payload/Finish承载、PluginFiles/Storage/settings/logger/plugin localization、Shizuku与多版本控制。Diagnose继续逐项消费适用能力作为产品测试者；无自然Diagnose用法的SDK发布、distribution与tooling由真实external fixture/Android adapter证明。首个root的既有`DiagnoseRequest`不为凑覆盖而膨胀；真实新输入仍使用自己的contract。真实 bundled archive始终走与外部插件相同的installer/runtime。
 
 ### 9.2 43499 + Extractor
 
@@ -246,7 +250,7 @@ dependencies 使用完整 `(groupId, pluginId)` 坐标，依赖版本由 Host �
 
 ## 10. 迁移与删除
 
-按真实 Diagnose consumer 增量替换；下列项目是合并目标，不是一批必须同时完成的前置清单：
+下列公开表面替换是当前插件架构的合并目标。首纵切时期曾按Diagnose consumer增量迁移；现由`complete-plugin-host-non-ui`按依赖批次完成全部Host非UI部分，不能再以“尚无Diagnose caller”为由保留旧SDK表面：
 
 - OperationClient/OperationExecutor/OperationCatalog → typed proxy/Operations；
 - public ServiceKey/Scope/Container 与 service manifest → ordinary contribution/factory + generated instance binding；
@@ -258,15 +262,15 @@ dependencies 使用完整 `(groupId, pluginId)` 坐标，依赖版本由 Host �
 - semanticContentRoot/aggregate ZIP identity → optional per-file integrity；
 - Diagnose special loader/projection → real ordinary bundled Diagnose contribution through the unified installer/runtime；不创建 v1 compatibility。
 
-每个增量只删除已被该真实调用链取代的旧实现/测试，并按新合同重写适用测试；不以未到达的后续能力阻断首闭环。旧实现只有在仍被当前工作树真实引用时可暂留为迁移事实，但不得进入 target schema/API 或兼容层。
+每批只删除已被当前最终调用链取代的旧实现/测试，并按新合同重写适用测试。旧实现只有在仍被当前工作树真实引用时可暂留为迁移事实，但不得进入target schema/API或兼容层；Host非UI completion audit必须确认本表非UI旧入口已经退出，不能用历史首闭环通过代替清理。
 
 ## 11. 作者自检调用链
 
-以下是本活跃计划后续增量全部落地后的扩展链，不是首闭环前置门；首闭环调用链见 [Diagnose design §11](../builtin-diagnose-plugin/design.md#11-author-self-check-walkthrough)。具体输入：用户打开 bundled Diagnose，选择 Live Plan Provider、导入一个 attachment、选择当前 Payload/Finish、输入 label=sdk，点击 Host Run并在runtime overlay选择Continue。
+以下是所有能力与UI最终接通后的产品链推演，不是当前Host非UI批次的实施顺序或UI前置门；历史首闭环调用链见 [Diagnose design §11](../builtin-diagnose-plugin/design.md#11-author-self-check-walkthrough)。当前非UI批次必须先通过其external fixtures、Host tests和适用Android adapter关闭owner/失败语义，之后UI才把这些能力组合成下述交互。具体最终输入：用户打开 bundled Diagnose，选择 Live Plan Provider、导入一个 attachment、选择当前 Payload/Finish、输入 label=sdk，点击 Host Run并在runtime overlay选择Continue。
 
 1. Host 用精确 Diagnose Attack contribution/installation 与 Host domain ID 建立 isolation domain，解析并激活 Operation、SINGLE/MULTIPLE EP、Provider/resource-hook bindings 后才创建唯一 AttackSession。
 2. ResourceSelector 打开 Live ProviderDefinition；Provider publish DiagnosePlanDocument 和目标 Diagnose plan contract，Selector 只在声明支持该 contract 的 codec、hooks、Library commit 与 generation check 都成功后写回带同一 contract identity 的 ResourceRef。ArtifactStore 独立返回 ArtifactRef。
-3. First-loop preparation uses only the Live Provider and generated/default codec for the declared Diagnose plan contract. If an imported legacy plan declares another contract, the import command must select a direct converter to the accepted Diagnose plan contract before commit. No extra local Operation contract is added for label normalization, plan summarization or attachment matching without a named production need.
+3. First-loop preparation uses only the Live Provider and generated/default codec for the declared Diagnose plan contract. If an imported legacy plan declares another contract, the current import command must explicitly select its one legacy→current conversion step before the derived target revision is committed; Host does not infer a path through available converters. No extra local Operation contract is added for label normalization, plan summarization or attachment matching without a named production need.
 4. Host Run 调 getQ，得到含 ResourceRef、ArtifactRef、Payload、Finish、label/nonce 的完整 Q。session 在 runtime overlay 发布 plugin-local Continue/Stop；此时 logs 不是 R。
 5. Continue 后 Host 按全局设置绑定默认 App UID（或用户明确选择的 Shizuku）Container；session 只把 root OperationRef+Q 送入 Container。UI 没有 Container。
 6. worker 解析 frozen ref/artifact、读取 PluginFiles data、观察 Payload/Finish、写 Log4j2 并返回一个 outcome；Diagnose 不要求 JNA/native。Host cleanup 失败只记日志。
@@ -276,12 +280,12 @@ dependencies 使用完整 `(groupId, pluginId)` 坐标，依赖版本由 Host �
 
 ## 12. Verification contracts
 
-- 首闭环：API/schema只冻结Attack/session、typed Document/ResourceLibrary、one Provider、one transported root/Container及所需forbidden scan；真正bundled archive经统一installer运行，restart继续读取最小exact Attack/domain binding，App UID返回final R。
-- 后续Operation增量：KSP fixtures与Diagnose caller逐项覆盖函数/class、normal/suspend、多参、static/object/companion、显式实例/factory及shape冲突。
-- 后续binding增量：Diagnose caller/Host UI与fixtures覆盖多版本、global+domain enable、per-caller实现选择、SINGLE/MULTIPLE冲突；不要求先造完整管理中心。
-- 后续Resource/context/UI增量：Diagnose逐项消费existing/import、contract-aware codec/direct converter、matcher/editor/CRUD hooks、Artifact、PluginFiles/Storage/settings、Fluent/MinimalRunLog，fixture同批覆盖unsupported contract、转换失败、失败/迟到/ownership。
-- 后续Container增量：Shizuku、cooperative stop、panic/no-outcome、日志RPC/barrier在相应Diagnose caller到达时验证；它们不阻断已成立的App UID首闭环。
-- package fixtures随真实usage增量覆盖HOCON/Gradle DSL、部分安装、多版本、DEX/AAR/native-search/optional SHA；未声明的未来usage不作为首包门。
+- 首闭环：API/schema只冻结Attack/session、typed Document/ResourceLibrary、one Provider、one Container-bootstrap root及所需forbidden scan；真正bundled archive经统一installer运行，restart继续读取最小exact Attack/domain binding，App UID worker在容器内本地dispatch root/provider并返回final R。
+- 当前Operation合同：KSP fixtures与适用Diagnose caller覆盖函数/class、normal/suspend、多参、static/object/companion、显式实例/factory及shape冲突；无自然产品调用的shape由独立external SDK fixture覆盖。
+- 当前binding合同：非UI store/activation与fixtures覆盖多版本、global+domain enable、per-caller实现选择、SINGLE/MULTIPLE冲突；管理UI在completion audit后只消费同一状态，不成为业务owner。
+- 当前Resource/context合同：Host与Diagnose适用caller消费existing/import、contract-aware codec/显式转换步骤、matcher/editor/CRUD hooks、Artifact、PluginFiles/Storage/settings、plugin localization/MinimalRunLog，fixture覆盖unsupported contract、转换失败、失败/迟到/ownership；UI呈现仍后继。
+- 当前Container合同：Shizuku、cooperative stop、panic/no-outcome、日志RPC/barrier纳入完整Host非UI Android门，不等待新增Diagnose页面。
+- package fixtures覆盖当前已声明HOCON/Gradle DSL、部分安装、多版本、DEX/AAR/native-search/optional SHA；未声明的未来usage不扩入本批。
 - 真实 43499 的 native/攻击副作用/设备门保持后继自身 gate，Diagnose 不能替代。
 
 ## 13. Deferred
