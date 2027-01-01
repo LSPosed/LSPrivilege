@@ -228,8 +228,6 @@ interface AttackDefinition<R> {
 
 Host声明的四个扩展点位于API的`org.lsposed.lsprivilege.plugin.api.host.extensionpoint`下，各自使用一个子包：`attack`、`resourcereader`、`exporter`、`pluginui`。每包包含扩展点声明及其专用DTO和合同：attack包含AttackSession、AttackStatus/Kind、AttackPhase、AttackUiScope、AttackInputException；exporter包含FrozenExportSource、ResourceExportView、ExportSink、ExportWriteResult。ResourceReader输入输出为插件泛型，PluginUi没有额外专用DTO，不造空类型。仅供多个Host扩展点共同使用的合同/DTO直接归入`host.extensionpoint`：ProviderDefinition、ResourceProvider、ResourceProviderScope服务于后端和它声明的Provider扩展点，位于该根包；不能仅因“多处使用”就放回公共API。通用注解、Context、Container，以及可脱离Host扩展点独立使用的Resource/Artifact能力保持公共API，不按传递引用复制进各点。扩展点ID不变，不保留旧包别名或重复注册。
 
-**后端状态（用户纠正）。** AttackStatusKind仅保留Available和Unavailable；默认未报告为Unavailable。AttackStatus继续携带后端提供的本地化title/description，缺配置、不支持等具体原因由后端文本表达，不再有MissingConfiguration或Host专用缺配置渲染分支。Host仅用两态决定可用/不可用图标与色调，文本优先采用后端值，空值回退通用可用/不可用；不得给不可用后端强加Host准备失败说明。Host自身未选择、准备中、冲突待选与准备失败仍是控制器状态，与插件业务状态分开；状态继续不是执行准入门。验证沿原Diagnose同一后端配置前后状态及双主题首页链，不增加新工程或重跑无关矩阵。
-
 **后端自身提供 Compose 内容（用户纠正，取代独立 profile 设计）。** 用户明确原要求为“AttackDefinition里面放一个Compose元素”。AttackDefinition<R>直接增加可选的 @Composable fun Content(scope: AttackUiScope<R>) {}，只有原lsprivilege.attack贡献，不新增ComposeAttackDefinition或注册入口。API模块使用与Host一致的Compose runtime和编译插件，不引入Material/Miuix控件，不为模块边界拆出第二个后端接口。原AttackUiScope移入API，保留session、结果、错误及provider准备能力；将Host现有Idle/Running/Outcome/InfrastructureFailure阶段移为API的AttackPhase，通过原StateFlow只读提供，允许一个Content在原阶段间显示不同内容，不新建状态机或副本。
 
 Host只构造所选后端的原精确实例，创建原session后调用它的Content；未选候选继续读取静态名称和描述。重组、换主题、切页复用原后端/session/冻结材料，UI不拥有运行关闭权。未覆写Content时保留Host状态、日志和执行入口，不再以缺少UI拒绝执行。业务配置缺失仍由后端自身状态和输入处理报告，不能从空Composable推断。
@@ -265,7 +263,7 @@ class ToolsUi(private val context: PluginContext) : PluginUi {
 
 原capture／prepare增加本次精确入口输入，沿现有domain可见集合与binding固定图，不覆写持久Attack caller；插件页面无需Attack。现有导航owner持有普通PluginUi实例及材料，重组／配置重建复用；退出结束Compose effect、释放本页引用，不强制失效仍被普通对象持有的Context／类／资源／native。不增加UI session、close协议、全局实例缓存或UiManager。进程死亡后的对象恢复不属于冻结承诺。
 
-**Attack状态。** 现有AttackDefinition没有支持性报告。本轮向它创建的AttackSession添加只读`status: StateFlow<AttackStatus>`，默认不可变Unknown；旧插件未报告不得变成Supported。AttackStatus具有Unknown／Supported／Unsupported／MissingConfiguration语义以及可选作者本地化标题和说明。正文允许作者提供具体业务文字，Host只按语义选图标和颜色，不解析文字、不自动翻译、不将状态当另一套执行准入。配置/资源变化由同一session更新；首页与执行页订阅同一捕获session，不调用execute探测、不新建session或轮询。Host的未选择／准备中／准备失败为外层准备状态，不伪造业务状态。
+**Attack状态（用户纠正）。** AttackStatusKind仅保留Available和Unavailable；默认未报告为Unavailable。AttackStatus继续携带后端提供的本地化title/description，缺配置、不支持等具体原因由后端文本表达，不再有MissingConfiguration或Host专用缺配置渲染分支。Host仅用两态决定可用/不可用图标与色调，文本优先采用后端值，空值回退通用可用/不可用；不得给不可用后端强加Host准备失败说明。Host自身未选择、准备中、冲突待选与准备失败仍是控制器状态，与插件业务状态分开；状态继续不是执行准入门。配置/资源变化由同一session更新；首页与执行页订阅同一捕获session，不调用execute探测、不新建session或轮询。验证沿原Diagnose同一后端配置前后状态及双主题首页链，不增加新工程或重跑无关矩阵。
 
 **选择与owner。** 卡片Action与执行页选择器复用同一精确选择命令。只认AttackDefinition，不以AttackUiProfile冒充。现有AppContainer持有当前准备handle及订阅，移除页面DisposableEffect的run关闭责任；Running时owner内原子拒绝切换，既有运行继续，不隐式cancel或排队。Idle切换保留旧handle/session及配置直至新capture准备成功；失败、取消或需选择不释放旧项。新结果提交与运行启动在现有owner同一裁定点重验owner身份、请求代次及Running；仅成功提交后更新持久选择并释放旧准备引用。迟到／过期／运行已开始时释放未交付新引用，不替换旧run。旧普通对象仍按原寿命；页面导航不取消run。共享层不直接依赖Android实现，新增调用仍走UiCompositionOwner，Desktop的actual仍后置。
 

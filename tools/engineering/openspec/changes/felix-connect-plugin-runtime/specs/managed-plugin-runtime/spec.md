@@ -833,7 +833,13 @@ AttackDefinition SHALL expose mandatory name and description String properties. 
 
 ### Requirement: Attack selection and business status share the existing Host owner
 
-The current prepared handle SHALL belong to the existing application owner, not to execution-page composition. AttackSession SHALL offer a read-only status flow defaulting to Unknown, with Supported, Unsupported and MissingConfiguration semantics and optional plugin-localized text. Home and execution SHALL observe the same session; Host readiness SHALL NOT be interpreted as business support.
+The current prepared handle SHALL belong to the existing application owner, not to execution-page composition. AttackSession SHALL offer a read-only status flow with only Available and Unavailable, defaulting to Unavailable. Home and execution SHALL observe the same session; Host readiness SHALL NOT be interpreted as business availability, and business status SHALL NOT create another execution admission gate.
+
+#### Scenario: Backend supplies localized availability text
+
+- **WHEN** a session reports Available or Unavailable with optional localized title and description
+- **THEN** Home displays the supplied text, using generic available/unavailable text only for an absent title
+- **AND** reasons such as missing configuration remain backend text, without a separate MissingConfiguration category or Host preparation-failure description
 
 #### Scenario: Action and persistent execution selector
 
@@ -848,8 +854,8 @@ The current prepared handle SHALL belong to the existing application owner, not 
 
 #### Scenario: Home status before business reporting
 
-- **WHEN** no definition is selected or the selected session has not reported support
-- **THEN** the Host shows No selection or Unknown respectively, never deriving Supported from permission, GKI, loaded code or a prepared runtime
+- **WHEN** no definition is selected or the selected session has not reported availability
+- **THEN** the Host shows No selection or Unavailable respectively, never deriving Available from permission, GKI, loaded code or a prepared runtime
 
 #### Scenario: Preparation fails or finishes after a run starts
 
