@@ -226,6 +226,8 @@ interface AttackDefinition<R> {
 
 **必要验收。** 原 SDK ABI及真实 Diagnose Android/JVM 构建确认两个静态字段进入最终 plugin.conf；仅新增 Diagnose 实际 Host/页面链用例，检查列举无后端构造、静态候选名／描述、选中后实例本地化、语言切换和异常回退、未选项继续静态、退出／刷新及精确捕获来源不回读新版。检查受影响选择器与首页双主题展示，不启动攻击或重复旧测试。实现和设备结果按原 Beads 记录，不能将接口或编译完成当作页面成功。
 
+Host声明的四个扩展点统一位于API的`org.lsposed.lsprivilege.plugin.api.host.extensionpoint`包：AttackDefinition、ResourceReader、Exporter、PluginUi。保留原扩展点ID和方法合同，通用注解与Context/资源等支撑类型不随之混入；PluginUi随声明移入已有Compose runtime的API模块，不保留旧包别名或重复注册。
+
 **后端自身提供 Compose 内容（用户纠正，取代独立 profile 设计）。** 用户明确原要求为“AttackDefinition里面放一个Compose元素”。AttackDefinition<R>直接增加可选的 @Composable fun Content(scope: AttackUiScope<R>) {}，只有原lsprivilege.attack贡献，不新增ComposeAttackDefinition或注册入口。API模块使用与Host一致的Compose runtime和编译插件，不引入Material/Miuix控件，不为模块边界拆出第二个后端接口。原AttackUiScope移入API，保留session、结果、错误及provider准备能力；将Host现有Idle/Running/Outcome/InfrastructureFailure阶段移为API的AttackPhase，通过原StateFlow只读提供，允许一个Content在原阶段间显示不同内容，不新建状态机或副本。
 
 Host只构造所选后端的原精确实例，创建原session后调用它的Content；未选候选继续读取静态名称和描述。重组、换主题、切页复用原后端/session/冻结材料，UI不拥有运行关闭权。未覆写Content时保留Host状态、日志和执行入口，不再以缺少UI拒绝执行。业务配置缺失仍由后端自身状态和输入处理报告，不能从空Composable推断。
