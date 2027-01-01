@@ -229,7 +229,34 @@ Host 在自己的 Composition 中读取已选实例的 name／description；插�
 
 本节取代本change中后端必须`open(context) -> AttackSession`及`providerPoints`的旧合同。2027-01-01用户要求：AttackDefinition自己持有状态、提供UI与执行；Provider属于插件业务，插件可嵌入Host提供的选择器。此批准仅授权设计更新，不授权生产实施；既有实现和旧测试证据不算本方案完成。
 
-**作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Context仍沿已有构造能力提供，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力不在本批删除，后端对象不因点击运行而自动跨进程搬运。
+**作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“Host能力全局入口评估”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力不在本批删除，后端对象不因点击运行而自动跨进程搬运。
+
+**Host能力全局入口评估（用户要求；仅设计，关联方案未定）。** 作者不再通过构造参数接收PluginContext或其他Host服务，期望类似System.out的统一入口。此要求取代上文“Context继续作为作者构造参数”的目标，但不删除底层精确Context及其冻结职责；业务对象之间的普通构造能力不受影响。
+
+当前物证：AndroidCallerPreparation为每次捕获准备创建PluginModuleRuntime；AndroidModuleClassLoaderFactory的固定classSources按模块及精确依赖提供Class，loader已有containerOrigin指向捕获runtime。StandardBindingPlan.definitions/contextFor却按StandardProviderRoutes创建Context，routes同时含publication、exactKey、configuration、operations和extensions。故loader→runtime可复用，但loader→唯一Context不成立：同一模块的两个发布项可以有不同选择／配置；相同实现类经不同factory发布也不能单凭Class区分。ScopedPluginContext已有domainId、精确材料和Container服务身份，不能改成当前选中Context。
+
+**最简可行性结论。** 不引入执行环境传播或改写现有隔离语义时，完全无参的进程共享PluginHost.context不能可靠辨别这几个Context。只按线程、协程、堆栈或线程contextClassLoader找调用者也不能覆盖普通对象跨线程／晚调用。按发布项复制所有ClassLoader会改变合同／DTO身份和共享依赖，不作为“小改动”推荐。ClassLoader隔离天然解决的是捕获模块身份，不是全部实例绑定。
+
+**作者侧候选（待裁定，不是已批准实现接口）。** 建议全局入口采用 `PluginHost.context(owner)`，常见写法为 `PluginHost.context(this)`；其他Host服务经同一Context访问，先不增加一排重复转发属性。它不要求作者声明Context构造参数，但需要在已有factory交付对象时携带该对象的精确绑定。当前没有可直接复用的对象→Context查找入口；隐藏实例字段／生成桥接需要核对具体class、object、函数及factory产物，不能说已有loader指针就完成了。不要先加全局对象注册表、强引用缓存或另一套manager。尤其同一个object被多个不同routes发布时，一个对象不能暗含两个Context，必须保留显式绑定句柄或让访问者提供精确发布身份；这一取舍尚未由用户决定，不擅自禁止object或合并routes。普通第三方预编译类也不承诺自动获得隐藏绑定。
+
+```kotlin
+// 候选调用形态，尚不可编译；不是新增构造注入。
+@Contribution
+class ExampleBackend : AttackDefinition<ExampleInput, String> {
+    // 其余名称、状态和两个无参UI同下方完整示例。
+    override suspend fun execute(param: ExampleInput): String {
+        val context = PluginHost.context(this)
+        context.logger("ExampleBackend").info("Starting")
+        return param.text.uppercase()
+    }
+}
+```
+
+logger(name)复用现有PluginContext接口；示例仅说明全局入口与owner关联。无状态工具函数可由业务显式传入已取得的Context，不强制所有函数都依赖隐式环境。若要求连owner也不传，需要先决定缩小绑定粒度或承担额外代码转换，不能在实现时悄悄选择。
+
+**更少内部机制的备选。** 全局入口接受原捕获runtime＋精确publication的凭据，例如 `PluginHost.context(binding)`，可直接沿现有精确引用→routes→Context查找，不需要任意对象注册表或改写第三方类，也能区分同一个object的两次发布。binding不能是裸包名／可回读live inventory的ID。原生成入口如何把凭据交给作者尚需确定；不能把传凭据重新包装成“已经实现无参全局访问”，也不能以暗中注入字段绕过用户对Host注入的要求。此备选与owner入口并列等待用户取舍，未批准公开API。
+
+**保持边界和后续验证。** 无论最终入口形态如何，都只能返回原捕获runtime/routes的Context；升级、撤出及新域准备不得覆盖旧访问者的关联。存储继续同域同插件共用数据，Resource／材料保持原规则；引用持有期继续按已有普通对象与材料保留，不新增close失效或进程全局根。Container worker应复用现有捕获服务身份恢复精确关联，不读取worker当前安装集合；静态字段不会因lambda序列化自动迁移。关联方案确定后，仅在Diagnose补同模块不同发布项、不同域、多版本、跨线程／撤出后晚调用和worker恢复所需差异验证；目前均未实施／未验证。本节先记录可复用边界与待定取舍，不将全局入口标为已可落地。
 
 **参数读取与调用。** Host接受运行请求时，在原owner启动裁定点对当前精确definition只读取一次executeParam，然后把同一个T交给该definition.execute(param)。读参数沿现有UI状态线程进行，读取后切换执行协程不重新取值；原防重入和迟到选择校验保留。getter应是快速的配置取值／校验，不承担I/O或后台准备。取值失败不调用execute，沿现有输入／基础设施错误分类展示并释放运行占用；取消仍传播。T无Serializable限制，不新增DTO注册、映射器、自动深拷贝或注入规则。不可变data class适合固定本次输入；传入可变对象就是普通引用，作者负责需要的复制，不把它叫自动快照。冻结Context／Resource仍沿原捕获材料规则，参数取值不能重新选择live版本。
 
@@ -285,7 +312,7 @@ class ExampleBackend : AttackDefinition<ExampleInput, String> {
 }
 ```
 
-Host的类型化调用核心等同于 `val input = definition.executeParam; val result = definition.execute(input)`，外层继续复用原owner、取消与错误处理；异构后端在现有handle内部捕获T，不把参数转换成Map或通过反射按名字调用。示例未使用Context或Container，不要求添加空构造参数；业务需要Context时复用现有构造注入，需要其他普通Operation时沿原绑定入口调用。插件UI可使用自己的Compose控件，Host可嵌入组件仍保证双主题。UI重组不重新取执行参数、不触发执行。
+Host的类型化调用核心等同于 `val input = definition.executeParam; val result = definition.execute(input)`，外层继续复用原owner、取消与错误处理；异构后端在现有handle内部捕获T，不把参数转换成Map或通过反射按名字调用。示例未使用Context或Container，不要求添加空构造参数；业务需要Context时采用上方待定的全局入口方案，需要其他普通Operation时沿原绑定入口调用。插件UI可使用自己的Compose控件，Host可嵌入组件仍保证双主题。UI重组不重新取执行参数、不触发执行。
 
 **验收边界。** 实施仅迁移真实Diagnose两个后端：配置字段直接在definition；无AttackSession/AttackUiScope/open/providerPoints/prepareProvider残留；目录不构造未选后端；同一实例支持配置UI编辑、状态更新、executeParam只取一次、execute(T)及无参执行UI读取自身业务结果；Host通用错误和取消展示不依赖插件Content；Composable文本随插件可观察语言变化重组，候选仍只读静态信息；主题/页面切换不重置配置、独立准备不串状态；显式Provider选择/准备成功后更新自身字段，失败不丢原选择；运行取消与冻结后晚读取仍走原链。只补受影响行为，不重跑native/多版本无关矩阵。文档审查不代表这些已实现或设备通过。
 
