@@ -418,7 +418,7 @@ private fun PluginModuleCard(
                         onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
                         modifier = Modifier.testTag("plugin.action.${plugin.key}"),
                         icon = Icons.Rounded.PlayArrow,
-                        showLabel = !hasUpdate,
+                        showLabel = false,
                     )
                 }
             }

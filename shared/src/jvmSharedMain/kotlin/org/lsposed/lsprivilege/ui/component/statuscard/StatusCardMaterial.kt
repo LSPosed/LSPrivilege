@@ -2,7 +2,9 @@ package org.lsposed.lsprivilege.ui.component.statuscard
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.ui.component.material.TonalCard
-import org.lsposed.lsprivilege.ui.icon.Icons
 
 @Composable
 internal fun StatusCardMaterial(
@@ -30,7 +31,7 @@ internal fun StatusCardMaterial(
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (tone) {
         StatusCardTone.Neutral -> colors.surfaceContainerHigh to colors.onSurface
-        StatusCardTone.Positive -> colors.primaryContainer to colors.onPrimaryContainer
+        StatusCardTone.Positive -> colors.secondaryContainer to colors.onSecondaryContainer
         StatusCardTone.Warning -> colors.tertiaryContainer to colors.onTertiaryContainer
         StatusCardTone.Error -> colors.errorContainer to colors.onErrorContainer
     }
@@ -40,29 +41,18 @@ internal fun StatusCardMaterial(
         contentColor = content,
         onClick = onClick,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(24.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(48.dp), tint = content)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, color = content)
-                description?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = content)
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent,
+                headlineColor = content, supportingColor = content.copy(alpha = 0.7f),
+                leadingIconColor = content),
+            leadingContent = { Icon(icon, contentDescription = null) },
+            headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
+            supportingContent = if (description != null || note != null) ({
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
-                note?.let {
-                    Text(it, style = MaterialTheme.typography.labelMedium, color = content)
-                }
-            }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight.material,
-                contentDescription = null,
-                tint = content,
-            )
-        }
+            }) else null,
+        )
     }
 }

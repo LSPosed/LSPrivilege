@@ -51,6 +51,7 @@ import org.lsposed.lsprivilege.plugin.host.PluginManager
 import org.lsposed.lsprivilege.plugin.host.PluginRunLauncher
 import org.lsposed.lsprivilege.plugin.host.StandardDomainRecord
 import org.lsposed.lsprivilege.shared.generated.resources.Res
+import org.lsposed.lsprivilege.shared.generated.resources.run_from_plugin
 import org.lsposed.lsprivilege.shared.generated.resources.plugins_load_issue_details
 import org.lsposed.lsprivilege.shared.generated.resources.plugins_none_available
 import org.lsposed.lsprivilege.shared.generated.resources.plugins_empty
@@ -158,11 +159,7 @@ class DiagnoseRunPagesDeviceTest {
                 assertDefinition(requireNotNull(app.pluginRunState.value.selectedEntry))
                 compose.onNode(hasText("检查后端选择与页面生命周期。", substring = true) and
                     hasAnyAncestor(hasTestTag(DEFINITION_TAG)), useUnmergedTree = true).assertIsDisplayed()
-                compose.onNodeWithTag("run.ui-profile.selector").performScrollTo().assertIsDisplayed()
-                compose.onNode(hasText("界面检查配置", substring = true) and
-                    hasAnyAncestor(hasTestTag("run.ui-profile.selector")), useUnmergedTree = true).assertIsDisplayed()
-                compose.onNode(hasText("准备页面生命周期检查。", substring = true) and
-                    hasAnyAncestor(hasTestTag("run.ui-profile.selector")), useUnmergedTree = true).assertIsDisplayed()
+                compose.onNodeWithTag("run.ui-profile.selector").assertDoesNotExist()
                 compose.onNode(hasText("PluginReleaseIdentity", substring = true), useUnmergedTree = true).assertDoesNotExist()
                 compose.onNode(hasText(target.coordinate, substring = true), useUnmergedTree = true).assertDoesNotExist()
                 compose.waitForIdle()
@@ -176,6 +173,12 @@ class DiagnoseRunPagesDeviceTest {
                 awaitPage(main, 0)
                 compose.onNode(hasText("界面生命周期", substring = true) and
                     hasAnyAncestor(hasTestTag(HOME_STATUS_TAG)), useUnmergedTree = true).assertIsDisplayed()
+                val homeBitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    application.cacheDir.resolve("home-status-${mode.value}.png").outputStream().use {
+                        homeBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                } finally { homeBitmap.recycle() }
             }
             // Withdraw the live source, then force each failure path. The retained handle must
             // still fall back to its captured static declaration, not today's inventory.
@@ -626,6 +629,8 @@ class DiagnoseRunPagesDeviceTest {
         val assets = instrumentation.context.assets
         val context = object : ContextWrapper(application) {
             override fun getApplicationContext(): Context = this
+            override fun registerComponentCallbacks(callback: android.content.ComponentCallbacks) = application.registerComponentCallbacks(callback)
+            override fun unregisterComponentCallbacks(callback: android.content.ComponentCallbacks) = application.unregisterComponentCallbacks(callback)
             override fun getAssets() = assets
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
             override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
@@ -703,6 +708,20 @@ class DiagnoseRunPagesDeviceTest {
                 compose.onNodeWithContentDescription(pluginsLabel).performClick()
                 awaitPage(main, 2)
                 compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag(actionTag))
+                val openTag = actionTag.replace("plugin.action.", "plugin.open.")
+                compose.onNodeWithTag(openTag).assertIsDisplayed()
+                val cardBitmap = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+                try {
+                    application.cacheDir.resolve("plugin-icon-actions-${mode.value}.png").outputStream().use {
+                        cardBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                } finally { cardBitmap.recycle() }
+                compose.onNodeWithTag(openTag).performClick()
+                compose.onNodeWithText("diagnose.settings", useUnmergedTree = true).assertIsDisplayed()
+                // Send Back to the focused popup window, rather than bypassing it via the Activity dispatcher.
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                compose.waitForIdle()
+                compose.onNodeWithText("diagnose.settings", useUnmergedTree = true).assertDoesNotExist()
                 compose.onNodeWithTag(actionTag).assertIsDisplayed().performClick()
                 compose.onNodeWithText(original.name, useUnmergedTree = true).assertIsDisplayed()
                 compose.onNodeWithText(lifecycle.name, useUnmergedTree = true).assertIsDisplayed().performClick()
@@ -728,6 +747,12 @@ class DiagnoseRunPagesDeviceTest {
                 compose.onNodeWithContentDescription(homeLabel).performClick()
                 awaitPage(main, 0)
                 assertHomeStatus(supportedTitle)
+                val statusBitmap = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+                try {
+                    application.cacheDir.resolve("home-supported-${mode.value}.png").outputStream().use {
+                        statusBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                } finally { statusBitmap.recycle() }
                 compose.onNodeWithTag(HOME_STATUS_TAG).performClick()
                 awaitPage(main, 1)
                 compose.onNodeWithTag(CONFIGURE_TAG).performScrollTo().assertIsDisplayed()
@@ -737,7 +762,9 @@ class DiagnoseRunPagesDeviceTest {
                 assertDefinition(lifecycle)
 
                 compose.onNodeWithTag(DEFINITION_TAG).performScrollTo().performClick()
-                compose.onNodeWithText(original.name, substring = true, useUnmergedTree = true).assertIsDisplayed().performClick()
+                val fromPlugin = runBlocking { getString(Res.string.run_from_plugin) }
+                compose.onNodeWithText("${original.name}\n$fromPlugin: ${original.pluginName} · ${original.versionName}",
+                    useUnmergedTree = true).assertIsDisplayed().performClick()
                 awaitSelection(container, original.exactRef)
                 awaitPage(main, 1)
                 assertDefinition(original)

@@ -29,6 +29,8 @@ internal fun PluginUiOpenButton(entries: List<PluginUiEntry>, pluginKey: String,
         if (cardStyle) {
             org.lsposed.lsprivilege.ui.component.CompactActionButton(
                 stringResource(Res.string.plugin_ui_open), choose, Modifier.testTag("plugin.open.$pluginKey"), enabled,
+                icon = org.lsposed.lsprivilege.ui.icon.Icons.Rounded.Code.resolve(org.lsposed.lsprivilege.ui.LocalUiMode.current),
+                showLabel = false,
             )
         } else {
             ActionButton(stringResource(Res.string.plugin_ui_open), choose, Modifier.testTag("plugin.open.$pluginKey"), enabled)

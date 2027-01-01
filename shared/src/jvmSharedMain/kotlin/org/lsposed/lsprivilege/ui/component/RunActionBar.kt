@@ -30,11 +30,11 @@ fun RunActionBar(
 ) {
     val background = when (LocalUiMode.current) {
         UiMode.Material -> MaterialTheme.colorScheme.surfaceContainer
-        UiMode.Miuix -> MiuixTheme.colorScheme.background
+        UiMode.Miuix -> MiuixTheme.colorScheme.surface
     }
-    Box(modifier.fillMaxWidth().background(background)
+    Box(modifier.fillMaxWidth().padding(bottom = bottomInset).background(background)
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-        .padding(start = Spacing.lg, end = Spacing.lg, bottom = bottomInset + Spacing.md)) {
+        .padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.md, bottom = Spacing.md)) {
         LocalUiKit.current.PrimaryButton(text, enabled, onClick)
     }
 }

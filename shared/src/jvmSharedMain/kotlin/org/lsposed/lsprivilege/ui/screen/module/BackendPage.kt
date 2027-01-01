@@ -2,6 +2,8 @@ package org.lsposed.lsprivilege.ui.screen.module
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import org.lsposed.lsprivilege.ui.util.overScrollTopAppBar
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
@@ -157,7 +159,8 @@ private fun BackendPageMiuix(
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { insets ->
         Column(
-            Modifier.fillMaxSize().padding(insets).nestedScroll(scroll.nestedScrollConnection).verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().padding(insets).scrollEndHaptic().overScrollTopAppBar(scroll)
+                .nestedScroll(scroll.nestedScrollConnection).verticalScroll(rememberScrollState(), overscrollEffect = null)
                 .padding(horizontal = 16.dp).padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -182,7 +185,7 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
     org.lsposed.lsprivilege.ui.component.SelectionField(
         modifier = Modifier.testTag("run.definition.selector"),
         title = stringResource(Res.string.run_definition_title),
-        items = state.attacks.map { listOf("$backendLabel: ${it.name}", it.description.takeIf(String::isNotBlank), "$pluginLabel: ${it.pluginName} · ${it.versionName}").filterNotNull().joinToString("\n") },
+        items = state.attacks.map { "${it.name}\n$pluginLabel: ${it.pluginName} · ${it.versionName}" },
         selectedIndex = state.attacks.indexOfFirst { it.exactRef == state.selectedAttack },
         selectedLabel = state.selectedEntry?.let { listOf("$backendLabel: ${it.name}", it.description.takeIf(String::isNotBlank), "$pluginLabel: ${it.pluginName} · ${it.versionName}").filterNotNull().joinToString("\n") },
         placeholder = stringResource(if (state.attacks.isEmpty()) Res.string.run_attack_none_available else Res.string.run_definition_none),
@@ -219,7 +222,7 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
         }
         return
     }
-    if (state.uiProfiles.isNotEmpty() || state.controller.readiness == org.lsposed.lsprivilege.PluginRunReadiness.UiProfileRequired) {
+    if (state.uiProfiles.size > 1 || state.controller.readiness == org.lsposed.lsprivilege.PluginRunReadiness.UiProfileRequired) {
         org.lsposed.lsprivilege.ui.component.SelectionField(
             modifier = Modifier.testTag("run.ui-profile.selector"),
             title = stringResource(Res.string.run_ui_profile_title),

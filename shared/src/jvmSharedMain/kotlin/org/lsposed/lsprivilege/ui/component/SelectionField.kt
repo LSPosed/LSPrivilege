@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -52,7 +52,9 @@ fun SelectionField(
                     )
                     DropdownMenu(expanded = expanded && enabled && items.isNotEmpty(), onDismissRequest = { expanded = false }) {
                         items.forEachIndexed { index, label ->
-                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                            SelectableDropdownMenuItem(text = { Text(label) }, selected = index == selectedIndex,
+                                shapes = androidx.compose.material3.MenuDefaults.itemShape(index = index, count = items.size),
+                                selectedLeadingIcon = { Icon(Icons.Filled.Check.material, null) }, onClick = {
                                 expanded = false
                                 onSelect(index)
                             })
@@ -61,7 +63,7 @@ fun SelectionField(
                 }
             }
             if (grouped) Box(modifier.fillMaxWidth()) { row() }
-            else Card(modifier.fillMaxWidth()) { row() }
+            else org.lsposed.lsprivilege.ui.component.material.TonalCard(modifier.fillMaxWidth()) { row() }
         }
         UiMode.Miuix -> {
             val row: @Composable () -> Unit = {

@@ -2,7 +2,13 @@ package org.lsposed.lsprivilege.ui.component.statuscard
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -10,8 +16,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
+import org.lsposed.lsprivilege.ui.theme.isInDarkTheme
 import androidx.compose.ui.unit.dp
-import org.lsposed.lsprivilege.ui.icon.Icons
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -31,7 +39,11 @@ internal fun StatusCardMiuix(
     val colors = MiuixTheme.colorScheme
     val (container, content) = when (tone) {
         StatusCardTone.Neutral -> colors.surfaceContainerHigh to colors.onSurface
-        StatusCardTone.Positive -> colors.primaryContainer to colors.onPrimaryContainer
+        StatusCardTone.Positive -> (when {
+            isDynamicColor -> colors.secondaryContainerVariant
+            isInDarkTheme() -> Color(0xFF1A3825)
+            else -> Color(0xFFDFFAE4)
+        }) to (if (isDynamicColor) colors.onSecondaryContainerVariant else colors.onSurfaceContainer)
         StatusCardTone.Warning -> colors.tertiaryContainer to colors.onTertiaryContainer
         StatusCardTone.Error -> colors.errorContainer to colors.onErrorContainer
     }
@@ -40,30 +52,27 @@ internal fun StatusCardMiuix(
         onClick = onClick,
         colors = CardDefaults.defaultColors(color = container, contentColor = content),
         showIndication = true,
+        pressFeedbackType = PressFeedbackType.Tilt,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(24.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(48.dp), tint = content)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(title, style = MiuixTheme.textStyles.title2, color = content)
+        Box {
+            // KernelSU's status watermark is decorative and does not determine card height.
+            Box(Modifier.matchParentSize().offset(27.dp, 31.dp), contentAlignment = Alignment.BottomEnd) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(110.dp),
+                    tint = if (tone == StatusCardTone.Positive) {
+                        if (isDynamicColor) colors.primary.copy(alpha = 0.8f) else Color(0xFF36D167)
+                    } else content.copy(alpha = 0.22f))
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = content)
                 description?.let {
-                    Text(it, style = MiuixTheme.textStyles.body2, color = content)
+                    Spacer(Modifier.height(1.dp))
+                    Text(it, fontSize = 15.sp, color = content)
                 }
                 note?.let {
+                    Spacer(Modifier.height(12.dp))
                     Text(it, style = MiuixTheme.textStyles.footnote1, color = content)
                 }
             }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight.miuix,
-                contentDescription = null,
-                tint = content,
-            )
         }
     }
 }

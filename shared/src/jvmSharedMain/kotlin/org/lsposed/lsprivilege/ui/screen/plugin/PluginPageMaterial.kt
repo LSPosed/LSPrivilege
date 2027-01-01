@@ -379,7 +379,7 @@ private fun PluginMaterialCard(
                             onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
                             modifier = Modifier.testTag("plugin.action.${plugin.key}"),
                             icon = Icons.Outlined.PlayArrow,
-                            showLabel = !plugin.updateAvailable,
+                            showLabel = false,
                         )
                     }
                 }

@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.CallToAction as MaterialRoundedCa
 import androidx.compose.material.icons.rounded.Check as MaterialRoundedCheck
 import androidx.compose.material.icons.rounded.CheckCircle as MaterialRoundedCheckCircle
 import androidx.compose.material.icons.rounded.CheckCircleOutline as MaterialRoundedCheckCircleOutline
+import androidx.compose.material.icons.rounded.Code as MaterialRoundedCode
 import androidx.compose.material.icons.rounded.Colorize as MaterialRoundedColorize
 import androidx.compose.material.icons.rounded.Cottage as MaterialRoundedCottage
 import androidx.compose.material.icons.rounded.Create as MaterialRoundedCreate
@@ -319,6 +320,9 @@ object Icons {
         val CheckCircle: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheckCircle, miuix = MiuixIcons.Symbol.MiuixCheckmarkWithCircleBottom.toImageVector())
         /** @return Project pair for CheckCircleOutline in the Material Rounded variant. */
         val CheckCircleOutline: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCheckCircleOutline, miuix = MiuixIcons.Symbol.MiuixCheckmarkWithCircleBottom.toImageVector())
+        /** KernelSU uses the same Code glyph for its open-UI action in both themes. */
+        val Code: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCode,
+            miuix = MaterialIcons.Rounded.MaterialRoundedCode)
         /** @return Project pair for Colorize in the Material Rounded variant. */
         val Colorize: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedColorize, miuix = MiuixIcons.Symbol.MiuixTheme.toImageVector())
         /** @return Project pair for Cottage in the Material Rounded variant. */
