@@ -207,24 +207,39 @@ MyI18n 是作者自己的库示意，不是 SDK 新增 i18n。没有 PluginInfo 
 
 #### 后端名称与描述（最新用户裁定，取代通用 info 提案）
 
-**最终接口。** AttackDefinition 直接增加必填 `val name: String` 与 `val description: String`；作者按普通 Kotlin 实现，可直接读取自己的本地化文本。接口本身提供补全和编译检查，无 BackendInfo／ExtensionInfo 包装、无生成数据类、无 ExtensionPoint.info schema 或专用信息注解。PluginInfo 仍只负责插件自身。此前通用 info 设计提交 3f276a5a 仅作沿革，不继续实施。
+**目标接口（仅设计，尚未实施）。** AttackDefinition 直接提供必填的 Composable `name`、`description` getter，返回 String，让 Host 的现有 Text／Badge 决定排版。作者可直接调用自己的 Compose 本地化能力；不新增 info 包装、注解、翻译注册或自动 DI。id 仍为稳定的非本地化身份，切语言不更换绑定身份。
 
 ```kotlin
-interface AttackDefinition<R> {
+interface AttackDefinition<T, R> {
     val id: String
-    val name: String
-    val description: String
+    @get:Composable val name: String
+    @get:Composable val description: String
     val status: StateFlow<AttackStatus>
+    val executeParam: T
+    @Composable fun ConfigurationContent() {}
     @Composable fun Content(scope: AttackUiScope<R>) {}
-    suspend fun execute(container: Container): R
+    suspend fun execute(param: T): R
+}
+
+interface AttackUiScope<R> {
+    val phase: StateFlow<AttackPhase>
+    val outcomeState: State<R?>
+    val infrastructureFailureState: State<RunInfrastructureFailure?>
+    val inputFailureState: State<AttackInputException?>
 }
 ```
+
+Host 在自己的 Composition 中读取已选实例的 name／description；插件读取可观察的语言状态或自己的 stringResource，使语言变化正常触发重组。普通不可观察变量不会自动触发刷新，不为此补轮询或 DI。未构造候选继续用 plugin.conf 静态名称／描述，不为列举启动 Composition 或构造全部后端。非 UI 身份、日志与绑定仍用 id／静态信息，不在后台线程调用 Composable getter。旧后台读取 name／description、监听 locale 后缓存字符串的方案被本节取代。Composable getter 应只返回文本，不渲染控件或执行准备工作；不能用 try/catch 包围 Composable 调用来承诺吞掉任意插件异常。空白值使用精确静态回退；旧二进制兼容检查复用已有准备链，异常不伪装成成功本地化。
 
 #### 后端实例统一（用户批准设计方向；仅设计，尚未实施）
 
 本节取代本change中后端必须`open(context) -> AttackSession`及`providerPoints`的旧合同。2027-01-01用户要求：AttackDefinition自己持有状态、提供UI与执行；Provider属于插件业务，插件可嵌入Host提供的选择器。此批准仅授权设计更新，不授权生产实施；既有实现和旧测试证据不算本方案完成。
 
-**作者接口。** 保留AttackDefinition<R>的id/name/description、Compose Content和扩展点ID；把status与execute(container)直接放到该接口。Context只沿现有构造注入提供。删除open、AttackSession、onResult和onResourceSelected；execute直接返回R，Host保留结果/错误展示；需要插件自身保存结果时在execute内处理。AttackUiScope保留原phase、结果/错误和requestRun，本批不更改它们的语义；删除session和prepareProvider。业务配置放后端自身字段，Content直接访问，不再强转scope.session。
+**作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Context仍沿已有构造能力提供，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力不在本批删除，后端对象不因点击运行而自动跨进程搬运。
+
+**参数读取与调用。** Host接受运行请求时，在原owner启动裁定点对当前精确definition只读取一次executeParam，然后把同一个T交给该definition.execute(param)。读参数沿现有UI状态线程进行，读取后切换执行协程不重新取值；原防重入和迟到选择校验保留。getter应是快速的配置取值／校验，不承担I/O或后台准备。取值失败不调用execute，沿现有输入／基础设施错误分类展示并释放运行占用；取消仍传播。T无Serializable限制，不新增DTO注册、映射器、自动深拷贝或注入规则。不可变data class适合固定本次输入；传入可变对象就是普通引用，作者负责需要的复制，不把它叫自动快照。冻结Context／Resource仍沿原捕获材料规则，参数取值不能重新选择live版本。
+
+**两个UI入口。** ConfigurationContent()只编辑本实例的配置；Content(scope)只呈现执行中和终结后的业务内容。Host按既有阶段在插件内容位置调用前者或后者，作者不用在一个Content里再判断Idle来切配置页。没有覆写任一入口都不影响Host自己的状态、日志与Run按钮。执行前取值失败继续显示配置及原Host错误，inputFailureState仅保留既有执行中可能报告输入错误的展示。AttackUiScope只保留上述原阶段及结果／错误的只读状态；删除session、prepareProvider、requestRun与重复outcome／infrastructureFailure裸值。不注入Container、导航或关闭权，不增加新的运行状态机。Host的执行／取消按钮继续由原控制器负责。
 
 **真实链与原位删层。** 当前AttackRuntimeHost.open先构造贡献再definition.open(context)，handle保存definition+session；execute调用session.execute后又session.onResult。目标沿原Host准备链仅持有选中的一个definition，状态订阅、Content、execute均使用它；Host内部open方法可以保留，不能将其改名当成作者open仍存在。删除session工厂及双对象回滚/关闭分支、独立Session实现和相关API dump/keep/fixture；原handle、Container、取消、运行防重入、结果与日志链继续复用，不宣称能删整个AttackRuntimeHost。
 
@@ -234,60 +249,58 @@ interface AttackDefinition<R> {
 
 **可嵌入选择器（待实施能力）。** 当前SDK ui-api尚无对应可直接复用的公开选择器，不能把旧prepareProvider改名冒充完成。在现有ui-api/component边界提供一个可组合的Provider/资源选择入口：输入为插件提供的已捕获候选及当前选择，选择回调返回选中的业务值或资源引用，绝不回调AttackSession。仅选择已有项不自动运行Provider、不自动发布；需要生成新资源时由作者显式动作启动现有Provider调用并沿原ResourceLibrary提交，成功后更新选择。加载/失败/取消局限于该选择器；处理中的工作随UI协程取消，已返回的值归插件持有。所有显示和交互复用Material/Miuix component。选择器具体参数名以实施前对现有公开资源/候选类型的核对为准，不新建候选注册表、Provider manager或另一套冲突策略。
 
-**最小作者示例（目标接口，非当前可编译示例）。**
+**最小作者示例（目标接口，非当前可编译示例）。** `Res.string` 表示插件自己的 Compose 资源，不是新增 SDK 翻译接口。
 
 ```kotlin
+data class ExampleInput(val text: String)
+
 @Contribution
-class ExampleBackend(private val context: PluginContext) : AttackDefinition<String> {
+class ExampleBackend : AttackDefinition<ExampleInput, String> {
     override val id = "example.backend"
-    override val name get() = "Example" // 实际项目读取自己的本地化
-    override val description get() = "Run the configured example"
+    override val name: String
+        @Composable get() = stringResource(Res.string.backend_name)
+    override val description: String
+        @Composable get() = stringResource(Res.string.backend_description)
+
     private var text by mutableStateOf("")
     private val state = MutableStateFlow(AttackStatus(AttackStatusKind.Unavailable))
     override val status: StateFlow<AttackStatus> = state.asStateFlow()
+    override val executeParam get() = ExampleInput(text)
 
     @Composable
-    override fun Content(scope: AttackUiScope<String>) {
+    override fun ConfigurationContent() {
         TextField(value = text, onValueChange = {
             text = it
             state.value = AttackStatus(
                 if (it.isBlank()) AttackStatusKind.Unavailable else AttackStatusKind.Available
             )
         })
-        // 可在此嵌入Host选择器；回调直接更新本实例的字段。
+        // 可嵌入Host选择器；回调直接更新本实例配置。
     }
 
-    override suspend fun execute(container: Container): String {
-        val input = text // 运行开始捕获配置，避免lambda继续读取可变UI状态
-        require(input.isNotBlank())
-        return container.execute { input.uppercase() }
+    override suspend fun execute(param: ExampleInput): String = param.text.uppercase()
+
+    @Composable
+    override fun Content(scope: AttackUiScope<String>) {
+        scope.outcomeState.value?.let { Text(it) }
+        // 执行阶段及错误按需读取，Host本身仍显示状态与日志。
     }
 }
 ```
 
-例中Compose控件仅表示插件自己提供UI，不要求作者使用Material；Host提供的选择器仍须双主题一致。Container保持任意lambda及原冻结传输，不捕获整个后端实例来替代输入快照。实际业务Operation可在lambda内走既有捕获Context调用，不能因本例简单化删除该能力。
+Host的类型化调用核心等同于 `val input = definition.executeParam; val result = definition.execute(input)`，外层继续复用原owner、取消与错误处理；异构后端在现有handle内部捕获T，不把参数转换成Map或通过反射按名字调用。示例未使用Context或Container，不要求添加空构造参数；业务需要Context时复用现有构造注入，需要其他普通Operation时沿原绑定入口调用。插件UI可使用自己的Compose控件，Host可嵌入组件仍保证双主题。UI重组不重新取执行参数、不触发执行。
 
-**验收边界。** 实施仅迁移真实Diagnose两个后端：配置字段直接在definition；无AttackSession/open/providerPoints/prepareProvider残留；目录不构造未选后端；同一实例支持UI编辑、状态更新、执行及结果；主题/页面切换不重置配置、独立准备不串状态；显式Provider选择/准备成功后更新自身字段，失败不丢原选择；运行取消与冻结后晚读取仍走原链。只补受影响行为，不重跑native/多版本无关矩阵。文档审查不代表这些已实现或设备通过。
+**验收边界。** 实施仅迁移真实Diagnose两个后端：配置字段直接在definition；无AttackSession/open/providerPoints/prepareProvider残留；目录不构造未选后端；同一实例支持配置UI编辑、状态更新、executeParam只取一次、execute(T)及独立执行UI结果；Composable文本随插件可观察语言变化重组，候选仍只读静态信息；主题/页面切换不重置配置、独立准备不串状态；显式Provider选择/准备成功后更新自身字段，失败不丢原选择；运行取消与冻结后晚读取仍走原链。只补受影响行为，不重跑native/多版本无关矩阵。文档审查不代表这些已实现或设备通过。
 
-**本批页面接线（用户继续实施授权）。** 已有普通 name／description API 保持。原 Contribution 注解增加可选 `name: String = ""`、`description: String = ""`，作为未构造时的静态展示值；不增加注册、info 对象或新 DSL。KSP 从实际发布声明（类／object／factory）读取并沿原声明记录写入唯一 plugin.conf，SDK 核心复用原打包链；未填写时名称回退声明 ID、描述不展示，旧无展示字段的包按原规则可读。非空静态字段保持字符串，不执行 getter 推算值。真实 Diagnose 两后端填写默认英文值，实例 getter 继续读取自己的中英文资源。
+**静态页面链（既有实现保留）。** 原Contribution注解的可选name／description沿生成声明写入唯一plugin.conf，未构造候选只读该精确发布的静态值。真实Diagnose默认英文静态值和精确来源回退保留。已构造项的后台普通getter／locale字符串缓存属于待替换旧层，不能继续作为新的Composable文本入口；改为页面Composition直接读取同一个已选实例，不建全量实例或文本缓存。未选项不遗留上一个实例的翻译。
 
-**精确静态与实例链。** 管理目录只读已校验的声明字段，原 AttackRuntimeEntry／PluginAttackUiEntry 增加名称与描述，始终以 exactRef 区分；不为目录建立 loader、构造后端或创建会话。已选后端复用原 factory 的同一个实例，原 handle 持有它并在既有 scope 后台读取 name／description，观察原 Context locale；页面及 runOwnerLock 中不执行插件 getter。已选实例的静态回退来自原捕获 preparation 中对应 exact publication，不能读取 live inventory。普通求值异常或旧二进制缺少属性时局部回退并用现有日志记录；取消传播、致命 VM 错误不吞。每个字段非空白实例文本优先，否则用该字段静态值；不把展示失败变成执行失败。切语言先使用静态值，再发布同一实例／当前 locale 结果，过期结果不覆盖新语言；旧 handle 不覆盖新选择。后台读取不增加全量预热或全局对象缓存，生命周期复用已有 scope 关闭与原材料保留。
+**页面。** 原执行页 SelectionField 同时呈现候选名称、描述及既有插件／包／版本信息，使用现有双主题组件而不另造选择页。插件 Action 菜单复用同一候选状态显示名称；首页状态卡复用原已选项名称，业务支持状态由同一已选definition决定。已构造项的当前文案仅覆盖 exactRef 相同的候选；切换后先前项恢复自己的静态字段，不能遗留上一个实例的翻译。无需为了显示描述重新排序或重建插件列表。已有未提交页面布局改动保留，安装助理／冲突继续暂停。
 
-**页面。** 原执行页 SelectionField 同时呈现候选名称、描述及既有插件／包／版本信息，使用现有双主题组件而不另造选择页。插件 Action 菜单复用同一候选状态显示名称；首页状态卡复用原已选项名称，业务支持状态仍只由原 session 决定。已构造项的当前文案仅覆盖 exactRef 相同的候选；切换后先前项恢复自己的静态字段，不能遗留上一个实例的翻译。无需为了显示描述重新排序或重建插件列表。已有未提交页面布局改动保留，安装助理／冲突继续暂停。
-
-**必要验收。** 原 SDK ABI及真实 Diagnose Android/JVM 构建确认两个静态字段进入最终 plugin.conf；仅新增 Diagnose 实际 Host/页面链用例，检查列举无后端构造、静态候选名／描述、选中后实例本地化、语言切换和异常回退、未选项继续静态、退出／刷新及精确捕获来源不回读新版。检查受影响选择器与首页双主题展示，不启动攻击或重复旧测试。实现和设备结果按原 Beads 记录，不能将接口或编译完成当作页面成功。
+**必要验收。** 原 SDK ABI及真实 Diagnose Android/JVM 构建确认两个静态字段进入最终 plugin.conf；仅新增 Diagnose 实际 Host/页面链用例，检查列举无后端构造、静态候选名／描述、选中后实例本地化、语言切换和空白文本回退、未选项继续静态、退出／刷新及精确捕获来源不回读新版。检查受影响选择器与首页双主题展示，不启动攻击或重复旧测试。实现和设备结果按原 Beads 记录，不能将接口或编译完成当作页面成功。
 
 Host声明的四个扩展点位于API的`org.lsposed.lsprivilege.plugin.api.host.extensionpoint`下，各自使用一个子包：`attack`、`resourcereader`、`exporter`、`pluginui`。每包包含扩展点声明及其专用DTO和合同：attack目标删除AttackSession，保留AttackStatus/Kind、AttackPhase、AttackUiScope、AttackInputException；exporter包含FrozenExportSource、ResourceExportView、ExportSink、ExportWriteResult。ResourceReader输入输出为插件泛型，PluginUi没有额外专用DTO，不造空类型。仅供多个Host扩展点共同使用的合同/DTO直接归入`host.extensionpoint`：ProviderDefinition、ResourceProvider、ResourceProviderScope服务于后端和它声明的Provider扩展点，位于该根包；不能仅因“多处使用”就放回公共API。通用注解、Context、Container，以及可脱离Host扩展点独立使用的Resource/Artifact能力保持公共API，不按传递引用复制进各点。扩展点ID不变，不保留旧包别名或重复注册。
 
-**后端自身提供 Compose 内容（用户纠正，取代独立 profile 设计）。** 用户明确原要求为“AttackDefinition里面放一个Compose元素”。AttackDefinition<R>直接增加可选的 @Composable fun Content(scope: AttackUiScope<R>) {}，只有原lsprivilege.attack贡献，不新增ComposeAttackDefinition或注册入口。API模块使用与Host一致的Compose runtime和编译插件，不引入Material/Miuix控件，不为模块边界拆出第二个后端接口。原AttackUiScope移入API，目标仅保留结果、错误与运行阶段；删除session及provider准备能力；将Host现有Idle/Running/Outcome/InfrastructureFailure阶段移为API的AttackPhase，通过原StateFlow只读提供，允许一个Content在原阶段间显示不同内容，不新建状态机或副本。
-
-Host只构造所选后端的原精确实例，创建原session后调用它的Content；未选候选继续读取静态名称和描述。重组、换主题、切页复用原后端/session/冻结材料，UI不拥有运行关闭权。未覆写Content时保留Host状态、日志和执行入口，不再以缺少UI拒绝执行。业务配置缺失仍由后端自身状态和输入处理报告，不能从空Composable推断。
-
-原位删除AttackUiProfile扩展点、独立profile贡献、attackId匹配、profile列表/选择引用/展示字段、selectAttackUiProfile和UiProfileRequired以及执行前profile检查。Host handle渲染definition.Content，AppContainer和页面删除第二选择链；真实Diagnose将两个profile内容合回各自后端，保留原配置/结果能力。原PluginUi工具/设置页贡献与卡片“打开”不受影响。旧profile专用fixture、生成声明、ABI/proguard条目与断言随被删除合同清理，不转成新需求。
-
-作者仍只有一个带@Contribution的AttackDefinition类，在该类覆写Content(scope)。需要按阶段显示时从scope.phase.collectAsState()读取原阶段，Idle显示原配置，其余显示原结果；也可始终显示同一内容。无额外类、注解、关联ID或DSL。
-
-必要验证仅在真实Diagnose：包中只有后端而无profile；选中后端直接显示自身内容，未选后端不构造；配置与结果内容、切页和换主题不创建新后端实例；撤出后旧捕获后端仍使用原材料。无自定义Content不触发UI缺失拒绝。ABI及源码构建不代表页面已通过；安装助理/冲突重设计仍暂停，旧profile证据只作历史。
+**后端自身提供 Compose 内容（最新目标）。** 原lsprivilege.attack贡献同时提供ConfigurationContent()与Content(scope)，无独立UI贡献、profile或模板注册。API只依赖与Host一致的Compose runtime／编译插件，不引入主题控件。原AttackUiProfile、关联ID与第二选择链继续删除；PluginUi工具／设置页不受影响。页面与主题切换复用同一准备实例及冻结材料，Compose effect随页面结束，不拥有运行关闭权；执行与终结由原Host owner管理。此段取代旧的“创建session再渲染”及“Content自行判断Idle显示配置”目标。
 
 **身份展示最新裁定。** 包名只在对象详情页展示。当前活跃的后端选择器、UI配置选择器、插件列表／Action、仓库卡片及保存下载摘要不再拼接包名；版本和正常名称可保留。名称缺失不能改显示完整 declaration ID／PluginReleaseIdentity，以插件名称或本地化通用标签回退。内部 exactRef、查询键、搜索能力和身份判定不改，不能以隐藏包名为由合并不同对象。安装助理和冲突页继续暂停，本次不编辑其生产布局；它们此前“包名默认可见”的设计约束被此最新裁定取代，恢复实施时再应用。详情页的完整身份与必要技术错误详情保留，不对作者自有正文做字符串黑名单替换。
 
@@ -314,9 +327,9 @@ class ToolsUi(private val context: PluginContext) : PluginUi {
 
 原capture／prepare增加本次精确入口输入，沿现有domain可见集合与binding固定图，不覆写持久Attack caller；插件页面无需Attack。现有导航owner持有普通PluginUi实例及材料，重组／配置重建复用；退出结束Compose effect、释放本页引用，不强制失效仍被普通对象持有的Context／类／资源／native。不增加UI session、close协议、全局实例缓存或UiManager。进程死亡后的对象恢复不属于冻结承诺。
 
-**Attack状态（用户纠正）。** AttackStatusKind仅保留Available和Unavailable；默认未报告为Unavailable。AttackStatus继续携带后端提供的本地化title/description，缺配置、不支持等具体原因由后端文本表达，不再有MissingConfiguration或Host专用缺配置渲染分支。Host仅用两态决定可用/不可用图标与色调，文本优先采用后端值，空值回退通用可用/不可用；不得给不可用后端强加Host准备失败说明。Host自身未选择、准备中、冲突待选与准备失败仍是控制器状态，与插件业务状态分开；状态继续不是执行准入门。配置/资源变化由同一session更新；首页与执行页订阅同一捕获session，不调用execute探测、不新建session或轮询。验证沿原Diagnose同一后端配置前后状态及双主题首页链，不增加新工程或重跑无关矩阵。
+**Attack状态（用户纠正）。** AttackStatusKind仅保留Available和Unavailable；默认未报告为Unavailable。AttackStatus继续携带后端提供的本地化title/description，缺配置、不支持等具体原因由后端文本表达，不再有MissingConfiguration或Host专用缺配置渲染分支。Host仅用两态决定可用/不可用图标与色调，文本优先采用后端值，空值回退通用可用/不可用；不得给不可用后端强加Host准备失败说明。Host自身未选择、准备中、冲突待选与准备失败仍是控制器状态，与插件业务状态分开；状态继续不是执行准入门。配置/资源变化由同一definition更新；首页与执行页订阅同一捕获实例，不调用execute探测、不新建实例或轮询。验证沿原Diagnose同一后端配置前后状态及双主题首页链，不增加新工程或重跑无关矩阵。
 
-**选择与owner。** 卡片Action与执行页选择器复用同一精确选择命令。只认AttackDefinition，不以AttackUiProfile冒充。现有AppContainer持有当前准备handle及订阅，移除页面DisposableEffect的run关闭责任；Running时owner内原子拒绝切换，既有运行继续，不隐式cancel或排队。Idle切换保留旧handle/session及配置直至新capture准备成功；失败、取消或需选择不释放旧项。新结果提交与运行启动在现有owner同一裁定点重验owner身份、请求代次及Running；仅成功提交后更新持久选择并释放旧准备引用。迟到／过期／运行已开始时释放未交付新引用，不替换旧run。旧普通对象仍按原寿命；页面导航不取消run。共享层不直接依赖Android实现，新增调用仍走UiCompositionOwner，Desktop的actual仍后置。
+**选择与owner。** 卡片Action与执行页选择器复用同一精确选择命令。只认AttackDefinition，不以AttackUiProfile冒充。现有AppContainer持有当前准备handle及订阅，移除页面DisposableEffect的run关闭责任；Running时owner内原子拒绝切换，既有运行继续，不隐式cancel或排队。Idle切换保留旧handle/definition及配置直至新capture准备成功；失败、取消或需选择不释放旧项。新结果提交与运行启动在现有owner同一裁定点重验owner身份、请求代次及Running；仅成功提交后更新持久选择并释放旧准备引用。迟到／过期／运行已开始时释放未交付新引用，不替换旧run。旧普通对象仍按原寿命；页面导航不取消run。共享层不直接依赖Android实现，新增调用仍走UiCompositionOwner，Desktop的actual仍后置。
 
 `plugin.operations.available()` 返回该精确插件的公开 Operation 描述（声明身份、合同、class/object/函数形态与可展示签名），不执行构造/factory、激活或 native 业务代码。描述枚举包括尚需 Host 准备的项，描述存在不等于可执行；不是 `List<Any>`。单项描述不含 Host 候选选择图。`plugin.operations.resolve<T>()` / `resolveOrNull<T>()` 表达从该精确插件取得类型 T，复用已有构造/注入及类型化函数 bind 入口；不会转到其他插件，插件内同合同多个发布项仍交 Host 精确选择。未知类型只能浏览描述，不新增按字符串反射调用任意方法的通用分发器。
 

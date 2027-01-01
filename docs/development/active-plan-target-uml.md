@@ -155,7 +155,7 @@ flowchart TB
   EP[ExtensionPoint = ordinary interface] --> CONTRIB[uniform Contribution implementation]
   CONTRIB --> ATTACK[AttackDefinition]
   ATTACK --> STATE[实例自身配置与状态]
-  ATTACK --> PREPUI[optional plugin preparation UI<br/>or explicitly selected Host template]
+  ATTACK --> PREPUI[AttackDefinition.ConfigurationContent()]
   ATTACK --> RUNUI[AttackDefinition.Content(scope)<br/>same backend instance]
   HOST[Host frame] --> SELECT[Attack selector]
   HOST --> BUTTON[one Host run button]
@@ -163,16 +163,16 @@ flowchart TB
   SELECT --> ATTACK
   PREPUI --> HOST
   RUNUI --> OVERLAY
-  BUTTON -->|Host calls execute with bound Container| ATTACK
+  BUTTON -->|Host reads executeParam once then calls execute T| ATTACK
   ATTACK -->|core orchestrates| CORE[Attack core]
   CORE -->|Container.execute lambda<br/>explicit run bootstrap| CONTAINER[Host-bound Container<br/>App UID or Shizuku]
   CONTAINER --> WORKEROPS[worker restores frozen callable and captures]
   WORKEROPS -->|ordinary local call| DISPATCH
 ```
 
-Host运行按钮是唯一普通攻击入口，exact Attack/domain/bindings 是产品唯一运行权威。run state 只有 `NoAttackSelected`、`Loading`、`Ready(exactAttackRef, domainId)`、`Unavailable(reason)`；只有 Ready 可以调用所选实例execute并进入 Container，其余状态不调起任何攻击实现。AttackDefinition自身提供可选Compose内容；没有自定义内容仍显示Host状态/日志，不另选UI贡献或模板。普通 Operation 类、object或函数先绑定后作本地Kotlin调用，不经过Container，也不自动创建physical run。只有 AttackDefinition 的攻击路径经过 Host 提供的 Container：Host只调用一次`AttackDefinition.execute(bound Container)`，core再用`Container.execute { operation.method(q) }`显式启动物理run；worker恢复冻结的callable与捕获值后执行普通Kotlin调用。Container交付lambda原返回值R，保留业务异常与RunInfrastructureFailure的区分；Attack自行定义业务返回类型；后端透传，Host在execute边界捕获、释放run占用并由当前AttackUiScope显示。删除onResult回调，结果由execute直接返回。Operation保留函数或类合同，普通与suspend签名直接使用；跨进程能力必须由声明者提供本地forwarding implementation，Host/KSP不生成透明remote proxy。KRPC是独立显式控制工具。PluginContext提供插件身份、logger、文件/存储/资源、typed proxy与contribution访问，但不暴露Container。公共ServiceContainer、ProviderSlot、PluginStateComponent/PersistentStateStore、RunCleanupFact、semanticContentRoot和强制interaction lane均不属于目标。
+Host运行按钮沿原owner校验当前精确后端并防重入，在UI状态线程读取同一实例executeParam一次，再调用execute(T)；无固定Container参数，也不自动传输整个后端。ConfigurationContent只编辑配置，Content(scope)读取执行阶段、结果及错误；两者使用同一个准备实例。名称与描述在Host Composition内读取Composable getter，未构造候选只读静态信息。旧session、onResult、providerPoints与scope的运行／Provider动作退出；返回R和错误沿原Host链显示。普通Operation仍是绑定后的本地调用；业务显式使用Container时继续沿既有冻结lambda与传输链，不因本次接口变化新增执行管理层。
 
-## 3. Bundled Diagnose 产品纵向调用链
+## 3. Bundled Diagnose 产品纵向调用链（历史纵切，session／codec／固定Container参数已被上方最新目标取代）
 
 ```mermaid
 sequenceDiagram
