@@ -126,6 +126,7 @@ class AppContainer(
     private var runRuntime: PluginHostRuntime? = null
     private var selectionGeneration = 0L
     private var runObservation: kotlinx.coroutines.Job? = null
+    private var staticAttackEntries: List<PluginAttackUiEntry> = emptyList()
     private val runState = MutableStateFlow(PluginRunUiState())
     val pluginRunState: StateFlow<PluginRunUiState> = runState.asStateFlow()
 
@@ -135,12 +136,12 @@ class AppContainer(
         val attacks = pluginHostBootstrap.attackEntries(snapshot).map { entry ->
             val identity = entry.exactRef.module.plugin
             val plugin = plugins.singleOrNull { it.identity == identity }
-            PluginAttackUiEntry(entry.exactRef, entry.id, plugin?.name ?: identity.release.artifactId,
-                "${identity.release.groupId}:${identity.release.artifactId}", plugin?.versionName ?: identity.release.version)
+            PluginAttackUiEntry(entry.exactRef, entry.name, plugin?.name ?: identity.release.artifactId,
+                "${identity.release.groupId}:${identity.release.artifactId}", plugin?.versionName ?: identity.release.version, entry.description)
         }
         publishManagementState(state)
         synchronized(runOwnerLock) {
-            runState.value = runState.value.copy(attacks = attacks)
+            staticAttackEntries = attacks
             publishRunStateLocked()
         }
         return state
@@ -702,7 +703,7 @@ class AppContainer(
         runObservation?.cancel()
         presentedContext.value = handle
         runObservation = applicationScope.launch {
-            combine(handle.session.status, handle.phaseState, handle.manifest.presentation) { _, _, _ -> Unit }
+            combine(handle.session.status, handle.phaseState, handle.manifest.presentation, handle.presentation) { _, _, _, _ -> Unit }
                 .collect {
                     synchronized(runOwnerLock) {
                         if (presentedContext.value === handle) publishRunStateLocked()
@@ -713,6 +714,7 @@ class AppContainer(
 
     private fun publishRunStateLocked() {
         val handle = presentedContext.value
+        val backend = handle?.presentation?.value
         val phase = when (handle?.phaseState?.value) {
             AttackRuntimePhase.Running -> PluginRunPhase.Running
             AttackRuntimePhase.Outcome -> PluginRunPhase.Outcome
@@ -737,15 +739,18 @@ class AppContainer(
         runState.value = runState.value.copy(
             controller = PluginRunController(readiness, phase, reason,
                 if (readiness == PluginRunReadiness.Ready && handle != null && handle.selectedProfile != null) ({ handle.requestRun() }) else null),
-            attacks = runState.value.attacks.map { entry ->
-                if (entry.exactRef.module.plugin == handle?.manifest?.plugin && presentation != null)
-                    entry.copy(pluginName = presentation.displayName) else entry
+            attacks = staticAttackEntries.map { entry ->
+                val pluginName = if (entry.exactRef.module.plugin == handle?.manifest?.plugin && presentation != null)
+                    presentation.displayName else entry.pluginName
+                if (entry.exactRef == handle?.entry?.exactRef) {
+                    entry.copy(name = requireNotNull(backend).name, description = backend.description, pluginName = pluginName)
+                } else entry.copy(pluginName = pluginName)
             },
             selectedAttack = handle?.entry?.exactRef,
             selectedEntry = handle?.let { selected ->
                 val identity = selected.entry.exactRef.module.plugin
-                PluginAttackUiEntry(selected.entry.exactRef, selected.entry.id, selected.manifest.displayName,
-                    "${identity.release.groupId}:${identity.release.artifactId}", selected.manifest.versionName)
+                PluginAttackUiEntry(selected.entry.exactRef, requireNotNull(backend).name, selected.manifest.displayName,
+                    "${identity.release.groupId}:${identity.release.artifactId}", selected.manifest.versionName, backend.description)
             },
             uiProfiles = handle?.uiProfiles.orEmpty().map { PluginAttackUiProfileEntry(it.exactRef, uiProfileLabel(it.exactRef)) },
             selectedUiProfile = handle?.selectedProfileState?.value,

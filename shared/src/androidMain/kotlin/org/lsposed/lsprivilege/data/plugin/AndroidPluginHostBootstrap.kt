@@ -138,7 +138,7 @@ internal class AndroidPluginHostBootstrap(
                         .map { declaration -> AttackRuntimeEntry(declaration.id, ExactExtensionRef(
                             org.lsposed.lsprivilege.plugin.host.projectModuleIdentity(
                                 org.lsposed.lsprivilege.plugin.host.projectIdentity(catalog.release, installed.archiveSha256), module.moduleId, module.bundle.sha256),
-                            "lsprivilege.attack", declaration.id)) }
+                            "lsprivilege.attack", declaration.id), declaration.name.ifBlank { declaration.id }, declaration.description) }
                 }
             }
         }

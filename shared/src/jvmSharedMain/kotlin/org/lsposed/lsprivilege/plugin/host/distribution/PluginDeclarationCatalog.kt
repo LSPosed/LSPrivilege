@@ -23,7 +23,8 @@ import org.lsposed.lsprivilege.plugin.api.internal.ResourceDataSchema
     val shape: DeclarationShape, val publication: DeclarationPublication?, val callables: List<DeclarationCallable>,
     val resourceReader: DeclarationResourceReader? = null,
     val moduleId: String = "main",
-    val operationEntries: List<OperationEntryReferences> = emptyList())
+    val operationEntries: List<OperationEntryReferences> = emptyList(),
+    val name: String = "", val description: String = "")
 @Serializable internal data class PackagedResourceDeclaration(val id: String, val resource: String, val contract: String,
     val displayName: String, val mediaType: String, val moduleId: String = "main")
 @Serializable internal data class PackagedArtifactDeclaration(val id: String, val resource: String, val kind: String,

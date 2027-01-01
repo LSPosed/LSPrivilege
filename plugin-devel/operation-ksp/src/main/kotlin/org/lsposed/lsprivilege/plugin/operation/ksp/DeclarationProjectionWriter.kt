@@ -33,7 +33,13 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
             functionGroup = source is KSFunctionDeclaration && direct,
             sourceKind = when { source is KSFunctionDeclaration && direct -> "function"; component.factory -> "factory";
                 (source as? KSClassDeclaration)?.classKind == ClassKind.OBJECT -> "object"; else -> "class" })
-        put(record)
+        val annotation = source.annotation("Contribution")
+        put(if (kind == "contribution" && annotation != null) JsonObject(record + buildJsonObject {
+            listOf("name", "description").forEach { field ->
+                val value = annotation.argument(field)?.toString().orEmpty()
+                if (value.isNotBlank()) put(field, value)
+            }
+        }) else record)
     }
 
     /** Temporary build fact consumed by the SDK bundler; it is not a public business declaration. */

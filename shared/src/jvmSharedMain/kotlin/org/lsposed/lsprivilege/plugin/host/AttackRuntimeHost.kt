@@ -31,11 +31,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.locks.ReentrantLock
 
-data class AttackRuntimeEntry(val id: String, val exactRef: ExactExtensionRef)
+data class AttackRuntimeEntry(val id: String, val exactRef: ExactExtensionRef, val name: String = id, val description: String = "")
 
 internal enum class AttackRuntimePhase { Idle, Running, Outcome, InfrastructureFailure }
 
@@ -78,6 +81,7 @@ class AttackRuntimeHost internal constructor(
                 .also { openedContainer = it }
             val handle = AttackRuntimeHandle(
                 contribution.entry,
+                definition,
                 session,
                 profiles,
                 container,
@@ -169,7 +173,14 @@ class AttackRuntimeHost internal constructor(
             require(AttackDefinition::class.java.isAssignableFrom(routes.metadata.serviceType)) {
                 "Attack publication has a different API Class: ${routes.exactReference}"
             }
-            LoadedAttack(AttackRuntimeEntry(routes.publication.declarationId, routes.exactReference), routes)
+            val publication = routes.publication
+            val bundle = runtime.input.features.single { it.installation == publication.installation }.bundles
+                .single { it.id == publication.bundleId && it.sha256 == publication.bundleSha256 }
+            val declaration = (bundle.declarationState as org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
+                .declarations.single { it.kind == publication.kind && it.id == publication.declarationId &&
+                    it.publication?.publicationId == publication.publicationId }
+            LoadedAttack(AttackRuntimeEntry(publication.declarationId, routes.exactReference,
+                declaration.name.ifBlank { declaration.id }, declaration.description), routes)
         }
 
     companion object {
@@ -183,6 +194,7 @@ class AttackRuntimeHost internal constructor(
 
 class AttackRuntimeHandle<R> internal constructor(
     val entry: AttackRuntimeEntry,
+    private val definition: AttackDefinition<R>,
     override val session: AttackSession<R>,
     profiles: List<AttackUiProfileEntry<R>>,
     private val container: org.lsposed.lsprivilege.plugin.api.Container,
@@ -219,6 +231,34 @@ class AttackRuntimeHandle<R> internal constructor(
     override val infrastructureFailure: RunInfrastructureFailure? get() = infrastructureFailureState.value
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val providerScope = CoroutineScope(SupervisorJob())
+    private val mutablePresentation = MutableStateFlow(entry)
+    internal val presentation = mutablePresentation.asStateFlow()
+
+    init {
+        scope.launch {
+            pluginContext.localization.locale.collectLatest { locale ->
+                mutablePresentation.value = entry
+                val localized = withContext(Dispatchers.IO) {
+                    fun text(fallback: String, read: () -> String): String = try {
+                        read().ifBlank { fallback }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        pluginContext.logger("backend.presentation").warn("Backend display text failed for {}", entry.exactRef, failure)
+                        fallback
+                    } catch (failure: LinkageError) {
+                        pluginContext.logger("backend.presentation").warn("Backend display text is unavailable for {}", entry.exactRef, failure)
+                        fallback
+                    }
+                    entry.copy(name = text(entry.name) { definition.name },
+                        description = text(entry.description) { definition.description })
+                }
+                currentCoroutineContext().ensureActive()
+                if (pluginContext.localization.locale.value == locale) mutablePresentation.value = localized
+            }
+        }
+    }
+
     private val lifecycleLock = ReentrantLock()
     private val lifecycleChanged = lifecycleLock.newCondition()
     private var running = false

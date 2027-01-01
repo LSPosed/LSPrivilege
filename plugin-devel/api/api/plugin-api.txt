@@ -448,10 +448,14 @@ TYPE org.lsposed.lsprivilege.plugin.api.Container interface public abstract
 
 TYPE org.lsposed.lsprivilege.plugin.api.Contribution annotation public abstract
   IMPLEMENTS java.lang.annotation.Annotation
+  METHOD public abstract java.lang.String description()
   METHOD public abstract java.lang.String id()
+  METHOD public abstract java.lang.String name()
   METHOD public abstract java.lang.String point()
-  KOTLIN_CTOR(VALUE:point:kotlin.String:optional=true:vararg=false,VALUE:id:kotlin.String:optional=true:vararg=false):typeParameters=[]
+  KOTLIN_CTOR(VALUE:point:kotlin.String:optional=true:vararg=false,VALUE:id:kotlin.String:optional=true:vararg=false,VALUE:name:kotlin.String:optional=true:vararg=false,VALUE:description:kotlin.String:optional=true:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY description:kotlin.String
   KOTLIN_PROPERTY id:kotlin.String
+  KOTLIN_PROPERTY name:kotlin.String
   KOTLIN_PROPERTY point:kotlin.String
   KOTLIN_ANNOTATION_RETENTION CLASS
   KOTLIN_ANNOTATION_TARGETS METHOD,TYPE

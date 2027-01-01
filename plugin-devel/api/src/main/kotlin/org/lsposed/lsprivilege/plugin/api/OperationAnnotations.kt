@@ -28,6 +28,9 @@ annotation class ExtensionPoint(
 annotation class Contribution(
     val point: String = "",
     val id: String = "",
+    /** Static text available before the contribution is constructed. */
+    val name: String = "",
+    val description: String = "",
 )
 
 @MustBeDocumented

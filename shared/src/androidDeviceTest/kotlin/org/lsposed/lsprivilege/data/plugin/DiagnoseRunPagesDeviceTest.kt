@@ -69,6 +69,130 @@ class DiagnoseRunPagesDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<SharedComposeTestActivity>()
 
     @Test
+    fun backendTextUsesStaticCandidatesAndOnlyTheSelectedLocalizedInstance() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val application = compose.activity.applicationContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-backend-text-").toRealPath().toFile()
+        val callbacks = java.util.concurrent.CopyOnWriteArrayList<android.content.ComponentCallbacks>()
+        val configuration = Configuration(application.resources.configuration).apply { setLocale(java.util.Locale.ENGLISH) }
+        val localizedResources = application.createConfigurationContext(configuration).resources
+        val context = object : ContextWrapper(application) {
+            override fun getApplicationContext(): Context = this
+            override fun getResources() = localizedResources
+            override fun registerComponentCallbacks(callback: android.content.ComponentCallbacks) { callbacks += callback }
+            override fun unregisterComponentCallbacks(callback: android.content.ComponentCallbacks) { callbacks -= callback }
+            override fun getAssets() = instrumentation.context.assets
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
+            override fun getCacheDir() = root.resolve("cache").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").resolve(type.orEmpty()).apply { mkdirs() }
+        }
+        val constructed = "lsprivilege.diagnose.backend.constructed"
+        val opened = "lsprivilege.diagnose.backend.opened"
+        val failure = "lsprivilege.diagnose.backend.nameFailure"
+        val observed = "lsprivilege.diagnose.backend.observedFailure"
+        val keys = listOf(constructed, opened, failure, observed)
+        val previous = keys.associateWith(System::getProperty)
+        val launcher = PluginRunLauncher { error("Backend text must not launch execution") }
+        var container: AppContainer? = null
+        val showApp = mutableStateOf(true)
+        fun locale(tag: String) {
+            val next = Configuration(configuration).apply { setLocale(java.util.Locale.forLanguageTag(tag)) }
+            callbacks.forEach { it.onConfigurationChanged(next) }
+        }
+        try {
+            System.setProperty(constructed, "0")
+            System.setProperty(opened, "0")
+            System.clearProperty(failure)
+            System.clearProperty(observed)
+            AndroidPluginHostBootstrap(context, launcher).importBundled()
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
+            val installed = manager.managementSnapshot().standardDistributions
+            val identities = listOf("diagnose", "diagnose-plan-provider").map { artifact ->
+                val sha = context.assets.open("lsprivilege-plugins/archives/$artifact-1.0.0-android.zip").use {
+                    MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { byte -> "%02x".format(byte) }
+                }
+                InstalledFeatureIdentity(sha, installed.single { it.archiveSha256 == sha }.releases.single {
+                    it.identity.artifactId == artifact
+                }.identity)
+            }.toSet()
+            identities.forEach { manager.setFeatureGloballyEnabled(it, true) }
+            manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, identities), 0)
+            val buildInfo = AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider")
+            val app = AppContainer(context, buildInfo, launcher).also { container = it }
+            runBlocking { withTimeout(30_000) { app.initialize() } }
+            compose.waitUntil(30_000) { app.pluginRunState.value.attacks.size == 2 }
+            val static = app.pluginRunState.value.attacks
+            val target = static.single { it.exactRef.extensionId == "diagnose.ui-lifecycle" }
+            assertEquals("UI lifecycle", target.name)
+            assertEquals("Check backend selection and page lifecycle.", target.description)
+            assertEquals("Diagnostics", static.single { it != target }.name)
+            assertEquals("0", System.getProperty(constructed))
+            assertEquals("0", System.getProperty(opened))
+            val provider = ViewModelProvider(compose.activity, app.viewModelFactory)
+            val main = provider[MainScreenViewModel::class.java]
+            val settings = provider[SettingsViewModel::class.java]
+            val backendLabel = runBlocking { getString(org.lsposed.lsprivilege.ui.component.bottombar.MainNavigationDestination.Backend.label) }
+            val homeLabel = runBlocking { getString(Res.string.home) }
+            val owner = ContainerUiOwner(app)
+            compose.setContent { if (showApp.value) LSPrivilegeAppRoot(owner, buildInfo, main) }
+            compose.runOnUiThread { main.setSelectedMainPage(1) }
+            runBlocking { assertEquals(org.lsposed.lsprivilege.PluginAttackSelectionResult.Selected, app.selectAttack(target.exactRef)) }
+            locale("zh-Hans")
+            compose.waitUntil(30_000) { app.pluginRunState.value.selectedEntry?.name == "界面生命周期" }
+            assertEquals("检查后端选择与页面生命周期。", app.pluginRunState.value.selectedEntry?.description)
+            assertEquals("Diagnostics", app.pluginRunState.value.attacks.single { it.exactRef != target.exactRef }.name)
+            assertEquals("1", System.getProperty(constructed))
+            assertEquals("1", System.getProperty(opened))
+            listOf(UiMode.Material, UiMode.Miuix).forEach { mode ->
+                compose.runOnUiThread { settings.setUiMode(mode.value) }
+                compose.waitUntil(30_000) { main.uiState.value.uiMode == mode }
+                compose.waitForIdle()
+                compose.onNodeWithContentDescription(backendLabel).performClick()
+                awaitPage(main, 1)
+                assertDefinition(requireNotNull(app.pluginRunState.value.selectedEntry))
+                compose.onNode(hasText("检查后端选择与页面生命周期。", substring = true) and
+                    hasAnyAncestor(hasTestTag(DEFINITION_TAG)), useUnmergedTree = true).assertIsDisplayed()
+                compose.waitForIdle()
+                val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                try {
+                    application.cacheDir.resolve("backend-text-${mode.value}.png").outputStream().use {
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                } finally { bitmap.recycle() }
+                compose.onNodeWithContentDescription(homeLabel).performClick()
+                awaitPage(main, 0)
+                compose.onNode(hasText("界面生命周期", substring = true) and
+                    hasAnyAncestor(hasTestTag(HOME_STATUS_TAG)), useUnmergedTree = true).assertIsDisplayed()
+            }
+            // Withdraw the live source, then force each failure path. The retained handle must
+            // still fall back to its captured static declaration, not today's inventory.
+            manager.requestFeatureUninstall(identities.single { it.release.artifactId == "diagnose" })
+            runBlocking { app.refreshPlugins()?.join() }
+            listOf("exception" to "en", "linkage" to "zh-Hans").forEach { (kind, language) ->
+                System.setProperty(failure, kind)
+                locale(language)
+                compose.waitUntil(30_000) { System.getProperty(observed) == kind &&
+                    app.pluginRunState.value.selectedEntry?.name == "UI lifecycle" &&
+                    app.pluginRunState.value.selectedEntry?.description == if (language == "en")
+                        "Check backend selection and page lifecycle." else "检查后端选择与页面生命周期。" }
+            }
+            assertEquals("1", System.getProperty(constructed))
+            assertEquals("1", System.getProperty(opened))
+            assertEquals(PluginRunPhase.Idle, app.pluginRunState.value.controller.phase)
+        } finally {
+            compose.runOnIdle { showApp.value = false }
+            when (val state = container?.pluginHostState?.value) {
+                is PluginHostBootstrapState.Ready -> state.runtime.close()
+                is PluginHostBootstrapState.NoAttackSelected -> state.runtime.close()
+                else -> Unit
+            }
+            keys.forEach { key -> previous[key]?.let { System.setProperty(key, it) } ?: System.clearProperty(key) }
+        }
+    }
+
+    @Test
     fun vendorPluginPageKeepsDiagnosticsBehindOneNoticeInBothThemes() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val application = compose.activity.applicationContext

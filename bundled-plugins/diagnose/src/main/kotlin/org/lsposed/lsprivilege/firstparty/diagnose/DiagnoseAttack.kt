@@ -24,9 +24,15 @@ internal val planType = ResourceType.of<DiagnosePlanDocument>(
     "org.lsposed.lsprivilege.firstparty.diagnose.plan", DiagnosePlanFormat.currentContract,
 )
 
-@Contribution
+@Contribution(name = "Diagnostics", description = "Check the plugin runtime and services.")
 class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
     AttackDefinition<DiagnoseReport> {
+    init {
+        // Opt-in observation for the real Diagnose Host test; normal use records nothing.
+        System.getProperties().computeIfPresent("lsprivilege.diagnose.backend.constructed") { _, value ->
+            (value.toString().toInt() + 1).toString()
+        }
+    }
     override val id: String = "org.lsposed.lsprivilege.firstparty.diagnose"
     override val name: String
         get() = DiagnoseInfo.text(pluginContext, "backendName") ?: "Diagnostics"

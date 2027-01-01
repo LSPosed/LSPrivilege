@@ -22,6 +22,7 @@ data class PluginAttackUiEntry(
     val pluginName: String,
     val coordinate: String,
     val versionName: String,
+    val description: String = "",
 )
 
 data class PluginAttackUiProfileEntry(val exactRef: ExactExtensionRef, val name: String)

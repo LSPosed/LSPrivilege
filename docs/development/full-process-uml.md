@@ -23,6 +23,13 @@ flowchart LR
   Handle --> Session[同一 AttackSession 状态]
   Session --> Home[首页状态卡]
   Handle --> Panel[执行页 PluginRunPanel]
+  Conf --> BackendStatic[候选静态 name / description]
+  Handle --> BackendText[原实例后台读取 / 原 locale / 捕获静态回退]
+  BackendStatic --> BackendView[原候选与已选项投影 / exactRef]
+  BackendText --> BackendView
+  BackendView --> Action
+  BackendView --> Panel
+  BackendView --> Home
   View --> Projection[同一管理展示投影]
   Static --> Projection
   Projection --> List[插件列表]
