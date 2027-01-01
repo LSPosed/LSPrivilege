@@ -26,7 +26,15 @@ import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeDialogPage
 import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeDialogState
 import org.lsposed.lsprivilege.ui.component.dialog.PrivilegeExecutorRow
 import org.lsposed.lsprivilege.ui.component.Badge
-import org.lsposed.lsprivilege.ui.component.BadgeType
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import org.lsposed.lsprivilege.ui.theme.isInDarkTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.ui.component.statuscard.StatusCard
@@ -179,14 +187,29 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
         description = state.description ?: defaultDescription?.let { stringResource(it) },
         note = state.selectionError,
         footer = state.definition?.let { definition -> {
+            val dark = isInDarkTheme()
+            val miuix = LocalUiMode.current == UiMode.Miuix
+            val nameBackground = if (miuix) MiuixTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHigh
+            val nameColor = if (miuix) MiuixTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Badge(type = BadgeType.Contribution, text = definition.name,
-                    label = stringResource(Res.string.badge_backend),
+                Badge(label = stringResource(Res.string.badge_backend), text = definition.name,
+                    labelBackground = if (dark) Color(0xFF293F2F) else Color(0xFFE1F0E4),
+                    labelColor = if (dark) Color(0xFF99D5A4) else Color(0xFF39784B),
+                    valueBackground = nameBackground, valueColor = nameColor,
+                    icon = { modifier, color -> Canvas(modifier) {
+                        val inset = 1.dp.toPx()
+                        drawRect(color, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2))
+                    } },
                     modifier = Modifier.testTag("home.backend.badge"))
-                Badge(type = BadgeType.Plugin, text = definition.pluginName,
+                Badge(label = stringResource(Res.string.badge_plugin), text = definition.pluginName,
+                    labelBackground = if (dark) Color(0xFF3C3055) else Color(0xFFEDE5FB),
+                    labelColor = if (dark) Color(0xFFCDB4F6) else Color(0xFF7351B5),
+                    valueBackground = nameBackground, valueColor = nameColor,
+                    icon = { modifier, color -> Image(Icons.Filled.Extension.material,
+                        contentDescription = null, modifier = modifier, colorFilter = ColorFilter.tint(color)) },
                     modifier = Modifier.testTag("home.plugin.badge"))
             }
         } },
