@@ -28,9 +28,9 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseContainerDeviceTest {
 
     @Test
-    fun attackProfileChangesPreserveSessionAndRespectExecutionAdmission() = runBlocking<Unit> {
+    fun attackSessionPreservesOutcomeAndRespectsExecutionAdmission() = runBlocking<Unit> {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-attack-profiles-").toFile()
+        val directory = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-attack-session-").toFile()
         val context = object : ContextWrapper(application) {
             override fun getNoBackupFilesDir() = directory.resolve("data").apply { mkdirs() }
             override fun getExternalFilesDir(type: String?): File = directory.resolve("external").apply { mkdirs() }
@@ -81,7 +81,7 @@ class DiagnoseContainerDeviceTest {
             val provider = publication(providerDistribution, "diagnose-plan-provider", "contribution", "diagnose.planProviders")
             val visible = setOf(installation(callerDistribution, "diagnose"), installation(providerDistribution, "diagnose-plan-provider"))
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
-            val domain = "diagnose-attack-profiles"
+            val domain = "diagnose-attack-session"
             manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible, attack,
                 selections = listOf(
                     StandardCallerSelection(attack, "operation", "diagnose.run.v1", operation),
@@ -94,28 +94,11 @@ class DiagnoseContainerDeviceTest {
                         domain, ExecutionDomain.APP_UID).use { host ->
                         val handle = host.open(captured.plan.caller.exactReference)
                         try {
-                            val profiles = handle.uiProfiles
-                            org.junit.Assert.assertEquals(2, profiles.size)
-                            org.junit.Assert.assertEquals(captured.plan.providers.filter {
-                                it.metadata.extensionPointId == "lsprivilege.attackUiProfile"
-                            }.map { it.exactReference }.toSet(), profiles.map { it.exactRef }.toSet())
-                            org.junit.Assert.assertNull(handle.selectedProfile)
-                            org.junit.Assert.assertTrue(runCatching { handle.execute() }.exceptionOrNull() is IllegalStateException)
-                            org.junit.Assert.assertEquals(0, starts)
                             val session = handle.session
-                            handle.selectProfile(profiles.last().exactRef)
-                            org.junit.Assert.assertSame(session, handle.session)
-                            org.junit.Assert.assertSame(profiles.last(), handle.selectedProfile)
-                            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
-                                handle.selectProfile(handle.entry.exactRef)
-                            }
                             handle.prepareProvider("diagnose.planProviders")
                             val execution = async { handle.execute() }
                             try {
                                 withTimeout(60_000) { terminalReady.await() }
-                                org.junit.Assert.assertThrows(IllegalStateException::class.java) {
-                                    handle.selectProfile(profiles.first().exactRef)
-                                }
                                 org.junit.Assert.assertTrue(runCatching { handle.prepareProvider("diagnose.planProviders") }
                                     .exceptionOrNull() is IllegalStateException)
                                 deliverTerminal.complete(Unit)
@@ -130,7 +113,6 @@ class DiagnoseContainerDeviceTest {
                                 ?: error("Expected the real Diagnose result: ${handle.outcome}")
                             val report = session.javaClass.getMethod("getReport").invoke(session) as androidx.compose.runtime.State<*>
                             org.junit.Assert.assertSame(delivered, report.value)
-                            handle.selectProfile(profiles.first().exactRef)
                             org.junit.Assert.assertSame(session, handle.session)
                             org.junit.Assert.assertSame(delivered, handle.outcome)
                             org.junit.Assert.assertEquals(1, starts)
@@ -138,13 +120,6 @@ class DiagnoseContainerDeviceTest {
                             org.junit.Assert.assertTrue(runCatching { handle.prepareProvider("diagnose.planProviders") }
                                 .exceptionOrNull() is IllegalStateException)
                             org.junit.Assert.assertTrue(runCatching { handle.execute() }.exceptionOrNull() is IllegalStateException)
-                            val override = profiles.first().profile.javaClass.getField("attackIdOverride")
-                            override.set(null, "diagnose.mismatched-attack")
-                            try {
-                                org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
-                                    host.open(captured.plan.caller.exactReference)
-                                }
-                            } finally { override.set(null, null) }
                         } finally { handle.close() }
                     }
                 }
@@ -261,6 +236,7 @@ class DiagnoseContainerDeviceTest {
                     runtime.openAttackHost(data, coordinator, "diagnose-attack-close", ExecutionDomain.APP_UID).use { host ->
                         val handle = host.open(host.entries().single { it.id == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition" }.exactRef)
                         try {
+                            val session = handle.session
                             handle.prepareProvider("diagnose.planProviders")
                             withTimeout(60_000) { handle.execute() }
                             check(handle.infrastructureFailure == null) { "${handle.infrastructureFailure}" }

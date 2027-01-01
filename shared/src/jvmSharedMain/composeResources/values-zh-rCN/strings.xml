@@ -449,8 +449,6 @@
     <string name="plugin_context_services">可用服务</string>
     <string name="run_definition_title">选择后端</string>
     <string name="run_definition_none">选择后端</string>
-    <string name="run_ui_profile_title">界面配置</string>
-    <string name="run_ui_profile_none">选择界面配置</string>
     <string name="run_definition_preparing">正在准备所选定义…</string>
     <string name="run_from_plugin">来自插件</string>
     <string name="run_selection_busy">请等当前运行结束后再切换。</string>
@@ -458,8 +456,6 @@
     <string name="home_status_loading_summary">正在准备所选定义。</string>
     <string name="home_status_no_attack">尚未选择定义</string>
     <string name="home_status_no_attack_summary">前往执行页选择定义。</string>
-    <string name="home_status_ui_profile_required">后端需要配置</string>
-    <string name="home_status_ui_profile_required_summary">前往执行页选择后端配置。</string>
     <string name="home_status_unavailable">无法完成准备</string>
     <string name="home_status_unavailable_summary">前往执行页查看失败原因。</string>
     <string name="home_status_unknown">状态未知</string>

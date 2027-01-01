@@ -5,6 +5,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactAvailability interface public ab
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactAvailability$Available class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactAvailability
+  FIELD public static final int $stable=0
   FIELD public static final org.lsposed.lsprivilege.plugin.api.ArtifactAvailability$Available INSTANCE
   METHOD public boolean equals(java.lang.Object)
   METHOD public int hashCode()
@@ -15,6 +16,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactAvailability$Available class pub
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactAvailability$Unavailable class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactAvailability
+  FIELD public static final int $stable=0
   CTOR public Unavailable(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactAvailability$Unavailable copy(java.lang.String)
@@ -35,6 +37,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult interface public ab
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult$Conflict class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult
+  FIELD public static final int $stable=0
   CTOR public Conflict(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult$Conflict copy(java.lang.String)
@@ -52,6 +55,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult$Conflict class publ
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult$Deleted class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult
+  FIELD public static final int $stable=0
   FIELD public static final org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult$Deleted INSTANCE
   METHOD public boolean equals(java.lang.Object)
   METHOD public int hashCode()
@@ -62,6 +66,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult$Deleted class publi
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult$Missing class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult
+  FIELD public static final int $stable=0
   CTOR public Missing(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult$Missing copy(java.lang.String)
@@ -82,6 +87,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult interface public ab
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult$Committed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult
+  FIELD public static final int $stable=0
   CTOR public Committed(org.lsposed.lsprivilege.plugin.api.ArtifactRef)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactRef component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult$Committed copy(org.lsposed.lsprivilege.plugin.api.ArtifactRef)
@@ -99,6 +105,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult$Committed class pub
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult$Failed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult
+  FIELD public static final int $stable=0
   CTOR public Failed(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult$Failed copy(java.lang.String)
@@ -119,6 +126,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactOrigin interface public abstract
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactOrigin$Derived class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactOrigin
+  FIELD public static final int $stable=0
   CTOR public Derived(org.lsposed.lsprivilege.plugin.api.ArtifactRef,org.lsposed.lsprivilege.plugin.api.ExactExtensionRef)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactRef component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ExactExtensionRef component2()
@@ -140,6 +148,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactOrigin$Derived class public stat
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactOrigin$Package class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactOrigin
+  FIELD public static final int $stable=0
   CTOR public Package(org.lsposed.lsprivilege.plugin.api.PluginResourceRef)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginResourceRef component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactOrigin$Package copy(org.lsposed.lsprivilege.plugin.api.PluginResourceRef)
@@ -157,6 +166,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactOrigin$Package class public stat
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactOrigin$UserCreated class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactOrigin
+  FIELD public static final int $stable=0
   CTOR public UserCreated(org.lsposed.lsprivilege.plugin.api.ExactExtensionRef)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ExactExtensionRef component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactOrigin$UserCreated copy(org.lsposed.lsprivilege.plugin.api.ExactExtensionRef)
@@ -174,6 +184,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactOrigin$UserCreated class public 
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactOrigin$UserImport class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactOrigin
+  FIELD public static final int $stable=0
   CTOR public UserImport(org.lsposed.lsprivilege.plugin.api.ExactExtensionRef)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ExactExtensionRef component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactOrigin$UserImport copy(org.lsposed.lsprivilege.plugin.api.ExactExtensionRef)
@@ -194,6 +205,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactPinResult interface public abstr
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactPinResult$Conflict class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactPinResult
+  FIELD public static final int $stable=0
   CTOR public Conflict(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactPinResult$Conflict copy(java.lang.String)
@@ -211,6 +223,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactPinResult$Conflict class public 
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactPinResult$Missing class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactPinResult
+  FIELD public static final int $stable=0
   CTOR public Missing(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactPinResult$Missing copy(java.lang.String)
@@ -228,6 +241,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactPinResult$Missing class public s
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactPinResult$Updated class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ArtifactPinResult
+  FIELD public static final int $stable=0
   CTOR public Updated(org.lsposed.lsprivilege.plugin.api.ArtifactRecord)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactRecord component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactPinResult$Updated copy(org.lsposed.lsprivilege.plugin.api.ArtifactRecord)
@@ -251,6 +265,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactReader interface public abstract
   KOTLIN_FUNCTION read(VALUE:buffer:kotlin.ByteArray:optional=false:vararg=false,VALUE:offset:kotlin.Int:optional=false:vararg=false,VALUE:length:kotlin.Int:optional=false:vararg=false):kotlin.Int:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactRecord class public final
+  FIELD public static final int $stable=0
   CTOR public ArtifactRecord(org.lsposed.lsprivilege.plugin.api.ArtifactRef,org.lsposed.lsprivilege.plugin.api.ArtifactOrigin,java.lang.String,java.lang.String,long,org.lsposed.lsprivilege.plugin.api.PluginCoordinate,org.lsposed.lsprivilege.plugin.api.ArtifactRetention,org.lsposed.lsprivilege.plugin.api.ArtifactAvailability)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactRef component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ArtifactOrigin component2()
@@ -297,6 +312,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactRecord class public final
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ArtifactRef class public final
+  FIELD public static final int $stable=0
   FIELD public static final org.lsposed.lsprivilege.plugin.api.ArtifactRef$Companion Companion
   CTOR public ArtifactRef(int,java.lang.String,java.lang.String,java.lang.String,kotlinx.serialization.internal.SerializationConstructorMarker)
   CTOR public ArtifactRef(java.lang.String,java.lang.String,java.lang.String)
@@ -371,6 +387,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactWriter interface public abstract
   KOTLIN_FUNCTION write(VALUE:buffer:kotlin.ByteArray:optional=false:vararg=false,VALUE:offset:kotlin.Int:optional=false:vararg=false,VALUE:length:kotlin.Int:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackDefinition interface public abstract
+  METHOD public void Content(org.lsposed.lsprivilege.plugin.api.AttackUiScope<R>,androidx.compose.runtime.Composer,int)
   METHOD public abstract java.lang.String getDescription()
   METHOD public abstract java.lang.String getId()
   METHOD public abstract java.lang.String getName()
@@ -381,15 +398,28 @@ TYPE org.lsposed.lsprivilege.plugin.api.AttackDefinition interface public abstra
   KOTLIN_PROPERTY id:kotlin.String
   KOTLIN_PROPERTY name:kotlin.String
   KOTLIN_PROPERTY providerPoints:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<*>>>
+  KOTLIN_FUNCTION Content(VALUE:scope:org.lsposed.lsprivilege.plugin.api.AttackUiScope<R>:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION open(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.AttackSession<R>:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackDefinition$DefaultImpls class public static final
+  METHOD public static void Content(org.lsposed.lsprivilege.plugin.api.AttackDefinition<R>,org.lsposed.lsprivilege.plugin.api.AttackUiScope<R>,androidx.compose.runtime.Composer,int)
   METHOD public static java.util.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<?>>> getProviderPoints(org.lsposed.lsprivilege.plugin.api.AttackDefinition<R>)
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackInputException class public final
   EXTENDS java.lang.IllegalArgumentException
+  FIELD public static final int $stable=8
   CTOR public AttackInputException(java.lang.String)
   KOTLIN_CTOR(VALUE:message:kotlin.String:optional=false:vararg=false):typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.AttackPhase enum public final
+  ENUM_CONSTANTS Idle,Running,Outcome,InfrastructureFailure
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.AttackPhase Idle
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.AttackPhase InfrastructureFailure
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.AttackPhase Outcome
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.AttackPhase Running
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.AttackPhase> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.api.AttackPhase valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.api.AttackPhase[] values()
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackSession interface public abstract
   METHOD public abstract java.lang.Object execute(org.lsposed.lsprivilege.plugin.api.Container,kotlin.coroutines.Continuation<? super R>)
@@ -407,6 +437,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.AttackSession$DefaultImpls class public 
   METHOD public static void onResourceSelected(org.lsposed.lsprivilege.plugin.api.AttackSession<R>,org.lsposed.lsprivilege.plugin.api.ResourceRef<?>)
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackStatus class public final
+  FIELD public static final int $stable=0
   CTOR public AttackStatus()
   CTOR public AttackStatus(org.lsposed.lsprivilege.plugin.api.AttackStatusKind,java.lang.String,java.lang.String)
   CTOR public AttackStatus(org.lsposed.lsprivilege.plugin.api.AttackStatusKind,java.lang.String,java.lang.String,int,kotlin.jvm.internal.DefaultConstructorMarker)
@@ -442,6 +473,27 @@ TYPE org.lsposed.lsprivilege.plugin.api.AttackStatusKind enum public final
   METHOD public static org.lsposed.lsprivilege.plugin.api.AttackStatusKind valueOf(java.lang.String)
   METHOD public static org.lsposed.lsprivilege.plugin.api.AttackStatusKind[] values()
 
+TYPE org.lsposed.lsprivilege.plugin.api.AttackUiScope interface public abstract
+  METHOD public abstract org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure getInfrastructureFailure()
+  METHOD public abstract androidx.compose.runtime.State<org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure> getInfrastructureFailureState()
+  METHOD public abstract androidx.compose.runtime.State<org.lsposed.lsprivilege.plugin.api.AttackInputException> getInputFailureState()
+  METHOD public abstract R getOutcome()
+  METHOD public abstract androidx.compose.runtime.State<R> getOutcomeState()
+  METHOD public abstract kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.AttackPhase> getPhase()
+  METHOD public abstract org.lsposed.lsprivilege.plugin.api.AttackSession<R> getSession()
+  METHOD public abstract java.lang.Object prepareProvider(java.lang.String,kotlin.coroutines.Continuation<? super kotlin.Unit>)
+  METHOD public abstract void requestRun()
+  KOTLIN_TYPE_PARAMETER 0:R:INVARIANT:reified=false:bounds=kotlin.Any?
+  KOTLIN_PROPERTY infrastructureFailure:org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure?
+  KOTLIN_PROPERTY infrastructureFailureState:androidx.compose.runtime.State<org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure?>
+  KOTLIN_PROPERTY inputFailureState:androidx.compose.runtime.State<org.lsposed.lsprivilege.plugin.api.AttackInputException?>
+  KOTLIN_PROPERTY outcome:R?
+  KOTLIN_PROPERTY outcomeState:androidx.compose.runtime.State<R?>
+  KOTLIN_PROPERTY phase:kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.AttackPhase>
+  KOTLIN_PROPERTY session:org.lsposed.lsprivilege.plugin.api.AttackSession<R>
+  KOTLIN_FUNCTION prepareProvider(VALUE:pointId:kotlin.String:optional=false:vararg=false):kotlin.Unit:suspend=true:typeParameters=[]
+  KOTLIN_FUNCTION requestRun():kotlin.Unit:suspend=false:typeParameters=[]
+
 TYPE org.lsposed.lsprivilege.plugin.api.Container interface public abstract
   METHOD public abstract java.lang.Object execute(kotlin.jvm.functions.Function1<? super kotlin.coroutines.Continuation<? super R>, ?>,kotlin.coroutines.Continuation<? super R>)
   KOTLIN_FUNCTION execute(VALUE:block:suspend () -> R:optional=false:vararg=false):R:suspend=true:typeParameters=[0:R:INVARIANT:reified=false:bounds=kotlin.Any?]
@@ -461,6 +513,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.Contribution annotation public abstract
   KOTLIN_ANNOTATION_TARGETS METHOD,TYPE
 
 TYPE org.lsposed.lsprivilege.plugin.api.EncodedResourceRef class public final
+  FIELD public static final int $stable=0
   CTOR public EncodedResourceRef(org.lsposed.lsprivilege.plugin.api.ResourceRef<?>,org.lsposed.lsprivilege.plugin.api.PluginTypeId)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRef<?> component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginTypeId component2()
@@ -481,6 +534,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.EncodedResourceRef class public final
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ExactExtensionRef class public final
+  FIELD public static final int $stable=0
   CTOR public ExactExtensionRef(org.lsposed.lsprivilege.plugin.api.ModuleIdentity,java.lang.String,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ModuleIdentity component1()
   METHOD public final java.lang.String component2()
@@ -524,6 +578,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ExportWriteResult interface public abstr
 
 TYPE org.lsposed.lsprivilege.plugin.api.ExportWriteResult$Completed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ExportWriteResult
+  FIELD public static final int $stable=0
   CTOR public Completed(long)
   METHOD public final long component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ExportWriteResult$Completed copy(long)
@@ -541,6 +596,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ExportWriteResult$Completed class public
 
 TYPE org.lsposed.lsprivilege.plugin.api.ExportWriteResult$Failed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ExportWriteResult
+  FIELD public static final int $stable=0
   CTOR public Failed(java.lang.String,boolean)
   METHOD public final java.lang.String component1()
   METHOD public final boolean component2()
@@ -587,6 +643,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ExtensionPoint annotation public abstrac
   KOTLIN_ANNOTATION_TARGETS TYPE
 
 TYPE org.lsposed.lsprivilege.plugin.api.ExtensionPointName class public final
+  FIELD public static final int $stable=8
   CTOR public ExtensionPointName(java.lang.String,java.lang.Class<T>)
   METHOD public final java.lang.String getName()
   METHOD public final java.lang.Class<T> getType()
@@ -642,6 +699,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.FrozenRefStatus enum public final
   METHOD public static org.lsposed.lsprivilege.plugin.api.FrozenRefStatus[] values()
 
 TYPE org.lsposed.lsprivilege.plugin.api.FrozenResourceSnapshot class public final
+  FIELD public static final int $stable=8
   CTOR public FrozenResourceSnapshot(org.lsposed.lsprivilege.plugin.api.ResourceRef<?>,byte[],java.lang.String,java.lang.String)
   CTOR public FrozenResourceSnapshot(org.lsposed.lsprivilege.plugin.api.ResourceRef,byte[],java.lang.String,java.lang.String,int,kotlin.jvm.internal.DefaultConstructorMarker)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRef<?> component1()
@@ -671,6 +729,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.FrozenResourceSnapshot class public fina
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ModuleIdentity class public final
+  FIELD public static final int $stable=0
   CTOR public ModuleIdentity(org.lsposed.lsprivilege.plugin.api.PluginIdentity,java.lang.String,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginIdentity component1()
   METHOD public final java.lang.String component2()
@@ -697,6 +756,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ModuleIdentity class public final
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.NativeLoggerBridge class public final
+  FIELD public static final int $stable=0
   FIELD public static final org.lsposed.lsprivilege.plugin.api.NativeLoggerBridge INSTANCE
   FIELD public static final int MAX_FD_LINE_BYTES=4096
   METHOD public static final void emit(org.apache.logging.log4j.Logger,int,java.lang.String,int,java.lang.String)
@@ -726,6 +786,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.Operations interface public abstract
   KOTLIN_FUNCTION resolveOrNull(VALUE:contract:java.lang.Class<T>:optional=false:vararg=false):T?:suspend=false:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginApi class public final
+  FIELD public static final int $stable=0
   FIELD public static final org.lsposed.lsprivilege.plugin.api.PluginApi INSTANCE
   FIELD public static final int MAJOR=2
   FIELD public static final int MINOR=0
@@ -748,6 +809,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult interface public 
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$Found class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult
+  FIELD public static final int $stable=8
   CTOR public Found(java.lang.String,org.lsposed.lsprivilege.plugin.api.PluginLocaleFallback,org.lsposed.lsprivilege.plugin.api.PluginReadableSource)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginLocaleFallback component2()
@@ -773,6 +835,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$Found class publi
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$IncompatibleTarget class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult
+  FIELD public static final int $stable=0
   CTOR public IncompatibleTarget(java.lang.String,java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -794,6 +857,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$IncompatibleTarge
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$LoadFailure class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult
+  FIELD public static final int $stable=0
   CTOR public LoadFailure(java.lang.String,java.lang.String,java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -819,6 +883,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$LoadFailure class
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$MissingLocale class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult
+  FIELD public static final int $stable=0
   CTOR public MissingLocale(java.lang.String,java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -840,6 +905,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$MissingLocale cla
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$MissingNamespace class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult
+  FIELD public static final int $stable=0
   CTOR public MissingNamespace(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult$MissingNamespace copy(java.lang.String)
@@ -887,6 +953,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginContext$DefaultImpls class public 
   METHOD public static kotlinx.serialization.json.JsonObject getConfiguration(org.lsposed.lsprivilege.plugin.api.PluginContext)
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginCoordinate class public final
+  FIELD public static final int $stable=0
   FIELD public static final org.lsposed.lsprivilege.plugin.api.PluginCoordinate$Companion Companion
   CTOR public PluginCoordinate(int,java.lang.String,java.lang.String,kotlinx.serialization.internal.SerializationConstructorMarker)
   CTOR public PluginCoordinate(java.lang.String,java.lang.String)
@@ -915,6 +982,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginCoordinate$Companion class public 
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFailure class public final
   EXTENDS java.lang.RuntimeException
+  FIELD public static final int $stable=8
   CTOR public PluginFailure(org.lsposed.lsprivilege.plugin.api.PluginIdentity,org.lsposed.lsprivilege.plugin.api.ModuleIdentity,java.lang.String,org.lsposed.lsprivilege.plugin.api.PluginFailurePhase,java.lang.String,java.lang.Throwable)
   CTOR public PluginFailure(org.lsposed.lsprivilege.plugin.api.PluginIdentity,org.lsposed.lsprivilege.plugin.api.ModuleIdentity,java.lang.String,org.lsposed.lsprivilege.plugin.api.PluginFailurePhase,java.lang.String,java.lang.Throwable,int,kotlin.jvm.internal.DefaultConstructorMarker)
   METHOD public final java.lang.String getDetail()
@@ -940,6 +1008,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginFailurePhase enum public final
   METHOD public static org.lsposed.lsprivilege.plugin.api.PluginFailurePhase[] values()
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFileMetadata class public final
+  FIELD public static final int $stable=0
   CTOR public PluginFileMetadata(java.lang.String,java.lang.String,long,java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -972,6 +1041,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult interface public ab
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$ChildNotAllowed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult
+  FIELD public static final int $stable=0
   CTOR public ChildNotAllowed(java.lang.String,java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -993,6 +1063,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$ChildNotAllowed cla
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$ChildRequired class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult
+  FIELD public static final int $stable=0
   CTOR public ChildRequired(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$ChildRequired copy(java.lang.String)
@@ -1010,6 +1081,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$ChildRequired class
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$Found class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult
+  FIELD public static final int $stable=8
   CTOR public Found(org.lsposed.lsprivilege.plugin.api.PluginFileMetadata,org.lsposed.lsprivilege.plugin.api.PluginReadableSource)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginFileMetadata component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginReadableSource component2()
@@ -1031,6 +1103,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$Found class public 
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$IncompatibleTarget class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult
+  FIELD public static final int $stable=0
   CTOR public IncompatibleTarget(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$IncompatibleTarget copy(java.lang.String)
@@ -1048,6 +1121,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$IncompatibleTarget 
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$LoadFailure class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult
+  FIELD public static final int $stable=0
   CTOR public LoadFailure(java.lang.String,java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -1069,6 +1143,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$LoadFailure class p
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$MissingChild class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult
+  FIELD public static final int $stable=0
   CTOR public MissingChild(java.lang.String,java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -1090,6 +1165,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$MissingChild class 
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$MissingResource class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult
+  FIELD public static final int $stable=0
   CTOR public MissingResource(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult$MissingResource copy(java.lang.String)
@@ -1112,6 +1188,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginFiles interface public abstract
 TYPE org.lsposed.lsprivilege.plugin.api.PluginFiles$DefaultImpls class public static final
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginIdentity class public final
+  FIELD public static final int $stable=0
   CTOR public PluginIdentity(org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity component1()
   METHOD public final java.lang.String component2()
@@ -1165,6 +1242,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginLocalization interface public abst
 TYPE org.lsposed.lsprivilege.plugin.api.PluginLocalization$DefaultImpls class public static final
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef class public final
+  FIELD public static final int $stable=0
   CTOR public PluginManifestIconRef(org.lsposed.lsprivilege.plugin.api.ModuleIdentity,java.lang.String,kotlin.jvm.functions.Function0<? extends org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult>)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ModuleIdentity getOwner()
   METHOD public final java.lang.String getResourceId()
@@ -1175,6 +1253,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef class public final
   KOTLIN_FUNCTION open():org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginManifestPresentation class public final
+  FIELD public static final int $stable=0
   CTOR public PluginManifestPresentation(java.lang.String,java.lang.String,java.lang.String,org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -1228,6 +1307,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginManifestView$DefaultImpls class pu
   METHOD public static org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef getIcon(org.lsposed.lsprivilege.plugin.api.PluginManifestView)
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginMessageRef class public final
+  FIELD public static final int $stable=8
   CTOR public PluginMessageRef(java.lang.String,java.lang.String,java.util.Map<java.lang.String, org.lsposed.lsprivilege.plugin.api.PluginValue>)
   METHOD public boolean equals(java.lang.Object)
   METHOD public final java.util.Map<java.lang.String, org.lsposed.lsprivilege.plugin.api.PluginValue> getArguments()
@@ -1262,6 +1342,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginReadableSource interface public ab
   KOTLIN_FUNCTION read(VALUE:buffer:kotlin.ByteArray:optional=false:vararg=false,VALUE:offset:kotlin.Int:optional=false:vararg=false,VALUE:length:kotlin.Int:optional=false:vararg=false):kotlin.Int:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity class public final
+  FIELD public static final int $stable=0
   CTOR public PluginReleaseIdentity(java.lang.String,java.lang.String,java.lang.String,java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -1290,6 +1371,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity class public final
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginResourceRef class public final
+  FIELD public static final int $stable=0
   CTOR public PluginResourceRef(org.lsposed.lsprivilege.plugin.api.ModuleIdentity,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ModuleIdentity component1()
   METHOD public final java.lang.String component2()
@@ -1310,6 +1392,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginResourceRef class public final
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginRuntimeTarget class public final
+  FIELD public static final int $stable=0
   CTOR public PluginRuntimeTarget(org.lsposed.lsprivilege.plugin.api.PluginPlatform,org.lsposed.lsprivilege.plugin.api.PluginArchitecture,java.lang.Integer)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginPlatform component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginArchitecture component2()
@@ -1348,6 +1431,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginStorage interface public abstract
   KOTLIN_FUNCTION resolveTemporary(VALUE:relative:kotlin.String:optional=false:vararg=false):java.nio.file.Path:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginTypeId class public final
+  FIELD public static final int $stable=0
   CTOR public PluginTypeId(org.lsposed.lsprivilege.plugin.api.PluginCoordinate,java.lang.String,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginCoordinate component1()
   METHOD public final java.lang.String component2()
@@ -1372,6 +1456,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.PluginTypeId class public final
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.PluginValue class public final
+  FIELD public static final int $stable=8
   FIELD public static final org.lsposed.lsprivilege.plugin.api.PluginValue$Companion Companion
   CTOR public PluginValue(org.lsposed.lsprivilege.plugin.api.PluginValue$Tag,java.lang.Object,kotlin.jvm.internal.DefaultConstructorMarker)
   METHOD public final boolean booleanValue()
@@ -1449,6 +1534,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ReadablePayload interface public abstrac
 
 TYPE org.lsposed.lsprivilege.plugin.api.RemoteExecutionException class public final
   EXTENDS java.lang.Exception
+  FIELD public static final int $stable=8
   CTOR public RemoteExecutionException(java.lang.String)
   KOTLIN_CTOR(VALUE:message:kotlin.String:optional=false:vararg=false):typeParameters=[]
 
@@ -1483,6 +1569,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceContractId$Companion class publi
   KOTLIN_FUNCTION serializer():kotlinx.serialization.KSerializer<org.lsposed.lsprivilege.plugin.api.ResourceContractId>:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest class public final
+  FIELD public static final int $stable=0
   CTOR public ResourceCreateRequest(java.lang.Object,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata,java.lang.String,int,kotlin.jvm.internal.DefaultConstructorMarker)
   CTOR public ResourceCreateRequest(java.lang.Object,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata,java.lang.String,kotlin.jvm.internal.DefaultConstructorMarker)
   METHOD public final T component1()
@@ -1517,6 +1604,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult interface public ab
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$Conflict class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult
+  FIELD public static final int $stable=0
   CTOR public Conflict(long)
   METHOD public final long component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$Conflict copy(long)
@@ -1534,6 +1622,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$Conflict class publ
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$Deleted class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult
+  FIELD public static final int $stable=0
   FIELD public static final org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$Deleted INSTANCE
   METHOD public boolean equals(java.lang.Object)
   METHOD public int hashCode()
@@ -1544,6 +1633,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$Deleted class publi
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$Missing class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult
+  FIELD public static final int $stable=0
   CTOR public Missing(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$Missing copy(java.lang.String)
@@ -1561,6 +1651,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$Missing class publi
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$ReadOnly class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult
+  FIELD public static final int $stable=0
   CTOR public ReadOnly(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$ReadOnly copy(java.lang.String)
@@ -1577,6 +1668,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceDeleteResult$ReadOnly class publ
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata class public final
+  FIELD public static final int $stable=0
   CTOR public ResourceDisplayMetadata()
   CTOR public ResourceDisplayMetadata(java.lang.String,java.lang.String)
   CTOR public ResourceDisplayMetadata(java.lang.String,java.lang.String,int,kotlin.jvm.internal.DefaultConstructorMarker)
@@ -1641,6 +1733,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult interface public 
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$Committed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceMutationResult<T>
+  FIELD public static final int $stable=0
   CTOR public Committed(org.lsposed.lsprivilege.plugin.api.ResourceRecord<T>)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRecord<T> component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$Committed<T> copy(org.lsposed.lsprivilege.plugin.api.ResourceRecord<T>)
@@ -1659,6 +1752,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$Committed class p
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$Conflict class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceMutationResult
+  FIELD public static final int $stable=0
   CTOR public Conflict(long)
   METHOD public final long component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$Conflict copy(long)
@@ -1676,6 +1770,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$Conflict class pu
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$DecodeFailed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceMutationResult
+  FIELD public static final int $stable=0
   CTOR public DecodeFailed(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$DecodeFailed copy(java.lang.String)
@@ -1693,6 +1788,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$DecodeFailed clas
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$Missing class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceMutationResult
+  FIELD public static final int $stable=0
   CTOR public Missing(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$Missing copy(java.lang.String)
@@ -1710,6 +1806,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$Missing class pub
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$UnsupportedContract class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceMutationResult
+  FIELD public static final int $stable=0
   CTOR public UnsupportedContract(java.lang.String,kotlin.jvm.internal.DefaultConstructorMarker)
   METHOD public final java.lang.String component1-cXcbryc()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$UnsupportedContract copy-nMIXM-0(java.lang.String)
@@ -1727,6 +1824,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$UnsupportedContra
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$ValidationFailed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceMutationResult
+  FIELD public static final int $stable=0
   CTOR public ValidationFailed(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceMutationResult$ValidationFailed copy(java.lang.String)
@@ -1747,6 +1845,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin interface public abstract
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin$Derived class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceOrigin
+  FIELD public static final int $stable=0
   CTOR public Derived(org.lsposed.lsprivilege.plugin.api.ResourceRef<?>,org.lsposed.lsprivilege.plugin.api.ExactExtensionRef)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRef<?> component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ExactExtensionRef component2()
@@ -1768,6 +1867,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin$Derived class public stat
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin$ExternalImport class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceOrigin
+  FIELD public static final int $stable=0
   CTOR public ExternalImport(java.lang.String,java.lang.String,java.lang.String,org.lsposed.lsprivilege.plugin.api.ExactExtensionRef)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -1797,6 +1897,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin$ExternalImport class publ
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin$Package class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceOrigin
+  FIELD public static final int $stable=0
   CTOR public Package(org.lsposed.lsprivilege.plugin.api.PluginResourceRef)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginResourceRef component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceOrigin$Package copy(org.lsposed.lsprivilege.plugin.api.PluginResourceRef)
@@ -1814,6 +1915,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin$Package class public stat
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin$Provider class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceOrigin
+  FIELD public static final int $stable=0
   CTOR public Provider(org.lsposed.lsprivilege.plugin.api.ExactExtensionRef)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ExactExtensionRef component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceOrigin$Provider copy(org.lsposed.lsprivilege.plugin.api.ExactExtensionRef)
@@ -1831,6 +1933,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin$Provider class public sta
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin$UserCreated class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceOrigin
+  FIELD public static final int $stable=0
   FIELD public static final org.lsposed.lsprivilege.plugin.api.ResourceOrigin$UserCreated INSTANCE
   METHOD public boolean equals(java.lang.Object)
   METHOD public int hashCode()
@@ -1840,6 +1943,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceOrigin$UserCreated class public 
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceOwner class public final
+  FIELD public static final int $stable=0
   CTOR public ResourceOwner(org.lsposed.lsprivilege.plugin.api.PluginCoordinate)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginCoordinate component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceOwner copy(org.lsposed.lsprivilege.plugin.api.PluginCoordinate)
@@ -1871,6 +1975,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult interface public abst
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Ambiguous class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  FIELD public static final int $stable=8
   CTOR public Ambiguous(java.util.List<? extends org.lsposed.lsprivilege.plugin.api.ResourceSourceRef>)
   METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.ResourceSourceRef> component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Ambiguous copy(java.util.List<? extends org.lsposed.lsprivilege.plugin.api.ResourceSourceRef>)
@@ -1888,6 +1993,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Ambiguous class publi
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$DecodeFailed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  FIELD public static final int $stable=0
   CTOR public DecodeFailed(java.lang.String,java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2()
@@ -1909,6 +2015,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$DecodeFailed class pu
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$InvalidKey class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  FIELD public static final int $stable=8
   CTOR public InvalidKey(java.util.List<java.lang.String>)
   METHOD public final java.util.List<java.lang.String> component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$InvalidKey copy(java.util.List<java.lang.String>)
@@ -1926,6 +2033,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$InvalidKey class publ
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Missing class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  FIELD public static final int $stable=0
   CTOR public Missing(java.lang.String)
   METHOD public final java.lang.String component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Missing copy(java.lang.String)
@@ -1943,6 +2051,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Missing class public 
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$NotCovered class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  FIELD public static final int $stable=8
   CTOR public NotCovered(java.util.List<java.lang.String>)
   METHOD public final java.util.List<java.lang.String> component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceReadResult$NotCovered copy(java.util.List<java.lang.String>)
@@ -1960,6 +2069,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$NotCovered class publ
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$ProjectionFailed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  FIELD public static final int $stable=8
   CTOR public ProjectionFailed(org.lsposed.lsprivilege.plugin.api.ResourceSourceRef,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceSourceRef component1()
   METHOD public final java.lang.String component2()
@@ -1981,6 +2091,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$ProjectionFailed clas
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$ReadFailed class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  FIELD public static final int $stable=8
   CTOR public ReadFailed(org.lsposed.lsprivilege.plugin.api.ResourceSourceRef,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceSourceRef component1()
   METHOD public final java.lang.String component2()
@@ -2002,6 +2113,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$ReadFailed class publ
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$UnsupportedContract class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult
+  FIELD public static final int $stable=0
   CTOR public UnsupportedContract(java.lang.String,java.lang.String,kotlin.jvm.internal.DefaultConstructorMarker)
   METHOD public final java.lang.String component1()
   METHOD public final java.lang.String component2-cXcbryc()
@@ -2023,6 +2135,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$UnsupportedContract c
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceReadResult$Value class public static final
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceReadResult<T>
+  FIELD public static final int $stable=0
   CTOR public Value(T,org.lsposed.lsprivilege.plugin.api.ResourceSourceRef)
   METHOD public final T component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceSourceRef component2()
@@ -2050,6 +2163,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceReader interface public abstract
   KOTLIN_FUNCTION read(VALUE:key:K:optional=false:vararg=false):T?:suspend=true:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceRecord class public final
+  FIELD public static final int $stable=0
   CTOR public ResourceRecord(org.lsposed.lsprivilege.plugin.api.ResourceRef<T>,org.lsposed.lsprivilege.plugin.api.ResourceOwner,org.lsposed.lsprivilege.plugin.api.ResourceOrigin,long,java.lang.String,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRef<T> component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceOwner component2()
@@ -2091,6 +2205,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceRecord class public final
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceRef class public final
+  FIELD public static final int $stable=0
   FIELD public static final org.lsposed.lsprivilege.plugin.api.ResourceRef$Companion Companion
   CTOR public ResourceRef(int,java.lang.String,long,java.lang.String,java.lang.String,kotlinx.serialization.internal.SerializationConstructorMarker,kotlin.jvm.internal.DefaultConstructorMarker)
   CTOR public ResourceRef(java.lang.String,long,java.lang.String,java.lang.String,int,kotlin.jvm.internal.DefaultConstructorMarker)
@@ -2128,6 +2243,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceRef$Companion class public stati
   KOTLIN_FUNCTION serializer(VALUE:typeSerial0:kotlinx.serialization.KSerializer<T>:optional=false:vararg=false):kotlinx.serialization.KSerializer<org.lsposed.lsprivilege.plugin.api.ResourceRef<T>>:suspend=false:typeParameters=[0:T:INVARIANT:reified=false:bounds=kotlin.Any?]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceRevision class public final
+  FIELD public static final int $stable=0
   CTOR public ResourceRevision(org.lsposed.lsprivilege.plugin.api.ResourceRef<T>)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRef<T> component1()
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRevision<T> copy(org.lsposed.lsprivilege.plugin.api.ResourceRef<T>)
@@ -2163,6 +2279,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceSourceRef$DefaultImpls class pub
   METHOD public static org.lsposed.lsprivilege.plugin.api.ResourceRecord<?> getRecord(org.lsposed.lsprivilege.plugin.api.ResourceSourceRef)
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceType class public final
+  FIELD public static final int $stable=0
   FIELD public static final org.lsposed.lsprivilege.plugin.api.ResourceType$Companion Companion
   CTOR public ResourceType(java.lang.String,kotlin.reflect.KType,java.lang.String,java.util.Set,int,kotlin.jvm.internal.DefaultConstructorMarker)
   CTOR public ResourceType(java.lang.String,kotlin.reflect.KType,java.lang.String,java.util.Set,kotlin.jvm.internal.DefaultConstructorMarker)
@@ -2198,6 +2315,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.ResourceType$Companion class public stat
   KOTLIN_FUNCTION of(VALUE:id:kotlin.String:optional=false:vararg=false,VALUE:defaultContract:org.lsposed.lsprivilege.plugin.api.ResourceContractId:optional=true:vararg=false,VALUE:acceptedContracts:kotlin.collections.Set<org.lsposed.lsprivilege.plugin.api.ResourceContractId>:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.ResourceType<T>:suspend=false:typeParameters=[0:T:INVARIANT:reified=true:bounds=kotlin.Any]
 
 TYPE org.lsposed.lsprivilege.plugin.api.ResourceUpdateRequest class public final
+  FIELD public static final int $stable=0
   CTOR public ResourceUpdateRequest(org.lsposed.lsprivilege.plugin.api.ResourceRef<T>,long,T,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata)
   CTOR public ResourceUpdateRequest(org.lsposed.lsprivilege.plugin.api.ResourceRef,long,java.lang.Object,java.lang.String,org.lsposed.lsprivilege.plugin.api.ResourceDisplayMetadata,int,kotlin.jvm.internal.DefaultConstructorMarker)
   METHOD public final org.lsposed.lsprivilege.plugin.api.ResourceRef<T> component1()
@@ -2247,6 +2365,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.RunDocument annotation public abstract
 
 TYPE org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure class public final
   EXTENDS java.lang.Exception
+  FIELD public static final int $stable=8
   CTOR public RunInfrastructureFailure(java.lang.String,java.lang.Throwable)
   CTOR public RunInfrastructureFailure(java.lang.String,java.lang.Throwable,int,kotlin.jvm.internal.DefaultConstructorMarker)
   KOTLIN_CTOR(VALUE:message:kotlin.String:optional=false:vararg=false,VALUE:cause:kotlin.Throwable?:optional=true:vararg=false):typeParameters=[]
@@ -2268,6 +2387,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.RunSessionStopHandler interface public a
   KOTLIN_FUNCTION requestStop():kotlin.Unit:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.StableExtensionRef class public final
+  FIELD public static final int $stable=0
   CTOR public StableExtensionRef(org.lsposed.lsprivilege.plugin.api.PluginCoordinate,java.lang.String,java.lang.String,java.lang.String)
   METHOD public final org.lsposed.lsprivilege.plugin.api.PluginCoordinate component1()
   METHOD public final java.lang.String component2()

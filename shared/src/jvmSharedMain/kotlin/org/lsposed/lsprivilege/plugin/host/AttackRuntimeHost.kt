@@ -1,7 +1,6 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import org.lsposed.lsprivilege.plugin.api.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.AttackInputException
@@ -14,8 +13,8 @@ import org.lsposed.lsprivilege.plugin.api.ResourceProvider
 import org.lsposed.lsprivilege.plugin.api.ResourceLibrary
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
-import org.lsposed.lsprivilege.plugin.ui.AttackUiProfile
-import org.lsposed.lsprivilege.plugin.ui.AttackUiScope
+import org.lsposed.lsprivilege.plugin.api.AttackUiScope
+import org.lsposed.lsprivilege.plugin.api.AttackPhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,7 +39,6 @@ import java.util.concurrent.locks.ReentrantLock
 
 data class AttackRuntimeEntry(val id: String, val exactRef: ExactExtensionRef, val name: String = id, val description: String = "")
 
-internal enum class AttackRuntimePhase { Idle, Running, Outcome, InfrastructureFailure }
 
 /** Discovers and owns Attack contributions from the already loaded package set. */
 class AttackRuntimeHost internal constructor(
@@ -68,18 +66,6 @@ class AttackRuntimeHost internal constructor(
         try {
             @Suppress("UNCHECKED_CAST")
             val definition = runtime.contribution(exactRef, AttackDefinition::class.java) as AttackDefinition<Any?>
-            @Suppress("UNCHECKED_CAST")
-            val uiPoint = ExtensionPointName(
-                UI_POINT, AttackUiProfile::class.java as Class<AttackUiProfile<Any?>>,
-            )
-            val profiles = runtime.contributions(contribution.routes.publication, uiPoint)
-                .filter { (_, profile) -> profile.attackId == definition.id }
-                .map { (reference, profile) ->
-                    val publication = runtime.plan.providers.single { it.exactReference == reference }.publication
-                    val declaration = staticDeclaration(publication)
-                    AttackUiProfileEntry(reference, profile, declaration.name, declaration.description)
-                }
-            require(profiles.isNotEmpty()) { "Attack has no matching selected UI profile: $exactRef" }
             val session = definition.open(context).also { openedSession = it }
             val container = coordinator.attackContainer(runtime)
                 .also { openedContainer = it }
@@ -87,7 +73,6 @@ class AttackRuntimeHost internal constructor(
                 contribution.entry,
                 definition,
                 session,
-                profiles,
                 container,
                 context,
                 definition.providerPoints,
@@ -193,7 +178,6 @@ class AttackRuntimeHost internal constructor(
 
     companion object {
         private const val ATTACK_POINT = "lsprivilege.attack"
-        private const val UI_POINT = "lsprivilege.attackUiProfile"
     }
 
     private data class LoadedAttack(val entry: AttackRuntimeEntry, val routes: StandardProviderRoutes)
@@ -204,7 +188,6 @@ class AttackRuntimeHandle<R> internal constructor(
     val entry: AttackRuntimeEntry,
     private val definition: AttackDefinition<R>,
     override val session: AttackSession<R>,
-    profiles: List<AttackUiProfileEntry<R>>,
     private val container: org.lsposed.lsprivilege.plugin.api.Container,
     private val pluginContext: ScopedPluginContext,
     private val providerPoints: List<ExtensionPointName<ProviderDefinition<*>>>,
@@ -217,21 +200,6 @@ class AttackRuntimeHandle<R> internal constructor(
     val manifest: org.lsposed.lsprivilege.plugin.api.PluginManifestView get() = pluginContext.manifest
     val module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity get() = pluginContext.module
     val domainId: String get() = pluginContext.domainId
-    val uiProfiles: List<AttackUiProfileEntry<R>> = profiles.toList().also { available ->
-        require(available.isNotEmpty()) { "Attack handle requires at least one selected UI profile" }
-        require(available.map { it.exactRef }.distinct().size == available.size) {
-            "Attack handle contains duplicate UI profile references"
-        }
-    }
-    private val selectedProfileRef = mutableStateOf(uiProfiles.singleOrNull()?.exactRef)
-    val selectedProfileState: State<ExactExtensionRef?> get() = selectedProfileRef
-    val selectedProfile: AttackUiProfileEntry<R>? get() = selectedProfileRef.value?.let { ref ->
-        uiProfiles.singleOrNull { it.exactRef == ref }
-    }
-    /** Compatibility accessor for existing callers when the selection is unambiguous. */
-    val profile: AttackUiProfile<R> get() = requireNotNull(selectedProfile) {
-        "select an Attack UI profile before accessing it"
-    }.profile
     override val outcomeState = mutableStateOf<R?>(null)
     override val infrastructureFailureState = mutableStateOf<RunInfrastructureFailure?>(null)
     override val inputFailureState = mutableStateOf<AttackInputException?>(null)
@@ -239,7 +207,7 @@ class AttackRuntimeHandle<R> internal constructor(
     override val infrastructureFailure: RunInfrastructureFailure? get() = infrastructureFailureState.value
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val providerScope = CoroutineScope(SupervisorJob())
-    private val staticPresentation = AttackRuntimePresentation(entry, uiProfiles)
+    private val staticPresentation = AttackRuntimePresentation(entry)
     private val mutablePresentation = MutableStateFlow(staticPresentation)
     internal val presentation = mutablePresentation.asStateFlow()
 
@@ -262,10 +230,6 @@ class AttackRuntimeHandle<R> internal constructor(
                     AttackRuntimePresentation(
                         entry.copy(name = text(entry.name) { definition.name },
                             description = text(entry.description) { definition.description }),
-                        uiProfiles.map { item -> item.copy(
-                            name = text(item.name) { item.profile.name },
-                            description = text(item.description) { item.profile.description },
-                        ) },
                     )
                 }
                 currentCoroutineContext().ensureActive()
@@ -283,22 +247,12 @@ class AttackRuntimeHandle<R> internal constructor(
     private var closeComplete = false
     private var job: Job? = null
     private var requestRunOwner: ((() -> Unit) -> Unit)? = null
-    private val phase = MutableStateFlow(AttackRuntimePhase.Idle)
-    internal val phaseState = phase.asStateFlow()
+    private val mutablePhase = MutableStateFlow(AttackPhase.Idle)
+    override val phase = mutablePhase.asStateFlow()
+    internal val phaseState get() = phase
     private val providerLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val openedProviders = mutableMapOf<String, OpenedProvider>()
     private val providerPreparations = LinkedHashSet<Deferred<Unit>>()
-
-    fun selectProfile(exactRef: ExactExtensionRef) {
-        withLifecycleLock {
-            check(!closed) { "Attack session is closed" }
-            check(!running && !runRequested) { "Attack UI profile cannot change while a run is active" }
-            require(uiProfiles.any { it.exactRef == exactRef }) {
-                "UI profile is not selected for this Attack: $exactRef"
-            }
-            selectedProfileRef.value = exactRef
-        }
-    }
 
     internal fun bindRunOwner(owner: ((() -> Unit) -> Unit)) {
         withLifecycleLock {
@@ -311,38 +265,37 @@ class AttackRuntimeHandle<R> internal constructor(
         withLifecycleLock {
             check(!closed) { "Attack session is closed" }
             check(providerPreparations.isEmpty()) { "provider preparation is still active" }
-            check(selectedProfileRef.value != null) { "select an Attack UI profile before running" }
             check(!executed) { "Attack session already executed" }
             check(!running) { "Attack session already owns a run" }
             running = true
             runRequested = false
             executed = true
-            phase.value = AttackRuntimePhase.Running
+            mutablePhase.value = AttackPhase.Running
         }
-        var completedPhase = AttackRuntimePhase.Outcome
+        var completedPhase = AttackPhase.Outcome
         try {
             val result = session.execute(container)
             session.onResult(result)
             outcomeState.value = result
         } catch (failure: RunInfrastructureFailure) {
             infrastructureFailureState.value = failure
-            completedPhase = AttackRuntimePhase.InfrastructureFailure
+            completedPhase = AttackPhase.InfrastructureFailure
         } catch (failure: AttackInputException) {
             inputFailureState.value = failure
-            completedPhase = AttackRuntimePhase.InfrastructureFailure
+            completedPhase = AttackPhase.InfrastructureFailure
         } catch (cancelled: CancellationException) {
-            completedPhase = AttackRuntimePhase.InfrastructureFailure
+            completedPhase = AttackPhase.InfrastructureFailure
             throw cancelled
         } catch (failure: Throwable) {
             infrastructureFailureState.value = RunInfrastructureFailure(
                 "Attack session failed before Host could publish its outcome",
                 failure,
             )
-            completedPhase = AttackRuntimePhase.InfrastructureFailure
+            completedPhase = AttackPhase.InfrastructureFailure
         } finally {
             withLifecycleLock {
                 running = false
-                phase.value = completedPhase
+                mutablePhase.value = completedPhase
             }
         }
     }
@@ -356,11 +309,10 @@ class AttackRuntimeHandle<R> internal constructor(
         withLifecycleLock {
             check(!closed) { "Attack session is closed" }
             check(providerPreparations.isEmpty()) { "provider preparation is still active" }
-            check(selectedProfileRef.value != null) { "select an Attack UI profile before running" }
             check(!executed && !running && !runRequested) { "Attack session already owns a run" }
             check(job == null || job?.isCompleted == true) { "Attack run is already requested" }
             runRequested = true
-            phase.value = AttackRuntimePhase.Running
+            mutablePhase.value = AttackPhase.Running
             job = scope.launch(start = CoroutineStart.LAZY) { execute() }.also { it.start() }
         }
     }
@@ -469,10 +421,7 @@ class AttackRuntimeHandle<R> internal constructor(
     }
 
     @Composable
-    fun Preparation() = profile.Preparation(this)
-
-    @Composable
-    fun Runtime() = profile.Runtime(this)
+    fun Content() = definition.Content(this)
 
     override fun close() {
         var closeOwner = false
@@ -568,18 +517,8 @@ private data class OpenedProvider(
     val context: ScopedPluginContext,
 )
 
-data class AttackUiProfileEntry<R>(
-    val exactRef: ExactExtensionRef,
-    val profile: AttackUiProfile<R>,
-    val name: String = "",
-    val description: String = "",
-)
-
-/** One locale snapshot for the backend and its already constructed UI configurations. */
-internal data class AttackRuntimePresentation(
-    val backend: AttackRuntimeEntry,
-    val profiles: List<AttackUiProfileEntry<*>>,
-)
+/** One locale snapshot for the selected backend. */
+internal data class AttackRuntimePresentation(val backend: AttackRuntimeEntry)
 
 private class PendingResourcePublisher<T : Any> : org.lsposed.lsprivilege.plugin.api.ResourceProviderScope<T> {
     var value: T? = null

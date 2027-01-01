@@ -8,8 +8,6 @@ data class PluginRunUiState(
     val attacks: List<PluginAttackUiEntry> = emptyList(),
     val selectedAttack: ExactExtensionRef? = null,
     val selectedEntry: PluginAttackUiEntry? = null,
-    val uiProfiles: List<PluginAttackUiProfileEntry> = emptyList(),
-    val selectedUiProfile: ExactExtensionRef? = null,
     val status: AttackStatus = AttackStatus(),
     val preparing: Boolean = false,
     val selectionError: String? = null,
@@ -26,7 +24,6 @@ data class PluginAttackUiEntry(
     val description: String = "",
 )
 
-data class PluginAttackUiProfileEntry(val exactRef: ExactExtensionRef, val name: String, val description: String = "")
 
 sealed interface PluginAttackSelectionResult {
     data object Selected : PluginAttackSelectionResult

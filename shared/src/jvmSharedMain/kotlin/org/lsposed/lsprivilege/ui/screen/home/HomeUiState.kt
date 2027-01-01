@@ -63,7 +63,6 @@ data class HomeRunUiState(
 enum class HomeRunStatusKind {
     Loading,
     NoAttackSelected,
-    UiProfileRequired,
     NeedsSelection,
     Unavailable,
     Unknown,

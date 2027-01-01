@@ -77,8 +77,8 @@ class DiagnoseHostVerticalTest {
         assertExactRef(operationCaller, "diagnose", "lsprivilege.operationSurface", "diagnose.run.v1", "diagnose")
         assertExactRef(operation.getJSONObject("implementation"), "diagnose", "lsprivilege.operationSurface", "diagnose.run.v1", "diagnose")
         val extensionSelections = activation.getJSONArray("extensionSelections")
-        assertEquals("Attack, UI profile, and provider are the exact activation selections", 3, extensionSelections.length())
-        assertEquals(setOf("lsprivilege.attack", "lsprivilege.attackUiProfile", "diagnose.planProviders"),
+        assertEquals("Attack and provider are the exact activation selections", 2, extensionSelections.length())
+        assertEquals(setOf("lsprivilege.attack", "diagnose.planProviders"),
             (0 until extensionSelections.length()).map { extensionSelections.getJSONObject(it).getString("extensionPointId") }.toSet())
         fun exactContribution(pointId: String): JSONObject {
             val selection = (0 until extensionSelections.length())
@@ -91,8 +91,6 @@ class DiagnoseHostVerticalTest {
         }
         assertExactRef(exactContribution("lsprivilege.attack"), "diagnose", "lsprivilege.attack",
             "org.lsposed.lsprivilege.firstparty.diagnose", "diagnose")
-        val ui = exactContribution("lsprivilege.attackUiProfile")
-        assertExactRef(ui, "diagnose", "lsprivilege.attackUiProfile", "org.lsposed.lsprivilege.firstparty.diagnose", "diagnose")
         val provider = exactContribution("diagnose.planProviders")
         assertExactRef(provider, "diagnosePlanProvider", "diagnose.planProviders",
             "org.lsposed.lsprivilege.firstparty.diagnose.defaultPlan", "diagnose-plan-provider")

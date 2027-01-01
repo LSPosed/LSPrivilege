@@ -421,12 +421,13 @@ class PluginManager(
     }
 
     internal fun captureStandardPreparation(hostDomainId: String, expectedRevision: Long? = null,
-        caller: StandardPublicationRef? = null): StandardPreparationInput = mutateState {
-        captureStandardPreparationLocked(hostDomainId, expectedRevision, caller)
+        caller: StandardPublicationRef? = null, exactCaller: ExactExtensionRef? = null): StandardPreparationInput = mutateState {
+        require(caller == null || exactCaller == null) { "Choose one caller identity" }
+        captureStandardPreparationLocked(hostDomainId, expectedRevision, caller, exactCaller)
     }
 
     private fun captureStandardPreparationLocked(hostDomainId: String, expectedRevision: Long?,
-        caller: StandardPublicationRef? = null): StandardPreparationInput {
+        caller: StandardPublicationRef? = null, exactCaller: ExactExtensionRef? = null): StandardPreparationInput {
         val stored = when (val diagnostic = activations.readStandard(hostDomainId)) {
             StandardDomainDiagnostic.Missing -> throw StandardPreparationException(StandardPreparationFailureCode.DOMAIN_MISSING, "standard domain is missing: $hostDomainId")
             is StandardDomainDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_DOMAIN, diagnostic.reason)
@@ -439,11 +440,32 @@ class PluginManager(
             is FeatureManagementDiagnostic.Valid -> diagnostic.state
             is FeatureManagementDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_FEATURE_STATE, diagnostic.reason)
         }
-        val captured = if (caller == null) stored else stored.record.let { record ->
+        // Resolve the entry from the same inventory captured for preparation, not a full management refresh.
+        val inventory = distributions.inventory()
+        val selectedCaller = exactCaller?.let { publicationFor(it, inventory) } ?: caller
+        val captured = if (selectedCaller == null) stored else stored.record.let { record ->
             StoredStandardDomain(StandardDomainRecord(record.hostDomainId, record.executionDomain,
-                record.visibleFeatures, caller, record.configurations, record.selections), stored.revision)
+                record.visibleFeatures, selectedCaller, record.configurations, record.selections), stored.revision)
         }
-        return standardPreparation(captured, management)
+        return standardPreparation(captured, management, inventory = inventory)
+    }
+
+    private fun publicationFor(exactRef: ExactExtensionRef, inventory: List<InstalledPluginDistribution>): StandardPublicationRef {
+        val identity = exactRef.module.plugin
+        val installed = inventory.single {
+            it.archiveSha256 == identity.archiveSha256 && it.releases.any { release -> release.identity == identity.release }
+        }
+        val module = installed.declarationCatalog.single { it.release == identity.release }.modules.single {
+            it.moduleId == exactRef.module.moduleId && it.bundle.sha256 == exactRef.module.contentSha256
+        }
+        val declaration = (module.state as? DeclarationCatalogState.Available)
+            ?.declarations.orEmpty().single {
+                it.kind == "contribution" && it.id == exactRef.extensionId && it.contract?.id == exactRef.extensionPointId && it.publication != null
+            }
+        return StandardPublicationRef(
+            InstalledFeatureIdentity(identity.archiveSha256, identity.release),
+            module.moduleId, module.bundle.sha256, declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId,
+        )
     }
 
     private fun standardPreparation(stored: StoredStandardDomain, management: FeatureManagementState,

@@ -139,14 +139,22 @@ class DiagnoseRunPagesDeviceTest {
             val owner = ContainerUiOwner(app)
             compose.setContent { if (showApp.value) LSPrivilegeAppRoot(owner, buildInfo, main) }
             compose.runOnUiThread { main.setSelectedMainPage(1) }
-            runBlocking { assertEquals(org.lsposed.lsprivilege.PluginAttackSelectionResult.Selected, app.selectAttack(target.exactRef)) }
+            val profilePreparation = InstrumentationRegistry.getArguments().getString("profileBackendPreparation") == "true"
+            if (profilePreparation) android.os.Debug.startMethodTracingSampling(
+                application.cacheDir.resolve("backend-preparation.trace").absolutePath, 16 * 1024 * 1024, 1000)
+            val selectionStart = android.os.SystemClock.elapsedRealtimeNanos()
+            try {
+                runBlocking { assertEquals(org.lsposed.lsprivilege.PluginAttackSelectionResult.Selected, app.selectAttack(target.exactRef)) }
+            } finally {
+                if (profilePreparation) {
+                    val selectionMs = (android.os.SystemClock.elapsedRealtimeNanos() - selectionStart) / 1_000_000
+                    android.os.Debug.stopMethodTracing()
+                    Log.i("DiagnosePreparation", "selectionMs=$selectionMs")
+                }
+            }
             locale("zh-Hans")
             compose.waitUntil(30_000) { app.pluginRunState.value.selectedEntry?.name == "界面生命周期" }
             assertEquals("检查后端选择与页面生命周期。", app.pluginRunState.value.selectedEntry?.description)
-            compose.waitUntil(30_000) { app.pluginRunState.value.uiProfiles.singleOrNull()?.name == "界面检查配置" }
-            val profile = app.pluginRunState.value.uiProfiles.single()
-            assertEquals("准备页面生命周期检查。", profile.description)
-            app.selectAttackUiProfile(profile.exactRef)
             assertEquals("Diagnostics", app.pluginRunState.value.attacks.single { it.exactRef != target.exactRef }.name)
             assertEquals("1", System.getProperty(constructed))
             assertEquals("1", System.getProperty(opened))
@@ -730,8 +738,6 @@ class DiagnoseRunPagesDeviceTest {
                 awaitPage(main, 1)
                 assertDefinition(lifecycle)
                 assertEquals(AttackStatusKind.MissingConfiguration, container.pluginRunState.value.status.kind)
-                val profile = container.pluginRunState.value.selectedUiProfile
-                assertNotNull(profile)
                 compose.onNodeWithTag(CONFIGURE_TAG).performScrollTo().assertIsDisplayed()
 
                 compose.onNodeWithContentDescription(homeLabel).performClick()
@@ -740,7 +746,6 @@ class DiagnoseRunPagesDeviceTest {
                 assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
                 compose.onNodeWithTag(HOME_STATUS_TAG).performClick()
                 awaitPage(main, 1)
-                assertEquals(profile, container.pluginRunState.value.selectedUiProfile)
                 compose.onNodeWithTag(CONFIGURE_TAG).performScrollTo().performClick()
                 compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Supported }
 
@@ -758,7 +763,6 @@ class DiagnoseRunPagesDeviceTest {
                 compose.onNodeWithTag(CONFIGURE_TAG).performScrollTo().assertIsDisplayed()
                 assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
                 assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
-                assertEquals(profile, container.pluginRunState.value.selectedUiProfile)
                 assertDefinition(lifecycle)
 
                 compose.onNodeWithTag(DEFINITION_TAG).performScrollTo().performClick()
@@ -863,7 +867,6 @@ class DiagnoseRunPagesDeviceTest {
         }
         override val pluginRunState get() = container.pluginRunState
         override suspend fun selectAttack(exactRef: ExactExtensionRef) = container.selectAttack(exactRef)
-        override fun selectAttackUiProfile(exactRef: ExactExtensionRef) = container.selectAttackUiProfile(exactRef)
         @Composable override fun PluginRunPanel(onRunController: (org.lsposed.lsprivilege.PluginRunController) -> Unit) =
             container.PluginRunPanel(onRunController)
     }

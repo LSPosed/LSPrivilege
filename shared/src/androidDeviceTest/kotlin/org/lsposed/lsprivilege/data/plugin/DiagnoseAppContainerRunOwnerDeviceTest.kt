@@ -59,6 +59,8 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
         val testAssets = instrumentation.context.assets
         val context = object : ContextWrapper(application) {
             override fun getApplicationContext(): Context = this
+            override fun registerComponentCallbacks(callback: android.content.ComponentCallbacks) = application.registerComponentCallbacks(callback)
+            override fun unregisterComponentCallbacks(callback: android.content.ComponentCallbacks) = application.unregisterComponentCallbacks(callback)
             override fun getAssets() = testAssets
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
             override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
@@ -133,9 +135,6 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
 
             compose.onNodeWithTag(CONFIGURE_TAG).assertIsDisplayed().performClick()
             compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Supported }
-            val configuredProfile = container.pluginRunState.value.selectedUiProfile
-            assertEquals(1, container.pluginRunState.value.uiProfiles.size)
-            assertEquals(container.pluginRunState.value.uiProfiles.single().exactRef, configuredProfile)
 
             // A newly ineligible candidate fails without invalidating the already captured session.
             val stored = (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored
@@ -144,7 +143,6 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             )
             assertTrue(runBlocking { container.selectAttack(original.exactRef) } is PluginAttackSelectionResult.Failed)
             assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
-            assertEquals(configuredProfile, container.pluginRunState.value.selectedUiProfile)
             assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
             assertFalse(container.pluginRunState.value.preparing)
             manager.putStandardDomain(stored.record, excluded.revision)
@@ -156,7 +154,6 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             compose.runOnIdle { showRunPanel.value = true }
             compose.onNodeWithTag(CONFIGURE_TAG).assertIsDisplayed()
             assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
-            assertEquals(configuredProfile, container.pluginRunState.value.selectedUiProfile)
 
             compose.runOnIdle {
                 assertTrue(container.pluginRunState.value.controller.requestRunIfReady())
@@ -177,7 +174,6 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             }
             assertEquals(PluginRunPhase.Outcome, completed.controller.phase)
             assertEquals(lifecycle.exactRef, completed.selectedAttack)
-            assertEquals(configuredProfile, completed.selectedUiProfile)
             assertEquals(AttackStatusKind.Supported, completed.status.kind)
             assertEquals(0, launches.get())
             compose.runOnIdle { showRunPanel.value = true }
@@ -213,6 +209,8 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
         val testAssets = instrumentation.context.assets
         val context = object : ContextWrapper(application) {
             override fun getApplicationContext(): Context = this
+            override fun registerComponentCallbacks(callback: android.content.ComponentCallbacks) = application.registerComponentCallbacks(callback)
+            override fun unregisterComponentCallbacks(callback: android.content.ComponentCallbacks) = application.unregisterComponentCallbacks(callback)
             override fun getAssets() = testAssets
             override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
             override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
@@ -270,7 +268,6 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             assertEquals(PluginAttackSelectionResult.Selected, runBlocking { container.selectAttack(lifecycle.exactRef) })
             compose.onNodeWithTag(CONFIGURE_TAG).performClick()
             compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Supported }
-            val profile = container.pluginRunState.value.selectedUiProfile
             val runtime = (container.pluginHostState.value as PluginHostBootstrapState.Ready).runtime
             val before = (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored
             lateinit var cancelled: kotlinx.coroutines.Deferred<PluginAttackSelectionResult>
@@ -287,7 +284,6 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             assertTrue(cancelled.isCancelled)
             assertFalse(container.pluginRunState.value.preparing)
             assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
-            assertEquals(profile, container.pluginRunState.value.selectedUiProfile)
             assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
             assertEquals(before.revision, (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored.revision)
             org.junit.Assert.assertSame(runtime, (container.pluginHostState.value as PluginHostBootstrapState.Ready).runtime)
@@ -312,7 +308,6 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             assertEquals(before.record.caller, after.record.caller)
             org.junit.Assert.assertSame(runtime, (container.pluginHostState.value as PluginHostBootstrapState.Ready).runtime)
             assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
-            assertEquals(profile, container.pluginRunState.value.selectedUiProfile)
             assertFalse(container.pluginRunState.value.preparing)
             val finished = runBlocking { withTimeout(15_000) {
                 container.pluginRunState.first { it.controller.phase != PluginRunPhase.Running }

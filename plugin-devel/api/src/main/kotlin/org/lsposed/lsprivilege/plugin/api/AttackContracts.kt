@@ -25,6 +25,8 @@ interface AttackDefinition<R> {
     val description: String
     /** Named provider points the Host exposes for this Attack activation. */
     val providerPoints: List<ExtensionPointName<ProviderDefinition<*>>> get() = emptyList()
+    @androidx.compose.runtime.Composable
+    fun Content(scope: AttackUiScope<R>) {}
     fun open(context: PluginContext): AttackSession<R>
 }
 

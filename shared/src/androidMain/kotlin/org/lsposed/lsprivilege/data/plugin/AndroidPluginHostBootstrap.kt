@@ -146,15 +146,14 @@ internal class AndroidPluginHostBootstrap(
 
     internal fun prepareAttack(runtime: PluginHostRuntime?, exactRef: ExactExtensionRef): PluginHostRuntime {
         require(exactRef.extensionPointId == "lsprivilege.attack") { "Selected publication is not an Attack" }
-        val caller = publicationFor(exactRef)
         val hostDomainId = runtime?.runtime?.input?.domain?.record?.hostDomainId ?: "default-app-uid"
         // A new selection captures the current domain; commit still checks that captured revision.
-        return openPreparedRuntime(prepareCaller(hostDomainId, caller = caller))
+        return openPreparedRuntime(prepareCaller(hostDomainId, exactCaller = exactRef))
     }
 
     internal fun openPluginUi(exactRef: ExactExtensionRef): PluginUiOpenResult {
         require(exactRef.extensionPointId == "lsprivilege.pluginUi") { "Selected publication is not a PluginUi" }
-        val prepared = prepareCaller("default-app-uid", caller = publicationFor(exactRef))
+        val prepared = prepareCaller("default-app-uid", exactCaller = exactRef)
         try {
             prepared.runtime.openDataRuntime(documentIo)
             return try {
@@ -340,24 +339,6 @@ internal class AndroidPluginHostBootstrap(
             org.lsposed.lsprivilege.plugin.host.StandardCallerSelection(choice.caller, choice.contractKind,
                 choice.contractId, selected.implementation.publication)
         })
-    }
-
-    private fun publicationFor(exactRef: ExactExtensionRef): org.lsposed.lsprivilege.plugin.host.StandardPublicationRef {
-        val identity = exactRef.module.plugin
-        val installed = managementSnapshot().standardDistributions.single {
-            it.archiveSha256 == identity.archiveSha256 && it.releases.any { release -> release.identity == identity.release }
-        }
-        val module = installed.declarationCatalog.single { it.release == identity.release }.modules.single {
-            it.moduleId == exactRef.module.moduleId && it.bundle.sha256 == exactRef.module.contentSha256
-        }
-        val declaration = (module.state as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
-            ?.declarations.orEmpty().single {
-                it.kind == "contribution" && it.id == exactRef.extensionId && it.contract?.id == exactRef.extensionPointId && it.publication != null
-            }
-        return org.lsposed.lsprivilege.plugin.host.StandardPublicationRef(
-            org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(identity.archiveSha256, identity.release),
-            module.moduleId, module.bundle.sha256, declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId,
-        )
     }
 
     fun reloadAfterActivationChange(runtime: PluginHostRuntime): PluginHostBootstrapState {
@@ -588,9 +569,10 @@ internal class AndroidPluginHostBootstrap(
         ),
         caller: org.lsposed.lsprivilege.plugin.host.StandardPublicationRef? = null,
         expectedRevision: Long? = null,
+        exactCaller: ExactExtensionRef? = null,
     ): PluginRuntimeSet.Companion.PreparedCaller {
         val manager = PluginManager(runtimeRoot())
-        val input = manager.captureStandardPreparation(hostDomainId, expectedRevision, caller)
+        val input = manager.captureStandardPreparation(hostDomainId, expectedRevision, caller, exactCaller)
         return prepareCaptured(manager, input, environment)
     }
 

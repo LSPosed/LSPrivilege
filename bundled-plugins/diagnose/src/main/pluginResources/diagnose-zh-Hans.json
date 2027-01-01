@@ -1,1 +1,1 @@
-{"contextServices":"就绪","manifestName":"诊断","manifestDescription":"检查插件运行时与 Context 服务。","backendName":"运行诊断","backendDescription":"检查插件运行环境与服务。","lifecycleBackendName":"界面生命周期","lifecycleBackendDescription":"检查后端选择与页面生命周期。","profileName":"诊断配置","profileDescription":"设置诊断报告。","lifecycleProfileName":"界面检查配置","lifecycleProfileDescription":"准备页面生命周期检查。"}
+{"contextServices":"就绪","manifestName":"诊断","manifestDescription":"检查插件运行时与 Context 服务。","backendName":"运行诊断","backendDescription":"检查插件运行环境与服务。","lifecycleBackendName":"界面生命周期","lifecycleBackendDescription":"检查后端选择与页面生命周期。"}

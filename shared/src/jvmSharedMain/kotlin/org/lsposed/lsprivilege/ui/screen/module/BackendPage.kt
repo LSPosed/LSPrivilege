@@ -222,21 +222,6 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
         }
         return
     }
-    if (state.uiProfiles.size > 1 || state.controller.readiness == org.lsposed.lsprivilege.PluginRunReadiness.UiProfileRequired) {
-        org.lsposed.lsprivilege.ui.component.SelectionField(
-            modifier = Modifier.testTag("run.ui-profile.selector"),
-            title = stringResource(Res.string.run_ui_profile_title),
-            items = state.uiProfiles.mapIndexed { index, item ->
-                val fallback = stringResource(Res.string.run_ui_profile_title) +
-                    if (state.uiProfiles.size > 1) " ${index + 1}" else ""
-                listOfNotNull(item.name.takeIf(String::isNotBlank) ?: fallback,
-                    item.description.takeIf(String::isNotBlank)).joinToString("\n")
-            },
-            selectedIndex = state.uiProfiles.indexOfFirst { it.exactRef == state.selectedUiProfile },
-            placeholder = stringResource(Res.string.run_ui_profile_none),
-            onSelect = { index -> state.uiProfiles.getOrNull(index)?.let { owner.selectAttackUiProfile(it.exactRef) } },
-        )
-    }
     owner.PluginRunPanel { }
 }
 

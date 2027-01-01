@@ -16,9 +16,6 @@ import org.lsposed.lsprivilege.plugin.api.ResourceProvider
 import org.lsposed.lsprivilege.plugin.api.ResourceProviderScope
 import org.lsposed.lsprivilege.plugin.api.ResourceType
 import org.lsposed.lsprivilege.plugin.api.ResourceContractId
-import org.lsposed.lsprivilege.plugin.ui.AttackUiProfile
-import org.lsposed.lsprivilege.plugin.ui.AttackUiScope
-import androidx.compose.runtime.Composable
 import java.util.concurrent.CountDownLatch
 import java.nio.file.Files
 import kotlinx.serialization.Serializable
@@ -175,40 +172,6 @@ class HostFixtureVersionedProviderDefinition(private val plugin: PluginContext) 
         @JvmField val prepareCount = java.util.concurrent.atomic.AtomicInteger()
         @JvmField val observedVersionCode = java.util.concurrent.atomic.AtomicLong(-1)
     }
-}
-
-class HostFixtureAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<String> {
-    init {
-        if (failNextConstructionWithContextClose.compareAndSet(true, false)) {
-            poisonContextClose(plugin, "extension-construct")
-            error("fixture extension construction failed")
-        }
-    }
-    override val attackId: String = "fixture-attack"
-    @Composable override fun Preparation(scope: AttackUiScope<String>) = Unit
-    @Composable override fun Runtime(scope: AttackUiScope<String>) = Unit
-
-    companion object {
-        @JvmField val failNextConstructionWithContextClose = java.util.concurrent.atomic.AtomicBoolean(false)
-    }
-}
-
-class HostFixtureAlternateAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<String> {
-    override val attackId: String = "fixture-attack"
-    @Composable override fun Preparation(scope: AttackUiScope<String>) = Unit
-    @Composable override fun Runtime(scope: AttackUiScope<String>) = Unit
-}
-
-class HostFixtureWrongAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<String> {
-    override val attackId: String = "another-attack"
-    @Composable override fun Preparation(scope: AttackUiScope<String>) = Unit
-    @Composable override fun Runtime(scope: AttackUiScope<String>) = Unit
-}
-
-class HostFixtureSecondAttackUiProfile(private val plugin: PluginContext) : AttackUiProfile<String> {
-    override val attackId: String = "fixture-attack-2"
-    @Composable override fun Preparation(scope: AttackUiScope<String>) = Unit
-    @Composable override fun Runtime(scope: AttackUiScope<String>) = Unit
 }
 
 @Contribution

@@ -10,6 +10,7 @@ import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 plugins {
     `java-library`
     id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     `maven-publish`
 }
@@ -67,6 +68,7 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 dependencies {
+    api("org.jetbrains.compose.runtime:runtime:1.13.0")
     api("org.apache.logging.log4j:log4j-api:2.26.1")
     api(kotlin("stdlib"))
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")

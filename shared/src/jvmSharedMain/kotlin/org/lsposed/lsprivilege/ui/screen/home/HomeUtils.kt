@@ -31,7 +31,6 @@ internal fun PluginRunUiState.toHomeRunUiState(): HomeRunUiState {
         PluginRunReadiness.Loading -> HomeRunStatusKind.Loading
         PluginRunReadiness.NoAttackSelected -> HomeRunStatusKind.NoAttackSelected
         PluginRunReadiness.NeedsSelection -> HomeRunStatusKind.NeedsSelection
-        PluginRunReadiness.UiProfileRequired -> HomeRunStatusKind.UiProfileRequired
         PluginRunReadiness.Unavailable -> HomeRunStatusKind.Unavailable
         PluginRunReadiness.Ready -> when (status.kind) {
             AttackStatusKind.Unknown -> HomeRunStatusKind.Unknown
