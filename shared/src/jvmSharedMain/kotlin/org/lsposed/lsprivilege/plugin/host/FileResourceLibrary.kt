@@ -1,7 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host
 
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ResourceExportView
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ResourceExportView
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
