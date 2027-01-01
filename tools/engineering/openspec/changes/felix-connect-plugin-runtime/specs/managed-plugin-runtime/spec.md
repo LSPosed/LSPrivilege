@@ -781,6 +781,17 @@ The SDK SHALL generate optional product metadata in the sole plugin.conf. Contex
 - **THEN** the Host reports that the source requires configuration rather than treating the URL as trust or using a naked archive download path
 - **AND** configured checks and updates reuse the existing verified catalog, precise ticket and installer
 
+### Requirement: UI configurations show names instead of runtime identities
+
+AttackUiProfile SHALL expose ordinary name and description properties with empty defaults. The Host SHALL read localized text from profiles already constructed for the selected backend and use that profile's captured static Contribution fields as fallback. It SHALL publish backend and configuration text in one locale snapshot, without constructing candidates merely for display.
+
+#### Scenario: Configuration selection and identity visibility
+
+- **WHEN** the execution page displays configuration choices
+- **THEN** its existing themed selection component shows names and descriptions, with a localized generic label and ordinal for unnamed choices
+- **AND** selection retains exact references internally; package coordinates and runtime object strings are not displayed outside detail pages
+- **AND** the paused installation assistant and conflict pages remain paused; their former package visibility rule is superseded for their eventual resumption
+
 ### Requirement: Ordinary Compose contributions are separate from Attack actions
 
 PluginUi SHALL be a MULTIPLE extension point with title and Composable Content, constructed through existing factories and Context injection. No Attack SHALL be required. The Host SHALL hide Open when no PluginUi is declared and SHALL hide Action when no AttackDefinition is declared. AttackUiProfile alone SHALL imply neither capability.

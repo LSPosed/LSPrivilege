@@ -18,7 +18,7 @@ flowchart LR
   Selector[执行页常驻选择器] --> Select
   Select --> Owner[AppContainer 当前准备handle]
   Owner --> Run[实际执行页 / 原PluginRunPanel]
-  Owner --> InstanceInfo[已构造后端本地化 name / description]
+  Owner --> InstanceInfo[已构造后端及配置本地化 name / description]
   InstanceInfo --> Selector
   InstanceInfo --> Home
   Owner --> Status[同一AttackSession状态]

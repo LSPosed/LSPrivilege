@@ -226,6 +226,10 @@ interface AttackDefinition<R> {
 
 **必要验收。** 原 SDK ABI及真实 Diagnose Android/JVM 构建确认两个静态字段进入最终 plugin.conf；仅新增 Diagnose 实际 Host/页面链用例，检查列举无后端构造、静态候选名／描述、选中后实例本地化、语言切换和异常回退、未选项继续静态、退出／刷新及精确捕获来源不回读新版。检查受影响选择器与首页双主题展示，不启动攻击或重复旧测试。实现和设备结果按原 Beads 记录，不能将接口或编译完成当作页面成功。
 
+**UI 配置展示补齐（用户继续授权）。** AttackUiProfile 沿同一方式提供普通 `name`／`description` 属性；缺省为空以允许只填写既有 Contribution 静态字段的作者，真实 Diagnose 两配置实现本地化。这两个字段不是选择身份；不增加配置注册或构造机制。原 Host 已在所选后端准备时构造关联 profile，本次只复用这些实例，不为了列表额外构造。静态名称／描述从该 profile 对应的原精确 publication 声明获取，局部 getter 异常／空值按既有展示规则回退。原 handle 的一次 presentation 快照同时包含后端与配置展示值，复用现有 locale/scope，原 AppContainer 一次读取并发布；不在 UI 或 owner 锁内执行 getter。删除 uiProfileLabel 将 PluginReleaseIdentity.toString 拼入UI的旧分支；原 SelectionField 显示名称及描述，两主题语义一致，选择仍按 exactRef。未命名配置使用现有本地化“UI 配置”标签，多个未命名项加列表序号，不显示内部对象或包名。
+
+**身份展示最新裁定。** 包名只在对象详情页展示。当前活跃的后端选择器、UI配置选择器、插件列表／Action、仓库卡片及保存下载摘要不再拼接包名；版本和正常名称可保留。名称缺失不能改显示完整 declaration ID／PluginReleaseIdentity，以插件名称或本地化通用标签回退。内部 exactRef、查询键、搜索能力和身份判定不改，不能以隐藏包名为由合并不同对象。安装助理和冲突页继续暂停，本次不编辑其生产布局；它们此前“包名默认可见”的设计约束被此最新裁定取代，恢复实施时再应用。详情页的完整身份与必要技术错误详情保留，不对作者自有正文做字符串黑名单替换。
+
 **普通Compose页面扩展点。** 在原ui-api新增以下目标合同，复用Contribution、factory、Context与Compose运行时：
 
 ```kotlin
