@@ -245,14 +245,14 @@ SDK在每个使用Host能力的代码模块生成一个很薄的PluginEnv入口�
 
 **启动与worker顺序。** 模块图／声明检查仍不访问业务Host服务；生成provider元数据与构造执行保持分离。原捕获runtime及插件级Context入口就绪后，才允许业务factory、object初始化或插件代码运行。Context可按需创建，但其固定来源必须已绑定；未就绪访问明确失败，绝不降级为App默认或当前选中插件。Container恢复时，先按既有冻结载体重建精确模块图、域、插件选择和服务路径并绑定loader，再恢复／执行业务对象与lambda；lambda即使仅静态调用PluginEnv而没有显式捕获Context，也须从其类来源保留相应插件环境。原载体若未携带所需插件级服务事实，原位补齐，不能依赖静态字段序列化或worker安装目录。这个顺序是待实施接线，当前containerOrigin指针本身不算已完成。
 
-**模块服务不冒充插件身份。** 现有PluginContext.module、files以及本地化资源读取存在模块来源，不能为多模块插件随意选第一个模块。共享Context负责插件身份、统一绑定和插件级服务；精确模块身份、模块文件、本地化、Settings／Storage 及原带模块来源的 logger 经同一个生成入口的 PluginEnv.module 访问（薄模块视图，复用原模块服务）。模块存储路径与日志来源保持不变，不为共享 Context 虚构首模块或扩展日志模型。实施时逐项迁移原模块来源服务，保持文件、存储路径及资源解析语义，不合并同名资源，不新增资源发现器；仅模块来源不同不产生不同Operation选择或发布项配置。作者自己的本地化仍可直接使用Compose资源。此拆分是公开API待实施变更，不宣称现有PluginContext已是纯插件级。
+**保留资源可见性，模块服务不冒充插件身份。** 已核对 `StandardPreparationCopies.materializeReleaseContents`：当前 files／localization 聚合同一精确 release 的全部模块，并明确拒绝重复路径、资源 ID 和 locale，不是逐模块互相隔离；旧文字把它们当成模块独占服务的前提被本次物证取代。为保持现有功能，共享 Context 继续提供同一捕获 release 的 files／localization 实例，经 PluginEnv.context.files／localization 访问；不删除聚合、不移动 Diagnose 资源声明、不扩大到其他插件或版本，资源声明和图标的原模块来源元数据继续精确保留。精确模块身份、Settings／Storage 及原带模块来源的 logger 经 PluginEnv.module 访问（薄模块视图，复用原模块服务）。模块存储路径与日志来源保持不变，不为共享 Context 虚构首模块或扩展日志模型；不能以取得共享文件视图为由把某个模块当作插件身份。保留当前重复资源拒绝规则，不新增资源发现器；仅模块来源不同不产生不同 Operation 选择或发布项配置。作者自己的本地化仍可直接使用 Compose 资源。此处是保持旧资源可见性所需的职责映射纠正，相关接线与验证仍待完成。
 
-**现有实例入口（用户补充；实现与验证待完成）。** 用户进一步要求 info、manifest、resources 等同样从所属环境取得实例，不向作者注入 Context，也不要求作者手动创建。PluginInfo 的 displayName／description／icon 改为无参方法；现有生成 factory 按精确插件取得并缓存该实现，class／object 仍由作者选择，不强制 object。共享 Context.manifest 复用这个已缓存实现，无需新增公开 context.info。清单视图、Host 结构化 ResourceLibrary、包内文件与本地化继续分别通过 PluginEnv.context.manifest、PluginEnv.context.resourceLibrary、PluginEnv.module.files／localization 访问，不另造 resources 别名或统一包装，不混淆模块文件与 Host 资源库。
+**现有实例入口（用户补充；实现与验证待完成）。** 用户进一步要求 info、manifest、resources 等同样从所属环境取得实例，不向作者注入 Context，也不要求作者手动创建。PluginInfo 的 displayName／description／icon 改为无参方法；现有生成 factory 按精确插件取得并缓存该实现，class／object 仍由作者选择，不强制 object。共享 Context.manifest 复用这个已缓存实现，无需新增公开 context.info。清单视图、Host 结构化 ResourceLibrary、包内文件与本地化继续分别通过 PluginEnv.context.manifest、PluginEnv.context.resourceLibrary、PluginEnv.context.files／localization 访问，不另造 resources 别名或统一包装，不混淆包内文件与 Host 资源库。
 
 ```kotlin
 class ExampleInfo : PluginInfo {
     override fun displayName(): String? =
-        PluginEnv.module.localization.locale.value.let { if (it.startsWith("zh")) "示例" else "Example" }
+        PluginEnv.context.localization.locale.value.let { if (it.startsWith("zh")) "示例" else "Example" }
 }
 ```
 
@@ -271,7 +271,7 @@ class ExampleBackend : AttackDefinition<ExampleInput, String> {
 
 **原位删层与冻结。** 删除DefinitionInput的Host服务作者注入分支、按发布项Context创建／configuration投影、选择键中的caller发布项，以及Host管理页对应重复选择；保留生成factory、按入口依赖图与具体发布身份。Container服务身份同步按捕获插件／必要模块服务归属恢复，不保留第二套发布项Context格式。域间或捕获间不共享运行Context；同域同插件存储的共用数据规则不变。旧对象／类持有旧loader和捕获runtime，更新／撤出不覆盖其入口；晚资源／native继续用原材料。无进程全局强引用表、ThreadLocal、生命周期强制失效或新管理器。
 
-**必要验证（待实施，不新增资格工程）。** 仅在真实Diagnose受影响链核对：同插件两个发布项共用Context及合同选择；未使用的缺失Operation不拦其他入口；跨模块薄入口返回同一Context但模块文件来源不混；不同域／版本／捕获不串；跨线程及撤出后首次静态入口访问仍用旧材料；worker静态访问无显式Context捕获时恢复正确服务。构建检查入口在模块实现工件而不在合同JAR，并覆盖现有Android D8与JVM加载。设计审查不算这些接线已通过。
+**必要验证（待实施，不新增资格工程）。** 仅在真实Diagnose受影响链核对：同插件两个发布项共用Context及合同选择；未使用的缺失Operation不拦其他入口；跨模块薄入口返回同一Context与原 release 聚合资源实例，模块身份、存储路径和日志来源不混；不同域／版本／捕获不串；跨线程及撤出后首次静态入口访问仍用旧材料；worker静态访问无显式Context捕获时恢复正确服务。构建检查入口在模块实现工件而不在合同JAR，并覆盖现有Android D8与JVM加载。设计审查不算这些接线已通过。
 
 **参数读取与调用。** Host接受运行请求时，在原owner启动裁定点对当前精确definition只读取一次executeParam，然后把同一个T交给该definition.execute(param)。读参数沿现有UI状态线程进行，读取后切换执行协程不重新取值；原防重入和迟到选择校验保留。getter应是快速的配置取值／校验，不承担I/O或后台准备。取值失败不调用execute，沿现有输入／基础设施错误分类展示并释放运行占用；取消仍传播。T无Serializable限制，不新增DTO注册、映射器、自动深拷贝或注入规则。不可变data class适合固定本次输入；传入可变对象就是普通引用，作者负责需要的复制，不把它叫自动快照。冻结Context／Resource仍沿原捕获材料规则，参数取值不能重新选择live版本。
 
