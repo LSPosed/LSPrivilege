@@ -1,6 +1,6 @@
 # 待重细化的Diagnose压力需求与候选
 
-> **2026-11-28重细化边界**：producer churn、动态FD、drain、>10 MiB和停止/清理压力需求保留；旧`DiagnoseFlow/BackendDefinition`、同APK binding、LogHub扩建和旧跨进程wire候选失效。后继必须以Diagnose Consumer、插件owned JNA/native、成熟logging library最薄adapter和新的RunTransport/RunAttempt合同重新设计、审查和批准。
+> **重细化边界（更新至2026-12-21）**：producer churn、动态FD、drain、>10 MiB和停止/清理压力需求保留；旧`DiagnoseFlow/BackendDefinition`、同APK binding、LogHub扩建、旧跨进程wire及旧`RunAttempt`资源有效性合同失效。后继必须以普通bundled Diagnose、插件owned JNA/native、成熟logging library最薄adapter和现行Container/KRPC/AttackSession owner重新设计、审查和批准；无terminal或未知外部效果不得自动判坏或替换ResourceRef。
 
 ## Context and scope
 

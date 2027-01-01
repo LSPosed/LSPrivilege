@@ -58,7 +58,7 @@ Host MUST 允许同一 pluginId 多版本并存，并分开保存 global enabled
 
 ### Requirement: 产品 UI 持久化 exact enable 与 binding
 
-首闭环 MUST 以最终store持久化单一bundled Diagnose exact Attack/default domain record，而不要求完整管理中心。后续多版本增量中，Host MUST 在真实产品管理/绑定 UI 中展示每个 exact installation 的 global/domain enabled 状态及需消歧的 Operation/Extension/Resource contribution binding，并写回同一store、重启后继续生效。fixture-only state MUST NOT 满足本要求。
+历史首闭环 MUST 以最终store持久化单一bundled Diagnose exact Attack/default domain record。当前完整Host非UI批次 MUST 让同一store持久化每个 exact installation 的 global/domain enabled 状态及需消歧的 Operation/Extension/Resource contribution binding，并在重启后继续生效；fixture-only state MUST NOT 满足本要求。真实产品管理/绑定 UI 延后到completion audit之后，只读取并命令该store，不成为第二authority。
 
 #### Scenario: Diagnose 两版本跨重启
 

@@ -2,13 +2,14 @@
 
 ### Requirement: Public SDK exposes typed Operation proxies
 
-Public SDK SHALL expose Operations.resolve<T>() and generated proxies preserving each contract function as ordinary or suspend. Public SDK SHALL NOT expose OperationClient, OperationExecutor, OperationCatalog, public Service lookup or caller-owned proxy close.
+Public SDK SHALL expose Operations.resolve<T>() and generated proxies preserving each contract function as ordinary or suspend. Resolution and dispatch SHALL remain local to the current process or Container runtime. Public SDK SHALL NOT expose OperationClient, OperationExecutor, OperationCatalog, public Service lookup, caller-owned proxy close or a Host-generated transparent remote Operation route.
 
 #### Scenario: Caller invokes a suspend contract
 
 - **WHEN** a caller resolves a suspend Operation contract in its active isolation domain
 - **THEN** it receives a typed proxy with the same suspend signature
-- **AND** Host routes the call to the saved caller/domain/shape binding
+- **AND** the current local runtime routes the call to the saved caller/domain/shape binding
+- **AND** the call does not start another process or physical run
 
 ### Requirement: Operation supports functions and classes
 
@@ -59,11 +60,11 @@ AttackDefinition SHALL be a contribution to the Host global MULTIPLE Attack poin
 - **WHEN** preparation succeeds and the user presses the Host run button
 - **THEN** Host binds the globally selected App or Shizuku Container
 - **AND** passes it to AttackSession.execute
-- **AND** the core plugin invokes its published Operation through that Container
+- **AND** Container bootstraps the frozen run and invokes the published root through a local dispatcher inside the target worker
 
 ### Requirement: Container is the only standard attack execution route
 
-Container SHALL map OperationRef<Q,R> plus complete Q to the selected RunHost carrier. A delivered business result is returned as OperationOutcome<R>. Cooperative cancellation SHALL request plugin stop; Host SHALL NOT require OperationControl, a mandatory decision RPC or immediate process kill.
+Container SHALL treat the declared root OperationRef<Q,R> plus complete Q as an explicit physical-run bootstrap request. It SHALL load the frozen plugin/binding closure in the selected worker and invoke the root there. A delivered business result is returned as OperationOutcome<R>; cancellation requests cooperative stop.
 
 #### Scenario: Plugin needs internal retry confirmation
 
@@ -71,7 +72,24 @@ Container SHALL map OperationRef<Q,R> plus complete Q to the selected RunHost ca
 - **THEN** the core/plugin UI may implement that control flow
 - **AND** the ordinary Container contract remains unchanged
 
+### Requirement: Container runtime keeps Operation dispatch local
+
+The worker SHALL instantiate the selected Operation contributions and invoke the root through its local dispatcher. Operations resolved by that root SHALL remain in the same worker and SHALL NOT automatically create a nested physical run.
+
+#### Scenario: Root calls a selected provider Operation
+
+- **WHEN** the bootstrapped root resolves and calls a selected provider Operation
+- **THEN** the provider is invoked through the same worker's local dispatcher
+- **AND** Host does not start another physical run for that call
+
+### Requirement: Execution domains name only implemented Container kinds
+
 For the Android first slice, public ExecutionDomain SHALL use the exact values APP_UID and SHIZUKU_SHELL. The current implementation value HOST SHALL be migrated rather than treated as the target name; Desktop SHALL not add a placeholder execution value before its Container exists.
+
+#### Scenario: Desktop Container is not implemented
+
+- **WHEN** the shared SDK is compiled for the future Desktop target before a Desktop Container exists
+- **THEN** the public execution-domain set does not advertise a placeholder Desktop value
 
 ### Requirement: Infrastructure failure stays outside business outcome
 
@@ -83,9 +101,9 @@ Container SHALL throw the public `RunInfrastructureFailure` Exception (message a
 - **THEN** Container throws RunInfrastructureFailure through AttackSession.execute
 - **AND** Host catches it at the execute call boundary, releases occupancy and displays it in AttackUiScope without calling onResult
 
-### Requirement: Generated transport metadata owns reference discovery
+### Requirement: Container root bootstrap metadata owns reference discovery
 
-The generated transport adapter SHALL enumerate ResourceRef and ArtifactRef values carried by Q without Host reflecting over business fields. Container SHALL freeze the exact declared revisions with the encoded request; worker-scoped resource ports SHALL resolve only those frozen refs. Missing, changed, materialization or decode failure before invocation SHALL surface as RunInfrastructureFailure rather than R.
+Generated metadata for an Attack root SHALL enumerate ResourceRef and ArtifactRef values carried by Q without Host reflection. It is scoped to Container bootstrap and SHALL NOT make ordinary Operations remotely transportable. Container SHALL freeze exact revisions with the request, and worker resource ports SHALL resolve only those refs. A missing, changed, materialization or decode failure before local root invocation SHALL surface as RunInfrastructureFailure rather than R.
 
 #### Scenario: Resource changed after preparation
 
@@ -105,7 +123,7 @@ Payload, Finish, domain cleanup and R SHALL remain inside plugin Operation/Attac
 
 ### Requirement: Dynamic access reaches only published Operations
 
-PluginProxy MAY expose published Operations of an exact PluginInstallationRef to Custom/advanced callers. It SHALL NOT expose implementation reflection as a hidden API. Same-process contracts MAY use native/JNA types; cross-process invocation is limited only by physical transportability.
+PluginProxy MAY expose published Operations of an exact PluginInstallationRef to Custom/advanced callers in the current runtime. It SHALL NOT expose implementation reflection or synthesize cross-process invocation. Local contracts MAY use native/JNA types. A contract owner needing another process SHALL contribute an explicit local forwarding implementation and own its wire, failure and lifecycle semantics.
 
 #### Scenario: Custom selects a specific backend version
 
@@ -115,7 +133,7 @@ PluginProxy MAY expose published Operations of an exact PluginInstallationRef to
 
 ### Requirement: Generated SPI is not author API
 
-KSP/Gradle SHALL generate contract descriptors, proxies, dispatchers, instance bindings and module registration. Plugin authors SHALL NOT be required to implement Generated SPI, OperationClient or Host service interfaces manually.
+KSP/Gradle SHALL generate contract descriptors, local proxies, local dispatchers, instance bindings and module registration. Container-root bootstrap metadata MAY be generated for the explicit Attack root boundary, but KSP SHALL NOT infer a transparent remote adapter from an ordinary Operation signature. Plugin authors SHALL NOT be required to implement Generated SPI, OperationClient or Host service interfaces manually.
 
 #### Scenario: Author marks an implementation
 

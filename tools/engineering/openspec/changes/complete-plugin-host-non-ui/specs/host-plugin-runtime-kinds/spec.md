@@ -23,14 +23,15 @@ Host MUST 只根据 manifest module、artifact role、extension point、Operatio
 
 ### Requirement: Custom 使用公开动态 Operation 能力
 
-Custom/advanced caller MUST 通过公开的 exact PluginProxy/Operation surface 枚举、选择和调用已发布 Operation。Host MUST 保留 typed Operation 的同一 admission、domain enable、binding、transport 和 outcome 语义；不得为 Custom 暴露实现反射、任意 Host service locator 或绕过 activation 的内部 dispatch。
+Custom/advanced caller MUST 通过公开的 exact PluginProxy/Operation surface 枚举、选择和调用当前process/runtime内已发布 Operation。Host MUST 保留 typed Operation 的同一 admission、domain enable、local binding/dispatch 和 outcome 语义；不得为 Custom 合成跨进程调用、暴露实现反射、任意 Host service locator 或绕过 activation 的内部 dispatch。需要另一进程时，contract owner MUST 以显式local forwarding implementation拥有wire、失败和远端生命周期。
 
 #### Scenario: Custom 调用另一个插件的 Operation
 
 - **WHEN** Custom caller 在其 domain 中选择一个 exact published Operation
-- **THEN** Host 按该 caller 的 exact activation/binding 解析实现并调用
+- **THEN** Host 按该 caller 的 exact activation/binding 在当前runtime解析实现并本地调用
 - **AND** 未启用或 shape 不匹配时返回具名不可用事实
 - **AND** 不反射 contribution implementation
+- **AND** 不自动启动另一个physical run
 
 ### Requirement: Extractor 是普通 exact contribution
 

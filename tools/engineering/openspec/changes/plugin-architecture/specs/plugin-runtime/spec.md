@@ -55,4 +55,4 @@ The first product Attack SHALL be the real bundled Diagnose package. It SHALL us
 
 - **WHEN** the exact Diagnose Attack contribution is globally and domain enabled
 - **THEN** Host creates it through the same runtime path as an imported contribution
-- **AND** its final report comes from the ordinary transported Operation outcome
+- **AND** its final report comes from the Container-bootstrapped root outcome after worker-local Operation dispatch

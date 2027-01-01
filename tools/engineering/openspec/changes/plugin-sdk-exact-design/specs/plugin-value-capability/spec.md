@@ -48,25 +48,30 @@ Host SHALL own physical transaction, indexing and file/database placement. Host 
 
 ### Requirement: Resource contract conversion is explicit
 
-A ResourceContractConverter contribution SHALL declare one exact source contract and one exact target contract. Host SHALL only invoke the direct converter selected for the current import or explicit conversion command, then validate the produced bytes through a codec that declares support for the target contract before publishing. Resource migration has its own exact implementation and SHALL NOT implicitly compose this converter pipeline.
+A ResourceContractConverter contribution SHALL declare one exact source contract and one exact target contract. Host SHALL only invoke steps explicitly selected by the current command and SHALL validate a published target through a codec supporting its target contract. The current external-import command selects exactly one source→target step. Resource migration has its own exact implementation and SHALL NOT implicitly compose the import conversion pipeline.
 
 #### Scenario: Legacy profile is imported for a current profile consumer
 
 - **WHEN** imported bytes declare a legacy profile contract and the selected ResourceType accepts the current profile contract
-- **THEN** Host invokes the selected direct legacy-to-current converter
+- **THEN** Host invokes the explicitly selected legacy-to-current converter
 - **AND** validates the output with a codec supporting the current profile contract before commit
 - **AND** the committed ResourceRef records the current profile contract
 
 #### Scenario: No converter is selected
 
-- **WHEN** a resource contract is not accepted by the requested ResourceType and no direct converter is selected
+- **WHEN** a resource contract is not accepted by the requested ResourceType and the command supplies no conversion step
 - **THEN** Host returns unsupported-contract without calling an unrelated codec
-- **AND** no revision is published
+- **AND** no Resource revision is published or selected
+- **AND** the fixed source input is reclaimed or recorded by the same recovery ledger
 
-#### Scenario: Several indirect converters exist
+### Requirement: Host does not infer a conversion graph
 
-- **WHEN** no direct converter is selected but several converters could form a chain
-- **THEN** Host does not construct or run that chain
+Host SHALL NOT search the installed converter graph or infer a path from media type, ResourceType, plugin version or codec binding. This non-inference rule does not prohibit a future named caller from defining and submitting an explicit ordered conversion plan.
+
+#### Scenario: Several indirect converters exist without an explicit plan
+
+- **WHEN** the current command supplies no conversion step but several installed converters could form a chain
+- **THEN** Host does not search, construct or run that chain
 - **AND** it does not infer conversion from media type, ResourceType, plugin version or codec binding
 
 ### Requirement: Matcher and CRUD hooks preserve Host ownership

@@ -2,7 +2,7 @@
 
 ### Requirement: ResourceSelector 托管通用来源流程
 
-Host MUST 提供按Attack需要嵌入的ResourceSelector；在Diagnose首闭环中只需一个Live Provider与generated/default codec，Provider MUST 只发布类型T，Selector MUST 在更新AttackSession preparation前通过ResourceLibrary完成持久提交。Existing/import路线和custom codec/matcher/editor/CRUD hooks属于后续Diagnose consumer增量，不阻断首闭环。
+Host MUST 提供按Attack需要嵌入的ResourceSelector；在历史Diagnose首闭环中只消费一个Live Provider与generated/default codec，Provider MUST 只发布类型T，Selector MUST 在更新AttackSession preparation前通过ResourceLibrary完成持久提交。当前完整Host非UI批次必须同时完成Existing/import路线及custom codec/matcher/editor/CRUD hooks的通用owner和失败语义；Diagnose是否已有对应页面不再是实现前置，UI接线仍等待completion audit。
 
 #### Scenario: Extractor 成功发布配置
 
@@ -15,7 +15,7 @@ Host MUST 提供按Attack需要嵌入的ResourceSelector；在Diagnose首闭环�
 - **WHEN** 已取消或已被新请求取代的 Provider 结果返回
 - **THEN** Host 不改变当前 ResourceRef
 
-Provider list MUST come from ordinary caller/domain-bound ProviderDefinition contributions. When a later consumer needs codec, matcher, editor or CRUD hooks, they MUST remain type-owned contributions while Host retains transaction, revision, index and path ownership; these hooks are not required by the first Diagnose loop.
+Provider list MUST come from ordinary caller/domain-bound ProviderDefinition contributions. When a later consumer needs them, codec MUST be a contract-supporting contribution while matcher, editor and CRUD hooks remain ResourceType-owned contributions; Host retains transaction, revision, index and path ownership. These contributions are not required by the first Diagnose loop.
 
 #### Scenario: CRUD hook rejects import
 

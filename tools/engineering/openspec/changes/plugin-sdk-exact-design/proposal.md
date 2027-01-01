@@ -12,7 +12,7 @@ The unpublished v2 draft still exposes OperationClient/Executor, public Service 
 - Use HOCON plugin.conf per independently installable plugin inside a .glplugin.zip group. files[] is the per-plugin payload authority with open usage, optional target conditions and optional SHA-256.
 - Remove public Service, PluginStateComponent/PersistentStateStore, RunCleanupFact, aggregate semanticContentRoot and the SDK-wide interaction lane from the target.
 - Keep trusted-plugin freedom for JNA/JNI/native, standard Compose Multiplatform UI, recommended-but-optional Fluent, and Log4j2 with worker RPC/native bridges.
-- Use the real product-shipped bundled Diagnose as the first vertical consumer and continuing regression tester. Its runnable Attack/session, typed Document/Library commit, Provider, transported Operation/App UID Container and final R prove one real loop, but do not gate SDK or Host capability availability. The full Android Host non-UI foundation is completed under `complete-plugin-host-non-ui` before Host UI resumes; Diagnose may adopt those capabilities incrementally and remains runnable without native or elevated privilege.
+- Use the real product-shipped bundled Diagnose as the first vertical consumer and continuing regression tester. Its runnable Attack/session, typed Document/Library commit, Provider, App UID Container bootstrap, worker-local root/provider Operation dispatch and final R prove one real loop, but do not gate SDK or Host capability availability. The full Android Host non-UI foundation is completed under `complete-plugin-host-non-ui` before Host UI resumes; Diagnose may adopt those capabilities incrementally and remains runnable without native or elevated privilege.
 
 ## Impact
 

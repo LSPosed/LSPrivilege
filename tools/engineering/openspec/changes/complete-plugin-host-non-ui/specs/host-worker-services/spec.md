@@ -57,7 +57,7 @@ log、stop/death 和 D8/package 路径 MUST 分别具有共享 JVM 的确定性�
 
 ### Requirement: App UID 与 Shizuku shell 使用同一 Host 终结合同
 
-Android Host MUST 为 APP_UID 与 SHIZUKU_SHELL 两个已承诺执行域提供真实execution identity、process/carrier建立、PFD/verified workspace、Operation transport、cooperative stop、process death和close-once语义。平台launcher可以不同，但不得复制第二套PluginSet/binding/result/log owner，也不得以service record消失代替进程和资源终结证据。
+Android Host MUST 为 APP_UID 与 SHIZUKU_SHELL 两个已承诺执行域提供真实execution identity、process/carrier建立、PFD/verified workspace、Container bootstrap/result、worker内Operation实例化与本地dispatch、cooperative stop、process death和close-once语义。平台launcher可以不同，但不得复制第二套PluginSet/binding/result/log owner，也不得以service record消失代替进程和资源终结证据。
 
 #### Scenario: Shizuku client 在 pending run 中死亡
 
@@ -66,10 +66,11 @@ Android Host MUST 为 APP_UID 与 SHIZUKU_SHELL 两个已承诺执行域提供�
 - **AND** PFD、transport、writer、runtime lease与workspace各释放一次
 - **AND** 目标worker进程按当前门禁物理退出；若上游不退出则本场景保持BLOCKED而非由Host第二watchdog伪造PASS
 
-#### Scenario: 两个执行域运行同一Operation
+#### Scenario: 两个执行域bootstrap同一root
 
-- **WHEN** 两份exact activation分别选择APP_UID与SHIZUKU_SHELL执行同一兼容Operation
+- **WHEN** 两份exact activation分别选择APP_UID与SHIZUKU_SHELL bootstrap同一兼容root
 - **THEN** 两者冻结相同package/binding/resource语义并使用各自真实identity
+- **AND** 各worker只在自身进程内实例化并本地调用Operation闭包
 - **AND** 任一域的stop/death不关闭或改写另一域run
 
 #### Scenario: App 与 shell 共享插件状态目录

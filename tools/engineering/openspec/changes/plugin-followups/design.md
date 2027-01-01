@@ -4,7 +4,7 @@
 
 > **用户后续确认（2026-12-02 America/Toronto）**：旧Rust离线 extractor `tools/extract_rs/**` 及配套 `tools/verify_kernels.py` 与仅用于已删除 App native/profile 源码的Python分析脚本整体删除；不把probe、profile manifest或其它 extractor fixtures 迁到新位置。先前“probe fixtures迁到 extractor tests”的执行安排被此确认取代。没有替代 extractor / parser；本次删除不实现插件 profile/provider，也不代表plugin migration完成。后续仍由 `gl-aww` 在新的明确授权下从备份/上游重建。
 
-> **取代通知（2026-11-28）**：`gl-9lz`“profile可独立于攻击代码分发、只匹配所属Consumer、导入/提取/包内数据进入统一选择视图”的产品需求保留；其旧exact design、决策05以及2026-11-26所写Host `ConfigurationManager` typed-Document目标均已被当前[P-BACKEND-X-002修订](../plugin-architecture/design.md#current-requirements-ledger)取代。后续按IntelliJ-style dependency/extension/service、Consumer-owned Middleware point、configuration type owner repository与file authority重新细化；原证据只作历史输入。
+> **取代通知（更新至2026-12-21）**：`gl-9lz`“profile可独立于攻击代码分发、只匹配所属业务消费者、导入/提取/包内数据进入统一选择视图”的产品需求保留；其旧exact design、决策05、Host `ConfigurationManager` typed-Document及2026-11-28曾写入的Tool/Middleware/Consumer与public configuration repository表面均已被当前[P-BACKEND-X-002需求账本](../plugin-architecture/design.md#current-requirements-ledger)取代。后续只通过统一Plugin/Module、普通Operation/Extension/Attack/Provider、contract-classified `ResourceLibrary`与Host file authority细化；原证据只作历史输入。
 
 ## Context and scope
 

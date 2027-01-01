@@ -12,7 +12,7 @@ PluginContext MUST NOT expose Container. Host SHALL activate exact caller/domain
 
 ### Requirement: Container separates business outcome from infrastructure failure
 
-Container MUST hide Binder, PFD, workspace and physical carrier. Attack execution SHALL follow `Host -> AttackSession.execute(boundContainer) -> core -> Container.execute(OperationRef,Q)`. Only AttackSession orchestrates Operation calls; Host MUST NOT call Container a second time. A delivered OperationOutcome<R> is business output. Host MUST NOT force a KRPC interaction lane.
+Container MUST hide Binder, PFD, workspace and physical carrier. Attack execution SHALL follow `Host -> AttackSession.execute(boundContainer) -> core -> Container.execute(rootRef,Q)`. Container bootstraps the worker, which instantiates the frozen Operation closure and dispatches root/provider calls locally. Host MUST NOT turn ordinary Operation calls into nested physical runs or force a KRPC interaction lane. A delivered OperationOutcome<R> is business output.
 
 #### Scenario: Later Shizuku increment completes
 
@@ -32,7 +32,7 @@ Container SHALL throw the public `RunInfrastructureFailure` Exception (message a
 
 ### Requirement: Host freezes generated reference sidecars without interpreting Q
 
-Host MUST use generated transport metadata to enumerate ResourceRef sidecars required by the first loop and freeze their exact revisions in the run snapshot; ArtifactRef uses the same mechanism in a later consumer increment. Worker-scoped ports expose only frozen refs. Host MUST NOT reflect over or interpret business Q fields.
+Host MUST use generated Container-root bootstrap metadata to enumerate ResourceRef sidecars required by the first loop and freeze their exact revisions in the run snapshot; ArtifactRef uses the same mechanism in a later consumer increment. This metadata SHALL NOT make ordinary Operations remotely transportable. Worker-scoped ports expose only frozen refs. Host MUST NOT reflect over or interpret business Q fields.
 
 #### Scenario: Declared plan cannot be materialized
 
