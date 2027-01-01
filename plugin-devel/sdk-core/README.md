@@ -48,7 +48,11 @@ lsprivilege-sdk producer.jar api.jar compile-only.jar group:artifact:version:var
 
 `presentationJson` 必须提供有符号 64 位整数 `versionCode` 和非空白 `author`、
 `description`；Gradle 的 `lsprivilegePlugin.presentation` 通过同一核心校验这些字段。
-`versionName` 仅用于展示，缺省可显示 `release.version`。可选动态展示由作者实现
+`versionName` 仅用于展示，缺省可显示 `release.version`。
+
+推荐使用发布分支完整 Git 历史的 `git rev-list --count HEAD` 作为 `Long` 型 `versionCode`；本仓库三个 bundled 插件与 App 共用根构建取得的提交数。发布时应使用完整历史并避免回退或重写发布分支；不同分支提交数不保证可比。SDK 不依赖 Git，其他构建系统也可自行计算并传入版本号。非详情页面统一展示 `versionName (versionCode)`。
+
+可选动态展示由作者实现
 `PluginInfo`，KSP 自动生成唯一 `presentation.info` 的精确 factory 事实；它不能补齐
 缺失的必填静态字段，也不改变材料身份或版本排序值。
 
