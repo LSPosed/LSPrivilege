@@ -1007,4 +1007,27 @@
     <string name="plugins_load_issue_package">Plugin package · %1$s</string>
     <string name="plugins_load_issue_not_loaded">This plugin package was not loaded</string>
     <string name="plugins_load_issue_details">Error details</string>
+    <string name="plugin_tab_readme">Readme</string>
+    <string name="plugin_tab_versions">Versions</string>
+    <string name="plugin_tab_info">Information</string>
+    <string name="plugin_current_version">Current installation</string>
+    <string name="plugin_header_name">Name</string>
+    <string name="remote_detail_not_connected">Repository documents and release details are not connected yet.</string>
+    <string name="remote_detail_loading">Loading repository details…</string>
+    <string name="remote_detail_cached">Showing the last cached repository details.</string>
+    <string name="remote_detail_missing">This plugin is not in the repository catalog.</string>
+    <string name="remote_detail_failed">Could not load repository details.</string>
+    <string name="remote_detail_retry">Retry</string>
+    <string name="remote_readme_failed">Could not load the readme.</string>
+    <string name="remote_readme_empty">No readme was provided.</string>
+    <string name="remote_releases_empty">No releases were provided.</string>
+    <string name="remote_release_page">Release page</string>
+    <string name="remote_release_attestation">Build attestation</string>
+    <string name="remote_release_immutable">Immutable release</string>
+    <string name="remote_download">Download</string>
+    <string name="remote_download_confirm">Download release</string>
+    <string name="remote_download_confirm_message">Download %1$s?</string>
+    <string name="remote_archive_bytes">%1$d bytes</string>
+    <string name="remote_download_progress">%1$d / %2$d bytes</string>
+    <string name="document_image_deferred">Image loading is not connected on this platform.</string>
 </resources>

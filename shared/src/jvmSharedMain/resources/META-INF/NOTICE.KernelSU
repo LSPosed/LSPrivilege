@@ -12,6 +12,16 @@ LSPrivilege adapts manager/app/src/main/java/me/weishu/kernelsu/ui:
 - screen/modulerepo/ModuleRepoMaterial.kt and ModuleRepoMiuix.kt: repository
   toolbar/search, centered state and catalog card layout; local source configuration,
   cached release identities and deferred network behavior are retained;
+  ModuleRepoDetail's collapsing title, three tabs, pager and InfoPage grouping
+  also underpin installed-plugin details. Readme/release rendering, status and action
+  branches are retained; their remote data and execution callbacks remain explicitly
+  disconnected. Only InfoPage reads the installed manifest and captured Context;
+- component/markdown/NativeDocument.kt, DocumentContent.kt, DocumentImage.kt,
+  DocumentInline.kt, DocumentSyntax.kt and DocumentTable.kt: complete native document
+  rendering, with Android image decoding separated from the shared declarations;
+- component/svg/SvgDocument.kt, SvgFilter.kt, SvgGeometry.kt, SvgRenderer.kt,
+  SvgStyle.kt and SvgText.kt: Android SVG rendering. HTTP image fetching is deferred
+  to the existing Host networking; no KernelSU HTTP client is imported;
 - screen/settings and screen/colorpalette: page layout and theme previews;
   local settings, platform capabilities and palette calculation are retained.
 - component: shared Material/Miuix visual primitives, navigation, dialogs,

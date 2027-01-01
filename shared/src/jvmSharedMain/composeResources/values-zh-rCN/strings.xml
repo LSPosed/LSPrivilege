@@ -634,4 +634,27 @@
     <string name="plugins_load_issue_package">插件包 · %1$s</string>
     <string name="plugins_load_issue_not_loaded">此插件包未加载</string>
     <string name="plugins_load_issue_details">错误详情</string>
+    <string name="plugin_tab_readme">自述</string>
+    <string name="plugin_tab_versions">版本</string>
+    <string name="plugin_tab_info">信息</string>
+    <string name="plugin_current_version">当前安装</string>
+    <string name="plugin_header_name">名称</string>
+    <string name="remote_detail_not_connected">仓库自述与发行详情尚未接入。</string>
+    <string name="remote_detail_loading">正在读取仓库详情…</string>
+    <string name="remote_detail_cached">正在显示上次缓存的仓库详情。</string>
+    <string name="remote_detail_missing">此插件不在仓库目录中。</string>
+    <string name="remote_detail_failed">无法读取仓库详情。</string>
+    <string name="remote_detail_retry">重试</string>
+    <string name="remote_readme_failed">无法读取自述。</string>
+    <string name="remote_readme_empty">未提供自述。</string>
+    <string name="remote_releases_empty">未提供发行记录。</string>
+    <string name="remote_release_page">发行页面</string>
+    <string name="remote_release_attestation">构建证明</string>
+    <string name="remote_release_immutable">不可变发行</string>
+    <string name="remote_download">下载</string>
+    <string name="remote_download_confirm">下载发行包</string>
+    <string name="remote_download_confirm_message">下载 %1$s？</string>
+    <string name="remote_archive_bytes">%1$d 字节</string>
+    <string name="remote_download_progress">%1$d / %2$d 字节</string>
+    <string name="document_image_deferred">此平台的图片加载尚未接入。</string>
 </resources>

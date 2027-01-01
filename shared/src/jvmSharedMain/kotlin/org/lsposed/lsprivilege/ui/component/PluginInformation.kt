@@ -104,3 +104,63 @@ fun PluginInformationDisclosure(title: String, modifier: Modifier = Modifier, in
         if (expanded) content()
     }
 }
+
+/** Native preference groups: segmented Material rows, joined Miuix rows or separate object cards. */
+@Composable
+fun PluginPreferenceGroup(
+    title: String = "",
+    objects: Boolean = false,
+    rows: List<@Composable () -> Unit>,
+) {
+    if (rows.isEmpty()) return
+    when (LocalUiMode.current) {
+        UiMode.Material -> org.lsposed.lsprivilege.ui.component.material.SegmentedColumn(title = title, content = rows)
+        UiMode.Miuix -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (title.isNotEmpty()) top.yukonga.miuix.kmp.basic.Text(title,
+                modifier = Modifier.padding(horizontal = 16.dp),
+                style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.subtitle,
+                color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onBackgroundVariant)
+            if (objects) rows.forEach { row ->
+                top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth()) { row() }
+            } else top.yukonga.miuix.kmp.basic.Card(Modifier.fillMaxWidth()) { rows.forEach { it() } }
+        }
+    }
+}
+
+@Composable
+fun PluginInformationRow(label: String, value: String) {
+    when (LocalUiMode.current) {
+        UiMode.Material -> org.lsposed.lsprivilege.ui.component.material.SegmentedListItem(
+            headlineContent = { androidx.compose.material3.Text(label) },
+            supportingContent = { SelectionContainer { androidx.compose.material3.Text(value) } },
+        )
+        UiMode.Miuix -> top.yukonga.miuix.kmp.basic.BasicComponent {
+            top.yukonga.miuix.kmp.basic.Text(label, style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body1)
+            SelectionContainer {
+                top.yukonga.miuix.kmp.basic.Text(value, style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body2,
+                    color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            }
+        }
+    }
+}
+
+/** Non-row content inside a native preference group, without nesting another card. */
+@Composable
+fun PluginPreferenceContent(content: @Composable () -> Unit) {
+    when (LocalUiMode.current) {
+        UiMode.Material -> org.lsposed.lsprivilege.ui.component.material.SegmentedItemContainer {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+        }
+        UiMode.Miuix -> Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    }
+}
+
+@Composable
+fun DownloadProgress(progress: Float?) {
+    when (LocalUiMode.current) {
+        UiMode.Material -> if (progress == null) androidx.compose.material3.CircularProgressIndicator()
+            else androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        UiMode.Miuix -> if (progress == null) top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator()
+            else top.yukonga.miuix.kmp.basic.LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth())
+    }
+}

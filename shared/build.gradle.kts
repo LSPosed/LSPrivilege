@@ -170,6 +170,8 @@ kotlin {
                 implementation("top.yukonga.miuix.kmp:miuix-icons-symbol:0.9.5-rc07")
                 implementation("top.yukonga.miuix.kmp:miuix-preference:0.9.5-rc07")
                 implementation("top.yukonga.miuix.kmp:miuix-glass:0.9.5-rc07")
+                implementation("org.jsoup:jsoup:1.24.1")
+                implementation("com.gallatinapps.syntaxmp:syntaxmp-tokenizer:0.3.0")
                 implementation("org.commonmark:commonmark:0.32.0")
                 implementation("org.commonmark:commonmark-ext-gfm-tables:0.32.0")
                 implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.32.0")
