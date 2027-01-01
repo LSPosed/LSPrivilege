@@ -1,5 +1,6 @@
 # Operation 冲突选择 UI
 
+> **最新执行裁定：仅接信息页。** 自述与版本保留固定 KernelSU 上游完整页面和能力，不得简化成 description 或已安装版本列表；仅信息页接本地 manifest／Context。安装助理与冲突页暂停，所有通用组件保留。此前已写未提交的暂停范围差异原样保全，不混入本批交付；不擅自回滚。
 状态：总览／单项选择与 Host 接线已有实现；`gl-75t.13` 重新设计页面表达，保持原已定交互。上一版视觉已被用户否定，新方案设计与预览现已获用户明确实施批准，只在 AVD 验证受影响页面；审查与证据归 Beads `gl-75t.13`。
 
 父设计：[KMP UI / gl-75t](design.md#record-gl-75t)、[Operation 访问与 Host 选择合同](../felix-connect-plugin-runtime/design.md#operation-access-and-host-choice)。本文件只细化页面、交互及 UI 接线，不改变域/caller/合同选择键、实例寿命或冻结语义。可选插件展示 API 的唯一合同见父设计的 [Manifest 展示信息](../felix-connect-plugin-runtime/design.md#plugin-manifest-presentation)。
