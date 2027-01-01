@@ -45,13 +45,18 @@ fun Badge(
     val valueBackground = if (miuix) MiuixTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHigh
     val valueColor = if (miuix) MiuixTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface
     val dark = isInDarkTheme()
-    val labelBackground = when (type) {
+    val labelColor = when (type) {
         BadgeType.Plugin -> if (dark) Color(0xFFCDB4F6) else Color(0xFF7351B5)
         BadgeType.ExtensionPoint -> if (dark) Color(0xFF71D4E2) else Color(0xFF007B8A)
         BadgeType.Contribution -> if (dark) Color(0xFF99D5A4) else Color(0xFF39784B)
         BadgeType.Operation -> if (dark) Color(0xFFF4BD82) else Color(0xFFA85D16)
     }
-    val labelColor = if (dark) Color(0xFF161616) else Color.White
+    val labelBackground = when (type) {
+        BadgeType.Plugin -> if (dark) Color(0xFF3C3055) else Color(0xFFEDE5FB)
+        BadgeType.ExtensionPoint -> if (dark) Color(0xFF173F45) else Color(0xFFD9F1F3)
+        BadgeType.Contribution -> if (dark) Color(0xFF293F2F) else Color(0xFFE1F0E4)
+        BadgeType.Operation -> if (dark) Color(0xFF49351F) else Color(0xFFFFF0DC)
+    }
     val displayLabel = label ?: stringResource(when (type) {
         BadgeType.Plugin -> Res.string.badge_plugin
         BadgeType.ExtensionPoint -> Res.string.badge_extension_point
