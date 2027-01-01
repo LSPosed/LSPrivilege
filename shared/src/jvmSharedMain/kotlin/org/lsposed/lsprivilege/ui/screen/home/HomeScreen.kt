@@ -196,7 +196,7 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Badge(label = stringResource(Res.string.badge_backend), text = definition.name,
-                    labelBackground = nameBackground, border = outline,
+                    labelBackground = nameBackground, border = outline, glass = true,
                     labelColor = if (dark) Color(0xFF99D5A4) else Color(0xFF39784B),
                     valueBackground = nameBackground, valueColor = nameColor,
                     icon = { modifier, color -> Canvas(modifier) {
@@ -205,7 +205,7 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
                     } },
                     modifier = Modifier.testTag("home.backend.badge"))
                 Badge(label = stringResource(Res.string.badge_plugin), text = definition.pluginName,
-                    labelBackground = nameBackground, border = outline,
+                    labelBackground = nameBackground, border = outline, glass = true,
                     labelColor = if (dark) Color(0xFFCDB4F6) else Color(0xFF7351B5),
                     valueBackground = nameBackground, valueColor = nameColor,
                     icon = { modifier, color -> Image(Icons.Filled.Extension.material,

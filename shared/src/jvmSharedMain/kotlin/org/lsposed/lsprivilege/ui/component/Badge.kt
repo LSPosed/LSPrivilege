@@ -1,5 +1,11 @@
 package org.lsposed.lsprivilege.ui.component
 
+import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.ui.util.LocalPageBackdrop
+import org.lsposed.lsprivilege.ui.component.liquid.lens
+import org.lsposed.lsprivilege.ui.component.liquid.vibrancy
+import top.yukonga.miuix.kmp.blur.blur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -44,16 +50,27 @@ fun Badge(
     labelPadding: PaddingValues = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
     valuePadding: PaddingValues = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
     shape: Shape = RoundedCornerShape(4.dp),
+    glass: Boolean = false,
     border: BorderStroke? = null,
     divider: BorderStroke? = border,
     onClick: (() -> Unit)? = null,
 ) {
+    val backdrop = LocalPageBackdrop.current
+    val glassEnabled = glass && LocalUiMode.current == UiMode.Miuix && LocalEnableBlur.current && backdrop != null
+    val surface = if (glassEnabled) Modifier.drawBackdrop(
+        backdrop = requireNotNull(backdrop), shape = { shape },
+        effects = {
+            vibrancy()
+            blur(4.dp.toPx(), 4.dp.toPx())
+            lens(refractionHeight = 4.dp.toPx(), refractionAmount = 4.dp.toPx())
+        },
+    ) else Modifier
     Box(
         modifier = modifier.then(if (onClick != null) Modifier.heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick) else Modifier),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Row(Modifier.height(IntrinsicSize.Min).clip(shape)
+        Row(Modifier.height(IntrinsicSize.Min).clip(shape).then(surface)
             .then(if (border != null) Modifier.border(border, shape) else Modifier)
             .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.fillMaxHeight().background(labelBackground).padding(labelPadding),
