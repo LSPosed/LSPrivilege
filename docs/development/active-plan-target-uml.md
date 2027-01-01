@@ -4,6 +4,20 @@
 
 <a id="global-active-plan-target-view"></a>
 
+### Container Callback 实例绑定目标
+
+[Callback 唯一设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#container-transfer)按用户批准取代协程标记路由；实现及验证见 gl-luo.10。
+
+```mermaid
+flowchart LR
+  Entry[改写后的 Callback / 接收实例] --> Loader[实例定义加载器 / 精确运行环境]
+  Loader -->|App 原实例| Body[原方法体]
+  Loader -->|worker 已绑定| Channel[现有运行通道 / 初始接收者映射]
+  Channel --> Original[发起侧原实例]
+  Loader -->|worker 未就绪或已结束| Failure[明确失败 / 不执行本地方法体]
+  Owner[原运行 owner 终结] --> Release[解除通道及图引用 / 保留 worker 结束判定]
+```
+
 ### Android Host页面统一目标（已批准，分批实施）
 
 [唯一页面设计](../../tools/engineering/openspec/changes/ui-followups/host-pages.md)承接步骤12；本图表示合并目标，各项实现与验证状态仍见 Beads。按最新裁定，联网仅实施接口与控制器，真实 HTTP、上传下载与 GitHub 检查留后续 TODO，更新暂时返回无更新。
