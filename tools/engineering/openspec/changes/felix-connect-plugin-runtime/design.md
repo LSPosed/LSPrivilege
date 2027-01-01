@@ -226,7 +226,9 @@ interface AttackDefinition<R> {
 
 **必要验收。** 原 SDK ABI及真实 Diagnose Android/JVM 构建确认两个静态字段进入最终 plugin.conf；仅新增 Diagnose 实际 Host/页面链用例，检查列举无后端构造、静态候选名／描述、选中后实例本地化、语言切换和异常回退、未选项继续静态、退出／刷新及精确捕获来源不回读新版。检查受影响选择器与首页双主题展示，不启动攻击或重复旧测试。实现和设备结果按原 Beads 记录，不能将接口或编译完成当作页面成功。
 
-Host声明的四个扩展点统一位于API的`org.lsposed.lsprivilege.plugin.api.host.extensionpoint`包：AttackDefinition、ResourceReader、Exporter、PluginUi。保留原扩展点ID和方法合同，通用注解与Context/资源等支撑类型不随之混入；PluginUi随声明移入已有Compose runtime的API模块，不保留旧包别名或重复注册。
+Host声明的四个扩展点位于API的`org.lsposed.lsprivilege.plugin.api.host.extensionpoint`下，各自使用一个子包：`attack`、`resourcereader`、`exporter`、`pluginui`。每包包含扩展点声明及其专用DTO和合同：attack包含AttackSession、AttackStatus/Kind、AttackPhase、AttackUiScope、AttackInputException；exporter包含FrozenExportSource、ResourceExportView、ExportSink、ExportWriteResult。ResourceReader输入输出为插件泛型，PluginUi没有额外专用DTO，不造空类型。仅供多个Host扩展点共同使用的合同/DTO直接归入`host.extensionpoint`：ProviderDefinition、ResourceProvider、ResourceProviderScope服务于后端和它声明的Provider扩展点，位于该根包；不能仅因“多处使用”就放回公共API。通用注解、Context、Container，以及可脱离Host扩展点独立使用的Resource/Artifact能力保持公共API，不按传递引用复制进各点。扩展点ID不变，不保留旧包别名或重复注册。
+
+**后端状态（用户纠正）。** AttackStatusKind仅保留Available和Unavailable；默认未报告为Unavailable。AttackStatus继续携带后端提供的本地化title/description，缺配置、不支持等具体原因由后端文本表达，不再有MissingConfiguration或Host专用缺配置渲染分支。Host仅用两态决定可用/不可用图标与色调，文本优先采用后端值，空值回退通用可用/不可用；不得给不可用后端强加Host准备失败说明。Host自身未选择、准备中、冲突待选与准备失败仍是控制器状态，与插件业务状态分开；状态继续不是执行准入门。验证沿原Diagnose同一后端配置前后状态及双主题首页链，不增加新工程或重跑无关矩阵。
 
 **后端自身提供 Compose 内容（用户纠正，取代独立 profile 设计）。** 用户明确原要求为“AttackDefinition里面放一个Compose元素”。AttackDefinition<R>直接增加可选的 @Composable fun Content(scope: AttackUiScope<R>) {}，只有原lsprivilege.attack贡献，不新增ComposeAttackDefinition或注册入口。API模块使用与Host一致的Compose runtime和编译插件，不引入Material/Miuix控件，不为模块边界拆出第二个后端接口。原AttackUiScope移入API，保留session、结果、错误及provider准备能力；将Host现有Idle/Running/Outcome/InfrastructureFailure阶段移为API的AttackPhase，通过原StateFlow只读提供，允许一个Content在原阶段间显示不同内容，不新建状态机或副本。
 
