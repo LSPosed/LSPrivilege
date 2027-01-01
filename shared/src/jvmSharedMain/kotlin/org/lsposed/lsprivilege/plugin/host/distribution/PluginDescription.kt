@@ -69,6 +69,23 @@ internal object PluginDescriptionCodec {
     private val json = Json { ignoreUnknownKeys = false }
     private val digest = Regex("[0-9a-f]{64}")
 
+    /** Display-only recovery does not relax decode() or produce an installable identity. */
+    fun preview(bytes: ByteArray): RejectedPluginDistribution.Release {
+        val root = json.parseToJsonElement(bytes.decodeToString()).jsonObject
+        val presentation = root["presentation"] as? JsonObject
+        val release = root["release"] as? JsonObject
+        fun text(node: JsonObject?, key: String): String? =
+            (node?.get(key) as? kotlinx.serialization.json.JsonPrimitive)
+                ?.takeIf { it.isString }?.content?.takeIf(String::isNotBlank)
+        return RejectedPluginDistribution.Release(
+            text(presentation, "displayName") ?: text(release, "artifact"),
+            text(presentation, "versionName") ?: text(release, "version"),
+            (presentation?.get("versionCode") as? kotlinx.serialization.json.JsonPrimitive)
+                ?.takeUnless { it.isString }?.longOrNull,
+            text(presentation, "author"), text(presentation, "description"),
+        )
+    }
+
     fun requireHostApi(description: PluginDescription, supportedContract: String) {
         val api = description.raw.getValue("hostApi").jsonObject
         require(api.keys == setOf("contract", "artifacts") &&

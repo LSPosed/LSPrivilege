@@ -59,6 +59,19 @@ fun PluginInformationRows(content: @Composable () -> Unit) {
     }
 }
 
+/** Heading inside an object card, using the same hierarchy as the plugin list. */
+@Composable
+fun PluginInformationTitle(text: String) {
+    when (LocalUiMode.current) {
+        UiMode.Material -> androidx.compose.material3.Text(text,
+            style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        UiMode.Miuix -> top.yukonga.miuix.kmp.basic.Text(text,
+            style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body1,
+            fontWeight = androidx.compose.ui.text.font.FontWeight(550))
+    }
+}
+
 @Composable
 fun PluginInformationText(text: String, secondary: Boolean = false) {
     when (LocalUiMode.current) {

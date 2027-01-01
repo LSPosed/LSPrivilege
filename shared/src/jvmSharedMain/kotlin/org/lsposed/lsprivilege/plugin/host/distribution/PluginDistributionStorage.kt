@@ -8,6 +8,8 @@ import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.jar.JarFile
 import java.util.jar.JarInputStream
+import java.io.InputStream
+import java.io.ByteArrayOutputStream
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipFile
 import java.util.zip.ZipEntry
@@ -79,7 +81,7 @@ internal class PreparedPluginDistribution internal constructor(
 
 internal data class PluginDistributionInventory(
     val installed: List<InstalledPluginDistribution>,
-    val invalid: Map<String, String>,
+    val invalid: Map<String, RejectedPluginDistribution>,
 )
 
 /** Prepares private immutable content; publication uses the Manager's existing transaction lock. */
@@ -175,7 +177,7 @@ internal class PluginDistributionStorage(private val root: Path) {
     fun inventoryDiagnostic(): PluginDistributionInventory {
         if (Files.notExists(published, LinkOption.NOFOLLOW_LINKS)) return PluginDistributionInventory(emptyList(), emptyMap())
         val installed = arrayListOf<InstalledPluginDistribution>()
-        val invalid = linkedMapOf<String, String>()
+        val invalid = linkedMapOf<String, RejectedPluginDistribution>()
         Files.list(published).use { entries ->
             entries.iterator().asSequence().sortedBy { it.fileName.toString() }.forEach { directory ->
                 try {
@@ -188,11 +190,59 @@ internal class PluginDistributionStorage(private val root: Path) {
                     throw interrupted
                 } catch (failure: Exception) {
                     // A rejected package must not hide unrelated installations. Keep its files and diagnosis.
-                    invalid[directory.fileName.toString()] = failure.message ?: failure.javaClass.simpleName
+                    invalid[directory.fileName.toString()] = RejectedPluginDistribution(
+                        failure.message ?: failure.javaClass.simpleName, preview(directory))
                 }
             }
         }
         return PluginDistributionInventory(installed, invalid)
+    }
+
+    private fun preview(directory: Path): List<RejectedPluginDistribution.Release> {
+        val result = arrayListOf<RejectedPluginDistribution.Release>()
+        // A display-only scan must stay cheap even when strict loading rejected the archive early.
+        var remaining = 4 * 1024 * 1024
+        try {
+            require(Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(directory))
+            val archive = directory.resolve("archive.zip")
+            requireRegular(archive)
+            ZipFile(archive.toFile()).use { zip ->
+                zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".jar") }.forEach { entry ->
+                    try {
+                        val conf = zip.getInputStream(entry).use { input ->
+                            readPluginConf(input, entry.name) { count ->
+                                remaining -= count
+                                require(remaining >= 0) { "Plugin preview read budget exhausted" }
+                            }
+                        }
+                        result += PluginDescriptionCodec.preview(conf)
+                    } catch (failure: Exception) {
+                        rethrowInterruptedRead(failure)
+                        if (remaining < 0) return result
+                        // Other releases in this same archive can still supply display fields.
+                    }
+                }
+            }
+        } catch (failure: Exception) {
+            rethrowInterruptedRead(failure)
+        }
+        return result
+    }
+
+    private fun rethrowInterruptedRead(failure: Exception) {
+        if (failure is java.util.concurrent.CancellationException || failure is java.io.InterruptedIOException ||
+            failure is java.nio.channels.ClosedByInterruptException) throw failure
+    }
+
+    /** Called under the original Manager lock; a repaired package must not be removed from a stale row. */
+    fun removeRejected(address: String) {
+        require(Files.isDirectory(published, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(published))
+        val directory = published.resolve(address).normalize()
+        require(address.isNotBlank() && directory.parent == published && directory.fileName.toString() == address) {
+            "Invalid installation directory"
+        }
+        require(address in inventoryDiagnostic().invalid) { "This plugin package is no longer rejected; refresh the list" }
+        if (Files.isSymbolicLink(directory)) Files.delete(directory) else deleteTree(directory)
     }
 
     private fun read(directory: Path): InstalledPluginDistribution {
@@ -333,14 +383,29 @@ internal fun distributionReleaseContent(archive: Path, identity: PluginReleaseId
     }
 }
 
-private fun readPluginConf(jarBytes: ByteArray, where: String): ByteArray = JarInputStream(jarBytes.inputStream()).use { jar ->
-    var pluginConf: ByteArray? = null
-    while (true) {
-        val entry = jar.nextJarEntry ?: break
-        if (entry.name == "META-INF/lsprivilege/plugin.conf") {
-            require(pluginConf == null) { "Android release JAR repeats plugin.conf: $where" }
-            pluginConf = jar.readBytes()
+private fun readPluginConf(jarBytes: ByteArray, where: String): ByteArray =
+    readPluginConf(jarBytes.inputStream(), where)
+
+private fun readPluginConf(input: InputStream, where: String, consumePreviewBytes: ((Int) -> Unit)? = null): ByteArray =
+    (if (consumePreviewBytes == null) JarInputStream(input) else ZipInputStream(input)).use { jar ->
+        var pluginConf: ByteArray? = null
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val entry = jar.nextEntry ?: break
+            val isConf = entry.name == "META-INF/lsprivilege/plugin.conf"
+            if (isConf) require(pluginConf == null) { "Android release JAR repeats plugin.conf: $where" }
+            if (consumePreviewBytes == null) {
+                if (isConf) pluginConf = jar.readBytes()
+            } else {
+                val content = if (isConf) ByteArrayOutputStream() else null
+                while (true) {
+                    val count = jar.read(buffer)
+                    if (count < 0) break
+                    consumePreviewBytes(count)
+                    content?.write(buffer, 0, count)
+                }
+                if (isConf) pluginConf = requireNotNull(content).toByteArray()
+            }
         }
+        requireNotNull(pluginConf) { "Android release JAR has no plugin.conf: $where" }
     }
-    requireNotNull(pluginConf) { "Android release JAR has no plugin.conf: $where" }
-}

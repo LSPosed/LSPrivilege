@@ -455,8 +455,11 @@ class AppContainer(
     suspend fun uninstallPlugin(key: String): Unit = applicationScope.async<Unit>(start = CoroutineStart.UNDISPATCHED) {
         pluginCommands.withLock {
             kotlinx.coroutines.withContext(Dispatchers.IO) {
-                pluginHostBootstrap.uninstallPlugin(key)
-                acceptManagementSnapshot(pluginHostBootstrap.managementSnapshot())
+                try {
+                    pluginHostBootstrap.uninstallPlugin(key)
+                } finally {
+                    acceptManagementSnapshot(pluginHostBootstrap.managementSnapshot())
+                }
             }
         }
     }.await()
@@ -921,7 +924,11 @@ internal fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiS
         is FeatureManagementDiagnostic.Corrupt -> return PluginManagementUiState.Unavailable(diagnostic.reason)
     }
     return PluginManagementUiState.Ready(
-        invalidInstallations = invalidDistributions,
+        invalidInstallations = invalidDistributions.mapValues { (_, rejected) ->
+            UnavailablePluginUi(rejected.reason, rejected.releases.map {
+                UnavailablePluginUi.Release(it.name, it.versionName, it.versionCode, it.author, it.description)
+            })
+        },
         plugins = standardDistributions.flatMap { installed ->
             installed.releases.map { release ->
                 val identity = org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(installed.archiveSha256, release.identity)

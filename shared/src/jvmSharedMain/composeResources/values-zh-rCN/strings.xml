@@ -649,6 +649,7 @@
     <string name="remote_archive_bytes">%1$d 字节</string>
     <string name="remote_download_progress">%1$d / %2$d 字节</string>
     <string name="document_image_deferred">此平台的图片加载尚未接入。</string>
+    <string name="plugins_load_issue_unknown">无法识别的插件包</string>
     <string name="home_status_available">可用</string>
     <string name="home_status_backend_unavailable">不可用</string>
 </resources>

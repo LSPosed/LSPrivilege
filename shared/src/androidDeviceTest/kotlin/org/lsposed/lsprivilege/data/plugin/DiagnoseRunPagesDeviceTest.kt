@@ -16,6 +16,8 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -240,9 +242,12 @@ class DiagnoseRunPagesDeviceTest {
         }
         val diagnose = identities.single { it.release.artifactId == "diagnose" && it.archiveSha256 == diagnoseSha }
         val key = "${diagnose.release}:${diagnose.archiveSha256}"
-        // One unreadable package next to real bundled plugins, through the original inventory and UI projection.
+        // A rejected archive with readable release fields, through the original inventory and UI projection.
         val rejectedAddress = "a".repeat(64)
         val rejectedDirectory = Files.createDirectory(store.resolve("distributions").resolve(rejectedAddress))
+        context.assets.open("lsprivilege-plugins/archives/diagnose-plan-provider-1.0.0-android.zip").use { input ->
+            Files.copy(input, rejectedDirectory.resolve("archive.zip"))
+        }
         val buildInfo = AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider")
         val container = AppContainer(context, buildInfo, launcher)
         val provider = ViewModelProvider(compose.activity, container.viewModelFactory)
@@ -288,6 +293,9 @@ class DiagnoseRunPagesDeviceTest {
                 capture("mixed")
                 compose.onNodeWithTag("plugin.issues.open").performClick()
                 compose.onNodeWithTag("plugin.issues.page").assertIsDisplayed()
+                compose.onNodeWithTag("plugin.issue.card.$rejectedAddress").assertIsDisplayed()
+                compose.onAllNodesWithText("LSPrivilege contributors").onFirst().assertIsDisplayed()
+                compose.onNodeWithTag("plugin.issue.uninstall.$rejectedAddress").assertIsDisplayed()
                 compose.onNodeWithText(rejectedAddress, substring = true).assertDoesNotExist()
                 compose.onNodeWithText(errorDetails, substring = true).performClick()
                 compose.onNodeWithText(rejectedAddress, substring = true).assertIsDisplayed()
@@ -307,8 +315,14 @@ class DiagnoseRunPagesDeviceTest {
                 compose.onNodeWithText(unavailable).assertIsDisplayed()
                 capture("unavailable")
             }
-            Files.delete(rejectedDirectory)
-            runBlocking { container.refreshPlugins()?.join() }
+            compose.onNodeWithTag("plugin.issues.open").performClick()
+            compose.onNodeWithTag("plugin.issue.uninstall.$rejectedAddress").performClick()
+            compose.onNodeWithText(application.getString(android.R.string.ok)).performClick()
+            compose.waitUntil(30_000) { !Files.exists(rejectedDirectory) }
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag("plugin.issue.card.$rejectedAddress")).fetchSemanticsNodes().isEmpty()
+            }
+            back()
             val empty = runBlocking { getString(org.lsposed.lsprivilege.shared.generated.resources.Res.string.plugins_empty) }
             listOf(UiMode.Material, UiMode.Miuix).forEach { mode ->
                 theme(mode)

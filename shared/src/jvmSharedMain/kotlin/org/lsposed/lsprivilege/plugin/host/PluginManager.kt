@@ -532,6 +532,10 @@ class PluginManager(
         selections.setFeatureEnabled(identity, enabled)
     }
 
+    internal fun removeRejectedDistribution(address: String) = mutateState {
+        distributions.removeRejected(address)
+    }
+
     internal fun requestFeatureUninstall(identity: InstalledFeatureIdentity): FeatureUninstallResult = mutateState {
         val state = selections.featureManagementForMutation()
         if (identity !in state.withdrawn) requireInstalledFeature(identity)

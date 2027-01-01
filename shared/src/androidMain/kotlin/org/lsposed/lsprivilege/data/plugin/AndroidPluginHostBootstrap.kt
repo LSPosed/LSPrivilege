@@ -485,7 +485,8 @@ internal class AndroidPluginHostBootstrap(
 
     internal fun uninstallPlugin(key: String) {
         val manager = PluginManager(runtimeRoot())
-        manager.requestFeatureUninstall(manager.identityForUiKey(key))
+        if (key.startsWith("invalid:")) manager.removeRejectedDistribution(key.removePrefix("invalid:"))
+        else manager.requestFeatureUninstall(manager.identityForUiKey(key))
     }
 
     private fun PluginManager.identityForUiKey(key: String): org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity =

@@ -52,13 +52,31 @@ class DiagnoseInstallationAssistantDeviceTest {
     @Test
     fun malformedInstalledDescriptionDoesNotBlockHealthyPluginManagement() {
         val application = InstrumentationRegistry.getInstrumentation().targetContext
-        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-invalid-package-")
-        val manager = PluginManager(root.resolve("store"))
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-invalid-package-").toRealPath()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.toFile()
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").toFile().apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").toFile().apply { mkdirs() }
+        }
+        val manager = PluginManager(root.resolve("plugin-runtime"))
+        val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("No execution process in rejected-package test") })
+        var runtime: PluginRuntimeSet? = null
         try {
-            val old = manager.installDistribution(source(root, "diagnose-1.0.0-android.zip"))
+            val old = manager.installDistribution(source(root, "diagnose-plan-provider-1.0.0-android.zip"))
             val healthy = manager.installDistribution(source(root, "diagnose-2.0.0-android.zip"))
             val healthyId = identity(healthy)
             manager.setFeatureGloballyEnabled(healthyId, true)
+            val callerId = identity(old, "diagnose-plan-provider")
+            val dependencyId = identity(old)
+            val visible = setOf(callerId, dependencyId, healthyId)
+            visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
+            val caller = publication(old, callerId, "diagnose.custom-local")
+            val extractor = publication(old, dependencyId, "diagnose.extractor")
+            manager.putStandardDomain(StandardDomainRecord("rejected-package", ExecutionDomain.APP_UID, visible, caller,
+                selections = listOf(StandardCallerSelection(caller, "operation", "diagnose.extractor", extractor))), 0)
+            val prepared = bootstrap.prepareCaller("rejected-package")
+            runtime = prepared.runtime
+            val retained = prepared.create(prepared.plan.caller.metadata.serviceType)
             // Reproduce an intact old-format archive, not just a digest mismatch.
             val archive = old.directory.resolve("archive.zip")
             fun rewriteZip(bytes: ByteArray, transform: (String, ByteArray) -> ByteArray): ByteArray {
@@ -75,9 +93,11 @@ class DiagnoseInstallationAssistantDeviceTest {
                 }
                 return output.toByteArray()
             }
+            var strippedPresentation = false
             val changed = rewriteZip(Files.readAllBytes(archive)) { name, bytes ->
                 if (!name.endsWith(".jar")) bytes else rewriteZip(bytes) { path, content ->
-                    if (!path.endsWith("plugin.conf")) content else {
+                    if (!path.endsWith("plugin.conf") || strippedPresentation) content else {
+                        strippedPresentation = true
                         val document = kotlinx.serialization.json.Json.parseToJsonElement(content.decodeToString())
                             as kotlinx.serialization.json.JsonObject
                         kotlinx.serialization.json.JsonObject(document - "presentation").toString().encodeToByteArray()
@@ -92,8 +112,12 @@ class DiagnoseInstallationAssistantDeviceTest {
                 manager.managementSnapshot().toManagementUiState() as org.lsposed.lsprivilege.PluginManagementUiState.Ready
             val snapshot = manager.managementSnapshot()
             assertEquals(listOf(healthy.archiveSha256), snapshot.standardDistributions.map { it.archiveSha256 })
-            assertTrue(snapshot.invalidDistributions.getValue(digest).contains("missing=[presentation]"))
+            assertTrue(snapshot.invalidDistributions.getValue(digest).reason.contains("missing=[presentation]"))
             assertEquals(1, ready().invalidInstallations.size)
+            val partial = ready().invalidInstallations.getValue(digest).releases
+            assertEquals(2, partial.size)
+            assertTrue(partial.any { it.name != null && it.versionName == "1.0.0" && it.versionCode == null })
+            assertTrue(partial.any { it.author == "LSPrivilege contributors" && it.versionCode != null })
             assertTrue(ready().plugins.single { it.identity.release.artifactId == "diagnose" }.enabled)
             manager.setFeatureGloballyEnabled(healthyId, false)
             assertFalse(ready().plugins.single { it.identity.release.artifactId == "diagnose" }.enabled)
@@ -101,7 +125,37 @@ class DiagnoseInstallationAssistantDeviceTest {
             assertTrue(ready().plugins.single { it.identity.release.artifactId == "diagnose" }.enabled)
             assertTrue(Files.isRegularFile(rejectedDirectory.resolve("archive.zip")))
             assertEquals(listOf(healthy.archiveSha256), manager.distributionInventory().map { it.archiveSha256 })
-        } finally { root.toFile().deleteRecursively() }
+            // A stale rejected row cannot delete an installation that has become valid again.
+            Files.write(healthy.directory.resolve("archive.zip"), byteArrayOf(0))
+            assertTrue(healthy.archiveSha256 in manager.managementSnapshot().invalidDistributions)
+            Files.write(healthy.directory.resolve("archive.zip"), Files.readAllBytes(root.resolve("diagnose-2.0.0-android.zip")))
+            assertThrows(IllegalArgumentException::class.java) { manager.removeRejectedDistribution(healthy.archiveSha256) }
+            bootstrap.uninstallPlugin("invalid:$digest")
+            assertFalse(Files.exists(rejectedDirectory))
+            assertTrue(manager.managementSnapshot().invalidDistributions.isEmpty())
+            assertTrue(Files.exists(healthy.directory.resolve("archive.zip")))
+            val pid = android.os.Process.myPid()
+            assertEquals("$pid|1.0.0|$pid|probe", retained.javaClass.getMethod("run", String::class.java).invoke(retained, "  probe  "))
+            // A rejected compressed member must not expand wholesale just to render the failure row.
+            val largeDirectory = Files.createDirectory(healthy.directory.resolveSibling("b".repeat(64)))
+            val member = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(member).use { jar ->
+                jar.putNextEntry(java.util.zip.ZipEntry("large-resource.bin"))
+                val block = ByteArray(8192)
+                repeat(4096) { jar.write(block) }
+                jar.closeEntry()
+            }
+            java.util.zip.ZipOutputStream(Files.newOutputStream(largeDirectory.resolve("archive.zip"))).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("rejected.jar"))
+                zip.write(member.toByteArray())
+                zip.closeEntry()
+            }
+            val largeSnapshot = manager.managementSnapshot()
+            assertTrue(largeSnapshot.invalidDistributions.getValue("b".repeat(64)).releases.isEmpty())
+            assertEquals(listOf(healthy.archiveSha256), largeSnapshot.standardDistributions.map { it.archiveSha256 })
+            bootstrap.uninstallPlugin("invalid:${"b".repeat(64)}")
+            assertFalse(Files.exists(largeDirectory))
+        } finally { runtime?.close(); root.toFile().deleteRecursively() }
     }
 
     @Test

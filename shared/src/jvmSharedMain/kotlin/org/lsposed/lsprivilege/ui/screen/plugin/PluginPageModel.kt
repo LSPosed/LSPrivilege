@@ -28,7 +28,7 @@ sealed interface PluginPageContent {
     @Immutable
     data class Ready(
         val plugins: List<PluginModuleItem>,
-        val invalidInstallations: Map<String, String> = emptyMap(),
+        val invalidInstallations: Map<String, org.lsposed.lsprivilege.UnavailablePluginUi> = emptyMap(),
         val refreshing: Boolean = false,
     ) : PluginPageContent
 
