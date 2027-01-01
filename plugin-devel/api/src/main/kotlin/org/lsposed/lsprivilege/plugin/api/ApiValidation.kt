@@ -9,7 +9,6 @@ internal object ApiValidation {
     private val SHA256 = Pattern.compile("[0-9a-f]{64}")
     private val STABLE_CODE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]*")
 
-    // Canonical manifest identifier grammar: plugin-package.schema.json#/\$defs/id.
     private val MANIFEST_ID = Pattern.compile("[A-Za-z][A-Za-z0-9_.-]{0,127}")
     private val JVM_CLASS_NAME = Pattern.compile(
         "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+",
