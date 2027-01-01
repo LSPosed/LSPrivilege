@@ -43,7 +43,7 @@ import org.lsposed.lsprivilege.PluginAttackUiEntry
 import org.lsposed.lsprivilege.PluginRunPhase
 import org.lsposed.lsprivilege.PluginRunReadiness
 import org.lsposed.lsprivilege.UiCompositionOwner
-import org.lsposed.lsprivilege.plugin.api.AttackStatusKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusKind
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
@@ -56,8 +56,6 @@ import org.lsposed.lsprivilege.shared.generated.resources.plugins_load_issue_det
 import org.lsposed.lsprivilege.shared.generated.resources.plugins_none_available
 import org.lsposed.lsprivilege.shared.generated.resources.plugins_empty
 import org.lsposed.lsprivilege.shared.generated.resources.home
-import org.lsposed.lsprivilege.shared.generated.resources.home_status_missing_configuration
-import org.lsposed.lsprivilege.shared.generated.resources.home_status_supported
 import org.lsposed.lsprivilege.shared.generated.resources.plugins
 import org.lsposed.lsprivilege.testing.SharedComposeTestActivity
 import org.lsposed.lsprivilege.ui.LSPrivilegeAppRoot
@@ -706,8 +704,8 @@ class DiagnoseRunPagesDeviceTest {
             assertEquals(lifecycle.exactRef.module.plugin, original.exactRef.module.plugin)
             val homeLabel = runBlocking { getString(Res.string.home) }
             val pluginsLabel = runBlocking { getString(Res.string.plugins) }
-            val missingTitle = runBlocking { getString(Res.string.home_status_missing_configuration) }
-            val supportedTitle = runBlocking { getString(Res.string.home_status_supported) }
+            val missingTitle = "Configure the lifecycle check"
+            val supportedTitle = "Lifecycle check ready"
 
             listOf(UiMode.Material, UiMode.Miuix).forEach { mode ->
                 compose.runOnIdle { settings.setUiMode(mode.value) }
@@ -737,7 +735,7 @@ class DiagnoseRunPagesDeviceTest {
                 awaitSelection(container, lifecycle.exactRef)
                 awaitPage(main, 1)
                 assertDefinition(lifecycle)
-                assertEquals(AttackStatusKind.MissingConfiguration, container.pluginRunState.value.status.kind)
+                assertEquals(AttackStatusKind.Unavailable, container.pluginRunState.value.status.kind)
                 compose.onNodeWithTag(CONFIGURE_TAG).performScrollTo().assertIsDisplayed()
 
                 compose.onNodeWithContentDescription(homeLabel).performClick()
@@ -747,7 +745,7 @@ class DiagnoseRunPagesDeviceTest {
                 compose.onNodeWithTag(HOME_STATUS_TAG).performClick()
                 awaitPage(main, 1)
                 compose.onNodeWithTag(CONFIGURE_TAG).performScrollTo().performClick()
-                compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Supported }
+                compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Available }
 
                 compose.onNodeWithContentDescription(homeLabel).performClick()
                 awaitPage(main, 0)
@@ -761,7 +759,7 @@ class DiagnoseRunPagesDeviceTest {
                 compose.onNodeWithTag(HOME_STATUS_TAG).performClick()
                 awaitPage(main, 1)
                 compose.onNodeWithTag(CONFIGURE_TAG).performScrollTo().assertIsDisplayed()
-                assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
+                assertEquals(AttackStatusKind.Available, container.pluginRunState.value.status.kind)
                 assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
                 assertDefinition(lifecycle)
 
@@ -781,7 +779,7 @@ class DiagnoseRunPagesDeviceTest {
                 awaitSelection(container, original.exactRef)
                 awaitPage(main, 1)
                 assertDefinition(original)
-                assertEquals(AttackStatusKind.Unknown, container.pluginRunState.value.status.kind)
+                assertEquals(AttackStatusKind.Unavailable, container.pluginRunState.value.status.kind)
                 assertEquals(PluginRunPhase.Idle, container.pluginRunState.value.controller.phase)
                 assertEquals(0, launches.get())
             }

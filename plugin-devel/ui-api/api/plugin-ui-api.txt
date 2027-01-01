@@ -1,4 +1,4 @@
 # LSPrivilege plugin UI API public JVM ABI
 
 TYPE org.lsposed.lsprivilege.plugin.ui.ResourceProviderScopeUi interface public abstract
-  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.ResourceProviderScope<T>
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProviderScope<T>

@@ -159,7 +159,7 @@ internal class AndroidPluginHostBootstrap(
             return try {
                 PluginUiOpenResult.Ready(PreparedPluginUi(
                     PluginUiEntry(exactRef, exactRef.extensionId),
-                    prepared.create(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.PluginUi::class.java),
+                    prepared.create(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.pluginui.PluginUi::class.java),
                     localeSource.locale,
                 ))
             } catch (failure: org.lsposed.lsprivilege.plugin.host.StandardEntryPreparationException) {

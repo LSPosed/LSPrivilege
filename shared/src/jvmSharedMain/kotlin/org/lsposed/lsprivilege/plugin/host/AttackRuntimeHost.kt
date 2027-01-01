@@ -2,19 +2,19 @@ package org.lsposed.lsprivilege.plugin.host
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.AttackDefinition
-import org.lsposed.lsprivilege.plugin.api.AttackInputException
-import org.lsposed.lsprivilege.plugin.api.AttackSession
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackInputException
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 import org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure
-import org.lsposed.lsprivilege.plugin.api.ProviderDefinition
-import org.lsposed.lsprivilege.plugin.api.ResourceProvider
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProvider
 import org.lsposed.lsprivilege.plugin.api.ResourceLibrary
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
-import org.lsposed.lsprivilege.plugin.api.AttackUiScope
-import org.lsposed.lsprivilege.plugin.api.AttackPhase
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackUiScope
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -520,7 +520,7 @@ private data class OpenedProvider(
 /** One locale snapshot for the selected backend. */
 internal data class AttackRuntimePresentation(val backend: AttackRuntimeEntry)
 
-private class PendingResourcePublisher<T : Any> : org.lsposed.lsprivilege.plugin.api.ResourceProviderScope<T> {
+private class PendingResourcePublisher<T : Any> : org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProviderScope<T> {
     var value: T? = null
         private set
     override fun publish(value: T) {

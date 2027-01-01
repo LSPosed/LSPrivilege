@@ -1,4 +1,4 @@
-package org.lsposed.lsprivilege.plugin.api.host.extensionpoint
+package org.lsposed.lsprivilege.plugin.api.host.extensionpoint.resourcereader
 
 import org.lsposed.lsprivilege.plugin.api.ExtensionPoint
 import org.lsposed.lsprivilege.plugin.api.ExtensionCardinality

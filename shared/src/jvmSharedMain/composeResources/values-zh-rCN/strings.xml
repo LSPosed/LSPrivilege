@@ -458,11 +458,6 @@
     <string name="home_status_no_attack_summary">前往执行页选择后端。</string>
     <string name="home_status_unavailable">无法完成准备</string>
     <string name="home_status_unavailable_summary">前往执行页查看失败原因。</string>
-    <string name="home_status_unknown">状态未知</string>
-    <string name="home_status_unknown_summary">所选后端尚未报告状态。</string>
-    <string name="home_status_supported">受支持</string>
-    <string name="home_status_unsupported">不支持</string>
-    <string name="home_status_missing_configuration">缺少配置</string>
     <string name="home_current_definition">当前后端</string>
     <string name="home_processor">处理器</string>
     <string name="home_processor_unknown">未知</string>
@@ -654,4 +649,6 @@
     <string name="remote_archive_bytes">%1$d 字节</string>
     <string name="remote_download_progress">%1$d / %2$d 字节</string>
     <string name="document_image_deferred">此平台的图片加载尚未接入。</string>
+    <string name="home_status_available">可用</string>
+    <string name="home_status_backend_unavailable">不可用</string>
 </resources>

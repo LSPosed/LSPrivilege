@@ -1,6 +1,7 @@
-package org.lsposed.lsprivilege.plugin.api
+package org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack
 
 import androidx.compose.runtime.State
+import org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure
 
 interface AttackUiScope<R> {
     val phase: kotlinx.coroutines.flow.StateFlow<AttackPhase>

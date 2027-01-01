@@ -6,10 +6,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import org.lsposed.lsprivilege.plugin.api.AttackUiScope
-import org.lsposed.lsprivilege.plugin.api.AttackPhase
-
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.AttackDefinition
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackUiScope
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 
@@ -43,7 +42,7 @@ class DiagnoseUiLifecycleDefinition(private val pluginContext: PluginContext) : 
         System.getProperties().computeIfPresent("lsprivilege.diagnose.backend.opened") { _, value ->
             (value.toString().toInt() + 1).toString()
         }
-        return DiagnoseUiLifecycleSession()
+        return DiagnoseUiLifecycleSession(context)
     }
     @Composable override fun Content(scope: AttackUiScope<Unit>) {
         val phase = scope.phase.collectAsState().value

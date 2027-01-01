@@ -292,7 +292,7 @@ internal class ResourceReaderFactsBuilder(private val resolver: Resolver) {
     }
 
     companion object {
-        const val READER = "org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader"
+        const val READER = "org.lsposed.lsprivilege.plugin.api.host.extensionpoint.resourcereader.ResourceReader"
         private val dataLeaves = setOf("kotlin.Unit", "kotlin.Boolean", "kotlin.Byte", "kotlin.Short", "kotlin.Int", "kotlin.Long",
             "kotlin.Float", "kotlin.Double", "kotlin.Char", "kotlin.String", "kotlin.UByte", "kotlin.UShort", "kotlin.UInt", "kotlin.ULong",
             "kotlin.Array", "kotlin.BooleanArray", "kotlin.ByteArray", "kotlin.ShortArray", "kotlin.IntArray", "kotlin.LongArray",

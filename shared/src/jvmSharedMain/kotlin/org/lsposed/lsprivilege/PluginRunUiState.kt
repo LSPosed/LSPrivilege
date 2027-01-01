@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege
 
-import org.lsposed.lsprivilege.plugin.api.AttackStatus
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
 
 data class PluginRunUiState(

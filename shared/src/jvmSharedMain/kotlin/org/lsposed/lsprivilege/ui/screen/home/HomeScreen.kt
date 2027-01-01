@@ -146,10 +146,8 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
             HomeRunStatusKind.NoAttackSelected -> Res.string.home_status_no_attack
             HomeRunStatusKind.NeedsSelection -> Res.string.plugin_choice_title
             HomeRunStatusKind.Unavailable -> Res.string.home_status_unavailable
-            HomeRunStatusKind.Unknown -> Res.string.home_status_unknown
-            HomeRunStatusKind.Supported -> Res.string.home_status_supported
-            HomeRunStatusKind.Unsupported -> Res.string.home_status_unsupported
-            HomeRunStatusKind.MissingConfiguration -> Res.string.home_status_missing_configuration
+            HomeRunStatusKind.Available -> Res.string.home_status_available
+            HomeRunStatusKind.BackendUnavailable -> Res.string.home_status_backend_unavailable
         },
     )
     val defaultDescription = when (state.kind) {
@@ -157,20 +155,17 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
         HomeRunStatusKind.NoAttackSelected -> Res.string.home_status_no_attack_summary
         HomeRunStatusKind.NeedsSelection -> Res.string.plugin_choice_required
         HomeRunStatusKind.Unavailable -> Res.string.home_status_unavailable_summary
-        HomeRunStatusKind.Unknown -> Res.string.home_status_unknown_summary
         else -> null
     }
     val (icon, tone) = when (state.kind) {
         HomeRunStatusKind.Loading -> Icons.Filled.HourglassEmpty to StatusCardTone.Neutral
         HomeRunStatusKind.NoAttackSelected -> Icons.Filled.Extension to StatusCardTone.Neutral
         HomeRunStatusKind.NeedsSelection,
-        HomeRunStatusKind.MissingConfiguration,
         -> Icons.Rounded.Warning to StatusCardTone.Warning
         HomeRunStatusKind.Unavailable,
-        HomeRunStatusKind.Unsupported,
+        HomeRunStatusKind.BackendUnavailable,
         -> Icons.Rounded.ErrorOutline to StatusCardTone.Error
-        HomeRunStatusKind.Unknown -> Icons.AutoMirrored.Filled.HelpOutline to StatusCardTone.Neutral
-        HomeRunStatusKind.Supported -> Icons.Filled.CheckCircle to StatusCardTone.Positive
+        HomeRunStatusKind.Available -> Icons.Filled.CheckCircle to StatusCardTone.Positive
     }
     StatusCard(
         modifier = Modifier.testTag("home.run.status"),

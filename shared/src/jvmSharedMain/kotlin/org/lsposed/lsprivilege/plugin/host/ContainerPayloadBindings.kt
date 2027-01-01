@@ -6,9 +6,9 @@ import org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot
 import org.lsposed.lsprivilege.plugin.api.ArtifactReader
 import java.nio.file.Files
 import java.nio.file.Path
-import org.lsposed.lsprivilege.plugin.api.FrozenExportSource
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
-import org.lsposed.lsprivilege.plugin.api.ResourceExportView
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ResourceExportView
 import org.lsposed.lsprivilege.plugin.api.ResourceContractId
 
 /** Only SDK-frozen content implements this; arbitrary plugin payload code remains ordinary code. */

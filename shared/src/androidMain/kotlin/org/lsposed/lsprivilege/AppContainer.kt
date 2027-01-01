@@ -69,7 +69,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import org.lsposed.lsprivilege.plugin.host.AttackRuntimeHandle
-import org.lsposed.lsprivilege.plugin.api.AttackPhase
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase
 import org.lsposed.lsprivilege.plugin.host.PluginManagementSnapshot
 import org.lsposed.lsprivilege.plugin.host.FeatureManagementDiagnostic
 import org.lsposed.lsprivilege.plugin.host.FeatureManagementState
@@ -737,7 +737,7 @@ class AppContainer(
                 PluginAttackUiEntry(selected.entry.exactRef, requireNotNull(backend).name.takeUnless { it == backend.id } ?: selected.manifest.displayName, selected.manifest.displayName,
                     "${identity.release.groupId}:${identity.release.artifactId}", selected.manifest.versionName, selected.manifest.versionCode, backend.description)
             },
-            status = handle?.session?.status?.value ?: org.lsposed.lsprivilege.plugin.api.AttackStatus(),
+            status = handle?.session?.status?.value ?: org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus(),
         )
     }
 

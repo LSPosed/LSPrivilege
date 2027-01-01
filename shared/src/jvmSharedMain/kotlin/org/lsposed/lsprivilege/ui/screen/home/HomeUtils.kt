@@ -3,7 +3,7 @@ package org.lsposed.lsprivilege.ui.screen.home
 import androidx.compose.runtime.Immutable
 import org.lsposed.lsprivilege.PluginRunReadiness
 import org.lsposed.lsprivilege.PluginRunUiState
-import org.lsposed.lsprivilege.plugin.api.AttackStatusKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusKind
 
 /** Immutable device and application identity rendered by both home-page skins. */
 @Immutable
@@ -33,10 +33,8 @@ internal fun PluginRunUiState.toHomeRunUiState(): HomeRunUiState {
         PluginRunReadiness.NeedsSelection -> HomeRunStatusKind.NeedsSelection
         PluginRunReadiness.Unavailable -> HomeRunStatusKind.Unavailable
         PluginRunReadiness.Ready -> when (status.kind) {
-            AttackStatusKind.Unknown -> HomeRunStatusKind.Unknown
-            AttackStatusKind.Supported -> HomeRunStatusKind.Supported
-            AttackStatusKind.Unsupported -> HomeRunStatusKind.Unsupported
-            AttackStatusKind.MissingConfiguration -> HomeRunStatusKind.MissingConfiguration
+            AttackStatusKind.Available -> HomeRunStatusKind.Available
+            AttackStatusKind.Unavailable -> HomeRunStatusKind.BackendUnavailable
         }
     }
     val sessionStatusVisible = controller.readiness == PluginRunReadiness.Ready && !preparing

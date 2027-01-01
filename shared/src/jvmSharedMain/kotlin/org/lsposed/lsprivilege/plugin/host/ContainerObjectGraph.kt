@@ -250,22 +250,22 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
         }
         addDefaultSerializer(RuntimeArtifactSnapshot::class.java, artifactSnapshot)
         addDefaultSerializer(ContainerArtifactSnapshot::class.java, artifactSnapshot)
-        val exportSource = object : Serializer<org.lsposed.lsprivilege.plugin.api.FrozenExportSource>() {
-            override fun write(kryo: Kryo, output: Output, value: org.lsposed.lsprivilege.plugin.api.FrozenExportSource) {
+        val exportSource = object : Serializer<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource>() {
+            override fun write(kryo: Kryo, output: Output, value: org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource) {
                 output.writeString(value.mediaType)
                 output.writeString(value.suggestedName)
                 when (value) {
-                    is org.lsposed.lsprivilege.plugin.api.FrozenExportSource.Resource -> {
+                    is org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource.Resource -> {
                         output.writeInt(0, true)
                         kryo.writeClassAndObject(output, value.ref)
                         kryo.writeClassAndObject(output, value.view)
                         kryo.writeClassAndObject(output, value.contract)
                     }
-                    is org.lsposed.lsprivilege.plugin.api.FrozenExportSource.Artifact -> {
+                    is org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource.Artifact -> {
                         output.writeInt(1, true)
                         kryo.writeClassAndObject(output, value.ref)
                     }
-                    is org.lsposed.lsprivilege.plugin.api.FrozenExportSource.RunResult -> {
+                    is org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource.RunResult -> {
                         output.writeInt(2, true)
                         output.writeString(value.runId)
                         output.writeString(value.descriptor)
@@ -273,13 +273,13 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
                 }
                 kryo.writeClassAndObject(output, value.payload)
             }
-            override fun read(kryo: Kryo, input: Input, type: Class<out org.lsposed.lsprivilege.plugin.api.FrozenExportSource>): org.lsposed.lsprivilege.plugin.api.FrozenExportSource {
+            override fun read(kryo: Kryo, input: Input, type: Class<out org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource>): org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource {
                 val mediaType = input.readString()
                 val name = input.readString()
                 return when (input.readInt(true)) {
                     0 -> {
                         val ref = kryo.readClassAndObject(input) as org.lsposed.lsprivilege.plugin.api.ResourceRef<*>
-                        val view = kryo.readClassAndObject(input) as org.lsposed.lsprivilege.plugin.api.ResourceExportView
+                        val view = kryo.readClassAndObject(input) as org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ResourceExportView
                         val contract = kryo.readClassAndObject(input) as org.lsposed.lsprivilege.plugin.api.ResourceContractId
                         ContainerResourceExportSource(ref, view, contract, mediaType, name,
                             kryo.readClassAndObject(input) as ContainerFrozenPayload)
@@ -334,7 +334,7 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
                 return ResourceReaderCandidate(route.exactKey, requireNotNull(route.metadata.resourceReaderTypes),
                     requireNotNull(route.metadata.resourceReader), runtime) {
                     @Suppress("UNCHECKED_CAST")
-                    (runtime.create(route.publication, route.metadata.serviceType) as org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader<Any?, Any>)
+                    (runtime.create(route.publication, route.metadata.serviceType) as org.lsposed.lsprivilege.plugin.api.host.extensionpoint.resourcereader.ResourceReader<Any?, Any>)
                 }
             }
         })

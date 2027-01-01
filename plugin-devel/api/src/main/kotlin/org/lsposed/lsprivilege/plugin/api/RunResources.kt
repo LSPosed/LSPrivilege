@@ -162,42 +162,6 @@ sealed interface ArtifactPinResult {
     data class Conflict(val reason: String) : ArtifactPinResult
 }
 
-enum class ResourceExportView { CURRENT_CONTENT, ORIGINAL_SOURCE }
-
-sealed interface FrozenExportSource : AutoCloseable {
-    val mediaType: String
-    val suggestedName: String
-    val payload: ReadablePayload
-
-    interface Resource : FrozenExportSource {
-        val ref: ResourceRef<*>
-        val view: ResourceExportView
-        val contract: ResourceContractId
-        val digest: String
-        val length: Long
-    }
-
-    interface Artifact : FrozenExportSource {
-        val ref: ArtifactRef
-    }
-
-    interface RunResult : FrozenExportSource {
-        val runId: String
-        val descriptor: String
-    }
-}
-
-interface ExportSink : AutoCloseable {
-    val destinationFact: String
-    fun writer(): ArtifactWriter
-}
-
-
-sealed interface ExportWriteResult {
-    data class Completed(val bytesWritten: Long) : ExportWriteResult
-    data class Failed(val code: String, val partial: Boolean) : ExportWriteResult
-}
-
 interface RunArtifact {
     val ref: ArtifactRef
     val verifiedPath: String

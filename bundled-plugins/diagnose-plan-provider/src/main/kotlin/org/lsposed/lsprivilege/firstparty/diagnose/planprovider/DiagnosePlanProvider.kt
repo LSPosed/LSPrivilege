@@ -6,8 +6,8 @@ import org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseCheck
 import org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseCheckResult
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.PluginContext
-import org.lsposed.lsprivilege.plugin.api.ResourceProvider
-import org.lsposed.lsprivilege.plugin.api.ResourceProviderScope
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProvider
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProviderScope
 import org.lsposed.lsprivilege.plugin.api.ResourceType
 
 private val planType = ResourceType.of<DiagnosePlanDocument>("org.lsposed.lsprivilege.firstparty.diagnose.plan")

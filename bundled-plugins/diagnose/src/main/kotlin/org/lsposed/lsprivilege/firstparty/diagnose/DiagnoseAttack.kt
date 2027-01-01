@@ -1,12 +1,11 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
 import androidx.compose.ui.platform.testTag
-
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.AttackDefinition
-import org.lsposed.lsprivilege.plugin.api.AttackSession
-import org.lsposed.lsprivilege.plugin.api.AttackInputException
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackSession
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackInputException
 import org.lsposed.lsprivilege.plugin.api.Container
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
@@ -15,9 +14,9 @@ import org.lsposed.lsprivilege.plugin.api.ResourceReadResult
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.resolve
-import org.lsposed.lsprivilege.plugin.api.AttackPhase
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase
 import androidx.compose.runtime.collectAsState
-import org.lsposed.lsprivilege.plugin.api.AttackUiScope
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackUiScope
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.launch
 
@@ -41,8 +40,8 @@ class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
         get() = DiagnoseInfo.text(pluginContext, "backendDescription") ?: "Check the plugin runtime and services."
     @Suppress("UNCHECKED_CAST")
     override val providerPoints = listOf(
-        ExtensionPointName("diagnose.planProviders", org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)
-            as ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<*>>,
+        ExtensionPointName("diagnose.planProviders", org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition::class.java)
+            as ExtensionPointName<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition<*>>,
     )
     override fun open(context: PluginContext): AttackSession<DiagnoseReport> {
         nextOpenFailure.getAndSet(null)?.let { throw it }

@@ -1,5 +1,9 @@
 package org.lsposed.lsprivilege
 
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ResourceExportView
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ExportWriteResult
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ExportSink
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource
 import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -21,7 +25,7 @@ import org.lsposed.lsprivilege.data.runhost.client.*
 import org.lsposed.lsprivilege.plugin.api.Container
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.*
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.Exporter
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.Exporter
 import org.lsposed.lsprivilege.plugin.host.*
 import org.lsposed.lsprivilege.plugin.host.distribution.*
 

@@ -33,7 +33,7 @@ import org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult
 import org.lsposed.lsprivilege.plugin.api.ArtifactReader
 import org.lsposed.lsprivilege.plugin.api.ReadablePayload
 import org.lsposed.lsprivilege.plugin.api.ResourceContractId
-import org.lsposed.lsprivilege.plugin.api.ResourceExportView
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ResourceExportView
 import org.lsposed.lsprivilege.plugin.api.ResourceLibrary
 import org.lsposed.lsprivilege.plugin.api.ResourceMutationResult
 import org.lsposed.lsprivilege.plugin.api.ResourceType
@@ -284,7 +284,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                     assertArrayEquals(importBytes, readSource())
                 }
                 exportMode = "normal"
-                val exporterClass = captured.runtime.contribution(exporter, org.lsposed.lsprivilege.plugin.api.host.extensionpoint.Exporter::class.java).javaClass
+                val exporterClass = captured.runtime.contribution(exporter, org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.Exporter::class.java).javaClass
                 val finish = exporterClass.getField("finishSink")
                 val adjustment = exporterClass.getField("reportedLengthAdjustment")
                 try {
@@ -788,7 +788,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                                     assertEquals(0, count(runtime, unselected, "constructionCount"))
                                     assertEquals(0, count(runtime, unselected, "prepareCount"))
                                     val ref = selected(handle.session) as ResourceRef<*>
-                                    val definition = runtime.contribution(route.exactReference, org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)
+                                    val definition = runtime.contribution(route.exactReference, org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition::class.java)
                                     @Suppress("UNCHECKED_CAST")
                                     val type = definition.resourceType as ResourceType<Any>
                                     runtime.contextForAttack(captured.plan.caller.exactReference).use { callerContext ->
@@ -1657,10 +1657,10 @@ class DiagnoseCallerRuntimeDeviceTest {
                         it.exactReference.extensionId == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition"
                 }
                 val attackDefinition = runtime.contribution(attackRoute.exactReference,
-                    org.lsposed.lsprivilege.plugin.api.host.extensionpoint.AttackDefinition::class.java)
+                    org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition::class.java)
                 val providerRoute = captured.plan.providers.single { it.metadata.extensionPointId == "diagnose.planProviders" }
                 val providerDefinition = runtime.contribution(providerRoute.exactReference,
-                    org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)
+                    org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition::class.java)
                 runtime.openDataRuntime(AndroidPluginDocumentIo(context.contentResolver)).use { data ->
                     val coordinator = runtime.runCoordinator(data, root.toPath().resolve("runs"), noContainer)
                     runtime.openAttackHost(data, coordinator, "diagnose-provider-close", ExecutionDomain.APP_UID).use { host ->

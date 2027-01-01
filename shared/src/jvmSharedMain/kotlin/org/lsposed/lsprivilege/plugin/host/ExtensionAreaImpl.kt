@@ -11,5 +11,5 @@ internal class ResourceReaderCandidate(
     val types: org.lsposed.lsprivilege.plugin.api.internal.ResourceReaderTypes,
     val facts: org.lsposed.lsprivilege.plugin.host.distribution.DeclarationResourceReader,
     val origin: PluginRuntimeSet? = null,
-    val create: () -> org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader<Any?, Any>,
+    val create: () -> org.lsposed.lsprivilege.plugin.api.host.extensionpoint.resourcereader.ResourceReader<Any?, Any>,
 ) : org.lsposed.lsprivilege.plugin.api.ResourceSourceRef

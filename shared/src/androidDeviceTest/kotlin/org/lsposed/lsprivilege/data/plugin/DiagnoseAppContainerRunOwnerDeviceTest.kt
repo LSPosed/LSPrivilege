@@ -34,7 +34,7 @@ import org.lsposed.lsprivilege.AppContainer
 import org.lsposed.lsprivilege.PluginAttackSelectionResult
 import org.lsposed.lsprivilege.PluginRunPhase
 import org.lsposed.lsprivilege.PluginRunReadiness
-import org.lsposed.lsprivilege.plugin.api.AttackStatusKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusKind
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity
 import org.lsposed.lsprivilege.plugin.host.PluginManager
@@ -124,17 +124,17 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
 
             assertEquals(PluginAttackSelectionResult.Selected, runBlocking { container.selectAttack(original.exactRef) })
             assertEquals(original.exactRef, container.pluginRunState.value.selectedAttack)
-            assertEquals(AttackStatusKind.Unknown, container.pluginRunState.value.status.kind)
+            assertEquals(AttackStatusKind.Unavailable, container.pluginRunState.value.status.kind)
             assertEquals(PluginAttackSelectionResult.Selected, runBlocking { container.selectAttack(lifecycle.exactRef) })
             val unconfigured = container.pluginRunState.value
             assertEquals(lifecycle.exactRef, unconfigured.selectedAttack)
-            assertEquals(AttackStatusKind.MissingConfiguration, unconfigured.status.kind)
+            assertEquals(AttackStatusKind.Unavailable, unconfigured.status.kind)
             assertEquals(PluginRunReadiness.Ready, unconfigured.controller.readiness)
             assertTrue("Plugin status does not create another Host run admission gate", unconfigured.controller.canRequestRun)
             assertFalse(unconfigured.preparing)
 
             compose.onNodeWithTag(CONFIGURE_TAG).assertIsDisplayed().performClick()
-            compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Supported }
+            compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Available }
 
             // A newly ineligible candidate fails without invalidating the already captured session.
             val stored = (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored
@@ -143,17 +143,17 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             )
             assertTrue(runBlocking { container.selectAttack(original.exactRef) } is PluginAttackSelectionResult.Failed)
             assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
-            assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
+            assertEquals(AttackStatusKind.Available, container.pluginRunState.value.status.kind)
             assertFalse(container.pluginRunState.value.preparing)
             manager.putStandardDomain(stored.record, excluded.revision)
 
             compose.runOnIdle { showRunPanel.value = false }
             compose.onNodeWithTag(OFF_PAGE_TAG).assertIsDisplayed()
             compose.onNodeWithTag(CONFIGURE_TAG).assertDoesNotExist()
-            assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
+            assertEquals(AttackStatusKind.Available, container.pluginRunState.value.status.kind)
             compose.runOnIdle { showRunPanel.value = true }
             compose.onNodeWithTag(CONFIGURE_TAG).assertIsDisplayed()
-            assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
+            assertEquals(AttackStatusKind.Available, container.pluginRunState.value.status.kind)
 
             compose.runOnIdle {
                 assertTrue(container.pluginRunState.value.controller.requestRunIfReady())
@@ -174,7 +174,7 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             }
             assertEquals(PluginRunPhase.Outcome, completed.controller.phase)
             assertEquals(lifecycle.exactRef, completed.selectedAttack)
-            assertEquals(AttackStatusKind.Supported, completed.status.kind)
+            assertEquals(AttackStatusKind.Available, completed.status.kind)
             assertEquals(0, launches.get())
             compose.runOnIdle { showRunPanel.value = true }
             compose.onNodeWithTag(RESULT_TAG).assertIsDisplayed().assertTextEquals("Finished")
@@ -267,7 +267,7 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             val lifecycle = entries.single { it.exactRef.extensionId == "diagnose.ui-lifecycle" }
             assertEquals(PluginAttackSelectionResult.Selected, runBlocking { container.selectAttack(lifecycle.exactRef) })
             compose.onNodeWithTag(CONFIGURE_TAG).performClick()
-            compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Supported }
+            compose.waitUntil(10_000) { container.pluginRunState.value.status.kind == AttackStatusKind.Available }
             val runtime = (container.pluginHostState.value as PluginHostBootstrapState.Ready).runtime
             val before = (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored
             lateinit var cancelled: kotlinx.coroutines.Deferred<PluginAttackSelectionResult>
@@ -284,7 +284,7 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             assertTrue(cancelled.isCancelled)
             assertFalse(container.pluginRunState.value.preparing)
             assertEquals(lifecycle.exactRef, container.pluginRunState.value.selectedAttack)
-            assertEquals(AttackStatusKind.Supported, container.pluginRunState.value.status.kind)
+            assertEquals(AttackStatusKind.Available, container.pluginRunState.value.status.kind)
             assertEquals(before.revision, (manager.standardDomain("default-app-uid") as StandardDomainDiagnostic.Valid).stored.revision)
             org.junit.Assert.assertSame(runtime, (container.pluginHostState.value as PluginHostBootstrapState.Ready).runtime)
 
@@ -313,7 +313,7 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
                 container.pluginRunState.first { it.controller.phase != PluginRunPhase.Running }
             } }
             assertEquals(PluginRunPhase.Outcome, finished.controller.phase)
-            assertEquals(AttackStatusKind.Supported, finished.status.kind)
+            assertEquals(AttackStatusKind.Available, finished.status.kind)
             compose.onNodeWithTag(RESULT_TAG).assertIsDisplayed().assertTextEquals("Finished")
             assertEquals(0, launches.get())
         } finally {

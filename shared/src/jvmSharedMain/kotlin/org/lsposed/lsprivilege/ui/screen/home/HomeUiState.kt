@@ -53,7 +53,7 @@ data class HomeActions(
 
 @Immutable
 data class HomeRunUiState(
-    val kind: HomeRunStatusKind = HomeRunStatusKind.Unknown,
+    val kind: HomeRunStatusKind = HomeRunStatusKind.NoAttackSelected,
     val title: String? = null,
     val description: String? = null,
     val selectionError: String? = null,
@@ -65,8 +65,6 @@ enum class HomeRunStatusKind {
     NoAttackSelected,
     NeedsSelection,
     Unavailable,
-    Unknown,
-    Supported,
-    Unsupported,
-    MissingConfiguration,
+    Available,
+    BackendUnavailable,
 }

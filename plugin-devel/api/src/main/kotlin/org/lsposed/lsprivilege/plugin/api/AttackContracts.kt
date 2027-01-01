@@ -1,9 +1,6 @@
 package org.lsposed.lsprivilege.plugin.api
 
 import kotlinx.serialization.Serializable
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 
@@ -16,26 +13,6 @@ interface Container {
     suspend fun <R> execute(block: suspend () -> R): R
 }
 
-
-interface AttackSession<R> {
-    /** Plugin-reported support for this session's current configuration; never execution admission. */
-    val status: StateFlow<AttackStatus> get() = unknownAttackStatus
-    fun onResourceSelected(ref: ResourceRef<*>) {}
-    suspend fun execute(container: Container): R
-    fun onResult(outcome: R)
-}
-
-enum class AttackStatusKind { Unknown, Supported, Unsupported, MissingConfiguration }
-
-data class AttackStatus(
-    val kind: AttackStatusKind = AttackStatusKind.Unknown,
-    val title: String? = null,
-    val description: String? = null,
-)
-
-private val unknownAttackStatus = MutableStateFlow(AttackStatus()).asStateFlow()
-
-class AttackInputException(message: String) : IllegalArgumentException(message)
 
 @Serializable
 @JvmInline
@@ -218,18 +195,4 @@ interface ResourceLibrary {
             is ResourceMutationResult.DecodeFailed -> error("resource create decode failed: ${result.code}")
             is ResourceMutationResult.ValidationFailed -> error("resource create validation failed: ${result.code}")
         }
-}
-
-interface ResourceProviderScope<T : Any> {
-    fun publish(value: T)
-}
-
-interface ResourceProvider<T : Any> {
-    suspend fun prepare(scope: ResourceProviderScope<T>)
-}
-
-interface ProviderDefinition<T : Any> {
-    val id: String
-    val resourceType: ResourceType<T>
-    fun open(context: PluginContext): ResourceProvider<T>
 }

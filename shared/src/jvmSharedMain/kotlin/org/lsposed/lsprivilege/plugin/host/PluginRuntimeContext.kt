@@ -29,7 +29,7 @@ import org.lsposed.lsprivilege.plugin.api.ArtifactDeleteResult
 import org.lsposed.lsprivilege.plugin.api.ArtifactIngestResult
 import org.lsposed.lsprivilege.plugin.api.ArtifactPinResult
 import org.lsposed.lsprivilege.plugin.api.ReadablePayload
-import org.lsposed.lsprivilege.plugin.api.FrozenExportSource
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource
 import org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest
 import org.lsposed.lsprivilege.plugin.api.ResourceMutationResult
 import org.lsposed.lsprivilege.plugin.api.ResourceUpdateRequest
@@ -355,7 +355,7 @@ private class ScopedResourceLibrary(
     override suspend fun freezeForExport(
         ref: ResourceRef<*>,
         suggestedName: String,
-        view: org.lsposed.lsprivilege.plugin.api.ResourceExportView,
+        view: org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ResourceExportView,
     ): FrozenExportSource.Resource {
         scope.requireOpen()
         val owner = delegate as? HostResourceExportSnapshots

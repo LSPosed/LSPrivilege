@@ -2,7 +2,7 @@ package org.lsposed.lsprivilege
 
 import kotlinx.coroutines.flow.StateFlow
 import org.lsposed.lsprivilege.plugin.api.ExactExtensionRef
-import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.PluginUi
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.pluginui.PluginUi
 
 /** An exact static contribution; reading this directory does not construct a page. */
 data class PluginUiEntry(val exactRef: ExactExtensionRef, val id: String)

@@ -3,7 +3,7 @@ package org.lsposed.lsprivilege.firstparty.diagnose
 import org.lsposed.lsprivilege.plugin.api.ExtensionCardinality
 import org.lsposed.lsprivilege.plugin.api.ExtensionPoint
 import org.lsposed.lsprivilege.plugin.api.PluginContext
-import org.lsposed.lsprivilege.plugin.api.ProviderDefinition
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition
 import org.lsposed.lsprivilege.plugin.api.ResourceRef
 import kotlinx.serialization.Serializable
 
