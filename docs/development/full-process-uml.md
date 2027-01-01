@@ -18,7 +18,7 @@ flowchart LR
 
 ### AttackDefinition 当前接线
 
-Host 已移除 AttackSession／AttackUiScope 和作者 open，选中 definition 在 App 提供无参配置／执行 UI 与 Composable 文本。Host 在 Main 只读取一次 executeParam，原 Container 在 worker 执行捕获的 definition；标注 Transfer 的回调在 App 原实例更新状态。NoTransfer 排除实例字段，worker 副本保留 JVM 默认值；它不控制 object 静态初始化。原 owner 的挂起关闭等待直接执行与请求执行终结后再释放资源。
+Host 已移除 AttackSession／AttackUiScope 和作者 open，选中 definition 在 App 提供无参配置／执行 UI 与 Composable 文本。Host 在 Main 只读取一次 executeParam，原 Container 在 worker 执行捕获的 definition；标注 Container.Callback 的回调在 App 原实例更新状态。Container.Ignore 排除实例字段，worker 副本保留 JVM 默认值；它不控制 object 静态初始化。原 owner 的挂起关闭等待直接执行与请求执行终结后再释放资源。
 
 ```mermaid
 flowchart LR
@@ -29,7 +29,7 @@ flowchart LR
   Plugin[插件显式调用Provider] --> Save[原Resource create / 可选精确provider来源]
 ```
 
-App 主链、NoTransfer 和 Provider 精确来源均已真实 Diagnose 通过，证据见 gl-luo.9。PluginEnv 尚未实施，不把此接线当其完成。
+App 主链、Container.Ignore 和 Provider 精确来源均已真实 Diagnose 通过，证据见 gl-luo.9。PluginEnv 尚未实施，不把此接线当其完成。
 
 <a id="global-current-view"></a>
 

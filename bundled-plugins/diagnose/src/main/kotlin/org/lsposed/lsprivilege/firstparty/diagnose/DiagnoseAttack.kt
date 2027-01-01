@@ -1,5 +1,6 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.plugin.api.Container
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -19,8 +20,6 @@ import org.lsposed.lsprivilege.plugin.api.ResourceType
 import org.lsposed.lsprivilege.plugin.api.ResourceReadResult
 import org.lsposed.lsprivilege.plugin.api.ExtensionPointName
 import org.lsposed.lsprivilege.plugin.api.Contribution
-import org.lsposed.lsprivilege.plugin.api.Transfer
-import org.lsposed.lsprivilege.plugin.api.NoTransfer
 import org.lsposed.lsprivilege.plugin.api.resolve
 
 internal val planType = ResourceType.of<DiagnosePlanDocument>(
@@ -40,13 +39,13 @@ class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
         @Composable get() = DiagnoseInfo.localizedText(pluginContext, "backendName") ?: "Diagnostics"
     override val description: String
         @Composable get() = DiagnoseInfo.localizedText(pluginContext, "backendDescription") ?: "Check the plugin runtime and services."
-    @field:NoTransfer override val status = MutableStateFlow(AttackStatus())
+    @field:Container.Ignore override val status = MutableStateFlow(AttackStatus())
     private var selected: ResourceRef<DiagnosePlanDocument>? = null
-    @field:NoTransfer val label = mutableStateOf("Diagnose")
-    @field:NoTransfer val plan = mutableStateOf(DiagnosePlanDocument.defaultPlan())
-    @field:NoTransfer val report = mutableStateOf<DiagnoseReport?>(null)
-    @field:NoTransfer val preparationFailure = mutableStateOf<String?>(null)
-    @field:NoTransfer private val preparationLock = Mutex()
+    @field:Container.Ignore val label = mutableStateOf("Diagnose")
+    @field:Container.Ignore val plan = mutableStateOf(DiagnosePlanDocument.defaultPlan())
+    @field:Container.Ignore val report = mutableStateOf<DiagnoseReport?>(null)
+    @field:Container.Ignore val preparationFailure = mutableStateOf<String?>(null)
+    @field:Container.Ignore private val preparationLock = Mutex()
     var parameterReads = 0
         private set
     var parameterThread = ""
@@ -148,19 +147,19 @@ class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
     override suspend fun execute(param: DiagnoseRequest): DiagnoseReport {
         val pid = diagnoseProcessId()
         check(pid != appPid) { "Attack must execute in the Container worker" }
-        check(javaClass.getDeclaredField("report").get(this) == null) { "NoTransfer UI state reached the worker" }
+        check(javaClass.getDeclaredField("report").get(this) == null) { "Container.Ignore UI state reached the worker" }
         prepareApp()
         val result = pluginContext.operations.resolve<DiagnoseOperation>().run(param)
         publishReport(result, pid)
         return result
     }
 
-    @Transfer
+    @Container.Callback
     suspend fun prepareApp() {
         withContext(Dispatchers.IO) { DiagnoseContextServices.prepareApp(pluginContext) }
     }
 
-    @Transfer
+    @Container.Callback
     suspend fun publishReport(value: DiagnoseReport, pid: Int) {
         callbackThread = Thread.currentThread().name
         callbackPid = diagnoseProcessId()

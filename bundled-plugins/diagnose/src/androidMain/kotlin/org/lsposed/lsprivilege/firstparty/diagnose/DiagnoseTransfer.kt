@@ -1,8 +1,8 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.plugin.api.Container
 import android.os.Process
 import kotlinx.coroutines.delay
-import org.lsposed.lsprivilege.plugin.api.Transfer
 
 class DiagnoseTransferProbe(private val token: String) {
     @Volatile var calls = 0
@@ -17,7 +17,7 @@ class DiagnoseTransferProbe(private val token: String) {
 
     fun release(value: String) { released = value }
 
-    @Transfer
+    @Container.Callback
     suspend fun report(value: Int): String {
         calls++
         last = value
@@ -26,7 +26,7 @@ class DiagnoseTransferProbe(private val token: String) {
         return "$token:$last:${Process.myPid()}:${System.identityHashCode(this)}:$calls"
     }
 
-    @Transfer
+    @Container.Callback
     suspend fun interaction(): String {
         calls++
         entered = true
@@ -45,7 +45,7 @@ object DiagnoseTransferSingleton {
         private set
     fun reset() { calls = 0 }
 
-    @Transfer
+    @Container.Callback
     suspend fun report(): String {
         calls++
         delay(20)

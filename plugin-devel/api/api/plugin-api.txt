@@ -390,6 +390,18 @@ TYPE org.lsposed.lsprivilege.plugin.api.Container interface public abstract
   METHOD public abstract java.lang.Object execute(kotlin.jvm.functions.Function1<? super kotlin.coroutines.Continuation<? super R>, ?>,kotlin.coroutines.Continuation<? super R>)
   KOTLIN_FUNCTION execute(VALUE:block:suspend () -> R:optional=false:vararg=false):R:suspend=true:typeParameters=[0:R:INVARIANT:reified=false:bounds=kotlin.Any?]
 
+TYPE org.lsposed.lsprivilege.plugin.api.Container$Callback annotation public abstract static
+  IMPLEMENTS java.lang.annotation.Annotation
+  KOTLIN_CTOR():typeParameters=[]
+  KOTLIN_ANNOTATION_RETENTION CLASS
+  KOTLIN_ANNOTATION_TARGETS METHOD
+
+TYPE org.lsposed.lsprivilege.plugin.api.Container$Ignore annotation public abstract static
+  IMPLEMENTS java.lang.annotation.Annotation
+  KOTLIN_CTOR():typeParameters=[]
+  KOTLIN_ANNOTATION_RETENTION RUNTIME
+  KOTLIN_ANNOTATION_TARGETS FIELD
+
 TYPE org.lsposed.lsprivilege.plugin.api.Contribution annotation public abstract
   IMPLEMENTS java.lang.annotation.Annotation
   METHOD public abstract java.lang.String description()
@@ -571,12 +583,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.NativeLoggerBridge class public final
   KOTLIN_FUNCTION emit(VALUE:logger:org.apache.logging.log4j.Logger:optional=false:vararg=false,VALUE:level:kotlin.Int:optional=false:vararg=false,VALUE:file:kotlin.String?:optional=false:vararg=false,VALUE:line:kotlin.Int:optional=false:vararg=false,VALUE:message:kotlin.String:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION readFd(VALUE:input:java.io.FileInputStream:optional=false:vararg=false,VALUE:logger:org.apache.logging.log4j.Logger:optional=false:vararg=false):kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION readFdLines(VALUE:input:java.io.InputStream:optional=false:vararg=false,VALUE:logger:org.apache.logging.log4j.Logger:optional=false:vararg=false):kotlin.Int:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.NoTransfer annotation public abstract
-  IMPLEMENTS java.lang.annotation.Annotation
-  KOTLIN_CTOR():typeParameters=[]
-  KOTLIN_ANNOTATION_RETENTION RUNTIME
-  KOTLIN_ANNOTATION_TARGETS FIELD
 
 TYPE org.lsposed.lsprivilege.plugin.api.Operation annotation public abstract
   IMPLEMENTS java.lang.annotation.Annotation
@@ -2196,12 +2202,6 @@ TYPE org.lsposed.lsprivilege.plugin.api.StableExtensionRef class public final
   KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
-
-TYPE org.lsposed.lsprivilege.plugin.api.Transfer annotation public abstract
-  IMPLEMENTS java.lang.annotation.Annotation
-  KOTLIN_CTOR():typeParameters=[]
-  KOTLIN_ANNOTATION_RETENTION CLASS
-  KOTLIN_ANNOTATION_TARGETS METHOD
 
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ProviderDefinition interface public abstract
   METHOD public abstract java.lang.String getId()

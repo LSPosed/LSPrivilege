@@ -10,6 +10,22 @@ class RunInfrastructureFailure(message: String, cause: Throwable? = null) : Exce
 class RemoteExecutionException(message: String) : Exception(message)
 
 interface Container {
+    /** Calls the original receiver at the side that invoked this Container execution. */
+    @MustBeDocumented
+    @Retention(AnnotationRetention.BINARY)
+    @Target(AnnotationTarget.FUNCTION)
+    annotation class Callback
+
+    /**
+     * Omits an instance field from Container and callback object graphs. The original retains it;
+     * restored copies keep the JVM default without running constructors. Other references still
+     * transfer normally. Static fields and their initialization are not controlled.
+     */
+    @MustBeDocumented
+    @Retention(AnnotationRetention.RUNTIME)
+    @Target(AnnotationTarget.FIELD)
+    annotation class Ignore
+
     suspend fun <R> execute(block: suspend () -> R): R
 }
 

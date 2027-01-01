@@ -230,7 +230,7 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
                 return object : FieldSerializer<Any>(kryo, type,
                     FieldSerializer.FieldSerializerConfig().apply { ignoreSyntheticFields = false }) {
                     override fun initializeCachedFields() {
-                        getFields().filter { it.field.isAnnotationPresent(org.lsposed.lsprivilege.plugin.api.NoTransfer::class.java) }
+                        getFields().filter { it.field.isAnnotationPresent(org.lsposed.lsprivilege.plugin.api.Container.Ignore::class.java) }
                             .forEach { removeField(it) }
                     }
                     // A captured value already ran its constructor. Restore fields without replaying business initialization.

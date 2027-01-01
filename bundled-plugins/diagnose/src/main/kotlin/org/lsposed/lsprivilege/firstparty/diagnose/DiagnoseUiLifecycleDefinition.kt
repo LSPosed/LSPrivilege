@@ -1,5 +1,6 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.plugin.api.Container
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.Button
@@ -14,8 +15,6 @@ import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatu
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.PluginContext
-import org.lsposed.lsprivilege.plugin.api.Transfer
-import org.lsposed.lsprivilege.plugin.api.NoTransfer
 
 /** A harmless second definition for checking Host selection and page ownership. */
 @Contribution(id = "diagnose.ui-lifecycle", name = "UI lifecycle", description = "Check backend selection and page lifecycle.")
@@ -33,11 +32,11 @@ class DiagnoseUiLifecycleDefinition(private val pluginContext: PluginContext) : 
         }
     override val description: String
         @Composable get() = DiagnoseInfo.localizedText(pluginContext, "lifecycleBackendDescription") ?: "Check backend selection and page lifecycle."
-    @field:NoTransfer override val status = MutableStateFlow(AttackStatus(
+    @field:Container.Ignore override val status = MutableStateFlow(AttackStatus(
         AttackStatusKind.Unavailable,
         title = DiagnoseInfo.text(pluginContext, "lifecycleNeedsConfiguration") ?: "Configure the lifecycle check",
     ))
-    @field:NoTransfer val finished = mutableStateOf(false)
+    @field:Container.Ignore val finished = mutableStateOf(false)
     var parameterReads = 0
         private set
     var parameterThread = ""
@@ -78,12 +77,12 @@ class DiagnoseUiLifecycleDefinition(private val pluginContext: PluginContext) : 
     override suspend fun execute(param: Unit) {
         val pid = diagnoseProcessId()
         check(pid != appPid) { "Attack must execute in the Container worker" }
-        check(javaClass.getDeclaredField("finished").get(this) == null) { "NoTransfer UI state reached the worker" }
+        check(javaClass.getDeclaredField("finished").get(this) == null) { "Container.Ignore UI state reached the worker" }
         delay(3_000)
         complete(pid)
     }
 
-    @Transfer
+    @Container.Callback
     suspend fun complete(pid: Int) {
         workerPid = pid
         callbackPid = diagnoseProcessId()
