@@ -1,10 +1,8 @@
 package org.lsposed.lsprivilege.ui.component.statuscard
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,18 +39,26 @@ internal fun StatusCardMaterial(
         contentColor = content,
         onClick = onClick,
     ) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent,
-                headlineColor = content, supportingColor = content.copy(alpha = 0.7f),
-                leadingIconColor = content),
-            leadingContent = { Icon(icon, contentDescription = null) },
-            headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
-            supportingContent = if (description != null || note != null) ({
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                    note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        androidx.compose.foundation.layout.Box {
+            androidx.compose.foundation.layout.Box(
+                Modifier.matchParentSize().offset(27.dp, 31.dp),
+                contentAlignment = Alignment.BottomEnd,
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(110.dp),
+                    tint = content.copy(alpha = 0.22f))
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = content)
+                description?.let {
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(1.dp))
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = content)
                 }
-            }) else null,
-        )
+                note?.let {
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = content)
+                }
+            }
+        }
     }
 }

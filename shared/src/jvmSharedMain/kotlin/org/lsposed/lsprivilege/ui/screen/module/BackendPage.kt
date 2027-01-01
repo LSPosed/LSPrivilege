@@ -180,14 +180,14 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
     val navigator = org.lsposed.lsprivilege.ui.navigation3.LocalNavigator.current
-    val backendLabel = stringResource(Res.string.home_current_definition)
     val pluginLabel = stringResource(Res.string.run_from_plugin)
     org.lsposed.lsprivilege.ui.component.SelectionField(
         modifier = Modifier.testTag("run.definition.selector"),
-        title = stringResource(Res.string.run_definition_title),
+        title = state.selectedEntry?.name ?: stringResource(Res.string.run_definition_title),
         items = state.attacks.map { "${it.name}\n$pluginLabel: ${it.pluginName} · ${it.versionName} (${it.versionCode ?: "—"})" },
         selectedIndex = state.attacks.indexOfFirst { it.exactRef == state.selectedAttack },
-        selectedLabel = state.selectedEntry?.let { listOf("$backendLabel: ${it.name}", it.description.takeIf(String::isNotBlank), "$pluginLabel: ${it.pluginName} · ${it.versionName} (${it.versionCode ?: "—"})").filterNotNull().joinToString("\n") },
+        metadata = state.selectedEntry?.let { "$pluginLabel: ${it.pluginName} · ${it.versionName} (${it.versionCode ?: "—"})" },
+        description = state.selectedEntry?.description,
         placeholder = stringResource(if (state.attacks.isEmpty()) Res.string.run_attack_none_available else Res.string.run_definition_none),
         onSelect = { index -> state.attacks.getOrNull(index)?.let { selected ->
             scope.launch {

@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Colorize as MaterialRoundedColori
 import androidx.compose.material.icons.rounded.Cottage as MaterialRoundedCottage
 import androidx.compose.material.icons.rounded.Create as MaterialRoundedCreate
 import androidx.compose.material.icons.rounded.DesignServices as MaterialRoundedDesignServices
+import androidx.compose.material.icons.rounded.Block as MaterialRoundedBlock
 import androidx.compose.material.icons.rounded.ErrorOutline as MaterialRoundedErrorOutline
 import androidx.compose.material.icons.rounded.Info as MaterialRoundedInfo
 import androidx.compose.material.icons.rounded.Palette as MaterialRoundedPalette
@@ -333,6 +334,8 @@ object Icons {
         val Create: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedCreate, miuix = MiuixIcons.Symbol.MiuixCreate.toImageVector())
         /** @return Project pair for DesignServices in the Material Rounded variant. */
         val DesignServices: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedDesignServices, miuix = MiuixIcons.Symbol.MiuixEdit.toImageVector())
+        /** A prohibition mark in both themes; unavailability is not an alert. */
+        val Block: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedBlock, miuix = MaterialIcons.Rounded.MaterialRoundedBlock)
         /** @return Project pair for ErrorOutline in the Material Rounded variant. */
         val ErrorOutline: IconPair = pair(material = MaterialIcons.Rounded.MaterialRoundedErrorOutline, miuix = MiuixIcons.Symbol.MiuixError1.toImageVector())
         /** @return Project pair for Info in the Material Rounded variant. */

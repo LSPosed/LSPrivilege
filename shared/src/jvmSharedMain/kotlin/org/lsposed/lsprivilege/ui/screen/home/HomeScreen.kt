@@ -164,7 +164,7 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
         -> Icons.Rounded.Warning to StatusCardTone.Warning
         HomeRunStatusKind.Unavailable,
         HomeRunStatusKind.BackendUnavailable,
-        -> Icons.Rounded.ErrorOutline to StatusCardTone.Error
+        -> Icons.Rounded.Block to StatusCardTone.Error
         HomeRunStatusKind.Available -> Icons.Filled.CheckCircle to StatusCardTone.Positive
     }
     StatusCard(

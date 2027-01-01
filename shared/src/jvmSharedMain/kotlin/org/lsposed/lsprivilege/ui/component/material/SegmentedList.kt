@@ -428,6 +428,7 @@ fun SegmentedDropdownItem(
     selectedIndex: Int,
     onItemSelected: (Int) -> Unit,
     showValue: Boolean = true,
+    supportingContent: (@Composable () -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     var expanded by remember { mutableStateOf(false) }
@@ -449,7 +450,7 @@ fun SegmentedDropdownItem(
             colors = colors,
             leadingContent = icon?.let { { Icon(it, title) } },
             headlineContent = { Text(text = title) },
-            supportingContent = summary?.let { { Text(it) } },
+            supportingContent = supportingContent ?: summary?.let { { Text(it) } },
             trailingContent = {
                 if (showValue) Text(
                     text = if (hasItems && safeIndex >= 0) items[safeIndex] else "",

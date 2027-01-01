@@ -170,6 +170,10 @@ class DiagnoseRunPagesDeviceTest {
                 compose.onNodeWithContentDescription(backendLabel).performClick()
                 awaitPage(main, 1)
                 assertDefinition(requireNotNull(app.pluginRunState.value.selectedEntry))
+                assertEquals(1, compose.onAllNodes(hasText("界面生命周期") and
+                    hasAnyAncestor(hasTestTag(DEFINITION_TAG)), useUnmergedTree = true).fetchSemanticsNodes().size)
+                compose.onNode(hasText("Choose backend") and hasAnyAncestor(hasTestTag(DEFINITION_TAG)),
+                    useUnmergedTree = true).assertDoesNotExist()
                 compose.onNode(hasText("检查后端选择与页面生命周期。", substring = true) and
                     hasAnyAncestor(hasTestTag(DEFINITION_TAG)), useUnmergedTree = true).assertIsDisplayed()
                 compose.onNodeWithTag("run.ui-profile.selector").assertDoesNotExist()
