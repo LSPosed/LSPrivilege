@@ -4,7 +4,7 @@ import androidx.compose.ui.platform.testTag
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import org.lsposed.lsprivilege.plugin.api.AttackDefinition
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.AttackSession
 import org.lsposed.lsprivilege.plugin.api.AttackInputException
 import org.lsposed.lsprivilege.plugin.api.Container

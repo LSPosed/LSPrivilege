@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult
-import org.lsposed.lsprivilege.plugin.ui.PluginUi
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.PluginUi
 
 @Contribution(id = "diagnose.tools")
 class DiagnoseToolsUi(

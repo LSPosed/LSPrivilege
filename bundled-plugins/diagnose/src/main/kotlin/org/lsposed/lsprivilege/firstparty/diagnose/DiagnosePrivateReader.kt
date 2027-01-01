@@ -3,7 +3,7 @@ package org.lsposed.lsprivilege.firstparty.diagnose
 import java.nio.file.Files
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.PluginContext
-import org.lsposed.lsprivilege.plugin.api.ResourceReader
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader
 
 @Contribution
 class DiagnosePrivateReader(private val context: PluginContext) : ResourceReader<String?, DiagnosePrivateGroup<DiagnosePrivateDocument>> {

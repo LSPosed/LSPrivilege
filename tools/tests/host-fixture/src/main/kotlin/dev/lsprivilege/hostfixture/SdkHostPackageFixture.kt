@@ -6,7 +6,7 @@ import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.RunSessionStopHandler
-import org.lsposed.lsprivilege.plugin.api.AttackDefinition
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.AttackSession
 import org.lsposed.lsprivilege.plugin.api.Container
 import org.lsposed.lsprivilege.plugin.api.resolve

@@ -2,7 +2,7 @@ package org.lsposed.lsprivilege.plugin.host
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import org.lsposed.lsprivilege.plugin.api.AttackDefinition
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.AttackInputException
 import org.lsposed.lsprivilege.plugin.api.AttackSession
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain

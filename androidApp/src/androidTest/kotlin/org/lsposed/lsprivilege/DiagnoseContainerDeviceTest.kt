@@ -21,6 +21,7 @@ import org.lsposed.lsprivilege.data.runhost.client.*
 import org.lsposed.lsprivilege.plugin.api.Container
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.*
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.Exporter
 import org.lsposed.lsprivilege.plugin.host.*
 import org.lsposed.lsprivilege.plugin.host.distribution.*
 

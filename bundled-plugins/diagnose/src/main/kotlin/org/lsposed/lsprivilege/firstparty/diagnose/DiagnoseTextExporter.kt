@@ -3,7 +3,7 @@ package org.lsposed.lsprivilege.firstparty.diagnose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.lsposed.lsprivilege.plugin.api.Contribution
-import org.lsposed.lsprivilege.plugin.api.Exporter
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.Exporter
 import org.lsposed.lsprivilege.plugin.api.ExportSink
 import org.lsposed.lsprivilege.plugin.api.ExportWriteResult
 import org.lsposed.lsprivilege.plugin.api.FrozenExportSource

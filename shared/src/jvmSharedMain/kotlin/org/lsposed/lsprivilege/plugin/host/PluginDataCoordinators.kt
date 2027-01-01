@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.lsposed.lsprivilege.plugin.api.*
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.Exporter
 
 internal interface PluginDataOperationOwner {
     suspend fun <T> use(block: suspend () -> T): T

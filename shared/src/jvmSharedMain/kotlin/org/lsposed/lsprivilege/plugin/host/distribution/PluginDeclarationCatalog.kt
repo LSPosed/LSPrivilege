@@ -128,13 +128,13 @@ internal object PluginDeclarationCatalog {
                 listOf(it.source, it.declaredProductType, it.definitionProvider, it.publicationId).all(String::isNotBlank)) { "Invalid publication location" }
         }
         if (declaration.kind == "contribution" && declaration.contract?.id == "lsprivilege.resource-reader" &&
-            declaration.contract.type == "org.lsposed.lsprivilege.plugin.api.ResourceReader") {
+            declaration.contract.type == "org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader") {
             require(declaration.resourceReader != null) { "Resource reader publication has no concrete key/value schema facts" }
         }
         declaration.resourceReader?.let {
             val contract = declaration.contract
             require(declaration.kind == "contribution" && contract != null && contract.id == "lsprivilege.resource-reader" &&
-                contract.type == "org.lsposed.lsprivilege.plugin.api.ResourceReader") {
+                contract.type == "org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader") {
                 "Resource reader schema is not associated with its service publication"
             }
             require(it.key.root.classifier.isNotBlank() && it.value.root.classifier.isNotBlank() && !it.value.root.nullable) {

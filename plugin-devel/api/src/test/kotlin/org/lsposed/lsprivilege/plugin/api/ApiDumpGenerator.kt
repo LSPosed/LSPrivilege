@@ -22,17 +22,18 @@ object ApiDumpGenerator {
         val packageDirectories = args[0].split(File.pathSeparator)
             .map { Path.of(it).resolve(PACKAGE_PATH) }
             .filter(Files::isDirectory)
-        val simpleNames = packageDirectories.flatMap { directory ->
-            Files.list(directory).use { files ->
+        val classNames = packageDirectories.flatMap { directory ->
+            Files.walk(directory).use { files ->
                 files.filter { it.fileName.toString().endsWith(".class") }
+                    .filter { !directory.relativize(it).startsWith("internal") }
                     .filter { !it.fileName.toString().contains('$') }
-                    .map { it.fileName.toString().removeSuffix(".class") }
-                    .filter { topLevelClassName.matches(it) && !it.endsWith("Kt") }
+                    .filter { topLevelClassName.matches(it.fileName.toString().removeSuffix(".class")) && !it.fileName.toString().endsWith("Kt.class") }
+                    .map { "$PACKAGE_NAME.${directory.relativize(it).toString().removeSuffix(".class").replace(File.separatorChar, '.')}" }
                     .toList()
             }
         }.distinct().sorted()
-        val types = simpleNames.mapNotNull { name ->
-            Class.forName("$PACKAGE_NAME.$name").takeIf { type ->
+        val types = classNames.mapNotNull { name ->
+            Class.forName(name).takeIf { type ->
                 Modifier.isPublic(type.modifiers) &&
                     (type.getAnnotation(Metadata::class.java) == null || type.kotlin.visibility == KVisibility.PUBLIC)
             }

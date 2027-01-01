@@ -1,6 +1,7 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import org.lsposed.lsprivilege.plugin.api.*
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.Exporter
 import org.lsposed.lsprivilege.plugin.core.*
 import java.nio.file.Files
 import java.nio.file.LinkOption

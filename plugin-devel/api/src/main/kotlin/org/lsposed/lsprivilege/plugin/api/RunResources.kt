@@ -192,10 +192,6 @@ interface ExportSink : AutoCloseable {
     fun writer(): ArtifactWriter
 }
 
-@ExtensionPoint(id = "lsprivilege.exporter", cardinality = ExtensionCardinality.MULTIPLE)
-interface Exporter {
-    suspend fun export(source: FrozenExportSource, sink: ExportSink): ExportWriteResult
-}
 
 sealed interface ExportWriteResult {
     data class Completed(val bytesWritten: Long) : ExportWriteResult

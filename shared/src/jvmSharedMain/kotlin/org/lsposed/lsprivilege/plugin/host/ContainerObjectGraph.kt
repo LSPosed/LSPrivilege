@@ -334,7 +334,7 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
                 return ResourceReaderCandidate(route.exactKey, requireNotNull(route.metadata.resourceReaderTypes),
                     requireNotNull(route.metadata.resourceReader), runtime) {
                     @Suppress("UNCHECKED_CAST")
-                    (runtime.create(route.publication, route.metadata.serviceType) as org.lsposed.lsprivilege.plugin.api.ResourceReader<Any?, Any>)
+                    (runtime.create(route.publication, route.metadata.serviceType) as org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader<Any?, Any>)
                 }
             }
         })

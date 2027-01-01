@@ -1,4 +1,4 @@
-package org.lsposed.lsprivilege.plugin.ui
+package org.lsposed.lsprivilege.plugin.api.host.extensionpoint
 
 import androidx.compose.runtime.Composable
 import org.lsposed.lsprivilege.plugin.api.ExtensionCardinality

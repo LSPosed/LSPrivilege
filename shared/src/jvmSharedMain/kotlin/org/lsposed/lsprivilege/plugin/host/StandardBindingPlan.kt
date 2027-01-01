@@ -184,14 +184,14 @@ internal class StandardBindingPlan private constructor(
                 routes.extensionDiagnostics[point]?.let { error(it.toString()) }
                 return routes.extensions[point].orEmpty().map { key ->
                     val selected = providers.single { it.exactKey == key }
-                    require(org.lsposed.lsprivilege.plugin.api.ResourceReader::class.java.isAssignableFrom(selected.metadata.serviceType)) {
+                    require(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader::class.java.isAssignableFrom(selected.metadata.serviceType)) {
                         "ResourceReader Class identity differs: $key"
                     }
                     ResourceReaderCandidate(key, requireNotNull(selected.metadata.resourceReaderTypes),
                         requireNotNull(selected.metadata.resourceReader),
                         (selected.metadata.serviceType.classLoader as? CapturedRuntimeClassLoader)?.containerOrigin) {
                         @Suppress("UNCHECKED_CAST")
-                        (graph.get(key) as org.lsposed.lsprivilege.plugin.api.ResourceReader<Any?, Any>)
+                        (graph.get(key) as org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader<Any?, Any>)
                     }
                 }
             }

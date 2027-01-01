@@ -291,9 +291,9 @@ internal class ResourceReaderFactsBuilder(private val resolver: Resolver) {
         else -> JsonPrimitive(value.toString())
     }
 
-    private companion object {
-        const val READER = "org.lsposed.lsprivilege.plugin.api.ResourceReader"
-        val dataLeaves = setOf("kotlin.Unit", "kotlin.Boolean", "kotlin.Byte", "kotlin.Short", "kotlin.Int", "kotlin.Long",
+    companion object {
+        const val READER = "org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader"
+        private val dataLeaves = setOf("kotlin.Unit", "kotlin.Boolean", "kotlin.Byte", "kotlin.Short", "kotlin.Int", "kotlin.Long",
             "kotlin.Float", "kotlin.Double", "kotlin.Char", "kotlin.String", "kotlin.UByte", "kotlin.UShort", "kotlin.UInt", "kotlin.ULong",
             "kotlin.Array", "kotlin.BooleanArray", "kotlin.ByteArray", "kotlin.ShortArray", "kotlin.IntArray", "kotlin.LongArray",
             "kotlin.FloatArray", "kotlin.DoubleArray", "kotlin.CharArray", "kotlin.collections.List", "kotlin.collections.MutableList",

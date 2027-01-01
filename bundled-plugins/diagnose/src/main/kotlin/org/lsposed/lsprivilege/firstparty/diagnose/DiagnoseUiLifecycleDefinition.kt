@@ -9,7 +9,7 @@ import androidx.compose.ui.platform.testTag
 import org.lsposed.lsprivilege.plugin.api.AttackUiScope
 import org.lsposed.lsprivilege.plugin.api.AttackPhase
 
-import org.lsposed.lsprivilege.plugin.api.AttackDefinition
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 

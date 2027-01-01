@@ -246,7 +246,7 @@ internal class DefinitionProviderProcessor(private val environment: SymbolProces
                         else -> value.toString().substringAfterLast('.')
                     }
                 }
-                val reader = if (contract.qualifiedName?.asString() == API + "ResourceReader")
+                val reader = if (contract.qualifiedName?.asString() == ResourceReaderFactsBuilder.READER)
                     ResourceReaderFactsBuilder(resolver).reader(factory?.returnType?.resolve() ?: declaration.asStarProjectedType()) else null
                 val origins = (listOfNotNull(source.containingFile, declaration.containingFile, contract.containingFile) +
                     reader?.origins.orEmpty()).distinct()

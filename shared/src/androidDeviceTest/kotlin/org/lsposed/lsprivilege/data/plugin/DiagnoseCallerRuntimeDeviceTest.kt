@@ -284,7 +284,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                     assertArrayEquals(importBytes, readSource())
                 }
                 exportMode = "normal"
-                val exporterClass = captured.runtime.contribution(exporter, org.lsposed.lsprivilege.plugin.api.Exporter::class.java).javaClass
+                val exporterClass = captured.runtime.contribution(exporter, org.lsposed.lsprivilege.plugin.api.host.extensionpoint.Exporter::class.java).javaClass
                 val finish = exporterClass.getField("finishSink")
                 val adjustment = exporterClass.getField("reportedLengthAdjustment")
                 try {
@@ -1657,7 +1657,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                         it.exactReference.extensionId == "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition"
                 }
                 val attackDefinition = runtime.contribution(attackRoute.exactReference,
-                    org.lsposed.lsprivilege.plugin.api.AttackDefinition::class.java)
+                    org.lsposed.lsprivilege.plugin.api.host.extensionpoint.AttackDefinition::class.java)
                 val providerRoute = captured.plan.providers.single { it.metadata.extensionPointId == "diagnose.planProviders" }
                 val providerDefinition = runtime.contribution(providerRoute.exactReference,
                     org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)

@@ -2,7 +2,7 @@ package org.lsposed.lsprivilege.firstparty.diagnose
 
 import org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlatform
 import org.lsposed.lsprivilege.plugin.api.Contribution
-import org.lsposed.lsprivilege.plugin.api.ResourceReader
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceReader
 
 @Contribution
 class DiagnoseContainerReader : ResourceReader<Int, DiagnoseContainerDocument> {
