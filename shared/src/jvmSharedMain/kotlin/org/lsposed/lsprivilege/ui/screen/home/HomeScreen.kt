@@ -184,6 +184,7 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Badge(type = BadgeType.Contribution, text = definition.name,
+                    label = stringResource(Res.string.badge_backend),
                     modifier = Modifier.testTag("home.backend.badge"))
                 Badge(type = BadgeType.Plugin, text = definition.pluginName,
                     modifier = Modifier.testTag("home.plugin.badge"))

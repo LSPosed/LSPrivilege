@@ -792,7 +792,7 @@ class DiagnoseRunPagesDeviceTest {
                 compose.onNodeWithContentDescription(homeLabel).performClick()
                 awaitPage(main, 0)
                 assertHomeStatus(missingTitle)
-                listOf("home.backend.badge" to listOf("Contribution", lifecycle.name),
+                listOf("home.backend.badge" to listOf("Backend", lifecycle.name),
                     "home.plugin.badge" to listOf("Plugin", lifecycle.pluginName)).forEach { (tag, texts) ->
                     texts.forEach { text -> compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag)),
                         useUnmergedTree = true).assertIsDisplayed() }

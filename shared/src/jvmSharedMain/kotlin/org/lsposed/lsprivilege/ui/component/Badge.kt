@@ -39,25 +39,26 @@ fun Badge(
     text: String,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    label: String? = null,
 ) {
     val miuix = LocalUiMode.current == UiMode.Miuix
-    val labelBackground = if (miuix) MiuixTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHigh
-    val labelColor = if (miuix) MiuixTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface
+    val valueBackground = if (miuix) MiuixTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHigh
+    val valueColor = if (miuix) MiuixTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface
     val dark = isInDarkTheme()
-    val valueBackground = when (type) {
-        BadgeType.Plugin -> if (dark) Color(0xFFC4B5FD) else Color(0xFF6D28D9)
-        BadgeType.ExtensionPoint -> if (dark) Color(0xFF67E8F9) else Color(0xFF006B80)
-        BadgeType.Contribution -> if (dark) Color(0xFF86EFAC) else Color(0xFF157F3B)
-        BadgeType.Operation -> if (dark) Color(0xFFFDBA74) else Color(0xFFC45100)
+    val labelBackground = when (type) {
+        BadgeType.Plugin -> if (dark) Color(0xFFCDB4F6) else Color(0xFF7351B5)
+        BadgeType.ExtensionPoint -> if (dark) Color(0xFF71D4E2) else Color(0xFF007B8A)
+        BadgeType.Contribution -> if (dark) Color(0xFF99D5A4) else Color(0xFF39784B)
+        BadgeType.Operation -> if (dark) Color(0xFFF4BD82) else Color(0xFFA85D16)
     }
-    val valueColor = if (dark) Color(0xFF161616) else Color.White
-    val label = stringResource(when (type) {
+    val labelColor = if (dark) Color(0xFF161616) else Color.White
+    val displayLabel = label ?: stringResource(when (type) {
         BadgeType.Plugin -> Res.string.badge_plugin
         BadgeType.ExtensionPoint -> Res.string.badge_extension_point
         BadgeType.Contribution -> Res.string.badge_contribution
         BadgeType.Operation -> Res.string.badge_operation
     })
-    val style = if (miuix) MiuixTheme.textStyles.footnote1 else MaterialTheme.typography.labelLarge
+    val style = if (miuix) MiuixTheme.textStyles.footnote2 else MaterialTheme.typography.bodySmall
     Box(
         modifier = modifier.then(if (onClick != null) Modifier.heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick) else Modifier),
@@ -65,25 +66,25 @@ fun Badge(
     ) {
         Row(Modifier.height(IntrinsicSize.Min).clip(RoundedCornerShape(4.dp))
             .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.fillMaxHeight().background(labelBackground).padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxHeight().background(labelBackground).padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 when (type) {
                     BadgeType.Plugin -> Image(Icons.Filled.Extension.material,
-                        contentDescription = null, modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(labelColor))
-                    BadgeType.ExtensionPoint, BadgeType.Contribution -> Canvas(Modifier.size(18.dp)) {
-                        val inset = 2.dp.toPx()
+                        contentDescription = null, modifier = Modifier.size(12.dp), colorFilter = ColorFilter.tint(labelColor))
+                    BadgeType.ExtensionPoint, BadgeType.Contribution -> Canvas(Modifier.size(12.dp)) {
+                        val inset = 1.dp.toPx()
                         val box = Size(size.width - inset * 2, size.height - inset * 2)
                         if (type == BadgeType.ExtensionPoint) drawRect(labelColor, Offset(inset, inset), box,
-                            style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))))
+                            style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 1.5.dp.toPx()))))
                         else drawRect(labelColor, Offset(inset, inset), box)
                     }
                     BadgeType.Operation -> BasicText("f(x)", Modifier.clearAndSetSemantics {},
-                        style = style.copy(color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+                        style = style.copy(color = labelColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold))
                 }
-                BasicText(label, style = style.copy(color = labelColor))
+                BasicText(displayLabel, style = style.copy(color = labelColor))
             }
             Box(Modifier.weight(1f, fill = false).fillMaxHeight().background(valueBackground)
-                .padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
+                .padding(horizontal = 6.dp, vertical = 2.dp), contentAlignment = Alignment.CenterStart) {
                 BasicText(text, style = style.copy(color = valueColor))
             }
         }
