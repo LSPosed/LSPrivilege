@@ -20,16 +20,16 @@ extensions.configure<KotlinMultiplatformAndroidComponentsExtension> {
     }
 }
 
-val diagnoseDataOnlyDistribution = configurations.create("diagnoseDataOnlyDistribution") { isCanBeConsumed = false; isTransitive = false }
 val diagnosePluginDistribution = configurations.create("diagnosePluginDistribution") { isCanBeConsumed = false; isTransitive = false }
+val diagnoseDataOnlyDistribution = configurations.create("diagnoseDataOnlyDistribution") { isCanBeConsumed = false; isTransitive = false }
 val diagnoseVersionTwoDistribution = configurations.create("diagnoseVersionTwoDistribution") { isCanBeConsumed = false; isTransitive = false }
 val diagnoseProviderDistribution = configurations.create("diagnoseProviderDistribution") { isCanBeConsumed = false; isTransitive = false }
 val diagnoseProviderVersionTwoDistribution = configurations.create("diagnoseProviderVersionTwoDistribution") { isCanBeConsumed = false; isTransitive = false }
 val diagnosePluginRemoteRepository = configurations.create("diagnosePluginRemoteRepository") { isCanBeConsumed = false; isTransitive = false }
 dependencies {
-    add(diagnoseDataOnlyDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "diagnoseDataOnlyDistributionElements")))
     add(diagnoseProviderDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose-plan-provider", "configuration" to "androidPluginDistributionElements")))
     add(diagnoseProviderVersionTwoDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose-plan-provider", "configuration" to "diagnoseProviderVersionTwoDistributionElements")))
+    add(diagnoseDataOnlyDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "diagnoseDataOnlyDistributionElements")))
     add(diagnoseVersionTwoDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "diagnoseVersionTwoDistributionElements")))
     add(diagnosePluginDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginDistributionElements")))
     add(diagnosePluginRemoteRepository.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginRemoteRepositoryElements")))
@@ -157,7 +157,7 @@ kotlin {
                 implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
                 implementation("androidx.navigationevent:navigationevent-compose:1.2.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-rpc-krpc-core:0.10.4")
                 implementation("org.jetbrains.kotlinx:kotlinx-rpc-krpc-client:0.10.4")
                 implementation("org.jetbrains.kotlinx:kotlinx-rpc-krpc-server:0.10.4")
@@ -232,7 +232,7 @@ kotlin {
                 implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
                 implementation("androidx.navigationevent:navigationevent-compose:1.2.0")
                 implementation("androidx.datastore:datastore:1.3.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
                 implementation("org.tukaani:xz:1.12")
                 implementation("androidx.webkit:webkit:1.18.0")
                 implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")

@@ -79,7 +79,7 @@ dependencies {
     testImplementation(kotlin("reflect"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.apache.logging.log4j:log4j-core:2.26.1")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 }
 
 val generatedApiDump = layout.buildDirectory.file("reports/api/plugin-api.txt")

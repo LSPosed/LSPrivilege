@@ -32,7 +32,7 @@ kotlin {
             dependencies {
                 api(project(":plugin-devel:api"))
                 api(project(":plugin-devel:ui-api"))
-                api("androidx.compose.runtime:runtime:1.12.1")
+                api("androidx.compose.runtime:runtime:1.13.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             }
         }
