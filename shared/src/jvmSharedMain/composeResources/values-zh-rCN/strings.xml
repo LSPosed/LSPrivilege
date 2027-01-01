@@ -452,6 +452,7 @@
     <string name="run_ui_profile_title">界面配置</string>
     <string name="run_ui_profile_none">选择界面配置</string>
     <string name="run_definition_preparing">正在准备所选定义…</string>
+    <string name="run_from_plugin">来自插件</string>
     <string name="run_selection_busy">请等当前运行结束后再切换。</string>
     <string name="home_status_loading">正在准备</string>
     <string name="home_status_loading_summary">正在准备所选定义。</string>
@@ -466,7 +467,7 @@
     <string name="home_status_supported">受支持</string>
     <string name="home_status_unsupported">不支持</string>
     <string name="home_status_missing_configuration">缺少配置</string>
-    <string name="home_current_definition">当前定义</string>
+    <string name="home_current_definition">当前后端</string>
     <string name="home_processor">处理器</string>
     <string name="home_processor_unknown">未知</string>
     <string name="home_android_version">Android 版本</string>

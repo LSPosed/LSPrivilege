@@ -825,6 +825,7 @@
     <string name="run_ui_profile_title">UI configuration</string>
     <string name="run_ui_profile_none">Choose a UI configuration</string>
     <string name="run_definition_preparing">Preparing the selected definition…</string>
+    <string name="run_from_plugin">From plugin</string>
     <string name="run_selection_busy">Wait for the current run to finish before switching.</string>
     <string name="home_status_loading">Preparing</string>
     <string name="home_status_loading_summary">Preparing the selected definition.</string>
@@ -839,7 +840,7 @@
     <string name="home_status_supported">Supported</string>
     <string name="home_status_unsupported">Unsupported</string>
     <string name="home_status_missing_configuration">Configuration required</string>
-    <string name="home_current_definition">Current definition</string>
+    <string name="home_current_definition">Current backend</string>
     <string name="home_processor">Processor</string>
     <string name="home_processor_unknown">Unknown</string>
     <string name="home_android_version">Android version</string>

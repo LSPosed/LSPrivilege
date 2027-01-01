@@ -177,12 +177,14 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
     val navigator = org.lsposed.lsprivilege.ui.navigation3.LocalNavigator.current
+    val backendLabel = stringResource(Res.string.home_current_definition)
+    val pluginLabel = stringResource(Res.string.run_from_plugin)
     org.lsposed.lsprivilege.ui.component.SelectionField(
         modifier = Modifier.testTag("run.definition.selector"),
         title = stringResource(Res.string.run_definition_title),
-        items = state.attacks.map { listOf(it.name, it.description.takeIf(String::isNotBlank), "${it.pluginName} · ${it.versionName}").filterNotNull().joinToString("\n") },
+        items = state.attacks.map { listOf("$backendLabel: ${it.name}", it.description.takeIf(String::isNotBlank), "$pluginLabel: ${it.pluginName} · ${it.versionName}").filterNotNull().joinToString("\n") },
         selectedIndex = state.attacks.indexOfFirst { it.exactRef == state.selectedAttack },
-        selectedLabel = state.selectedEntry?.let { listOf(it.name, it.description.takeIf(String::isNotBlank), "${it.pluginName} · ${it.versionName}").filterNotNull().joinToString("\n") },
+        selectedLabel = state.selectedEntry?.let { listOf("$backendLabel: ${it.name}", it.description.takeIf(String::isNotBlank), "$pluginLabel: ${it.pluginName} · ${it.versionName}").filterNotNull().joinToString("\n") },
         placeholder = stringResource(if (state.attacks.isEmpty()) Res.string.run_attack_none_available else Res.string.run_definition_none),
         onSelect = { index -> state.attacks.getOrNull(index)?.let { selected ->
             scope.launch {
@@ -196,7 +198,6 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
             }
         } },
     )
-    if (state.preparing) kit.Body(stringResource(Res.string.run_definition_preparing), Modifier)
     state.selectionError?.let { kit.Body(it, Modifier) }
     state.entrySelection?.let { request ->
         org.lsposed.lsprivilege.ui.component.ActionButton(
@@ -209,6 +210,15 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
         )
     }
     settings()
+    if (state.preparing) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxWidth().padding(vertical = 24.dp).testTag("run.plugin.preparing"),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            org.lsposed.lsprivilege.ui.component.DownloadProgress(progress = null)
+        }
+        return
+    }
     if (state.uiProfiles.isNotEmpty() || state.controller.readiness == org.lsposed.lsprivilege.PluginRunReadiness.UiProfileRequired) {
         org.lsposed.lsprivilege.ui.component.SelectionField(
             modifier = Modifier.testTag("run.ui-profile.selector"),

@@ -181,7 +181,12 @@ internal fun HomeRunStatusCard(state: HomeRunUiState, onOpenRun: () -> Unit) {
         icon = icon,
         tone = tone,
         description = state.description ?: defaultDescription?.let { stringResource(it) },
-        note = state.selectionError,
+        note = listOfNotNull(
+            state.definition?.let { definition ->
+                "${stringResource(Res.string.home_current_definition)}: ${definition.name}\n${stringResource(Res.string.run_from_plugin)}: ${definition.pluginName}"
+            },
+            state.selectionError,
+        ).takeIf { it.isNotEmpty() }?.joinToString("\n"),
         onClick = onOpenRun,
     )
 }
