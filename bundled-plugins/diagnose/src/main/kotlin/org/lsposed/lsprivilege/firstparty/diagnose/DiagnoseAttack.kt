@@ -25,9 +25,13 @@ internal val planType = ResourceType.of<DiagnosePlanDocument>(
 )
 
 @Contribution
-class DiagnoseAttackDefinition(@Suppress("unused") private val pluginContext: PluginContext) :
+class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
     AttackDefinition<DiagnoseReport> {
     override val id: String = "org.lsposed.lsprivilege.firstparty.diagnose"
+    override val name: String
+        get() = DiagnoseInfo.text(pluginContext, "backendName") ?: "Diagnostics"
+    override val description: String
+        get() = DiagnoseInfo.text(pluginContext, "backendDescription") ?: "Check the plugin runtime and services."
     @Suppress("UNCHECKED_CAST")
     override val providerPoints = listOf(
         ExtensionPointName("diagnose.planProviders", org.lsposed.lsprivilege.plugin.api.ProviderDefinition::class.java)

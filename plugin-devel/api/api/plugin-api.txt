@@ -371,11 +371,15 @@ TYPE org.lsposed.lsprivilege.plugin.api.ArtifactWriter interface public abstract
   KOTLIN_FUNCTION write(VALUE:buffer:kotlin.ByteArray:optional=false:vararg=false,VALUE:offset:kotlin.Int:optional=false:vararg=false,VALUE:length:kotlin.Int:optional=false:vararg=false):kotlin.Unit:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.AttackDefinition interface public abstract
+  METHOD public abstract java.lang.String getDescription()
   METHOD public abstract java.lang.String getId()
+  METHOD public abstract java.lang.String getName()
   METHOD public java.util.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<?>>> getProviderPoints()
   METHOD public abstract org.lsposed.lsprivilege.plugin.api.AttackSession<R> open(org.lsposed.lsprivilege.plugin.api.PluginContext)
   KOTLIN_TYPE_PARAMETER 0:R:INVARIANT:reified=false:bounds=kotlin.Any?
+  KOTLIN_PROPERTY description:kotlin.String
   KOTLIN_PROPERTY id:kotlin.String
+  KOTLIN_PROPERTY name:kotlin.String
   KOTLIN_PROPERTY providerPoints:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.ExtensionPointName<org.lsposed.lsprivilege.plugin.api.ProviderDefinition<*>>>
   KOTLIN_FUNCTION open(VALUE:context:org.lsposed.lsprivilege.plugin.api.PluginContext:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.AttackSession<R>:suspend=false:typeParameters=[]
 

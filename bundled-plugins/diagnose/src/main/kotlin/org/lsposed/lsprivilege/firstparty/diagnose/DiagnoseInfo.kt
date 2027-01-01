@@ -13,7 +13,7 @@ object DiagnoseInfo : PluginInfo {
 
     override fun description(context: PluginContext): String? = text(context, "manifestDescription")
 
-    private fun text(context: PluginContext, key: String): String? {
+    internal fun text(context: PluginContext, key: String): String? {
         val bundle = context.localization.openBundle("diagnose") as? PluginBundleOpenResult.Found ?: return null
         return bundle.source.use { source ->
             val output = ByteArrayOutputStream()

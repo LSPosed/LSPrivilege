@@ -40,6 +40,8 @@ interface HostFixtureOperations {
 /** Small Attack contribution used by the shared Host runtime fixture. */
 class HostFixtureAttackDefinition(private val plugin: PluginContext) : AttackDefinition<String> {
     override val id: String = "fixture-attack"
+    override val name: String = "Host fixture"
+    override val description: String = "Existing Host runtime fixture."
     override val providerPoints = listOf(
         providerPoint("dev.lsprivilege.hostfixture.provider.primary"),
         providerPoint("dev.lsprivilege.hostfixture.provider.unused"),
@@ -59,6 +61,8 @@ class HostFixtureAttackDefinition(private val plugin: PluginContext) : AttackDef
 
 class HostFixtureSecondAttackDefinition(private val plugin: PluginContext) : AttackDefinition<String> {
     override val id: String = "fixture-attack-2"
+    override val name: String = "Second Host fixture"
+    override val description: String = "Existing alternate Host runtime fixture."
     override val providerPoints = listOf(
         providerPoint("dev.lsprivilege.hostfixture.provider.primary"),
         providerPoint("dev.lsprivilege.hostfixture.provider.unused"),
