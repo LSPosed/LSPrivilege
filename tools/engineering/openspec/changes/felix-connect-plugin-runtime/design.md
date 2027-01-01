@@ -294,7 +294,7 @@ val result = container.execute { original.work(7) }
 // App原original.last == 7，result == 8；普通work确实在另一个PID。
 ```
 
-**必要验证。** 真实bundled Diagnose经过SDK打包、安装、原Host准备与真实App UID worker/kRPC执行：class与object回调记录App PID／对象标识，worker本地代码记录不同PID；正常值和带挂起恢复的返回正确且回调仅一次；等待交互时在App确认已进入再取消，检查App finally完成和原运行终结，无靠超时排空退出；两个重叠运行使用不同原对象及令牌，交错回调／返回不串。测试超时只作为失败上限，不代替取消证据。仅新增这些用例及受影响编译/API/打包检查，复用已通过的native、存储和旧Container证据。具名增量失败定位后再改／重跑受影响项，不追加全矩阵。
+**必要验证。** 真实bundled Diagnose经过SDK打包、安装、原Host准备与真实App UID worker/kRPC执行：class与object回调记录App PID／对象标识，worker本地代码记录不同PID；正常值和带挂起恢复的返回正确且回调仅一次；等待交互时在App确认已进入再取消，检查App finally完成和原运行终结，无靠超时排空退出；两个重叠运行使用不同原对象及令牌，交错回调／返回不串。现App UID service只有一个RunHostSession，本批复用已有App UID＋Shizuku两个执行域和独立launcher实现重叠，明确不外推同域多worker；不为本批新增多worker管理。测试超时只作为失败上限，不代替取消证据。仅新增这些用例及受影响编译/API/打包检查，复用已通过的native、存储和旧Container证据。具名增量失败定位后再改／重跑受影响项，不追加全矩阵。
 
 **两个无参UI入口（最新用户裁定）。** ConfigurationContent()编辑本实例配置，Content()读取本实例自行持有的可观察业务进度／结果。Host按既有阶段展示配置或执行内容；作者无需接收scope、运行阶段或错误参数。删除AttackUiScope及Host对它的实现，不以另一个UiState、参数包或CompositionLocal恢复该包装。业务状态由作者按普通Compose State／StateFlow管理，需要展示返回结果时可在execute内保存后返回；不增加onResult回调、自动状态复制或DI。Host仍接收execute返回值，持有自身运行阶段，负责通用运行状态、输入错误、基础设施错误、日志及执行／取消按钮；这些不要求插件重复渲染。执行前取值失败保留配置入口及Host错误；execute失败／取消沿原终结链处理，不合成业务成功结果。插件需要业务内清理时使用原协程try/finally，不吞取消。两个UI入口都可省略，不影响Host通用功能。重组或页面离开不启动／取消执行，不改变现有实例及材料寿命。
 
