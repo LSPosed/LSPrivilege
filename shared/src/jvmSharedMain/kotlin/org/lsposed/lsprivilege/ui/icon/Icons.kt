@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuOpen as MaterialA
 import androidx.compose.material.icons.automirrored.filled.ReadMore as MaterialAutoMirroredFilledReadMore
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack as MaterialAutoMirroredRoundedArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen as MaterialAutoMirroredRoundedMenuOpen
+import androidx.compose.material.icons.filled.Android as MaterialFilledAndroid
 import androidx.compose.material.icons.filled.AdminPanelSettings as MaterialFilledAdminPanelSettings
 import androidx.compose.material.icons.filled.Brightness1 as MaterialFilledBrightness1
 import androidx.compose.material.icons.filled.Brightness3 as MaterialFilledBrightness3
@@ -121,7 +122,8 @@ import top.yukonga.miuix.kmp.icon.symbol.More as MiuixMore
 import top.yukonga.miuix.kmp.icon.symbol.Notes as MiuixNotes
 import top.yukonga.miuix.kmp.icon.symbol.Ok as MiuixOk
 import top.yukonga.miuix.kmp.icon.symbol.Pause as MiuixPause
-import top.yukonga.miuix.kmp.icon.symbol.Phone as MiuixPhone
+import top.yukonga.miuix.kmp.icon.symbol.Device as MiuixDevice
+import top.yukonga.miuix.kmp.icon.symbol.Android as MiuixAndroid
 import top.yukonga.miuix.kmp.icon.symbol.Pin as MiuixPin
 import top.yukonga.miuix.kmp.icon.symbol.Play as MiuixPlay
 import top.yukonga.miuix.kmp.icon.symbol.Power as MiuixPower
@@ -267,8 +269,11 @@ object Icons {
         val Settings: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSettings, miuix = MiuixIcons.Symbol.MiuixSettings.toImageVector())
         /** @return Project pair for Share in the Material Filled variant. */
         val Share: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledShare, miuix = MiuixIcons.Symbol.MiuixShare.toImageVector())
+        /** @return Native Android logo in each theme. */
+        val Android: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledAndroid, miuix = MiuixIcons.Symbol.MiuixAndroid.toImageVector())
+
         /** @return Project pair for Smartphone in the Material Filled variant. */
-        val Smartphone: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSmartphone, miuix = MiuixIcons.Symbol.MiuixPhone.toImageVector())
+        val Smartphone: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSmartphone, miuix = MiuixIcons.Symbol.MiuixDevice.toImageVector())
         /** @return Project pair for SupervisorAccount in the Material Filled variant. */
         val SupervisorAccount: IconPair = pair(material = MaterialIcons.Filled.MaterialFilledSupervisorAccount, miuix = MiuixIcons.Symbol.MiuixContacts.toImageVector())
         /** @return Project pair for SystemUpdate in the Material Filled variant. */

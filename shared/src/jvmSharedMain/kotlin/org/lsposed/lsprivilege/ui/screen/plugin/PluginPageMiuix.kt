@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -410,38 +411,20 @@ private fun PluginModuleCard(
                     items = plugin.attacks.map { it.name },
                     onSelect = { index -> plugin.attacks.getOrNull(index)?.let { onAction?.invoke(it.exactRef) } },
                 ) { choose ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .heightIn(min = 35.dp)
-                                .widthIn(min = 35.dp)
-                                .testTag("plugin.action.${plugin.key}")
-                                .clip(CircleShape)
-                                .background(secondaryContainer)
-                                .alpha(if (onAction == null) 0.38f else 1f)
-                                .semantics { if (onAction == null) disabled() }
-                                .combinedClickable(
-                                    enabled = onAction != null,
-                                    onClick = choose,
-                                    onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
-                                )
-                                .padding(
-                                    start = if (!hasUpdate) 6.dp else 0.dp,
-                                    end = if (!hasUpdate) 8.dp else 0.dp,
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, stringResource(Res.string.action), Modifier.size(24.dp), tint = actionIconTint)
-                            if (!hasUpdate) {
-                                Text(stringResource(Res.string.action), Modifier.padding(start = 3.dp, end = 4.dp), color = actionIconTint, fontWeight = FontWeight.Medium, fontSize = 15.sp)
-                            }
-                        }
-                    }
+                    org.lsposed.lsprivilege.ui.component.CompactActionButton(
+                        text = stringResource(Res.string.action),
+                        enabled = onAction != null,
+                        onClick = choose,
+                        onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
+                        modifier = Modifier.testTag("plugin.action.${plugin.key}"),
+                        icon = Icons.Rounded.PlayArrow,
+                        showLabel = !hasUpdate,
+                    )
                 }
             }
 
-            if (plugin.enabled) PluginUiOpenButton(plugin.pluginUiEntries, plugin.key, enabled = !plugin.pending)
+            if (plugin.enabled && plugin.actionAvailable && plugin.pluginUiEntries.isNotEmpty()) Spacer(Modifier.width(8.dp))
+            if (plugin.enabled) PluginUiOpenButton(plugin.pluginUiEntries, plugin.key, enabled = !plugin.pending, cardStyle = true)
 
             Spacer(Modifier.weight(1f))
 

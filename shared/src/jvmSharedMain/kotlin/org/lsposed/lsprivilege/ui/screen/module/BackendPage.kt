@@ -134,9 +134,10 @@ private fun BackendPageMaterial(
                 .padding(horizontal = 16.dp).padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PluginExecutionContent()
-            PayloadCardMaterial(payloadState, onOpenPayload)
-            FinishSettingsCardMaterial(finishState, onOpenFinishSettings)
+            PluginExecutionContent {
+                PayloadCardMaterial(payloadState, onOpenPayload)
+                FinishSettingsCardMaterial(finishState, onOpenFinishSettings)
+            }
         }
     }
 }
@@ -160,16 +161,17 @@ private fun BackendPageMiuix(
                 .padding(horizontal = 16.dp).padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PluginExecutionContent()
-            PayloadCardMiuix(payloadState, onOpenPayload)
-            FinishSettingsCardMiuix(finishState, onOpenFinishSettings)
+            PluginExecutionContent {
+                PayloadCardMiuix(payloadState, onOpenPayload)
+                FinishSettingsCardMiuix(finishState, onOpenFinishSettings)
+            }
         }
     }
 }
 
 /** The page renders the application-owned selection and handle; leaving it does not end a run. */
 @Composable
-private fun PluginExecutionContent() {
+private fun PluginExecutionContent(settings: @Composable () -> Unit) {
     val owner = org.lsposed.lsprivilege.LocalUiCompositionOwner.current
     val state by owner.pluginRunState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -194,15 +196,6 @@ private fun PluginExecutionContent() {
             }
         } },
     )
-    if (state.uiProfiles.isNotEmpty() || state.controller.readiness == org.lsposed.lsprivilege.PluginRunReadiness.UiProfileRequired) {
-        org.lsposed.lsprivilege.ui.component.SelectionField(
-            title = stringResource(Res.string.run_ui_profile_title),
-            items = state.uiProfiles.map { it.name },
-            selectedIndex = state.uiProfiles.indexOfFirst { it.exactRef == state.selectedUiProfile },
-            placeholder = stringResource(Res.string.run_ui_profile_none),
-            onSelect = { index -> state.uiProfiles.getOrNull(index)?.let { owner.selectAttackUiProfile(it.exactRef) } },
-        )
-    }
     if (state.preparing) kit.Body(stringResource(Res.string.run_definition_preparing), Modifier)
     state.selectionError?.let { kit.Body(it, Modifier) }
     state.entrySelection?.let { request ->
@@ -213,6 +206,16 @@ private fun PluginExecutionContent() {
             )) },
             Modifier.testTag("run.entry.selection"),
             enabled = !state.preparing,
+        )
+    }
+    settings()
+    if (state.uiProfiles.isNotEmpty() || state.controller.readiness == org.lsposed.lsprivilege.PluginRunReadiness.UiProfileRequired) {
+        org.lsposed.lsprivilege.ui.component.SelectionField(
+            title = stringResource(Res.string.run_ui_profile_title),
+            items = state.uiProfiles.map { it.name },
+            selectedIndex = state.uiProfiles.indexOfFirst { it.exactRef == state.selectedUiProfile },
+            placeholder = stringResource(Res.string.run_ui_profile_none),
+            onSelect = { index -> state.uiProfiles.getOrNull(index)?.let { owner.selectAttackUiProfile(it.exactRef) } },
         )
     }
     owner.PluginRunPanel { }

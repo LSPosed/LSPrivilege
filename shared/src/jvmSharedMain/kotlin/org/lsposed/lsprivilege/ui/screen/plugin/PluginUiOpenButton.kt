@@ -16,7 +16,7 @@ import org.lsposed.lsprivilege.ui.navigation3.PluginEntryIdentity
 import org.lsposed.lsprivilege.ui.navigation3.Route
 
 @Composable
-internal fun PluginUiOpenButton(entries: List<PluginUiEntry>, pluginKey: String, enabled: Boolean = true) {
+internal fun PluginUiOpenButton(entries: List<PluginUiEntry>, pluginKey: String, enabled: Boolean = true, cardStyle: Boolean = false) {
     if (entries.isEmpty()) return
     val navigator = LocalNavigator.current
     ActionChoices(
@@ -26,7 +26,13 @@ internal fun PluginUiOpenButton(entries: List<PluginUiEntry>, pluginKey: String,
         },
         onSelect = { index -> entries.getOrNull(index)?.let { navigator.push(Route.PluginUi(PluginEntryIdentity.from(it.exactRef))) } },
     ) { choose ->
-        ActionButton(stringResource(Res.string.plugin_ui_open), choose, Modifier.testTag("plugin.open.$pluginKey"), enabled)
+        if (cardStyle) {
+            org.lsposed.lsprivilege.ui.component.CompactActionButton(
+                stringResource(Res.string.plugin_ui_open), choose, Modifier.testTag("plugin.open.$pluginKey"), enabled,
+            )
+        } else {
+            ActionButton(stringResource(Res.string.plugin_ui_open), choose, Modifier.testTag("plugin.open.$pluginKey"), enabled)
+        }
     }
 }
 

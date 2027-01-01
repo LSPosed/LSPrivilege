@@ -330,7 +330,7 @@ private fun InfoCard(
                     content = systemInfo.deviceModel,
                 )
                 InfoText(
-                    icon = ProjectIcons.Filled.Smartphone.miuix,
+                    icon = ProjectIcons.Filled.Android.miuix,
                     title = stringResource(Res.string.home_android_version),
                     content = systemInfo.androidVersion.ifBlank { stringResource(Res.string.home_processor_unknown) },
                     bottomPadding = 0.dp,

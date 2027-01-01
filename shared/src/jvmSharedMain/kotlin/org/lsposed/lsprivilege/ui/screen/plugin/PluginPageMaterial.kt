@@ -372,27 +372,20 @@ private fun PluginMaterialCard(
                         items = plugin.attacks.map { it.name },
                         onSelect = { index -> plugin.attacks.getOrNull(index)?.let { onAction?.invoke(it.exactRef) } },
                     ) { choose ->
-                        CombinedClickableButton(
+                        org.lsposed.lsprivilege.ui.component.CompactActionButton(
+                            text = stringResource(Res.string.action),
                             enabled = onAction != null,
                             onClick = choose,
                             onLongClick = onShortcut?.let { shortcut -> { shortcut(plugin.key) } },
-                            modifier = Modifier.defaultMinSize(52.dp, 32.dp).testTag("plugin.action.${plugin.key}"),
-                            shape = ButtonDefaults.filledTonalShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ),
-                            contentPadding = ButtonDefaults.TextButtonContentPadding,
-                        ) {
-                            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp))
-                            if (!plugin.updateAvailable) {
-                                Text(stringResource(Res.string.action), Modifier.padding(start = 7.dp))
-                            }
-                        }
+                            modifier = Modifier.testTag("plugin.action.${plugin.key}"),
+                            icon = Icons.Outlined.PlayArrow,
+                            showLabel = !plugin.updateAvailable,
+                        )
                     }
                 }
 
-                if (plugin.enabled) PluginUiOpenButton(plugin.pluginUiEntries, plugin.key, enabled = !plugin.pending)
+                if (plugin.enabled && plugin.actionAvailable && plugin.pluginUiEntries.isNotEmpty()) Spacer(Modifier.width(8.dp))
+                if (plugin.enabled) PluginUiOpenButton(plugin.pluginUiEntries, plugin.key, enabled = !plugin.pending, cardStyle = true)
 
                 Spacer(Modifier.weight(1f, true))
 

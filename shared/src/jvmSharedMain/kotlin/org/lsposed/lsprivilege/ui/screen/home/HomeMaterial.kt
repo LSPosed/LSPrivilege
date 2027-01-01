@@ -320,7 +320,7 @@ private fun InfoCard(
             }
             item {
                 InfoCardItem(
-                    icon = ProjectIcons.Filled.Smartphone.material,
+                    icon = ProjectIcons.Filled.Android.material,
                     label = stringResource(Res.string.home_android_version),
                     content = systemInfo.androidVersion.ifBlank { stringResource(Res.string.home_processor_unknown) },
                 )

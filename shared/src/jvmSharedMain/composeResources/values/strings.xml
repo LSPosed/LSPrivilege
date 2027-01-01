@@ -820,8 +820,8 @@
     <string name="plugin_context_module">Module</string>
     <string name="plugin_context_locale">Language</string>
     <string name="plugin_context_services">Available services</string>
-    <string name="run_definition_title">Definition</string>
-    <string name="run_definition_none">Choose a definition</string>
+    <string name="run_definition_title">Choose backend</string>
+    <string name="run_definition_none">Choose backend</string>
     <string name="run_ui_profile_title">UI configuration</string>
     <string name="run_ui_profile_none">Choose a UI configuration</string>
     <string name="run_definition_preparing">Preparing the selected definition…</string>
@@ -830,8 +830,8 @@
     <string name="home_status_loading_summary">Preparing the selected definition.</string>
     <string name="home_status_no_attack">No definition selected</string>
     <string name="home_status_no_attack_summary">Choose a definition on the Run page.</string>
-    <string name="home_status_ui_profile_required">UI configuration required</string>
-    <string name="home_status_ui_profile_required_summary">Choose a UI configuration on the Run page.</string>
+    <string name="home_status_ui_profile_required">Backend configuration required</string>
+    <string name="home_status_ui_profile_required_summary">Choose a configuration for the backend on the Run page.</string>
     <string name="home_status_unavailable">Unable to prepare</string>
     <string name="home_status_unavailable_summary">Open the Run page to see what went wrong.</string>
     <string name="home_status_unknown">Status unknown</string>
