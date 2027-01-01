@@ -217,16 +217,10 @@ interface AttackDefinition<T, R> {
     val status: StateFlow<AttackStatus>
     val executeParam: T
     @Composable fun ConfigurationContent() {}
-    @Composable fun Content(scope: AttackUiScope<R>) {}
+    @Composable fun Content() {}
     suspend fun execute(param: T): R
 }
 
-interface AttackUiScope<R> {
-    val phase: StateFlow<AttackPhase>
-    val outcomeState: State<R?>
-    val infrastructureFailureState: State<RunInfrastructureFailure?>
-    val inputFailureState: State<AttackInputException?>
-}
 ```
 
 Host 在自己的 Composition 中读取已选实例的 name／description；插件读取可观察的语言状态或自己的 stringResource，使语言变化正常触发重组。普通不可观察变量不会自动触发刷新，不为此补轮询或 DI。未构造候选继续用 plugin.conf 静态名称／描述，不为列举启动 Composition 或构造全部后端。非 UI 身份、日志与绑定仍用 id／静态信息，不在后台线程调用 Composable getter。旧后台读取 name／description、监听 locale 后缓存字符串的方案被本节取代。Composable getter 应只返回文本，不渲染控件或执行准备工作；不能用 try/catch 包围 Composable 调用来承诺吞掉任意插件异常。空白值使用精确静态回退；旧二进制兼容检查复用已有准备链，异常不伪装成成功本地化。
@@ -239,9 +233,9 @@ Host 在自己的 Composition 中读取已选实例的 name／description；插�
 
 **参数读取与调用。** Host接受运行请求时，在原owner启动裁定点对当前精确definition只读取一次executeParam，然后把同一个T交给该definition.execute(param)。读参数沿现有UI状态线程进行，读取后切换执行协程不重新取值；原防重入和迟到选择校验保留。getter应是快速的配置取值／校验，不承担I/O或后台准备。取值失败不调用execute，沿现有输入／基础设施错误分类展示并释放运行占用；取消仍传播。T无Serializable限制，不新增DTO注册、映射器、自动深拷贝或注入规则。不可变data class适合固定本次输入；传入可变对象就是普通引用，作者负责需要的复制，不把它叫自动快照。冻结Context／Resource仍沿原捕获材料规则，参数取值不能重新选择live版本。
 
-**两个UI入口。** ConfigurationContent()只编辑本实例的配置；Content(scope)只呈现执行中和终结后的业务内容。Host按既有阶段在插件内容位置调用前者或后者，作者不用在一个Content里再判断Idle来切配置页。没有覆写任一入口都不影响Host自己的状态、日志与Run按钮。执行前取值失败继续显示配置及原Host错误，inputFailureState仅保留既有执行中可能报告输入错误的展示。AttackUiScope只保留上述原阶段及结果／错误的只读状态；删除session、prepareProvider、requestRun与重复outcome／infrastructureFailure裸值。不注入Container、导航或关闭权，不增加新的运行状态机。Host的执行／取消按钮继续由原控制器负责。
+**两个无参UI入口（最新用户裁定）。** ConfigurationContent()编辑本实例配置，Content()读取本实例自行持有的可观察业务进度／结果。Host按既有阶段展示配置或执行内容；作者无需接收scope、运行阶段或错误参数。删除AttackUiScope及Host对它的实现，不以另一个UiState、参数包或CompositionLocal恢复该包装。业务状态由作者按普通Compose State／StateFlow管理，需要展示返回结果时可在execute内保存后返回；不增加onResult回调、自动状态复制或DI。Host仍接收execute返回值，持有自身运行阶段，负责通用运行状态、输入错误、基础设施错误、日志及执行／取消按钮；这些不要求插件重复渲染。执行前取值失败保留配置入口及Host错误；execute失败／取消沿原终结链处理，不合成业务成功结果。插件需要业务内清理时使用原协程try/finally，不吞取消。两个UI入口都可省略，不影响Host通用功能。重组或页面离开不启动／取消执行，不改变现有实例及材料寿命。
 
-**真实链与原位删层。** 当前AttackRuntimeHost.open先构造贡献再definition.open(context)，handle保存definition+session；execute调用session.execute后又session.onResult。目标沿原Host准备链仅持有选中的一个definition，状态订阅、Content、execute均使用它；Host内部open方法可以保留，不能将其改名当成作者open仍存在。删除session工厂及双对象回滚/关闭分支、独立Session实现和相关API dump/keep/fixture；原handle、Container、取消、运行防重入、结果与日志链继续复用，不宣称能删整个AttackRuntimeHost。
+**真实链与原位删层。** 当前AttackRuntimeHost.open先构造贡献再definition.open(context)，handle保存definition+session；execute调用session.execute后又session.onResult。目标沿原Host准备链仅持有选中的一个definition，状态订阅、Content、execute均使用它；Host内部open方法可以保留，不能将其改名当成作者open仍存在。删除session工厂及双对象回滚/关闭分支、独立Session实现、AttackUiScope接口及Host适配成员和相关API dump/keep/fixture；原handle、Container、取消、运行防重入、结果与日志链继续复用，不宣称能删整个AttackRuntimeHost。
 
 **状态与寿命。** 每个独立准备句柄沿现有factory拥有独立后端实例，同一次准备内切页、重组和主题切换不重建它；当前handle单次执行终结、完成后显式“返回准备”重新选择创建新handle/definition的行为保留，不顺带新增同实例重复运行协议；独立句柄的配置不得串用。不要新增接口禁止object发布：已有object/factory用法逐消费者核对，object本身的共享语义不能冒充独立实例。目录继续读静态元数据，不构造所有候选。精确绑定、旧材料晚读取和普通引用寿命不变。关闭Host句柄取消其自己启动的任务/订阅并释放持有，不把普通后端对象强制失效；后端execute里获得的流等使用普通use/try-finally管理，本批不新增全局生命周期回调。
 
@@ -263,6 +257,7 @@ class ExampleBackend : AttackDefinition<ExampleInput, String> {
         @Composable get() = stringResource(Res.string.backend_description)
 
     private var text by mutableStateOf("")
+    private var result by mutableStateOf<String?>(null)
     private val state = MutableStateFlow(AttackStatus(AttackStatusKind.Unavailable))
     override val status: StateFlow<AttackStatus> = state.asStateFlow()
     override val executeParam get() = ExampleInput(text)
@@ -278,19 +273,21 @@ class ExampleBackend : AttackDefinition<ExampleInput, String> {
         // 可嵌入Host选择器；回调直接更新本实例配置。
     }
 
-    override suspend fun execute(param: ExampleInput): String = param.text.uppercase()
+    override suspend fun execute(param: ExampleInput): String {
+        return param.text.uppercase().also { result = it }
+    }
 
     @Composable
-    override fun Content(scope: AttackUiScope<String>) {
-        scope.outcomeState.value?.let { Text(it) }
-        // 执行阶段及错误按需读取，Host本身仍显示状态与日志。
+    override fun Content() {
+        result?.let { Text(it) }
+        // 这里只展示自己的业务结果；通用运行状态和错误由Host展示。
     }
 }
 ```
 
 Host的类型化调用核心等同于 `val input = definition.executeParam; val result = definition.execute(input)`，外层继续复用原owner、取消与错误处理；异构后端在现有handle内部捕获T，不把参数转换成Map或通过反射按名字调用。示例未使用Context或Container，不要求添加空构造参数；业务需要Context时复用现有构造注入，需要其他普通Operation时沿原绑定入口调用。插件UI可使用自己的Compose控件，Host可嵌入组件仍保证双主题。UI重组不重新取执行参数、不触发执行。
 
-**验收边界。** 实施仅迁移真实Diagnose两个后端：配置字段直接在definition；无AttackSession/open/providerPoints/prepareProvider残留；目录不构造未选后端；同一实例支持配置UI编辑、状态更新、executeParam只取一次、execute(T)及独立执行UI结果；Composable文本随插件可观察语言变化重组，候选仍只读静态信息；主题/页面切换不重置配置、独立准备不串状态；显式Provider选择/准备成功后更新自身字段，失败不丢原选择；运行取消与冻结后晚读取仍走原链。只补受影响行为，不重跑native/多版本无关矩阵。文档审查不代表这些已实现或设备通过。
+**验收边界。** 实施仅迁移真实Diagnose两个后端：配置字段直接在definition；无AttackSession/AttackUiScope/open/providerPoints/prepareProvider残留；目录不构造未选后端；同一实例支持配置UI编辑、状态更新、executeParam只取一次、execute(T)及无参执行UI读取自身业务结果；Host通用错误和取消展示不依赖插件Content；Composable文本随插件可观察语言变化重组，候选仍只读静态信息；主题/页面切换不重置配置、独立准备不串状态；显式Provider选择/准备成功后更新自身字段，失败不丢原选择；运行取消与冻结后晚读取仍走原链。只补受影响行为，不重跑native/多版本无关矩阵。文档审查不代表这些已实现或设备通过。
 
 **静态页面链（既有实现保留）。** 原Contribution注解的可选name／description沿生成声明写入唯一plugin.conf，未构造候选只读该精确发布的静态值。真实Diagnose默认英文静态值和精确来源回退保留。已构造项的后台普通getter／locale字符串缓存属于待替换旧层，不能继续作为新的Composable文本入口；改为页面Composition直接读取同一个已选实例，不建全量实例或文本缓存。未选项不遗留上一个实例的翻译。
 
@@ -298,9 +295,9 @@ Host的类型化调用核心等同于 `val input = definition.executeParam; val 
 
 **必要验收。** 原 SDK ABI及真实 Diagnose Android/JVM 构建确认两个静态字段进入最终 plugin.conf；仅新增 Diagnose 实际 Host/页面链用例，检查列举无后端构造、静态候选名／描述、选中后实例本地化、语言切换和空白文本回退、未选项继续静态、退出／刷新及精确捕获来源不回读新版。检查受影响选择器与首页双主题展示，不启动攻击或重复旧测试。实现和设备结果按原 Beads 记录，不能将接口或编译完成当作页面成功。
 
-Host声明的四个扩展点位于API的`org.lsposed.lsprivilege.plugin.api.host.extensionpoint`下，各自使用一个子包：`attack`、`resourcereader`、`exporter`、`pluginui`。每包包含扩展点声明及其专用DTO和合同：attack目标删除AttackSession，保留AttackStatus/Kind、AttackPhase、AttackUiScope、AttackInputException；exporter包含FrozenExportSource、ResourceExportView、ExportSink、ExportWriteResult。ResourceReader输入输出为插件泛型，PluginUi没有额外专用DTO，不造空类型。仅供多个Host扩展点共同使用的合同/DTO直接归入`host.extensionpoint`：ProviderDefinition、ResourceProvider、ResourceProviderScope服务于后端和它声明的Provider扩展点，位于该根包；不能仅因“多处使用”就放回公共API。通用注解、Context、Container，以及可脱离Host扩展点独立使用的Resource/Artifact能力保持公共API，不按传递引用复制进各点。扩展点ID不变，不保留旧包别名或重复注册。
+Host声明的四个扩展点位于API的`org.lsposed.lsprivilege.plugin.api.host.extensionpoint`下，各自使用一个子包：`attack`、`resourcereader`、`exporter`、`pluginui`。每包包含扩展点声明及其专用DTO和合同：attack目标删除AttackSession、AttackUiScope；保留AttackStatus/Kind和AttackInputException。AttackPhase不再作为插件UI输入，Host内部运行阶段仍沿现有控制器使用，不为本次简化新建或复制状态枚举；exporter包含FrozenExportSource、ResourceExportView、ExportSink、ExportWriteResult。ResourceReader输入输出为插件泛型，PluginUi没有额外专用DTO，不造空类型。仅供多个Host扩展点共同使用的合同/DTO直接归入`host.extensionpoint`：ProviderDefinition、ResourceProvider、ResourceProviderScope服务于后端和它声明的Provider扩展点，位于该根包；不能仅因“多处使用”就放回公共API。通用注解、Context、Container，以及可脱离Host扩展点独立使用的Resource/Artifact能力保持公共API，不按传递引用复制进各点。扩展点ID不变，不保留旧包别名或重复注册。
 
-**后端自身提供 Compose 内容（最新目标）。** 原lsprivilege.attack贡献同时提供ConfigurationContent()与Content(scope)，无独立UI贡献、profile或模板注册。API只依赖与Host一致的Compose runtime／编译插件，不引入主题控件。原AttackUiProfile、关联ID与第二选择链继续删除；PluginUi工具／设置页不受影响。页面与主题切换复用同一准备实例及冻结材料，Compose effect随页面结束，不拥有运行关闭权；执行与终结由原Host owner管理。此段取代旧的“创建session再渲染”及“Content自行判断Idle显示配置”目标。
+**后端自身提供 Compose 内容（最新目标）。** 原lsprivilege.attack贡献同时提供ConfigurationContent()与Content()，无独立UI贡献、profile或模板注册。API只依赖与Host一致的Compose runtime／编译插件，不引入主题控件。原AttackUiProfile、关联ID与第二选择链继续删除；PluginUi工具／设置页不受影响。页面与主题切换复用同一准备实例及冻结材料，Compose effect随页面结束，不拥有运行关闭权；执行与终结由原Host owner管理。此段取代旧的“创建session再渲染”及“Content自行判断Idle显示配置”目标。
 
 **身份展示最新裁定。** 包名只在对象详情页展示。当前活跃的后端选择器、UI配置选择器、插件列表／Action、仓库卡片及保存下载摘要不再拼接包名；版本和正常名称可保留。名称缺失不能改显示完整 declaration ID／PluginReleaseIdentity，以插件名称或本地化通用标签回退。内部 exactRef、查询键、搜索能力和身份判定不改，不能以隐藏包名为由合并不同对象。安装助理和冲突页继续暂停，本次不编辑其生产布局；它们此前“包名默认可见”的设计约束被此最新裁定取代，恢复实施时再应用。详情页的完整身份与必要技术错误详情保留，不对作者自有正文做字符串黑名单替换。
 
