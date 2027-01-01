@@ -99,14 +99,13 @@ data class NavigationBadge(
 /** Shared destination model rendered by both Material and Miuix navigation chrome. */
 enum class MainNavigationDestination(
     val label: StringResource,
-    val materialSelectedIcon: ImageVector,
-    val materialUnselectedIcon: ImageVector,
-    val miuixIcon: ImageVector,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
 ) {
-    Home(Res.string.home, ProjectIcons.Filled.Home.material, ProjectIcons.Outlined.Home.material, ProjectIcons.Rounded.Cottage.material),
-    Backend(Res.string.paths, ProjectIcons.Filled.PlayArrow.material, ProjectIcons.Outlined.PlayArrow.material, ProjectIcons.Rounded.PlayArrow.miuix),
-    Plugins(Res.string.plugins, ProjectIcons.Filled.Extension.material, ProjectIcons.Filled.Extension.material, ProjectIcons.Filled.Extension.miuix),
-    Settings(Res.string.settings, ProjectIcons.Filled.Settings.material, ProjectIcons.Outlined.Settings.material, ProjectIcons.Rounded.Settings.material),
+    Home(Res.string.home, ProjectIcons.Filled.Home.material, ProjectIcons.Outlined.Home.material),
+    Backend(Res.string.paths, ProjectIcons.Filled.PlayArrow.material, ProjectIcons.Outlined.PlayArrow.material),
+    Plugins(Res.string.plugins, ProjectIcons.Filled.Extension.material, ProjectIcons.Outlined.Extension.material),
+    Settings(Res.string.settings, ProjectIcons.Filled.Settings.material, ProjectIcons.Outlined.Settings.material),
 }
 
 internal enum class BadgeTone { Alert, Accent }

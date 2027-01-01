@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.DisplaySettings as MaterialFilledD
 import androidx.compose.material.icons.filled.DragHandle as MaterialFilledDragHandle
 import androidx.compose.material.icons.filled.Edit as MaterialFilledEdit
 import androidx.compose.material.icons.filled.Extension as MaterialFilledExtension
+import androidx.compose.material.icons.outlined.Extension as MaterialOutlinedExtension
 import androidx.compose.material.icons.filled.Folder as MaterialFilledFolder
 import androidx.compose.material.icons.filled.Home as MaterialFilledHome
 import androidx.compose.material.icons.filled.HourglassEmpty as MaterialFilledHourglassEmpty
@@ -294,6 +295,7 @@ object Icons {
 
     /** Project pairs for the Material Outlined namespace. */
     object Outlined {
+        val Extension: IconPair = pair(material = MaterialIcons.Outlined.MaterialOutlinedExtension)
         /** @return Project pair for Home in the Material Outlined variant. */
         val Home: IconPair = pair(material = MaterialIcons.Outlined.MaterialOutlinedHome, miuix = MiuixIcons.Symbol.MiuixHome.toImageVector())
         /** @return Project pair for PlayArrow in the Material Outlined variant. */

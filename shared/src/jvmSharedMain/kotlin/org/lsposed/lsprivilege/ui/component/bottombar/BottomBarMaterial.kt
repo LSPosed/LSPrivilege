@@ -50,7 +50,7 @@ fun BottomBarMaterial(
                 },
                 icon = {
                     NavigationIconWithBadge(
-                        icon = if (selected) destination.materialSelectedIcon else destination.materialUnselectedIcon,
+                        icon = if (selected) destination.selectedIcon else destination.unselectedIcon,
                         contentDescription = stringResource(destination.label),
                         badge = badgeFor(index, navigationBadge),
                     )

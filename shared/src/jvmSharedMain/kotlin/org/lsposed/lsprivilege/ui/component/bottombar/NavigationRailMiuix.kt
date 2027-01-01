@@ -132,7 +132,7 @@ fun NavigationRailMiuix(
         GlassNavigationRail(
             items = destinations.take(pageCount).mapIndexed { index, destination ->
                 GlassNavigationItem(
-                    icon = destination.miuixIcon,
+                    icon = if (mainState.selectedPage == index) destination.selectedIcon else destination.unselectedIcon,
                     label = stringResource(destination.label),
                     badge = navigationBadgeFor(index, navigationBadge),
                 )

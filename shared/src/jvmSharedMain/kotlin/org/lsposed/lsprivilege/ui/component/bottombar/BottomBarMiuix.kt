@@ -47,10 +47,10 @@ fun BottomBarMiuix(
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
 
-    val items = destinations.take(pageCount).map { destination ->
+    val items = destinations.take(pageCount).mapIndexed { index, destination ->
         NavigationItem(
             label = stringResource(destination.label),
-            icon = destination.miuixIcon,
+            icon = if (mainState.selectedPage == index) destination.selectedIcon else destination.unselectedIcon,
         )
     }
     if (!enableFloatingBottomBar) {
