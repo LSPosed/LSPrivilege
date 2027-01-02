@@ -1028,7 +1028,7 @@ internal fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiS
                     else -> mainDescription.target.platform
                 }
                 ManagedPluginUi(
-                    key = coordinate.toString(),
+                    key = org.lsposed.lsprivilege.plugin.host.installationKey(identity),
                     identity = pluginIdentity,
                     name = presentation.displayName ?: coordinate.id,
                     versionName = presentation.versionName ?: coordinate.versionCode.toString(),

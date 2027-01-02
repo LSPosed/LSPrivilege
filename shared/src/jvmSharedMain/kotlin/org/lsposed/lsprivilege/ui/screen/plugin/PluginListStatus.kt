@@ -37,11 +37,11 @@ internal fun PluginListStatus(content: PluginPageContent, searching: Boolean, mo
         val detail = when (content) {
             is PluginPageContent.Unavailable -> content.reason
             PluginPageContent.Loading -> null
-            is PluginPageContent.Ready -> stringResource(when {
-                searching -> Res.string.plugins_search_hint
-                count > 0 -> Res.string.plugins_none_available_hint
-                else -> Res.string.plugins_empty_hint
-            })
+            is PluginPageContent.Ready -> when {
+                searching -> stringResource(Res.string.plugins_search_hint)
+                count > 0 -> null
+                else -> stringResource(Res.string.plugins_empty_hint)
+            }
         }
         CenteredListState(stringResource(message), content is PluginPageContent.Loading,
             Modifier.weight(1f).testTag("plugin.list.status"), detail)

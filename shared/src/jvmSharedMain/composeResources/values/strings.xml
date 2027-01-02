@@ -987,7 +987,6 @@
     <string name="plugins_search_hint">Try another name or package name</string>
     <string name="plugins_empty_hint">Use the install button to add a plugin</string>
     <string name="plugins_none_available">No plugins available</string>
-    <string name="plugins_none_available_hint">Tap the notice above to see why</string>
     <string name="plugin_more_options">More options</string>
     <plurals name="plugins_load_issues_count">
         <item quantity="one">%1$d plugin package could not be loaded</item>
