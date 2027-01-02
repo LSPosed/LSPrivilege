@@ -231,7 +231,7 @@ Host 在自己的 Composition 中读取已选实例的 name／description；插�
 
 **作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“插件级Context与无参PluginEnv”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力保留；Host 捕获选中 definition 与一次读取的 T，通过普通 lambda 在 worker 执行，原 App 实例继续供 UI 使用。未标注字段只修改 worker 副本，App 业务状态通过 @Container.Callback 原实例方法更新，不假装共享内存。
 
-**插件级Context与无参PluginEnv（用户已批准实施）。** 入口统一命名为`PluginEnv`，不保留旧名别名或转发包装。 同一捕获环境、同一隔离域、同一精确插件共用一个Context；不同Operation／contribution不再创建独立Host环境。插件身份直接采用 plugin.conf 的 release 声明（group／artifact 即 id／version／variant）；外层分发 ZIP 和内容摘要均不参与身份，不按显示名或 versionName 判断。同一插件的不同模块共用插件级Context；模块来源仍精确保留。删除发布项级configuration及选择记录：后端业务配置归实例，其他业务配置由作者自行持有或存入原Settings／Storage；不另建插件配置JSON管理协议。合同选择键缩为域＋精确请求插件＋合同，必要时保留现有精确provider限定；同插件各入口共用该选择，不因选择入口不同变更Context。旧按caller发布项选择和传binding／owner的候选被本节取代。
+**插件级Context与无参PluginEnv（用户已批准实施）。** 入口统一命名为`PluginEnv`，不保留旧名别名或转发包装。 同一捕获环境、同一隔离域、同一精确插件共用一个Context；不同Operation／contribution不再创建独立Host环境。插件完整身份按下文最新决定采用 authorPackage／groupPackage／id／versionCode／contractHash 五项；三个命名层级独立，外层分发 ZIP、JAR 摘要和平台 target 不参与身份，不按显示名或 versionName 判断。同一插件的不同模块共用插件级Context；模块来源仍精确保留。删除发布项级configuration及选择记录：后端业务配置归实例，其他业务配置由作者自行持有或存入原Settings／Storage；不另建插件配置JSON管理协议。合同选择键缩为域＋精确请求插件＋合同，必要时保留现有精确provider限定；同插件各入口共用该选择，不因选择入口不同变更Context。旧按caller发布项选择和传binding／owner的候选被本节取代。
 
 **保留按入口检查。** 发布项和方法仍用于声明身份、构造依赖、引用事实及prepareEntry，不把这些精确元数据删除。检查本次入口实际需要的合同，读取插件级统一选择；不把插件所有入口的依赖并成强制启动条件。动态resolve走同一冻结插件选择，缺失／歧义仍沿原Host准备／选择流程；未使用合同不提前拦其他功能。不同入口的实际类型要求分别核验，一个入口不兼容不制造另一套Context或静默重选。跨插件仍各用自己的选择，依赖插件代码不会因被别的插件调用就取得调用者Context。旧持久记录若同插件同合同存在不同选择，不能取第一条或静默覆盖，需沿原选择入口提示重新选择；过时发布项配置不自动搬成插件业务配置。
 
@@ -241,19 +241,64 @@ SDK在每个使用Host能力的代码模块生成一个很薄的PluginEnv入口�
 
 入口getter以自身PluginEnv::class.java.classLoader为固定锚点，经共享SDK内部的小接口访问该loader绑定的原runtime和所属精确插件。该接口由现有Android/JVM loader实现，替代而非并列建立全局查找表；不能引用Host实现类到插件工件。Host在原runtime中把Context创建从publication收缩为精确插件，原位复用现有Context服务创建职责，不新增manager。getter不保存第二份可切换静态Context，也不触发候选业务构造。loader所属插件来自捕获模块图，不从线程或调用栈推断。
 
-**清单身份与捕获材料分离（用户纠正并批准继续实施）。** 用户明确“安装包里面有多少插件和运行时不能有任何关系”“A和B的概念在安装后被抹除”，并进一步裁定“不要用sha256确定身份”“用conf”。此前 archive 身份、同包依赖优先及 release＋内容摘要身份方案均被取代。插件身份直接使用唯一 plugin.conf 既有 release 字段：group／artifact（SDK id）／version／variant；模块在其下由 conf module id 标识，Operation／contribution 沿既有声明 id 标识。presentation.versionCode 仍用于升级／降级比较，versionName 只用于展示；不新增身份字段，不计算 conf hash 充当身份。摘要只验证具体材料，不参与插件／模块相等性、候选数量、Context 归属或保存的逻辑选择。
+**三层命名、数值版本与合同摘要（用户最新裁定；本段取代旧身份方案，设计待定点审查，实现／验证待完成）。** 作者包名 `authorPackage`、插件组包名 `groupPackage`、插件本地 `id` 是三个独立字段；完整插件标识为五元组 `(authorPackage, groupPackage, id, versionCode: Long, contractHash)`。作者包名不是展示作者名；插件组不是旧 Maven group 的别名；本地 id 不包含隐含作者／组，不从两个字段拼接后再反拆。三个字段分别校验包名／本地标识并精确比较，不要求作者包名和组包名互为前缀。例：`("dev.alice", "org.ghostlock.diagnostics", "probe", 42, H)` 与 `("dev.alice.org", "ghostlock.diagnostics", "probe", 42, H)` 不同，不能因拼接字符串相同而合并。
 
-安装后，原安装提交入口为每个 conf 身份确定当前采用的已验证产物，管理快照、候选与新捕获统一消费这一结果。同一声明身份的新产物沿原替换提交接管当前材料，不作为第二个插件并存；不同 conf 版本／variant 仍保持多版本能力。同一批给出同声明身份的不同产物时不得靠遍历顺序、摘要大小或时间排序偷偷挑选，沿原安装检查报告冲突。相同产物从多个运输包重复带入只形成一个插件，普通重复导入不新增候选或改写原选择。实现将“当前采用哪份物理材料”的事实放在原安装／发布职责中，与原提交锁、并发修订检查和启用／撤出处理衔接，不另建管理器或生命周期机制；某 ZIP 仍保存旧文件不代表该旧文件仍是一个当前插件。
+`versionCode` 是唯一作者输入的有符号64位整数版本，进入完整身份并沿原规则用于同一三层命名下的升级／降级比较；不再以旧 release.version 字符串排序或把它当第二个运行版本。现有展示模型若仍有 versionCode 属性，只投影同一值，不允许 presentation 再声明另一份数值。`versionName` 仅显示，可使用 `"1.2.0"`；缺省显示数值版本的十进制文本。`contractHash` 由工具生成，作者不手填或覆盖。旧 release 的 group／artifact／version／variant、Gradle GAV 和 target 不能替代这五项；平台及 ABI／minimumApi／minimumJava／构建 variant 仍是材料适配事实，不加第六个身份字段。
 
-例如 A.zip 含 X，B.zip 含 X 和 Y：运行时只有按 conf 标识的 X、Y，X 与 Y 的可访问关系只由插件依赖／合同和域决定，没有同包优先。依赖声明已有 release、请求模块集合与精确材料校验事实；身份按 release／模块声明匹配，材料校验仍检查本次指定产物是否满足原依赖，不因身份改为 conf 而放宽 Class 或二进制兼容检查。缺失或真正不兼容沿原 Host 准备错误处理，不将运输来源重复变成歧义，不把材料依赖自动变成业务 eligible，按入口检查不变。
+模块逻辑身份为完整插件标识＋conf module id；Operation、extension point、contribution 保留模块下既有声明和精确发布定位，逻辑选择不带材料摘要。既有 implementation FQN／factory／publicationId 仍可作为原声明和捕获中的入口定位事实，但不进入 contractHash，也不因此产生另一个插件身份；原来同插件同合同的多个发布项及其 Host 精确选择仍保留，不借本次摘要设计新增“一合同只准一个实现”的限制。PluginIdentity／InstalledFeatureIdentity／ModuleIdentity／ExactRef、安装管理项、域可见集、选择、shortcut 与 Container 服务来源都原位承接相同五项插件身份，不保留一条经 module 或 action 派生材料摘要重新分叉插件的路径。模块移动若改变公开声明的逻辑 module id，属于公开入口变化；仅移动物理代码根不是。
 
-同一捕获环境、域和 conf 插件共享 Context；manifest／PluginInfo、发布引用及保存选择使用相同声明身份。模块材料的长度、摘要、路径及资源 revision 继续作为原读取／校验事实保留，不能通过 ModuleIdentity 或 ExactRef 的相等性间接恢复 hash 插件身份。files／localization 只聚合本次所选完整插件的模块；同声明的新旧材料不跨捕获混合。原共享 API 实际 Class 核验、Callback 原实例绑定和资源冻结规则保留，不凭同声明身份把旧 Class／资源替换成新的。
+**合同叶子来自现有支持的公开投影。** 已核对 KSP `DeclarationProjectionWriter`／`CanonicalOperationSignatures` 与 SDK-core `OperationClassProjection`／`OperationContractMetadata`：声明、canonical callable 及 default 参数事实已有来源；SDK 在 D8 前也已有公开 API、关联 DTO 和 Kotlin Metadata 投影。现有 declarations.json／api.jar 整体均不是摘要输入：前者混入 publication 实现／展示字段，后者还含 operation-origins.json 的 producer 坐标与 sourceArtifactSha256。新增的只是从这些原事实中提取稳定合同分量，放在原生成链及唯一 plugin.conf 内，不新增作者清单、运行注册表或独立 ABI 工程。
 
-捕获时固定当时选中的代码、资源、native、模块图及选择；之后不再查询当前安装映射。重新安装或撤出只改变后续捕获，旧对象和 worker 沿原 retention 使用旧材料。外层 ZIP、摘要和路径可以继续作为原安装校验、复制与物理保留载体，不必新建存储系统；它们不产生运行可见性边界。Container 服务身份改用 conf 声明，物理载体中的校验与输入定位事实另行保留，不能把所有摘要删除或改名后仍用于身份。
+合同投影以本插件已支持的公开 Operation（具体类／object／函数形式仍保留）、extension point 及 contribution 的对外声明为根，按下列边界形成叶子：
 
-旧持久身份中已有 release 声明的部分直接恢复为 conf 身份，无需再从旧 ZIP 摘要反推插件。旧记录冲突沿原诊断／选择通路处理，不静默覆盖；先前为内容摘要身份临时新增的来源反查、悬空来源映射字段若已无消费者，原位删除。旧存储里同一 conf 对应多份不同材料时，只能沿原安装检查确定当前产物，不能伪造历史提交顺序或随机选择。Settings／Storage 同域同插件共用数据与 Resource 原规则保持，不恢复插件数据迁移框架。
+| 纳入规范合同 | 明确排除 |
+| --- | --- |
+| 逻辑 module id、声明 kind／id；contribution 对应的目标合同 kind／id／类型；extension point 的 SINGLE／MULTIPLE | implementation／declaredProductType 的具体实现来源、definitionProvider、原物理 publicationId、class／object／factory 实例化方式和构造注入依赖 |
+| 原公开 callable 的名称及映射名、参数顺序与类型、返回类型、可空性、泛型／bounds、receiver／context、vararg、suspend、可见性；默认参数存在及位置；原声明允许的执行域 | 方法／getter／构造体、默认参数表达式或执行结果、私有状态、未进入公开合同的 helper、静态初始化和运行日志 |
+| 既有 API 投影中本插件拥有且被公开签名引用的 DTO／接口／枚举形状：类型名、公开／protected 成员、构造签名、属性、类型关系及原已支持的语言／数据映射注解；ResourceReader 已投影的 key／value 类型及 schema | DTO／serializer 的实现体、仅因运行打包需要同装的辅助代码；任意第三方库完整 ABI 或整个 class 文件；不依赖 MethodNode／Metadata／KSType 的原始字节序或 toString() |
+| 外部合同／签名类型按既有声明类型与合同标识记录其引用；实际共享 Class 与类型兼容仍由原准备链核验 | resolved component/buildPath/projectPath、JAR／ZIP／编译输入摘要、producer/origin、材料路径、代码根顺序、native／ABI／target、资源／Artifact清单及原bytes、本地化、图标、展示作者／描述／versionName、时间戳 |
 
-必要验证仍限真实 Diagnose：跨包 X／Y 可访问、重复来源不增加插件或 Context、同 conf 替换后新捕获用新产物而旧捕获继续晚读旧材料、不同 conf 版本继续并存。复用实际失败的多版本 Container 用例并补受身份改变直接影响的断言，不另建资格工程；先前通过的静态入口和 Callback 证据不泛化成此身份链已通过。
+具体 Operation 的 canonical 对外类型名本来就是调用合同，不能因它来自作者类而删掉；被投影出去的 `__Implementation`、contribution 的具体实现名及 factory 则不纳入。一个 DTO 只改变方法体而公开形状不变时叶子不变；改变公开属性类型／可空性、成员签名或数据映射时叶子变化。外部类型仍按当前支持的合同引用建模，不把本次扩大为任意依赖 ABI 的传递证明。纯资源插件采用同一规范定义的空公开合同投影，不以资源 bytes 补出一个“合同”。
+
+KSP 的 `canonical-callable-v1` 目前会把部分泛型／context／属性记为 UNAVAILABLE，不能把这些标记、诊断文本或空字符串当作相同完整合同。对 SDK 已支持并已生成公开 API 的这些形态，在原 SDK-core 中复用结构化签名与 Kotlin Metadata 事实完成同一规范投影；不取消原 generic／具体类调用体验，也不顺手支持此前未承诺的全部 ABI。真正未映射的合同部分具名报告生成缺口，不能静默略去后签发完整 contractHash；其解决范围是本批已有支持输入，新增语言形态仍沿原能力边界处理。hash 相同也不是行为等价、二进制可赋值或升级安全证明，Host 实际 Class／合同检查不被摘要替代。
+
+**规范化和聚合边界。** 原 SDK-core 在同一次公开合同生成中形成规范叶子，Android D8／JVM 打包前共同消费；Hash 输入不含平台名称，同一合同的 Android／JVM 必须得到相同叶子和摘要，若公开合同本身不同则摘要可不同。算法有明确规范版本，属于 contractHash 编码协议，不成为插件身份的另一维。叶子使用结构化记录，不用未转义的字符串拼接：字段按固定规范顺序、字符串按精确 UTF-8 编码、布尔／null／整数按规范形式编码；声明与类型集合按逻辑 module／kind／id／规范类型／签名排序，同合同事实及其合法重载集合一致归并，真正重复冲突沿原规则处理，不按实现遍历顺序选一条；集合型域／接口等排序去重；参数、type argument、tuple／构造参数等语义有序序列保留顺序。不把 class 文件、JAR entry、JSON map 插入或 KSP 遍历顺序当成合同。
+
+**用户已批准合同级 Merkle 聚合。** 一项受支持的公开 Operation／extension point／contribution 合同声明形成一个叶子，包含该声明的规范签名和按现有投影取得的关联公开类型／ResourceReader schema；不为每个方法、资源文件或 class 创建一棵树。叶子稳定键为有明确字段边界的 `(moduleId, declarationKind, declarationId, targetContractKind, targetContractId, canonicalContractType)`，非 contribution 的目标字段取自身合同；其中类型是原公开合同类型，不是实现类。多个发布项指向同一合同叶子时归并其原规范合同／合法重载事实，不按实现 FQN 增加叶子；形状冲突保留原诊断语义，不发明新准入限制。叶内关联类型按规范类型名排序，引用以类型标识表达，循环 DTO 不递归展开为无限文本。
+
+聚合直接采用 [RFC 9162 §2.1.1](https://www.rfc-editor.org/rfc/rfc9162.html#section-2.1.1) 的 SHA-256 域分隔和树形：`H = SHA-256`；空合同集合根为 `H(空字节串)`；单叶为 `H(0x00 || canonicalLeafBytes)`；多个叶子按稳定键的 UTF-8 字节序排序后，在严格小于叶数的最大2次幂处分为左右两段，内部节点为 `H(0x01 || leftRoot || rightRoot)`。奇数末叶不复制填充。`canonicalLeafBytes` 是带规范版本的、对象字段名按 UTF-8 字节序排列且无空白的 UTF-8 JSON 记录；字符串用 JSON 标准转义的唯一写法（引号／反斜杠、控制字符用固定小写 `\u00xx`，其余字符原样 UTF-8），不将显示字符串或任意 map 输出直接加入树。叶子正文包含其稳定键，不能因排序外置而丢失合同标识。
+
+根以64个小写十六进制字符写入唯一 plugin.conf 的 `identity.contractHash`；合同投影规范版本作为生成格式事实参与每个叶子的编码，包格式门固定其含义，不成为第六个插件身份字段。未来更换规范不能静默重算已发布标识。SDK 自动生成，Host 在原描述读取处从同一规范合同事实重算核对；哈希／树的纯运算不依赖 Gradle、编译器运行时或业务实例。只复用此树形与域分隔，不引入 CT 的日志、签名体系、proof、树数据库、增量缓存或新 manager。相同合同的 Android／JVM 消费同一 D8 前叶子规范，不将 target 或 producer/sourceDigest 混入根；不使用 API JAR／整份 conf／资源包摘要代替合同根。
+
+**唯一 SDK 入口的原位适配。** 保留 `org.lsposed.lsprivilege.plugin-sdk`／`lsprivilegePlugin` 和构建系统无关的 sdk-core，作者写四项，工具生成第五项：
+
+```kotlin
+lsprivilegePlugin {
+    authorPackage = "dev.alice"
+    groupPackage = "org.ghostlock.diagnostics"
+    id = "probe"
+    versionCode = 42L
+    presentation {
+        versionName = "1.2.0"
+        author = "Alice"              // 展示名，不是 authorPackage
+        description = "Local diagnostic operations"
+    }
+}
+```
+
+最终唯一 conf 的身份段为 `identity: { authorPackage, groupPackage, id, versionCode, contractHash }`；`target`、模块材料、展示和运输坐标在身份段之外。三个命名字段与 Long 值经原适配传给核心 identity 输入；同一生成结果写入 producer marker、引用产物与最终 plugin.conf，不在 Gradle 和核心各自算 hash。`PluginBundleBuilder`／`OperationReferenceArtifacts` 的旧 releaseJson 原位换为这四项声明输入；公开合同生成结束后添自动 contractHash。Maven／Gradle GAV 继续作为标准组件／运输坐标，通过原 producer marker 明确关联完整插件标识，不再从 project.group 或 artifact 名猜三层身份，也不将 authorPackage 与 groupPackage 的拼接冒充唯一命名空间；作者不需要在另一套 plugin manifest 重复填写身份。默认发布文件路径在原适配中按显式字段无歧义编码，既有 KMP target publication 映射保留。非 Gradle 接入提供同样 identity 结构和原源码／模块／已解析依赖事实，不依赖 Gradle Project 或 task。
+
+生成 PluginEnv 包名使用三个独立命名字段和逻辑 module id，保持边界及现有可读／无碰撞转义，不把 versionCode／待生成的 contractHash 放进源码包名；因此合同生成不依赖自己的摘要，两个完整身份的同名入口仍由原 loader 隔离。普通作者继续只导入本代码模块 PluginEnv，class／object 自选，无新 Context 注入或手工注册。
+
+**安装、平台材料与冻结。** 原安装状态／提交入口以完整五元组为键确定当前采用的已验证物理产物，管理快照、候选与新捕获消费这一权威。五项完全一致时只允许不安装或沿原替换入口接管当前材料，不能作为两个插件并行；同 bytes 从不同 ZIP 重复带入也不增加插件／Context。五元组不同可以作为不同完整身份按原域及选择规则管理；同三层命名且 versionCode 相同而 contractHash 不同，显示为同版本不同合同，不伪称升级或自动选一份。合同兼容依旧逐合同／实际 Class 检查，不以整个插件 hash 不等直接判断不兼容。
+
+原 `FeatureManagementState` 材料 locator、检查后提交的 revision 比较和 installed／withdrawn 处理继续承接当前材料事实，不新增 manager／账本；材料长度、校验摘要、路径、签名及来源仍严格核验，但不参加逻辑身份。target 在原材料适配处决定是否能在当前 Host 使用；即便同一完整身份有 Android／JVM 材料，也不显示两个逻辑插件或以 target 建两份业务选择。当前 Host 选择适用材料后固定进图，多个适用且不同的产物仍经原安装替换处理，不靠发现顺序／摘要大小／安装时间选第一份。
+
+同一捕获、域和完整身份共用 Context；manifest／PluginInfo／选择／Resource 来源均使用这五项，模块再加逻辑 id。files／localization 只聚合本次指定完整产物的模块，不混合同一身份在不同捕获中的新旧材料。捕获后固定当时的代码、资源、native、模块图、服务路径和选择，不回读当前安装映射；替换、禁用和撤出只影响后续捕获。旧普通对象与 worker 继续保留原 Class、原材料与原资源 revision，物理保留仍沿原 retention；不能因为五项身份相同就把旧 Class 或普通引用换成新代码。Settings／Storage 按原数据 family 规则共用普通数据，不承诺把旧对象的业务数据值冻结。
+
+**旧记录与本批切换边界。** 旧 release 或旧 GAV 不能证明新增 authorPackage／groupPackage／自动合同摘要。缺任一项的旧包应在原安装诊断中明确要求用新 SDK 重建，不假造缺省作者／组，不从展示 author、Maven group、包路径或 ZIP 来源反推。原安装／域／选择／shortcut／资源来源记录保留其原字段与原数据；只有重建产物具备五项且已有明确对应关系时才按原修改入口写新身份，无法精确对应的条目保持具名不可用，不能清空整个 state、丢弃资源原内容或自动重绑到“看起来相同”的插件。临时未提交方案的 contentSha 身份及来源反查机制不作为兼容格式维护。开发期 SDK 包格式在原格式门升级并要求重建，不并列读写两套 plugin.conf。
+
+本批实现仍需完成原 API／Host／SDK／真实 bundled 作者／管理消费者与冻结 wire 的同步切换，然后清除旧运行 release 身份与摘要参与逻辑等价的入口；物理校验和旧数据原内容读取继续保留。当前源码 WIP 和此前仅针对旧身份通过的编译／JVM／设备证据，都不证明本五元组与新 contractHash 已完成。必要验证限原真实 Diagnose：三层中任一字段分别不同不合并；改变实现体／资源／展示／打包顺序 hash 不变，改变受支持公开签名或 contribution 合同 hash 改变；同合同 Android／JVM 相同；相同完整身份只替换／不安装、不同完整身份按域并存；替换后新捕获用新材料、旧捕获跨线程及 worker 晚读原材料。继续复用原用例，不另建资格工程，不重跑无影响 Callback／native 矩阵。
 
 **生成与引用事实同步。** 原SDK入口分析需识别生成PluginEnv.context.operations／extensions与旧Context访问的等价性，继续记录所属发布项／方法的实际引用，不能因全局getter而全部标为unknown或提前要求插件全部依赖。使用唯一生成包名时，业务编译前先提供薄入口，API引用产物不递归收入它。普通依赖库不自动附会调用者插件身份：访问入口属于编译时引用的模块；第三方通用库需要Host服务时由业务显式调用／传普通参数，不做隐式caller替换。
 
@@ -716,7 +761,7 @@ symlink首次接线native-closure-symlink-diagnose.log SUCCESS7s且configuration
 
 **发布边界。** 每个独立发布单元一个自动生成的plugin.conf；同release多模块用模块表。独立发布单元保留各自坐标、variant、不可变内容身份及描述；组合分发携带或引用它们，不复制完整内部声明。嵌入普通JAR仍是所属模块代码根。data-only可无代码，资源、所有ABI及未知用途原bytes保留。根描述可记录内部工件摘要，最终外层ZIP摘要由catalog／安装身份持有，禁止摘要自引用。
 
-**唯一作者入口（2026-12-29用户批准补正，KMP/native责任按最新决定取代嵌套AGP方案）。** org.lsposed.lsprivilege.plugin-sdk继续为唯一SDK，实现在plugin-devel。作者在 `lsprivilegePlugin` 中声明group/id/version；group/version使用Gradle Project的同一值，id同源生成Maven publication、producer marker、plugin.conf与分发路径，不要求外层再写坐标。平台目标、source sets、依赖及Android minSdk使用标准 `kotlin { android { ... } }` 配置，SDK不新增targets、工具链或嵌套android DSL，不默认强加普通AGP目标。默认namespace由身份推导，显式标准配置仍有效。Android优先，Desktop actual后补；JVM target不意味着支持所有桌面native平台。实际打包minSdk只读Android目标/variant，不保留SDK第二份覆盖。标准KMP的root/target发布保持其组件映射，插件身份不能覆盖各target的独立Maven坐标；打包描述通过实际组件、variant和producer marker关联，不猜文件名或后缀。作者仍使用正常dependencies、data/content和业务注解，不另写MF、Feature、Repository或运行图。
+**唯一作者入口（2026-12-29用户批准补正，KMP/native责任按最新决定取代嵌套AGP方案）。** org.lsposed.lsprivilege.plugin-sdk继续为唯一SDK，实现在plugin-devel。作者身份输入以本设计“三层命名、数值版本与合同摘要”为准：authorPackage／groupPackage／id／versionCode，contractHash 自动生成；旧 group/id/version 与 Gradle Project 的同值绑定已被取代。标准 Maven publication、producer marker、plugin.conf 与分发路径沿原生成链接线，不从运输坐标反推新身份。平台目标、source sets、依赖及Android minSdk使用标准 `kotlin { android { ... } }` 配置，SDK不新增targets、工具链或嵌套android DSL，不默认强加普通AGP目标。默认namespace由身份推导，显式标准配置仍有效。Android优先，Desktop actual后补；JVM target不意味着支持所有桌面native平台。实际打包minSdk只读Android目标/variant，不保留SDK第二份覆盖。标准KMP的root/target发布保持其组件映射，插件身份不能覆盖各target的独立Maven坐标；打包描述通过实际组件、variant和producer marker关联，不猜文件名或后缀。作者仍使用正常dependencies、data/content和业务注解，不另写MF、Feature、Repository或运行图。
 
 **native编译与产物边界（用户已批准实施）。** CMake、Cargo/Rust、预编译或其它工具由插件作者选择和维护；SDK不配置编译命令、ABI编译矩阵或工具链。已进入标准AAR的 `jni/<abi>/*.so` 原样接收；自行构建产物通过标准Gradle任务输出Provider和平台的jniLibs输入接入，任务依赖随Provider传递，不扫整个build目录、不要求手动预构建、不另建native清单。真实bundled插件在各自构建脚本中保留已有CMake编译语义并接入标准Android产物，不在SDK增加统一native编译器或平行实现。SDK只从最终打包文件提取路径、摘要、ELF架构、SONAME和NEEDED，结合标准目标配置合成唯一plugin.conf；读取ELF仍复用LLVM工具，取得工具不等于替作者编译。目标归属来自平台产物，ELF用于核对而非推断Android/Linux全部兼容性。运行时dlopen、外部未打包库及动态路径无法完整推导，不宣称覆盖，也不因此限制插件自由。精确模块归属及完整材料保留规则沿用原模型，默认main仅适用于原默认模块；显式子模块归属不得被自动收集吞掉。未知用途bytes保持原行为。高级代码根仍在同一DSL承接原顺序与根语义。
 
@@ -736,7 +781,7 @@ native作者入口补正已提交`2e506411`：原打包任务直接消费带依�
 
 同ID同shape不等于同Class或同业务语义。共享API投影、唯一实际Class来源、递归签名闭包与isAssignableFrom仍由现有投影／固定图承担；必要事实并入统一模块描述，不能借删除code-space删掉投影算法，不能强制作者拆接口或同名合并私有类。动态访问需要的完整材料、caller持有普通对象、GC可达性、晚class/resource/native、Container冻结服务、原返回／异常／取消合同不变。缺失／冲突／必需事实不可解释时具名失败，不回读live或取第一候选。
 
-**身份与存储。** PluginIdentity.feature和ModuleIdentity.artifact目前暴露OSGi ID，须由项目身份值承接坐标、variant、发布／模块及精确归档区分；同坐标不同内容仍区分，不宣称所有公开类型零变化。稳定插件／模块family仍用于同域Settings／Storage跨版本共享，版本／摘要不重入data路径，Resource规则不变。描述变更不授权数据清空；在原持久管理记录适配身份，不建立双运行时。
+**身份与存储。** 本段原 OSGi／variant／精确归档及同坐标不同内容的身份表述已被上文“三层命名、数值版本与合同摘要”取代：运行插件采用五项完整身份，模块再加声明 id，材料差异只沿原替换与冻结链处理。稳定插件／模块family仍用于同域Settings／Storage跨版本共享，版本／摘要不重入data路径，Resource规则不变。描述变更不授权数据清空；在原持久管理记录适配身份，不建立双运行时。
 
 历史Feature发布、具体类及冻结资格保留原范围，不算统一描述通过。只用原真实bundled、Diagnose、外部SDK与Host／worker入口完成补正，不新建安装器、loader或资格工程。
 
