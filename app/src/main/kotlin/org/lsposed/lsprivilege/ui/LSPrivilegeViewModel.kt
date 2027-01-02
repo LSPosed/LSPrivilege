@@ -155,6 +155,8 @@ class LSPrivilegeViewModel(
         if (code == 0) return
         val text = state.value.logLines.joinToString(separator = "") { it.text }
         val messageRes = when {
+            text.contains("trace buffer is still only") ||
+                text.contains("trace buffer size is not readable") -> R.string.run_hint_trace_buffer
             text.contains("is still parked") -> R.string.run_blocked_already_ran
             text.contains("ptimer page ids discovery failed") -> R.string.run_hint_tracefs
             text.contains("root manager handoff is unavailable") -> R.string.run_hint_manager
