@@ -141,7 +141,8 @@ class PluginManager(
         val candidates = prepared.inventory
         val installed = standardFeatureInstallations(before, management)
         val choices = choicesInput.map { choice ->
-            if (choice.replace == null && choice.target in installed) choice.copy(replace = choice.target) else choice
+            if (choice.replace == null && choice.target in installed && choice.target !in management.withdrawn)
+                choice.copy(replace = choice.target) else choice
         }
         val proposed = (before + candidates).distinctBy { it.archiveSha256 }
         val candidatePlugins = pluginInstallations(candidates, FeatureManagementState())

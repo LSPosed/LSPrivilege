@@ -161,21 +161,25 @@ fun PluginInstallationScreen(detail: String? = null) {
                                 owner.updatePluginInstallationSelection(selection.copy(selected = it))
                             }
                             val old = candidate.existing.singleOrNull { it.key == selection.replaceKey }
+                            val exact = candidate.existing.singleOrNull { it.key == candidate.key }
+                            val replacements = exact?.let { listOf(it) } ?: (listOf(null) + candidate.existing)
                             if (candidate.existing.isNotEmpty()) {
                                 SelectionField(
                                     grouped = true,
                                     enabled = !busy && selection.selected,
                                     title = stringResource(Res.string.install_operation),
-                                    items = listOf(stringResource(Res.string.install_keep_both)) + candidate.existing.map {
-                                        val version = "${it.versionName} (${it.versionCode})"
-                                        if (candidate.existing.count { other -> other.versionName == it.versionName && other.versionCode == it.versionCode } > 1)
-                                            "$version · ${it.key}" else version
+                                    items = replacements.map { previous ->
+                                        if (previous == null) stringResource(Res.string.install_keep_both) else {
+                                            val version = "${previous.versionName} (${previous.versionCode})"
+                                            if (candidate.existing.count { other -> other.versionName == previous.versionName && other.versionCode == previous.versionCode } > 1)
+                                                "$version · ${previous.key}" else version
+                                        }
                                     },
-                                    selectedIndex = candidate.existing.indexOfFirst { it.key == selection.replaceKey } + 1,
+                                    selectedIndex = replacements.indexOfFirst { it?.key == selection.replaceKey },
                                     placeholder = stringResource(Res.string.install_choose_previous),
                                     onSelect = { index -> owner.updatePluginInstallationSelection(selection.copy(
-                                        replaceKey = candidate.existing.getOrNull(index - 1)?.key,
-                                        enabled = candidate.existing.getOrNull(index - 1)?.enabled ?: candidate.bundled,
+                                        replaceKey = replacements.getOrNull(index)?.key,
+                                        enabled = replacements.getOrNull(index)?.enabled ?: candidate.bundled,
                                     )) },
                                 )
                                 PluginInformationContent {

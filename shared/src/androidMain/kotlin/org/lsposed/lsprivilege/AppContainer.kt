@@ -308,7 +308,8 @@ class AppContainer(
                     try {
                         val candidates = pluginHostBootstrap.installationCandidates(prepared)
                         val selections = candidates.map { candidate ->
-                            val replacement = candidate.existing.singleOrNull()
+                            val replacement = candidate.existing.singleOrNull { it.key == candidate.key }
+                                ?: candidate.existing.singleOrNull()
                             PluginInstallationSelection(candidate.key, !candidate.alreadyInstalled && !candidate.withdrawn,
                                 replacement?.key, replacement?.enabled ?: candidate.bundled)
                         }
@@ -563,7 +564,8 @@ class AppContainer(
                 installationPrompt = prepared to buildInfo.versionCode
                 installationState.value = PluginInstallationUiState(PluginInstallationPhase.Draft, candidates,
                     candidates.map { candidate ->
-                        val replacement = candidate.existing.singleOrNull()
+                        val replacement = candidate.existing.singleOrNull { it.key == candidate.key }
+                            ?: candidate.existing.singleOrNull()
                         PluginInstallationSelection(candidate.key, !candidate.alreadyInstalled && !candidate.withdrawn,
                             replacement?.key, replacement?.enabled ?: candidate.bundled)
                     })
