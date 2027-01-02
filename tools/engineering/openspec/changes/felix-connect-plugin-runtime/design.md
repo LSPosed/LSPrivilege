@@ -231,7 +231,7 @@ Host 在自己的 Composition 中读取已选实例的 name／description；插�
 
 **作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“插件级Context与无参PluginEnv”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力保留；Host 捕获选中 definition 与一次读取的 T，通过普通 lambda 在 worker 执行，原 App 实例继续供 UI 使用。未标注字段只修改 worker 副本，App 业务状态通过 @Container.Callback 原实例方法更新，不假装共享内存。
 
-**插件级Context与无参PluginEnv（用户已批准实施）。** 入口统一命名为`PluginEnv`，不保留旧名别名或转发包装。 同一捕获环境、同一隔离域、同一精确插件共用一个Context；不同Operation／contribution不再创建独立Host环境。精确插件按 release 身份与完整插件材料摘要确定，外层分发 ZIP 不参与运行身份；不按显示名、裸包名或 versionName 合并。同一插件的不同模块共用插件级Context；模块来源仍精确保留。删除发布项级configuration及选择记录：后端业务配置归实例，其他业务配置由作者自行持有或存入原Settings／Storage；不另建插件配置JSON管理协议。合同选择键缩为域＋精确请求插件＋合同，必要时保留现有精确provider限定；同插件各入口共用该选择，不因选择入口不同变更Context。旧按caller发布项选择和传binding／owner的候选被本节取代。
+**插件级Context与无参PluginEnv（用户已批准实施）。** 入口统一命名为`PluginEnv`，不保留旧名别名或转发包装。 同一捕获环境、同一隔离域、同一精确插件共用一个Context；不同Operation／contribution不再创建独立Host环境。插件身份直接采用 plugin.conf 的 release 声明（group／artifact 即 id／version／variant）；外层分发 ZIP 和内容摘要均不参与身份，不按显示名或 versionName 判断。同一插件的不同模块共用插件级Context；模块来源仍精确保留。删除发布项级configuration及选择记录：后端业务配置归实例，其他业务配置由作者自行持有或存入原Settings／Storage；不另建插件配置JSON管理协议。合同选择键缩为域＋精确请求插件＋合同，必要时保留现有精确provider限定；同插件各入口共用该选择，不因选择入口不同变更Context。旧按caller发布项选择和传binding／owner的候选被本节取代。
 
 **保留按入口检查。** 发布项和方法仍用于声明身份、构造依赖、引用事实及prepareEntry，不把这些精确元数据删除。检查本次入口实际需要的合同，读取插件级统一选择；不把插件所有入口的依赖并成强制启动条件。动态resolve走同一冻结插件选择，缺失／歧义仍沿原Host准备／选择流程；未使用合同不提前拦其他功能。不同入口的实际类型要求分别核验，一个入口不兼容不制造另一套Context或静默重选。跨插件仍各用自己的选择，依赖插件代码不会因被别的插件调用就取得调用者Context。旧持久记录若同插件同合同存在不同选择，不能取第一条或静默覆盖，需沿原选择入口提示重新选择；过时发布项配置不自动搬成插件业务配置。
 
@@ -241,15 +241,19 @@ SDK在每个使用Host能力的代码模块生成一个很薄的PluginEnv入口�
 
 入口getter以自身PluginEnv::class.java.classLoader为固定锚点，经共享SDK内部的小接口访问该loader绑定的原runtime和所属精确插件。该接口由现有Android/JVM loader实现，替代而非并列建立全局查找表；不能引用Host实现类到插件工件。Host在原runtime中把Context创建从publication收缩为精确插件，原位复用现有Context服务创建职责，不新增manager。getter不保存第二份可切换静态Context，也不触发候选业务构造。loader所属插件来自捕获模块图，不从线程或调用栈推断。
 
-**分发包与运行插件分离（用户纠正并批准继续实施）。** 用户明确：安装包包含几个插件与运行时无关，A／B 的包边界安装后抹除；A 带入的 X 可以调用 B 带入的 Y。此前“archive＋release 作为运行身份”“同 archive 依赖优先”和“多个外部 archive alias 即歧义”的设计被本节取代，待批提案撤回。运行身份为 release（group／id／version／variant）＋完整插件材料摘要；当前唯一 plugin.conf 位于每个完整插件 JAR，该 JAR 的精确摘要即可标识其所有模块、代码、内容和声明。相同 release 且相同材料摘要只形成一个插件节点，不因再次打包而增加候选、Context 或选择记录；同 release 不同内容、不同版本及不同捕获／隔离域仍按原边界区分。
+**清单身份与捕获材料分离（用户纠正并批准继续实施）。** 用户明确“安装包里面有多少插件和运行时不能有任何关系”“A和B的概念在安装后被抹除”，并进一步裁定“不要用sha256确定身份”“用conf”。此前 archive 身份、同包依赖优先及 release＋内容摘要身份方案均被取代。插件身份直接使用唯一 plugin.conf 既有 release 字段：group／artifact（SDK id）／version／variant；模块在其下由 conf module id 标识，Operation／contribution 沿既有声明 id 标识。presentation.versionCode 仍用于升级／降级比较，versionName 只用于展示；不新增身份字段，不计算 conf hash 充当身份。摘要只验证具体材料，不参与插件／模块相等性、候选数量、Context 归属或保存的逻辑选择。
 
-沿原安装与 Host 入口把相同插件材料归并，再构造声明、业务候选及运行图；依赖继续按已有 release＋artifactSha256＋完整模块集合定位，不增加作者声明、来源优先级或注册机制。相同材料从多个 ZIP 导入不是歧义，不把多个不完整材料拼成一个插件。不同实际实现之间的合同选择仍由原 Host 处理；代码材料依赖不自动变为业务 eligible，按入口检查也不变。同一隔离域中同一精确插件只保存一份启用／撤出及选择语义，不能因为另一运输包仍存在而重新出现已撤出的插件。
+安装后，原安装提交入口为每个 conf 身份确定当前采用的已验证产物，管理快照、候选与新捕获统一消费这一结果。同一声明身份的新产物沿原替换提交接管当前材料，不作为第二个插件并存；不同 conf 版本／variant 仍保持多版本能力。同一批给出同声明身份的不同产物时不得靠遍历顺序、摘要大小或时间排序偷偷挑选，沿原安装检查报告冲突。相同产物从多个运输包重复带入只形成一个插件，普通重复导入不新增候选或改写原选择。实现将“当前采用哪份物理材料”的事实放在原安装／发布职责中，与原提交锁、并发修订检查和启用／撤出处理衔接，不另建管理器或生命周期机制；某 ZIP 仍保存旧文件不代表该旧文件仍是一个当前插件。
 
-例如 A.zip 含 X，B.zip 含同字节 X 和 Y：运行图只有 X、Y，两个来源不会拆分 X 的 loader／Context；Y 引用 X 及 X 引用 Y 都只受精确依赖／合同和域可访问范围约束。模块定位继续沿原 release＋模块＋材料摘要，纯 API 摘要共享及实际 Class 核验保留。共享 Context、manifest／PluginInfo、files／localization、Resource owner、发布引用和冻结服务键使用同一材料身份，不能只改 Context 缓存却让其他消费者继续按 ZIP 区分。
+例如 A.zip 含 X，B.zip 含 X 和 Y：运行时只有按 conf 标识的 X、Y，X 与 Y 的可访问关系只由插件依赖／合同和域决定，没有同包优先。依赖声明已有 release、请求模块集合与精确材料校验事实；身份按 release／模块声明匹配，材料校验仍检查本次指定产物是否满足原依赖，不因身份改为 conf 而放宽 Class 或二进制兼容检查。缺失或真正不兼容沿原 Host 准备错误处理，不将运输来源重复变成歧义，不把材料依赖自动变成业务 eligible，按入口检查不变。
 
-外层归档摘要、文件路径和导入来源只作为原安装／材料读取与校验事实保留，不再充当插件身份。允许原存储和捕获复制链继续使用已校验归档作为物理内容载体，复用现有 retention，不因语义分离新建对象库或要求删除归档；选取某个相同材料的物理副本不影响运行结果。Container 固定精确插件材料、模块图、域及选择，worker 使用捕获载体恢复，不从当前库存重选。更新／撤出后旧对象、晚类／资源／native 继续由原保留链持有。旧持久记录在原读取入口按其精确来源定位对应插件材料，来源缺失或旧选择冲突沿现有诊断／重新选择处理，不静默丢弃记录，不恢复插件数据迁移框架；Settings／Storage 同域同插件共用数据与 Resource 原规则不变。
+同一捕获环境、域和 conf 插件共享 Context；manifest／PluginInfo、发布引用及保存选择使用相同声明身份。模块材料的长度、摘要、路径及资源 revision 继续作为原读取／校验事实保留，不能通过 ModuleIdentity 或 ExactRef 的相等性间接恢复 hash 插件身份。files／localization 只聚合本次所选完整插件的模块；同声明的新旧材料不跨捕获混合。原共享 API 实际 Class 核验、Callback 原实例绑定和资源冻结规则保留，不凭同声明身份把旧 Class／资源替换成新的。
 
-实施原位修改身份投影、原安装／管理归一、材料枚举、Context／内容归属及原 Container 载体，删除被替代的外层包身份判定。验收只在真实 Diagnose 增补相同 X 随两个包导入后只产生一个插件／Context、跨包引用正常、多版本捕获撤出后仍使用旧材料的必要断言；复用已有失败用例，不另建资格工程。先前静态 PluginEnv 真机通过只证明原输入，不能替代新身份链验证。
+捕获时固定当时选中的代码、资源、native、模块图及选择；之后不再查询当前安装映射。重新安装或撤出只改变后续捕获，旧对象和 worker 沿原 retention 使用旧材料。外层 ZIP、摘要和路径可以继续作为原安装校验、复制与物理保留载体，不必新建存储系统；它们不产生运行可见性边界。Container 服务身份改用 conf 声明，物理载体中的校验与输入定位事实另行保留，不能把所有摘要删除或改名后仍用于身份。
+
+旧持久身份中已有 release 声明的部分直接恢复为 conf 身份，无需再从旧 ZIP 摘要反推插件。旧记录冲突沿原诊断／选择通路处理，不静默覆盖；先前为内容摘要身份临时新增的来源反查、悬空来源映射字段若已无消费者，原位删除。旧存储里同一 conf 对应多份不同材料时，只能沿原安装检查确定当前产物，不能伪造历史提交顺序或随机选择。Settings／Storage 同域同插件共用数据与 Resource 原规则保持，不恢复插件数据迁移框架。
+
+必要验证仍限真实 Diagnose：跨包 X／Y 可访问、重复来源不增加插件或 Context、同 conf 替换后新捕获用新产物而旧捕获继续晚读旧材料、不同 conf 版本继续并存。复用实际失败的多版本 Container 用例并补受身份改变直接影响的断言，不另建资格工程；先前通过的静态入口和 Callback 证据不泛化成此身份链已通过。
 
 **生成与引用事实同步。** 原SDK入口分析需识别生成PluginEnv.context.operations／extensions与旧Context访问的等价性，继续记录所属发布项／方法的实际引用，不能因全局getter而全部标为unknown或提前要求插件全部依赖。使用唯一生成包名时，业务编译前先提供薄入口，API引用产物不递归收入它。普通依赖库不自动附会调用者插件身份：访问入口属于编译时引用的模块；第三方通用库需要Host服务时由业务显式调用／传普通参数，不做隐式caller替换。
 
