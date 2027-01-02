@@ -873,3 +873,29 @@ Repository controllers SHALL expose configured sources, verified catalog state a
 - **WHEN** the user chooses an exact available release for installation or replacement
 - **THEN** the controller uses the original download ticket, cancellation, identity verification and installer, refreshes state after success and preserves prior installations on failure
 - **AND** already captured plugin objects do not reselect a current release as a side effect
+
+
+### Requirement: Backend execution UI uses the existing modal dialog
+
+The Host SHALL leave ConfigurationContent on the execution page and render Content in the existing dual-theme component Dialog during execution. Plugins SHALL own their log and interaction layout. The Host SHALL reuse existing sizing and cancellation, reject in-app dismissal until the run reaches a terminal state, then retain results until dismissal. No notification mechanism SHALL be added.
+
+#### Scenario: Waiting for plugin interaction
+
+- **WHEN** the accepted run is executing or waiting for plugin interaction
+- **THEN** back, outside tap and in-app dismissal SHALL NOT hide the dialog
+- **AND** the Host stop action SHALL request existing cancellation without treating that request as terminal completion
+- **AND** plugin interaction SHALL remain reachable within bounded content, including short windows and keyboard display
+
+#### Scenario: Completion and dismissal
+
+- **WHEN** the existing run owner reports success, failure or cancellation
+- **THEN** plugin content and existing Host results or errors SHALL remain visible until the user dismisses the dialog
+- **AND** back or outside tap SHALL close the terminal dialog and return to the execution page without restarting execution
+- **AND** failure to read executeParam before admission SHALL leave the configuration page and its existing error visible
+
+#### Scenario: Composition and system navigation
+
+- **WHEN** the dialog recomposes or a live application returns from Home, app switching or lock screen
+- **THEN** it SHALL use the same run and App backend instance without starting or cancelling execution from composition
+- **AND** the Host SHALL NOT block system navigation, add notifications or promise process-death run recovery
+- **AND** phone and large-window layouts SHALL use existing Material and Miuix dialog rules without introducing SDK dimensions or mandatory plugin buttons

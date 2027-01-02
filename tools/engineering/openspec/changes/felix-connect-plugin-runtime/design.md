@@ -372,7 +372,17 @@ val result = container.execute { original.work(7) }
 
 **必要验证。** 真实bundled Diagnose经过SDK打包、安装、原Host准备与真实App UID worker/kRPC执行：class与object回调记录App PID／对象标识，worker本地代码记录不同PID；正常值和带挂起恢复的返回正确且回调仅一次；等待交互时在App确认已进入再取消，检查App finally完成和原运行终结，无靠超时排空退出；两个重叠运行使用不同原对象及令牌，交错回调／返回不串。现App UID service只有一个RunHostSession，本批复用已有App UID＋Shizuku两个执行域和独立launcher实现重叠，明确不外推同域多worker；不为本批新增多worker管理。测试超时只作为失败上限，不代替取消证据。仅新增这些用例及受影响编译/API/打包检查，复用已通过的native、存储和旧Container证据。具名增量失败定位后再改／重跑受影响项，不追加全矩阵。
 
-**两个无参UI入口（最新用户裁定）。** ConfigurationContent()编辑本实例配置，Content()读取本实例自行持有的可观察业务进度／结果。Host按既有阶段展示配置或执行内容；作者无需接收scope、运行阶段或错误参数。删除AttackUiScope及Host对它的实现，不以另一个UiState、参数包或CompositionLocal恢复该包装。业务状态由作者按普通Compose State／StateFlow管理，需要展示返回结果时可在execute内保存后返回；不增加onResult回调、自动状态复制或DI。Host仍接收execute返回值，持有自身运行阶段，负责通用运行状态、输入错误、基础设施错误、日志及执行／取消按钮；这些不要求插件重复渲染。执行前取值失败保留配置入口及Host错误；execute失败／取消沿原终结链处理，不合成业务成功结果。插件需要业务内清理时使用原协程try/finally，不吞取消。两个UI入口都可省略，不影响Host通用功能。重组或页面离开不启动／取消执行，不改变现有实例及材料寿命。
+<a id="attack-dialog"></a>
+
+**两个无参UI入口与执行弹窗（用户已批准设计，尚未实施）。** configurationUi 对应现有 `ConfigurationContent()`，留在执行页编辑本实例配置；attackUi 对应现有 `Content()`，执行时在 Host 的现有 component Dialog 内展示。两者仍是同一 App 原实例上的无参 Composable，本次不重命名方法、不增加 AttackUiScope、UI 参数包、自动 DI 或独立 UI contribution。Host 继续通过原 Container 执行 execute(T)，通过原 Callback 更新 App 实例；弹窗不成为执行 owner。
+
+**尺寸与布局。** 复用 ContentDialogMaterial／ContentDialogMiuix 及各自库的默认宽度、位置、窗口约束，不添加手机／平板宽高表、SDK 尺寸参数或页面专用 padding。Material 原生 AlertDialog 居中；Miuix 原生小窗口靠底部、大窗口居中，两主题动作与状态相同但不要求像素相同。日志、进度、输入与业务按钮均由插件布局，Host 不拆解 Composable、不强制业务按钮／确认区，也不在任意插件 LazyColumn 外无条件套滚动容器。插件内容在有限可用空间内安排滚动，键盘、短窗口及大字体下仍须能触达交互。两个 UI 可省略；Host 通用状态、错误与停止操作不依赖插件是否提供内容。
+
+**关闭与结果。** 点击运行前 executeParam 读取失败仍留在配置页显示原错误；原运行入口接受执行后展示 Dialog。运行中（包括等待插件交互、已请求停止但尚未终结）拒绝返回键／返回手势、点击遮罩及其他 App 内 dismiss，不提供收起／最小化入口。Host 在弹窗中提供可访问的“停止”操作，调用现有取消链；请求取消不是终结，不强杀、不添加取消超时，不承诺可立即中止不响应取消的 native 代码。成功、失败或取消的实际终态到达后，保留本次插件内容、结果／日志和 Host 通用状态或错误，允许通过返回或点击外部关闭，不自动消失、不合成业务成功结果。关闭后返回执行页；重新运行仍须用户从原 Run 入口发起。
+
+**所有权边界。** Host 复用原运行状态判断可否关闭，终态显示期间继续持有本次 App definition 和展示所需引用；不能为了释放运行资源提前清空结果。Dialog 重组、主题／窗口变化不得启动、重复执行或取消任务。关闭终态弹窗仅结束本次展示，既有准备实例与冻结材料按原 owner 规则释放，不新增结果仓库或磁盘保留机制。用户按 Home、切换 App 或锁屏不属于 App 内收起，不尝试拦截；进程仍在时回来展示同一运行／终态，不额外承诺进程死亡后恢复运行。等待交互只在 attackUi 内呈现，不新增通知、后台提醒、重新打开管理层。作者业务状态仍由普通 Compose State／StateFlow 管理；Host 接收 R 并负责现有通用运行状态与错误；业务清理沿原 try/finally，不吞取消。
+
+**本差异实施与验收边界。** 后续原位迁移执行页内联 Content／旧 overlay 到上述 Dialog，保留执行页 ConfigurationContent；不保留两份执行 UI，不改 Container、Callback、实例构造或冻结协议。本轮只更新设计，不执行生产修改。后续只在真实 Diagnose 调用链核对：配置留页；运行及等待交互时返回／遮罩不能关闭；停止请求不提前允许关闭；成功／失败／取消后内容保留且可关闭；日志可滚动、交互可达；手机与大屏、Material／Miuix 复用组件约束；系统离开再回来不重启执行。只补受影响 UI 行为，不重跑已通过 Container/native/多版本矩阵；设计审查及示意预览不是实现或设备 PASS。
 
 **真实链与原位删层。** 当前AttackRuntimeHost.open先构造贡献再definition.open(context)，handle保存definition+session；execute调用session.execute后又session.onResult。目标沿原Host准备链仅持有选中的一个definition，状态订阅、Content、execute均使用它；Host内部open方法可以保留，不能将其改名当成作者open仍存在。删除session工厂及双对象回滚/关闭分支、独立Session实现、AttackUiScope接口及Host适配成员和相关API dump/keep/fixture；原handle、Container、取消、运行防重入、结果与日志链继续复用，不宣称能删整个AttackRuntimeHost。
 

@@ -190,7 +190,7 @@ flowchart TB
   ATTACK --> RUNUI[AttackDefinition.Content()<br/>same backend instance]
   HOST[Host frame] --> SELECT[Attack selector]
   HOST --> BUTTON[one Host run button]
-  HOST --> OVERLAY[runtime overlay]
+  HOST --> OVERLAY[现有component Dialog<br/>运行中不可收起／终态可关闭]
   SELECT --> ATTACK
   PREPUI --> HOST
   RUNUI --> OVERLAY
@@ -201,7 +201,7 @@ flowchart TB
   WORKEROPS -->|ordinary local call| DISPATCH
 ```
 
-Host运行按钮沿原owner校验当前精确后端并防重入，在UI状态线程读取同一实例executeParam一次，再调用execute(T)；无固定Container参数，也不自动传输整个后端。ConfigurationContent只编辑配置，Content()读取后端自己持有的可观察业务状态；Host单独展示通用运行状态及错误；两者使用同一个准备实例。名称与描述在Host Composition内读取Composable getter，未构造候选只读静态信息。旧session、onResult、providerPoints与AttackUiScope整体退出；返回R和错误沿原Host链显示。普通Operation仍是绑定后的本地调用；业务显式使用Container时继续沿既有冻结lambda与传输链，不因本次接口变化新增执行管理层。
+Host运行按钮沿原owner校验当前精确后端并防重入，在UI状态线程读取同一实例executeParam一次，再调用execute(T)；无固定Container参数，也不自动传输整个后端。ConfigurationContent留在执行页编辑配置，Content()在现有Dialog中读取后端自己持有的可观察业务状态；弹窗行为以[执行弹窗合同](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md#attack-dialog)为准（设计已批准，尚未实施）；Host单独展示通用运行状态及错误；两者使用同一个准备实例。名称与描述在Host Composition内读取Composable getter，未构造候选只读静态信息。旧session、onResult、providerPoints与AttackUiScope整体退出；返回R和错误沿原Host链显示。普通Operation仍是绑定后的本地调用；业务显式使用Container时继续沿既有冻结lambda与传输链，不因本次接口变化新增执行管理层。
 
 ## 3. Bundled Diagnose 产品纵向调用链（历史纵切，session／AttackUiScope／codec／固定Container参数已被上方最新目标取代）
 
