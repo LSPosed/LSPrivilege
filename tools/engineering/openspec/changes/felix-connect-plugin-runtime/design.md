@@ -1508,3 +1508,15 @@ payload 在自身函数内打开结果文件、写 GLR1 头和有序 payload 事
 AppContainer 沿现有 handle 接线提供脚本准备函数；Run 接受时读取 T，随后在 IO 固定 payload/finish 仓库值及实际 URI/文件内容，复用 ProductRootScriptPlanMapper。材料以现有 ContainerFrozenPayload 捕获、保留和传输，经原 LocalRunMaterializer 到 worker；任一准备失败或取消均关闭已获材料，不启动执行。成功捕获后不再读取编辑器当前值。worker 使用本次已有 MaterializedRunWorkspace 的执行子目录及显式相对材料路径，不能传 App 私有路径或修改全进程 cwd/env。AttackScripts 的 worker 目录由现 Container 解码绑定；它不是 PluginEnv 的持久临时目录，不改 Context/Settings/Storage 冻结路径合同，回收继续归原 workspace owner。
 
 Diagnose 的 native 借用显式传入的脚本路径和日志 FD；插件持有读写端与临时材料，native 持有其创建的子进程并等待退出/reap。native 和 shell 两路日志分别读取后批量 Callback 回 App；UID/PID/nonce、native 调用结果和 shell GLR1 分别核验。正常结束先停止子进程及日志访问，再关闭 FD、释放临时目录；取消沿已有 Container 取消与 worker 终结，不能以排空超时或新增生命周期管理器替代。具体实现与必要实际验证仍待完成。
+
+### 插件复用公共 component（用户批准先于 Diagnose UI 实施）
+
+沿现有 `plugin-devel/ui-api` 原位开放通用组件，不新增组件模块或 Host 转发门面。shared 中的通用按钮、文本、输入/选择、卡片、Badge、Dialog 及其纯视觉依赖移入此模块；Host 页面仍组合这一份实现。日志上传、权限选择、主导航及依赖 Host 业务的组合留在 shared，不把整个应用作为插件依赖。Diagnose 的最终 UI 等此入口接通后再编写，已完成的执行脚本/native 工作保留。
+
+现有 LocalUiKit、双主题实现、UiMode/LocalUiMode、必要的主题 CompositionLocal、图标和 backdrop 辅助随组件迁移，统一归入现有 `org.lsposed.lsprivilege.plugin.ui` 子包，保持公开函数参数与行为语义，Host 机械更新导入且不留别名。Host 根主题及设置读取继续由 Host 提供；插件不自行选择另一套主题或初始化另一份局部对象。复用现 loader 的 plugin.ui Host 共享前缀，确保 Host 和插件命中同一个类及 CompositionLocal 实例，不把整个 Host UI 包导出。不能只让编译能引用、运行时却把主题库副本打入插件。
+
+唯一 Gradle SDK 的现有 compileOnly 接线提供 ui-api；继续使用已有 plugin-ui-api 产物角色、版本事实和打包排除，Host 持有组件实现及其库依赖。使用项目已解析的 Compose/Miuix 版本，不升级库、不改变既有外观或交互。公共组件移除对 Host 配置仓库、控制器、资源命名空间及日志包装的反向依赖：少量库文案使用库自己的 Compose resources，日志使用现有 Log4j API，主题设置本身不迁入库。
+
+最小作者用法是直接在 ConfigurationContent 中调用现 InputField/选择组件，在 Content 中用现文本和ActionButton等；无新注入、注册、主题切换参数或组件复制。公开组件抽取只保证现有Android/JVM源码目标，最终真实主题继承、Host开关和插件不重复打包需在新Diagnose链验证；编译或ABI dump成功不替代此观察。不重复已有无关页面测试，不因抽组件重排 Host 页面。
+
+公共 UI 依赖闭包：Compose 沿既有 androidx/kotlin/kotlinx Host 提供路径；公开签名与主题状态实际使用的 Miuix (`top.yukonga.miuix.*`) 由 Host 同一类加载器提供。ui-api 的 api 依赖提供编译可见性，SDK compileOnly 与现打包排除同步，显式重复加入同一 Host UI 库也不打入第二份。jsoup/commonmark等内部实现依赖不因此全局化，其他插件私有库仍沿精确图。现 ABI generator 扫描新 plugin.ui 全公开面，file facade 只检查 Java 方法ABI；R8、PlatformDialogText及文档组件的expect/actual一并迁移。固定非作者design critic已关闭依赖闭包finding；实际构建、插件归档和主题运行证据待实施。
