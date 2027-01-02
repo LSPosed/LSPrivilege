@@ -74,37 +74,34 @@ class StandardBindingPlanTest {
 
     private fun plan(declarations: List<StaticPluginDeclaration>, dependencies: List<ConstructorDependency> = emptyList(),
         incompatibleComponent: String? = null, unknownCatalog: Boolean = false, resolve: (String) -> Class<*>? = ::type): StandardBindingPlan {
-        val installation = InstalledFeatureIdentity("a".repeat(64), org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("example", "fixture", "1", "android"))
+        val installation = InstalledFeatureIdentity( org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("dev.fixture.author", "example", "fixture", 1L, "a".repeat(64)))
         val bundles = declarations.mapIndexed { index, declaration ->
             val module = PluginModuleDescription("main", emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet())
             val description = PluginDescription(kotlinx.serialization.json.JsonObject(emptyMap()),
-                PluginReleaseDescription(installation.release.groupId, "bundle-$index", installation.release.version,
-                    installation.release.variant), PluginTargetDescription("android", 31), listOf(module), emptyList(), null, null,
+                installation.release, PluginTargetDescription("android", 31), listOf(module), emptyList(), null, null,
                 kotlinx.serialization.json.JsonObject(emptyMap()), kotlinx.serialization.json.JsonArray(emptyList()),
                 PluginPresentationDescription(1L, "Fixture author", "Binding fixture"))
             StandardPreparationBundle("bundle-$index", index.toString(16).padStart(64, '0'), 1,
                 "bundle-$index.jar", Paths.get("unused-$index.jar"), DeclarationCatalogState.Available(listOf(declaration)),
-                description, module, installation.archiveSha256)
+                description, module)
         }
         val first = bundles.first()
-        val caller = StandardPublicationRef(installation, first.id, first.sha256, "operation", "root", "root")
+        val caller = StandardPublicationRef(installation, first.id, "operation", "root", "root")
         val input = StandardPreparationInput(StoredStandardDomain(StandardDomainRecord("fixture", ExecutionDomain.APP_UID,
             setOf(installation), caller), 1), FeatureManagementState(enabled = setOf(installation)),
             listOf(StandardPreparationFeature(installation, 1, Paths.get("unused.zip"), byteArrayOf(), bundles,
-                DistributionOriginDiagnostic.Missing).let { feature ->
+                DistributionOriginDiagnostic.Missing, "a".repeat(64)).let { feature ->
                     if (!unknownCatalog) feature else StandardPreparationFeature(installation, 1, Paths.get("unused.zip"), byteArrayOf(),
                         bundles + StandardPreparationBundle("unknown", "f".repeat(64), 1,
                             "unknown.jar", Paths.get("unknown.jar"), DeclarationCatalogState.MissingProjection("No readable projection"),
                             PluginDescription(kotlinx.serialization.json.JsonObject(emptyMap()),
-                                PluginReleaseDescription(installation.release.groupId, "unknown", installation.release.version,
-                                    installation.release.variant), PluginTargetDescription("android", 31),
+                                installation.release, PluginTargetDescription("android", 31),
                                 listOf(PluginModuleDescription("main", emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet())),
                                 emptyList(), null, null, kotlinx.serialization.json.JsonObject(emptyMap()),
                                 kotlinx.serialization.json.JsonArray(emptyList()),
                                 PluginPresentationDescription(1L, "Fixture author", "Binding fixture")),
-                            PluginModuleDescription("main", emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet()),
-                            installation.archiveSha256),
-                        DistributionOriginDiagnostic.Missing)
+                            PluginModuleDescription("main", emptyList(), emptySet(), emptySet(), emptySet(), emptySet(), emptySet())),
+                        DistributionOriginDiagnostic.Missing, "a".repeat(64))
                 }), setOf(installation), emptyList(), declarations.first())
         val metadata = declarations.zip(bundles).mapNotNull { (declaration, bundle) -> declaration.publication?.let { publication ->
             val service = if (publication.publicationId == incompatibleComponent) String::class.java else requireNotNull(type(declaration.type))

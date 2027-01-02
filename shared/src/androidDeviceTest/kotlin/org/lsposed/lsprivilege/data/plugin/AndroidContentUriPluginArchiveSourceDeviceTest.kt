@@ -59,12 +59,12 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertEquals(installed.archiveSha256, standard.archiveSha256)
             assertEquals(sha256(archive), standard.archiveSha256)
             assertEquals(installed.releases.single().identity, standard.releases.single().identity)
-            assertEquals("diagnose", standard.releases.single().identity.artifactId)
+            assertEquals("diagnose", standard.releases.single().identity.id)
             assertEquals(PluginArchiveSourceKind.LOCAL_USER, requireNotNull(standard.source).kind)
             assertEquals(installed.source, standard.source)
             assertTrue(standard.declarationCatalog.single().modules.single { it.moduleId == "main" }.state is DeclarationCatalogState.Available)
             assertTrue(before.standardFeatureManagement is FeatureManagementDiagnostic.Missing)
-            val identity = InstalledFeatureIdentity(standard.archiveSha256, standard.releases.single().identity)
+            val identity = InstalledFeatureIdentity( standard.releases.single().identity)
             reopened.setFeatureGloballyEnabled(identity, true)
             assertEquals(setOf(identity), (PluginManager(root).refreshManagement()
                 .standardFeatureManagement as FeatureManagementDiagnostic.Valid).state.enabled)
@@ -98,11 +98,11 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             val beforeReplacementRevision = (reopened.refreshManagement().standardFeatureManagement
                 as FeatureManagementDiagnostic.Valid).state.revision
             val replacementBytes = updatedArchive(archive)
-            val replacementIdentity = InstalledFeatureIdentity(sha256(replacementBytes), identity.release)
+            val replacementIdentity = InstalledFeatureIdentity( identity.release)
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(replacementBytes)
             val replacement = reopened.replaceFeatureInstallation(identity, replacementIdentity,
                 AndroidContentUriPluginArchiveSource(context.contentResolver, uri,
-                    replacementBytes.size.toLong(), replacementIdentity.archiveSha256))
+                    replacementBytes.size.toLong(), MessageDigest.getInstance("SHA-256").digest(replacementBytes).joinToString("") { "%02x".format(it) }))
             val updated = PluginManager(root).refreshManagement()
             assertEquals(FeatureManagementState(setOf(replacementIdentity), setOf(identity), beforeReplacementRevision + 1),
                 (updated.standardFeatureManagement as FeatureManagementDiagnostic.Valid).state)
@@ -116,7 +116,7 @@ class AndroidContentUriPluginArchiveSourceDeviceTest {
             assertTrue(Files.isRegularFile(replacement.bundleFile(replacement.bundleFor(replacementIdentity.release, "main"))))
             AndroidContentUriPluginArchiveSourceDeviceTestProvider.publish(archive)
             val restored = reopened.installDistribution(AndroidContentUriPluginArchiveSource(context.contentResolver, uri,
-                archive.size.toLong(), identity.archiveSha256))
+                archive.size.toLong(), standard.archiveSha256))
             assertEquals(standard.source, restored.source)
             assertEquals(FeatureManagementState(emptySet(), setOf(replacementIdentity), beforeReplacementRevision + 3),
                 (PluginManager(root).refreshManagement().standardFeatureManagement as FeatureManagementDiagnostic.Valid).state)

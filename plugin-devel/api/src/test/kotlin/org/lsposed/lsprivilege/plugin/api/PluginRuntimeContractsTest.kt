@@ -15,13 +15,13 @@ class PluginRuntimeContractsTest {
 
     @Test
     fun `failure identity cannot cross plugin ownership`() {
-        val plugin = PluginIdentity(PluginReleaseIdentity("dev.fixture", "fixture", "1.0.0", "release"), "a".repeat(64))
-        val other = PluginIdentity(PluginReleaseIdentity("dev.other", "fixture", "1.0.0", "release"), "b".repeat(64))
+        val plugin = PluginIdentity(PluginReleaseIdentity("dev.fixture.author", "dev.fixture", "fixture", 1L, "a".repeat(64)))
+        val other = PluginIdentity(PluginReleaseIdentity("dev.fixture.author", "dev.other", "fixture", 1L, "a".repeat(64)))
 
         assertThrows(IllegalArgumentException::class.java) {
             PluginFailure(
                 plugin,
-                ModuleIdentity(other, "main", "c".repeat(64)),
+                ModuleIdentity(other, "main"),
                 "operation",
                 PluginFailurePhase.CONSTRUCT,
                 "failed",

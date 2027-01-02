@@ -28,7 +28,10 @@ internal class PluginShortcutStore(private val root: Path) {
         require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
             "plugin shortcut state is not a regular file"
         }
-        val records = json.parseToJsonElement(path.readUtf8Text()).jsonArray.map(::decode)
+        val unavailable = mutableListOf<StoredPluginEntryDiagnostic>()
+        val records = json.parseToJsonElement(path.readUtf8Text()).jsonArray.mapNotNull { raw ->
+            retainLegacyPluginEntry("shortcuts", raw, unavailable) { decode(raw) }
+        }
         require(records.map(PluginShortcutRecord::shortcutId).distinct().size == records.size) {
             "plugin shortcut state contains duplicate IDs"
         }
@@ -44,15 +47,29 @@ internal class PluginShortcutStore(private val root: Path) {
     fun delete(shortcutId: String): Boolean = PluginStoreTransactionLock.withLock(root) {
         require(shortcutId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid shortcut ID" }
         val next = readAll().associateByTo(linkedMapOf(), PluginShortcutRecord::shortcutId)
-        val changed = next.remove(shortcutId) != null
-        if (changed) persist(next.values)
+        val changed = next.remove(shortcutId) != null || unavailableEntries().any { it.raw.jsonObject.requiredString("shortcutId") == shortcutId }
+        if (changed) persist(next.values, shortcutId)
         changed
     }
 
-    private fun persist(records: Collection<PluginShortcutRecord>) {
+    fun unavailableEntries(): List<StoredPluginEntryDiagnostic> = PluginStoreTransactionLock.withLock(root) {
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return@withLock emptyList()
+        val unavailable = mutableListOf<StoredPluginEntryDiagnostic>()
+        json.parseToJsonElement(path.readUtf8Text()).jsonArray.forEach { raw ->
+            retainLegacyPluginEntry("shortcuts", raw, unavailable) { decode(raw) }
+        }
+        unavailable
+    }
+
+    private fun persist(records: Collection<PluginShortcutRecord>, removedId: String? = null) {
+        val ids = records.mapTo(hashSetOf(), PluginShortcutRecord::shortcutId)
+        val retained = unavailableEntries().map { it.raw }.filter { raw ->
+            val id = raw.jsonObject.requiredString("shortcutId")
+            id !in ids && id != removedId
+        }
         atomicWrite(
             path,
-            JsonArray(records.sortedBy(PluginShortcutRecord::shortcutId).map(::encode)).toString().encodeToByteArray(),
+            JsonArray(records.sortedBy(PluginShortcutRecord::shortcutId).map(::encode) + retained).toString().encodeToByteArray(),
         )
     }
 
@@ -86,18 +103,18 @@ internal class PluginShortcutStore(private val root: Path) {
 
     private fun encodeRef(ref: ExactExtensionRef): JsonObject = JsonObject(mapOf(
         "feature" to JsonPrimitive(ref.module.plugin.storedReleaseKey()),
-        "archiveSha256" to JsonPrimitive(ref.module.plugin.archiveSha256),
         "artifact" to JsonPrimitive(ref.module.storedModuleKey()),
-        "contentSha256" to JsonPrimitive(ref.module.contentSha256),
         "extensionPointId" to JsonPrimitive(ref.extensionPointId),
         "extensionId" to JsonPrimitive(ref.extensionId),
     ))
 
     private fun decodeRef(value: JsonElement): ExactExtensionRef {
         val item = value.jsonObject
-        require(item.keys == setOf("feature", "archiveSha256", "artifact", "contentSha256", "extensionPointId", "extensionId"))
-        val plugin = pluginIdentityFromStored(item.requiredString("feature"), item.requiredString("archiveSha256"))
-        val module = moduleIdentityFromStored(plugin, item.requiredString("artifact"), item.requiredString("contentSha256"))
+        require(item.keys in setOf(
+            setOf("feature", "archiveSha256", "artifact", "contentSha256", "extensionPointId", "extensionId"),
+            setOf("feature", "artifact", "extensionPointId", "extensionId")))
+        val plugin = pluginIdentityFromStored(item.requiredString("feature"))
+        val module = moduleIdentityFromStored(plugin, item.requiredString("artifact"))
         return ExactExtensionRef(module, item.requiredString("extensionPointId"), item.requiredString("extensionId"))
     }
 

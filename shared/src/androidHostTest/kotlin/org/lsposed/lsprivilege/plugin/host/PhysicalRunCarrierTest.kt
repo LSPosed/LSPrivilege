@@ -81,7 +81,7 @@ class PhysicalRunCarrierTest {
 
     @Test
     fun descriptorRejectsOldInvocationFieldsAndNonCanonicalLocales() {
-        val valid = "{\"format\":7,\"locale\":\"en-CA\"}"
+        val valid = "{\"format\":11,\"locale\":\"en-CA\"}"
         assertEquals("en-CA", PhysicalRunCarrierCodec.decode(compress(valid)).locale)
         listOf("operation", "request", "requestType", "successType").forEach { field ->
             assertFailsWith<IllegalArgumentException> {
@@ -90,7 +90,7 @@ class PhysicalRunCarrierTest {
         }
         listOf("", "en_ca", "EN-ca", "und").forEach { locale ->
             assertFailsWith<IllegalArgumentException> {
-                PhysicalRunCarrierCodec.decode(compress("{\"format\":7,\"locale\":\"$locale\"}"))
+                PhysicalRunCarrierCodec.decode(compress("{\"format\":11,\"locale\":\"$locale\"}"))
             }
         }
     }
@@ -121,7 +121,7 @@ class PhysicalRunCarrierTest {
                 assertEquals(setOf(other.installation.identity()), input.management.withdrawn)
                 assertEquals(setOf(caller.installation.identity(), selected.installation.identity()), input.eligibleFeatures)
                 val binding = input.domain.record.selections.single()
-                assertEquals(caller.reference(), binding.caller)
+                assertEquals(caller.installation.identity(), binding.caller)
                 assertEquals(selected.reference(), binding.implementation)
                 assertEquals("fixture.operation", binding.contractId)
                 assertEquals("domain-original", input.domain.record.hostDomainId)
@@ -201,8 +201,8 @@ class PhysicalRunCarrierTest {
         val feature = "dev.lsprivilege:$name:zip:$version"
         val bundle = "dev.lsprivilege:$name:jar:$version"
         return PhysicalPublicationDescriptor(
-            PhysicalFeatureIdentityDescriptor(feature, runSha256(feature.encodeToByteArray())),
-            bundle, runSha256(bundle.encodeToByteArray()), "operation", "fixture.operation", "$name-call")
+            PhysicalFeatureIdentityDescriptor(feature),
+            bundle, "operation", "fixture.operation", "$name-call")
     }
 
     private fun graph(caller: PhysicalPublicationDescriptor, selected: PhysicalPublicationDescriptor,
@@ -212,12 +212,12 @@ class PhysicalRunCarrierTest {
             listOf("APP_UID"), null, null, DeclarationShape("1", "AVAILABLE", "shape", emptyList()), null, emptyList())
         return PhysicalGraphDescriptor(4,
             PhysicalDomainDescriptor("domain-original", 11, "APP_UID", eligible + withdrawn.installation, caller,
-                emptyList(), listOf(PhysicalSelectionDescriptor(caller, "operation", "fixture.operation", selected))),
+                listOf(PhysicalSelectionDescriptor(caller.installation, "operation", "fixture.operation", selected))),
             managementRevision = 19, enabled = eligible, withdrawn = listOf(withdrawn.installation), eligible = eligible,
             features = listOf(caller, selected).map {
                 PhysicalFeatureDescriptor(it.installation, it.installation.feature.encodeToByteArray().size.toLong(), "{}".encodeToByteArray(),
-                    listOf(PhysicalBundleDescriptor(it.bundle, it.sha256, it.bundle.encodeToByteArray().size.toLong(), "bundle.jar", DeclarationCatalogState.Available(listOf(declaration)), "module:${it.bundle}:${it.sha256}")),
-                    DistributionOriginDiagnostic.Missing)
+                    listOf(PhysicalBundleDescriptor(it.bundle, runSha256(it.bundle.encodeToByteArray()), it.bundle.encodeToByteArray().size.toLong(), "bundle.jar", DeclarationCatalogState.Available(listOf(declaration)), "module:${it.bundle}:${runSha256(it.bundle.encodeToByteArray())}")),
+                    DistributionOriginDiagnostic.Missing, runSha256(it.installation.feature.encodeToByteArray()))
             }, callerDeclaration = declaration)
     }
 

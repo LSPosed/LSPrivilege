@@ -165,11 +165,10 @@ class PluginContextServicesHostTest {
     }
 
     private fun module(version: String) = ModuleIdentity(
-        PluginIdentity(org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("dev.fixture", "context", version, "release"), "a".repeat(64)),
-        "main", "b".repeat(64),
-    )
+        PluginIdentity(org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("dev.fixture.author", "dev.fixture", "context", version.substringBefore('.').toLong(), "a".repeat(64))),
+        "main")
 
-    private fun storage(root: Path, content: String) = PluginStorageImpl(PluginCoordinate("dev.fixture", "context"),
+    private fun storage(root: Path, content: String) = PluginStorageImpl(PluginCoordinate("dev.fixture.author", "dev.fixture", "context"),
         "main", content, root, PluginContextScope())
 
     private fun readText(source: PluginReadableSource): String {

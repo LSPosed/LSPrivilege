@@ -198,30 +198,39 @@ internal class PluginActivationStore(private val root: Path) {
             if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return@withLock StandardDomainDiagnostic.Missing
             require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) { "standard domain is not a regular file" }
             val value = json.parseToJsonElement(path.readUtf8Text()).jsonObject
-            require(value.keys == setOf("schemaVersion", "revision", "hostDomainId", "executionDomain", "visibleFeatures", "caller", "configurations", "selections")) { "unexpected standard domain fields" }
-            require(!value.getValue("schemaVersion").jsonPrimitive.isString && value.getValue("schemaVersion").jsonPrimitive.int == 3) { "unsupported standard domain version" }
+            val version = value.getValue("schemaVersion").jsonPrimitive
+            require(!version.isString && version.int in setOf(3, 4, 5, 6)) { "unsupported standard domain version" }
+            val legacy = version.int == 3
+            require(value.keys == setOf("schemaVersion", "revision", "hostDomainId", "executionDomain", "visibleFeatures", "caller", "selections") +
+                (if (legacy) setOf("configurations") else emptySet()) +
+                (if (version.int == 6) setOf("unavailableEntries") else emptySet())) { "unexpected standard domain fields" }
             require(!value.getValue("revision").jsonPrimitive.isString) { "standard domain revision must be a number" }
             val revision = value.getValue("revision").jsonPrimitive.long
             require(revision > 0 && value.requiredStandardString("hostDomainId") == hostDomainId) { "standard domain revision or filename differs" }
-            val visible = value.getValue("visibleFeatures").jsonArray.map { decodeStandardIdentity(it.jsonObject) }
-            require(visible.distinct().size == visible.size) { "duplicate visible Feature installation" }
-            val caller = value.getValue("caller").takeUnless { it is JsonNull }?.jsonObject?.let(::decodeStandardPublication)
-            val selections = value.getValue("selections").jsonArray.map { element ->
+            val unavailable = value["unavailableEntries"]?.jsonArray.orEmpty().map(::decodeUnavailablePluginEntry).toMutableList()
+            if (legacy) unavailable += StoredPluginEntryDiagnostic("configurations", value.getValue("configurations"),
+                "Legacy domain configurations are retained; explicitly configure the rebuilt plugin environment")
+            val visible = value.getValue("visibleFeatures").jsonArray.mapNotNull { raw ->
+                retainLegacyPluginEntry("visibleFeatures", raw, unavailable) { decodeStandardIdentity(raw.jsonObject) }
+            }
+            if (version.int >= 5) require(visible.distinct().size == visible.size) { "duplicate visible Feature installation" }
+            val caller = value.getValue("caller").takeUnless { it is JsonNull }?.let { raw ->
+                retainLegacyPluginEntry("caller", raw, unavailable) { decodeStandardPublication(raw.jsonObject) }
+            }
+            val selections = value.getValue("selections").jsonArray.mapNotNull { element ->
+                retainLegacyPluginEntry("selections", element, unavailable) {
                 val item = element.jsonObject
                 require(item.keys == setOf("caller", "contractKind", "contractId", "implementation")) { "unexpected selection fields" }
-                StandardCallerSelection(decodeStandardPublication(item.getValue("caller").jsonObject),
+                val requester = if (legacy) decodeStandardPublication(item.getValue("caller").jsonObject).installation
+                    else decodeStandardIdentity(item.getValue("caller").jsonObject)
+                StandardCallerSelection(requester,
                     item.requiredStandardString("contractKind"), item.requiredStandardString("contractId"),
                     decodeStandardPublication(item.getValue("implementation").jsonObject))
+                }
             }
             StandardDomainDiagnostic.Valid(StoredStandardDomain(StandardDomainRecord(hostDomainId,
                 ExecutionDomain.valueOf(value.requiredStandardString("executionDomain")), visible.toSet(), caller,
-                value.getValue("configurations").jsonArray.map { element ->
-                    val item = element.jsonObject
-                    require(item.keys == setOf("publication", "value")) { "unexpected configuration fields" }
-                    decodeStandardPublication(item.getValue("publication").jsonObject) to item.getValue("value").jsonObject
-                }.also { entries -> require(entries.map { it.first }.distinct().size == entries.size) {
-                    "duplicate publication configuration"
-                } }.toMap(), selections), revision))
+                selections, unavailable.distinct()), revision))
         } catch (error: Exception) {
             StandardDomainDiagnostic.Corrupt(error.message ?: error::class.java.simpleName)
         }
@@ -229,25 +238,27 @@ internal class PluginActivationStore(private val root: Path) {
 
     internal fun writeStandard(record: StandardDomainRecord, expectedRevision: Long): StoredStandardDomain = PluginStoreTransactionLock.withLock(root) {
         require(expectedRevision >= 0) { "expected standard domain revision must not be negative" }
-        val previous = when (val diagnostic = readStandard(record.hostDomainId)) {
+        val previousDiagnostic = readStandard(record.hostDomainId)
+        val previous = when (val diagnostic = previousDiagnostic) {
             StandardDomainDiagnostic.Missing -> 0L
             is StandardDomainDiagnostic.Valid -> diagnostic.stored.revision
             is StandardDomainDiagnostic.Corrupt -> throw StandardPreparationException(StandardPreparationFailureCode.CORRUPT_DOMAIN, diagnostic.reason)
         }
         if (previous != expectedRevision || previous == Long.MAX_VALUE) throw StandardPreparationException(
             StandardPreparationFailureCode.REVISION_CONFLICT, "expected standard domain revision $expectedRevision but found $previous")
-        val stored = StoredStandardDomain(record.snapshot(), previous + 1)
+        val retained = (previousDiagnostic as? StandardDomainDiagnostic.Valid)?.stored?.record?.unavailableEntries.orEmpty()
+        val stored = StoredStandardDomain(StandardDomainRecord(record.hostDomainId, record.executionDomain, record.visibleFeatures,
+            record.caller, record.selections, (retained + record.unavailableEntries).distinct()), previous + 1)
         val encodedCaller = stored.record.caller?.let(::encodeStandardPublication) ?: JsonNull
         val value = JsonObject(mapOf(
-            "schemaVersion" to JsonPrimitive(3), "revision" to JsonPrimitive(stored.revision),
+            "schemaVersion" to JsonPrimitive(6), "revision" to JsonPrimitive(stored.revision),
             "hostDomainId" to JsonPrimitive(stored.record.hostDomainId), "executionDomain" to JsonPrimitive(stored.record.executionDomain.name),
-            "visibleFeatures" to JsonArray(stored.record.visibleFeatures.sortedWith(compareBy<InstalledFeatureIdentity> { it.archiveSha256 }
+            "visibleFeatures" to JsonArray(stored.record.visibleFeatures.sortedWith(compareBy<InstalledFeatureIdentity> { it.release.toString() }
                 .thenBy { it.featureId.toString() }).map(::encodeStandardIdentity)),
-            "caller" to encodedCaller, "configurations" to JsonArray(stored.record.configurations.map { (publication, value) ->
-                JsonObject(mapOf("publication" to encodeStandardPublication(publication), "value" to value))
-            }),
+            "caller" to encodedCaller,
+            "unavailableEntries" to JsonArray(stored.record.unavailableEntries.map(::encodeUnavailablePluginEntry)),
             "selections" to JsonArray(stored.record.selections.map { selection -> JsonObject(mapOf(
-                "caller" to encodeStandardPublication(selection.caller),
+                "caller" to encodeStandardIdentity(selection.caller),
                 "contractKind" to JsonPrimitive(selection.contractKind), "contractId" to JsonPrimitive(selection.contractId),
                 "implementation" to encodeStandardPublication(selection.implementation),
             )) }),
@@ -258,31 +269,32 @@ internal class PluginActivationStore(private val root: Path) {
 
     private fun encodeStandardPublication(ref: StandardPublicationRef) = JsonObject(mapOf(
         "installation" to encodeStandardIdentity(ref.installation),
-        "bundleId" to JsonPrimitive(projectModuleIdentity(projectIdentity(ref.installation.release, ref.installation.archiveSha256),
-            ref.bundleId, ref.bundleSha256).storedModuleKey()),
-        "bundleSha256" to JsonPrimitive(ref.bundleSha256), "kind" to JsonPrimitive(ref.kind),
+        "bundleId" to JsonPrimitive(projectModuleIdentity(projectIdentity(ref.installation.release),
+            ref.bundleId).storedModuleKey()),
+        "kind" to JsonPrimitive(ref.kind),
         "declarationId" to JsonPrimitive(ref.declarationId), "publicationId" to JsonPrimitive(ref.publicationId),
     ))
 
     private fun decodeStandardPublication(item: JsonObject): StandardPublicationRef {
-        require(item.keys == setOf("installation", "bundleId", "bundleSha256", "kind", "declarationId", "publicationId")) {
+        require(item.keys == setOf("installation", "bundleId", "kind", "declarationId", "publicationId") ||
+            item.keys == setOf("installation", "bundleId", "bundleSha256", "kind", "declarationId", "publicationId")) {
             "unexpected publication fields"
         }
         val installation = decodeStandardIdentity(item.getValue("installation").jsonObject)
-        val module = moduleIdentityFromStored(projectIdentity(installation.release, installation.archiveSha256),
-            item.requiredStandardString("bundleId"), item.requiredStandardString("bundleSha256"))
-        return StandardPublicationRef(decodeStandardIdentity(item.getValue("installation").jsonObject),
-            module.moduleId, item.requiredStandardString("bundleSha256"),
+        val module = moduleIdentityFromStored(projectIdentity(installation.release),
+            item.requiredStandardString("bundleId"))
+        return StandardPublicationRef(installation,
+            module.moduleId,
             item.requiredStandardString("kind"), item.requiredStandardString("declarationId"), item.requiredStandardString("publicationId"))
     }
 
     private fun encodeStandardIdentity(identity: InstalledFeatureIdentity) = JsonObject(mapOf(
-        "archiveSha256" to JsonPrimitive(identity.archiveSha256), "featureId" to JsonPrimitive(identity.release.storedReleaseKey()),
+        "featureId" to JsonPrimitive(identity.release.storedReleaseKey()),
     ))
 
     private fun decodeStandardIdentity(value: JsonObject): InstalledFeatureIdentity {
-        require(value.keys == setOf("archiveSha256", "featureId")) { "unexpected Feature installation fields" }
-        return InstalledFeatureIdentity(value.requiredStandardString("archiveSha256"), projectReleaseFromStored(value.requiredStandardString("featureId")))
+        require(value.keys == setOf("featureId") || value.keys == setOf("archiveSha256", "featureId")) { "unexpected plugin identity fields" }
+        return InstalledFeatureIdentity(projectReleaseFromStored(value.requiredStandardString("featureId")))
     }
 
     private fun JsonObject.requiredStandardString(name: String): String = getValue(name).jsonPrimitive.let {
@@ -296,7 +308,7 @@ internal class PluginActivationStore(private val root: Path) {
             "hostDomainId" to JsonPrimitive(stored.record.hostDomainId),
             "executionDomain" to JsonPrimitive(stored.record.executionDomain.name),
             "domainEnabledInstallations" to JsonArray(stored.record.domainEnabledInstallations
-                .sortedWith(compareBy<InstalledFeatureIdentity> { it.featureId.toString() }.thenBy { it.archiveSha256 }).map(::encodeStandardIdentity)),
+                .sortedWith(compareBy<InstalledFeatureIdentity> { it.featureId.toString() }.thenBy { it.release.toString() }).map(::encodeStandardIdentity)),
             "attack" to encodeRef(stored.record.attack),
             "operationSelections" to JsonArray(stored.record.operationSelections
                 .map { selection -> JsonObject(mapOf(
@@ -358,18 +370,18 @@ internal class PluginActivationStore(private val root: Path) {
 
     private fun encodeRef(ref: ExactExtensionRef): JsonObject = JsonObject(mapOf(
         "feature" to JsonPrimitive(ref.module.plugin.storedReleaseKey()),
-        "archiveSha256" to JsonPrimitive(ref.module.plugin.archiveSha256),
         "artifact" to JsonPrimitive(ref.module.storedModuleKey()),
-        "contentSha256" to JsonPrimitive(ref.module.contentSha256),
         "extensionPointId" to JsonPrimitive(ref.extensionPointId),
         "extensionId" to JsonPrimitive(ref.extensionId),
     ))
 
     private fun decodeRef(value: JsonElement): ExactExtensionRef {
         val item = value.jsonObject
-        require(item.keys == setOf("feature", "archiveSha256", "artifact", "contentSha256", "extensionPointId", "extensionId"))
-        val plugin = pluginIdentityFromStored(item.requiredStandardString("feature"), item.requiredStandardString("archiveSha256"))
-        val module = moduleIdentityFromStored(plugin, item.requiredStandardString("artifact"), item.requiredStandardString("contentSha256"))
+        require(item.keys in setOf(
+            setOf("feature", "archiveSha256", "artifact", "contentSha256", "extensionPointId", "extensionId"),
+            setOf("feature", "artifact", "extensionPointId", "extensionId")))
+        val plugin = pluginIdentityFromStored(item.requiredStandardString("feature"))
+        val module = moduleIdentityFromStored(plugin, item.requiredStandardString("artifact"))
         return ExactExtensionRef(module, item.requiredStandardString("extensionPointId"), item.requiredStandardString("extensionId"))
     }
 

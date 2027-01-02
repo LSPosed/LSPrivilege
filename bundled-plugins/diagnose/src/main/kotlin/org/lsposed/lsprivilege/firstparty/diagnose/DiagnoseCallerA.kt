@@ -1,36 +1,38 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 
 @Operation(id = "diagnose.caller.a", domains = [ExecutionDomain.APP_UID])
-class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, private val singleton: DiagnoseVersionSingleton, context: PluginContext) {
-    private val next = context.operations.bindNextValue()
-    private val other = context.operations.bindOtherValue()
-    private val suspended = context.operations.bindSuspendedValue()
-    private val echo = context.operations.bindEchoValue()
-    private val nullableEcho = context.operations.bindNullableEchoValue()
-    private val overloaded = context.operations.bindOverloadedValue()
-    private val resourceReference = context.operations.bindResourceReference()
-    private val fieldEnvelope = context.operations.bindFieldEnvelope()
-    private val transform = context.operations.bindTransformValue()
-    private val contextual = context.operations.bindContextualValue()
-    private val genericDefaults = context.operations.bindGenericDefault()
-    private val suspendDefaults = context.operations.bindSuspendDefault()
-    private val contextDefaults = context.operations.bindContextDefault()
-    private val extensionDefaults = context.operations.bindExtensionDefault()
-    private val varargDefaults = context.operations.bindVarargDefault()
-    private val wideDefaults = context.operations.bindWideDefault()
-    private val manyDefaults = context.operations.bindManyDefaults()
-    private val objectDefaults = context.operations.bindObjectDefault()
-    private val staticDefaults = context.operations.bindStaticDefault()
-    private val continuationDefaults = context.operations.bindContinuationDefault()
-    private val defaults = context.operations.bindDefaultValue()
-    private val varargs = context.operations.bindVarargValue()
+class DiagnoseCallerA(private val operation: DiagnoseVersionOperation, private val singleton: DiagnoseVersionSingleton) {
+    private val next = PluginEnv.context.operations.bindNextValue()
+    private val other = PluginEnv.context.operations.bindOtherValue()
+    private val suspended = PluginEnv.context.operations.bindSuspendedValue()
+    private val echo = PluginEnv.context.operations.bindEchoValue()
+    private val nullableEcho = PluginEnv.context.operations.bindNullableEchoValue()
+    private val overloaded = PluginEnv.context.operations.bindOverloadedValue()
+    private val resourceReference = PluginEnv.context.operations.bindResourceReference()
+    private val fieldEnvelope = PluginEnv.context.operations.bindFieldEnvelope()
+    private val transform = PluginEnv.context.operations.bindTransformValue()
+    private val contextual = PluginEnv.context.operations.bindContextualValue()
+    private val genericDefaults = PluginEnv.context.operations.bindGenericDefault()
+    private val suspendDefaults = PluginEnv.context.operations.bindSuspendDefault()
+    private val contextDefaults = PluginEnv.context.operations.bindContextDefault()
+    private val extensionDefaults = PluginEnv.context.operations.bindExtensionDefault()
+    private val varargDefaults = PluginEnv.context.operations.bindVarargDefault()
+    private val wideDefaults = PluginEnv.context.operations.bindWideDefault()
+    private val manyDefaults = PluginEnv.context.operations.bindManyDefaults()
+    private val objectDefaults = PluginEnv.context.operations.bindObjectDefault()
+    private val staticDefaults = PluginEnv.context.operations.bindStaticDefault()
+    private val continuationDefaults = PluginEnv.context.operations.bindContinuationDefault()
+    private val defaults = PluginEnv.context.operations.bindDefaultValue()
+    private val varargs = PluginEnv.context.operations.bindVarargValue()
 
     init {
-        check(context.operations.bindUnavailableValueOrNull() == null)
+        check(PluginEnv.context.operations.bindUnavailableValueOrNull() == null)
     }
 
     suspend fun boundFunctions(): List<String> = listOf(next(1), other(1), suspended(1),

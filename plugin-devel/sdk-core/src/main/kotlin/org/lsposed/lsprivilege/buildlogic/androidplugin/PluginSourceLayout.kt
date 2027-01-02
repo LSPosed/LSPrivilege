@@ -17,7 +17,7 @@ internal class PluginSourceLayout(entries: LinkedHashMap<String, ByteArray>, mod
     val originalRoots: List<SelectedAndroidCodeRoot>
     init {
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
-        moduleInputs = mapper.readTree(modulesJson).map { node ->
+        val declaredModules = mapper.readTree(modulesJson).map { node ->
             PluginModuleInput(
                 id = node.path("id").asText(),
                 codeRoots = node.path("codeRoots").map { canonicalAndroidCodeRoot(it.asText()) },
@@ -26,12 +26,16 @@ internal class PluginSourceLayout(entries: LinkedHashMap<String, ByteArray>, mod
                 nativePaths = node.path("nativePaths").map { it.asText() }.toSet(),
             )
         }
-        require(moduleInputs.isNotEmpty() && moduleInputs.first().id == "main") {
+        require(declaredModules.isNotEmpty() && declaredModules.first().id == "main") {
             "Unified plugin.conf requires the producer main module first"
         }
-        require(moduleInputs.map { it.id }.distinct().size == moduleInputs.size && moduleInputs.all {
+        require(declaredModules.map { it.id }.distinct().size == declaredModules.size && declaredModules.all {
             it.id.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*"))
         }) { "Module ids must be stable, valid and unique" }
+        val environmentRoots = PluginEnvironmentSources.relocate(entries, declaredModules)
+        moduleInputs = declaredModules.map { module ->
+            module.copy(codeRoots = module.codeRoots + listOfNotNull(environmentRoots[module.id]))
+        }
         val declaredRootOwners = linkedMapOf<String, String>()
         moduleInputs.forEach { module ->
             module.codeRoots.forEach { root ->

@@ -9,12 +9,11 @@ class PluginPresentationDeclaration {
     var displayName: String? = null
     var description: String? = null
     var versionName: String? = null
-    var versionCode: Long? = null
     var author: String? = null
     var updateUrl: String? = null
     var icon: String? = null
 
-    fun json(): String {
+    fun json(versionCode: Long): String {
         val values = linkedMapOf<String, Any>()
         listOf(
             "displayName" to displayName,
@@ -26,7 +25,7 @@ class PluginPresentationDeclaration {
         ).forEach { (name, value) ->
             value?.let { values[name] = it }
         }
-        versionCode?.let { values["versionCode"] = it }
+        values["versionCode"] = versionCode
         return validateInput(ObjectMapper().valueToTree<ObjectNode>(values)).toString()
     }
 

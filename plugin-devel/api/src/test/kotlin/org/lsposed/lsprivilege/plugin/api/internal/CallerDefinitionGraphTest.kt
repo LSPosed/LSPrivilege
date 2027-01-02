@@ -117,12 +117,12 @@ class CallerDefinitionGraphTest {
 
     private fun context(graph: () -> CallerDefinitionGraph): PluginContext = object : PluginContext {
         override val plugin = PluginIdentity(
-            PluginReleaseIdentity("test.fixture", "caller-graph", "1.0.0", "release"), "a".repeat(64),
+            PluginReleaseIdentity("dev.fixture.author", "test.fixture", "caller-graph", 1L, "a".repeat(64)),
         )
-        override val module = ModuleIdentity(plugin, "main", "b".repeat(64))
+        val module = ModuleIdentity(plugin, "main")
         override val manifest = object : PluginManifestView {
             override val plugin = module.plugin
-            override val versionName = plugin.release.version
+            override val versionName = plugin.release.versionCode.toString()
             override val versionCode = 1L
             override val author = "Caller graph test author"
             override val updateUrl: String? = null
@@ -141,12 +141,9 @@ class CallerDefinitionGraphTest {
                 listOf(point.type.cast(graph().get(point.name)))
         }
         override val localization: PluginLocalization get() = error("unused")
+        override val files: PluginFiles get() = error("unused")
         override val resourceLibrary: ResourceLibrary get() = error("unused")
         override val artifacts: ArtifactStore get() = error("unused")
-        override val storage: PluginStorage get() = error("unused")
-        override val files: PluginFiles get() = error("unused")
-        override val settings: DataStore<Preferences> get() = error("unused")
-        override fun logger(name: String): Logger = error("unused")
     }
 
     private class ContextRoot(context: PluginContext) {

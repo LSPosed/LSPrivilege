@@ -52,16 +52,17 @@ fun resolvedPluginDependencies(
         }
         val matchingBundles = bundleFiles.mapNotNull { bundleFile -> readPluginDescriptor(bundleFile)?.let { bundleFile to it } }
             .filter { (_, descriptor) ->
-                val release = descriptor.path("release")
+                val release = descriptor.path("producer")
                 listOf(release.path("group").asText(), release.path("artifact").asText(), release.path("version").asText()) == producerIdentity
             }
         val (bundleFile, descriptor) = matchingBundles.singleOrNull() ?: error(
             "Resolved Android bundle for $componentLabel must map to exactly one plugin.conf by release identity; found ${matchingBundles.size}",
         )
-        val release = descriptor.path("release")
+        val release = descriptor.path("producer")
         require(release.path("variant").asText() == producer.path("variant").asText()) {
             "Resolved Android bundle $componentLabel plugin.conf.release.variant disagrees with its JVM producer"
         }
+        require(producer.path("identity") == descriptor.path("identity")) { "Selected compile and runtime plugin identities differ: $componentLabel" }
         val modules = descriptor.path("modules")
         require(modules.isArray && modules.size() > 0) {
             "Resolved Android bundle $componentLabel plugin.conf has no module table"
@@ -81,8 +82,7 @@ fun resolvedPluginDependencies(
         }
         mapOf(
             "id" to componentId,
-            "release" to mapOf("group" to release.path("group").asText(), "artifact" to release.path("artifact").asText(), "version" to release.path("version").asText(),
-                "variant" to release.path("variant").asText()),
+            "identity" to mapper.convertValue(descriptor.get("identity"), Map::class.java),
             "componentId" to componentId,
             "displayName" to componentLabel,
             "buildPath" to direct.path("buildPath").asText(),

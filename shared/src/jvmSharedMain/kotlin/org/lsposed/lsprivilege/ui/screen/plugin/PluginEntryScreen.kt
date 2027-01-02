@@ -117,11 +117,11 @@ fun PluginEntryScreen(
                 if (management && !model.preparing && !model.complete) model.inspection?.let { inspection ->
                     val target = inspection.target
                     val plugin = (owner.pluginManagementState() as? org.lsposed.lsprivilege.PluginManagementUiState.Ready)
-                        ?.plugins?.singleOrNull { it.identity.release.groupId == target.groupId &&
-                            it.identity.release.artifactId == target.artifactId && it.identity.release.version == target.version &&
-                            it.identity.release.variant == target.variant && it.identity.archiveSha256 == target.archiveSha256 }
-                    val version = plugin?.let { "${it.versionName} (${it.versionCode})" } ?: "${target.version} (—)"
-                    kit.Body("${plugin?.name ?: target.artifactId} · $version\n${target.declarationId}", Modifier)
+                        ?.plugins?.singleOrNull { it.identity.release.groupPackage == target.groupPackage &&
+                            it.identity.release.id == target.id && it.identity.release.versionCode == target.versionCode &&
+                            it.identity.release.contractHash == target.contractHash && it.identity.release.authorPackage == target.authorPackage }
+                    val version = plugin?.let { "${it.versionName} (${it.versionCode})" } ?: "${target.versionCode} (—)"
+                    kit.Body("${plugin?.name ?: target.id} · $version\n${target.contractId ?: target.declarationId}", Modifier)
                     kit.Body(stringResource(Res.string.plugin_choice_scope, inspection.target.domainId), Modifier)
                     kit.Body(stringResource(if (inspection.status == org.lsposed.lsprivilege.PluginEntryInspectionStatus.Unavailable)
                         Res.string.plugin_choice_inspection_unavailable else Res.string.plugin_choice_no_editable), Modifier)
@@ -209,9 +209,9 @@ private fun PluginEntrySelectionScreen(
                         }
                     }
                     if (model.needsRefresh) ActionButton(stringResource(Res.string.plugin_choice_refresh), onRefresh, enabled = !model.preparing)
-                    request.choices.withIndex().groupBy { it.value.caller.exactRef }.values.forEach { choices ->
+                    request.choices.withIndex().groupBy { it.value.caller.exactRef.module.plugin }.values.forEach { choices ->
                         val caller = choices.first().value.caller
-                        PluginInformationGroup("${displayName(caller)} · ${caller.declarationId}", content = {
+                        PluginInformationGroup(displayName(caller), content = {
                             PluginInformationText("${caller.coordinate} · ${versionLabel(caller)}", secondary = true)
                         }, rows = {
                             choices.forEach { (index, choice) ->
@@ -312,7 +312,6 @@ internal fun candidateDisambiguation(candidate: PluginEntryPublication, candidat
     val publication = "${candidate.exactRef.module.moduleId} · ${candidate.declarationId} · ${candidate.publicationId}"
     val samePublication = sameRelease.filter { it.exactRef.module.moduleId == candidate.exactRef.module.moduleId && it.publicationId == candidate.publicationId }
     if (samePublication.size < 2) return publication
-    val digest = candidate.exactRef.module.plugin.archiveSha256
-    val length = (8..digest.length).firstOrNull { size -> samePublication.count { it.exactRef.module.plugin.archiveSha256.take(size) == digest.take(size) } == 1 }
-    return if (length != null) "$publication · ${digest.take(length)}" else "$publication · $digest · ${candidate.exactRef.module.contentSha256}"
+    val release = candidate.exactRef.module.plugin.release
+    return "$publication · ${release.versionCode} · ${release.contractHash.take(12)}"
 }

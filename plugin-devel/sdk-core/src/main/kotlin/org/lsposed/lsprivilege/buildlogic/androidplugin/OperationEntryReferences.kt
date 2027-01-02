@@ -158,6 +158,9 @@ internal object OperationEntryReferences {
                     if (source.owner != "org/lsposed/lsprivilege/plugin/api/PluginContext" || source.name != "getOperations") return false
                     val frame = frames[method.instructions.indexOf(source)] ?: return false
                     val context = frame.getStack(frame.stackSize - 1)
+                    val entry = context.insns.singleOrNull() as? MethodInsnNode
+                    if (entry?.name == "getContext" && entry.desc == "()Lorg/lsposed/lsprivilege/plugin/api/PluginContext;" &&
+                        nodes[entry.owner]?.let(PluginEnvironmentSources::moduleId) != null) return true
                     val field = context.insns.singleOrNull() as? FieldInsnNode
                     return field?.let(::injected) == true || context.insns.isEmpty() && method.name == "<init>"
                 }

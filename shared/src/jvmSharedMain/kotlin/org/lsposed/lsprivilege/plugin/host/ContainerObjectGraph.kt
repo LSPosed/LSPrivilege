@@ -32,6 +32,7 @@ data class ContainerGraphServiceBinding(
     val temporaryRoot: String,
     val resourceRoot: String,
     val graphId: Int = 0,
+    val moduleLocation: String? = null,
 )
 
 @Serializable
@@ -66,8 +67,7 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
     private var writingServices: java.util.IdentityHashMap<Any, ContainerGraphServiceBinding>? = null
     private var writtenServiceBindings: LinkedHashMap<Int, ContainerGraphServiceBinding>? = null
     private var readingServiceBindings: Map<Int, ContainerGraphServiceBinding>? = null
-    private val restoredContexts = HashMap<Pair<Int, String>, ScopedPluginContext>()
-    private val restoredContextIdentities = HashMap<Pair<Int, String>, FrozenContextServiceIdentity>()
+    private val restoredContextIdentities = HashMap<Triple<Int, String, String?>, FrozenContextServiceIdentity>()
     private var originalServices: List<Pair<ContainerGraphServiceBinding, Any>> = emptyList()
     private var capturedReferences = arrayListOf<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>>()
     private var nextServiceId = 1
@@ -98,8 +98,6 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
 
     internal fun transferCapturedServiceOwner(callerContext: kotlin.coroutines.CoroutineContext): ContainerCapturedServiceOwner? {
         if (origins.isEmpty() && writingServices.isNullOrEmpty() && originalReferences.isEmpty()) return null
-        // Freeze the source view now; worker storage requests must not initialize Host plugin codecs.
-        writingServices?.keys?.filterIsInstance<org.lsposed.lsprivilege.plugin.api.PluginContext>()?.forEach { it.resourceLibrary }
         val retained = writingServices?.entries?.associate { it.value.id to it.key }.orEmpty()
         originalServices = writingServices?.entries?.map { it.value to it.key }.orEmpty()
         writingServices = null
@@ -131,6 +129,14 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
             }
         })
         val bytes = Output(4096, -1).use { output -> kryo.writeClassAndObject(output, value); output.toBytes() }
+        if (captureReferences) origins.toMap().forEach { (graphId, origin) ->
+            origin.capturedEnvironmentServices().forEach service@{ service ->
+                if (writingServices!!.containsKey(service)) return@service
+                val binding = service.containerBinding().copy(id = nextServiceId++, graphId = graphId)
+                writingServices!![service] = binding
+                writtenServiceBindings!![binding.id] = binding
+            }
+        }
         if (captureReferences) originalReferences = references.toMap()
         return ContainerObjectGraph(types.toList(), bytes, writtenServiceBindings!!.values.toList())
     }
@@ -138,6 +144,10 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
     fun decode(graph: ContainerObjectGraph, restoredReferences: java.util.IdentityHashMap<Any, Int>? = null): Any? {
         require(graph.services.map { it.id }.distinct().size == graph.services.size) { "Duplicate Container service ID" }
         readingServiceBindings = graph.services.associateBy(ContainerGraphServiceBinding::id)
+        graph.services.forEach { binding ->
+            requireContextIdentity(binding)
+            origin(binding.graphId).bindFrozenEnvironment(binding)
+        }
         val kryo = configured(DefaultClassResolver(), object : MapReferenceResolver() {
             override fun setReadObject(id: Int, value: Any) {
                 super.setReadObject(id, value)
@@ -215,7 +225,7 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
         val identity = FrozenContextServiceIdentity(binding.contextId, binding.exactKey,
             FrozenContextServicePaths(binding.settingsFile, binding.dataRoot, binding.cacheRoot,
                 binding.temporaryRoot, binding.resourceRoot))
-        val prior = restoredContextIdentities.putIfAbsent(binding.graphId to binding.contextId, identity)
+        val prior = restoredContextIdentities.putIfAbsent(Triple(binding.graphId, binding.contextId, binding.moduleLocation), identity)
         require(prior == null || prior == identity) { "Container Context identity was rebound to different frozen data" }
     }
 
@@ -364,6 +374,7 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
         })
         val serviceTypes = listOf(
             org.lsposed.lsprivilege.plugin.api.PluginContext::class.java,
+            org.lsposed.lsprivilege.plugin.api.PluginModule::class.java,
             org.lsposed.lsprivilege.plugin.api.Operations::class.java, org.lsposed.lsprivilege.plugin.api.ExtensionArea::class.java,
             org.lsposed.lsprivilege.plugin.api.PluginFiles::class.java, org.lsposed.lsprivilege.plugin.api.PluginLocalization::class.java,
             org.lsposed.lsprivilege.plugin.api.PluginStorage::class.java, androidx.datastore.core.DataStore::class.java,
@@ -387,14 +398,14 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
                     ?: error("Missing frozen service binding: ${type.name}")
                 requireContextIdentity(binding)
                 val original = originalServices.firstOrNull { (fact, _) ->
-                    fact.graphId == binding.graphId && fact.contextId == binding.contextId && fact.exactKey == binding.exactKey && fact.kind == binding.kind && fact.argument == binding.argument
+                    fact.graphId == binding.graphId && fact.contextId == binding.contextId && fact.exactKey == binding.exactKey && fact.moduleLocation == binding.moduleLocation && fact.kind == binding.kind && fact.argument == binding.argument
                 }?.second
                 val originalContext = originalServices.firstOrNull { (fact, value) ->
                     fact.graphId == binding.graphId && fact.contextId == binding.contextId && fact.exactKey == binding.exactKey && value is ScopedPluginContext
                 }?.second as? ScopedPluginContext
                 val runtime = origin(binding.graphId)
                 val service = original ?: originalContext?.let { runtime.containerContextService(it, binding) }
-                    ?: runtime.resolveContainerService(binding, restoredContexts)
+                    ?: runtime.resolveContainerService(binding)
                 require(type.isInstance(service)) { "Restored service differs from its SDK interface: ${type.name}" }
                 return service
             }

@@ -11,7 +11,7 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 /** Immutable management facts and exact input identities, never a live worker selection. */
 @Serializable
 internal data class PhysicalRunDescriptor(
-    val format: Int = 9,
+    val format: Int = 11,
     val locale: String,
     val graphs: List<PhysicalGraphDescriptor> = emptyList(),
     val payloads: List<PhysicalPayloadDescriptor> = emptyList(),
@@ -34,28 +34,27 @@ internal data class PhysicalRunDescriptor(
 
 @Serializable internal data class PhysicalPayloadDescriptor(val id: String, val size: Long, val sha256: String)
 
-@Serializable internal data class PhysicalFeatureIdentityDescriptor(val feature: String, val archiveSha256: String) {
-    fun identity() = InstalledFeatureIdentity(archiveSha256, projectReleaseFromStored(feature))
+@Serializable internal data class PhysicalFeatureIdentityDescriptor(val feature: String) {
+    fun identity() = InstalledFeatureIdentity( projectReleaseFromStored(feature))
 }
 @Serializable internal data class PhysicalPublicationDescriptor(
-    val installation: PhysicalFeatureIdentityDescriptor, val bundle: String, val sha256: String,
+    val installation: PhysicalFeatureIdentityDescriptor, val bundle: String,
     val kind: String, val declaration: String, val publication: String,
 ) {
     fun reference(): StandardPublicationRef {
         val installed = installation.identity()
-        val module = moduleIdentityFromStored(projectIdentity(installed.release, installed.archiveSha256), bundle, sha256)
-        return StandardPublicationRef(installed, module.moduleId, sha256, kind, declaration, publication)
+        val module = moduleIdentityFromStored(projectIdentity(installed.release), bundle)
+        return StandardPublicationRef(installed, module.moduleId, kind, declaration, publication)
     }
 }
 @Serializable internal data class PhysicalSelectionDescriptor(
-    val caller: PhysicalPublicationDescriptor, val kind: String, val contract: String,
+    val caller: PhysicalFeatureIdentityDescriptor, val kind: String, val contract: String,
     val implementation: PhysicalPublicationDescriptor,
 )
-@Serializable internal data class PhysicalConfigurationDescriptor(val publication: PhysicalPublicationDescriptor, val value: JsonObject)
 @Serializable internal data class PhysicalDomainDescriptor(
     val id: String, val revision: Long, val executionDomain: String,
     val visible: List<PhysicalFeatureIdentityDescriptor>, val caller: PhysicalPublicationDescriptor?,
-    val configurations: List<PhysicalConfigurationDescriptor>, val selections: List<PhysicalSelectionDescriptor>,
+    val selections: List<PhysicalSelectionDescriptor>,
 )
 @Serializable internal data class PhysicalFeatureExclusionDescriptor(val installation: PhysicalFeatureIdentityDescriptor, val reason: String)
 @Serializable internal data class PhysicalBundleDescriptor(
@@ -65,9 +64,9 @@ internal data class PhysicalRunDescriptor(
 }
 @Serializable internal data class PhysicalFeatureDescriptor(
     val identity: PhysicalFeatureIdentityDescriptor, val archiveLength: Long, val featureJson: ByteArray,
-    val bundles: List<PhysicalBundleDescriptor>, val origin: DistributionOriginDiagnostic,
+    val bundles: List<PhysicalBundleDescriptor>, val origin: DistributionOriginDiagnostic, val archiveSha256: String,
 ) {
-    val inputId: String get() = "archive:${identity.archiveSha256}"
+    val inputId: String get() = "archive:$archiveSha256"
 }
 
 internal object PhysicalRunCarrierCodec {
@@ -78,7 +77,7 @@ internal object PhysicalRunCarrierCodec {
     fun decode(bytes: ByteArray): PhysicalRunDescriptor = java.util.zip.GZIPInputStream(bytes.inputStream()).bufferedReader().use {
         json.decodeFromString<PhysicalRunDescriptor>(it.readText())
     }.also {
-        require(it.format == 9) { "Unsupported physical carrier format" }
+        require(it.format == 11) { "Unsupported physical carrier format" }
         requireCanonicalFrozenLocale(it.locale)
         it.inputFacts()
     }
@@ -87,7 +86,6 @@ internal object PhysicalRunCarrierCodec {
         id = id,
         domain = input.domain.let { (record, revision) -> PhysicalDomainDescriptor(record.hostDomainId, revision,
             record.executionDomain.name, record.visibleFeatures.map { it.wire() }, record.caller?.wire(),
-            record.configurations.map { PhysicalConfigurationDescriptor(it.key.wire(), it.value) },
             record.selections.map { PhysicalSelectionDescriptor(it.caller.wire(), it.contractKind, it.contractId, it.implementation.wire()) }) },
         managementRevision = input.management.revision,
         enabled = input.management.enabled.map { it.wire() }, withdrawn = input.management.withdrawn.map { it.wire() },
@@ -96,7 +94,7 @@ internal object PhysicalRunCarrierCodec {
         features = capturedMaterialFeatures(input).map { feature ->
             PhysicalFeatureDescriptor(feature.installation.wire(), feature.archiveLength, feature.featureJson,
                 feature.bundles.map { bundle -> PhysicalBundleDescriptor(bundle.id, bundle.sha256, bundle.size, bundle.relativePath,
-                    bundle.declarationState, runtimeModuleLocation(feature.installation.release, bundle.module.id, bundle.sha256)) }, feature.origin)
+                    bundle.declarationState, runtimeModuleLocation(feature.installation.release, bundle.module.id, bundle.sha256)) }, feature.origin, feature.archiveSha256)
         },
         callerDeclaration = input.callerDeclaration,
     )
@@ -116,7 +114,7 @@ internal fun PhysicalRunDescriptor.inputFacts(): Map<String, Pair<Long, String>>
         require(graph.features.map { it.identity }.distinct().size == graph.features.size) { "Repeated frozen plugin release" }
         require(graph.eligible.distinct().size == graph.eligible.size && graph.features.map { it.identity }.toSet().containsAll(graph.eligible)) { "Incomplete eligible plugin release set" }
         graph.features.forEach { feature ->
-        add(feature.inputId, feature.archiveLength, feature.identity.archiveSha256)
+        add(feature.inputId, feature.archiveLength, feature.archiveSha256)
         require(feature.bundles.map { it.id }.distinct().size == feature.bundles.size) { "Repeated release module" }
         feature.bundles.forEach { add(it.inputId, it.size, it.sha256) }
     }
@@ -133,11 +131,9 @@ internal fun PhysicalGraphDescriptor.preparationInput(sources: Map<String, Path>
         require(values.distinct().size == values.size) { "Repeated Feature identity" }
         return values.mapTo(linkedSetOf()) { it.identity() }
     }
-    val configuration = domain.configurations.associate { it.publication.reference() to it.value }
-    require(configuration.size == domain.configurations.size) { "Repeated publication configuration" }
     val record = StandardDomainRecord(domain.id, ExecutionDomain.valueOf(domain.executionDomain), identities(domain.visible),
-        domain.caller?.reference(), configuration, domain.selections.map {
-            StandardCallerSelection(it.caller.reference(), it.kind, it.contract, it.implementation.reference())
+        domain.caller?.reference(), domain.selections.map {
+            StandardCallerSelection(it.caller.identity(), it.kind, it.contract, it.implementation.reference())
         })
     require(domain.revision > 0 && managementRevision >= 0)
     val eligibleIdentities = identities(eligible)
@@ -150,8 +146,8 @@ internal fun PhysicalGraphDescriptor.preparationInput(sources: Map<String, Path>
                 val description = PluginDescriptionCodec.decode(feature.featureJson, feature.identity.feature)
                 val module = description.modules.single { it.id == bundle.id }
                 StandardPreparationBundle(bundle.id, bundle.sha256, bundle.size, bundle.relativePath,
-                    sources.getValue(bundle.inputId), bundle.declarations, description, module, feature.identity.archiveSha256)
-            }, feature.origin) }, eligibleIdentities,
+                    sources.getValue(bundle.inputId), bundle.declarations, description, module)
+            }, feature.origin, feature.archiveSha256) }, eligibleIdentities,
         excluded.map { StandardFeatureExclusion(it.installation.identity(), StandardFeatureExclusionReason.valueOf(it.reason)) },
         requireNotNull(callerDeclaration)).also { input ->
             require(capturedMaterialFeatures(input).map { it.installation }.toSet() == input.features.map { it.installation }.toSet()) {
@@ -164,9 +160,9 @@ internal fun physicalPreparationFromCarrier(runId: String, descriptor: PhysicalR
     sources: Map<String, Path>, owner: AutoCloseable): FrozenPhysicalRunPreparation =
     FrozenPhysicalRunPreparation(runId, descriptor.locale, descriptor, sources, owner)
 
-private fun InstalledFeatureIdentity.wire() = PhysicalFeatureIdentityDescriptor(release.storedReleaseKey(), archiveSha256)
+private fun InstalledFeatureIdentity.wire() = PhysicalFeatureIdentityDescriptor(release.storedReleaseKey())
 private fun StandardPublicationRef.wire() = PhysicalPublicationDescriptor(installation.wire(),
-    projectModuleIdentity(projectIdentity(installation.release, installation.archiveSha256), bundleId, bundleSha256).storedModuleKey(), bundleSha256,
+    projectModuleIdentity(projectIdentity(installation.release), bundleId).storedModuleKey(),
     kind, declarationId, publicationId)
 
 internal fun requireCanonicalFrozenLocale(value: String): String {

@@ -46,9 +46,10 @@ data class PluginRepositoryReleaseUi(
     val author: String,
     val description: String,
     val installed: Boolean?,
+    val verifiedPlugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity? = null,
 ) {
-    val key: String get() = listOf(repositoryId, catalogGeneration.toString(), release.groupId,
-        release.artifactId, release.version, release.variant, descriptionSha256, archiveSha256)
+    val key: String get() = listOf(repositoryId, catalogGeneration.toString(), release.groupPackage,
+        release.authorPackage, release.id, release.versionCode.toString(), release.contractHash, descriptionSha256, archiveSha256)
         .joinToString(":") { "${it.length}:$it" }
 }
 

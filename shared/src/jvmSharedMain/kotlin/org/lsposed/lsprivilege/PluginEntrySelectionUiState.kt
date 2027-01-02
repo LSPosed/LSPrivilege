@@ -55,22 +55,22 @@ enum class PluginEntrySelectionTargetKind { FUNCTION, SAVED_SELECTION }
 data class PluginEntrySelectionTarget(
     val kind: PluginEntrySelectionTargetKind,
     val domainId: String,
-    val groupId: String,
-    val artifactId: String,
-    val version: String,
-    val variant: String,
-    val archiveSha256: String,
-    val moduleId: String,
-    val moduleSha256: String,
-    val declarationKind: String,
-    val declarationId: String,
-    val publicationId: String,
+    val authorPackage: String,
+    val groupPackage: String,
+    val id: String,
+    val versionCode: Long,
+    val contractHash: String,
+    val moduleId: String = "",
+    val declarationKind: String = "",
+    val declarationId: String = "",
+    val publicationId: String = "",
     val contractKind: String? = null,
     val contractId: String? = null,
 ) {
+    internal fun installation() = InstalledFeatureIdentity( PluginReleaseIdentity(authorPackage, groupPackage, id, versionCode, contractHash))
     internal fun publication() = StandardPublicationRef(
-        InstalledFeatureIdentity(archiveSha256, PluginReleaseIdentity(groupId, artifactId, version, variant)),
-        moduleId, moduleSha256, declarationKind, declarationId, publicationId,
+        installation(),
+        moduleId, declarationKind, declarationId, publicationId,
     )
 }
 
@@ -82,13 +82,22 @@ data class PluginEntryManagementEntry(
 
 data class PluginEntrySavedSelection(
     val target: PluginEntrySelectionTarget,
-    val caller: PluginEntryPublication,
+    val caller: PluginEntryPlugin,
     val contractKind: String,
     val contractId: String,
-    val implementation: PluginEntryPublication,
+    val implementations: List<PluginEntryPublication>,
     val executionDomain: ExecutionDomain,
     val unavailableReason: String? = null,
 )
+
+data class PluginEntryPlugin(
+    val identity: org.lsposed.lsprivilege.plugin.api.PluginIdentity,
+    val pluginName: String,
+    val versionName: String,
+    val versionCode: Long?,
+) {
+    val coordinate: String get() = "${identity.release.authorPackage}:${identity.release.groupPackage}:${identity.release.id}"
+}
 
 data class PluginEntrySelectionDirectory(
     val knownEntries: List<PluginEntryManagementEntry> = emptyList(),

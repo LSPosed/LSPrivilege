@@ -81,10 +81,8 @@ internal fun openJvmCapturedModules(
         }
         // System linkers resolve dependent libraries relative to the owning native image.
         factory.linkNativeDependencies(native, dependencies)
-        val release = copy.description?.release
-        val identity = PluginIdentity(PluginReleaseIdentity(release?.group ?: "shared", release?.artifact ?: "api",
-            release?.version ?: "1", release?.variant ?: "jvm"), copy.sha256)
-        factory.open(ModuleCodeSource(RuntimeModuleId(identity, copy.moduleId), code,
+        val identity = copy.description?.release?.let(::PluginIdentity)
+        factory.open(ModuleCodeSource(identity?.let { RuntimeModuleId(it, copy.moduleId) }, code,
             listOf(native).filter(Files::isDirectory)), dependencies, platform)
     }
 }
@@ -125,3 +123,5 @@ internal fun PluginManager.prepareJvmCaller(
         throw failure
     }
 })
+
+internal actual fun pluginMaterialPlatform(): String = "jvm"

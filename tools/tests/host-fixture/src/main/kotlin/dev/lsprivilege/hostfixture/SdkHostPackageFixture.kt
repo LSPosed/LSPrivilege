@@ -1,5 +1,7 @@
 package dev.lsprivilege.hostfixture
 
+import org.lsposed.lsprivilege.generated.author.m_dev.m_lsprivilege.group.m_dev.m_lsprivilege.m_hostfixture.plugin.m_dev_x2e_lsprivilege_x2e_hostfixture.module.m_main.PluginEnv
+
 import kotlinx.coroutines.flow.Flow
 import org.lsposed.lsprivilege.plugin.api.Contribution
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
@@ -32,7 +34,7 @@ interface HostFixtureOperations {
 }
 
 /** Small Attack contribution used by the shared Host runtime fixture. */
-class HostFixtureAttackDefinition(private val plugin: PluginContext) : AttackDefinition<HostFixtureRequest, String> {
+class HostFixtureAttackDefinition : AttackDefinition<HostFixtureRequest, String> {
     override val id = "fixture-attack"
     override val name: String
         @androidx.compose.runtime.Composable get() = "Host fixture"
@@ -41,10 +43,10 @@ class HostFixtureAttackDefinition(private val plugin: PluginContext) : AttackDef
     override val status = kotlinx.coroutines.flow.MutableStateFlow(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus())
     override val executeParam get() = HostFixtureRequest("fixture-request")
     override suspend fun execute(param: HostFixtureRequest): String =
-        plugin.operations.resolve<HostFixtureOperations>().run(param)
+        PluginEnv.context.operations.resolve<HostFixtureOperations>().run(param)
 }
 
-class HostFixtureSecondAttackDefinition(private val plugin: PluginContext) : AttackDefinition<HostFixtureRequest, String> {
+class HostFixtureSecondAttackDefinition : AttackDefinition<HostFixtureRequest, String> {
     override val id = "fixture-attack-2"
     override val name: String
         @androidx.compose.runtime.Composable get() = "Second Host fixture"
@@ -53,22 +55,22 @@ class HostFixtureSecondAttackDefinition(private val plugin: PluginContext) : Att
     override val status = kotlinx.coroutines.flow.MutableStateFlow(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus())
     override val executeParam get() = HostFixtureRequest("fixture-request")
     override suspend fun execute(param: HostFixtureRequest): String =
-        plugin.operations.resolve<HostFixtureOperations>().run(param)
+        PluginEnv.context.operations.resolve<HostFixtureOperations>().run(param)
 }
 
 private val PRIMARY_RESOURCE_CONTRACT = ResourceContractId("fixture.primary.v1")
 private val UNUSED_RESOURCE_CONTRACT = ResourceContractId("fixture.unused.v1")
 private val VERSIONED_RESOURCE_CONTRACT = ResourceContractId("fixture.versioned.v1")
 
-class HostFixturePrimaryProviderDefinition(private val plugin: PluginContext) : ProviderDefinition<String> {
+class HostFixturePrimaryProviderDefinition : ProviderDefinition<String> {
     init { constructionCount.incrementAndGet() }
     override val id = "primary-provider"
     override val resourceType = ResourceType.of<String>("fixture.primary", PRIMARY_RESOURCE_CONTRACT)
 
-    override fun open(context: PluginContext): ResourceProvider<String> {
+    override fun open(): ResourceProvider<String> {
         openCount.incrementAndGet()
         if (failNextOpenWithContextClose.compareAndSet(true, false)) {
-            poisonContextClose(context, "provider-open")
+            poisonContextClose("provider-open")
             error("fixture Provider open failed")
         }
         return object : ResourceProvider<String> {
@@ -93,11 +95,11 @@ class HostFixturePrimaryProviderDefinition(private val plugin: PluginContext) : 
     }
 }
 
-class HostFixtureUnusedProviderDefinition(private val plugin: PluginContext) : ProviderDefinition<String> {
+class HostFixtureUnusedProviderDefinition : ProviderDefinition<String> {
     init { constructionCount.incrementAndGet() }
     override val id = "unused-provider"
     override val resourceType = ResourceType.of<String>("fixture.unused", UNUSED_RESOURCE_CONTRACT)
-    override fun open(context: PluginContext): ResourceProvider<String> {
+    override fun open(): ResourceProvider<String> {
         openCount.incrementAndGet()
         return object : ResourceProvider<String> {
             override suspend fun prepare(scope: ResourceProviderScope<String>) {
@@ -113,18 +115,18 @@ class HostFixtureUnusedProviderDefinition(private val plugin: PluginContext) : P
 }
 
 /** Versioned external Provider used to prove that activation selects an exact installation. */
-class HostFixtureVersionedProviderDefinition(private val plugin: PluginContext) : ProviderDefinition<String> {
+class HostFixtureVersionedProviderDefinition : ProviderDefinition<String> {
     init { constructionCount.incrementAndGet() }
     override val id = "versioned-provider"
     override val resourceType = ResourceType.of<String>("fixture.versioned", VERSIONED_RESOURCE_CONTRACT)
 
-    override fun open(context: PluginContext): ResourceProvider<String> {
+    override fun open(): ResourceProvider<String> {
         openCount.incrementAndGet()
-        observedVersionCode.set(plugin.plugin.release.version.substringBefore('.').toLong())
+        observedVersionCode.set(PluginEnv.context.plugin.release.versionCode)
         return object : ResourceProvider<String> {
             override suspend fun prepare(scope: ResourceProviderScope<String>) {
                 prepareCount.incrementAndGet()
-                scope.publish("provider-${plugin.plugin.release.version}")
+                scope.publish("provider-${PluginEnv.context.plugin.release.versionCode}")
             }
         }
     }
@@ -138,14 +140,14 @@ class HostFixtureVersionedProviderDefinition(private val plugin: PluginContext) 
 }
 
 @Contribution
-class HostFixtureRunService(private val plugin: PluginContext) : HostFixtureOperations, RunSessionStopHandler, AutoCloseable {
+class HostFixtureRunService : HostFixtureOperations, RunSessionStopHandler, AutoCloseable {
     init {
         if (failNextConstructionWithContextClose.compareAndSet(true, false)) {
-            poisonContextClose(plugin, "operation-construct")
+            poisonContextClose("operation-construct")
             error("fixture Operation construction failed")
         }
     }
-    private val logger = plugin.logger("$PLUGIN_ID.run")
+    private val logger = PluginEnv.module.logger("$PLUGIN_ID.run")
     @Volatile private var stopGate: CountDownLatch? = null
     @Volatile private var activeRunId = "unknown"
 
@@ -176,8 +178,8 @@ class HostFixtureRunService(private val plugin: PluginContext) : HostFixtureOper
     }
 }
 
-private fun poisonContextClose(context: PluginContext, marker: String) {
-    val temporaryParent = context.storage.temporaryRoot.parent
+private fun poisonContextClose(marker: String) {
+    val temporaryParent = PluginEnv.module.storage.temporaryRoot.parent
     val displaced = temporaryParent.resolveSibling("${temporaryParent.fileName}-$marker-displaced")
     Files.move(temporaryParent, displaced)
     Files.createSymbolicLink(temporaryParent, displaced)

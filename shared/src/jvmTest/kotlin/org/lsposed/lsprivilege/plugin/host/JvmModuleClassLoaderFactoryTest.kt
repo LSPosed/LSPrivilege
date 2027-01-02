@@ -160,7 +160,7 @@ class JvmModuleClassLoaderFactoryTest {
 
     private fun runtimeModuleId(pluginId: String, moduleId: String) = RuntimeModuleId(
         org.lsposed.lsprivilege.plugin.api.PluginIdentity(
-            org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("fixture", pluginId, "1", "release"), "a".repeat(64)),
+            org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("dev.fixture.author", "fixture", pluginId, 1L, "a".repeat(64))),
         moduleId,
     )
 

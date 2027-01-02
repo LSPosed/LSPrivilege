@@ -92,7 +92,7 @@ fun PluginRepositoryScreen() {
         return
     }
     val releases = state.releases.filter { release ->
-        query.isBlank() || listOf(release.name, release.release.groupId, release.release.artifactId,
+        query.isBlank() || listOf(release.name, release.release.groupPackage, release.release.id,
             release.author, release.versionName, release.repositoryId).any { it.contains(query, ignoreCase = true) }
     }
     val onRefresh: () -> Unit = { owner.refreshPluginRepositories() }
@@ -272,7 +272,7 @@ private fun RepositoryContent(
                 metadata = listOfNotNull(
                     release.author.takeIf(String::isNotBlank)?.let { "${stringResource(Res.string.plugin_author)}: $it" }),
                 description = release.description,
-                footer = (listOf("${release.versionName} (${release.versionCode}) · ${release.release.variant} · ${release.repositoryId}") +
+                footer = (listOf("${release.versionName} (${release.versionCode}) · ${release.repositoryId}") +
                     listOfNotNull(when (release.installed) {
                         true -> stringResource(Res.string.repository_installed)
                         null -> stringResource(Res.string.repository_installed_unknown)
@@ -317,7 +317,7 @@ private fun RepositorySources(state: PluginRepositoryUiState, onBack: () -> Unit
                 PluginInformationGroup(stringResource(Res.string.repository_saved_download), listOf(
                     PluginInformationField(stringResource(Res.string.repository_source_id), download.repositoryId),
                     PluginInformationField(stringResource(Res.string.plugin_header_id),
-                        "${download.release.artifactId} · ${download.versionName} (${download.versionCode}) · ${download.release.variant}"),
+                        "${download.release.id} · ${download.versionName} (${download.versionCode})"),
                     PluginInformationField(stringResource(Res.string.plugin_status), stringResource(when (download.status) {
                         "PREPARED" -> Res.string.repository_download_prepared
                         "DOWNLOADING" -> Res.string.repository_download_running
@@ -357,11 +357,10 @@ fun PluginRepositoryReleaseScreen(releaseKey: String) {
                 item("identity") {
                     PluginInformationGroup(stringResource(Res.string.plugin_identity), listOf(
                         PluginInformationField(stringResource(Res.string.plugin_name), release.name),
-                        PluginInformationField(stringResource(Res.string.plugin_package), "${release.release.groupId}:${release.release.artifactId}"),
-                        PluginInformationField(stringResource(Res.string.plugin_exact_version), release.release.version),
+                        PluginInformationField(stringResource(Res.string.plugin_package), "${release.release.authorPackage}:${release.release.groupPackage}:${release.release.id}"),
+                        PluginInformationField(stringResource(Res.string.plugin_exact_version), release.release.versionCode.toString()),
                         PluginInformationField(stringResource(Res.string.plugin_version_name), release.versionName),
                         PluginInformationField(stringResource(Res.string.plugin_version_code), release.versionCode.toString()),
-                        PluginInformationField(stringResource(Res.string.repository_variant), release.release.variant),
                         PluginInformationField(stringResource(Res.string.repository_source_id), release.repositoryId),
                         PluginInformationField(stringResource(Res.string.repository_archive_bytes), release.archiveLength.toString()),
                     ) + listOfNotNull(release.author.takeIf(String::isNotBlank)?.let {

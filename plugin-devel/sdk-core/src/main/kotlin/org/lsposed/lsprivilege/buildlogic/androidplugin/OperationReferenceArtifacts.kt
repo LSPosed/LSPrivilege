@@ -16,29 +16,26 @@ object OperationReferenceArtifacts {
     @JvmStatic
     fun main(args: Array<String>) {
         require(args.size in 3..4) {
-            "Usage: OperationReferenceArtifacts <producer.jar> <api.jar> <compile-only.jar> [group:artifact:version:variant]"
+            "Usage: OperationReferenceArtifacts <producer.jar> <api.jar> <compile-only.jar> [identity.json]"
         }
-        val release = args.getOrNull(3)?.let { coordinate ->
-            val parts = coordinate.split(':')
-            require(parts.size == 4 && parts.all(String::isNotBlank)) { "Expected group:artifact:version:variant" }
-            ObjectMapper().writeValueAsString(listOf("group", "artifact", "version", "variant").zip(parts).toMap())
-        }
-        generate(File(args[0]), File(args[1]), File(args[2]), releaseJson = release)
+        val identity = args.getOrNull(3)?.let { File(it).readText() }
+        generate(File(args[0]), File(args[1]), File(args[2]), identityJson = identity)
     }
 
     @JvmStatic
-    fun generate(input: File, apiOutput: File, compileOutput: File, modulesJson: String = "[{\"id\":\"main\"}]", releaseJson: String? = null) {
+    fun generate(input: File, apiOutput: File, compileOutput: File, modulesJson: String = "[{\"id\":\"main\"}]", identityJson: String? = null) {
         val original = input.readBytes()
         val entries = readAndroidArchive(original)
         val mapper = ObjectMapper()
         val declarations = entries["META-INF/lsprivilege/declarations.json"]?.let(mapper::readTree)?.path("declarations")
             ?: mapper.createArrayNode()
-        val declaredRelease = releaseJson?.let(mapper::readTree)
-        val producer = (entries[PRODUCER_PATH]?.let(mapper::readTree) ?: declaredRelease) as? ObjectNode
-            ?: error("Supply the producer release identity for $input")
-        if (declaredRelease != null) require(listOf("group", "artifact", "version", "variant").all {
-            producer.path(it).asText() == declaredRelease.path(it).asText()
-        }) { "Compiled producer identity differs from the supplied release: $input" }
+        val requestedIdentity = identityJson?.let(mapper::readTree)
+        val producer = entries[PRODUCER_PATH]?.let(mapper::readTree) as? ObjectNode ?: mapper.createObjectNode()
+        val identityInput = requestedIdentity ?: producer.get("identity") ?: error("Supply the four identity fields for $input")
+        PluginIdentityDeclaration.requireInput(identityInput)
+        producer.get("identity")?.let { existing -> require(PluginIdentityDeclaration.sameInput(existing, identityInput)) {
+            "Compiled producer identity differs from the supplied identity: $input"
+        } }
         val layout = PluginSourceLayout(entries, modulesJson)
         val roots = layout.originalRoots.map { it.root }
         val classes = linkedMapOf<String, ByteArray>()
@@ -54,7 +51,11 @@ object OperationReferenceArtifacts {
                 require(previous == null || previous.contentEquals(bytes)) { "Conflicting Kotlin module metadata: $name" }
             }
         }
+        PluginContractProjection.assignModules(declarations, layout.classModuleOwners)
         val projection = OperationClassProjection.project(classes, declarations)
+        val contracts = PluginContractProjection.generate(projection.api, declarations, layout.classModuleOwners,
+            entries["META-INF/lsprivilege/declarations.json"]?.let(mapper::readTree)?.get("annotationDefaults"))
+        producer.set<JsonNode>("identity", PluginIdentityDeclaration.complete(identityInput, contracts))
         val api = contract(projection, declarations, producer, digest(original), layout.classModuleOwners)
         val contractClasses = readAndroidArchive(api).filterKeys { it.endsWith(".class") }
         val compile = LinkedHashMap(classes).apply { putAll(contractClasses) }
@@ -86,9 +87,9 @@ object OperationReferenceArtifacts {
 
     internal fun origin(declaration: JsonNode, producer: JsonNode, module: String): ObjectNode =
         ObjectMapper().createObjectNode().put("id", declaration.path("id").asText()).put("type", declaration.path("type").asText())
-            .put("group", producer.path("group").asText()).put("artifact", producer.path("artifact").asText())
-            .put("version", producer.path("version").asText()).put("module", module)
-            .put("publication", declaration.path("publication").path("publicationId").asText())
+            .put("module", module).put("publication", declaration.path("publication").path("publicationId").asText()).also {
+                it.set<JsonNode>("identity", producer.get("identity"))
+            }
 
     private fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }

@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlatform
 import kotlinx.coroutines.delay
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
@@ -7,7 +9,7 @@ import org.lsposed.lsprivilege.plugin.api.Operation
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 
 @Operation(id = "diagnose.versionCallable", domains = [ExecutionDomain.APP_UID])
-class DiagnoseVersionCallable(private val context: PluginContext) {
+class DiagnoseVersionCallable {
     private class State(val label: String) {
         var self: State? = null
         var invocations = 0
@@ -37,7 +39,6 @@ class DiagnoseVersionCallable(private val context: PluginContext) {
     }
 
     fun capture(): suspend () -> List<String> {
-        val capturedContext = context
         val state = State("ordinary-private-state").apply { self = this }
         val alias = state
         return {
@@ -46,9 +47,9 @@ class DiagnoseVersionCallable(private val context: PluginContext) {
             // Resolve only when the worker executes, after the Host has withdrawn both versions.
             val version = requireNotNull(state.javaClass.classLoader.getResourceAsStream("diagnose-version.txt"))
                 .bufferedReader().use { it.readText().trim() }
-            check(capturedContext.module.moduleId == "main")
-            listOf(version, capturedContext.plugin.release.version,
-                capturedContext.module.contentSha256, DiagnosePlatform.myPid().toString(), state.label)
+            check(PluginEnv.module.identity.moduleId == "main")
+            listOf(version, PluginEnv.context.plugin.release.versionCode.toString(),
+                PluginEnv.module.identity.plugin.release.toString(), DiagnosePlatform.myPid().toString(), state.label)
         }
     }
 }

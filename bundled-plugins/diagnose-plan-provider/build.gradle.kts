@@ -71,12 +71,16 @@ androidComponents.onVariants { variant ->
     variant.sources.jniLibs?.addGeneratedSourceDirectory(preparePrivateJna) { privateJnaNativeDirectory }
 }
 
+group = "org.lsposed.lsprivilege.firstparty"
+version = "1.0.0"
+
 lsprivilegePlugin {
-    group = "org.lsposed.lsprivilege.firstparty"
+    authorPackage = "org.lsposed"
+    groupPackage = "org.lsposed.lsprivilege.firstparty"
     id = "diagnose-plan-provider"
-    version = "1.0.0"
+    versionCode = rootProject.extra["repositoryVersionCode"] as Long
     presentation {
-        versionCode = rootProject.extra["repositoryVersionCode"] as Long
+        versionName = "1.0.0"
         author = "LSPrivilege contributors"
         displayName = "Diagnose Plan Provider"
         description = "Provides a packaged plan document for Diagnose."
@@ -104,12 +108,18 @@ val primaryAndroid = tasks.named<org.lsposed.lsprivilege.buildlogic.androidplugi
 val versionTwoAndroid = tasks.register<org.lsposed.lsprivilege.buildlogic.androidplugin.AndroidDexBundleTask>("diagnoseProviderVersionTwoBundle") {
     jvmBundle.set(primaryAndroid.flatMap { it.jvmBundle })
     dataJson.set(primaryAndroid.flatMap { it.dataJson })
-    presentationJson.set(primaryAndroid.flatMap { it.presentationJson })
+    presentationJson.set(primaryAndroid.flatMap { it.presentationJson }.map { source ->
+        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+        val presentation = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ObjectNode
+        presentation.put("versionCode", presentation.get("versionCode").asLong() + 1L)
+        presentation.put("versionName", "2.0.0")
+        mapper.writeValueAsString(presentation)
+    })
     modulesJson.set(primaryAndroid.flatMap { it.modulesJson })
-    releaseJson.set(primaryAndroid.flatMap { it.releaseJson }.map { source ->
+    identityJson.set(primaryAndroid.flatMap { it.identityJson }.map { source ->
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         val release = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ObjectNode
-        release.put("version", "2.0.0")
+        release.put("versionCode", release.get("versionCode").asLong() + 1L)
         mapper.writeValueAsString(release)
     })
     pluginDependencyCandidatesJson.set(primaryAndroid.flatMap { it.pluginDependencyCandidatesJson })
@@ -128,12 +138,13 @@ val versionTwoAndroid = tasks.register<org.lsposed.lsprivilege.buildlogic.androi
     androidBundle.set(layout.buildDirectory.file("outputs/android-plugin/diagnose-plan-provider-2.0.0-android.jar"))
 }
 val versionTwoDistribution = tasks.register<Zip>("diagnoseProviderVersionTwoDistribution") {
+    inputs.property("pluginMaterialPath", versionTwoAndroid.flatMap { it.androidBundle }.map { org.lsposed.lsprivilege.buildlogic.androidplugin.PluginBundleBuilder.distributionPath(it.asFile) })
     dependsOn(tasks.named<Zip>("androidPluginDistribution"))
     from(zipTree(layout.buildDirectory.file("outputs/android-plugin/diagnose-plan-provider-${project.version}-android.zip").get().asFile)) {
-        exclude("org/lsposed/lsprivilege/firstparty/diagnose-plan-provider/1.0.0/diagnose-plan-provider-1.0.0-android.jar")
+        exclude("**/diagnose-plan-provider-android.jar")
     }
     from(versionTwoAndroid.flatMap { it.androidBundle }) {
-        into("org/lsposed/lsprivilege/firstparty/diagnose-plan-provider/2.0.0")
+        eachFile { path = org.lsposed.lsprivilege.buildlogic.androidplugin.PluginBundleBuilder.distributionPath(file) }
     }
     destinationDirectory.set(layout.buildDirectory.dir("outputs/android-plugin"))
     archiveFileName.set("diagnose-plan-provider-2.0.0-android.zip")

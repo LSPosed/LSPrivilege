@@ -152,8 +152,8 @@ class AppContainer(
         val attacks = pluginHostBootstrap.attackEntries(snapshot).map { entry ->
             val identity = entry.exactRef.module.plugin
             val plugin = plugins.singleOrNull { it.identity == identity }
-            PluginAttackUiEntry(entry.exactRef, entry.name.takeUnless { it == entry.id } ?: plugin?.name ?: identity.release.artifactId, plugin?.name ?: identity.release.artifactId,
-                "${identity.release.groupId}:${identity.release.artifactId}", plugin?.versionName ?: identity.release.version, plugin?.versionCode, entry.description)
+            PluginAttackUiEntry(entry.exactRef, entry.name.takeUnless { it == entry.id } ?: plugin?.name ?: identity.release.id, plugin?.name ?: identity.release.id,
+                "${identity.release.authorPackage}:${identity.release.groupPackage}:${identity.release.id}", plugin?.versionName ?: identity.release.versionCode.toString(), plugin?.versionCode, entry.description)
         }
         publishManagementState(state)
         synchronized(runOwnerLock) {
@@ -264,8 +264,8 @@ class AppContainer(
         managementState.value = management
         val plugins = (management as? PluginManagementUiState.Ready)?.plugins
         repositoryState.update { current -> current.copy(releases = current.releases.map { release ->
-            release.copy(installed = plugins?.any {
-                !it.withdrawn && it.identity.release == release.release && it.identity.archiveSha256 == release.archiveSha256
+            release.copy(installed = if (release.verifiedPlugin == null) null else plugins?.any {
+                !it.withdrawn && it.identity == release.verifiedPlugin
             })
         }) }
     }
@@ -753,7 +753,7 @@ class AppContainer(
             selectedEntry = handle?.let { selected ->
                 val identity = selected.entry.exactRef.module.plugin
                 PluginAttackUiEntry(selected.entry.exactRef, requireNotNull(backend).name.takeUnless { it == backend.id } ?: selected.manifest.displayName, selected.manifest.displayName,
-                    "${identity.release.groupId}:${identity.release.artifactId}", selected.manifest.versionName, selected.manifest.versionCode, backend.description)
+                    "${identity.release.authorPackage}:${identity.release.groupPackage}:${identity.release.id}", selected.manifest.versionName, selected.manifest.versionCode, backend.description)
             },
             status = handle?.status?.value ?: org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus(),
         )
@@ -916,14 +916,15 @@ private fun org.lsposed.lsprivilege.plugin.host.PluginRepositoryLocalSnapshot.to
             descriptionSha256 = entry.identity.descriptionSha256,
             archiveSha256 = entry.archiveSha256,
             archiveLength = entry.archiveLength,
-            name = entry.presentation.displayName ?: entry.identity.release.artifactId,
-            versionName = entry.presentation.versionName ?: entry.identity.release.version,
+            name = entry.presentation.displayName ?: entry.identity.release.id,
+            versionName = entry.presentation.versionName ?: entry.identity.release.versionCode.toString(),
             versionCode = entry.presentation.versionCode,
             author = entry.presentation.author,
             description = entry.presentation.description,
-            installed = (management as? PluginManagementUiState.Ready)?.plugins?.any {
-                !it.withdrawn && it.identity.release == entry.identity.release && it.identity.archiveSha256 == entry.archiveSha256
-            },
+            installed = verifiedCandidates[entry.identity]?.let { exact -> (management as? PluginManagementUiState.Ready)?.plugins?.any {
+                !it.withdrawn && it.identity.release == exact.release
+            } },
+            verifiedPlugin = verifiedCandidates[entry.identity]?.let { org.lsposed.lsprivilege.plugin.api.PluginIdentity(it.release) },
         )
     } }.orEmpty() },
     downloads = downloads.map { download ->
@@ -943,16 +944,20 @@ internal fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiS
             UnavailablePluginUi(rejected.reason, rejected.releases.map {
                 UnavailablePluginUi.Release(it.name, it.versionName, it.versionCode, it.author, it.description)
             })
-        },
+        } + management.diagnostics.map { (plugin, detail) ->
+            "plugin:${plugin.release}" to UnavailablePluginUi(detail, emptyList())
+        }.toMap() + management.unavailableEntries.mapIndexed { index, entry ->
+            "legacy:${entry.section}:$index" to UnavailablePluginUi(entry.detail, emptyList())
+        }.toMap(),
         plugins = standardDistributions.flatMap { installed ->
-            installed.releases.map { release ->
-                val identity = org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(installed.archiveSha256, release.identity)
+            installed.releases.filter { release -> standardPlugins[org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity(release.identity)]?.directory == installed.directory }.map { release ->
+                val identity = org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity( release.identity)
                 val declarations = installed.declarationCatalog.single { it.release == release.identity }.modules
                     .flatMap { (it.state as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)?.declarations.orEmpty() }
                 val coordinate = release.identity
                 val mainDescription = installed.bundleFor(release.identity, "main").description
                 val presentation = mainDescription.presentation
-                val pluginIdentity = org.lsposed.lsprivilege.plugin.host.projectIdentity(release.identity, installed.archiveSha256)
+                val pluginIdentity = org.lsposed.lsprivilege.plugin.host.projectIdentity(release.identity)
                 val publicCapabilities = declarations.filter { it.kind in setOf("operation", "contribution", "extension-point") }
                     .map { "${it.kind}:${it.id}" }.distinct().sorted()
                 val target = when (mainDescription.target.platform) {
@@ -961,11 +966,11 @@ internal fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiS
                     else -> mainDescription.target.platform
                 }
                 ManagedPluginUi(
-                    key = "$coordinate:${installed.archiveSha256}",
+                    key = coordinate.toString(),
                     identity = pluginIdentity,
-                    name = presentation.displayName ?: coordinate.artifactId,
-                    versionName = presentation.versionName ?: coordinate.version,
-                    coordinate = "${coordinate.groupId}:${coordinate.artifactId}",
+                    name = presentation.displayName ?: coordinate.id,
+                    versionName = presentation.versionName ?: coordinate.versionCode.toString(),
+                    coordinate = "${coordinate.authorPackage}:${coordinate.groupPackage}:${coordinate.id}",
                     target = target,
                     versionCode = presentation.versionCode,
                     author = presentation.author,
@@ -983,11 +988,11 @@ internal fun PluginManagementSnapshot.toManagementUiState(): PluginManagementUiS
                             ?.declarations.orEmpty().filter { declaration ->
                                 declaration.kind == "contribution" && declaration.contract?.id == "lsprivilege.pluginUi" && declaration.publication != null
                             }.map { declaration -> PluginUiEntry(ExactExtensionRef(
-                                org.lsposed.lsprivilege.plugin.host.projectModuleIdentity(pluginIdentity, module.moduleId, module.bundle.sha256),
+                                org.lsposed.lsprivilege.plugin.host.projectModuleIdentity(pluginIdentity, module.moduleId),
                                 "lsprivilege.pluginUi", declaration.id), declaration.id) }
                     },
                 )
             }
-        }.sortedBy { it.name.lowercase() },
+        }.distinctBy { it.identity }.sortedBy { it.name.lowercase() },
     )
 }

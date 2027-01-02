@@ -1,17 +1,19 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
 import org.lsposed.lsprivilege.plugin.api.PluginContext
 
-class DiagnoseFunctionReceiver(private val context: PluginContext) {
+class DiagnoseFunctionReceiver {
     private val calls = AtomicInteger()
 
     @Operation(id = "diagnose.bound.functions")
     fun nextValue(step: Int): String {
-        check(context.module.plugin == context.plugin)
+        check(PluginEnv.module.identity.plugin == PluginEnv.context.plugin)
         return "${DiagnoseLateVersion.read()}:${calls.addAndGet(step)}"
     }
 

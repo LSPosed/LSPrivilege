@@ -168,8 +168,8 @@ class HostContextualLoggerTest {
         val artifact = coordinate.substringAfter(':')
         return org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
             org.lsposed.lsprivilege.plugin.api.PluginIdentity(
-                org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(group, artifact, version, "release"), "a".repeat(64)),
-            moduleId, "b".repeat(64))
+                org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("dev.fixture.author", group, artifact, version.substringBefore('.').toLong(), "a".repeat(64))),
+            moduleId)
     }
 
     private class RecordingAppender(

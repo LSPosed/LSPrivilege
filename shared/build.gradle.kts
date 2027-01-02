@@ -185,6 +185,7 @@ kotlin {
             dependencies {
                 implementation(project(":tools:tests:testkit"))
                 implementation(project(":tools:tests:host-fixture"))
+                implementation("org.ow2.asm:asm-tree:9.9")
                 implementation(kotlin("test"))
                 implementation("org.apache.logging.log4j:log4j-core:2.26.1")
                 implementation("junit:junit:4.13.2")

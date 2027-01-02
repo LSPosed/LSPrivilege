@@ -396,12 +396,15 @@ internal class PluginRepositoryAuditStore(private val root: Path) {
         )
     }
 
-    fun readDecisions(): List<PluginUpdateDecisionFact> = PluginStoreTransactionLock.withLock(root) {
-        if (Files.notExists(auditRoot, LinkOption.NOFOLLOW_LINKS)) return@withLock emptyList()
+    fun readDecisions(): List<PluginUpdateDecisionFact> = readDecisionsDiagnostic().first
+
+    fun readDecisionsDiagnostic(): Pair<List<PluginUpdateDecisionFact>, List<PluginRepositoryAuditFact>> = PluginStoreTransactionLock.withLock(root) {
+        if (Files.notExists(auditRoot, LinkOption.NOFOLLOW_LINKS)) return@withLock emptyList<PluginUpdateDecisionFact>() to emptyList()
         require(Files.isDirectory(auditRoot, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(auditRoot)) {
             "repository audit root is not a regular directory"
         }
-        Files.list(auditRoot).use { entries ->
+        val unavailable = arrayListOf<PluginRepositoryAuditFact>()
+        val records = Files.list(auditRoot).use { entries ->
             entries.filter { it.fileName.toString().endsWith(".decision.json") }.sorted().map { path ->
                 val value = Json.parseToJsonElement(Files.newBufferedReader(path).use { it.readText() }).jsonObject
                 require(
@@ -410,19 +413,25 @@ internal class PluginRepositoryAuditStore(private val root: Path) {
                         "accepted", "reason", "decidedAtEpochMillis",
                     ),
                 ) { "invalid update decision audit record" }
-                PluginUpdateDecisionFact(
+                try { PluginUpdateDecisionFact(
                     decisionId = value.requiredString("decisionId"),
                     repositoryId = value.requiredString("repositoryId"),
                     catalogGeneration = value.getValue("catalogGeneration").jsonPrimitive.long,
                     candidate = decodeRepositoryReleaseIdentity(value.getValue("candidate").jsonObject),
                     currentIdentity = value["currentIdentity"]?.takeUnless { it is JsonNull }?.jsonObject
-                        ?.let(::decodeInstalledFeatureIdentity),
+                        ?.let { decodeInstalledFeatureIdentity(it) },
                     accepted = value.getValue("accepted").jsonPrimitive.boolean,
                     reason = value.requiredString("reason"),
                     decidedAtEpochMillis = value.getValue("decidedAtEpochMillis").jsonPrimitive.long,
-                )
-            }.iterator().asSequence().toList()
+                ) } catch (failure: org.lsposed.lsprivilege.plugin.host.LegacyPluginIdentityException) {
+                    unavailable += PluginRepositoryAuditFact("unavailable-update-decision",
+                        mapOf("storageKey" to path.fileName.toString(), "reason" to failure.message),
+                        value.getValue("decidedAtEpochMillis").jsonPrimitive.long)
+                    null
+                }
+            }.iterator().asSequence().filterNotNull().toList()
         }
+        records to unavailable
     }
 }
 
@@ -440,11 +449,11 @@ private fun decodeRepositoryReleaseIdentity(value: JsonObject): RepositoryReleas
     return RepositoryReleaseIdentity(projectReleaseFromStored(value.requiredString("release")), value.requiredString("descriptionSha256"), value.requiredString("archiveSha256"))
 }
 private fun encodeInstalledFeatureIdentity(value: InstalledFeatureIdentity) = JsonObject(mapOf(
-    "featureId" to JsonPrimitive(value.release.storedReleaseKey()), "archiveSha256" to JsonPrimitive(value.archiveSha256),
+    "featureId" to JsonPrimitive(value.release.storedReleaseKey()),
 ))
 private fun decodeInstalledFeatureIdentity(value: JsonObject): InstalledFeatureIdentity {
-    require(value.keys == setOf("featureId", "archiveSha256"))
-    return InstalledFeatureIdentity(value.requiredString("archiveSha256"), projectReleaseFromStored(value.requiredString("featureId")))
+    require(value.keys == setOf("featureId") || value.keys == setOf("featureId", "archiveSha256"))
+    return InstalledFeatureIdentity(projectReleaseFromStored(value.requiredString("featureId")))
 }
 
 internal fun JsonObject.requiredString(name: String): String = getValue(name).jsonPrimitive.content

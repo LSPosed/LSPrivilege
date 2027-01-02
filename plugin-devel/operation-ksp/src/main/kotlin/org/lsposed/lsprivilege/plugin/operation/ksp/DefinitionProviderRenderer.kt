@@ -54,13 +54,12 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
             val resolved = parameter.type.resolve()
             require(!resolved.isError && resolved.declaration !is KSTypeParameter) { "Unresolved constructor dependency ${type.qualifiedName?.asString()}.$parameterName" }
             val declaredName = resolved.declaration.qualifiedName?.asString()
-            // The previous single-Context adapter explicitly injected even a defaulted
-            // Context. Other optional arguments retain their Kotlin default expressions.
-            val legacyContext = parameters.size == 1 && declaredName == "org.lsposed.lsprivilege.plugin.api.PluginContext"
-            if (parameter.hasDefault && !legacyContext) return@map null
+            require(declaredName !in setOf("org.lsposed.lsprivilege.plugin.api.PluginContext", "org.lsposed.lsprivilege.plugin.api.PluginModule")) {
+                "Host environment is available through this module's generated PluginEnv; remove constructor parameter ${type.qualifiedName?.asString()}.$parameterName"
+            }
+            if (parameter.hasDefault) return@map null
             val scalar = declaredName in setOf("kotlin.String", "kotlin.Int", "kotlin.Long", "kotlin.Boolean", "kotlin.Double", "kotlin.Float", "kotlin.Short", "kotlin.Byte", "kotlin.Char")
             when {
-                declaredName == "org.lsposed.lsprivilege.plugin.api.PluginContext" -> "input.pluginContext"
                 declaredName == "kotlin.collections.List" -> {
                     val element = requireNotNull(resolved.arguments.singleOrNull()?.type?.resolve()) { "Unresolved collection dependency $parameterName" }
                     val point = element.declaration.annotations.singleOrNull {
@@ -84,11 +83,11 @@ internal class DefinitionProviderRenderer(private val generator: CodeGenerator) 
         }
         val expression = factory?.callableExpression() ?: type.qualifiedName!!.asString()
         val needsDefaultBridge = factory != null && parameters.any { it.hasDefault }
-        val factoryImport = if (needsDefaultBridge && factory!!.parentDeclaration == null)
+        val factoryImport = if (needsDefaultBridge && factory.parentDeclaration == null)
             "import ${factory.qualifiedName!!.asString()} as __selectedFactory" else ""
         val creation = when {
             needsDefaultBridge -> {
-                val resultType = renderType(factory!!.returnType!!.resolve())
+                val resultType = renderType(factory.returnType!!.resolve())
                 val reference = (factory.parentDeclaration as? KSClassDeclaration)?.let {
                     "${it.qualifiedName!!.asString()}::`${factory.simpleName.asString()}`"
                 } ?: "::__selectedFactory"

@@ -56,18 +56,18 @@ class ContainerCapturedServiceOwner internal constructor(
         uploads.values.forEach { it.chunks.cancel(); it.result.cancel() }
         uploads.clear()
     }
-    private var authorities: Map<Pair<Int, String>, FileResourceLibrary> = bindings.values.mapNotNull { binding ->
+    private var authorities: Map<Pair<Int, String>, () -> FileResourceLibrary> = bindings.values.mapNotNull { binding ->
         val library = when (val value = retained[binding.id]) {
-            is org.lsposed.lsprivilege.plugin.api.PluginContext -> value.resourceLibrary
-            is org.lsposed.lsprivilege.plugin.api.ResourceLibrary -> value
+            is org.lsposed.lsprivilege.plugin.api.PluginContext -> ({ resourceStorageAuthority(value.resourceLibrary) })
+            is org.lsposed.lsprivilege.plugin.api.ResourceLibrary -> ({ resourceStorageAuthority(value) })
             else -> null
         }
-        library?.let { (binding.graphId to binding.contextId) to resourceStorageAuthority(it) }
+        library?.let { (binding.graphId to binding.contextId) to it }
     }.toMap()
     private var revisions: Map<Pair<Int, String>, Map<org.lsposed.lsprivilege.plugin.api.ResourceRef<*>, ContainerResourceRevision>> =
         kotlinx.coroutines.runBlocking {
-            val captured = authorities.mapValues { (_, authority) -> references.distinct().mapNotNull { ref ->
-                authority.captureContainerReference(ref)?.let { ref to it }
+            val captured = if (references.isEmpty()) emptyMap() else authorities.mapValues { (_, authority) -> references.distinct().mapNotNull { ref ->
+                authority().captureContainerReference(ref)?.let { ref to it }
             }.toMap() }
             captured
         }
@@ -100,7 +100,7 @@ class ContainerCapturedServiceOwner internal constructor(
         @Suppress("UNCHECKED_CAST")
         val args = codec.decode(arguments) as List<Any?>
         if (operation.startsWith("artifact.")) return codec.encode(artifactRequest(graphId to contextId, operation, args, scope))
-        val authority = authorities[graphId to contextId] ?: error("Captured Resource authority is missing or closed")
+        val authority = authorities[graphId to contextId]?.invoke() ?: error("Captured Resource authority is missing or closed")
         val captures = revisions[graphId to contextId].orEmpty()
         val result = when {
             operation == "exact" -> captures.values.firstOrNull { it.record.id == args[0] &&
@@ -232,15 +232,17 @@ class ContainerCapturedServiceOwner internal constructor(
 /** The service keeps its original Context alive without a process-wide object registry. */
 internal interface CapturedContextService {
     val containerContext: ScopedPluginContext
+    val containerModule: ScopedPluginModule? get() = null
     val containerServiceKind: String
     val containerServiceArgument: String? get() = null
 
     fun containerBinding(): ContainerGraphServiceBinding {
         val context = containerContext
-        val paths = context.containerServicePaths
+        val paths = containerModule?.containerServicePaths
         return ContainerGraphServiceBinding(0, context.containerContextId, context.containerExactKey,
-            containerServiceKind, containerServiceArgument, paths.settingsFile.toString(), paths.storage.dataRoot.toString(),
-            paths.storage.cacheRoot.toString(), paths.storage.temporaryRoot.toString(), paths.resourceRoot.toString())
+            containerServiceKind, containerServiceArgument, paths?.settingsFile?.toString().orEmpty(), paths?.storage?.dataRoot?.toString().orEmpty(),
+            paths?.storage?.cacheRoot?.toString().orEmpty(), paths?.storage?.temporaryRoot?.toString().orEmpty(), context.containerResourceRoot.toString(),
+            moduleLocation = containerModule?.location)
     }
 }
 
@@ -266,9 +268,10 @@ internal class CapturedLocalization(
 }
 
 internal class CapturedStorage(
-    override val containerContext: ScopedPluginContext,
+    override val containerModule: ScopedPluginModule,
     internal val delegate: PluginStorage,
 ) : PluginStorage by delegate, CapturedContextService {
+    override val containerContext get() = containerModule.containerContext
     override val containerServiceKind = "storage"
 }
 
@@ -280,9 +283,10 @@ internal class CapturedFiles(
 }
 
 internal class CapturedSettings(
-    override val containerContext: ScopedPluginContext,
+    override val containerModule: ScopedPluginModule,
     internal val delegate: androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>,
 ) : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> by delegate, CapturedContextService {
+    override val containerContext get() = containerModule.containerContext
     override val containerServiceKind = "settings"
 }
 
@@ -302,9 +306,10 @@ internal class CapturedArtifacts(
 }
 
 internal class CapturedLogger(
-    override val containerContext: ScopedPluginContext,
+    override val containerModule: ScopedPluginModule,
     internal val delegate: org.apache.logging.log4j.Logger,
     override val containerServiceArgument: String,
 ) : org.apache.logging.log4j.Logger by delegate, CapturedContextService {
+    override val containerContext get() = containerModule.containerContext
     override val containerServiceKind = "logger"
 }

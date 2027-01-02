@@ -29,9 +29,8 @@ class FirstAttackActivationTest {
             id,
             ExactExtensionRef(
                 module = org.lsposed.lsprivilege.plugin.api.ModuleIdentity(
-                    PluginIdentity(org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(groupId, pluginId, versionCode.toString(), "release"), "a".repeat(64)),
-                    "main", "b".repeat(64),
-                ),
+                    PluginIdentity(org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity("dev.fixture.author", groupId, pluginId, versionCode, "a".repeat(64))),
+                    "main"),
                 extensionPointId = "lsprivilege.attack",
                 extensionId = id,
             ),

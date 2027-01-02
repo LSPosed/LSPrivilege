@@ -33,9 +33,7 @@ class AndroidModuleClassLoaderFactoryTest {
         val loader = AndroidModuleClassLoaderFactory(optimizedDirectory).open(
             source = ModuleCodeSource(RuntimeModuleId(
                 PluginIdentity(
-                    PluginReleaseIdentity("dev.lsprivilege.android.fixture", "h2-avd", "1.0.0", "android"),
-                    "a".repeat(64),
-                ),
+                    PluginReleaseIdentity("dev.fixture.author", "dev.lsprivilege.android.fixture", "h2-avd", 1L, "a".repeat(64))),
                 "main",
             ), listOf(testApk)),
             dependencies = emptyList(),
@@ -52,16 +50,14 @@ class AndroidModuleClassLoaderFactoryTest {
     }
 
     @Test
-    fun isolatedPluginContextLoggerUsesSharedApiAndConfiguredAppenderOnce() {
+    fun isolatedPluginModuleLoggerUsesSharedApiAndConfiguredAppenderOnce() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val testApk = Path.of(instrumentation.context.applicationInfo.sourceDir)
         val optimizedDirectory = instrumentation.targetContext.cacheDir.resolve("h2-logger-dex").toPath()
         val loader = AndroidModuleClassLoaderFactory(optimizedDirectory).open(
             source = ModuleCodeSource(RuntimeModuleId(
                 PluginIdentity(
-                    PluginReleaseIdentity("dev.lsprivilege.android.fixture", "logger-avd", "1.0.0", "android"),
-                    "b".repeat(64),
-                ),
+                    PluginReleaseIdentity("dev.fixture.author", "dev.lsprivilege.android.fixture", "logger-avd", 1L, "a".repeat(64))),
                 "main",
             ), listOf(testApk)),
             dependencies = emptyList(),
@@ -73,20 +69,20 @@ class AndroidModuleClassLoaderFactoryTest {
         try {
             Log4jRuntime.start(listOf(appender))
             val pluginContext = Proxy.newProxyInstance(
-                PluginContext::class.java.classLoader,
-                arrayOf(PluginContext::class.java),
+                org.lsposed.lsprivilege.plugin.api.PluginModule::class.java.classLoader,
+                arrayOf(org.lsposed.lsprivilege.plugin.api.PluginModule::class.java),
             ) { _, method, arguments ->
                 when (method.name) {
                     "logger" -> Log4jRuntime.getLogger(arguments?.single() as String)
                     else -> error("unexpected PluginContext call ${method.name}")
                 }
-            } as PluginContext
+            } as org.lsposed.lsprivilege.plugin.api.PluginModule
             loader.use {
                 val fixture = it.classLoader.loadClass(DexPluginLoggerFixture::class.java.name)
                 assertNotSame(DexPluginLoggerFixture::class.java, fixture)
                 assertSame(Logger::class.java, it.classLoader.loadClass(Logger::class.java.name))
                 fixture.getDeclaredConstructor().newInstance().let { instance ->
-                    fixture.getMethod("emit", PluginContext::class.java).invoke(instance, pluginContext)
+                    fixture.getMethod("emit", org.lsposed.lsprivilege.plugin.api.PluginModule::class.java).invoke(instance, pluginContext)
                 }
             }
             stopped = Log4jRuntime.stop(3, TimeUnit.SECONDS)
@@ -104,7 +100,7 @@ class DexFixture {
 }
 
 class DexPluginLoggerFixture {
-    fun emit(context: PluginContext) {
+    fun emit(context: org.lsposed.lsprivilege.plugin.api.PluginModule) {
         context.logger("dev.lsprivilege.android.fixture").info("ANDROID_PLUGIN_CONTEXT_LOGGER")
     }
 }

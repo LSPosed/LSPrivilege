@@ -96,7 +96,7 @@ class PluginRepositoryDistributionTest {
         val replay = assertFailsWith<PluginRepositoryException> { manager.installRepository(ticket, transport) }
         assertEquals(PluginRepositoryFailureCode.CANDIDATE_STALE, replay.code)
 
-        assertEquals(identity.installation, InstalledFeatureIdentity(installed.archiveSha256, installed.releases.single { it.identity == identity.installation.release }.identity))
+        assertEquals(identity.installation, InstalledFeatureIdentity( installed.releases.single { it.identity == identity.installation.release }.identity))
         assertTrue(manager.refreshManagement().activations.isEmpty())
         assertEquals(before.standardFeatureManagement, manager.refreshManagement().standardFeatureManagement)
         val after = manager.refreshManagement()
@@ -115,7 +115,7 @@ class PluginRepositoryDistributionTest {
         val policySnapshot = manager.refreshManagement()
         assertTrue(policySnapshot.updatePolicy.automaticDownload)
         assertEquals("update-policy", policySnapshot.repositoryAudit.single().kind)
-        val sibling = InstalledFeatureIdentity(installed.archiveSha256, installed.releases.single { it.identity != identity.installation.release }.identity)
+        val sibling = InstalledFeatureIdentity( installed.releases.single { it.identity != identity.installation.release }.identity)
         manager.requestFeatureUninstall(identity.installation)
         manager.requestFeatureUninstall(sibling)
         val pending = assertIs<FeatureManagementDiagnostic.Valid>(manager.refreshManagement().standardFeatureManagement).state
@@ -211,7 +211,7 @@ class PluginRepositoryDistributionTest {
         )
         assertTrue(manager.repositorySnapshot().repositories.isEmpty())
         val local = manager.installDistribution(PathPluginArchiveSource(dataPluginArchive(root.resolve("local.zip"), "local.free"), PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
-        assertEquals("local.free", local.releases.single().identity.artifactId)
+        assertEquals("local.free", local.releases.single().identity.id)
 
         val key = keyPair()
         manager.putRepositoryConfig(config("expired", key))
@@ -300,7 +300,7 @@ class PluginRepositoryDistributionTest {
             val localSource = PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)
             val current = manager.installDistribution(PathPluginArchiveSource(
                 dataPluginArchive(root.resolve("current.zip"), id, 1), localSource))
-            val currentIdentity = InstalledFeatureIdentity(current.archiveSha256, current.releases.single().identity)
+            val currentIdentity = InstalledFeatureIdentity( current.releases.single().identity)
             manager.setFeatureGloballyEnabled(currentIdentity, true)
             val candidatePath = dataPluginArchive(root.resolve("candidate.zip"), id, 2)
             val archive = Files.readAllBytes(candidatePath)
@@ -510,7 +510,7 @@ class PluginRepositoryDistributionTest {
                 val replacementRejected = assertFailsWith<PluginRepositoryException> {
                     manager.prepareRepositoryInstall(PluginRepositoryInstallRequest("primary", 2, candidate,
                         explicit = false, allowDowngrade = false, archiveUrl = archiveUrl(candidate),
-                        replaceFrom = InstalledFeatureIdentity(current.archiveSha256, current.releases.single().identity)))
+                        replaceFrom = InstalledFeatureIdentity( current.releases.single().identity)))
                 }
                 assertEquals(PluginRepositoryFailureCode.EXPLICIT_REPLACEMENT_REQUIRED, replacementRejected.code)
                 assertEquals(managementBefore, manager.refreshManagement().standardFeatureManagement)
@@ -607,13 +607,13 @@ class PluginRepositoryDistributionTest {
     private val fixtures = mutableMapOf<Pair<String, Long>, RepositoryReleaseIdentity>()
     private val candidates = java.util.concurrent.ConcurrentHashMap<String, RepositoryReleaseIdentity>()
     private fun identity(id: String, version: Long): RepositoryReleaseIdentity = fixtures.getValue(id to version)
-    private fun archiveUrl(identity: RepositoryReleaseIdentity) = "https://repo.example/packages/${identity.release.artifactId}.zip"
+    private fun archiveUrl(identity: RepositoryReleaseIdentity) = "https://repo.example/packages/${identity.release.id}.zip"
 
     private fun dataPluginArchive(path: Path, id: String, versionCode: Long = 1, additionalFeature: Boolean = false,
         versionName: String = versionCode.toString(), releaseVersion: String = versionCode.toString()): Path {
         val original = requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip")).use { it.readBytes() }
         val entries = releaseDescriptions(original)
-        val source = entries.single { (_, description) -> description.getValue("release").jsonObject.getValue("artifact").jsonPrimitive.content == "diagnose" }.first
+        val source = entries.single { (_, description) -> description.getValue("identity").jsonObject.getValue("id").jsonPrimitive.content == "diagnose" }.first
         var descriptor = byteArrayOf()
         fun releaseJar(artifact: String): ByteArray = ByteArrayOutputStream().also { outputBytes ->
             ZipOutputStream(outputBytes).use { output ->
@@ -623,11 +623,12 @@ class PluginRepositoryDistributionTest {
                         var bytes = input.readBytes()
                         if (entry.name == "META-INF/lsprivilege/plugin.conf") {
                             val originalDescription = Json.parseToJsonElement(bytes.decodeToString()).jsonObject
-                            val release = JsonObject(mapOf("group" to JsonPrimitive("dev.fixture"), "artifact" to JsonPrimitive(artifact),
-                                "version" to JsonPrimitive(releaseVersion), "variant" to JsonPrimitive("release")))
+                            val release = JsonObject(originalDescription.getValue("identity").jsonObject + mapOf(
+                                "authorPackage" to JsonPrimitive("dev.fixture.author"), "groupPackage" to JsonPrimitive("dev.fixture"),
+                                "id" to JsonPrimitive(artifact), "versionCode" to JsonPrimitive(versionCode)))
                             val presentation = JsonObject(originalDescription.getValue("presentation").jsonObject + mapOf(
                                 "versionCode" to JsonPrimitive(versionCode), "versionName" to JsonPrimitive(versionName)))
-                            bytes = JsonObject(originalDescription + mapOf("release" to release, "presentation" to presentation))
+                            bytes = JsonObject(originalDescription + mapOf("identity" to release, "presentation" to presentation))
                                 .toString().encodeToByteArray()
                             if (artifact == id) descriptor = bytes
                         }
@@ -638,11 +639,16 @@ class PluginRepositoryDistributionTest {
         }.toByteArray()
         ZipOutputStream(Files.newOutputStream(path)).use { output ->
             for (artifact in if (additionalFeature) listOf(id, "$id.extra") else listOf(id)) {
-                output.putNextEntry(ZipEntry("dev/fixture/$artifact/$releaseVersion/$artifact-$releaseVersion-android.jar"))
-                output.write(releaseJar(artifact)); output.closeEntry()
+                val jar = releaseJar(artifact)
+                val declaration = releaseDescriptions(ByteArrayOutputStream().also { carrier -> ZipOutputStream(carrier).use { one ->
+                    one.putNextEntry(ZipEntry("plugin.jar")); one.write(jar); one.closeEntry()
+                } }.toByteArray()).single().second.getValue("identity").jsonObject
+                val contractHash = declaration.getValue("contractHash").jsonPrimitive.content
+                output.putNextEntry(ZipEntry("dev/fixture/author/@group/dev/fixture/@plugin/$artifact/$versionCode/$contractHash/$artifact-android.jar"))
+                output.write(jar); output.closeEntry()
             }
         }
-        val release = PluginReleaseIdentity("dev.fixture", id, releaseVersion, "release")
+        val release = pluginIdentityFromConf(Json.parseToJsonElement(descriptor.decodeToString()).jsonObject.getValue("identity").jsonObject, "repository fixture")
         fixtures[id to versionCode] = RepositoryReleaseIdentity(release, sha256(descriptor), sha256(Files.readAllBytes(path)))
         return path
     }
@@ -650,17 +656,15 @@ class PluginRepositoryDistributionTest {
     private fun catalog(repositoryId: String, generation: Long, issuedAt: Long, expiresAt: Long,
         identity: RepositoryReleaseIdentity, archive: ByteArray): ByteArray {
         val entries = releaseDescriptions(archive).map { (_, description) ->
-            val release = description.getValue("release").jsonObject
-            val releaseId = PluginReleaseIdentity(release.getValue("group").jsonPrimitive.content,
-                release.getValue("artifact").jsonPrimitive.content, release.getValue("version").jsonPrimitive.content,
-                release.getValue("variant").jsonPrimitive.content)
+            val release = description.getValue("identity").jsonObject
+            val releaseId = pluginIdentityFromConf(release, "catalog fixture")
             val hash = if (releaseId == identity.release) identity.descriptionSha256 else sha256(description.toString().encodeToByteArray())
-            JsonObject(mapOf("release" to release, "descriptionSha256" to JsonPrimitive(hash),
+            JsonObject(mapOf("identity" to release, "descriptionSha256" to JsonPrimitive(hash),
                 "presentation" to description.getValue("presentation"),
                 "archiveSha256" to JsonPrimitive(identity.archiveSha256), "archiveLength" to JsonPrimitive(archive.size),
                 "locations" to JsonArray(listOf(JsonPrimitive(archiveUrl(identity)), JsonPrimitive(archiveUrl(identity) + "?mirror=1")))))
         }
-        val raw = JsonObject(mapOf("schemaVersion" to JsonPrimitive(1), "repositoryId" to JsonPrimitive(repositoryId),
+        val raw = JsonObject(mapOf("schemaVersion" to JsonPrimitive(2), "repositoryId" to JsonPrimitive(repositoryId),
             "generation" to JsonPrimitive(generation), "issuedAtEpochMillis" to JsonPrimitive(issuedAt),
             "expiresAtEpochMillis" to JsonPrimitive(expiresAt), "entries" to JsonArray(entries))).toString().encodeToByteArray()
         candidates[sha256(raw)] = identity

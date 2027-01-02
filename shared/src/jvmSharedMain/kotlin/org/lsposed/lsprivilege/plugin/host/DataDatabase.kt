@@ -171,6 +171,9 @@ internal interface ArtifactDao {
     @Query("SELECT * FROM artifacts WHERE artifactId = :id")
     suspend fun record(id: String): StoredArtifact?
 
+    @Query("SELECT * FROM artifacts WHERE originKind = 'package' AND deleted = 0 ORDER BY artifactId")
+    suspend fun packageRecords(): List<StoredArtifact>
+
     @Query("SELECT * FROM artifacts WHERE kind = :kind AND deleted = 0 ORDER BY artifactId")
     fun observe(kind: String): Flow<List<StoredArtifact>>
 
@@ -184,7 +187,7 @@ internal interface ArtifactDao {
 @Database(
     entities = [StoredResourceRecord::class, ResourceEntryRow::class, ResourceDocumentRow::class, ResourceObjectRow::class,
         ResourceRetentionRow::class, ResourceAuthorityRow::class, StoredArtifact::class, ContentOwnerReference::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 internal abstract class DataDatabase : RoomDatabase() {
@@ -220,6 +223,12 @@ internal abstract class DataDatabase : RoomDatabase() {
                     }
                     connection.prepare("ALTER TABLE resource_objects DROP COLUMN schemaJson").use { it.step() }
                     connection.prepare("ALTER TABLE resource_objects DROP COLUMN bodyJson").use { it.step() }
+                }
+            })
+            .addMigrations(object : Migration(5, 6) {
+                override suspend fun migrate(connection: SQLiteConnection) {
+                    connection.prepare("ALTER TABLE resource_revisions ADD COLUMN ownerAuthorPackage TEXT").use { it.step() }
+                    connection.prepare("ALTER TABLE artifacts ADD COLUMN ownerAuthorPackage TEXT").use { it.step() }
                 }
             })
             // Room configures every rollback-journal connection with FULL synchronous durability.

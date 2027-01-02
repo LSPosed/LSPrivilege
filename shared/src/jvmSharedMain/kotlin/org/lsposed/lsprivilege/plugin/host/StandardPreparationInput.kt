@@ -9,34 +9,32 @@ import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.host.distribution.*
 
 internal fun org.lsposed.lsprivilege.plugin.api.PluginIdentity.toFeatureInstallation(): InstalledFeatureIdentity =
-    InstalledFeatureIdentity(archiveSha256, release)
+    InstalledFeatureIdentity( release)
 
 /** Version-independent bundle family used by ordinary Context storage across plugin updates. */
 internal fun standardModuleScope(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): String =
     module.stableFamily
 
 internal fun runtimeModuleLocation(release: org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity, moduleId: String, sha256: String): String =
-    "release:${release.groupId}:${release.artifactId}:${release.version}:${release.variant}:module:$moduleId:$sha256"
+    "${release.storedReleaseKey()}:module:$moduleId:$sha256"
 
 internal fun featureIdentityCopy(identity: InstalledFeatureIdentity) = identity.copy()
 
 internal data class StandardPublicationRef(
     val installation: InstalledFeatureIdentity,
     val bundleId: String,
-    val bundleSha256: String,
     val kind: String,
     val declarationId: String,
     val publicationId: String,
 ) {
     init {
-        require(bundleSha256.matches(Regex("[0-9a-f]{64}"))) { "Publication needs an exact bundle SHA-256" }
         require(kind.isNotBlank() && declarationId.isNotBlank() && publicationId.isNotBlank()) { "Publication reference is incomplete" }
     }
     fun snapshot() = copy(installation = featureIdentityCopy(installation))
 }
 
 internal data class StandardCallerSelection(
-    val caller: StandardPublicationRef,
+    val caller: InstalledFeatureIdentity,
     val contractKind: String,
     val contractId: String,
     val implementation: StandardPublicationRef,
@@ -44,7 +42,7 @@ internal data class StandardCallerSelection(
     init {
         require(contractKind in setOf("operation", "extension-point") && contractId.isNotBlank())
     }
-    fun snapshot() = copy(caller = caller.snapshot(), implementation = implementation.snapshot())
+    fun snapshot() = copy(caller = featureIdentityCopy(caller), implementation = implementation.snapshot())
 }
 
 internal class StandardDomainRecord(
@@ -52,31 +50,19 @@ internal class StandardDomainRecord(
     val executionDomain: ExecutionDomain,
     visibleFeatures: Set<InstalledFeatureIdentity>,
     caller: StandardPublicationRef? = null,
-    configurations: Map<StandardPublicationRef, JsonObject> = emptyMap(),
     selections: List<StandardCallerSelection> = emptyList(),
+    unavailableEntries: List<StoredPluginEntryDiagnostic> = emptyList(),
 ) {
     init { require(hostDomainId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid Host domain ID" } }
     val visibleFeatures: Set<InstalledFeatureIdentity> = Collections.unmodifiableSet(visibleFeatures.mapTo(linkedSetOf(), ::featureIdentityCopy))
     val caller: StandardPublicationRef? = caller?.snapshot()
-    val selections = Collections.unmodifiableList(selections.map(StandardCallerSelection::snapshot)).also { entries ->
-        require(entries.map { Triple(it.caller, it.contractKind, it.contractId) }.distinct().size == entries.size) {
-            "Repeated caller contract selection"
-        }
-        require(entries.all { it.caller.installation in this.visibleFeatures && it.implementation.installation in this.visibleFeatures }) {
+    val selections = Collections.unmodifiableList(selections.map(StandardCallerSelection::snapshot).distinct()).also { entries ->
+        require(entries.all { it.caller in this.visibleFeatures && it.implementation.installation in this.visibleFeatures }) {
             "Caller selection is outside visible Features"
         }
     }
-    private val configurationTexts = configurations.mapKeys { it.key.snapshot() }.mapValues { it.value.toString() }
-    init {
-        require(configurationTexts.keys.all { it.installation in this.visibleFeatures }) {
-            "Configuration publication is outside visible Features"
-        }
-    }
-    val configurations: Map<StandardPublicationRef, JsonObject>
-        get() = Collections.unmodifiableMap(configurationTexts.mapValues { Json.parseToJsonElement(it.value).jsonObject })
-    fun configuration(publication: StandardPublicationRef): JsonObject =
-        configurationTexts[publication]?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
-    fun snapshot() = StandardDomainRecord(hostDomainId, executionDomain, visibleFeatures, caller, configurations, selections)
+    val unavailableEntries = Collections.unmodifiableList(unavailableEntries.toList())
+    fun snapshot() = StandardDomainRecord(hostDomainId, executionDomain, visibleFeatures, caller, selections, unavailableEntries)
 }
 
 internal data class StoredStandardDomain(val record: StandardDomainRecord, val revision: Long)
@@ -121,11 +107,8 @@ internal class StandardPreparationBundle(
     state: DeclarationCatalogState,
     val description: PluginDescription,
     val module: PluginModuleDescription,
-    val releaseArchiveSha256: String,
 ) {
-    val location: String = runtimeModuleLocation(
-        org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(description.release.group, description.release.artifact,
-            description.release.version, description.release.variant), module.id, sha256)
+    val location: String = runtimeModuleLocation(description.release, module.id, sha256)
     private val catalog = catalogStateCopy(state)
     val declarationState: DeclarationCatalogState get() = catalogStateCopy(catalog)
 }
@@ -133,6 +116,7 @@ internal class StandardPreparationBundle(
 internal class StandardPreparationFeature(
     installation: InstalledFeatureIdentity, val archiveLength: Long, val archive: Path,
     featureJson: ByteArray, bundles: List<StandardPreparationBundle>, val origin: DistributionOriginDiagnostic,
+    val archiveSha256: String,
 ) {
     val installation = featureIdentityCopy(installation)
     private val originalFeature = featureJson.copyOf()

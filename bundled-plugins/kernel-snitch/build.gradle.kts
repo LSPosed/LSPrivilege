@@ -36,12 +36,16 @@ kotlin {
 }
 val androidComponents = extensions.getByType<KotlinMultiplatformAndroidComponentsExtension>()
 
+group = "org.lsposed.lsprivilege.firstparty"
+version = "1.0.0"
+
 lsprivilegePlugin {
-    group = "org.lsposed.lsprivilege.firstparty"
+    authorPackage = "org.lsposed"
+    groupPackage = "org.lsposed.lsprivilege.firstparty"
     id = "kernel-snitch"
-    version = "1.0.0"
+    versionCode = rootProject.extra["repositoryVersionCode"] as Long
     presentation {
-        versionCode = rootProject.extra["repositoryVersionCode"] as Long
+        versionName = "1.0.0"
         author = "LSPrivilege contributors"
         displayName = "Kernel Snitch"
         description = "Collects kernel structure and slab allocation evidence."

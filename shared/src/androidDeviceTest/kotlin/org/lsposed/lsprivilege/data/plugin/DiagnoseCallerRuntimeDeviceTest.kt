@@ -49,6 +49,70 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 @RunWith(AndroidJUnit4::class)
 class DiagnoseCallerRuntimeDeviceTest {
 
+    @Test
+    fun savedPluginChoicesIgnoreMissingCallerAndKeepDirectExtensionEditable() {
+        val application = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-saved-environment-").toFile()
+        val context = object : ContextWrapper(application) {
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+        }
+        try {
+            val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
+            fun install(name: String): InstalledPluginDistribution {
+                val archive = root.resolve(name)
+                requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/$name"))
+                    .use { input -> archive.outputStream().use(input::copyTo) }
+                return manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
+            }
+            val providerDistribution = install("diagnose-plan-provider-1.0.0-android.zip")
+            val secondDistribution = install("diagnose-2.0.0-android.zip")
+            fun identity(distribution: InstalledPluginDistribution, artifact: String) = InstalledFeatureIdentity(
+                distribution.releases.single { it.identity.id == artifact }.identity)
+            val requester = identity(providerDistribution, "diagnose")
+            val provider = identity(providerDistribution, "diagnose-plan-provider")
+            val second = identity(secondDistribution, "diagnose")
+            fun publication(owner: InstalledFeatureIdentity, matches: (StaticPluginDeclaration) -> Boolean): StandardPublicationRef {
+                val distribution = if (owner != second) providerDistribution else secondDistribution
+                val (module, declaration) = distribution.declarationCatalog.single { it.release == owner.release }.modules.flatMap { module ->
+                    (module.state as DeclarationCatalogState.Available).declarations.map { module to it }
+                }.single { (_, declaration) -> declaration.publication != null && matches(declaration) }
+                return StandardPublicationRef(owner, module.moduleId, declaration.kind, declaration.id,
+                    requireNotNull(declaration.publication).publicationId)
+            }
+            val versionTwo = publication(second) { it.kind == "operation" && it.id == "diagnose.version" }
+            val providerEntry = publication(provider) { it.kind == "contribution" && it.contract?.id == "diagnose.planProviders" }
+            val visible = setOf(requester, provider, second)
+            visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
+            val selections = listOf(StandardCallerSelection(requester, "operation", "diagnose.version", versionTwo),
+                StandardCallerSelection(requester, "extension-point", "diagnose.planProviders", providerEntry))
+            manager.putStandardDomain(StandardDomainRecord("saved", ExecutionDomain.APP_UID, visible, selections = selections), 0)
+            val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Selection inspection must not execute Container") })
+            fun target(kind: String, id: String) = org.lsposed.lsprivilege.PluginEntrySelectionTarget(
+                org.lsposed.lsprivilege.PluginEntrySelectionTargetKind.SAVED_SELECTION, "saved", requester.release.authorPackage, requester.release.groupPackage,
+                requester.release.id, requester.release.versionCode, requester.release.contractHash,
+                contractKind = kind, contractId = id)
+            fun stored() = (manager.standardDomain("saved") as StandardDomainDiagnostic.Valid).stored
+            val operationTarget = target("operation", "diagnose.version")
+            assertTrue(requireNotNull(bootstrap.preparePluginEntrySelection(operationTarget).request).choices.single().candidates.size == 2)
+            val extensionTarget = target("extension-point", "diagnose.planProviders")
+            assertEquals(1, requireNotNull(bootstrap.preparePluginEntrySelection(extensionTarget).request).choices.single().candidates.size)
+            assertEquals(null, stored().record.caller)
+            val before = stored()
+            manager.putStandardDomain(StandardDomainRecord("saved", ExecutionDomain.APP_UID, visible, versionTwo, selections), before.revision)
+            manager.setFeatureGloballyEnabled(second, false)
+            val staleCaller = bootstrap.preparePluginEntrySelection(operationTarget)
+            val request = requireNotNull(staleCaller.request)
+            val choice = request.choices.single()
+            assertEquals(requester, choice.candidates.single().publication.installation)
+            bootstrap.selectEntryImplementations(request, listOf(org.lsposed.lsprivilege.PluginEntrySelection(choice, choice.candidates.single())))
+            assertEquals(versionTwo, stored().record.caller)
+            assertTrue(bootstrap.preparePluginEntrySelection(extensionTarget).request != null)
+            assertEquals(providerEntry, stored().record.selections.single { it.contractId == "diagnose.planProviders" }.implementation)
+        } finally { root.deleteRecursively() }
+    }
+
     private suspend fun createPlan(definition: Any): Unit = suspendCoroutineUninterceptedOrReturn { continuation ->
         try { definition.javaClass.getMethod("createPlan", Continuation::class.java).invoke(definition, continuation) }
         catch (failure: InvocationTargetException) { throw failure.targetException }
@@ -115,12 +179,12 @@ class DiagnoseCallerRuntimeDeviceTest {
                     continue
                 }
                 val installed = installation.getOrThrow()
-                val identity = InstalledFeatureIdentity(installed.archiveSha256, installed.releases.single().identity)
+                val identity = InstalledFeatureIdentity( installed.releases.single().identity)
                 val catalog = installed.declarationCatalog.single().modules.single { it.moduleId == "main" }
                 val declaration = (catalog.state as DeclarationCatalogState.Available).declarations.single {
                     it.kind == "operation" && it.id == "diagnose.version"
                 }
-                val caller = StandardPublicationRef(identity, catalog.moduleId, catalog.bundle.sha256,
+                val caller = StandardPublicationRef(identity, catalog.moduleId,
                     declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
                 manager.setFeatureGloballyEnabled(identity, true)
                 manager.putStandardDomain(StandardDomainRecord("platform", ExecutionDomain.APP_UID, setOf(identity), caller), 0)
@@ -160,11 +224,11 @@ class DiagnoseCallerRuntimeDeviceTest {
                 .use { input -> archive.outputStream().use(input::copyTo) }
             val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+            val installation = InstalledFeatureIdentity( distribution.releases.single().identity)
             val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
             val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
                 .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
-            val caller = StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+            val caller = StandardPublicationRef(installation, bundle.moduleId,
                 declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             manager.setFeatureGloballyEnabled(installation, true)
             val domain = "diagnose-data-failures"
@@ -381,11 +445,11 @@ class DiagnoseCallerRuntimeDeviceTest {
                 .use { input -> archive.outputStream().use(input::copyTo) }
             val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+            val installation = InstalledFeatureIdentity( distribution.releases.single().identity)
             val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
             val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
                 .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
-            val caller = StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+            val caller = StandardPublicationRef(installation, bundle.moduleId,
                 declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             manager.setFeatureGloballyEnabled(installation, true)
             val domain = "diagnose-artifact-views"
@@ -491,11 +555,11 @@ class DiagnoseCallerRuntimeDeviceTest {
                 .use { input -> archive.outputStream().use(input::copyTo) }
             val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+            val installation = InstalledFeatureIdentity( distribution.releases.single().identity)
             val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
             val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
                 .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
-            val caller = StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+            val caller = StandardPublicationRef(installation, bundle.moduleId,
                 declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             manager.setFeatureGloballyEnabled(installation, true)
             val domain = "diagnose-data-owner"
@@ -587,11 +651,11 @@ class DiagnoseCallerRuntimeDeviceTest {
                 .use { input -> archive.outputStream().use(input::copyTo) }
             val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+            val installation = InstalledFeatureIdentity( distribution.releases.single().identity)
             val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
             val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
                 .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
-            val caller = StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+            val caller = StandardPublicationRef(installation, bundle.moduleId,
                 declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             manager.setFeatureGloballyEnabled(installation, true)
             val domain = "diagnose-resource-reopen"
@@ -613,7 +677,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                 requireNotNull(ResourceDataMapping().construct(bytes.decodeToString(), type.dataType))
             fun name(value: Any) = value.javaClass.getMethod("getDisplayName").invoke(value) as String
             val resourceRoot = store.resolve("plugin-resources")
-                .resolve(installation.featureId.groupId).resolve(installation.featureId.artifactId)
+                .resolve(installation.featureId.groupPackage).resolve(installation.featureId.id)
             val databasePath = resourceRoot.resolve("catalog/resources.db")
             Files.createDirectories(databasePath.parent)
             DataDatabase.open(databasePath).let { db ->
@@ -735,9 +799,9 @@ class DiagnoseCallerRuntimeDeviceTest {
         val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
         val manager = PluginManager(store)
         val noContainer = PluginRunLauncher { error("Provider preparation must not launch a Container") }
-        fun identity(distribution: InstalledPluginDistribution, artifactId: String, version: String) =
-            InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single {
-                it.identity.artifactId == artifactId && it.identity.version == version
+        fun identity(distribution: InstalledPluginDistribution, artifactId: String) =
+            InstalledFeatureIdentity( distribution.releases.single {
+                it.identity.id == artifactId
             }.identity)
         fun publication(distribution: InstalledPluginDistribution, installation: InstalledFeatureIdentity,
             point: String, contributionId: String? = null): StandardPublicationRef {
@@ -746,7 +810,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                     (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
                 }.single { (_, declaration) -> declaration.kind == "contribution" && declaration.contract?.id == point &&
                     (contributionId == null || declaration.id == contributionId) }
-            return StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+            return StandardPublicationRef(installation, bundle.moduleId,
                 declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
         }
         fun selected(session: Any) = session.javaClass.getDeclaredField("selected").apply { isAccessible = true }.get(session)
@@ -758,7 +822,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             val counters = type.getDeclaredField("${name}ByInstallation").apply { isAccessible = true }.get(null) as Map<*, *>
             val installation = route.publication.installation
             val release = installation.featureId
-            val key = "${release.groupId}:${release.artifactId}:${release.version}:${release.variant}@${installation.archiveSha256}"
+            val key = "${release.authorPackage}:${release.groupPackage}:${release.id}:${release.versionCode}:${release.contractHash}"
             return (counters[key] as? java.util.concurrent.atomic.AtomicInteger)?.get() ?: 0
         }
         try {
@@ -769,9 +833,9 @@ class DiagnoseCallerRuntimeDeviceTest {
                 manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                     PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
             }
-            val caller = identity(distributions.first(), "diagnose", "1.0.0")
+            val caller = identity(distributions.first(), "diagnose")
             val providerInstallations = distributions.drop(1).zip(listOf("1.0.0", "2.0.0")).map { (distribution, version) ->
-                identity(distribution, "diagnose-plan-provider", version)
+                identity(distribution, "diagnose-plan-provider")
             }
             val visible = (listOf(caller) + providerInstallations).toSet()
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
@@ -783,7 +847,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             val domains = providers.mapIndexed { index, provider ->
                 val domain = "diagnose-provider-domain-$index"
                 manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible, attack,
-                    selections = listOf(StandardCallerSelection(attack, "extension-point", "diagnose.planProviders", provider))), 0)
+                    selections = listOf(StandardCallerSelection(attack.installation, "extension-point", "diagnose.planProviders", provider))), 0)
                 domain
             }
             repeat(2) {
@@ -816,7 +880,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                                         assertEquals(org.lsposed.lsprivilege.plugin.api.ResourceOrigin.Provider(route.exactReference), record.origin)
                                         val read = callerContext.resourceLibrary.read(type, record.ref, record.ref.revision) as ResourceReadResult.Value
                                         val name = read.value.javaClass.getMethod("getDisplayName").invoke(read.value) as String
-                                        assertTrue(name.startsWith("Default checks [${expectedProvider.installation.featureId.version}] "))
+                                        assertTrue(name.startsWith("Default checks [${expectedProvider.installation.featureId.versionCode}] "))
                                     }
                                 }
                             }
@@ -874,18 +938,18 @@ class DiagnoseCallerRuntimeDeviceTest {
                     .use { input -> archive.outputStream().use(input::copyTo) }
                 val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                     PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-                val identity = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+                val identity = InstalledFeatureIdentity( distribution.releases.single().identity)
                 visible += identity
                 manager.setFeatureGloballyEnabled(identity, true)
                 // Global enablement alone must not offer a caller outside this Host domain.
-                assertTrue(bootstrap.attackEntries().none { it.exactRef.module.plugin.archiveSha256 == identity.archiveSha256 })
+                assertTrue(bootstrap.attackEntries().none { it.exactRef.module.plugin.release == identity.release })
                 revision = manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible), revision).revision
                 assertEquals(PluginHostBootstrapState.NoCallerSelected, bootstrap.openPreparedHost())
-                assertTrue(bootstrap.attackEntries().any { it.exactRef.module.plugin.archiveSha256 == identity.archiveSha256 })
+                assertTrue(bootstrap.attackEntries().any { it.exactRef.module.plugin.release == identity.release })
                 val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
                 val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
                     .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
-                val caller = StandardPublicationRef(identity, bundle.moduleId, bundle.bundle.sha256,
+                val caller = StandardPublicationRef(identity, bundle.moduleId,
                     declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
                 revision = manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible, caller), revision).revision
                 val opened = bootstrap.openPreparedHost() as PluginHostBootstrapState.NoAttackSelected
@@ -935,11 +999,11 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("JavaCPP must use the ordinary plugin runtime") })
             distributions.forEachIndexed { index, distribution ->
-                val identity = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+                val identity = InstalledFeatureIdentity( distribution.releases.single().identity)
                 val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
                 val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
                     .single { it.kind == "operation" && it.id == "diagnose.javacpp" }
-                val publication = StandardPublicationRef(identity, bundle.moduleId, bundle.bundle.sha256,
+                val publication = StandardPublicationRef(identity, bundle.moduleId,
                     declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
                 manager.setFeatureGloballyEnabled(identity, true)
                 val domain = "diagnose-javacpp-$index"
@@ -1077,10 +1141,10 @@ class DiagnoseCallerRuntimeDeviceTest {
             requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-1.0.0-android.zip"))
                 .use { input -> archive.outputStream().use(input::copyTo) }
             val installed = manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val identity = InstalledFeatureIdentity(installed.archiveSha256, installed.releases.single().identity)
+            val identity = InstalledFeatureIdentity( installed.releases.single().identity)
             val bundle = installed.declarationCatalog.single().modules.single { it.moduleId == "main" }
             val declaration = (bundle.state as DeclarationCatalogState.Available).declarations.single { it.id == "diagnose.version" }
-            val caller = StandardPublicationRef(identity, bundle.moduleId, bundle.bundle.sha256,
+            val caller = StandardPublicationRef(identity, bundle.moduleId,
                 declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             manager.setFeatureGloballyEnabled(identity, true)
             manager.putStandardDomain(StandardDomainRecord("converter-import", ExecutionDomain.APP_UID, setOf(identity), caller), 0)
@@ -1163,14 +1227,14 @@ class DiagnoseCallerRuntimeDeviceTest {
                     .use { input -> archive.outputStream().use(input::copyTo) }
                 manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
             }
-            val identities = installed.map { InstalledFeatureIdentity(it.archiveSha256, it.releases.single().identity) }
+            val identities = installed.map { InstalledFeatureIdentity( it.releases.single().identity) }
             val domains = mutableSetOf<String>()
             fun capture(index: Int): PackageView {
                 val distribution = installed[index]
                 val identity = identities[index]
                 val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
                 val declaration = (bundle.state as DeclarationCatalogState.Available).declarations.single { it.id == "diagnose.version" }
-                val entry = StandardPublicationRef(identity, bundle.moduleId, bundle.bundle.sha256,
+                val entry = StandardPublicationRef(identity, bundle.moduleId,
                     declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
                 manager.setFeatureGloballyEnabled(identity, true)
                 val domain = "diagnose-package-$index"
@@ -1265,12 +1329,12 @@ class DiagnoseCallerRuntimeDeviceTest {
                     .use { input -> archive.outputStream().use(input::copyTo) }
                 manager.installDistribution(PathPluginArchiveSource(archive.toPath(), PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
             }
-            fun identity(index: Int) = distributions[index].let { InstalledFeatureIdentity(it.archiveSha256, it.releases.single().identity) }
+            fun identity(index: Int) = distributions[index].let { InstalledFeatureIdentity( it.releases.single().identity) }
             fun publication(index: Int, id: String): StandardPublicationRef {
                 val (module, declaration) = distributions[index].declarationCatalog.single().modules.flatMap { module ->
                     (module.state as DeclarationCatalogState.Available).declarations.map { module to it }
                 }.single { it.second.kind == "operation" && it.second.id == id }
-                return StandardPublicationRef(identity(index), module.moduleId, module.bundle.sha256, declaration.kind,
+                return StandardPublicationRef(identity(index), module.moduleId, declaration.kind,
                     declaration.id, requireNotNull(declaration.publication).publicationId)
             }
             val visible = setOf(identity(0), identity(1))
@@ -1307,7 +1371,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals(need.revision, (manager.standardDomain("entry") as StandardDomainDiagnostic.Valid).stored.revision)
             assertEquals("0", System.getProperty(effects))
             manager.setFeatureGloballyEnabled(identity(1), false)
-            val choice = StandardCallerSelection(need.choices.single().caller, "operation", "diagnose.version", publication(1, "diagnose.version"))
+            val choice = StandardCallerSelection(need.choices.single().caller.installation, "operation", "diagnose.version", publication(1, "diagnose.version"))
             assertThrows(IllegalArgumentException::class.java) { manager.selectEntryImplementations(need, listOf(choice)) }
             manager.setFeatureGloballyEnabled(identity(1), true)
             manager.selectEntryImplementations(need, listOf(choice))
@@ -1364,14 +1428,14 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             fun identity(distribution: InstalledPluginDistribution): InstalledFeatureIdentity {
                 val artifact = if (distribution === distributions.last()) "diagnose-plan-provider" else "diagnose"
-                return InstalledFeatureIdentity(distribution.archiveSha256,
-                    distribution.releases.single { it.identity.artifactId == artifact }.identity)
+                return InstalledFeatureIdentity(
+                    distribution.releases.single { it.identity.id == artifact }.identity)
             }
             fun publication(distribution: InstalledPluginDistribution, id: String): StandardPublicationRef {
                 val (bundle, declaration) = distribution.declarationCatalog.single { it.release == identity(distribution).release }.modules.flatMap { bundle ->
                     (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
                 }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == id }
-                return StandardPublicationRef(identity(distribution), bundle.moduleId, bundle.bundle.sha256,
+                return StandardPublicationRef(identity(distribution), bundle.moduleId,
                     declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             }
             val visible = distributions.map(::identity).toSet()
@@ -1380,7 +1444,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             val calls = distributions.take(2).mapIndexed { index, distribution ->
                 val domain = "custom-local-$index"
                 manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible, caller,
-                    selections = listOf(StandardCallerSelection(caller, "operation", "diagnose.extractor",
+                    selections = listOf(StandardCallerSelection(caller.installation, "operation", "diagnose.extractor",
                         publication(distribution, "diagnose.extractor")))), 0)
                 val captured = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Local Operation started a Container") })
                     .prepareCaller(domain)
@@ -1427,13 +1491,13 @@ class DiagnoseCallerRuntimeDeviceTest {
             val code = install("diagnose-1.0.0-android.zip")
             val data = install("diagnose-data-1.0.0-android.zip")
             fun identity(distribution: InstalledPluginDistribution) =
-                InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+                InstalledFeatureIdentity( distribution.releases.single().identity)
             val codeIdentity = identity(code)
             val dataIdentity = identity(data)
             val bundle = code.declarationCatalog.single().modules.single { it.moduleId == "main" }
             val declaration = (bundle.state as DeclarationCatalogState.Available).declarations
                 .single { it.kind == "operation" && it.id == "diagnose.run.v1" }
-            val caller = StandardPublicationRef(codeIdentity, bundle.moduleId, bundle.bundle.sha256,
+            val caller = StandardPublicationRef(codeIdentity, bundle.moduleId,
                 declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             val dataBundle = data.declarationCatalog.single().modules.single { it.moduleId == "main" }
             val dataState = dataBundle.state as DeclarationCatalogState.Available
@@ -1605,12 +1669,12 @@ class DiagnoseCallerRuntimeDeviceTest {
             .use { input -> archive.outputStream().use(input::copyTo) }
         val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
             PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-        val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+        val installation = InstalledFeatureIdentity( distribution.releases.single().identity)
         val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
         val declaration = (bundle.state as DeclarationCatalogState.Available).declarations.single {
             it.kind == "operation" && it.id == "diagnose.version"
         }
-        val entry = StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+        val entry = StandardPublicationRef(installation, bundle.moduleId,
             declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
         manager.setFeatureGloballyEnabled(installation, true)
         manager.putStandardDomain(StandardDomainRecord("diagnose-reclamation", ExecutionDomain.APP_UID,
@@ -1644,7 +1708,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             val getter = operation.javaClass.getMethod("manifestView")
             val view = getter.invoke(operation) as org.lsposed.lsprivilege.plugin.api.PluginManifestView
             assertSame(view, getter.invoke(operation))
-            assertEquals("1.0.0", view.plugin.release.version)
+            assertEquals(view.versionCode, view.plugin.release.versionCode)
             assertTrue(view.versionCode > 0L)
             assertTrue(view.author.isNotBlank())
             assertEquals("Diagnose", view.displayName)
@@ -1659,7 +1723,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertEquals("Diagnose", view.presentation.value.displayName)
             val chinese = withTimeout(10_000) { view.presentation.first { it.displayName == "诊断" } }
             assertEquals("检查插件运行时与 Context 服务。", chinese.description)
-            assertEquals("1.0.0", view.plugin.release.version)
+            assertEquals(view.versionCode, view.plugin.release.versionCode)
             locale.value = "en"
             val englishAgain = withTimeout(10_000) {
                 view.presentation.first { it.description == english.description && it.locale == "en" }
@@ -1688,8 +1752,8 @@ class DiagnoseCallerRuntimeDeviceTest {
             )).use { input -> archive.outputStream().use(input::copyTo) }
             val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            fun installation(artifactId: String) = InstalledFeatureIdentity(distribution.archiveSha256,
-                distribution.releases.single { it.identity.artifactId == artifactId && it.identity.version == "1.0.0" }.identity)
+            fun installation(artifactId: String) = InstalledFeatureIdentity(
+                distribution.releases.single { it.identity.id == artifactId }.identity)
             val callerInstallation = installation("diagnose")
             val providerInstallation = installation("diagnose-plan-provider")
             fun publication(installation: InstalledFeatureIdentity, point: String, contributionId: String? = null): StandardPublicationRef {
@@ -1698,7 +1762,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                         (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
                     }.single { (_, declaration) -> declaration.kind == "contribution" && declaration.contract?.id == point &&
                         (contributionId == null || declaration.id == contributionId) }
-                return StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+                return StandardPublicationRef(installation, bundle.moduleId,
                     declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             }
             val attackEntry = publication(callerInstallation, "lsprivilege.attack",
@@ -1707,7 +1771,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             val visible = setOf(callerInstallation, providerInstallation)
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
             manager.putStandardDomain(StandardDomainRecord("diagnose-provider-close", ExecutionDomain.APP_UID,
-                visible, attackEntry, selections = listOf(StandardCallerSelection(attackEntry,
+                visible, attackEntry, selections = listOf(StandardCallerSelection(attackEntry.installation,
                     "extension-point", "diagnose.planProviders", providerEntry))), 0)
             val noContainer = PluginRunLauncher { error("Provider preparation must not launch a Container") }
             val captured = AndroidPluginHostBootstrap(context, noContainer).prepareCaller("diagnose-provider-close")
@@ -1782,8 +1846,8 @@ class DiagnoseCallerRuntimeDeviceTest {
             )).use { input -> archive.outputStream().use(input::copyTo) }
             val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            fun installation(artifactId: String) = InstalledFeatureIdentity(distribution.archiveSha256,
-                distribution.releases.single { it.identity.artifactId == artifactId && it.identity.version == "1.0.0" }.identity)
+            fun installation(artifactId: String) = InstalledFeatureIdentity(
+                distribution.releases.single { it.identity.id == artifactId }.identity)
             val callerInstallation = installation("diagnose")
             val providerInstallation = installation("diagnose-plan-provider")
             fun publication(installation: InstalledFeatureIdentity, point: String, contributionId: String? = null): StandardPublicationRef {
@@ -1792,7 +1856,7 @@ class DiagnoseCallerRuntimeDeviceTest {
                         (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
                     }.single { (_, declaration) -> declaration.kind == "contribution" && declaration.contract?.id == point &&
                         (contributionId == null || declaration.id == contributionId) }
-                return StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+                return StandardPublicationRef(installation, bundle.moduleId,
                     declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             }
             val attackEntry = publication(callerInstallation, "lsprivilege.attack",
@@ -1801,7 +1865,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             val visible = setOf(callerInstallation, providerInstallation)
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
             manager.putStandardDomain(StandardDomainRecord("diagnose-provider-close", ExecutionDomain.APP_UID,
-                visible, attackEntry, selections = listOf(StandardCallerSelection(attackEntry,
+                visible, attackEntry, selections = listOf(StandardCallerSelection(attackEntry.installation,
                     "extension-point", "diagnose.planProviders", providerEntry))), 0)
             val noContainer = PluginRunLauncher { error("Provider preparation must not launch a Container") }
             val captured = AndroidPluginHostBootstrap(context, noContainer).prepareCaller("diagnose-provider-close")
@@ -1853,15 +1917,15 @@ class DiagnoseCallerRuntimeDeviceTest {
             )).use { input -> archive.outputStream().use(input::copyTo) }
             val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val feature = distribution.releases.single { it.identity.artifactId == "diagnose" }
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256, feature.identity)
+            val feature = distribution.releases.single { it.identity.id == "diagnose" }
+            val installation = InstalledFeatureIdentity( feature.identity)
             val declarations = distribution.declarationCatalog.single { it.release == feature.identity }.modules
             val (bundle, declaration) = declarations.flatMap { bundle ->
                 (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
             }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == "diagnose.run.v1" }
-            val entry = StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+            val entry = StandardPublicationRef(installation, bundle.moduleId,
                 declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
-            val visible = distribution.releases.map { InstalledFeatureIdentity(distribution.archiveSha256, it.identity) }.toSet()
+            val visible = distribution.releases.map { InstalledFeatureIdentity( it.identity) }.toSet()
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
             manager.putStandardDomain(StandardDomainRecord("diagnose-contributions", ExecutionDomain.APP_UID,
                 visible, entry), 0)
@@ -2120,20 +2184,20 @@ class DiagnoseCallerRuntimeDeviceTest {
                 .use { input -> archive.outputStream().use(input::copyTo) }
             val distribution = manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+            val installation = InstalledFeatureIdentity( distribution.releases.single().identity)
             val versionTwoArchive = root.resolve("diagnose-2.0.0.zip")
             requireNotNull(javaClass.classLoader!!.getResourceAsStream("diagnose-distributions/diagnose-2.0.0-android.zip"))
                 .use { input -> versionTwoArchive.outputStream().use(input::copyTo) }
             val versionTwoDistribution = manager.installDistribution(PathPluginArchiveSource(versionTwoArchive.toPath(),
                 PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
-            val versionTwoInstallation = InstalledFeatureIdentity(versionTwoDistribution.archiveSha256,
+            val versionTwoInstallation = InstalledFeatureIdentity(
                 versionTwoDistribution.releases.single().identity)
             manager.setFeatureGloballyEnabled(versionTwoInstallation, false)
             val bundle = distribution.declarationCatalog.single().modules.single { it.moduleId == "main" }
             val declarations = (bundle.state as DeclarationCatalogState.Available).declarations
             fun publication(id: String): StandardPublicationRef {
                 val declaration = declarations.single { it.kind == "operation" && it.id == id }
-                return StandardPublicationRef(installation, bundle.moduleId, bundle.bundle.sha256,
+                return StandardPublicationRef(installation, bundle.moduleId,
                     declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             }
             val caller = publication("diagnose.run.v1")
@@ -2179,7 +2243,7 @@ class DiagnoseCallerRuntimeDeviceTest {
             val newDeclaration = (newBundle.state as DeclarationCatalogState.Available).declarations.single {
                 it.kind == "operation" && it.id == "diagnose.run.v1"
             }
-            val newCaller = StandardPublicationRef(versionTwoInstallation, newBundle.moduleId, newBundle.bundle.sha256,
+            val newCaller = StandardPublicationRef(versionTwoInstallation, newBundle.moduleId,
                 newDeclaration.kind, newDeclaration.id, requireNotNull(newDeclaration.publication).publicationId)
             val current = (manager.standardDomain(domainA) as StandardDomainDiagnostic.Valid).stored
             manager.putStandardDomain(StandardDomainRecord(domainA, ExecutionDomain.APP_UID, setOf(versionTwoInstallation), newCaller), current.revision)
@@ -2235,33 +2299,31 @@ class DiagnoseCallerRuntimeDeviceTest {
             }
             val first = install("1.0.0")
             val second = install("2.0.0")
-            fun identity(distribution: InstalledPluginDistribution) = InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single().identity)
+            fun identity(distribution: InstalledPluginDistribution) = InstalledFeatureIdentity( distribution.releases.single().identity)
             fun publication(distribution: InstalledPluginDistribution, id: String): StandardPublicationRef {
                 val catalog = distribution.declarationCatalog.single()
                 val bundle = catalog.modules.single { it.moduleId == "main" }
                 val declaration = (bundle.state as DeclarationCatalogState.Available).declarations.single { it.kind == "operation" && it.id == id }
-                return StandardPublicationRef(identity(distribution), bundle.moduleId, bundle.bundle.sha256,
+                return StandardPublicationRef(identity(distribution), bundle.moduleId,
                     declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             }
             val entry = publication(first, "diagnose.compareVersions")
             val callerA = publication(first, "diagnose.caller.a")
-            val callerB = publication(first, "diagnose.caller.b")
+            val callerB = publication(second, "diagnose.caller.b")
             val versionOne = publication(first, "diagnose.version")
             val versionTwo = publication(second, "diagnose.version")
             val visible = setOf(identity(first), identity(second))
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
             manager.putStandardDomain(StandardDomainRecord("diagnose-versions", ExecutionDomain.APP_UID, visible, entry,
-                configurations = mapOf(versionOne to JsonObject(mapOf("version" to JsonPrimitive("one"))),
-                    versionTwo to JsonObject(mapOf("version" to JsonPrimitive("two")))),
                 selections = listOf(
-                    StandardCallerSelection(entry, "operation", "diagnose.caller.a", callerA),
-                    StandardCallerSelection(entry, "operation", "diagnose.caller.b", callerB),
-                    StandardCallerSelection(callerA, "operation", "diagnose.version", versionOne),
-                    StandardCallerSelection(callerB, "operation", "diagnose.version", versionTwo),
-                    StandardCallerSelection(callerA, "operation", "diagnose.version.singleton", publication(first, "diagnose.version.singleton")),
-                    StandardCallerSelection(callerB, "operation", "diagnose.version.singleton", publication(second, "diagnose.version.singleton")),
-                    StandardCallerSelection(callerA, "operation", "diagnose.bound.functions", publication(first, "diagnose.bound.functions")),
-                    StandardCallerSelection(callerB, "operation", "diagnose.bound.functions", publication(second, "diagnose.bound.functions")),
+                    StandardCallerSelection(entry.installation, "operation", "diagnose.caller.a", callerA),
+                    StandardCallerSelection(entry.installation, "operation", "diagnose.caller.b", callerB),
+                    StandardCallerSelection(callerA.installation, "operation", "diagnose.version", versionOne),
+                    StandardCallerSelection(callerB.installation, "operation", "diagnose.version", versionTwo),
+                    StandardCallerSelection(callerA.installation, "operation", "diagnose.version.singleton", publication(first, "diagnose.version.singleton")),
+                    StandardCallerSelection(callerB.installation, "operation", "diagnose.version.singleton", publication(second, "diagnose.version.singleton")),
+                    StandardCallerSelection(callerA.installation, "operation", "diagnose.bound.functions", publication(first, "diagnose.bound.functions")),
+                    StandardCallerSelection(callerB.installation, "operation", "diagnose.bound.functions", publication(second, "diagnose.bound.functions")),
                 )), 0)
             val bootstrap = AndroidPluginHostBootstrap(context, PluginRunLauncher { error("Ordinary Operations must not start a Container") })
             val frozen = bootstrap.prepareCaller("diagnose-versions", PluginRuntimeEnvironment(
@@ -2291,8 +2353,8 @@ class DiagnoseCallerRuntimeDeviceTest {
                             } else declaration
                         }
                         StandardPreparationBundle(bundle.id, bundle.sha256, bundle.size, bundle.relativePath, bundle.source,
-                            catalog.copy(declarations = declarations), bundle.description, bundle.module, bundle.releaseArchiveSha256)
-                    }, feature.origin)
+                            catalog.copy(declarations = declarations), bundle.description, bundle.module)
+                    }, feature.origin, feature.archiveSha256)
             }
             val conflict = StandardBindingPlan.create(StandardPreparationInput(input.domain, input.management,
                 conflictingFeatures, input.eligibleFeatures, input.excluded, input.callerDeclaration),
@@ -2302,9 +2364,6 @@ class DiagnoseCallerRuntimeDeviceTest {
             val conflictA = conflict.providers.single { it.publication == callerA }
             assertTrue(conflictA.operationDiagnostics.values.any { it.code == "ContractDefaultConflict" })
             assertTrue(conflictA.operations.containsKey(frozen.plan.providers.single { it.publication == versionOne }.metadata.serviceType))
-            assertEquals(JsonObject(emptyMap()), frozen.plan.caller.configuration)
-            assertEquals(JsonPrimitive("one"), frozen.plan.providers.single { it.publication == versionOne }.configuration["version"])
-            assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
             val type = frozen.plan.caller.metadata.serviceType
             val caller = frozen.create(type)
             val another = frozen.create(type)
@@ -2315,8 +2374,8 @@ class DiagnoseCallerRuntimeDeviceTest {
             assertSame(singletons[0], otherSingletons[0])
             assertSame(singletons[1], otherSingletons[1])
             val expectedIdentities = listOf(versionOne, versionTwo).map {
-                listOf(it.installation.featureId.toString(), it.installation.archiveSha256,
-                    it.bundleId, it.bundleSha256).joinToString("|")
+                listOf(it.installation.featureId.toString(), it.installation.featureId.toString(),
+                    it.bundleId, it.installation.featureId.toString()).joinToString("|")
             }
             assertEquals(expectedIdentities, type.getMethod("identities").invoke(caller))
             assertEquals(true, type.getMethod("sameContract").invoke(caller))
@@ -2368,15 +2427,13 @@ class DiagnoseCallerRuntimeDeviceTest {
                     throw failure.targetException
                 }
             }
-            assertEquals(JsonPrimitive("one"), frozen.plan.providers.single { it.publication == versionOne }.configuration["version"])
-            assertEquals(JsonPrimitive("two"), frozen.plan.providers.single { it.publication == versionTwo }.configuration["version"])
             assertEquals(listOf("1.0.0", "2.0.0"), invoke(caller, "resourceVersions"))
             assertEquals(listOf("one:1", "two:1"), invoke(caller, "singletonSnapshots"))
             assertEquals(listOf("one:2", "two:2"), invoke(another, "singletonSnapshots"))
             assertEquals(0, invoke(caller, "resourceCount"))
             val catalog = store.resolve("plugin-resources")
-                .resolve(versionOne.installation.featureId.groupId)
-                .resolve(versionOne.installation.featureId.artifactId)
+                .resolve(versionOne.installation.featureId.groupPackage)
+                .resolve(versionOne.installation.featureId.id)
                 .resolve("catalog/resources.db")
             val database = DataDatabase.open(catalog)
             try {

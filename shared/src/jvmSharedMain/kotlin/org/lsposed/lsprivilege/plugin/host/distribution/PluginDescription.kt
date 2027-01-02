@@ -24,12 +24,7 @@ internal data class PluginDescription(
     val presentation: PluginPresentationDescription,
 )
 
-internal data class PluginReleaseDescription(
-    val group: String,
-    val artifact: String,
-    val version: String,
-    val variant: String,
-)
+internal typealias PluginReleaseDescription = org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity
 
 internal data class PluginTargetDescription(val platform: String, val minimumApi: Int = 0, val minimumJava: Int = 0)
 
@@ -73,12 +68,12 @@ internal object PluginDescriptionCodec {
     fun preview(bytes: ByteArray): RejectedPluginDistribution.Release {
         val root = json.parseToJsonElement(bytes.decodeToString()).jsonObject
         val presentation = root["presentation"] as? JsonObject
-        val release = root["release"] as? JsonObject
+        val release = root["identity"] as? JsonObject ?: root["release"] as? JsonObject
         fun text(node: JsonObject?, key: String): String? =
             (node?.get(key) as? kotlinx.serialization.json.JsonPrimitive)
                 ?.takeIf { it.isString }?.content?.takeIf(String::isNotBlank)
         return RejectedPluginDistribution.Release(
-            text(presentation, "displayName") ?: text(release, "artifact"),
+            text(presentation, "displayName") ?: text(release, "id") ?: text(release, "artifact"),
             text(presentation, "versionName") ?: text(release, "version"),
             (presentation?.get("versionCode") as? kotlinx.serialization.json.JsonPrimitive)
                 ?.takeUnless { it.isString }?.longOrNull,
@@ -117,22 +112,42 @@ internal object PluginDescriptionCodec {
 
     fun decode(bytes: ByteArray, where: String): PluginDescription {
         val root = json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)).jsonObject
-        val requiredRootKeys = setOf("schemaVersion", "release", "sourceArtifactSha256", "target", "hostApi", "dependencies",
+        val requiredRootKeys = setOf("schemaVersion", "identity", "contracts", "producer", "sourceArtifactSha256", "target", "hostApi", "dependencies",
             "modules", "declarations", "data", "content", "nativeLibraries", "presentation")
         require(root.keys == requiredRootKeys) {
             "Unexpected plugin.conf fields in $where: missing=${requiredRootKeys - root.keys}, unknown=${root.keys - requiredRootKeys}"
         }
-        require(root.getValue("schemaVersion").jsonPrimitive.intOrNull == 2) { "Unsupported plugin.conf schema in $where; rebuild the plugin with the current SDK" }
+        require(root.getValue("schemaVersion").jsonPrimitive.intOrNull == 3) { "Unsupported plugin.conf schema in $where; rebuild the plugin with the current SDK" }
         require(root.getValue("sourceArtifactSha256").jsonPrimitive.content.matches(digest)) {
             "Invalid source artifact identity in $where"
         }
-        val releaseNode = root.getValue("release").jsonObject
-        require(releaseNode.keys == setOf("group", "artifact", "version", "variant")) { "Invalid release identity in $where" }
+        val releaseNode = root.getValue("identity").jsonObject
+        require(releaseNode.keys == setOf("authorPackage", "groupPackage", "id", "versionCode", "contractHash")) { "Invalid plugin identity in $where" }
         fun requiredString(obj: JsonObject, key: String): String = obj.getValue(key).jsonPrimitive.also {
             require(it.isString && it.content.isNotBlank()) { "plugin.conf $key must be a nonempty string in $where" }
         }.content
-        val release = PluginReleaseDescription(requiredString(releaseNode, "group"), requiredString(releaseNode, "artifact"),
-            requiredString(releaseNode, "version"), requiredString(releaseNode, "variant"))
+        val release = pluginIdentityFromConf(releaseNode, where)
+        val contractFacts = root.getValue("contracts").jsonObject
+        require(contractFacts.keys == setOf("format", "contracts") && contractFacts.getValue("format").jsonPrimitive.intOrNull == 1) {
+            "Unsupported contract projection in $where"
+        }
+        fun plain(value: JsonElement): Any? = when (value) {
+            kotlinx.serialization.json.JsonNull -> null
+            is JsonObject -> value.mapValues { plain(it.value) }
+            is JsonArray -> value.map(::plain)
+            is kotlinx.serialization.json.JsonPrimitive -> when {
+                value.isString -> value.content
+                value.content == "true" -> true
+                value.content == "false" -> false
+                else -> value.content.toBigDecimalOrNull() ?: error("Invalid canonical contract number in $where")
+            }
+        }
+        val leaves = contractFacts.getValue("contracts").jsonArray.map { value ->
+            val record = value.jsonObject
+            org.lsposed.lsprivilege.plugin.format.ContractMerkle.Leaf(
+                org.lsposed.lsprivilege.plugin.format.ContractMerkle.canonical(plain(record.getValue("key"))), plain(record))
+        }
+        require(org.lsposed.lsprivilege.plugin.format.ContractMerkle.root(leaves) == release.contractHash) { "Contract Merkle root differs in $where" }
         val targetNode = root.getValue("target").jsonObject
         val platform = requiredString(targetNode, "platform")
         val target = when (platform) {
@@ -210,6 +225,7 @@ internal object PluginDescriptionCodec {
             } }) { "Module ${module.id} content ownership differs in $where" }
         }
         val presentation = decodePresentation(root.getValue("presentation"), where)
+        require(presentation.versionCode == release.versionCode) { "Presentation versionCode differs from identity in $where" }
         presentation.icon?.let { icon ->
             require(icon.moduleId in moduleIds) { "Plugin icon references missing module ${icon.moduleId} in $where" }
             val resource = content.getValue("files").jsonArray.singleOrNull { file ->
@@ -267,4 +283,12 @@ internal object PluginDescriptionCodec {
             displayName = optionalString("displayName"), versionName = optionalString("versionName"),
             updateUrl = optionalString("updateUrl"), icon = icon, info = info)
     }
+}
+
+internal fun pluginIdentityFromConf(value: JsonObject, where: String): org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity {
+    require(value.keys == setOf("authorPackage", "groupPackage", "id", "versionCode", "contractHash")) { "Incomplete five-part plugin identity in $where" }
+    fun text(key: String) = value.getValue(key).jsonPrimitive.also { require(it.isString) }.content
+    val version = value.getValue("versionCode").jsonPrimitive.also { require(!it.isString) }.longOrNull
+        ?: error("Invalid Long versionCode in $where")
+    return org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(text("authorPackage"), text("groupPackage"), text("id"), version, text("contractHash"))
 }

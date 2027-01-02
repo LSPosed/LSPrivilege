@@ -29,10 +29,8 @@ class GeneratedFactoryTest {
         }
         val provider = loader.loadClass(declaration.getValue("definitionProvider").jsonPrimitive.content)
             .getDeclaredConstructor().newInstance() as PluginDefinitionProvider
-        val context = Proxy.newProxyInstance(loader, arrayOf(PluginContext::class.java)) { _, method, _ ->
-            error("Factory metadata or construction unexpectedly called Context.${method.name}")
-        } as PluginContext
-        val graph = CallerDefinitionGraph(listOf(provider.definition(DefinitionInput("selected-plan", context))))
+        assertEquals(emptyList<org.lsposed.lsprivilege.plugin.api.internal.ConstructorDependency>(), provider.dependencies)
+        val graph = CallerDefinitionGraph(listOf(provider.definition(DefinitionInput("selected-plan"))))
         val first = graph.get("selected-plan") as DiagnosePlanProviderContract
         val second = graph.get("selected-plan") as DiagnosePlanProviderContract
         assertEquals("org.lsposed.lsprivilege.firstparty.diagnose.defaultPlan", first.id)

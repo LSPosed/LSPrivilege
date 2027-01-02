@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ExportWriteResult
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ExportSink
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.FrozenExportSource
@@ -26,7 +28,51 @@ import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.plugin.api.Operation
 
 @Operation(id = "diagnose.container", domains = [ExecutionDomain.APP_UID])
-class DiagnoseContainer(private val context: PluginContext) {
+class DiagnoseContainer {
+    suspend fun prepareStaticEnvironment() {
+        PluginEnv.module.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "static" }
+        Files.write(PluginEnv.module.storage.resolveData("domain-marker.txt"), "static".encodeToByteArray())
+    }
+
+    suspend fun verifyStaticEnvironment(container: Container): List<Int> {
+        val host = Process.myPid()
+        val block = captureStaticEnvironment("static")
+        check(block.javaClass.declaredFields.none { PluginContext::class.java.isAssignableFrom(it.type) ||
+            PluginModule::class.java.isAssignableFrom(it.type) })
+        val result = container.execute(block)
+        check(result[0] == PluginEnv.context.plugin.release.versionCode.toString())
+        check(result[1] == PluginEnv.module.identity.moduleId)
+        check(result[2] == PluginEnv.module.identity.plugin.release.toString())
+        check(result[3] == PluginEnv.module.storage.dataRoot.toString())
+        check(result[4] == PluginEnv.module.storage.temporaryRoot.toString())
+        return listOf(host, result[5].toInt())
+    }
+
+    fun captureStaticEnvironment(marker: String): suspend () -> List<String> = {
+        val module = PluginEnv.module
+        check(module.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == marker)
+        check(Files.readAllBytes(module.storage.resolveData("domain-marker.txt")).decodeToString() == marker)
+        val source = PluginEnv.context.files.open("diagnose.fixture") as PluginFileOpenResult.Found
+        val bytes = source.source.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(1024)
+            while (true) {
+                val count = input.read(buffer, 0, buffer.size)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray().decodeToString().trim()
+        }
+        check(bytes == "diagnose-context-services")
+        val type = ResourceType.of<DiagnoseContainerDocument>("diagnose.container.document")
+        val result = PluginEnv.context.resourceLibrary.create(type,
+            ResourceCreateRequest(DiagnoseContainerDocument("static-environment", Process.myPid())))
+        check(result is ResourceMutationResult.Committed) { "$result" }
+        check(PluginEnv.context.resourceLibrary.delete(result.record.ref, result.record.ref.revision) == ResourceDeleteResult.Deleted)
+        listOf(PluginEnv.context.plugin.release.versionCode.toString(), module.identity.moduleId, module.identity.plugin.release.toString(),
+            module.storage.dataRoot.toString(), module.storage.temporaryRoot.toString(), Process.myPid().toString())
+    }
+
     fun newTransferProbe(token: String): Any = DiagnoseTransferProbe(token)
 
     fun resetTransferObject() = DiagnoseTransferSingleton.reset()
@@ -59,23 +105,23 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun checkSharedDirectoryIsolation() {
-        check(context.settings.data.first()[androidx.datastore.preferences.core.intPreferencesKey("shared.count")] == null)
-        check(!Files.exists(context.storage.resolveData("shared-final.bin")))
+        check(PluginEnv.module.settings.data.first()[androidx.datastore.preferences.core.intPreferencesKey("shared.count")] == null)
+        check(!Files.exists(PluginEnv.module.storage.resolveData("shared-final.bin")))
     }
 
     suspend fun checkNewSharedContext(expectedDataRoot: String) {
-        check(context.storage.dataRoot.toString() == expectedDataRoot)
-        context.settings.data.first { it[androidx.datastore.preferences.core.intPreferencesKey("shared.count")] == 80 }
-        check(Files.readAllBytes(context.storage.resolveData("shared-final.bin")).decodeToString() == "SHst")
-        val temporary = context.storage.resolveTemporary("worker-new-context.txt")
+        check(PluginEnv.module.storage.dataRoot.toString() == expectedDataRoot)
+        PluginEnv.module.settings.data.first { it[androidx.datastore.preferences.core.intPreferencesKey("shared.count")] == 80 }
+        check(Files.readAllBytes(PluginEnv.module.storage.resolveData("shared-final.bin")).decodeToString() == "SHst")
+        val temporary = PluginEnv.module.storage.resolveTemporary("worker-new-context.txt")
         Files.write(temporary, "new-context".encodeToByteArray())
-        context.settings.edit { it[stringPreferencesKey("shared.workerTemporary")] = temporary.toString() }
+        PluginEnv.module.settings.edit { it[stringPreferencesKey("shared.workerTemporary")] = temporary.toString() }
     }
 
     suspend fun verifySharedDirectory(container: Container): List<Int> = coroutineScope {
-        val settings = context.settings
-        val storage = context.storage
-        val operations = context.operations
+        val settings = PluginEnv.module.settings
+        val storage = PluginEnv.module.storage
+        val operations = PluginEnv.context.operations
         val count = androidx.datastore.preferences.core.intPreferencesKey("shared.count")
         val ready = androidx.datastore.preferences.core.booleanPreferencesKey("shared.ready")
         val start = androidx.datastore.preferences.core.booleanPreferencesKey("shared.start")
@@ -146,7 +192,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     private suspend fun verifyKrpcConsumer(container: Container, waitForCancellation: Boolean): List<Int> {
         val host = Process.myPid()
         val worker = container.execute {
-            val logger = context.logger("container-krpc-consumer")
+            val logger = PluginEnv.module.logger("container-krpc-consumer")
             logger.info("Diagnose kRPC identity {} {}", Process.myPid(), Process.myUid())
             // Exceeds the kRPC window while staying below the existing worker log buffer.
             repeat(160) { logger.info("Diagnose kRPC consumer {}", it) }
@@ -160,7 +206,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     suspend fun verifyBlockedLogWriter(container: Container): List<Int> {
         val host = Process.myPid()
         val worker = container.execute {
-            val logger = context.logger("container-blocked-writer")
+            val logger = PluginEnv.module.logger("container-blocked-writer")
             repeat(2_048) { logger.info("Diagnose blocked writer {}", it) }
             Process.myPid()
         }
@@ -171,7 +217,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     suspend fun verifyLogExport(container: Container): List<Int> {
         val host = Process.myPid()
         val worker = container.execute {
-            val logger = context.logger("container-log-export")
+            val logger = PluginEnv.module.logger("container-log-export")
             repeat(32) { logger.info("Diagnose exported record {}", it) }
             logger.error("Diagnose exported throwable", IllegalStateException("diagnose-export-cause"))
             Process.myPid()
@@ -183,7 +229,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     suspend fun verifyLogBurst(container: Container): List<Int> {
         val host = Process.myPid()
         val worker = container.execute {
-            val logger = context.logger("container-log-burst")
+            val logger = PluginEnv.module.logger("container-log-burst")
             repeat(20_000) { logger.info("Diagnose log burst {}", it) }
             Process.myPid()
         }
@@ -211,7 +257,7 @@ class DiagnoseContainer(private val context: PluginContext) {
         check(worker != caller)
         val external = container.execute(callables.single())
         check(external[0] == "independently-compiled-ordinary")
-        check(external[1].contains(":diagnose-plan-provider:") && external[2].length == 64)
+        check(external[1].contains("diagnose-plan-provider") && external[2].length == 64)
         val externalWorker = external[3].toInt()
         check(externalWorker != caller)
         val nullable: () -> String? = { check(Process.myPid() != caller); null }
@@ -225,7 +271,7 @@ class DiagnoseContainer(private val context: PluginContext) {
         val result = container.execute { listOf(callable(), callable) }
         @Suppress("UNCHECKED_CAST")
         val workerValue = result[0] as List<String>
-        check(workerValue[0] == "precompiled-library" && workerValue[1].contains(":diagnose-plan-provider:"))
+        check(workerValue[0] == "precompiled-library" && workerValue[1].contains("diagnose-plan-provider"))
         check(workerValue[2].length == 64 && workerValue[4] == "1")
         check(workerValue[5].startsWith("org.apache.commons.lang3.function.FailableFunction"))
         val worker = workerValue[3].toInt()
@@ -239,7 +285,7 @@ class DiagnoseContainer(private val context: PluginContext) {
         check(returnedValue[3].toInt() == host && returnedValue[4] == "2" && returnedValue[5] == workerValue[5])
         val originalValue = callable()
         check(originalValue[3].toInt() == host && originalValue[4] == "1")
-        context.logger("container-precompiled").info("Precompiled function worker={} class={}", worker, workerValue[5])
+        PluginEnv.module.logger("container-precompiled").info("Precompiled function worker={} class={}", worker, workerValue[5])
         return listOf(host, worker)
     }
 
@@ -267,7 +313,7 @@ class DiagnoseContainer(private val context: PluginContext) {
         }
         val worker = result.map { it[7].toInt() }.distinct().single()
         check(worker != host)
-        context.logger("container-native").info("Worker native versions and paths: {}", result)
+        PluginEnv.module.logger("container-native").info("Worker native versions and paths: {}", result)
         return listOf(host, worker)
     }
 
@@ -283,8 +329,8 @@ class DiagnoseContainer(private val context: PluginContext) {
             callables.map { it() }
         }
         check(result.map { it[0] } == listOf("one", "two", "independently-compiled"))
-        check(result[0][1] == "1.0.0" && result[1][1] == "2.0.0")
-        check(result[2][1].contains(":diagnose-plan-provider:"))
+        check(result[0][1].toLong() == PluginEnv.context.plugin.release.versionCode && result[1][1].toLong() == PluginEnv.context.plugin.release.versionCode + 1L)
+        check(result[2][1].contains("diagnose-plan-provider"))
         check(result.map { it[2] }.distinct().size == 3)
         val workerPid = result.map { it[3].toInt() }.distinct().single()
         check(workerPid != callerPid)
@@ -316,52 +362,52 @@ class DiagnoseContainer(private val context: PluginContext) {
     private var frozenDocument: ResourceSnapshot<DiagnoseContainerDocument>? = null
 
     suspend fun prepareFrozenServices(): String {
-        context.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "old" }
-        Files.write(context.storage.resolveData("domain-marker.txt"), "old".encodeToByteArray())
+        PluginEnv.module.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "old" }
+        Files.write(PluginEnv.module.storage.resolveData("domain-marker.txt"), "old".encodeToByteArray())
         prepareFrozenResources()
-        return context.storage.dataRoot.toString()
+        return PluginEnv.module.storage.dataRoot.toString()
     }
 
     suspend fun prepareFrozenResources() {
         val type = ResourceType.of<DiagnoseContainerDocument>("diagnose.container.document")
         val value = DiagnoseContainerDocument("before-delete", Process.myPid())
-        val created = context.resourceLibrary.create(type, ResourceCreateRequest(value))
+        val created = PluginEnv.context.resourceLibrary.create(type, ResourceCreateRequest(value))
         check(created is ResourceMutationResult.Committed) { "Resource preparation failed: $created" }
         val record = created.record
-        frozenDocument = (context.resourceLibrary.snapshot<DiagnoseContainerDocument>(typeOf<DiagnoseContainerDocument>(), record.ref) as ResourceReadResult.Value).value
-        check(context.resourceLibrary.delete(record.ref, record.ref.revision) == ResourceDeleteResult.Deleted)
-        capturedReference = (context.resourceLibrary.create(type,
+        frozenDocument = (PluginEnv.context.resourceLibrary.snapshot<DiagnoseContainerDocument>(typeOf<DiagnoseContainerDocument>(), record.ref) as ResourceReadResult.Value).value
+        check(PluginEnv.context.resourceLibrary.delete(record.ref, record.ref.revision) == ResourceDeleteResult.Deleted)
+        capturedReference = (PluginEnv.context.resourceLibrary.create(type,
             ResourceCreateRequest(DiagnoseContainerDocument("captured-reference", Process.myPid()))) as ResourceMutationResult.Committed).record.ref
     }
 
     suspend fun deleteCapturedResource() {
         val ref = requireNotNull(capturedReference)
-        check(context.resourceLibrary.delete(ref, ref.revision) == ResourceDeleteResult.Deleted)
+        check(PluginEnv.context.resourceLibrary.delete(ref, ref.revision) == ResourceDeleteResult.Deleted)
     }
 
     suspend fun updateSharedServices() {
-        check(context.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "old")
-        check(Files.readAllBytes(context.storage.resolveData("domain-marker.txt")).decodeToString() == "old")
-        context.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "updated-by-host" }
-        Files.write(context.storage.resolveData("domain-marker.txt"), "updated-by-host".encodeToByteArray())
+        check(PluginEnv.module.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "old")
+        check(Files.readAllBytes(PluginEnv.module.storage.resolveData("domain-marker.txt")).decodeToString() == "old")
+        PluginEnv.module.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "updated-by-host" }
+        Files.write(PluginEnv.module.storage.resolveData("domain-marker.txt"), "updated-by-host".encodeToByteArray())
     }
 
     suspend fun checkSharedWorkerWrite() {
-        check(context.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "old-written-by-worker")
-        check(Files.readAllBytes(context.storage.resolveData("domain-marker.txt")).decodeToString() == "old-written-by-worker")
+        check(PluginEnv.module.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "old-written-by-worker")
+        check(Files.readAllBytes(PluginEnv.module.storage.resolveData("domain-marker.txt")).decodeToString() == "old-written-by-worker")
     }
 
     suspend fun prepareIndependentServices() {
-        context.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "other-domain" }
-        Files.write(context.storage.resolveData("domain-marker.txt"), "other-domain".encodeToByteArray())
+        PluginEnv.module.settings.edit { it[stringPreferencesKey("diagnose.domain.marker")] = "other-domain" }
+        Files.write(PluginEnv.module.storage.resolveData("domain-marker.txt"), "other-domain".encodeToByteArray())
         prepareFrozenResources()
     }
 
     suspend fun verifyFrozenServices(container: Container): List<Int> {
-        val capturedContext = context
-        val settings = context.settings
-        val storage = context.storage
-        val resources = context.resourceLibrary
+        val capturedContext = PluginEnv.module
+        val settings = PluginEnv.module.settings
+        val storage = PluginEnv.module.storage
+        val resources = PluginEnv.context.resourceLibrary
         val snapshot = requireNotNull(frozenDocument)
         val reference = requireNotNull(capturedReference)
         val host = Process.myPid()
@@ -392,18 +438,18 @@ class DiagnoseContainer(private val context: PluginContext) {
             check(resources.delete(updated.ref, updated.ref.revision) == ResourceDeleteResult.Deleted)
             pid
         }
-        check(context.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "old-written-by-worker")
-        check(Files.readAllBytes(context.storage.resolveData("domain-marker.txt")).decodeToString() == "old-written-by-worker")
+        check(PluginEnv.module.settings.data.first()[stringPreferencesKey("diagnose.domain.marker")] == "old-written-by-worker")
+        check(Files.readAllBytes(PluginEnv.module.storage.resolveData("domain-marker.txt")).decodeToString() == "old-written-by-worker")
         check(snapshot.read().containerStamp == "before-delete")
         return listOf(host, worker)
     }
 
-    fun capturedIndependentServices(): List<Any> = listOf(context.settings, context.storage, context.resourceLibrary, requireNotNull(capturedReference))
+    fun capturedIndependentServices(): List<Any> = listOf(PluginEnv.module.settings, PluginEnv.module.storage, PluginEnv.context.resourceLibrary, requireNotNull(capturedReference))
 
     fun captureIndependentGraph(): suspend () -> List<Any> {
-        val settings = context.settings
-        val storage = context.storage
-        val resources = context.resourceLibrary
+        val settings = PluginEnv.module.settings
+        val storage = PluginEnv.module.storage
+        val resources = PluginEnv.context.resourceLibrary
         val reference = requireNotNull(capturedReference)
         val snapshot = requireNotNull(frozenDocument)
         return {
@@ -453,13 +499,13 @@ class DiagnoseContainer(private val context: PluginContext) {
                 }
             }
         }
-        val ref = (context.artifacts.ingest("diagnose.container.frozen", "Frozen", "application/octet-stream", input)
+        val ref = (PluginEnv.context.artifacts.ingest("diagnose.container.frozen", "Frozen", "application/octet-stream", input)
             as ArtifactIngestResult.Committed).ref
-        capturedArtifact = context.artifacts.snapshot(ref)
-        returnedArtifact = context.artifacts.snapshot(ref)
-        check(context.artifacts.delete(ref) == ArtifactDeleteResult.Deleted)
-        val packaged = context.artifacts.observe("diagnose.packaged").first().single()
-        capturedPackage = context.artifacts.snapshot(packaged.ref)
+        capturedArtifact = PluginEnv.context.artifacts.snapshot(ref)
+        returnedArtifact = PluginEnv.context.artifacts.snapshot(ref)
+        check(PluginEnv.context.artifacts.delete(ref) == ArtifactDeleteResult.Deleted)
+        val packaged = PluginEnv.context.artifacts.observe("diagnose.packaged").first().single()
+        capturedPackage = PluginEnv.context.artifacts.snapshot(packaged.ref)
     }
 
     suspend fun closeCapturedPayloads() {
@@ -470,8 +516,8 @@ class DiagnoseContainer(private val context: PluginContext) {
 
     data class PayloadReply(val pid: Int, val artifact: ArtifactSnapshot, val packaged: ArtifactSnapshot, val uid: Int = Process.myUid())
 
-    fun exportInputs(): List<Any> = listOf(context.resourceLibrary,
-        ResourceType.of<DiagnoseContainerDocument>("diagnose.container.document"), context.artifacts)
+    fun exportInputs(): List<Any> = listOf(PluginEnv.context.resourceLibrary,
+        ResourceType.of<DiagnoseContainerDocument>("diagnose.container.document"), PluginEnv.context.artifacts)
 
     data class ExportReply(val pid: Int, val source: FrozenExportSource, val bytes: ByteArray)
 
@@ -510,7 +556,7 @@ class DiagnoseContainer(private val context: PluginContext) {
         val checks = ExportChecks()
         val expected = checks.bytes(source)
         val metadata = checks.metadata(source)
-        val extensions = context.extensions
+        val extensions = PluginEnv.context.extensions
         val caller = Process.myPid()
         val reply = container.execute {
             check(Process.myPid() != caller)
@@ -534,8 +580,8 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun verifyInFlightCancellation(container: Container): List<Int> = coroutineScope {
-        val storage = context.storage
-        val store = context.artifacts
+        val storage = PluginEnv.module.storage
+        val store = PluginEnv.context.artifacts
         val caller = Process.myPid()
         val started = storage.resolveData("container-cancellation-started")
         val cleaned = storage.resolveData("container-cancellation-cleaned")
@@ -580,8 +626,8 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun verifyArtifactTransferCancellation(container: Container): List<Int> = coroutineScope {
-        val storage = context.storage
-        val store = context.artifacts
+        val storage = PluginEnv.module.storage
+        val store = PluginEnv.context.artifacts
         val caller = Process.myPid()
         val started = storage.resolveData("container-upload-started")
         val closed = storage.resolveData("container-upload-closed")
@@ -648,8 +694,8 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun verifyArtifactTransferDeath(container: Container): List<Int> {
-        val storage = context.storage
-        val store = context.artifacts
+        val storage = PluginEnv.module.storage
+        val store = PluginEnv.context.artifacts
         val caller = Process.myPid()
         val failure = runCatching {
             container.execute {
@@ -703,8 +749,8 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun verifyWorkerDeath(container: Container): List<Int> {
-        val storage = context.storage
-        val store = context.artifacts
+        val storage = PluginEnv.module.storage
+        val store = PluginEnv.context.artifacts
         val caller = Process.myPid()
         var infrastructureFailure = false
         try {
@@ -738,7 +784,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun verifyArtifactTerminalCleanup(container: Container): List<Int> {
-        val store = context.artifacts
+        val store = PluginEnv.context.artifacts
         val caller = Process.myPid()
         val worker = container.execute {
             val observed = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -756,7 +802,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun verifyArtifactSourceFailures(container: Container): List<Int> {
-        val store = context.artifacts
+        val store = PluginEnv.context.artifacts
         val caller = Process.myPid()
         val worker = container.execute {
             val pid = Process.myPid()
@@ -792,7 +838,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun verifyRuntimeArtifacts(container: Container): List<Int> {
-        val store = context.artifacts
+        val store = PluginEnv.context.artifacts
         val caller = Process.myPid()
         val reply = container.execute {
             coroutineScope {
@@ -912,7 +958,7 @@ class DiagnoseContainer(private val context: PluginContext) {
 
     suspend fun verifyLargeGraph(container: Container): List<Int> {
         val input = ByteArray(android.os.IBinder.getSuggestedMaxIpcSizeBytes() * 4) { (it % 256).toByte() }
-        val resources = context.resourceLibrary
+        val resources = PluginEnv.context.resourceLibrary
         val host = Process.myPid()
         val result = container.execute {
             val pid = Process.myPid()
@@ -937,7 +983,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun verifyCapturedContext(container: Container): List<Int> {
-        val captured = context
+        val captured = PluginEnv.module
         return container.execute {
             captured.settings.data.first()
             listOf(Process.myPid())
@@ -952,7 +998,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     class RuntimeValueFailure(val value: Any) : IllegalStateException("diagnose-runtime-value-failure")
 
     suspend fun verifyResultEncodingFailure(container: Container): List<Int> {
-        val storage = context.storage
+        val storage = PluginEnv.module.storage
         val caller = Process.myPid()
         val marker = storage.resolveData("container-result-encoding-effect")
         val failure = runCatching {
@@ -985,7 +1031,7 @@ class DiagnoseContainer(private val context: PluginContext) {
     }
 
     suspend fun verifyBodyFailureBoundaries(container: Container): List<Int> {
-        val storage = context.storage
+        val storage = PluginEnv.module.storage
         val caller = Process.myPid()
         val namedFailure = runCatching {
             container.execute {

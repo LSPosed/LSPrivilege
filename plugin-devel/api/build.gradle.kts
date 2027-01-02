@@ -48,6 +48,7 @@ abstract class VerifyPluginSdkPublicationCoordinatesTask : DefaultTask() {
 }
 
 java {
+    sourceSets.main { java.srcDir("../sdk-core/src/main/java") }
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
     }

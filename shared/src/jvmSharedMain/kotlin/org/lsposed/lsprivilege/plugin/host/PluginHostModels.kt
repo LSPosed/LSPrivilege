@@ -32,22 +32,29 @@ data class HostCompatibility(
     }
 }
 
-internal data class InstalledFeatureIdentity(val archiveSha256: String, val release: PluginReleaseIdentity) {
+internal data class InstalledFeatureIdentity(val release: PluginReleaseIdentity) {
     val featureId: PluginReleaseIdentity get() = release
-
-    init {
-        require(archiveSha256.matches(Regex("[0-9a-f]{64}"))) { "Feature installation needs a canonical archive SHA-256" }
-    }
 }
+
+/** The selected input is a physical locator, never part of plugin or module identity. */
+internal data class PluginMaterialSource(val archiveSha256: String, val relativePath: String,
+    val sha256: String, val size: Long) {
+    init { require(listOf(archiveSha256, sha256).all { it.matches(Regex("[0-9a-f]{64}")) } && size >= 0) }
+}
+
+/** Unavailable old entries remain in their original store without inventing new identity fields. */
+internal data class StoredPluginEntryDiagnostic(val section: String, val raw: kotlinx.serialization.json.JsonElement, val detail: String)
 
 internal data class FeatureManagementState(
     val enabled: Set<InstalledFeatureIdentity> = emptySet(),
     val withdrawn: Set<InstalledFeatureIdentity> = emptySet(),
     val revision: Long = 0,
+    val materials: Map<InstalledFeatureIdentity, PluginMaterialSource> = emptyMap(),
+    /** Per-plugin historical conflicts do not make unrelated plugins unavailable. */
+    val diagnostics: Map<InstalledFeatureIdentity, String> = emptyMap(),
+    val unavailableEntries: List<StoredPluginEntryDiagnostic> = emptyList(),
 ) {
-    init {
-        require(enabled.intersect(withdrawn).isEmpty()) { "a withdrawn Feature cannot be enabled" }
-    }
+    init { require(enabled.intersect(withdrawn).isEmpty()) { "a withdrawn plugin cannot be enabled" } }
 }
 
 internal sealed interface FeatureManagementDiagnostic {
@@ -98,6 +105,7 @@ internal data class PluginActivationManagementRecord(
 internal data class PluginRepositoryLocalSnapshot(
     val repositories: List<PluginRepositoryManagementRecord>,
     val downloads: List<PluginDownloadSnapshot>,
+    val verifiedCandidates: Map<org.lsposed.lsprivilege.plugin.host.distribution.RepositoryReleaseIdentity, InstalledFeatureIdentity> = emptyMap(),
 )
 
 internal data class PluginManagementSnapshot(
@@ -113,6 +121,7 @@ internal data class PluginManagementSnapshot(
     /** Verified standard releases and static declarations; not activated or Ready instances. */
     val standardDistributions: List<InstalledPluginDistribution>,
     val standardFeatureManagement: FeatureManagementDiagnostic,
+    val standardPlugins: Map<InstalledFeatureIdentity, InstalledPluginDistribution> = emptyMap(),
     val invalidDistributions: Map<String, org.lsposed.lsprivilege.plugin.host.distribution.RejectedPluginDistribution> = emptyMap(),
 )
 

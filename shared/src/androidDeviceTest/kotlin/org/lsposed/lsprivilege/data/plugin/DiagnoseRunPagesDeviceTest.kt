@@ -115,8 +115,8 @@ class DiagnoseRunPagesDeviceTest {
                 val sha = context.assets.open("lsprivilege-plugins/archives/$artifact-1.0.0-android.zip").use {
                     MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { byte -> "%02x".format(byte) }
                 }
-                InstalledFeatureIdentity(sha, installed.single { it.archiveSha256 == sha }.releases.single {
-                    it.identity.artifactId == artifact
+                InstalledFeatureIdentity( installed.single { it.archiveSha256 == sha }.releases.single {
+                    it.identity.id == artifact
                 }.identity)
             }.toSet()
             identities.forEach { manager.setFeatureGloballyEnabled(it, true) }
@@ -194,7 +194,7 @@ class DiagnoseRunPagesDeviceTest {
                 } finally { homeBitmap.recycle() }
 
                 // Information must use the selected real Context, without constructing another backend.
-                val pluginKey = "${target.exactRef.module.plugin.release}:${target.exactRef.module.plugin.archiveSha256}"
+                val pluginKey = target.exactRef.module.plugin.release.toString()
                 compose.onNodeWithContentDescription(runBlocking { getString(Res.string.plugins) }).performClick()
                 awaitPage(main, 2)
                 compose.onNodeWithTag("plugin.list").performScrollToNode(hasTestTag("plugin.card.$pluginKey"))
@@ -221,7 +221,7 @@ class DiagnoseRunPagesDeviceTest {
                 compose.waitForIdle()
             }
             // Empty Composable text falls back to the exact captured static declaration.
-            manager.requestFeatureUninstall(identities.single { it.release.artifactId == "diagnose" })
+            manager.requestFeatureUninstall(identities.single { it.release.id == "diagnose" })
             runBlocking { app.refreshPlugins()?.join() }
             System.setProperty(failure, "blank")
             locale("en")
@@ -263,12 +263,12 @@ class DiagnoseRunPagesDeviceTest {
         val store = context.noBackupFilesDir.toPath().resolve("plugin-runtime")
         val manager = PluginManager(store)
         val installed = manager.managementSnapshot().standardDistributions
-        val identities = installed.flatMap { archive -> archive.releases.map { InstalledFeatureIdentity(archive.archiveSha256, it.identity) } }
+        val identities = installed.flatMap { archive -> archive.releases.map { InstalledFeatureIdentity( it.identity) } }
         val diagnoseSha = context.assets.open("lsprivilege-plugins/archives/diagnose-1.0.0-android.zip").use {
             MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { byte -> "%02x".format(byte) }
         }
-        val diagnose = identities.single { it.release.artifactId == "diagnose" && it.archiveSha256 == diagnoseSha }
-        val key = "${diagnose.release}:${diagnose.archiveSha256}"
+        val diagnose = identities.distinct().single { it.release.id == "diagnose" }
+        val key = diagnose.release.toString()
         // A rejected archive with readable release fields, through the original inventory and UI projection.
         val rejectedAddress = "a".repeat(64)
         val rejectedDirectory = Files.createDirectory(store.resolve("distributions").resolve(rejectedAddress))
@@ -401,12 +401,12 @@ class DiagnoseRunPagesDeviceTest {
             MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { byte -> "%02x".format(byte) }
         }
         val installedOne = manager.managementSnapshot().standardDistributions.single { it.archiveSha256 == originalSha }
-        val original = InstalledFeatureIdentity(originalSha, installedOne.releases.single { it.identity.artifactId == "diagnose" }.identity)
-        val installations = setOf(original, InstalledFeatureIdentity(installedTwo.archiveSha256,
-            installedTwo.releases.single { it.identity.artifactId == "diagnose" }.identity))
+        val original = InstalledFeatureIdentity( installedOne.releases.single { it.identity.id == "diagnose" }.identity)
+        val installations = setOf(original, InstalledFeatureIdentity(
+            installedTwo.releases.single { it.identity.id == "diagnose" }.identity))
         installations.forEach { manager.setFeatureGloballyEnabled(it, true) }
         manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, installations), 0)
-        val key = "${original.release}:${original.archiveSha256}"
+        val key = original.release.toString()
         val buildInfo = AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider")
         val container = AppContainer(context, buildInfo, launcher)
         val owner = ContainerUiOwner(container)
@@ -453,7 +453,7 @@ class DiagnoseRunPagesDeviceTest {
             assertEquals(1, owner.openedPages.size)
             compose.onNodeWithTag("plugin.choice.contract.0").performClick()
             val candidateIndex = requireNotNull(owner.lastChoice).choices.single().candidates.indexOfFirst {
-                it.exactRef.module.plugin.release.version == "2.0.0"
+                it.exactRef.module.plugin.release.versionCode == original.release.versionCode + 1L
             }
             check(candidateIndex >= 0)
             compose.onNode(hasText("2.0.0", substring = true) and hasAnyAncestor(hasTestTag("plugin.choice.candidate.$candidateIndex")),
@@ -467,7 +467,7 @@ class DiagnoseRunPagesDeviceTest {
             val domain = manager.standardDomain("default-app-uid") as org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Valid
             assertEquals(null, domain.stored.record.caller)
             assertEquals(null, container.pluginRunState.value.selectedAttack)
-            assertEquals("2.0.0", domain.stored.record.selections.single().implementation.installation.release.version)
+            assertEquals(original.release.versionCode + 1L, domain.stored.record.selections.single().implementation.installation.release.versionCode)
             // A theme recomposition and a live disable must not select or construct a replacement page.
             compose.runOnIdle { settings.setUiMode(UiMode.Miuix.value) }
             compose.waitUntil(30_000) { main.uiState.value.uiMode == UiMode.Miuix }
@@ -524,9 +524,9 @@ class DiagnoseRunPagesDeviceTest {
             MessageDigest.getInstance("SHA-256").digest(it.readBytes()).joinToString("") { byte -> "%02x".format(byte) }
         }
         val installedOne = manager.managementSnapshot().standardDistributions.single { it.archiveSha256 == originalSha }
-        val original = InstalledFeatureIdentity(originalSha, installedOne.releases.single { it.identity.artifactId == "diagnose" }.identity)
-        val installations = setOf(original, InstalledFeatureIdentity(installedTwo.archiveSha256,
-            installedTwo.releases.single { it.identity.artifactId == "diagnose" }.identity))
+        val original = InstalledFeatureIdentity( installedOne.releases.single { it.identity.id == "diagnose" }.identity)
+        val installations = setOf(original, InstalledFeatureIdentity(
+            installedTwo.releases.single { it.identity.id == "diagnose" }.identity))
         installations.forEach { manager.setFeatureGloballyEnabled(it, true) }
         manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, installations), 0)
         val buildInfo = AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider")
@@ -541,13 +541,13 @@ class DiagnoseRunPagesDeviceTest {
             runBlocking { withTimeout(30_000) { container.initialize() } }
             val directory = runBlocking { container.pluginEntrySelectionDirectory() }
             val tools = directory.knownEntries.single {
-                it.entry.exactRef.module.plugin.archiveSha256 == original.archiveSha256 &&
+                it.entry.exactRef.module.plugin.release == original.release &&
                     it.entry.declarationId == "diagnose.tools"
             }
             val initial = runBlocking { container.openPluginUi(tools.entry.exactRef) }
                 as org.lsposed.lsprivilege.PluginUiOpenResult.NeedsSelection
             val choice = initial.request.choices.single()
-            val versionTwo = choice.candidates.single { it.exactRef.module.plugin.release.version == "2.0.0" }
+            val versionTwo = choice.candidates.single { it.exactRef.module.plugin.release.versionCode == original.release.versionCode + 1L }
             runBlocking { container.selectPluginEntryImplementations(initial.request,
                 listOf(org.lsposed.lsprivilege.PluginEntrySelection(choice, versionTwo))) }
             val held = (runBlocking { container.openPluginUi(tools.entry.exactRef) }
@@ -556,7 +556,7 @@ class DiagnoseRunPagesDeviceTest {
                 org.lsposed.lsprivilege.plugin.host.StandardDomainDiagnostic.Valid).stored
             val before = stored()
             val savedIndex = runBlocking { container.pluginEntrySelectionDirectory() }.savedSelections.indexOfFirst {
-                it.contractId == "diagnose.version" && it.caller.exactRef == choice.caller.exactRef
+                it.contractId == "diagnose.version" && it.caller.identity == choice.caller.exactRef.module.plugin
             }
             check(savedIndex >= 0)
             compose.runOnUiThread {
@@ -598,7 +598,7 @@ class DiagnoseRunPagesDeviceTest {
             }
             openSavedChoice()
             val oneIndex = requireNotNull(owner.lastChoice).choices.single().candidates.indexOfFirst {
-                it.exactRef.module.plugin.release.version == "1.0.0"
+                it.exactRef.module.plugin.release.versionCode == original.release.versionCode
             }
             check(oneIndex >= 0)
             compose.onNodeWithTag("plugin.choice.candidate.$oneIndex").performClick()
@@ -611,7 +611,6 @@ class DiagnoseRunPagesDeviceTest {
             assertEquals(before.record.caller, cancelled.record.caller)
             assertEquals(before.record.selections, cancelled.record.selections)
             assertEquals(before.record.visibleFeatures, cancelled.record.visibleFeatures)
-            assertEquals(before.record.configurations, cancelled.record.configurations)
             compose.runOnIdle { settings.setUiMode(UiMode.Miuix.value) }
             compose.waitUntil(30_000) { main.uiState.value.uiMode == UiMode.Miuix }
             openSavedChoice()
@@ -646,7 +645,7 @@ class DiagnoseRunPagesDeviceTest {
             }
             compose.onNodeWithTag("plugin.selection.saved.$savedIndex").assertIsDisplayed()
             assertEquals(null, stored().record.caller)
-            assertEquals("1.0.0", stored().record.selections.single().implementation.installation.release.version)
+            assertEquals(original.release.versionCode, stored().record.selections.single().implementation.installation.release.versionCode)
             assertEquals(null, container.pluginRunState.value.selectedAttack)
             assertEquals(0, owner.openedPages.size)
             val next = (runBlocking { container.openPluginUi(tools.entry.exactRef) }
@@ -705,12 +704,12 @@ class DiagnoseRunPagesDeviceTest {
             }
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
             val distribution = distributions.single { it.archiveSha256 == sha }
-            InstalledFeatureIdentity(sha, distribution.releases.single { it.identity.artifactId == artifact }.identity)
+            InstalledFeatureIdentity( distribution.releases.single { it.identity.id == artifact }.identity)
         }.toSet()
         installations.forEach { manager.setFeatureGloballyEnabled(it, true) }
         manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, installations), 0)
-        val diagnose = installations.single { it.release.artifactId == "diagnose" }
-        val actionTag = "plugin.action.${diagnose.release}:${diagnose.archiveSha256}"
+        val diagnose = installations.single { it.release.id == "diagnose" }
+        val actionTag = "plugin.action.${diagnose.release}"
         val buildInfo = AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider")
         val container = AppContainer(context, buildInfo, launcher)
         val owner = ContainerUiOwner(container)

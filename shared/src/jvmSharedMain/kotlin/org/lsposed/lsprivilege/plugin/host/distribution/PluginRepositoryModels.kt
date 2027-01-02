@@ -57,10 +57,10 @@ internal sealed interface PluginRepositoryConfigDiagnostic {
 }
 
 internal data class RepositoryReleaseIdentity(val release: PluginReleaseIdentity, val descriptionSha256: String, val archiveSha256: String) {
+    val installation: InstalledFeatureIdentity get() = InstalledFeatureIdentity(release)
     init {
         require(listOf(descriptionSha256, archiveSha256).all { it.matches(Regex("[0-9a-f]{64}")) }) { "invalid Repository content identity" }
     }
-    val installation: InstalledFeatureIdentity get() = InstalledFeatureIdentity(archiveSha256, release)
 }
 
 /** A candidate from the signed catalog; the package remains the loading authority. */
@@ -90,7 +90,7 @@ internal data class VerifiedPluginRepositoryCatalog(
     val verifiedAtEpochMillis: Long,
 ) {
     init {
-        require(schemaVersion == 1) { "unsupported repository catalog schema" }
+        require(schemaVersion == 2) { "unsupported repository catalog schema" }
         require(repositoryId.matches(Regex("[A-Za-z0-9._-]+"))) { "invalid repository ID" }
         require(generation >= 0) { "invalid repository catalog generation" }
         require(issuedAtEpochMillis >= 0) { "invalid repository catalog issue time" }

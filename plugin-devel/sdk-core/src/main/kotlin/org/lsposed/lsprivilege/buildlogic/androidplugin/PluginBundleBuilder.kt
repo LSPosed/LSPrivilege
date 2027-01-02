@@ -11,7 +11,7 @@ class PluginBundleBuilder(
     val javaExecutable: File,
     val dataJson: String,
     val modulesJson: String,
-    val releaseJson: String,
+    val identityJson: String,
     val pluginDependencyCandidatesJson: String,
     val hostApiJson: String,
     val resolvedCompileArtifacts: Set<File>,
@@ -32,6 +32,20 @@ class PluginBundleBuilder(
     val runTool: (List<String>) -> ByteArray = SdkToolProcess::run,
     val presentationJson: String = "{}",
 ) {
+    companion object {
+        /** Package-name boundaries remain explicit even when adjacent dotted namespaces share the same segments. */
+        @JvmStatic
+        fun distributionPath(file: File): String = java.util.zip.ZipFile(file).use { archive ->
+            val conf = archive.getInputStream(requireNotNull(archive.getEntry("META-INF/lsprivilege/plugin.conf")))
+                .use(com.fasterxml.jackson.databind.ObjectMapper()::readTree)
+            val identity = conf.get("identity")
+            val platform = conf.path("target").path("platform").asText()
+            "${identity.path("authorPackage").asText().replace('.', '/')}/@group/${identity.path("groupPackage").asText().replace('.', '/')}/@plugin/" +
+                "${identity.path("id").asText()}/${identity.path("versionCode").asLong()}/${identity.path("contractHash").asText()}/" +
+                "${identity.path("id").asText()}-$platform.jar"
+        }
+    }
+
     fun build() {
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         val requestedPresentation = PluginPresentationDeclaration.validateInput(mapper.readTree(presentationJson))
@@ -43,6 +57,8 @@ class PluginBundleBuilder(
         fun digest(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
             .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val entries = readAndroidArchive(inputFile.readBytes())
+        val producerInput = entries["META-INF/lsprivilege/plugin-producer.json"]?.let(mapper::readTree)
+            ?: mapper.createObjectNode()
         val nativeOwners = linkedMapOf<String, String>()
         nativeInputs.forEach { input ->
             val missing = input.files.filterNot(File::exists)
@@ -162,6 +178,8 @@ class PluginBundleBuilder(
         }
         var apiClasses: Map<String, ByteArray> = emptyMap()
         var apiModuleOwners: Map<String, String> = emptyMap()
+        var contractFacts: com.fasterxml.jackson.databind.JsonNode? = null
+        var completedIdentity: com.fasterxml.jackson.databind.JsonNode? = null
         run {
             val owners = linkedMapOf<String, SelectedAndroidCodeRoot>()
             val classes = linkedMapOf<String, ByteArray>()
@@ -175,13 +193,24 @@ class PluginBundleBuilder(
                 declaration.path("publication").path("definitionProvider").asText().replace('.', '/')) }.toSet()
             val analysisClasses = originalRoots.filter { selected -> selected.root.classes.values.any {
                 org.objectweb.asm.ClassReader(it).className in businessTypes
-            } }.flatMap { it.root.classes.values }.map { org.objectweb.asm.ClassReader(it).className }.toSet()
+            } }.flatMap { it.root.classes.values }.map { org.objectweb.asm.ClassReader(it).className }.toSet() +
+                classes.values.mapNotNull { bytes ->
+                    val node = org.objectweb.asm.tree.ClassNode()
+                    org.objectweb.asm.ClassReader(bytes).accept(node, org.objectweb.asm.ClassReader.SKIP_CODE or org.objectweb.asm.ClassReader.SKIP_DEBUG or org.objectweb.asm.ClassReader.SKIP_FRAMES)
+                    node.name.takeIf { PluginEnvironmentSources.moduleId(node) != null }
+                }
             val transferCount = TransferEntryInstrumentation.validate(classes)
-            OperationEntryReferences.write(classes, declarations.path("declarations"), resolvedCompileArtifacts, analysisClasses, mapper.readTree(releaseJson), classModuleOwners)
+            PluginContractProjection.assignModules(declarations.path("declarations"), classModuleOwners)
             val projection = OperationClassProjection.project(classes, declarations.path("declarations"))
+            val contracts = PluginContractProjection.generate(projection.api, declarations.path("declarations"), classModuleOwners, declarations.get("annotationDefaults"))
+            val identity = PluginIdentityDeclaration.complete(mapper.readTree(identityJson), contracts)
+            contractFacts = contracts
+            completedIdentity = identity
+            OperationEntryReferences.write(classes, declarations.path("declarations"), resolvedCompileArtifacts, analysisClasses, mapper.createObjectNode().set<com.fasterxml.jackson.databind.JsonNode>("identity", identity), classModuleOwners)
             val instrumented = TransferEntryInstrumentation.rewrite(projection.implementation, transferCount)
-            val producer = entries["META-INF/lsprivilege/plugin-producer.json"]?.let(mapper::readTree)
-                ?: mapper.readTree(releaseJson)
+            val producer = entries["META-INF/lsprivilege/plugin-producer.json"]?.let(mapper::readTree) as? com.fasterxml.jackson.databind.node.ObjectNode
+                ?: mapper.createObjectNode()
+            producer.set<com.fasterxml.jackson.databind.JsonNode>("identity", identity)
             entries[OperationReferenceArtifacts.API_PATH] = OperationReferenceArtifacts.contract(
                 projection, declarations.path("declarations"), producer, digest(inputFile.readBytes()), classModuleOwners,
             )
@@ -220,13 +249,6 @@ class PluginBundleBuilder(
                 if ("${original}__Implementation.class" in projection.implementation) {
                     facts.put("declaredProductType", original.replace('/', '.') + "__Implementation")
                 }
-            }
-            declarations.path("declarations").forEach { declaration ->
-                val publication = declaration.path("publication")
-                val source = publication.path("source").asText().replace('.', '/')
-                val type = declaration.path("type").asText().replace('.', '/')
-                val moduleId = classModuleOwners[source] ?: classModuleOwners[type] ?: "main"
-                (declaration as com.fasterxml.jackson.databind.node.ObjectNode).put("moduleId", moduleId)
             }
             entries["META-INF/lsprivilege/declarations.json"] = mapper.writeValueAsBytes(declarations)
         }
@@ -321,10 +343,20 @@ class PluginBundleBuilder(
         entries.remove(nativePath)
         entries.remove(producerMetadataPath)
         entries.remove("META-INF/lsprivilege/code-space.json")
-        val release = mapper.readTree(releaseJson)
+        val identity = requireNotNull(completedIdentity)
+        require(requestedPresentation.path("versionCode").asLong() == identity.path("versionCode").asLong()) { "Presentation versionCode must project the identity version" }
         val declarationsOutput = declarations.path("declarations")
-        val pluginConf = mapper.createObjectNode().put("schemaVersion", 2)
-        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("release", release)
+        declarationsOutput.forEach { declaration ->
+            (declaration as com.fasterxml.jackson.databind.node.ObjectNode).remove(listOf("contractLeafId", "contractSurface"))
+        }
+        val pluginConf = mapper.createObjectNode().put("schemaVersion", 3)
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("identity", identity)
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("contracts", requireNotNull(contractFacts))
+        pluginConf.set<com.fasterxml.jackson.databind.JsonNode>("producer", mapper.createObjectNode().also { source ->
+            listOf("group", "artifact", "version", "variant").forEach { field ->
+                producerInput.get(field)?.let { source.set<com.fasterxml.jackson.databind.JsonNode>(field, it) }
+            }
+        })
         pluginConf.put("sourceArtifactSha256", digest(inputFile.readBytes()))
         pluginConf.putObject("target").also { target ->
             target.put("platform", targetPlatform)
@@ -392,7 +424,7 @@ class PluginBundleBuilder(
             nativeLibraries ?: mapper.createArrayNode(),
         )
         val presentation = mapper.createObjectNode()
-        requestedPresentation.fields().forEachRemaining { (name, value) ->
+        requestedPresentation.properties().forEach { (name, value) ->
             if (name == "icon") {
                 val resourceId = value.asText()
                 val file = content.path("files").singleOrNull { it.path("id").asText() == resourceId }

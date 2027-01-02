@@ -25,7 +25,7 @@ internal data class AndroidBundleArtifact(
 ) {
     val releaseId: String get() = "$group:$artifact:$version"
     val fileName: String get() = "$artifact-$version-$platform.jar"
-    val path: String get() = "${group.replace('.', '/')}/$artifact/$version/$fileName"
+    val path: String get() = PluginBundleBuilder.distributionPath(file)
 }
 internal data class AndroidArtifactMetadata(val classifier: String?, val extension: String?)
 

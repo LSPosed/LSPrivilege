@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -12,25 +14,28 @@ import org.lsposed.lsprivilege.plugin.api.ResourceReadResult
 import org.lsposed.lsprivilege.plugin.api.read
 
 @Operation(id = "diagnose.version", domains = [ExecutionDomain.APP_UID])
-class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plugin.api.PluginContext) {
+class DiagnoseVersionOperation {
+    fun environmentContext(): org.lsposed.lsprivilege.plugin.api.PluginContext = PluginEnv.context
+    fun environmentModule(): org.lsposed.lsprivilege.plugin.api.PluginModule = PluginEnv.module
+
     private val calls = AtomicInteger()
     private val defaultCalls = AtomicInteger()
     private val domainMarkerKey = stringPreferencesKey("diagnose.domain.marker")
 
-    fun manifestView() = context.manifest
+    fun manifestView() = PluginEnv.context.manifest
 
-    fun packagedResourceLibrary() = context.resourceLibrary
+    fun packagedResourceLibrary() = PluginEnv.context.resourceLibrary
 
     fun packagedResourceType() = org.lsposed.lsprivilege.plugin.api.ResourceType.of<DiagnosePlanDocument>(
         "diagnose.packaged-plan", DiagnosePlanFormat.currentContract)
 
     suspend fun privateResourceValues(): List<String> {
-        val created = context.storage.resolveData("reader-created.txt")
+        val created = PluginEnv.module.storage.resolveData("reader-created.txt")
         Files.deleteIfExists(created)
-        val incompatible = context.resourceLibrary.read<DiagnosePlanGroupSetHeading>(key = "version")
+        val incompatible = PluginEnv.context.resourceLibrary.read<DiagnosePlanGroupSetHeading>(key = "version")
         check(incompatible is ResourceReadResult.NotCovered) { "$incompatible" }
         check(Files.notExists(created)) { "An incompatible collection request must not construct the reader" }
-        val result = context.resourceLibrary.read<DiagnosePlanGroupHeading>(key = "version")
+        val result = PluginEnv.context.resourceLibrary.read<DiagnosePlanGroupHeading>(key = "version")
         check(result is ResourceReadResult.Value) { "$result" }
         return result.value.rows.map { it.displayName }
     }
@@ -76,60 +81,59 @@ class DiagnoseVersionOperation(private val context: org.lsposed.lsprivilege.plug
         return this
     }
 
-    fun identity(): String = listOf(context.plugin.release.toString(), context.plugin.archiveSha256,
-        context.module.moduleId, context.module.contentSha256).joinToString("|")
+    fun identity(): String = listOf(PluginEnv.context.plugin.release.toString(), PluginEnv.context.plugin.release.toString(),
+        PluginEnv.module.identity.moduleId, PluginEnv.module.identity.plugin.release.toString()).joinToString("|")
 
     suspend fun packagedArtifactSnapshot(): org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot {
-        val record = context.artifacts.observe("diagnose.packaged").first().single {
-            (it.origin as? org.lsposed.lsprivilege.plugin.api.ArtifactOrigin.Package)?.resource?.module == context.module
+        val record = PluginEnv.context.artifacts.observe("diagnose.packaged").first().single {
+            (it.origin as? org.lsposed.lsprivilege.plugin.api.ArtifactOrigin.Package)?.resource?.module == PluginEnv.module.identity
         }
         check(record.owner == org.lsposed.lsprivilege.plugin.api.PluginCoordinate(
-            context.plugin.release.groupId, context.plugin.release.artifactId))
+            PluginEnv.context.plugin.release.authorPackage, PluginEnv.context.plugin.release.groupPackage, PluginEnv.context.plugin.release.id))
         check(record.retention == org.lsposed.lsprivilege.plugin.api.ArtifactRetention.PACKAGE)
-        return context.artifacts.snapshot(record.ref)
+        return PluginEnv.context.artifacts.snapshot(record.ref)
     }
 
-    suspend fun cancelledArtifactImport(): Boolean = DiagnoseContextServices.cancelledArtifactImport(context)
+    suspend fun cancelledArtifactImport(): Boolean = DiagnoseContextServices.cancelledArtifactImport(PluginEnv.context)
 
-    suspend fun resourceCount(): Int = DiagnoseContextServices.resourceCount(context)
+    suspend fun resourceCount(): Int = DiagnoseContextServices.resourceCount(PluginEnv.context)
 
     suspend fun setDomainMarker(value: String) {
-        context.settings.edit { it[domainMarkerKey] = value }
-        Files.write(context.storage.resolveData("domain-marker.txt"), value.encodeToByteArray())
+        PluginEnv.module.settings.edit { it[domainMarkerKey] = value }
+        Files.write(PluginEnv.module.storage.resolveData("domain-marker.txt"), value.encodeToByteArray())
     }
 
-    suspend fun domainSettings(): String? = context.settings.data.first()[domainMarkerKey]
+    suspend fun domainSettings(): String? = PluginEnv.module.settings.data.first()[domainMarkerKey]
 
     suspend fun setDomainSettings(value: String) {
-        context.settings.edit { it[domainMarkerKey] = value }
+        PluginEnv.module.settings.edit { it[domainMarkerKey] = value }
     }
 
     suspend fun domainStorage(): String? {
-        val path = context.storage.resolveData("domain-marker.txt")
+        val path = PluginEnv.module.storage.resolveData("domain-marker.txt")
         return if (Files.exists(path)) Files.readAllBytes(path).decodeToString() else null
     }
 
-    fun storagePath(relative: String): String = context.storage.resolveData(relative).toString()
+    fun storagePath(relative: String): String = PluginEnv.module.storage.resolveData(relative).toString()
 
-    fun storageRoot(): String = context.storage.dataRoot.toString()
+    fun storageRoot(): String = PluginEnv.module.storage.dataRoot.toString()
 
     suspend fun snapshot(): String {
         delay(1)
         val version = DiagnoseLateVersion.read()
-        check(context.configuration["version"] == kotlinx.serialization.json.JsonPrimitive(version))
-        check(context.module.plugin == context.plugin)
-        val file = context.files.open("diagnose.fixture", null) as org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult.Found
+        check(PluginEnv.module.identity.plugin == PluginEnv.context.plugin)
+        val file = PluginEnv.context.files.open("diagnose.fixture", null) as org.lsposed.lsprivilege.plugin.api.PluginFileOpenResult.Found
         check(read(file.source) == "diagnose-context-services")
-        val bundle = context.localization.openBundle("diagnose", "fr") as org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult.Found
+        val bundle = PluginEnv.context.localization.openBundle("diagnose", "fr") as org.lsposed.lsprivilege.plugin.api.PluginBundleOpenResult.Found
         check(bundle.actualLocale == "en")
         val messages = kotlinx.serialization.json.Json.parseToJsonElement(read(bundle.source)) as kotlinx.serialization.json.JsonObject
         check(messages["contextServices"] == kotlinx.serialization.json.JsonPrimitive("ready"))
         val setting = stringPreferencesKey("diagnose.frozen.$version")
-        context.settings.edit { it[setting] = identity() }
-        check(context.settings.data.first()[setting] == identity())
-        check(DiagnoseContextServices.artifactRoundTrip(context, identity()))
-        DiagnoseContextServices.resourceRoundTrip(context, identity())
-        context.logger("diagnose.frozen").debug("Frozen caller services remain available for {}", version)
+        PluginEnv.module.settings.edit { it[setting] = identity() }
+        check(PluginEnv.module.settings.data.first()[setting] == identity())
+        check(DiagnoseContextServices.artifactRoundTrip(PluginEnv.context, identity()))
+        DiagnoseContextServices.resourceRoundTrip(PluginEnv.context, identity())
+        PluginEnv.module.logger("diagnose.frozen").debug("Frozen caller services remain available for {}", version)
         return "$version:${calls.incrementAndGet()}"
     }
     private fun read(source: org.lsposed.lsprivilege.plugin.api.PluginReadableSource): String = source.use {

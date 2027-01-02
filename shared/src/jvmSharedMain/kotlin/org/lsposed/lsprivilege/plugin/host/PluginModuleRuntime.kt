@@ -13,12 +13,12 @@ data class RuntimeModuleId(
     val moduleId: String,
 ) {
     val coordinate: org.lsposed.lsprivilege.plugin.api.PluginCoordinate
-        get() = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.groupId, plugin.release.artifactId)
-    val version: String get() = plugin.release.version
+        get() = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.authorPackage, plugin.release.groupPackage, plugin.release.id)
+    val version: String get() = plugin.release.versionCode.toString()
 }
 
 data class ModuleCodeSource(
-    val id: RuntimeModuleId,
+    val id: RuntimeModuleId?,
     val codeRoots: List<Path>,
     val nativeLibrarySearchPath: List<Path> = emptyList(),
 )
@@ -73,6 +73,10 @@ class PluginModuleRuntime private constructor(
         it.value.classLoader === type.classLoader
     }?.key
 
+    internal fun sourceOf(loader: ClassLoader): String = runtimeLoaders.entries.singleOrNull {
+        it.value.classLoader === loader
+    }?.key ?: error("Loader is outside this captured module graph")
+
     internal fun resolveType(source: String, name: String): Class<*> {
         val loader = runtimeLoaders.getValue(source).classLoader
         return Class.forName(name, false, loader).also {
@@ -120,18 +124,13 @@ class PluginModuleRuntime private constructor(
                     require(module.id in dependency.getValue("sourceModules").jsonArray.map { it.jsonPrimitive.content }) {
                         "Dependency source module differs for ${copy.location}/$id"
                     }
-                    val targetRelease = dependency.getValue("release").jsonObject
-                    val targetSha = dependency.getValue("artifactSha256").jsonPrimitive.content
+                    val targetRelease = org.lsposed.lsprivilege.plugin.host.distribution.pluginIdentityFromConf(dependency.getValue("identity").jsonObject, "fixed code dependency")
                     val targetIds = dependency.getValue("modules").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
                     require(targetIds.isNotEmpty() && targetIds.distinct().size == targetIds.size) { "Invalid exact dependency module set: $id" }
                     val matches = copies.filter { target ->
                         val targetDescription = requireNotNull(target.description)
                         val release = targetDescription.release
-                        target.sha256 == targetSha &&
-                            release.group == targetRelease.getValue("group").jsonPrimitive.content &&
-                            release.artifact == targetRelease.getValue("artifact").jsonPrimitive.content &&
-                            release.version == targetRelease.getValue("version").jsonPrimitive.content &&
-                            release.variant == targetRelease.getValue("variant").jsonPrimitive.content &&
+                        release == targetRelease &&
                             target.moduleId in targetIds
                     }
                     require(matches.map(StandardBundleCopy::moduleId).toSet() == targetIds.toSet()) {

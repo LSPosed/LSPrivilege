@@ -18,9 +18,7 @@ class AndroidNativeLibrarySearchPathTest {
         val source = ModuleCodeSource(
             RuntimeModuleId(
                 PluginIdentity(
-                    PluginReleaseIdentity("dev.lsprivilege.fixture", "owner", "1.0.0", "android"),
-                    "a".repeat(64),
-                ),
+                    PluginReleaseIdentity("dev.fixture.author", "dev.lsprivilege.fixture", "owner", 1L, "a".repeat(64))),
                 "main",
             ),
             listOf(Path.of("/frozen/owner/classes.jar")),

@@ -95,8 +95,13 @@ private class AndroidDependencyClassLoader(
     override val isWorker: Boolean,
 ) : DexClassLoader(dexPath, optimizedDirectory, nativeLibraryPath, ClassLoader.getSystemClassLoader().parent),
     ModuleRuntimeClassLoader, CapturedRuntimeClassLoader,
-    org.lsposed.lsprivilege.plugin.api.internal.TransferRuntime.Environment {
+    org.lsposed.lsprivilege.plugin.api.internal.TransferRuntime.Environment,
+    org.lsposed.lsprivilege.plugin.api.internal.PluginEnvironmentRuntime {
     override var containerOrigin: PluginRuntimeSet? = null
+    override val pluginContext get() =
+        (containerOrigin ?: error("PluginEnvNotReady: captured runtime is not bound")).contextFor(this)
+    override val pluginModule: ScopedPluginModule get() =
+        (containerOrigin ?: error("PluginEnvNotReady: captured runtime is not bound")).moduleFor(this)
     override suspend fun invoke(receiver: Any, owner: Class<*>, name: String, descriptor: String,
         arguments: Array<Any?>): Any? =
         (containerOrigin ?: throw org.lsposed.lsprivilege.plugin.api.RunInfrastructureFailure("ContainerCallbackNotReady"))

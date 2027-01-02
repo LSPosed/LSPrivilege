@@ -30,7 +30,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
     @get:Input abstract val dataJson: Property<String>
     @get:Input abstract val presentationJson: Property<String>
     @get:Input abstract val modulesJson: Property<String>
-    @get:Input abstract val releaseJson: Property<String>
+    @get:Input abstract val identityJson: Property<String>
     @get:Input abstract val pluginDependencyCandidatesJson: Property<String>
     @get:Input abstract val hostApiJson: Property<String>
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val resolvedCompileArtifacts: ConfigurableFileCollection
@@ -61,7 +61,7 @@ abstract class AndroidDexBundleTask @Inject constructor(private val exec: ExecOp
         outputFile = androidBundle.get().asFile,
         temporaryDir = temporaryDir,
         javaExecutable = javaExecutable.get().asFile,
-        dataJson = dataJson.get(), presentationJson = presentationJson.get(), modulesJson = modulesJson.get(), releaseJson = releaseJson.get(),
+        dataJson = dataJson.get(), presentationJson = presentationJson.get(), modulesJson = modulesJson.get(), identityJson = identityJson.get(),
         pluginDependencyCandidatesJson = pluginDependencyCandidatesJson.get(), hostApiJson = hostApiJson.get(),
         resolvedCompileArtifacts = resolvedCompileArtifacts.files, pluginArtifacts = androidPluginArtifacts.files,
         hostPluginApiArtifacts = hostPluginApiArtifacts.files, hostPluginUiApiArtifacts = hostPluginUiApiArtifacts.files,

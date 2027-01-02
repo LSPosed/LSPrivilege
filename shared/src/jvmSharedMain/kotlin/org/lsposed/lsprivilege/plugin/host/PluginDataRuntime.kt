@@ -83,7 +83,7 @@ class PluginDataRuntime private constructor(
         get() {
             val runtime = runtimeReference.get()
             return ArtifactImportCoordinator(io, dataOperationOwner, { runtime?.owns(it) == true }) { request ->
-                ArtifactManagerImpl(request.importer?.module?.plugin?.release?.let { PluginCoordinate(it.groupId, it.artifactId) }, "import", request.importer)
+                ArtifactManagerImpl(request.importer?.module?.plugin?.release?.let { PluginCoordinate(it.authorPackage, it.groupPackage, it.id) }, "import", request.importer)
             }
         }
     val exports: ExportCoordinator
@@ -128,8 +128,8 @@ class PluginDataRuntime private constructor(
             feature.bundles.flatMap bundleArtifacts@{ bundle ->
                 val state = bundle.declarationState as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available
                     ?: return@bundleArtifacts emptyList()
-                val module = projectModuleIdentity(projectIdentity(feature.installation.featureId, feature.installation.archiveSha256),
-                    bundle.id, bundle.sha256)
+                val module = projectModuleIdentity(projectIdentity(feature.installation.featureId),
+                    bundle.id)
                 state.data.artifacts.map { artifact ->
                     PackagedArtifact(PluginResourceRef(module, artifact.resource), artifact.id, artifact.kind,
                         artifact.displayName, artifact.mediaType)
@@ -223,23 +223,39 @@ class PluginDataRuntime private constructor(
             val resource = source.resources.single { it.id == contribution.reference.resourceId }
             val path = source.root.resolve(resource.path).normalize()
             requireNoFollowFile(source.root, path)
-            val id = packageResourceRecordId(contribution.reference.module, contribution.id)
-            StoredArtifact(id, contribution.kind, dataSha256(path), contribution.displayName, contribution.mediaType,
+            StoredArtifact(packageResourceRecordId(contribution.reference.module, contribution.id), contribution.kind,
+                dataSha256(path), contribution.displayName, contribution.mediaType,
                 "package", originResource = contribution.reference.stored(), payloadSize = Files.size(path),
-                ownerGroupId = contribution.reference.module.plugin.release.groupId,
-                ownerPluginId = contribution.reference.module.plugin.release.artifactId, retention = "package") to (path to source.retention)
+                ownerAuthorPackage = contribution.reference.module.plugin.release.authorPackage,
+                ownerGroupId = contribution.reference.module.plugin.release.groupPackage,
+                ownerPluginId = contribution.reference.module.plugin.release.id, retention = "package") to (path to source.retention)
         }
         require(prepared.map { it.first.artifactId }.distinct().size == prepared.size) { "Duplicate packaged Artifact identity" }
-        synchronized(this) { prepared.forEach { (record, path) -> packageArtifacts[record.artifactId] = path } }
-        runBlocking {
+        val bindings = runBlocking {
             database.withWriteTransaction {
-                prepared.forEach { (desired, _) ->
-                    val current = artifactDao.record(desired.artifactId)
-                    if (current == null) artifactDao.insert(desired)
-                    else require(current == desired) { "package artifact identity or metadata changed" }
+                val historical = artifactDao.packageRecords().toMutableList()
+                buildList {
+                    prepared.forEach { (desired, source) ->
+                        val logical = desired.artifactId
+                        val exact = historical.filter { it.originResource == desired.originResource &&
+                            it.kind == desired.kind && it.payloadDigest == desired.payloadDigest &&
+                            it.displayName == desired.displayName && it.mediaType == desired.mediaType }
+                        val interchangeable = prepared.count { (other, _) -> other.originResource == desired.originResource &&
+                            other.kind == desired.kind && other.displayName == desired.displayName && other.mediaType == desired.mediaType } == 1
+                        val previous = exact.firstOrNull { it.artifactId == logical || it.artifactId.startsWith("$logical-") }
+                            ?: exact.singleOrNull().takeIf { interchangeable }
+                        val id = previous?.artifactId ?: if (historical.none { it.artifactId == logical }) logical
+                            else "$logical-${java.util.UUID.randomUUID()}"
+                        val selected = desired.copy(artifactId = id)
+                        if (previous == null) { artifactDao.insert(selected); historical += selected }
+                        else require(previous.copy(originResource = selected.originResource) == selected) { "package artifact metadata changed" }
+                        exact.forEach { add(it.artifactId to source) }
+                        add(id to source)
+                    }
                 }
             }
         }
+        synchronized(this) { bindings.forEach { (id, source) -> packageArtifacts[id] = source } }
     }
 
     private inline fun <T> operation(block: () -> T): T {
@@ -403,8 +419,9 @@ class PluginDataRuntime private constructor(
                         originExtension = ingestOrigin?.stored(),
                         objectKey = prepared.ref.key,
                         payloadSize = prepared.ref.length,
-                        ownerGroupId = scopedOwner?.groupId,
-                        ownerPluginId = scopedOwner?.pluginId,
+                        ownerAuthorPackage = scopedOwner?.authorPackage,
+                        ownerGroupId = scopedOwner?.groupPackage,
+                        ownerPluginId = scopedOwner?.id,
                         retention = "persistent",
                     ).also {
                         publishedRecord = it
@@ -583,8 +600,7 @@ internal data class PackagedArtifact(
 
 internal fun packageResourceRecordId(module: ModuleIdentity, contributionId: String): String {
     val identity = kotlinx.serialization.json.JsonArray(listOf(
-        module.plugin.storedReleaseKey(), module.plugin.archiveSha256, module.storedModuleKey(),
-        module.contentSha256, contributionId,
+        module.plugin.storedReleaseKey(), module.storedModuleKey(), contributionId,
     ).map { kotlinx.serialization.json.JsonPrimitive(it) }).toString()
     return "pkg-${dataSha256(identity.encodeToByteArray()).take(32)}"
 }
@@ -596,7 +612,7 @@ private fun StoredArtifact.objectRef() = HostObjectRef(
     payloadDigest,
 )
 private fun StoredArtifact.ownerCoordinate(): PluginCoordinate? =
-    if (ownerGroupId == null || ownerPluginId == null) null else PluginCoordinate(ownerGroupId, ownerPluginId)
+    if (ownerAuthorPackage == null || ownerGroupId == null || ownerPluginId == null) null else PluginCoordinate(ownerAuthorPackage, ownerGroupId, ownerPluginId)
 private fun StoredArtifact.retentionApi(): ArtifactRetention = when (retention) {
     "package" -> ArtifactRetention.PACKAGE
     "persistent" -> ArtifactRetention.PERSISTENT
@@ -608,10 +624,10 @@ private fun StoredArtifact.toApiRecord(availability: ArtifactAvailability) = Art
 )
 private fun PluginResourceRef.stored() = StoredResourceRef(module.stored(), resourceId)
 private fun ExactExtensionRef.stored() = StoredExactRef(module.stored(), extensionPointId, extensionId)
-private fun PluginIdentity.stored() = StoredPluginIdentity(storedReleaseKey(), archiveSha256)
-private fun org.lsposed.lsprivilege.plugin.api.ModuleIdentity.stored() = StoredModuleIdentity(plugin.stored(), storedModuleKey(), contentSha256)
-private fun StoredPluginIdentity.toApi() = pluginIdentityFromStored(feature, archiveSha256)
-private fun StoredModuleIdentity.toApi() = moduleIdentityFromStored(plugin.toApi(), artifact, contentSha256)
+private fun PluginIdentity.stored() = StoredPluginIdentity(storedReleaseKey())
+private fun org.lsposed.lsprivilege.plugin.api.ModuleIdentity.stored() = StoredModuleIdentity(plugin.stored(), storedModuleKey())
+private fun StoredModuleIdentity.toApi() = moduleIdentityFromStored(
+    pluginIdentityFromStored(plugin.feature), artifact)
 private fun StoredExactRef.toApi() = ExactExtensionRef(module.toApi(), extensionPointId, extensionId)
 private fun StoredResourceRef.toApi() = PluginResourceRef(module.toApi(), resourceId)
 private fun StoredArtifact.artifactOrigin(): ArtifactOrigin = when (originKind) {

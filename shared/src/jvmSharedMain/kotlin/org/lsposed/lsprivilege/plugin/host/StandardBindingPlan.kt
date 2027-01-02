@@ -25,7 +25,6 @@ internal data class StandardBindingDiagnostic(val code: String, val subject: Str
 internal class StandardProviderRoutes(
     val publication: StandardPublicationRef,
     val exactKey: String,
-    configuration: kotlinx.serialization.json.JsonObject,
     val metadata: PreparedProviderMetadata,
     dependencyKeys: Map<String, String>, collectionKeys: Map<String, List<String>>,
     operations: Map<Class<*>, String>, missingOperations: List<Class<*>>, extensions: Map<String, List<String>>,
@@ -36,13 +35,10 @@ internal class StandardProviderRoutes(
     constructionContracts: Set<Pair<String, String>> = emptySet(),
     operationContracts: Map<String, List<String>> = emptyMap(),
 ) {
-    val moduleIdentity = projectModuleIdentity(projectIdentity(publication.installation.featureId, publication.installation.archiveSha256),
-        publication.bundleId, publication.bundleSha256)
+    val moduleIdentity = projectModuleIdentity(projectIdentity(publication.installation.featureId),
+        publication.bundleId)
     val exactReference = org.lsposed.lsprivilege.plugin.api.ExactExtensionRef(
         moduleIdentity, metadata.contractId ?: publication.declarationId, publication.declarationId)
-    private val configurationText = configuration.toString()
-    val configuration: kotlinx.serialization.json.JsonObject
-        get() = kotlinx.serialization.json.Json.parseToJsonElement(configurationText) as kotlinx.serialization.json.JsonObject
     val dependencyKeys = immutableMap(dependencyKeys)
     val collectionKeys = immutableMap(collectionKeys.mapValues { immutableList(it.value) })
     val operations = immutableMap(operations)
@@ -56,6 +52,11 @@ internal class StandardProviderRoutes(
     fun selectionChoice(kind: String, id: String): StandardSelectionChoice? = selectionChoices[kind to id]?.invoke()
     val constructionContracts = Collections.unmodifiableSet(constructionContracts.toSet())
     val operationContracts = immutableMap(operationContracts.mapValues { immutableList(it.value) })
+
+    fun hasKnownUse(kind: String, id: String): Boolean = (kind to id) in constructionContracts ||
+        kind == "operation" && operationEntries.any { entry -> entry.requests.any { request ->
+            id in operationContracts[request.type].orEmpty()
+        } }
 }
 
 /** Frozen caller bindings and generated construction keys for one captured publication set. */
@@ -73,12 +74,12 @@ internal class StandardBindingPlan private constructor(
 
     fun inspectEntry(publication: StandardPublicationRef, name: String? = null, descriptor: String? = null,
         collectChoices: Boolean = true): StandardEntryInspection {
-        val choices = linkedMapOf<Triple<StandardPublicationRef, String, String>, StandardOperationChoice>()
-        val editable = linkedMapOf<Triple<StandardPublicationRef, String, String>, StandardSelectionChoice>()
+        val choices = linkedMapOf<Triple<InstalledFeatureIdentity, String, String>, StandardOperationChoice>()
+        val editable = linkedMapOf<Triple<InstalledFeatureIdentity, String, String>, StandardSelectionChoice>()
         val failures = arrayListOf<StandardBindingDiagnostic>()
         val visited = hashSetOf<Triple<String, String?, String?>>()
         fun track(routes: StandardProviderRoutes, kind: String, id: String) {
-            val key = Triple(routes.publication, kind, id)
+            val key = Triple(routes.publication.installation, kind, id)
             if (!collectChoices || key in editable) return
             routes.selectionChoice(kind, id)?.let {
                 editable[key] = it
@@ -87,7 +88,7 @@ internal class StandardBindingPlan private constructor(
         fun diagnostic(routes: StandardProviderRoutes, issue: StandardBindingDiagnostic) {
             if (issue.code in setOf("AmbiguousOperation", "AmbiguousExtensionSelection") && issue.candidates.isNotEmpty()) {
                 val kind = requireNotNull(issue.contractKind); val contract = requireNotNull(issue.contractId)
-                choices[Triple(routes.publication, kind, contract)] = StandardOperationChoice(
+                choices[Triple(routes.publication.installation, kind, contract)] = StandardOperationChoice(
                     routes.publication, kind, contract, issue.candidates)
             } else failures += issue
         }
@@ -144,14 +145,10 @@ internal class StandardBindingPlan private constructor(
         providers.single { it.publication == publication }.selectionChoice(kind, id)
 
     /** Creates definitions, not products. Context and business construction happen only on demand. */
-    fun definitions(
-        context: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
-            org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
-    ): org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph {
-        lateinit var graph: org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph
+    fun definitions(): org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph {
         val definitions = providers.map { routes ->
             val input = org.lsposed.lsprivilege.plugin.api.internal.DefinitionInput(
-                routes.exactKey, { contextFor(routes, graph, context) },
+                routes.exactKey,
                 routes.dependencyKeys, routes.collectionKeys,
             )
             val definition = routes.metadata.provider.definition(input)
@@ -166,23 +163,35 @@ internal class StandardBindingPlan private constructor(
                 }
             }
         }
-        graph = org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph(definitions)
-        return graph
+        return org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph(definitions)
     }
 
     internal fun contextFor(
-        routes: StandardProviderRoutes,
+        plugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity,
         graph: org.lsposed.lsprivilege.plugin.api.internal.CallerDefinitionGraph,
-        create: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
+        create: (org.lsposed.lsprivilege.plugin.api.PluginIdentity, org.lsposed.lsprivilege.plugin.api.Operations,
             org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
     ): org.lsposed.lsprivilege.plugin.api.PluginContext {
-        require(providers.any { it === routes }) { "Context routes are not owned by this captured plan" }
-        val operations = ScopedOperations(routes.operations.mapValues { (_, key) -> { graph.get(key) } }, routes.operationDiagnostics, routes.missingOperations.toSet())
+        val pluginRoutes = providers.filter { it.moduleIdentity.plugin == plugin }
+        val operationKeys = linkedMapOf<Class<*>, String>()
+        pluginRoutes.forEach { routes -> routes.operations.forEach { (type, key) ->
+            val prior = operationKeys.putIfAbsent(type, key)
+            require(prior == null || prior == key) { "Plugin has inconsistent frozen Operation selections: ${type.name}" }
+        } }
+        val operationDiagnostics = pluginRoutes.flatMap { it.operationDiagnostics.entries }.associate { it.toPair() }
+        val operations = ScopedOperations(operationKeys.mapValues { (_, key) -> { graph.get(key) } },
+            operationDiagnostics, pluginRoutes.flatMap { it.missingOperations }.toSet())
+        fun extensionKeys(point: String, allowAbsentPoint: Boolean = false): List<String> {
+            val selections = pluginRoutes.mapNotNull { it.extensions[point] }.distinct()
+            require(selections.size <= 1) { "Plugin has inconsistent frozen contribution selections: $point" }
+            val failure = pluginRoutes.firstNotNullOfOrNull { it.extensionDiagnostics[point] }
+            if (selections.isEmpty() && failure == null && allowAbsentPoint) return emptyList()
+            return selections.singleOrNull() ?: error(failure?.toString() ?: "No frozen extension point: $point")
+        }
         val extensions = object : ResourceReaderExtensionArea {
             override fun resourceReaders(): List<ResourceReaderCandidate> {
                 val point = "lsprivilege.resource-reader"
-                routes.extensionDiagnostics[point]?.let { error(it.toString()) }
-                return routes.extensions[point].orEmpty().map { key ->
+                return extensionKeys(point, allowAbsentPoint = true).map { key ->
                     val selected = providers.single { it.exactKey == key }
                     require(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.resourcereader.ResourceReader::class.java.isAssignableFrom(selected.metadata.serviceType)) {
                         "ResourceReader Class identity differs: $key"
@@ -197,8 +206,7 @@ internal class StandardBindingPlan private constructor(
             }
 
             private fun <T : Any> selected(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<StandardProviderRoutes> {
-                routes.extensionDiagnostics[point.name]?.let { error(it.toString()) }
-                val keys = routes.extensions[point.name] ?: error("No frozen extension point: ${point.name}")
+                val keys = extensionKeys(point.name)
                 return keys.map { key -> providers.single { it.exactKey == key } }.also { selected ->
                     selected.forEach { provider ->
                         require(point.type.isAssignableFrom(provider.metadata.serviceType)) {
@@ -214,7 +222,7 @@ internal class StandardBindingPlan private constructor(
             override fun <T : Any> extensions(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<T> =
                 selected(point).map { point.type.cast(graph.get(it.exactKey)) }
         }
-        return create(routes, operations, extensions)
+        return create(plugin, operations, extensions)
     }
 
     companion object {
@@ -232,7 +240,7 @@ internal class StandardBindingPlan private constructor(
                     when (val state = bundle.declarationState) {
                         is DeclarationCatalogState.Available -> state.declarations.map { declaration ->
                             Fact(location, declaration, declaration.publication?.let { publication ->
-                                StandardPublicationRef(feature.installation, bundle.id, bundle.sha256, declaration.kind, declaration.id, publication.publicationId)
+                                StandardPublicationRef(feature.installation, bundle.id, declaration.kind, declaration.id, publication.publicationId)
                             })
                         }
                         else -> { catalogDiagnostics += "${feature.installation}/${bundle.id}: $state"; emptyList() }
@@ -243,8 +251,8 @@ internal class StandardBindingPlan private constructor(
                 declaration.contract?.let { Contract(it.kind, it.id) } ?: Contract(declaration.kind, declaration.id)
             }
             fun contractType(fact: Fact) = fact.declaration.contract?.type ?: fact.declaration.type
-            fun key(ref: StandardPublicationRef) = JsonArray(listOf(ref.installation.archiveSha256, ref.installation.featureId.toString(),
-                ref.bundleId.toString(), ref.bundleSha256, ref.kind, ref.declarationId, ref.publicationId).map(::JsonPrimitive)).toString()
+            fun key(ref: StandardPublicationRef) = JsonArray(listOf(ref.installation.featureId.toString(),
+                ref.bundleId.toString(), ref.kind, ref.declarationId, ref.publicationId).map(::JsonPrimitive)).toString()
             val candidates = facts.filter { it.ref != null }.map { fact ->
                 val matches = metadata.filter { it.location == fact.location && it.publicationId == fact.ref!!.publicationId }
                 check(matches.size == 1) { "PublicationMetadataMismatch: ${fact.ref}" }
@@ -281,9 +289,10 @@ internal class StandardBindingPlan private constructor(
                     val shapeNote = if (incompleteShape) listOf(StandardBindingDiagnostic("ContractMetadataUnavailable", subject,
                         "Compatibility projection incomplete: $shapeGaps")) else emptyList()
                     val eligible = candidates.filter { contract(it.fact) == identity && applicable(it) }
-                    val explicit = input.domain.record.selections.singleOrNull {
-                        it.caller == requester.fact.ref && it.contractKind == identity.kind && it.contractId == identity.id
-                    }
+                    val saved = input.domain.record.selections.filter {
+                        it.caller == requester.fact.ref!!.installation && it.contractKind == identity.kind && it.contractId == identity.id
+                    }.map { it.implementation }.distinct()
+                    val explicit = saved.singleOrNull()
                     val points = declarations.map { it.declaration }.filter { it.kind == "extension-point" }
                     val cardinalities = points.mapNotNull { it.cardinality }.distinct()
                     if (identity.kind == "extension-point" && cardinalities.size != 1)
@@ -291,9 +300,12 @@ internal class StandardBindingPlan private constructor(
                     val multiple = identity.kind == "extension-point" && cardinalities.single() == "MULTIPLE"
                     if (editing && multiple) return failure("MultipleSelectionNotEditable", "MULTIPLE preserves the complete contribution set")
                     if (multiple && explicit != null) return failure("InvalidMultipleSelection", "MULTIPLE preserves the complete contribution set")
-                    val selected = if (editing || explicit == null) eligible else eligible.filter { it.fact.ref == explicit.implementation }
+                    if (!editing && saved.size > 1) return failure(
+                        if (identity.kind == "operation") "AmbiguousOperation" else "AmbiguousExtensionSelection",
+                        "Conflicting publication-level choices require one plugin-level selection", choices = eligible.map { requireNotNull(it.fact.ref) })
+                    val selected = if (editing || explicit == null) eligible else eligible.filter { it.fact.ref == explicit }
                     if (!editing && explicit != null && selected.size != 1) return failure("SelectedPublicationUnavailable",
-                        "The exact captured selection is missing or inapplicable: ${explicit.implementation}")
+                        "The exact captured selection is missing or inapplicable: $explicit")
                     val types = declarations.map(::contractType).distinct()
                     val resolved = types.mapNotNull { resolveClass(requester.fact.location, it) }.distinct()
                     val type = requiredType ?: resolved.singleOrNull()
@@ -313,9 +325,9 @@ internal class StandardBindingPlan private constructor(
                     val selected = resolveSelection(identity, requiredType)
                     selectionQueries.getOrPut(identity) { arrayListOf() }.add {
                         val complete = resolveSelection(identity, requiredType, editing = true)
-                        val explicit = input.domain.record.selections.singleOrNull {
-                            it.caller == requester.fact.ref && it.contractKind == identity.kind && it.contractId == identity.id
-                        }?.implementation
+                        val explicit = input.domain.record.selections.filter {
+                            it.caller == requester.fact.ref!!.installation && it.contractKind == identity.kind && it.contractId == identity.id
+                        }.map { it.implementation }.distinct().singleOrNull()
                         val completeCandidates = complete.keys.map { candidateKey -> requireNotNull(candidates.single { it.key == candidateKey }.fact.ref) }
                         StandardSelectionChoice(
                             StandardOperationChoice(requireNotNull(requester.fact.ref), identity.kind, identity.id, completeCandidates),
@@ -383,7 +395,7 @@ internal class StandardBindingPlan private constructor(
                         else collections[dependency.parameter] = selection.keys
                     }
                 }
-                StandardProviderRoutes(requireNotNull(requester.fact.ref).snapshot(), requester.key, input.domain.record.configuration(requireNotNull(requester.fact.ref)), requester.metadata,
+                StandardProviderRoutes(requireNotNull(requester.fact.ref).snapshot(), requester.key, requester.metadata,
                     dependencies, collections, operations, missingOperations.toList(), extensions, operationErrors, extensionErrors, constructionErrors, notes,
                     requester.fact.declaration.operationEntries,
                     selectionQueries.mapKeys { it.key.kind to it.key.id }.mapValues { (_, queries) -> {

@@ -203,17 +203,17 @@ class DiagnoseTransferDeviceTest {
             bootstrap.importBundled()
             val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
             val distribution = manager.distributionInventory().single { item ->
-                item.releases.any { it.identity.artifactId == "diagnose" && it.identity.version == "1.0.0" } &&
-                    item.releases.none { it.identity.artifactId == "diagnose-plan-provider" }
+                item.releases.any { it.identity.id == "diagnose" } &&
+                    item.releases.none { it.identity.id == "diagnose-plan-provider" }
             }
-            val installation = InstalledFeatureIdentity(distribution.archiveSha256,
-                distribution.releases.single { it.identity.artifactId == "diagnose" }.identity)
+            val installation = InstalledFeatureIdentity(
+                distribution.releases.single { it.identity.id == "diagnose" }.identity)
             val (module, declaration) = distribution.declarationCatalog.flatMap { release ->
                 release.modules.flatMap { module ->
                     (module.state as? DeclarationCatalogState.Available)?.declarations.orEmpty().map { module to it }
                 }
             }.single { (_, declaration) -> declaration.kind == "operation" && declaration.id == "diagnose.container" }
-            val caller = StandardPublicationRef(installation, module.moduleId, module.bundle.sha256,
+            val caller = StandardPublicationRef(installation, module.moduleId,
                 declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
             manager.setFeatureGloballyEnabled(installation, true)
             manager.putStandardDomain(StandardDomainRecord("diagnose-transfer", ExecutionDomain.APP_UID, setOf(installation), caller), 0)

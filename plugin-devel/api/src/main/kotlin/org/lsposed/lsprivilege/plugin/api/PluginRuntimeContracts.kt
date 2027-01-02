@@ -19,54 +19,55 @@ data class PluginRuntimeTarget(
 
 @Serializable
 data class PluginCoordinate(
-    val groupId: String,
-    val pluginId: String,
+    val authorPackage: String,
+    val groupPackage: String,
+    val id: String,
 ) {
     init {
-        ApiValidation.manifestId(groupId, "groupId")
-        ApiValidation.manifestId(pluginId, "pluginId")
+        identityPackage(authorPackage, "authorPackage")
+        identityPackage(groupPackage, "groupPackage")
+        ApiValidation.manifestId(id, "plugin local id")
     }
 }
 
-data class PluginIdentity(
-    val release: PluginReleaseIdentity,
-    val archiveSha256: String,
-) {
-    /** Version independent storage family for ordinary Context state. */
-    val stableFamily: String get() = familyHash("${release.groupId}|${release.artifactId}|osgifeature|android")
-
-    init {
-        ApiValidation.sha256(archiveSha256)
-    }
+data class PluginIdentity(val release: PluginReleaseIdentity) {
+    /** Version independent ordinary data family; all three namespaces keep separate boundaries. */
+    val stableFamily: String get() = familyHash(familyKey(release.authorPackage, release.groupPackage, release.id, "plugin"))
 }
 
+/** The complete declaration identity; target and material digests are not identity dimensions. */
 data class PluginReleaseIdentity(
-    val groupId: String,
-    val artifactId: String,
-    val version: String,
-    val variant: String,
+    val authorPackage: String,
+    val groupPackage: String,
+    val id: String,
+    val versionCode: Long,
+    val contractHash: String,
 ) {
+    val coordinate: PluginCoordinate get() = PluginCoordinate(authorPackage, groupPackage, id)
     init {
-        ApiValidation.manifestId(groupId, "release group")
-        ApiValidation.manifestId(artifactId, "release artifact")
-        require(version.isNotBlank() && version.none(Char::isWhitespace)) { "release version must be nonempty and contain no spaces" }
-        ApiValidation.manifestId(variant, "release variant")
+        identityPackage(authorPackage, "authorPackage")
+        identityPackage(groupPackage, "groupPackage")
+        ApiValidation.manifestId(id, "plugin local id")
+        ApiValidation.sha256(contractHash)
     }
 }
+
+private fun identityPackage(value: String, field: String) {
+    require(value.split('.').all { it.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")) }) { "$field must be a package name" }
+}
+
+private fun familyKey(vararg values: String): String = values.joinToString(":") { "${it.length}:$it" }
 
 data class ModuleIdentity(
     val plugin: PluginIdentity,
     val moduleId: String,
-    val contentSha256: String,
 ) {
     /** Version independent storage family for this release module. */
-    val stableFamily: String get() = if (moduleId == "main")
-        familyHash("${plugin.release.groupId}|${plugin.release.artifactId}|jar|android")
-    else familyHash("${plugin.release.groupId}|${plugin.release.artifactId}|plugin-module|$moduleId")
+    val stableFamily: String get() = familyHash(familyKey(plugin.release.authorPackage,
+        plugin.release.groupPackage, plugin.release.id, "module", moduleId))
 
     init {
         ApiValidation.manifestId(moduleId, "module id")
-        ApiValidation.sha256(contentSha256)
     }
 }
 
@@ -89,20 +90,21 @@ interface ExtensionArea {
 }
 
 interface PluginContext {
-    /** Frozen configuration for this exact publication; independent of mutable user settings. */
-    val configuration: kotlinx.serialization.json.JsonObject
-        get() = kotlinx.serialization.json.JsonObject(emptyMap())
     val plugin: PluginIdentity
-    val module: ModuleIdentity
     val operations: Operations
     val extensions: ExtensionArea
     val localization: PluginLocalization
+    val files: PluginFiles
     /** Static package information and the most recent values computed for this exact Context. */
     val manifest: PluginManifestView
     val resourceLibrary: ResourceLibrary
     val artifacts: ArtifactStore
+}
+
+/** Services whose source and persistent paths belong to one exact code module. */
+interface PluginModule {
+    val identity: ModuleIdentity
     val storage: PluginStorage
-    val files: PluginFiles
     val settings: DataStore<Preferences>
     fun logger(name: String): Logger
 }

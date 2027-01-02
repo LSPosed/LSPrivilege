@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import java.io.ByteArrayOutputStream
 import androidx.compose.runtime.collectAsState
 import kotlinx.serialization.json.Json
@@ -10,18 +12,18 @@ import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.PluginInfo
 
 object DiagnoseInfo : PluginInfo {
-    override fun displayName(context: PluginContext): String? = text(context, "manifestName")
+    override fun displayName(): String? = text("manifestName")
 
-    override fun description(context: PluginContext): String? = text(context, "manifestDescription")
+    override fun description(): String? = text("manifestDescription")
 
     @androidx.compose.runtime.Composable
-    internal fun localizedText(context: PluginContext, key: String): String? {
-        val locale = context.localization.locale.collectAsState().value
-        return androidx.compose.runtime.remember(context, locale, key) { text(context, key) }
+    internal fun localizedText(key: String): String? {
+        val locale = PluginEnv.context.localization.locale.collectAsState().value
+        return androidx.compose.runtime.remember(PluginEnv.module, locale, key) { text(key) }
     }
 
-    internal fun text(context: PluginContext, key: String): String? {
-        val bundle = context.localization.openBundle("diagnose") as? PluginBundleOpenResult.Found ?: return null
+    internal fun text(key: String): String? {
+        val bundle = PluginEnv.context.localization.openBundle("diagnose") as? PluginBundleOpenResult.Found ?: return null
         return bundle.source.use { source ->
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(4096)

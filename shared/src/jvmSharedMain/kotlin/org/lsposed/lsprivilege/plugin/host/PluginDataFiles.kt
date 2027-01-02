@@ -21,23 +21,19 @@ internal fun dataSha256(path: Path): String = Files.newInputStream(path, LinkOpt
 
 internal fun createNoFollowDirectories(root: Path, relative: Path) {
     require(!relative.isAbsolute && relative.none { it.toString() == ".." }) { "data directory path escapes root" }
-    if (Files.exists(root, LinkOption.NOFOLLOW_LINKS)) {
-        require(Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(root)) {
-            "data root is not a no-follow directory"
+    fun createChecked(path: Path) {
+        try { Files.createDirectory(path) } catch (_: java.nio.file.FileAlreadyExistsException) {
+            // Another capture may create this shared directory between the check and creation.
         }
-    } else {
-        Files.createDirectory(root)
+        require(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) {
+            "data path contains a symbolic link or non-directory"
+        }
     }
+    createChecked(root)
     var current = root
     relative.forEach { segment ->
         current = current.resolve(segment.toString())
-        if (Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
-            require(Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(current)) {
-                "data path contains a symbolic link or non-directory"
-            }
-        } else {
-            Files.createDirectory(current)
-        }
+        createChecked(current)
     }
 }
 

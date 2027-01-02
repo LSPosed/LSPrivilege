@@ -8,29 +8,12 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.lsposed.lsprivilege.plugin.core.ArchitectureModel
-import org.lsposed.lsprivilege.plugin.core.PlatformModel
-import org.lsposed.lsprivilege.plugin.core.PluginMetadataCodec
-import org.lsposed.lsprivilege.plugin.core.PluginPackageManifest
-import org.lsposed.lsprivilege.plugin.host.HostCompatibility
-import org.lsposed.lsprivilege.plugin.host.PluginPackageInstaller
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnoseProviderPackageContractTest {
-    @Test
-    fun runtimeManifestParserRejectsExternalAuthority() {
-        assertThrows(IllegalArgumentException::class.java) {
-            PluginMetadataCodec.decodeManifest("include \"other.conf\"")
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            PluginMetadataCodec.decodeManifest("plugin.groupId = ${'$'}{user.home}")
-        }
-    }
-
     @Test
     fun providerIsASeparatePackageDependingOnCoreAndCoreDoesNotShipItsImplementation() {
         val assetsDirectory = Path.of(requireNotNull(System.getProperty("lsprivilege.bundledPluginAssets")))
@@ -46,26 +29,13 @@ class DiagnoseProviderPackageContractTest {
             assertTrue("indexed archive must exist: $archivePath", archive.startsWith(assetsDirectory) && Files.isRegularFile(archive))
             archive
         }
-        val packages = archives.map(::readPackage)
+        val packages = archives.flatMap(::readPackage).distinctBy { it.coordinate }
 
-        val installRoot = Files.createTempDirectory("diagnose-plugin-conf-install-")
-        try {
-            val installer = PluginPackageInstaller(
-                installRoot,
-                HostCompatibility(PlatformModel.ANDROID, ArchitectureModel.ARM64, 31, 2, 0),
-            )
-            archives.map(installer::install).forEach { installed ->
-                assertTrue(Files.isRegularFile(installed.directory.resolve("plugin.conf")))
-                assertFalse(Files.exists(installed.directory.resolve("manifest.json")))
-            }
-        } finally {
-            installRoot.toFile().deleteRecursively()
-        }
-
-        val core = packages.single { it.coordinate == Coordinate(CORE_GROUP, CORE_PLUGIN) }
-        val provider = packages.single { it.coordinate == Coordinate(CORE_GROUP, PROVIDER_PLUGIN) }
-        assertTrue(core.manifest.main.extensionPoints.any { it.id == "diagnose.planProviders" })
-        assertTrue(core.manifest.main.extensions.none { it.implementationClass == PROVIDER_CLASS })
+        val core = packages.single { it.coordinate == Coordinate(AUTHOR_PACKAGE, CORE_GROUP, CORE_PLUGIN) }
+        val provider = packages.single { it.coordinate == Coordinate(AUTHOR_PACKAGE, CORE_GROUP, PROVIDER_PLUGIN) }
+        assertTrue(core.conf.getValue("declarations").jsonArray.any { it.jsonObject["kind"]?.jsonPrimitive?.content == "extension-point" &&
+            it.jsonObject["id"]?.jsonPrimitive?.content == "diagnose.planProviders" })
+        assertTrue(core.conf.getValue("declarations").jsonArray.none { it.jsonObject["publication"]?.toString()?.contains(PROVIDER_CLASS) == true })
 
         val coreClasses = core.classDefinitions
         val providerClasses = provider.classDefinitions
@@ -76,42 +46,34 @@ class DiagnoseProviderPackageContractTest {
 
         assertTrue(
             "provider must declare the core module as a required dependency",
-            provider.manifest.main.dependencies.any { dependency ->
-                dependency.coordinate.groupId == CORE_GROUP &&
-                    dependency.coordinate.pluginId == CORE_PLUGIN &&
-                    dependency.moduleId == CORE_MODULE
+            provider.conf.getValue("dependencies").jsonArray.any { element ->
+                val dependency = element.jsonObject
+                val identity = dependency.getValue("identity").jsonObject
+                identity.getValue("authorPackage").jsonPrimitive.content == AUTHOR_PACKAGE &&
+                    identity.getValue("groupPackage").jsonPrimitive.content == CORE_GROUP &&
+                    identity.getValue("id").jsonPrimitive.content == CORE_PLUGIN &&
+                    dependency.getValue("modules").jsonArray.any { it.jsonObject.getValue("id").jsonPrimitive.content == CORE_MODULE }
             },
         )
     }
 
-    private fun readPackage(path: Path): PackageArchive = ZipFile(path.toFile()).use { zip ->
-        val manifestEntry = requireNotNull(zip.getEntry("plugin.conf")) {
-            "${path.fileName} must contain plugin.conf"
-        }
-        val manifest = PluginMetadataCodec.decodeManifest(
-            zip.getInputStream(manifestEntry).bufferedReader().use { it.readText() },
-        )
-        val coordinate = Coordinate(
-            manifest.plugin.coordinate.groupId,
-            manifest.plugin.coordinate.pluginId,
-        )
-        val dexEntries = zip.entries().asSequence()
-            .filter { !it.isDirectory && it.name.endsWith(".jar") }
-            .flatMap { jarEntry ->
-                val jarBytes = zip.getInputStream(jarEntry).use { it.readBytes() }
-                JarInputStream(jarBytes.inputStream()).use { jar ->
-                    generateSequence {
-                        jar.nextJarEntry?.let { entry -> entry.name to jar.readBytes() }
-                    }.filter { (name, _) -> DEX_ENTRY.matches(name) }
-                        .toList().asSequence()
-                }
+    private fun readPackage(path: Path): List<PackageArchive> = ZipFile(path.toFile()).use { zip ->
+        zip.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".jar") }.map { entry ->
+            val contents = linkedMapOf<String, ByteArray>()
+            JarInputStream(zip.getInputStream(entry)).use { jar ->
+                while (true) { val item = jar.nextJarEntry ?: break; if (!item.isDirectory) contents[item.name] = jar.readBytes() }
             }
-            .toList()
-        assertTrue("${coordinate.pluginId} must contain at least one classes*.dex code root", dexEntries.isNotEmpty())
-        val classDefinitions = dexEntries.flatMap { (dexName, dexBytes) ->
-            dexdumpDefinitions(coordinate.pluginId, dexName, dexBytes)
-        }.toSet()
-        return PackageArchive(coordinate, manifest, classDefinitions)
+            val conf = Json.parseToJsonElement(requireNotNull(contents["META-INF/lsprivilege/plugin.conf"]) {
+                "${path.fileName}/${entry.name} must contain its own plugin.conf"
+            }.decodeToString()).jsonObject
+            val identity = conf.getValue("identity").jsonObject
+            val coordinate = Coordinate(identity.getValue("authorPackage").jsonPrimitive.content,
+                identity.getValue("groupPackage").jsonPrimitive.content, identity.getValue("id").jsonPrimitive.content)
+            val dexEntries = contents.filterKeys(DEX_ENTRY::matches)
+            assertTrue("${coordinate.id} must contain classes*.dex", dexEntries.isNotEmpty())
+            val definitions = dexEntries.flatMap { (dexName, bytes) -> dexdumpDefinitions(coordinate.id, dexName, bytes) }.toSet()
+            PackageArchive(coordinate, conf, definitions)
+        }.toList()
     }
 
     private fun dexdumpDefinitions(pluginId: String, dexName: String, dexBytes: ByteArray): Set<String> {
@@ -142,18 +104,19 @@ class DiagnoseProviderPackageContractTest {
         }
     }
 
-    private data class Coordinate(val groupId: String, val pluginId: String)
+    private data class Coordinate(val authorPackage: String, val groupPackage: String, val id: String)
 
     private data class PackageArchive(
         val coordinate: Coordinate,
-        val manifest: PluginPackageManifest,
+        val conf: kotlinx.serialization.json.JsonObject,
         val classDefinitions: Set<String>,
     )
 
     private companion object {
+        const val AUTHOR_PACKAGE = "org.lsposed"
         const val CORE_GROUP = "org.lsposed.lsprivilege.firstparty"
         const val CORE_PLUGIN = "diagnose"
-        const val CORE_MODULE = "diagnose"
+        const val CORE_MODULE = "main"
         const val PROVIDER_PLUGIN = "diagnose-plan-provider"
         const val ATTACK_CLASS = "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition"
         const val PROVIDER_CLASS = "org.lsposed.lsprivilege.firstparty.diagnose.planprovider.DiagnosePlanProviderDefinition"

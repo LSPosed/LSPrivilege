@@ -14,6 +14,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class PluginRuntimeSet private constructor(
     internal val input: StandardPreparationInput,
@@ -24,9 +27,75 @@ class PluginRuntimeSet private constructor(
     private val classLoaders: ModuleClassLoaderFactory,
     internal val environment: PluginRuntimeEnvironment,
     private val compatibility: HostCompatibility,
-    private val contextFactory: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
+    private val contextFactory: (org.lsposed.lsprivilege.plugin.api.PluginIdentity, org.lsposed.lsprivilege.plugin.api.Operations,
         org.lsposed.lsprivilege.plugin.api.ExtensionArea, ContainerGraphServiceBinding?) -> org.lsposed.lsprivilege.plugin.api.PluginContext,
+    private val moduleFactory: (ScopedPluginContext, org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
+        String, ContainerGraphServiceBinding?) -> ScopedPluginModule,
 ) : AutoCloseable {
+    private val materialFeatures = capturedMaterialFeatures(input)
+    private val contexts = linkedMapOf<org.lsposed.lsprivilege.plugin.api.PluginIdentity, ScopedPluginContext>()
+    private val moduleViews = linkedMapOf<String, ScopedPluginModule>()
+    private val frozenContexts = linkedMapOf<String, ContainerGraphServiceBinding>()
+    private val frozenModules = linkedMapOf<String, ContainerGraphServiceBinding>()
+
+    private fun pluginKey(plugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity): String = plugin.release.storedReleaseKey()
+
+    private fun pluginFor(key: String): org.lsposed.lsprivilege.plugin.api.PluginIdentity = materialFeatures
+        .map { projectIdentity(it.installation.featureId) }
+        .singleOrNull { pluginKey(it) == key } ?: error("Frozen plugin environment is absent from the captured graph: $key")
+
+    @Synchronized
+    internal fun contextFor(plugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity): ScopedPluginContext {
+        require(pluginFor(pluginKey(plugin)) == plugin) { "Plugin environment escaped its captured graph" }
+        return contexts.getOrPut(plugin) {
+            plan.contextFor(plugin, definitions) { selected, operations, extensions ->
+                contextFactory(selected, operations, extensions, frozenContexts[pluginKey(plugin)])
+            } as ScopedPluginContext
+        }
+    }
+
+    internal fun moduleFor(loader: ClassLoader): ScopedPluginModule = moduleFor(modules.sourceOf(loader))
+
+    internal fun contextFor(loader: ClassLoader): ScopedPluginContext {
+        val location = modules.sourceOf(loader)
+        val feature = materialFeatures.single { it.bundles.any { bundle -> bundle.location == location } }
+        return contextFor(projectIdentity(feature.installation.featureId))
+    }
+
+    @Synchronized
+    internal fun moduleFor(location: String): ScopedPluginModule = moduleViews.getOrPut(location) {
+        require(modules.hasLoader(location)) { "Module environment has no captured code loader: $location" }
+        val feature = materialFeatures.singleOrNull { feature -> feature.bundles.any { it.location == location } }
+            ?: error("Module environment is not a real captured material module: $location")
+        val bundle = feature.bundles.single { it.location == location }
+        val plugin = projectIdentity(feature.installation.featureId)
+        val module = projectModuleIdentity(plugin, bundle.id)
+        moduleFactory(contextFor(plugin), module, location, frozenModules[location])
+    }
+
+    @Synchronized
+    internal fun bindFrozenEnvironment(binding: ContainerGraphServiceBinding) {
+        val plugin = pluginFor(binding.exactKey)
+        val prior = frozenContexts.putIfAbsent(binding.exactKey, binding)
+        require(prior == null || prior.contextId == binding.contextId && prior.resourceRoot == binding.resourceRoot) {
+            "Plugin environment was rebound to different captured service facts"
+        }
+        contexts[plugin]?.let { require(it.containerContextId == binding.contextId &&
+            it.containerResourceRoot.toString() == binding.resourceRoot) { "Plugin environment was already initialized with different service facts" } }
+        binding.moduleLocation?.let { location ->
+            val previous = frozenModules.putIfAbsent(location, binding)
+            require(previous == null || previous.copy(id = binding.id, kind = binding.kind, argument = binding.argument) == binding) {
+                "Module environment was rebound to different captured service paths"
+            }
+        }
+    }
+
+    internal fun capturedEnvironmentServices(): List<CapturedContextService> = materialFeatures.flatMap { feature ->
+        feature.bundles.filter { it.module.codeRoots.isNotEmpty() || it.module.nativePaths.isNotEmpty() }
+    }.flatMap { bundle ->
+        val module = moduleFor(bundle.location)
+        listOf(module.containerContext, module)
+    }.distinct()
     internal var containerStorage: (suspend (String, String, List<Any?>) -> Any?)? = null
     internal var containerMaterializePayload: (suspend (PhysicalPayloadDescriptor, suspend () -> ByteArray?) -> ContainerFrozenPayload)? = null
     internal val containerPayloads = java.util.concurrent.ConcurrentHashMap<String, ContainerFrozenPayload>()
@@ -68,44 +137,25 @@ class PluginRuntimeSet private constructor(
     private val artifactStore = java.util.concurrent.atomic.AtomicReference<PluginDataRuntime?>()
     internal fun resolveContainerService(
         binding: ContainerGraphServiceBinding,
-        contexts: MutableMap<Pair<Int, String>, ScopedPluginContext>,
     ): Any {
         require(binding.contextId.isNotBlank() && binding.id > 0) { "Invalid Container service identity" }
-        val route = plan.providers.singleOrNull { it.exactKey == binding.exactKey }
-            ?: error("Container service provider is absent from the frozen graph: ${binding.exactKey}")
-        val identity = FrozenContextServiceIdentity(binding.contextId, binding.exactKey,
-            FrozenContextServicePaths(binding.settingsFile, binding.dataRoot, binding.cacheRoot,
-                binding.temporaryRoot, binding.resourceRoot))
-        val context = contexts.getOrPut(binding.graphId to binding.contextId) {
-            val roots = PluginStorageRoots(
-                Paths.get(binding.dataRoot).toAbsolutePath().normalize(),
-                Paths.get(binding.cacheRoot).toAbsolutePath().normalize(),
-                Paths.get(binding.temporaryRoot).toAbsolutePath().normalize(),
-            )
-            val restored = plan.contextFor(route, definitions) { selected, operations, extensions ->
-                contextFactory(selected, operations, extensions, binding.copy(
-                    settingsFile = Paths.get(binding.settingsFile).toAbsolutePath().normalize().toString(),
-                    dataRoot = roots.dataRoot.toString(), cacheRoot = roots.cacheRoot.toString(),
-                    temporaryRoot = roots.temporaryRoot.toString(),
-                ))
-            } as ScopedPluginContext
-            restored.also { require(it.containerContextId == identity.contextId) }
-        }
-        return containerContextService(context, binding)
+        bindFrozenEnvironment(binding)
+        return containerContextService(contextFor(pluginFor(binding.exactKey)), binding)
     }
 
     internal fun containerContextService(context: ScopedPluginContext, binding: ContainerGraphServiceBinding): Any = when (binding.kind) {
             "context" -> context
             "operations" -> context.operations
             "extensions" -> context.extensions
+            "module" -> moduleFor(requireNotNull(binding.moduleLocation))
             "localization" -> context.localization
-            "storage" -> context.storage
+            "storage" -> moduleFor(requireNotNull(binding.moduleLocation)).storage
             "files" -> context.files
-            "settings" -> context.settings
+            "settings" -> moduleFor(requireNotNull(binding.moduleLocation)).settings
             "resourceAuthority" -> resourceStorageAuthority(context.resourceLibrary)
             "resource" -> context.resourceLibrary
             "artifacts" -> context.artifacts
-            "logger" -> context.logger(requireNotNull(binding.argument) { "Container logger name is missing" })
+            "logger" -> moduleFor(requireNotNull(binding.moduleLocation)).logger(requireNotNull(binding.argument) { "Container logger name is missing" })
             else -> error("Unknown Container service kind: ${binding.kind}")
         }
 
@@ -141,20 +191,24 @@ class PluginRuntimeSet private constructor(
         content.getValue(provider(publication).metadata.location)
 
     internal fun contentFor(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): StandardBundleContent {
-        val feature = input.features.single { it.installation == module.plugin.toFeatureInstallation() }
-        require(feature.installation in input.eligibleFeatures) { "Content owner is not in the captured graph" }
-        val bundle = feature.bundles.single { it.module.id == module.moduleId && it.sha256 == module.contentSha256 }
+        val feature = materialFeatures.singleOrNull { it.installation == module.plugin.toFeatureInstallation() }
+            ?: error("Content owner is not in the captured material graph")
+        val bundle = feature.bundles.single { it.module.id == module.moduleId }
         return content.getValue(runtimeModuleLocation(feature.installation.release, bundle.module.id, bundle.sha256))
     }
 
     internal fun manifestFor(context: ScopedPluginContext): org.lsposed.lsprivilege.plugin.api.PluginManifestView {
         require(context.containerOrigin === this) { "Manifest Context belongs to a different captured runtime" }
-        val routes = plan.providers.single { it.exactKey == context.containerExactKey }
+        val pluginRoutes = plan.providers.filter { it.moduleIdentity.plugin == context.plugin }
         val feature = input.features.single { it.installation == context.plugin.toFeatureInstallation() }
         val presentation = feature.bundles.first().description.presentation
         fun icon(moduleId: String, resourceId: String): org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef? {
             val bundle = feature.bundles.singleOrNull { it.module.id == moduleId } ?: return null
-            val module = projectModuleIdentity(context.plugin, bundle.id, bundle.sha256)
+            val declared = bundle.description.content.getValue("files").jsonArray.singleOrNull {
+                it.jsonObject["id"]?.jsonPrimitive?.content == resourceId
+            }?.jsonObject ?: return null
+            if ((declared["moduleId"]?.jsonPrimitive?.content ?: "main") != moduleId) return null
+            val module = projectModuleIdentity(context.plugin, bundle.id)
             val source = contentFor(module)
             val resource = source.resources.singleOrNull { it.id == resourceId } ?: return null
             if (source.files.singleOrNull { it.path == resource.path }?.kind != org.lsposed.lsprivilege.plugin.core.FileKindModel.FILE) return null
@@ -162,7 +216,7 @@ class PluginRuntimeSet private constructor(
                 PluginContextScope(closeWithOwner = false), source.retention)
             return org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef(module, resourceId) { files.open(resourceId) }
         }
-        return ContextPluginManifestView(context.plugin, context.localization.locale, presentation,
+        return ContextPluginManifestView(context.plugin, environment.locale, presentation,
             presentation.icon?.let { icon(it.moduleId, it.resourceId) },
             implementation = {
                 presentation.info?.let { entry ->
@@ -184,6 +238,10 @@ class PluginRuntimeSet private constructor(
                     }
                     val dependencies = linkedMapOf<String, String>()
                     val collections = linkedMapOf<String, List<String>>()
+                    fun selectedExtensions(point: String): List<String> {
+                        val selections = pluginRoutes.mapNotNull { it.extensions[point] }.distinct()
+                        return selections.singleOrNull() ?: error("Manifest contribution requires one frozen plugin selection: $point")
+                    }
                     provider.dependencies.forEach { dependency ->
                         require(Class.forName(dependency.contract.name, false, modules.loader(location)) === dependency.contract) {
                             "Manifest dependency Class differs from its captured module"
@@ -195,25 +253,22 @@ class PluginRuntimeSet private constructor(
                                         ?.declarations.orEmpty()
                                 }.filter { it.kind == "extension-point" && it.type == dependency.contract.name }
                                 .map { it.id }.distinct()
-                            val operation = routes.operations[dependency.contract]
-                            require(points.size + (if (operation != null || dependency.contract.name in routes.operationDiagnostics) 1 else 0) == 1) {
+                            val operation = pluginRoutes.mapNotNull { it.operations[dependency.contract] }.distinct().singleOrNull()
+                            require(points.size + (if (operation != null || pluginRoutes.any { dependency.contract.name in it.operationDiagnostics }) 1 else 0) == 1) {
                                 "Manifest dependency has no unique frozen business contract"
                             }
                             if (points.isEmpty()) {
-                                require(dependency.contract.name !in routes.operationDiagnostics) { "Manifest dependency requires Host preparation" }
                                 dependencies[dependency.parameter] = requireNotNull(operation) { "Manifest Operation dependency is absent" }
                             } else {
                                 val point = points.single()
-                                require(point !in routes.extensionDiagnostics) { "Manifest extension dependency requires Host preparation" }
-                                val key = routes.extensions[point]?.singleOrNull() ?: error("Manifest scalar extension dependency requires one frozen contribution")
+                                val key = selectedExtensions(point).singleOrNull() ?: error("Manifest scalar extension dependency requires one frozen contribution")
                                 require(dependency.contract.isAssignableFrom(plan.providers.single { it.exactKey == key }.metadata.serviceType)) {
                                     "Manifest extension dependency has a different Class"
                                 }
                                 dependencies[dependency.parameter] = key
                             }
                         } else {
-                            require(dependency.point !in routes.extensionDiagnostics) { "Manifest contribution dependency requires Host preparation" }
-                            val keys = routes.extensions[dependency.point] ?: error("Manifest extension point is absent from frozen caller bindings")
+                            val keys = selectedExtensions(requireNotNull(dependency.point))
                             require(keys.all { key -> dependency.contract.isAssignableFrom(plan.providers.single { it.exactKey == key }.metadata.serviceType) }) {
                                 "Manifest contribution dependency has a different Class"
                             }
@@ -225,28 +280,28 @@ class PluginRuntimeSet private constructor(
                             "Manifest dependency requires Host preparation"
                         }
                     }
-                    val key = "${routes.exactKey}/plugin-info:${entry.implementation}"
+                    val key = "${context.containerExactKey}/plugin-info:${entry.implementation}"
                     val definition = provider.definition(org.lsposed.lsprivilege.plugin.api.internal.DefinitionInput(
-                        key, context, dependencies, collections))
+                        key, dependencies, collections))
                     require(definition.exactKey == key) { "Manifest definition changed its captured key" }
                     val product = definition.create(org.lsposed.lsprivilege.plugin.api.internal.DefinitionLookup(definitions::get))
                     require(productType.isInstance(product)) { "Manifest factory returned a different Class" }
                     product as org.lsposed.lsprivilege.plugin.api.PluginInfo
                 }
-            }, context = context,
+            },
             dynamicIcon = { resourceId -> presentation.info?.let { icon(it.moduleId, resourceId) } })
     }
 
     private fun packagedResources(plugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity): List<Pair<
         org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
         org.lsposed.lsprivilege.plugin.host.distribution.PackagedResourceDeclaration>> {
-        val feature = input.features.single { it.installation == plugin.toFeatureInstallation() }
-        require(feature.installation in input.eligibleFeatures)
+        val feature = materialFeatures.singleOrNull { it.installation == plugin.toFeatureInstallation() }
+            ?: error("Packaged resource owner is not in the captured material graph")
         val facts = feature.bundles.map { bundle -> bundle to
             (bundle.declarationState as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available) }
         return facts.flatMap { (bundle, state) ->
             state?.data?.resources.orEmpty().map { resource ->
-                val module = projectModuleIdentity(plugin, bundle.id, bundle.sha256)
+                val module = projectModuleIdentity(plugin, bundle.id)
                 val file = contentFor(module).resources.single { it.id == resource.resource }
                 require(contentFor(module).files.single { it.path == file.path }.kind == org.lsposed.lsprivilege.plugin.core.FileKindModel.FILE) { "Packaged Resource must reference a declared file" }
                 module to resource
@@ -254,18 +309,18 @@ class PluginRuntimeSet private constructor(
         }
     }
 
-    private fun resourceLibrary(root: Path, module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity): FileResourceLibrary {
-        contentFor(module) // Validate the actual Context's exact module, not merely its owner family.
-        val owners = listOf(module.plugin) + input.features.filter { feature ->
-            feature.installation in input.eligibleFeatures && feature.installation != module.plugin.toFeatureInstallation() &&
+    private fun resourceLibrary(root: Path, plugin: org.lsposed.lsprivilege.plugin.api.PluginIdentity): FileResourceLibrary {
+        require(pluginFor(pluginKey(plugin)) == plugin)
+        val owners = listOf(plugin) + input.features.filter { feature ->
+            feature.installation in input.eligibleFeatures && feature.installation != plugin.toFeatureInstallation() &&
                 feature.bundles.all { bundle ->
                     val state = bundle.declarationState as? org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available
                     state != null && state.declarations.isEmpty() &&
                         !modules.hasLoader(runtimeModuleLocation(feature.installation.release, bundle.module.id, bundle.sha256))
                 }
-        }.map { projectIdentity(it.installation.featureId, it.installation.archiveSha256) }
+        }.map { projectIdentity(it.installation.featureId) }
         val inputs = owners.flatMap(::packagedResources)
-        val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(module.plugin.release.groupId, module.plugin.release.artifactId)
+        val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.authorPackage, plugin.release.groupPackage, plugin.release.id)
         val library = FileResourceLibrary(root, owner)
         try {
             inputs.forEach { (sourceModule, declaration) ->
@@ -347,17 +402,15 @@ class PluginRuntimeSet private constructor(
     ): ScopedPluginContext {
         synchronized(this) { requireOpen("open an Attack context") }
         val routes = plan.providers.single { it.exactReference == reference }
-        return plan.contextFor(routes, definitions) { selected, operations, extensions ->
-            contextFactory(selected, operations, extensions, null)
-        } as ScopedPluginContext
+        return contextFor(routes.moduleIdentity.plugin)
     }
 
     internal fun closeFailure(
-        context: ScopedPluginContext,
+        reference: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef,
         subject: String,
         error: Throwable,
     ) = org.lsposed.lsprivilege.plugin.api.PluginFailure(
-        context.plugin, context.module, subject, org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE,
+        reference.module.plugin, reference.module, subject, org.lsposed.lsprivilege.plugin.api.PluginFailurePhase.CLOSE,
         error.message ?: error::class.java.name, error,
     )
 
@@ -487,63 +540,67 @@ class PluginRuntimeSet private constructor(
             createNoFollowDirectories(requireNotNull(stateRoot.parent), stateRoot.fileName)
             val settings = PluginSettingsOwner(stateRoot, environment.preferencesStoreFactory)
             val services = environment.copy(
-                resourceLibraryFactory = { plugin, module ->
-                    val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.groupId, plugin.release.artifactId)
+                resourceLibraryFactory = { plugin ->
+                    val owner = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.authorPackage, plugin.release.groupPackage, plugin.release.id)
                     val resourceRoot = contextRoot.resolveSibling("plugin-resources")
                     createNoFollowDirectories(requireNotNull(resourceRoot.parent),
-                        Paths.get(resourceRoot.fileName.toString(), owner.groupId, owner.pluginId))
-                    runtime.resourceLibrary(resourceRoot.resolve(owner.groupId).resolve(owner.pluginId), module)
+                        Paths.get(resourceRoot.fileName.toString(), owner.groupPackage, owner.id))
+                    runtime.resourceLibrary(resourceRoot.resolve(owner.groupPackage).resolve(owner.id), plugin)
                 },
-                artifactStoreFactory = { plugin, _ ->
+                artifactStoreFactory = { plugin ->
                     requireNotNull(runtime.artifactStore.get()) { "Host Data runtime has not been opened" }
-                        .artifactsFor(org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.groupId, plugin.release.artifactId))
+                        .artifactsFor(org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.authorPackage, plugin.release.groupPackage, plugin.release.id))
                 },
             )
-            val contextFactory: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
+            val contextFactory: (org.lsposed.lsprivilege.plugin.api.PluginIdentity, org.lsposed.lsprivilege.plugin.api.Operations,
                 org.lsposed.lsprivilege.plugin.api.ExtensionArea, ContainerGraphServiceBinding?) -> org.lsposed.lsprivilege.plugin.api.PluginContext =
-                { routes, operations, extensions, frozen ->
-                    val settingsBinding = if (frozen == null) {
-                        settings.standardBinding(routes.moduleIdentity, input.domain.record.hostDomainId)
-                    } else {
-                        settings.standardBindingAtCapturedPath(routes.moduleIdentity, input.domain.record.hostDomainId,
-                            Paths.get(frozen.settingsFile))
-                    }
-                    val storageRoots = frozen?.let { binding ->
-                        PluginStorageRoots(Paths.get(binding.dataRoot), Paths.get(binding.cacheRoot), Paths.get(binding.temporaryRoot))
-                    }
+                { plugin, operations, extensions, frozen ->
+                    val feature = input.features.single { it.installation == plugin.toFeatureInstallation() }
+                    val source = feature.bundles.map { content.getValue(it.location) }.distinct().single()
+                    val scope = PluginContextScope(closeWithOwner = false)
                     val contextServices = frozen?.let { binding -> services.copy(
-                        artifactStoreFactory = { plugin, module ->
-                            if (runtime.containerStorage == null) requireNotNull(services.artifactStoreFactory).invoke(plugin, module)
+                        artifactStoreFactory = { owner ->
+                            if (runtime.containerStorage == null) services.artifactStoreFactory(owner)
                             else ContainerArtifactStore(
                                 request = { operation, args -> requireNotNull(runtime.containerStorage).invoke(binding.contextId, operation, args) },
                                 materialize = { fact, read -> requireNotNull(runtime.containerMaterializePayload).invoke(fact, read) },
                             )
                         },
-                        resourceLibraryFactory = { _, module ->
-                            if (runtime.containerStorage == null) runtime.resourceLibrary(Paths.get(binding.resourceRoot), module)
+                        resourceLibraryFactory = { owner ->
+                            if (runtime.containerStorage == null) runtime.resourceLibrary(Paths.get(binding.resourceRoot), owner)
                             else FileResourceLibrary(Paths.get(binding.resourceRoot),
-                                org.lsposed.lsprivilege.plugin.api.PluginCoordinate(module.plugin.release.groupId, module.plugin.release.artifactId),
+                                org.lsposed.lsprivilege.plugin.api.PluginCoordinate(owner.release.authorPackage, owner.release.groupPackage, owner.release.id),
                                 remoteStorage = { operation, args ->
                                     requireNotNull(runtime.containerStorage) { "Container Resource storage transport is unavailable" }
                                         .invoke(binding.contextId, operation, args)
                                 })
                         },
                     ) } ?: services
-                    ScopedPluginContext.fromCaptured(routes, input.domain.record.hostDomainId, operations, extensions,
-                        content.getValue(routes.metadata.location), contextServices, compatibility,
-                        settingsBinding.store, settingsBinding.dataFile, storageRoots,
-                        frozen?.let { Paths.get(it.resourceRoot).toAbsolutePath().normalize() }, runtime, frozen?.contextId)
+                    ScopedPluginContext(plugin, operations, extensions,
+                        PluginLocalizationImpl(services.locale, source.root, source.files, source.localization,
+                            compatibility, scope, source.retention),
+                        PluginFilesImpl(source.root, source.files, source.resources, compatibility, scope, source.retention),
+                        { contextServices.resourceLibraryFactory(plugin) }, { contextServices.artifactStoreFactory(plugin) },
+                        scope, runtime.pluginKey(plugin),
+                        frozen?.let { Paths.get(it.resourceRoot).toAbsolutePath().normalize() }
+                            ?: contextRoot.resolveSibling("plugin-resources").resolve(plugin.release.authorPackage).resolve(plugin.release.groupPackage)
+                                .resolve(plugin.release.id).toAbsolutePath().normalize(),
+                        frozen?.contextId ?: java.util.UUID.randomUUID().toString(), runtime, input.domain.record.hostDomainId)
                 }
-            val context: (StandardProviderRoutes, org.lsposed.lsprivilege.plugin.api.Operations,
-                org.lsposed.lsprivilege.plugin.api.ExtensionArea) -> org.lsposed.lsprivilege.plugin.api.PluginContext =
-                { routes, operations, extensions ->
-                    contextFactory(routes, operations, extensions, null)
+            val moduleFactory: (ScopedPluginContext, org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
+                String, ContainerGraphServiceBinding?) -> ScopedPluginModule = { context, module, location, frozen ->
+                    val settingsBinding = if (frozen == null) settings.lazyStandardBinding(module, input.domain.record.hostDomainId)
+                    else settings.standardBindingAtCapturedPath(module, input.domain.record.hostDomainId, Paths.get(frozen.settingsFile))
+                    ScopedPluginModule.fromCaptured(context, module, location, content.getValue(location), services,
+                        compatibility, settingsBinding, frozen?.let { binding ->
+                            PluginStorageRoots(Paths.get(binding.dataRoot), Paths.get(binding.cacheRoot), Paths.get(binding.temporaryRoot))
+                        })
                 }
-            runtime = PluginRuntimeSet(input, modules, plan, plan.definitions(context), content,
-                classLoaders, services, compatibility, contextFactory)
+            runtime = PluginRuntimeSet(input, modules, plan, plan.definitions(), content,
+                classLoaders, services, compatibility, contextFactory, moduleFactory)
             modules.retainContainerOrigin(runtime)
             input.features.filter { it.installation in input.eligibleFeatures }.forEach { feature ->
-                runtime.packagedResources(projectIdentity(feature.installation.featureId, feature.installation.archiveSha256))
+                runtime.packagedResources(projectIdentity(feature.installation.featureId))
             }
             return PreparedCaller(runtime)
         }

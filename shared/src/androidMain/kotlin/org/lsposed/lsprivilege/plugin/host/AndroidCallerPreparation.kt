@@ -25,7 +25,7 @@ internal fun prepareAndroidCaller(
         return PluginRuntimeSet.prepareCaller(input, modules, content, factory, environment, compatibility).also { prepared ->
             prepared.runtime.retainContainerSources(buildMap {
                 capturedMaterialFeatures(input).forEach { feature ->
-                    put("archive:${feature.installation.archiveSha256}", archiveRoot.resolve("${feature.installation.archiveSha256}.zip"))
+                    put("archive:${feature.archiveSha256}", archiveRoot.resolve("${feature.archiveSha256}.zip"))
                 }
                 copies.forEach { put(it.location, it.source) }
             })
@@ -228,3 +228,5 @@ internal fun prepareAndroidContainerExecution(
         environment.loggerProvider("lsprivilege.container").warn(message, failure)
     })
 }
+
+internal actual fun pluginMaterialPlatform(): String = "android"

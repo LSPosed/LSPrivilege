@@ -58,8 +58,13 @@ private class JvmDependencyClassLoader(
     classNames: Set<String>,
     val nativeLibrarySearchPath: List<Path>,
     @Suppress("unused") private val retention: Any?,
-) : URLClassLoader(urls, ClassLoader.getPlatformClassLoader()), ModuleRuntimeClassLoader, CapturedRuntimeClassLoader {
+) : URLClassLoader(urls, ClassLoader.getPlatformClassLoader()), ModuleRuntimeClassLoader, CapturedRuntimeClassLoader,
+    org.lsposed.lsprivilege.plugin.api.internal.PluginEnvironmentRuntime {
     override var containerOrigin: PluginRuntimeSet? = null
+    override val pluginContext get() =
+        (containerOrigin ?: error("PluginEnvNotReady: captured runtime is not bound")).contextFor(this)
+    override val pluginModule: ScopedPluginModule get() =
+        (containerOrigin ?: error("PluginEnvNotReady: captured runtime is not bound")).moduleFor(this)
     override val classLoader: ClassLoader get() = this
     override val ownedClassNames: Set<String> = Collections.unmodifiableSet(classNames.toSet())
     override val visibleClassNames: Set<String> = Collections.unmodifiableSet(

@@ -62,10 +62,10 @@ class PluginActivationStoreTest {
         kotlin.test.assertTrue(failure.message.orEmpty().contains("missing exact Attack"))
     }
 
-    private fun identity() = InstalledFeatureIdentity("a".repeat(64), PluginReleaseIdentity("example", "backend", "1.0.0", "android"))
+    private fun identity() = InstalledFeatureIdentity( PluginReleaseIdentity("dev.fixture.author", "example", "backend", 1L, "a".repeat(64)))
 
     private fun reference(identity: InstalledFeatureIdentity) = ExactExtensionRef(
-        projectModuleIdentity(projectIdentity(identity.release, identity.archiveSha256), "main", "b".repeat(64)),
+        projectModuleIdentity(projectIdentity(identity.release), "main"),
         "lsprivilege.attack", "attack",
     )
 }

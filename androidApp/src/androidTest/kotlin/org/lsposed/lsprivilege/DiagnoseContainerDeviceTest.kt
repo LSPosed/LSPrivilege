@@ -33,16 +33,16 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 class DiagnoseContainerDeviceTest {
 
     private fun installation(distribution: InstalledPluginDistribution, artifactId: String) =
-        InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single { it.identity.artifactId == artifactId }.identity)
+        InstalledFeatureIdentity( distribution.releases.single { it.identity.id == artifactId }.identity)
     private fun publication(distribution: InstalledPluginDistribution, artifactId: String, kind: String, id: String, implementationId: String? = null): StandardPublicationRef {
         val (release, bundle, declaration) = distribution.declarationCatalog.flatMap { release ->
             release.modules.flatMap { bundle ->
                 (bundle.state as DeclarationCatalogState.Available).declarations.map { Triple(release, bundle, it) }
             }
-        }.single { (release, _, declaration) -> release.release.artifactId == artifactId && declaration.kind == kind &&
+        }.single { (release, _, declaration) -> release.release.id == artifactId && declaration.kind == kind &&
             (if (kind == "contribution") declaration.contract?.id == id else declaration.id == id) &&
             (implementationId == null || declaration.id == implementationId) }
-        return StandardPublicationRef(installation(distribution, artifactId), bundle.moduleId, bundle.bundle.sha256,
+        return StandardPublicationRef(installation(distribution, artifactId), bundle.moduleId,
             declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId)
     }
 
@@ -85,10 +85,10 @@ class DiagnoseContainerDeviceTest {
             val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
             val inventory = manager.distributionInventory()
             val callerDistribution = inventory.single { distribution -> distribution.releases.any {
-                it.identity.artifactId == "diagnose" && it.identity.version == "1.0.0"
-            } && distribution.releases.none { it.identity.artifactId == "diagnose-plan-provider" } }
+                it.identity.id == "diagnose"
+            } && distribution.releases.none { it.identity.id == "diagnose-plan-provider" } }
             val providerDistribution = inventory.single { distribution -> distribution.releases.any {
-                it.identity.artifactId == "diagnose-plan-provider" && it.identity.version == "1.0.0"
+                it.identity.id == "diagnose-plan-provider"
             } }
             val attack = publication(callerDistribution, "diagnose", "contribution", "lsprivilege.attack",
                 "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition")
@@ -99,8 +99,8 @@ class DiagnoseContainerDeviceTest {
             val domain = "diagnose-attack-session"
             manager.putStandardDomain(StandardDomainRecord(domain, ExecutionDomain.APP_UID, visible, attack,
                 selections = listOf(
-                    StandardCallerSelection(attack, "operation", "diagnose.run.v1", operation),
-                    StandardCallerSelection(attack, "extension-point", "diagnose.planProviders", provider),
+                    StandardCallerSelection(attack.installation, "operation", "diagnose.run.v1", operation),
+                    StandardCallerSelection(attack.installation, "extension-point", "diagnose.planProviders", provider),
                 )), 0)
             val captured = bootstrap.prepareCaller(domain)
             captured.runtime.use { runtime ->
@@ -224,6 +224,9 @@ class DiagnoseContainerDeviceTest {
     fun capturedServicesKeepSharedDomainAndResourceSnapshot() = verify("verifyFrozenServices")
 
     @Test
+    fun staticPluginEnvWithoutContextFieldsRestoresCapturedServices() = verify("verifyStaticEnvironment")
+
+    @Test
     fun frozenPayloadsSurviveSourceCloseAndWorkerExit() = verify("verifyFrozenPayloads")
 
     @Test
@@ -262,10 +265,10 @@ class DiagnoseContainerDeviceTest {
             val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
             val inventory = manager.distributionInventory()
             val callerDistribution = inventory.single { distribution -> distribution.releases.any {
-                it.identity.artifactId == "diagnose" && it.identity.version == "1.0.0"
-            } && distribution.releases.none { it.identity.artifactId == "diagnose-plan-provider" } }
+                it.identity.id == "diagnose"
+            } && distribution.releases.none { it.identity.id == "diagnose-plan-provider" } }
             val providerDistribution = inventory.single { distribution -> distribution.releases.any {
-                it.identity.artifactId == "diagnose-plan-provider" && it.identity.version == "1.0.0"
+                it.identity.id == "diagnose-plan-provider"
             } }
             val attack = publication(callerDistribution, "diagnose", "contribution", "lsprivilege.attack",
                 "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition")
@@ -275,8 +278,8 @@ class DiagnoseContainerDeviceTest {
             visible.forEach { manager.setFeatureGloballyEnabled(it, true) }
             manager.putStandardDomain(StandardDomainRecord("diagnose-attack-close", ExecutionDomain.APP_UID, visible, attack,
                 selections = listOf(
-                    StandardCallerSelection(attack, "operation", "diagnose.run.v1", operation),
-                    StandardCallerSelection(attack, "extension-point", "diagnose.planProviders", provider),
+                    StandardCallerSelection(attack.installation, "operation", "diagnose.run.v1", operation),
+                    StandardCallerSelection(attack.installation, "extension-point", "diagnose.planProviders", provider),
                 )), 0)
             val captured = bootstrap.prepareCaller("diagnose-attack-close")
             captured.runtime.use { runtime ->
@@ -645,10 +648,10 @@ class DiagnoseContainerDeviceTest {
                 manager.installDistribution(PathPluginArchiveSource(archive.toPath(),
                     PluginArchiveSourceFact(PluginArchiveSourceKind.BUNDLED)))
             }
-            var callerDistribution = manager.distributionInventory().single { distribution ->
-                distribution.releases.any { it.identity.artifactId == "diagnose" && it.identity.version == "1.0.0" } &&
-                    distribution.releases.none { it.identity.artifactId == "diagnose-plan-provider" }
-            }
+            var callerDistribution = manager.distributionInventory().filter { distribution ->
+                distribution.releases.any { it.identity.id == "diagnose" } &&
+                    distribution.releases.none { it.identity.id == "diagnose-plan-provider" }
+            }.minBy { distribution -> distribution.releases.single { it.identity.id == "diagnose" }.identity.versionCode }
             if (incompatibleHostApi) {
                 fun rewrite(bytes: ByteArray, change: (String, ByteArray) -> ByteArray): ByteArray =
                     java.io.ByteArrayOutputStream().also { result ->
@@ -677,14 +680,14 @@ class DiagnoseContainerDeviceTest {
                 callerDistribution = manager.installDistribution(PathPluginArchiveSource(archive,
                     PluginArchiveSourceFact(PluginArchiveSourceKind.LOCAL_USER)))
             }
-            val callerIdentity = InstalledFeatureIdentity(callerDistribution.archiveSha256,
-                callerDistribution.releases.single { it.identity.artifactId == "diagnose" && it.identity.version == "1.0.0" }.identity)
-            val publications = manager.distributionInventory().flatMap { distribution ->
-                distribution.declarationCatalog.flatMap { release -> release.modules.flatMap { bundle ->
+            val callerIdentity = InstalledFeatureIdentity(
+                callerDistribution.releases.single { it.identity.id == "diagnose" }.identity)
+            val publications = manager.managementSnapshot().standardPlugins.flatMap { (identity, distribution) ->
+                distribution.declarationCatalog.filter { it.release == identity.release }.flatMap { release -> release.modules.flatMap { bundle ->
                     (bundle.state as? DeclarationCatalogState.Available)?.declarations.orEmpty()
                         .filter { it.kind == "operation" && it.id in setOf("diagnose.container", "diagnose.versionCallable", "diagnose.independentCallable") }.map { declaration ->
-                            StandardPublicationRef(InstalledFeatureIdentity(distribution.archiveSha256, release.release),
-                                bundle.moduleId, bundle.bundle.sha256, declaration.kind, declaration.id,
+                            StandardPublicationRef(InstalledFeatureIdentity( release.release),
+                                bundle.moduleId, declaration.kind, declaration.id,
                                 requireNotNull(declaration.publication).publicationId)
                         }
                 } }
@@ -693,7 +696,7 @@ class DiagnoseContainerDeviceTest {
                 it.installation == callerIdentity }
             val callablePublications = if (method == "verifyVersionedCallables" || method == "verifyLateNative") listOf(
                 publications.single { it.declarationId == "diagnose.versionCallable" && it.installation == caller.installation },
-                publications.single { it.declarationId == "diagnose.versionCallable" && it.installation.release.version == "2.0.0" },
+                publications.single { it.declarationId == "diagnose.versionCallable" && it.installation.release.versionCode == caller.installation.release.versionCode + 1L },
                 publications.single { it.declarationId == "diagnose.independentCallable" },
             ).let { if (method == "verifyLateNative") it.take(2) else it } else if (method == "verifyOrdinaryCallable" || method == "verifyPrecompiledCallable") listOf(
                 publications.single { it.declarationId == "diagnose.independentCallable" },
@@ -738,6 +741,7 @@ class DiagnoseContainerDeviceTest {
                 invokeNoArgs(newInstance, "checkSharedDirectoryIsolation")
             }
             if (method == "verifyFrozenPayloads") invokeNoArgs(instance, "prepareFrozenPayloads")
+            if (method == "verifyStaticEnvironment") invokeNoArgs(instance, "prepareStaticEnvironment")
             if (method == "verifyFrozenServices" || method == "verifyIndependentGraphs") {
                 invokeNoArgs(instance, "prepareFrozenServices")
                 val nextDomain = if (method == "verifyIndependentGraphs") "diagnose-container-other" else "diagnose-container"

@@ -89,9 +89,9 @@ internal class FileResourceLibrary(
         try {
             runBlocking {
                 database.withWriteTransaction {
-                    dao.initialize(ResourceAuthorityRow(ownerGroup = owner.groupId, ownerPlugin = owner.pluginId))
+                    dao.initialize(ResourceAuthorityRow(ownerGroup = owner.groupPackage, ownerPlugin = owner.id))
                     val authority = dao.authority()
-                    require(authority.ownerGroup == owner.groupId && authority.ownerPlugin == owner.pluginId) {
+                    require(authority.ownerGroup == owner.groupPackage && authority.ownerPlugin == owner.id) {
                         "resource library root is already owned by another plugin"
                     }
                     // HostObjectStore's authority lock excludes another process using this physical store.
@@ -178,13 +178,22 @@ internal class FileResourceLibrary(
         resource: PluginResourceRef, typeId: String, path: Path, mediaType: String,
         contract: ResourceContractId, displayName: String,
     ): ResourceRecord<Any> = runBlocking {
-        // Framework JSON records must not reuse historical plugin-decoded documents.
-        val id = "pkg-json-${dataSha256(listOf(resource.module.plugin.release.toString(),
-            resource.module.plugin.archiveSha256, resource.module.moduleId,
-            resource.module.contentSha256, resource.resourceId, typeId, contract.value)
-            .joinToString(":").encodeToByteArray()).take(32)}"
+        require(Files.size(path) <= MAX_RESOURCE_BYTES) { "package Resource exceeds content limit" }
+        val bytes = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readBytes() }
+        val digest = dataSha256(bytes)
+        // Preserve an existing immutable revision when the declared source and actual content agree.
+        // A replacement's different bytes get a new ordinary Resource record; old references stay valid.
+        val historical = database.withWriteTransaction {
+            dao.currentRecords(typeId).firstOrNull { record ->
+                record.id.startsWith("pkg-json-") && record.origin == StoredResourceOrigin.from(ResourceOrigin.Package(resource)) &&
+                    record.contractId == contract.value && record.digest == digest && record.length == bytes.size.toLong() &&
+                    record.mediaType == mediaType && record.display.displayName == displayName &&
+                    dao.exactDocument(record.id, record.revision, typeId) != null
+            }
+        }
+        val id = historical?.id ?: "pkg-json-${java.util.UUID.randomUUID()}"
         fun verify(record: StoredResourceRecord) {
-            require(record.origin.toApi() == ResourceOrigin.Package(resource) && record.contractId == contract.value &&
+            require(record.origin == StoredResourceOrigin.from(ResourceOrigin.Package(resource)) && record.contractId == contract.value &&
                 record.mediaType == mediaType && record.display.displayName == displayName) {
                 "package resource identity or metadata changed"
             }
@@ -204,8 +213,6 @@ internal class FileResourceLibrary(
                 packageView.put(id, requireNotNull(held))?.close()
                 return@runBlocking requireNotNull(existing).toApi()
             }
-            require(Files.size(path) <= MAX_RESOURCE_BYTES) { "package Resource exceeds content limit" }
-            val bytes = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readBytes() }
             val document = if (existing != null) {
                 require(existing.length == bytes.size.toLong() && existing.digest == dataSha256(bytes)) {
                     "package bytes differ from the retained immutable revision"
@@ -232,10 +239,11 @@ internal class FileResourceLibrary(
                     dao.objectState(content.ref.key, "READY")
                 } else {
                     check(existing == null) { "immutable package metadata disappeared" }
-                    val record = StoredResourceRecord(id, 1, typeId, contract.value, owner.groupId, owner.pluginId,
+                    val record = StoredResourceRecord(id, 1, typeId, contract.value, owner.groupPackage, owner.id,
                         StoredResourceOrigin.from(ResourceOrigin.Package(resource)), content.ref.key,
                         content.ref.length, content.ref.sha256, mediaType, StoredResourceDisplay(displayName, null),
-                        StoredResourceSource(content.ref.key, content.ref.length, content.ref.sha256, contract.value, mediaType))
+                        StoredResourceSource(content.ref.key, content.ref.length, content.ref.sha256, contract.value, mediaType),
+                        ownerAuthorPackage = owner.authorPackage)
                     publishRecord(record)
                     dao.document(requireNotNull(document))
                 }
@@ -668,10 +676,11 @@ internal class FileResourceLibrary(
             throw error
         }
         val stored = StoredResourceRecord(
-            id, revision, typeId, contract.value, owner.groupId, owner.pluginId, StoredResourceOrigin.from(origin),
+            id, revision, typeId, contract.value, owner.groupPackage, owner.id, StoredResourceOrigin.from(origin),
             prepared.ref.key, prepared.ref.length, prepared.ref.sha256, mediaType,
             StoredResourceDisplay.from(display),
             originalSource = originalSource,
+            ownerAuthorPackage = owner.authorPackage,
         )
         val conflict = try {
             database.withWriteTransaction<Long?> {
@@ -778,12 +787,13 @@ internal data class StoredResourceRecord(
     val mediaType: String,
     @Embedded(prefix = "display_") val display: StoredResourceDisplay,
     @Embedded(prefix = "source_") val originalSource: StoredResourceSource? = null,
+    val ownerAuthorPackage: String? = null,
 ) {
     fun objectRef() = HostObjectRef(objectKey, length, digest)
     fun objectRefs(): Set<HostObjectRef> = setOfNotNull(objectRef(), originalSource?.objectRef())
     fun <T : Any> toApi() = ResourceRecord<T>(
         ResourceRef(id, revision, typeId, ResourceContractId(contractId)),
-        ResourceOwner(PluginCoordinate(ownerGroupId, ownerPluginId)),
+        ResourceOwner(PluginCoordinate(requireNotNull(ownerAuthorPackage) { "Legacy Resource owner has no authorPackage; original revision and content are retained" }, ownerGroupId, ownerPluginId)),
         origin.toApi(), length, digest, mediaType, display.toApi(),
     )
 }
@@ -840,8 +850,8 @@ internal data class StoredResourceOrigin(
     }
 
     private fun identity(): org.lsposed.lsprivilege.plugin.api.ModuleIdentity {
-        val plugin = pluginIdentityFromStored(requireNotNull(feature), requireNotNull(archiveSha256))
-        return moduleIdentityFromStored(plugin, requireNotNull(artifact), requireNotNull(contentSha256))
+        val plugin = pluginIdentityFromStored(requireNotNull(feature))
+        return moduleIdentityFromStored(plugin, requireNotNull(artifact))
     }
 
     private fun exactRefOrNull(): ExactExtensionRef? = if (feature == null) null else ExactExtensionRef(
@@ -880,8 +890,8 @@ internal data class StoredResourceOrigin(
             itemId: String,
             pointId: String? = null,
         ) = StoredResourceOrigin(
-            kind, identity.plugin.storedReleaseKey(), identity.plugin.archiveSha256,
-            identity.storedModuleKey(), identity.contentSha256, itemId, pointId,
+            kind, identity.plugin.storedReleaseKey(), null,
+            identity.storedModuleKey(), null, itemId, pointId,
         )
     }
 }

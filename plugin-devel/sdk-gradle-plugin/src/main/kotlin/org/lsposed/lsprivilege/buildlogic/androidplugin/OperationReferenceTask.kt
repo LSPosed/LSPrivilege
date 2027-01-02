@@ -12,7 +12,7 @@ import org.gradle.api.tasks.TaskAction
 
 abstract class OperationReferenceTask : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val producer: RegularFileProperty
-    @get:Input abstract val releaseJson: Property<String>
+    @get:Input abstract val identityJson: Property<String>
     @get:Input abstract val modulesJson: Property<String>
     @get:OutputFile abstract val api: RegularFileProperty
     @get:OutputFile abstract val compileOnly: RegularFileProperty
@@ -20,6 +20,6 @@ abstract class OperationReferenceTask : DefaultTask() {
     init { modulesJson.convention("[{\"id\":\"main\"}]") }
 
     @TaskAction fun generate() = OperationReferenceArtifacts.generate(
-        producer.get().asFile, api.get().asFile, compileOnly.get().asFile, modulesJson.get(), releaseJson.get(),
+        producer.get().asFile, api.get().asFile, compileOnly.get().asFile, modulesJson.get(), identityJson.get(),
     )
 }

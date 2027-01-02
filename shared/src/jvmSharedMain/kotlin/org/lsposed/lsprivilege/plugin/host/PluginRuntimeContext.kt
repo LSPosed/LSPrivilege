@@ -54,10 +54,10 @@ data class PluginRuntimeEnvironment(
     val preferencesStoreFactory: (Path, CoroutineScope) -> DataStore<Preferences> = { path, scope ->
         androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(scope = scope) { path.toFile() }
     },
-    val resourceLibraryFactory: (PluginIdentity, ModuleIdentity) -> ResourceLibrary = { _, _ ->
+    val resourceLibraryFactory: (PluginIdentity) -> ResourceLibrary = { _ ->
         throw IllegalStateException("ResourceLibrary factory is unavailable")
     },
-    val artifactStoreFactory: (PluginIdentity, ModuleIdentity) -> ArtifactStore = { _, _ ->
+    val artifactStoreFactory: (PluginIdentity) -> ArtifactStore = { _ ->
         throw IllegalStateException("ArtifactStore factory is unavailable")
     },
     val settingsStorageRoot: Path? = null,
@@ -72,101 +72,27 @@ internal data class ContainerContextServicePaths(
 
 internal class ScopedPluginContext(
     override val plugin: PluginIdentity,
-    override val module: ModuleIdentity,
     operations: Operations,
     private val extensionDelegate: ExtensionArea,
     localization: PluginLocalization,
-    storage: PluginStorage,
     files: PluginFiles,
-    settings: DataStore<Preferences>,
     private val resourceLibraryProvider: () -> ResourceLibrary,
     private val artifactStoreProvider: () -> ArtifactStore,
-    private val loggerProvider: (String) -> Logger,
     private val scope: PluginContextScope,
-    private val loggerScope: HostLoggerScope,
-    private val onClose: (ScopedPluginContext) -> Unit,
     internal val containerExactKey: String,
-    internal val containerSettingsFile: Path,
     internal val containerResourceRoot: Path,
     internal val containerContextId: String,
     internal val containerOrigin: PluginRuntimeSet,
     internal val domainId: String,
-    configuration: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap()),
 ) : PluginContext, AutoCloseable, CapturedContextService {
     override val containerContext get() = this
     override val containerServiceKind = "context"
-    private val storageDelegate = storage
     override val operations: Operations = CapturedOperations(this, operations)
     override val localization: PluginLocalization = CapturedLocalization(this, localization)
-    override val storage: PluginStorage = CapturedStorage(this, storage)
     override val files: PluginFiles = CapturedFiles(this, files)
-    override val settings: DataStore<Preferences> = CapturedSettings(this, settings)
     override val manifest: org.lsposed.lsprivilege.plugin.api.PluginManifestView by lazy {
         containerOrigin.manifestFor(this)
     }
-    companion object {
-        internal fun fromCaptured(
-            routes: StandardProviderRoutes,
-            domainId: String,
-            operations: Operations,
-            extensions: ExtensionArea,
-            content: StandardBundleContent,
-            environment: PluginRuntimeEnvironment,
-            compatibility: HostCompatibility,
-            settings: DataStore<Preferences>,
-            settingsFile: Path,
-            capturedStorageRoots: PluginStorageRoots? = null,
-            capturedResourceRoot: Path? = null,
-            origin: PluginRuntimeSet,
-            capturedContextId: String? = null,
-        ): ScopedPluginContext {
-            val module = routes.moduleIdentity
-            val plugin = module.plugin
-            // Ordinary Context services follow their caller's references, not management close.
-            val scope = PluginContextScope(closeWithOwner = false)
-            val loggerScope = HostLoggerScope(environment.runIdentity, closeWithOwner = false)
-            val coordinate = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(plugin.release.groupId, plugin.release.artifactId)
-            val moduleScope = PluginSettingsOwner.standardScope(module)
-            val storageRoot = PluginDataDomainPaths.domainRoot(
-                requireNotNull(environment.settingsStorageRoot ?: environment.contextRoot), domainId).resolve("storage")
-            try {
-                return ScopedPluginContext(
-                    plugin, module, operations, extensions,
-                    PluginLocalizationImpl(environment.locale, content.root, content.files, content.localization,
-                        compatibility, scope, content.retention),
-                    scope.own(PluginStorageImpl(coordinate, moduleScope, module.contentSha256,
-                        storageRoot, scope,
-                        capturedStorageRoots?.temporaryRoot
-                            ?: environment.temporaryRoot?.let { parent ->
-                                java.nio.file.Files.createDirectory(parent.resolve(java.util.UUID.randomUUID().toString()))
-                            }
-                            ?: java.nio.file.Files.createTempDirectory(content.root.parent, "context-temporary-").toRealPath(),
-                        content.retention, capturedStorageRoots)),
-                    PluginFilesImpl(content.root, content.files, content.resources, compatibility, scope, content.retention),
-                    settings,
-                    { environment.resourceLibraryFactory(plugin, module) },
-                    { environment.artifactStoreFactory(plugin, module) },
-                    { name -> loggerScope.logger(module, domainId, name, environment.loggerProvider(name)) },
-                    scope, loggerScope, {}, routes.exactKey, settingsFile,
-                    capturedResourceRoot?.toAbsolutePath()?.normalize()
-                        ?: requireNotNull(environment.contextRoot).resolveSibling("plugin-resources")
-                            .resolve(plugin.release.groupId).resolve(plugin.release.artifactId).toAbsolutePath().normalize(),
-                    capturedContextId ?: java.util.UUID.randomUUID().toString(),
-                    origin,
-                    domainId,
-                    routes.configuration,
-                )
-            } catch (error: Throwable) {
-                runCatching(scope::close).onFailure(error::addSuppressed)
-                runCatching(loggerScope::close).onFailure(error::addSuppressed)
-                throw error
-            }
-        }
-    }
-
-    private val configurationText = configuration.toString()
-    override val configuration: kotlinx.serialization.json.JsonObject
-        get() = kotlinx.serialization.json.Json.parseToJsonElement(configurationText) as kotlinx.serialization.json.JsonObject
     private var closed = false
     override val extensions: ExtensionArea = CapturedExtensions(this, object : ExtensionArea {
         override fun <T : Any> extensions(point: org.lsposed.lsprivilege.plugin.api.ExtensionPointName<T>): List<T> {
@@ -201,19 +127,6 @@ internal class ScopedPluginContext(
             return artifactStoreView
         }
 
-    internal val containerServicePaths: ContainerContextServicePaths
-        get() = ContainerContextServicePaths(
-            containerSettingsFile,
-            (storageDelegate as PluginStorageImpl).containerRoots(),
-            containerResourceRoot,
-        )
-
-    override fun logger(name: String): Logger {
-        scope.requireOpen()
-        require(name.isNotBlank()) { "logger name must not be blank" }
-        return CapturedLogger(this, loggerProvider(name), name)
-    }
-
     fun stopAccepting() = scope.stopAccepting()
 
     @Synchronized
@@ -223,10 +136,60 @@ internal class ScopedPluginContext(
         scope.stopAccepting()
         val failures = ArrayList<Throwable>()
         closeInto(scope, failures)
-        closeInto(loggerScope, failures)
-        onClose(this)
         if (failures.isNotEmpty()) {
             throw PluginRuntimeCloseException("plugin context failed to close", failures)
+        }
+    }
+}
+
+internal class ScopedPluginModule private constructor(
+    override val identity: ModuleIdentity,
+    override val containerContext: ScopedPluginContext,
+    internal val location: String,
+    private val storageDelegate: PluginStorageImpl,
+    settings: DataStore<Preferences>,
+    internal val settingsFile: Path,
+    private val loggerProvider: (String) -> Logger,
+) : org.lsposed.lsprivilege.plugin.api.PluginModule, CapturedContextService {
+    override val containerModule get() = this
+    override val containerServiceKind = "module"
+    override val storage: PluginStorage = CapturedStorage(this, storageDelegate)
+    override val settings: DataStore<Preferences> = CapturedSettings(this, settings)
+    internal val containerServicePaths get() = ContainerContextServicePaths(
+        settingsFile, storageDelegate.containerRoots(), containerContext.containerResourceRoot)
+
+    override fun logger(name: String): Logger {
+        require(name.isNotBlank()) { "logger name must not be blank" }
+        return CapturedLogger(this, loggerProvider(name), name)
+    }
+
+    companion object {
+        internal fun fromCaptured(
+            context: ScopedPluginContext,
+            module: ModuleIdentity,
+            location: String,
+            content: StandardBundleContent,
+            environment: PluginRuntimeEnvironment,
+            compatibility: HostCompatibility,
+            settings: PluginSettingsBinding,
+            capturedStorageRoots: PluginStorageRoots? = null,
+        ): ScopedPluginModule {
+            val scope = PluginContextScope(closeWithOwner = false)
+            val loggerScope = HostLoggerScope(environment.runIdentity, closeWithOwner = false)
+            val coordinate = org.lsposed.lsprivilege.plugin.api.PluginCoordinate(module.plugin.release.authorPackage, module.plugin.release.groupPackage, module.plugin.release.id)
+            val storageRoot = PluginDataDomainPaths.domainRoot(
+                requireNotNull(environment.settingsStorageRoot ?: environment.contextRoot), context.domainId).resolve("storage")
+            return ScopedPluginModule(module, context, location,
+                PluginStorageImpl(coordinate, PluginSettingsOwner.standardScope(module), location.substringAfterLast(':'),
+                    storageRoot, scope,
+                    capturedStorageRoots?.temporaryRoot
+                        ?: environment.temporaryRoot?.let { parent ->
+                            java.nio.file.Files.createDirectory(parent.resolve(java.util.UUID.randomUUID().toString()))
+                        }
+                        ?: java.nio.file.Files.createTempDirectory(content.root.parent, "context-temporary-").toRealPath(),
+                    content.retention, capturedStorageRoots),
+                settings.store, settings.dataFile,
+                { name -> loggerScope.logger(module, context.domainId, name, environment.loggerProvider(name)) })
         }
     }
 }

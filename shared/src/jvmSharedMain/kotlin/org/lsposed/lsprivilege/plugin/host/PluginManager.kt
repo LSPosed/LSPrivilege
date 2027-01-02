@@ -53,11 +53,11 @@ class PluginManager(
     maximumConcurrentPluginDownloads: Int = 2,
     private val maximumPluginArchiveLength: Long = DEFAULT_MAXIMUM_PLUGIN_ARCHIVE_LENGTH,
 ) {
+    private val distributions = PluginDistributionStorage(root)
     private val selections = PluginSelectionStore(root)
     private val activations = PluginActivationStore(root)
     private val shortcuts = PluginShortcutStore(root)
     private val archiveStager = PluginArchiveStager(root)
-    private val distributions = PluginDistributionStorage(root)
     private val repositoryConfigs = PluginRepositoryConfigStore(root)
     private val repositoryCatalogs = PluginRepositoryCatalogStore(root)
     private val repositoryCoordinator = PluginRepositoryCatalogCoordinator(repositoryConfigs, repositoryCatalogs)
@@ -81,8 +81,9 @@ class PluginManager(
     ): InstalledPluginDistribution = mutateState {
         selections.featureManagementForMutation()
         val installed = prepareDistributionContent(source, maximumLength, isCanceled, onProgress)
-        val restored = installed.releases.mapTo(hashSetOf()) { InstalledFeatureIdentity(installed.archiveSha256, it.identity) }
-        selections.updateFeatureManagement { it.copy(withdrawn = it.withdrawn - restored) }
+        val restored = installed.releases.mapTo(hashSetOf()) { installed.installation(it.identity) }
+        selections.updateFeatureManagement { state -> state.copy(withdrawn = state.withdrawn - restored,
+            materials = selectedMaterials(state, restored.associateWith { installed }), diagnostics = state.diagnostics - restored) }
         installed
     }
 
@@ -96,13 +97,13 @@ class PluginManager(
         val management = selections.featureManagementForMutation()
         archiveStager.stage(source, maximumLength).use { archive ->
             val withdrawn = management.withdrawn
-                .asSequence()
-                .filter { it.archiveSha256 == archive.sha256 }
-                .mapTo(hashSetOf()) { it.release }
+            val previous = standardFeatureInstallations(distributions.inventory(), management)
             val installed = distributions.importBundled(archive, withdrawn)
             if (installed == null) {
                 BundledDistributionImportResult.SkippedWithdrawn
             } else {
+                val absent = installed.releases.map { installed.installation(it.identity) }.filter { it !in previous && it !in management.materials }
+                selections.updateFeatureManagement { state -> state.copy(materials = selectedMaterials(state, absent.associateWith { installed })) }
                 BundledDistributionImportResult.Imported(installed)
             }
         }
@@ -127,7 +128,7 @@ class PluginManager(
         isCanceled: () -> Boolean = { false }): PreparedPluginDistribution =
         archiveStager.stage(source, maximumPluginArchiveLength, isCanceled).use(distributions::prepare)
 
-    internal fun checkInstallation(prepared: PreparedPluginInstallation, choices: List<FeatureInstallationChoice>,
+    internal fun checkInstallation(prepared: PreparedPluginInstallation, choicesInput: List<FeatureInstallationChoice>,
         validateMaterials: (StandardPreparationInput) -> Unit,
         inspect: (StandardPreparationInput) -> List<InstallationEntryFact>): CheckedPluginInstallation {
         val captured = PluginStoreTransactionLock.withLock(root) {
@@ -138,13 +139,21 @@ class PluginManager(
         }
         val (before, management, domains) = captured
         val candidates = prepared.inventory
-        val installed = standardFeatureInstallations(before)
+        val installed = standardFeatureInstallations(before, management)
+        val choices = choicesInput.map { choice ->
+            if (choice.replace == null && choice.target in installed) choice.copy(replace = choice.target) else choice
+        }
         val proposed = (before + candidates).distinctBy { it.archiveSha256 }
-        val proposedInstalled = standardFeatureInstallations(proposed)
+        val candidatePlugins = pluginInstallations(candidates, FeatureManagementState())
+        require(candidatePlugins.keys.size == candidates.flatMap { source -> source.releases.map { source.installation(it.identity) } }.distinct().size) {
+            "Installation contains conflicting products for the same plugin.conf release"
+        }
+        val afterManagement = installationManagement(management, before, candidates, choices)
+        val proposedInstalled = standardFeatureInstallations(proposed, afterManagement)
         require(choices.isNotEmpty() && choices.map { it.target }.distinct().size == choices.size) { "Choose at least one unique Feature" }
         require(choices.mapNotNull { it.replace }.distinct().size == choices.mapNotNull { it.replace }.size) { "An installation cannot be replaced twice" }
         choices.forEach { choice ->
-            require(candidates.any { it.archiveSha256 == choice.target.archiveSha256 && it.releases.any { release -> release.identity == choice.target.release } }) {
+            require(candidates.any { it.releases.any { release -> it.installation(release.identity) == choice.target } }) {
                 "Selected Feature is not in the fixed installation materials"
             }
             choice.replace?.let { previous ->
@@ -159,15 +168,14 @@ class PluginManager(
                 require(previous == choice.target || choices.none { it.target == previous }) { "A selected target cannot also be withdrawn by this batch" }
             }
         }
-        val afterManagement = installationManagement(management, before, candidates, choices)
         val afterDomains = domains.toMutableMap()
         val default = (domains["default-app-uid.json"] as? StandardDomainDiagnostic.Valid)?.stored
         require(domains["default-app-uid.json"] !is StandardDomainDiagnostic.Corrupt) { "Default App domain is corrupt" }
         afterDomains["default-app-uid.json"] = StandardDomainDiagnostic.Valid(StoredStandardDomain(
             installationDefaultDomain(default?.record, choices), default?.revision ?: 0L))
         val materialFailures = linkedMapOf<InstalledFeatureIdentity, String>()
-        choices.groupBy { it.target.archiveSha256 }.forEach { (sha, group) ->
-            try { validateMaterials(installationMaterialInput(candidates.single { it.archiveSha256 == sha }, proposed)) }
+        choices.groupBy { proposedInstalled.getValue(it.target) }.forEach { (candidate, group) ->
+            try { validateMaterials(installationMaterialInput(candidate, proposed, afterManagement, group.mapTo(linkedSetOf()) { it.target })) }
             catch (failure: Exception) {
                 if (failure is java.util.concurrent.CancellationException) throw failure
                 group.forEach { materialFailures[it.target] = failure.message ?: failure.javaClass.simpleName }
@@ -178,8 +186,7 @@ class PluginManager(
         val dependencies = choices.flatMap { choice ->
             val old = choice.replace?.let(installed::get)?.let { distribution ->
                 distribution.bundles.filter { it.description.release.let { value ->
-                    value.group == choice.replace.release.groupId && value.artifact == choice.replace.release.artifactId &&
-                        value.version == choice.replace.release.version && value.variant == choice.replace.release.variant
+                    value == choice.replace.release
                 } }.associate { it.moduleId to "${it.description.dependencies}; type source=${it.sha256}; API=${it.module.apiTypes}" }
             }.orEmpty()
             val new = proposedInstalled.getValue(choice.target).releases.single { it.identity == choice.target.release }.moduleIds.associateWith { id ->
@@ -194,25 +201,25 @@ class PluginManager(
         (domains.keys + afterDomains.keys).distinct().forEach { key ->
             fun inspectDomain(value: StandardDomainDiagnostic?, inventory: List<InstalledPluginDistribution>, state: FeatureManagementState): List<InstallationEntryFact> {
                 val stored = (value as? StandardDomainDiagnostic.Valid)?.stored ?: return emptyList()
-                val eligible = stored.record.visibleFeatures.filter { it in standardFeatureInstallations(inventory) && it in state.enabled && it !in state.withdrawn }
+                val eligible = stored.record.visibleFeatures.filter { it in standardFeatureInstallations(inventory, state) && it in state.enabled && it !in state.withdrawn }
                 val publications = eligible.flatMap { identity ->
-                    val distribution = standardFeatureInstallations(inventory).getValue(identity)
+                    val distribution = standardFeatureInstallations(inventory, state).getValue(identity)
                     distribution.declarationCatalog.single { it.release == identity.release }.modules.flatMap { module ->
                         (module.state as? DeclarationCatalogState.Available)?.declarations.orEmpty().mapNotNull { declaration -> declaration.publication?.let {
-                            StandardPublicationRef(identity, module.moduleId, module.bundle.sha256, declaration.kind, declaration.id, it.publicationId)
+                            StandardPublicationRef(identity, module.moduleId, declaration.kind, declaration.id, it.publicationId)
                         } }
                     }
                 }
                 val caller = stored.record.caller?.takeIf { it in publications } ?: publications.firstOrNull() ?: return emptyList()
                 val record = stored.record
                 val capturedDomain = StoredStandardDomain(StandardDomainRecord(record.hostDomainId, record.executionDomain,
-                    record.visibleFeatures, caller, record.configurations, record.selections), stored.revision)
+                    record.visibleFeatures, caller, record.selections), stored.revision)
                 // An exact saved target leaving this domain is known even when its contract is no longer published.
                 val unavailableSelections = record.selections.filter {
-                    it.caller in publications && it.implementation.installation !in eligible
-                }.map { saved -> InstallationEntryFact(saved.caller, "<saved selection>",
-                    "${saved.contractKind}:${saved.contractId}", "NeedsSelection",
-                    "Exact selected publication is no longer eligible: ${saved.implementation}") }
+                    it.caller in eligible && it.implementation.installation !in eligible
+                }.flatMap { saved -> publications.filter { it.installation == saved.caller }.map { publication ->
+                    InstallationEntryFact(publication, "<saved selection>", "${saved.contractKind}:${saved.contractId}", "NeedsSelection",
+                        "Exact selected publication is no longer eligible: ${saved.implementation}") } }
                 val inspected = try { inspect(standardPreparation(capturedDomain, state, inventory = inventory)) }
                 catch (failure: Exception) {
                     if (failure is java.util.concurrent.CancellationException) throw failure
@@ -275,13 +282,15 @@ class PluginManager(
 
     private fun installationManagement(state: FeatureManagementState, before: List<InstalledPluginDistribution>,
         candidates: List<InstalledPluginDistribution>, choices: List<FeatureInstallationChoice>): FeatureManagementState {
-        val new = candidates.filter { candidate -> before.none { it.archiveSha256 == candidate.archiveSha256 } }
-            .flatMap { candidate -> candidate.releases.map { InstalledFeatureIdentity(candidate.archiveSha256, it.identity) } }.toSet()
+        val candidatesByPlugin = pluginInstallations(candidates, FeatureManagementState())
+        val new = candidatesByPlugin.keys - standardFeatureInstallations(before, state).keys
         var result = state.copy(enabled = state.enabled - new, withdrawn = state.withdrawn + new)
         choices.forEach { choice ->
             val enabled = installationEnabled(choice, state)
             result = result.copy(enabled = (result.enabled - setOfNotNull(choice.replace) - choice.target) + if (enabled) setOf(choice.target) else emptySet(),
-                withdrawn = (result.withdrawn + setOfNotNull(choice.replace)) - choice.target)
+                withdrawn = (result.withdrawn + setOfNotNull(choice.replace)) - choice.target,
+                materials = selectedMaterials(result, mapOf(choice.target to candidatesByPlugin.getValue(choice.target))),
+                diagnostics = result.diagnostics - choice.target)
         }
         return result
     }
@@ -296,14 +305,13 @@ class PluginManager(
         choices.forEach { choice -> visible = if (choice.replace == null) visible + choice.target
             else if (choice.replace in visible) visible - choice.replace + choice.target else visible }
         return StandardDomainRecord(old.hostDomainId, old.executionDomain, visible, old.caller?.takeIf { it.installation !in removed },
-            old.configurations.filterKeys { it.installation !in removed },
-            old.selections.filter { it.caller.installation !in removed && it.implementation.installation !in removed })
+            old.selections.filter { it.caller !in removed && it.implementation.installation !in removed })
     }
 
     private fun installationMaterialInput(candidate: InstalledPluginDistribution,
-        inventory: List<InstalledPluginDistribution>): StandardPreparationInput {
-        val installed = standardFeatureInstallations(inventory)
-        val required = candidate.releases.mapTo(linkedSetOf()) { InstalledFeatureIdentity(candidate.archiveSha256, it.identity) }
+        inventory: List<InstalledPluginDistribution>, state: FeatureManagementState,
+        required: Set<InstalledFeatureIdentity>): StandardPreparationInput {
+        val installed = standardFeatureInstallations(inventory, state)
         val features = capturedMaterialFeatures(standardPreparationFeatures(installed.keys, installed), required)
         val dummy = StaticPluginDeclaration("operation", "installation-material", "java.lang.Object", null, emptyList(), null, null,
             DeclarationShape("canonical-callable-v1", "UNAVAILABLE", null, listOf("material validation only")), null, emptyList())
@@ -323,18 +331,20 @@ class PluginManager(
         checked.choices.forEach { choice ->
             var failure = stopped ?: if (isCanceled()) "Installation canceled before this Feature was committed" else null
             if (failure == null) try {
-                val prepared = checked.prepared.distributions.single { it.content.archiveSha256 == choice.target.archiveSha256 }
+                val prepared = checked.prepared.distributions.filter { source -> source.content.releases.any { source.content.installation(it.identity) == choice.target } }
+                    .minBy { it.content.archiveSha256 }
                 verifyPreparationFile(prepared.content.directory.resolve("archive.zip"), prepared.content.archiveLength, prepared.content.archiveSha256)
-                val fresh = distributions.inventory().none { it.archiveSha256 == choice.target.archiveSha256 }
-                if (fresh) {
-                    val all = prepared.content.releases.mapTo(hashSetOf()) { InstalledFeatureIdentity(prepared.content.archiveSha256, it.identity) }
+                val all = standardFeatureInstallations(listOf(prepared.content)).keys - standardFeatureInstallations(distributions.inventory()).keys
+                if (all.isNotEmpty()) {
                     selections.updateFeatureManagement { it.copy(enabled = it.enabled - all, withdrawn = it.withdrawn + all) }
                 }
                 distributions.publish(prepared)
                 val enabled = installationEnabled(choice, state)
                 selections.updateFeatureManagement { previous -> previous.copy(
                     enabled = (previous.enabled - setOfNotNull(choice.replace) - choice.target) + if (enabled) setOf(choice.target) else emptySet(),
-                    withdrawn = (previous.withdrawn + setOfNotNull(choice.replace)) - choice.target) }
+                    withdrawn = (previous.withdrawn + setOfNotNull(choice.replace)) - choice.target,
+                    materials = selectedMaterials(previous, mapOf(choice.target to prepared.content)),
+                    diagnostics = previous.diagnostics - choice.target) }
                 val current = activations.readStandard("default-app-uid")
                 val stored = (current as? StandardDomainDiagnostic.Valid)?.stored
                 require(current !is StandardDomainDiagnostic.Corrupt) { "Default App domain is corrupt" }
@@ -365,7 +375,6 @@ class PluginManager(
                 "caller is outside the domain visible Features")
             standardCallerDeclaration(caller, installed)
         }
-        record.configurations.keys.forEach { publication -> standardCallerDeclaration(publication, installed) }
         activations.writeStandard(record, expectedRevision)
     }
 
@@ -375,7 +384,7 @@ class PluginManager(
         val input = captureStandardPreparationLocked(request.hostDomainId, request.revision, request.publication)
         // The entry is temporary; committing its choices must preserve the persisted Attack caller.
         val persisted = (activations.readStandard(request.hostDomainId) as StandardDomainDiagnostic.Valid).stored.record
-        val keys = request.choices.map { Triple(it.caller, it.contractKind, it.contractId) }.toSet()
+        val keys = request.choices.map { Triple(it.caller.installation, it.contractKind, it.contractId) }.toSet()
         require(selected.map { Triple(it.caller, it.contractKind, it.contractId) }.toSet() == keys && selected.size == keys.size) {
             "Select one exact implementation for each requested conflict"
         }
@@ -384,7 +393,7 @@ class PluginManager(
                 val declarations = (bundle.declarationState as? DeclarationCatalogState.Available)?.declarations
                     ?: error("Entry candidate catalog changed; prepare again")
                 declarations.mapNotNull { declaration -> declaration.publication?.let {
-                    declaration to StandardPublicationRef(feature.installation, bundle.id, bundle.sha256,
+                    declaration to StandardPublicationRef(feature.installation, bundle.id,
                         declaration.kind, declaration.id, it.publicationId)
                 } }
             }
@@ -400,13 +409,13 @@ class PluginManager(
                         declaration.callables.any { input.domain.record.executionDomain.name in it.domains })
             }.map { it.second }.toSet()
             require(current == choice.candidates.toSet()) { "Entry candidates changed; prepare again" }
-            require(selected.single { it.caller == choice.caller && it.contractKind == choice.contractKind && it.contractId == choice.contractId }
+            require(selected.single { it.caller == choice.caller.installation && it.contractKind == choice.contractKind && it.contractId == choice.contractId }
                 .implementation in current) { "Implementation was not offered by this preparation" }
         }
         val previous = persisted
         val retained = previous.selections.filter { Triple(it.caller, it.contractKind, it.contractId) !in keys }
         activations.writeStandard(StandardDomainRecord(previous.hostDomainId, previous.executionDomain, previous.visibleFeatures,
-            previous.caller, previous.configurations, retained + selected), request.revision)
+            previous.caller, retained + selected), request.revision)
     }
 
     internal fun standardDomain(hostDomainId: String): StandardDomainDiagnostic =
@@ -445,26 +454,24 @@ class PluginManager(
         val selectedCaller = exactCaller?.let { publicationFor(it, inventory) } ?: caller
         val captured = if (selectedCaller == null) stored else stored.record.let { record ->
             StoredStandardDomain(StandardDomainRecord(record.hostDomainId, record.executionDomain,
-                record.visibleFeatures, selectedCaller, record.configurations, record.selections), stored.revision)
+                record.visibleFeatures, selectedCaller, record.selections), stored.revision)
         }
         return standardPreparation(captured, management, inventory = inventory)
     }
 
     private fun publicationFor(exactRef: ExactExtensionRef, inventory: List<InstalledPluginDistribution>): StandardPublicationRef {
         val identity = exactRef.module.plugin
-        val installed = inventory.single {
-            it.archiveSha256 == identity.archiveSha256 && it.releases.any { release -> release.identity == identity.release }
-        }
+        val installed = standardFeatureInstallations(inventory).getValue(identity.toFeatureInstallation())
         val module = installed.declarationCatalog.single { it.release == identity.release }.modules.single {
-            it.moduleId == exactRef.module.moduleId && it.bundle.sha256 == exactRef.module.contentSha256
+            it.moduleId == exactRef.module.moduleId
         }
         val declaration = (module.state as? DeclarationCatalogState.Available)
             ?.declarations.orEmpty().single {
                 it.kind == "contribution" && it.id == exactRef.extensionId && it.contract?.id == exactRef.extensionPointId && it.publication != null
             }
         return StandardPublicationRef(
-            InstalledFeatureIdentity(identity.archiveSha256, identity.release),
-            module.moduleId, module.bundle.sha256, declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId,
+            InstalledFeatureIdentity( identity.release),
+            module.moduleId, declaration.kind, declaration.id, requireNotNull(declaration.publication).publicationId,
         )
     }
 
@@ -473,7 +480,7 @@ class PluginManager(
         inventory: List<InstalledPluginDistribution> = distributions.inventory()): StandardPreparationInput {
         val caller = stored.record.caller ?: throw StandardPreparationException(StandardPreparationFailureCode.CALLER_NOT_SELECTED,
             "standard domain has no selected plugin caller")
-        val installed = standardFeatureInstallations(inventory)
+        val installed = standardFeatureInstallations(inventory, management)
         val excluded = stored.record.visibleFeatures.mapNotNull { identity ->
             val reason = when {
                 identity !in installed -> StandardFeatureExclusionReason.MISSING_INSTALLATION
@@ -495,7 +502,7 @@ class PluginManager(
 
     private fun standardPreparationFeatures(identities: Set<InstalledFeatureIdentity>,
         installed: Map<InstalledFeatureIdentity, InstalledPluginDistribution>): List<StandardPreparationFeature> = identities
-            .sortedWith(compareBy<InstalledFeatureIdentity> { it.release.toString() }.thenBy { it.archiveSha256 }).map { identity ->
+            .sortedWith(compareBy<InstalledFeatureIdentity> { it.release.toString() }).map { identity ->
             val distribution = installed.getValue(identity)
             val release = distribution.releases.single { it.identity == identity.release }
             val catalog = distribution.declarationCatalog.single { it.release == identity.release }
@@ -503,22 +510,28 @@ class PluginManager(
                 distributions.releaseContent(distribution, identity.release), release.moduleIds.map { moduleId ->
                     val bundle = catalog.modules.single { it.moduleId == moduleId }
                     StandardPreparationBundle(moduleId, bundle.bundle.sha256, bundle.bundle.size, bundle.bundle.path,
-                        distribution.bundleFile(bundle.bundle), bundle.state, bundle.bundle.description, bundle.bundle.module,
-                        identity.archiveSha256)
-                }, distribution.origin)
+                        distribution.bundleFile(bundle.bundle), bundle.state, bundle.bundle.description, bundle.bundle.module)
+                }, distribution.origin, distribution.archiveSha256)
         }
 
-    private fun standardFeatureInstallations(inventory: List<InstalledPluginDistribution>): Map<InstalledFeatureIdentity, InstalledPluginDistribution> =
-        inventory.flatMap { distribution -> distribution.releases.map { release ->
-            InstalledFeatureIdentity(distribution.archiveSha256, release.identity) to distribution
-        } }.toMap()
+    private fun standardFeatureInstallations(inventory: List<InstalledPluginDistribution>,
+        state: FeatureManagementState = selections.featureManagementForMutation()): Map<InstalledFeatureIdentity, InstalledPluginDistribution> =
+        pluginInstallations(inventory, state)
+
+    private fun selectedMaterials(state: FeatureManagementState,
+        chosen: Map<InstalledFeatureIdentity, InstalledPluginDistribution>): Map<InstalledFeatureIdentity, PluginMaterialSource> =
+        state.materials + chosen.mapValues { (identity, source) ->
+            val proposed = source.materialSource(identity.release)
+            state.materials[identity]?.takeIf { it.sha256 == proposed.sha256 && it.size == proposed.size } ?: proposed
+        }
+
 
     private fun standardCallerDeclaration(caller: StandardPublicationRef,
         installed: Map<InstalledFeatureIdentity, InstalledPluginDistribution>): StaticPluginDeclaration {
         val distribution = installed[caller.installation] ?: throw StandardPreparationException(
             StandardPreparationFailureCode.CALLER_DECLARATION_UNAVAILABLE, "caller Feature installation is missing")
         val catalog = distribution.declarationCatalog.single { it.release == caller.installation.release }
-        val bundle = catalog.modules.singleOrNull { it.moduleId == caller.bundleId && it.bundle.sha256 == caller.bundleSha256 }
+        val bundle = catalog.modules.singleOrNull { it.moduleId == caller.bundleId }
         val declarations = (bundle?.state as? DeclarationCatalogState.Available)?.declarations.orEmpty()
         return declarations.singleOrNull { it.kind == caller.kind && it.id == caller.declarationId && it.publication?.publicationId == caller.publicationId }
             ?: throw StandardPreparationException(StandardPreparationFailureCode.CALLER_DECLARATION_UNAVAILABLE,
@@ -555,26 +568,24 @@ class PluginManager(
         val original = requireInstalledFeature(from)
         require(from !in state.withdrawn) { "cannot replace a withdrawn Feature installation" }
         require(sameFeatureFamily(from.release, to.release)) { "replacement must have the same project release family" }
-        if (from == to) return@mutateState original
-        val replacement = prepareDistributionContent(source, maximumLength, isCanceled, onProgress, to.archiveSha256)
-        require(replacement.releases.any { it.identity == to.release }) { "replacement archive does not contain the exact target release" }
+        val replacement = prepareDistributionContent(source, maximumLength, isCanceled, onProgress)
+        require(replacement.releases.any { replacement.installation(it.identity) == to }) { "replacement archive does not contain the exact target release" }
         selections.updateFeatureManagement { previous ->
-            FeatureManagementState(
+            previous.copy(
                 enabled = (previous.enabled - from) + if (from in previous.enabled) setOf(to) else emptySet(),
                 withdrawn = (previous.withdrawn + from) - to,
+                materials = selectedMaterials(previous, mapOf(to to replacement)), diagnostics = previous.diagnostics - to,
             )
         }
         replacement
     }
 
     private fun requireInstalledFeature(identity: InstalledFeatureIdentity): InstalledPluginDistribution =
-        requireNotNull(distributions.inventory().singleOrNull { installed ->
-            installed.archiveSha256 == identity.archiveSha256 && installed.releases.any { it.identity == identity.release }
-        }) { "missing or invalid exact Feature installation" }
+        requireNotNull(standardFeatureInstallations(distributions.inventory())[identity]) { "missing or invalid exact Feature installation" }
 
     private fun sameFeatureFamily(first: org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity,
         second: org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity): Boolean =
-        first.groupId == second.groupId && first.artifactId == second.artifactId && first.variant == second.variant
+        first.authorPackage == second.authorPackage && first.groupPackage == second.groupPackage && first.id == second.id
 
     internal fun putRepositoryConfig(
         config: PluginRepositoryConfig,
@@ -683,17 +694,20 @@ class PluginManager(
                     "Downloaded plugin presentation differs from the verified catalog entry"
                 }
             }
+            val target = installed.installation(candidate.release)
             val from = ticket.replaceFrom
             if (from != null) {
                 requireInstalledFeature(from)
                 require(sameFeatureFamily(from.release, candidate.release)) { "replacement release family differs" }
             }
             selections.updateFeatureManagement { state ->
-                if (from == null) state.copy(withdrawn = state.withdrawn - candidate.installation) else {
+                if (from == null) state.copy(withdrawn = state.withdrawn - target,
+                    materials = selectedMaterials(state, mapOf(target to installed)), diagnostics = state.diagnostics - target) else {
                     require(from !in state.withdrawn) { "cannot replace a withdrawn Feature installation" }
-                    if (from == candidate.installation) state else FeatureManagementState(
-                        (state.enabled - from) + if (from in state.enabled) setOf(candidate.installation) else emptySet(),
-                        (state.withdrawn + from) - candidate.installation,
+                    state.copy(
+                        enabled = (state.enabled - from) + if (from in state.enabled) setOf(target) else emptySet(),
+                        withdrawn = (state.withdrawn + from) - target,
+                        materials = selectedMaterials(state, mapOf(target to installed)), diagnostics = state.diagnostics - target,
                     )
                 }
             }
@@ -840,16 +854,31 @@ class PluginManager(
     internal fun refreshManagement(): PluginManagementSnapshot = managementSnapshot()
 
     internal fun repositorySnapshot(): PluginRepositoryLocalSnapshot = PluginStoreTransactionLock.withLock(root) {
-        PluginRepositoryLocalSnapshot(repositoryCoordinator.managementRecords(), repositoryDownloads.snapshots())
+        val records = repositoryCoordinator.managementRecords()
+        val inventory = distributions.inventory()
+        val verified = records.flatMap { it.catalog?.entries.orEmpty() }.mapNotNull { entry ->
+            inventory.singleOrNull { source -> source.archiveSha256 == entry.archiveSha256 }?.releases
+                ?.singleOrNull { it.identity == entry.identity.release }?.let { release ->
+                    entry.identity to InstalledFeatureIdentity( release.identity)
+                }
+        }.toMap()
+        PluginRepositoryLocalSnapshot(records, repositoryDownloads.snapshots(), verified)
     }
 
     internal fun managementSnapshot(): PluginManagementSnapshot = PluginStoreTransactionLock.withLock(root) {
         val inventory = distributions.inventoryDiagnostic()
-        val standardInstallations = standardFeatureInstallations(inventory.installed)
-        val featureManagement = selections.readFeatureManagementDiagnostic()
+        val persistedManagement = selections.readFeatureManagementDiagnostic()
+        val featureManagement = if (persistedManagement is FeatureManagementDiagnostic.Valid) FeatureManagementDiagnostic.Valid(
+            persistedManagement.state.copy(diagnostics = persistedManagement.state.diagnostics + pluginMaterialDiagnostics(inventory.installed, persistedManagement.state),
+                unavailableEntries = persistedManagement.state.unavailableEntries + shortcuts.unavailableEntries()))
+            else if (persistedManagement is FeatureManagementDiagnostic.Missing) FeatureManagementDiagnostic.Valid(FeatureManagementState(
+                diagnostics = pluginMaterialDiagnostics(inventory.installed, FeatureManagementState()), unavailableEntries = shortcuts.unavailableEntries())) else persistedManagement
+        val standardInstallations = standardFeatureInstallations(inventory.installed,
+            (featureManagement as? FeatureManagementDiagnostic.Valid)?.state ?: FeatureManagementState())
         val activationRecords = activations.readDiagnostics().map { diagnostic ->
             reconcileActivation(diagnostic, standardInstallations, featureManagement)
         }
+        val decisions = repositoryAudit.readDecisionsDiagnostic()
         PluginManagementSnapshot(
             activations = activationRecords,
             actions = actionDescriptors(standardInstallations, featureManagement),
@@ -857,11 +886,12 @@ class PluginManager(
             repositories = repositoryCoordinator.managementRecords(),
             updateCandidates = updateCandidates(),
             updatePolicy = updatePolicies.read(),
-            updateDecisions = repositoryAudit.readDecisions(),
-            repositoryAudit = updatePolicies.readAuditFacts(),
+            updateDecisions = decisions.first,
+            repositoryAudit = updatePolicies.readAuditFacts() + decisions.second,
             downloads = repositoryDownloads.snapshots(),
             standardDistributions = inventory.installed,
             standardFeatureManagement = featureManagement,
+            standardPlugins = standardInstallations,
             invalidDistributions = inventory.invalid,
         )
     }
@@ -875,7 +905,7 @@ class PluginManager(
             val kind = when {
                 resolution.diagnostic != null -> PluginUpdateCandidateKind.STATE_INVALID
                 resolution.installations.size > 1 -> PluginUpdateCandidateKind.AMBIGUOUS_CURRENT
-                current == entry.identity.installation -> PluginUpdateCandidateKind.INSTALLED
+                current != null && distributions.inventory().any { source -> source.archiveSha256 == entry.archiveSha256 && source.releases.any { source.installation(it.identity) == current } } -> PluginUpdateCandidateKind.INSTALLED
                 current == null -> PluginUpdateCandidateKind.NOT_INSTALLED
                 entry.presentation.versionCode < requireNotNull(currentVersionCode) -> PluginUpdateCandidateKind.DOWNGRADE
                 entry.presentation.versionCode == currentVersionCode -> PluginUpdateCandidateKind.SAME_VERSION
@@ -884,9 +914,9 @@ class PluginManager(
             PluginUpdateCandidate(repository.repositoryId, catalog.generation, entry, current, kind, resolution.diagnostic)
         }
     }.sortedWith(compareBy<PluginUpdateCandidate> { it.repositoryId }
-        .thenBy { it.entry.identity.release.groupId }.thenBy { it.entry.identity.release.artifactId }
-        .thenBy { it.entry.identity.release.variant }.thenBy { it.entry.presentation.versionCode }
-        .thenBy { it.entry.identity.release.version }
+        .thenBy { it.entry.identity.release.groupPackage }.thenBy { it.entry.identity.release.id }
+        .thenBy { it.entry.identity.release.contractHash }.thenBy { it.entry.presentation.versionCode }
+        .thenBy { it.entry.identity.release.versionCode }
         .thenBy { it.entry.identity.archiveSha256 })
 
     private data class CurrentFeatureResolution(val installations: List<InstalledFeatureIdentity>, val diagnostic: String? = null)
@@ -899,16 +929,13 @@ class PluginManager(
         if (diagnostic is FeatureManagementDiagnostic.Corrupt) return CurrentFeatureResolution(emptyList(),
             "Feature management state is corrupt: ${diagnostic.reason}")
         val state = (diagnostic as? FeatureManagementDiagnostic.Valid)?.state ?: FeatureManagementState()
-        val installed = distributions.inventory().flatMap { distribution -> distribution.releases.map { release ->
-            InstalledFeatureIdentity(distribution.archiveSha256, release.identity)
-        } }.filter { sameFeatureFamily(it.release, candidate.release) && it !in state.withdrawn }.distinct()
+        val installed = standardFeatureInstallations(distributions.inventory()).keys.filter { sameFeatureFamily(it.release, candidate.release) && it !in state.withdrawn }.distinct()
         return CurrentFeatureResolution(installed)
     }
 
     internal fun resolveAction(reference: PluginActionReference): PluginActionDescriptor? =
         managementSnapshot().actions.singleOrNull { descriptor ->
-            descriptor.actionId == reference.actionId &&
-                descriptor.exactOwner == reference.exactOwner &&
+            descriptor.exactOwner == reference.exactOwner &&
                 descriptor.kind == reference.kind &&
                 descriptor.dispatchKey == reference.dispatchKey
         }
@@ -1046,8 +1073,8 @@ class PluginManager(
         }
         installed.declarationCatalog.single { it.release == identity.release }.modules.flatMap { bundle ->
             val declarations = (bundle.state as? DeclarationCatalogState.Available)?.declarations.orEmpty()
-            val module = projectModuleIdentity(projectIdentity(identity.release, identity.archiveSha256),
-                bundle.moduleId, bundle.bundle.sha256)
+            val module = projectModuleIdentity(projectIdentity(identity.release),
+                bundle.moduleId)
             declarations.filter { it.publication != null }.flatMap { declaration ->
                 val contractId = declaration.contract?.id ?: declaration.id
                 val owner = ExactExtensionRef(module, contractId, declaration.id)
@@ -1069,8 +1096,7 @@ class PluginManager(
 
     private fun stableActionId(owner: ExactExtensionRef, kind: PluginActionKind, callable: String?): String =
         dataSha256(kotlinx.serialization.json.JsonArray(listOf(
-            owner.module.plugin.storedReleaseKey(), owner.module.plugin.archiveSha256,
-            owner.module.storedModuleKey(), owner.module.contentSha256,
+            owner.module.plugin.storedReleaseKey(), owner.module.storedModuleKey(),
             owner.extensionPointId, owner.extensionId, kind.name, callable.orEmpty(),
         ).map { kotlinx.serialization.json.JsonPrimitive(it) }).toString().encodeToByteArray())
 
@@ -1090,8 +1116,8 @@ private class CatalogBindingIndex(
         distribution.declarationCatalog.single { it.release == identity.release }.modules.flatMap { bundle ->
             val state = bundle.state as? DeclarationCatalogState.Available
                 ?: error("Uninterpretable declarations for ${bundle.moduleId}")
-            val module = projectModuleIdentity(projectIdentity(identity.release, identity.archiveSha256),
-                bundle.moduleId, bundle.bundle.sha256)
+            val module = projectModuleIdentity(projectIdentity(identity.release),
+                bundle.moduleId)
             state.declarations.map { declaration ->
                 val point = declaration.contract?.id ?: declaration.id
                 Entry(declaration.publication?.let { ExactExtensionRef(module, point, declaration.id) }, declaration)

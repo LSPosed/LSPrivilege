@@ -70,7 +70,7 @@ class AttackRuntimeHost internal constructor(
                 status,
                 container,
                 context,
-                runtime::closeFailure,
+                { _, subject, error -> runtime.closeFailure(exactRef, subject, error) },
             ) { closed -> synchronized(openHandles) { openHandles.remove(closed) } }
             openedContainer = null
             return handle.also { opened -> synchronized(openHandles) { openHandles += opened } }
@@ -81,7 +81,7 @@ class AttackRuntimeHost internal constructor(
                     closeable.close()
                 } catch (cleanup: Throwable) {
                     error.addSuppressed(
-                        runtime.closeFailure(context, "${exactRef.extensionPointId}/${exactRef.extensionId}/rollback-container", cleanup),
+                        runtime.closeFailure(exactRef, "${exactRef.extensionPointId}/${exactRef.extensionId}/rollback-container", cleanup),
                     )
                 }
             }
@@ -89,7 +89,7 @@ class AttackRuntimeHost internal constructor(
                 context.close()
             } catch (cleanup: Throwable) {
                 error.addSuppressed(
-                    runtime.closeFailure(context, "${exactRef.extensionPointId}/${exactRef.extensionId}/rollback-context", cleanup),
+                    runtime.closeFailure(exactRef, "${exactRef.extensionPointId}/${exactRef.extensionId}/rollback-context", cleanup),
                 )
             }
             throw error
@@ -154,7 +154,7 @@ class AttackRuntimeHost internal constructor(
 
     private fun staticDeclaration(publication: StandardPublicationRef): org.lsposed.lsprivilege.plugin.host.distribution.StaticPluginDeclaration {
         val bundle = runtime.input.features.single { it.installation == publication.installation }.bundles
-            .single { it.id == publication.bundleId && it.sha256 == publication.bundleSha256 }
+            .single { it.id == publication.bundleId }
         return (bundle.declarationState as org.lsposed.lsprivilege.plugin.host.distribution.DeclarationCatalogState.Available)
             .declarations.single { it.kind == publication.kind && it.id == publication.declarationId &&
                 it.publication?.publicationId == publication.publicationId }
@@ -178,7 +178,7 @@ class AttackRuntimeHandle<R> internal constructor(
     private val onClose: (AttackRuntimeHandle<R>) -> Unit,
 ) : AutoCloseable {
     val manifest: org.lsposed.lsprivilege.plugin.api.PluginManifestView get() = pluginContext.manifest
-    val module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity get() = pluginContext.module
+    val module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity get() = entry.exactRef.module
     val domainId: String get() = pluginContext.domainId
     val outcomeState = mutableStateOf<R?>(null)
     val infrastructureFailureState = mutableStateOf<RunInfrastructureFailure?>(null)

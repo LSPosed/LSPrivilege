@@ -15,6 +15,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipEntry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.lsposed.lsprivilege.plugin.host.pluginMaterialPlatform
 import org.lsposed.lsprivilege.plugin.host.atomicWrite
 import org.lsposed.lsprivilege.plugin.host.deleteTree
 import org.lsposed.lsprivilege.plugin.host.requireArchivePath
@@ -33,6 +34,7 @@ internal data class InstalledPluginRelease(
     val identity: PluginReleaseIdentity,
     val moduleIds: List<String>,
     val pluginConfBytes: ByteArray,
+    val contentSha256: String,
 )
 
 @Serializable internal sealed interface DistributionOriginDiagnostic {
@@ -54,9 +56,14 @@ internal data class InstalledPluginDistribution(
     val installedAtEpochMillis: Long? get() = (origin as? DistributionOriginDiagnostic.Valid)?.installedAtEpochMillis
     val declarationCatalog: List<PluginReleaseDeclarationCatalog> get() = PluginDeclarationCatalog.read(this)
 
+    fun platformView(): InstalledPluginDistribution {
+        val selected = bundles.filter { it.description.target.platform == pluginMaterialPlatform() }
+        val applicable = releases.filter { release -> selected.any { it.description.release == release.identity && it.sha256 == release.contentSha256 } }
+        return if (selected.size == bundles.size && applicable.size == releases.size) this else copy(releases = applicable, bundles = selected)
+    }
+
     fun bundleFor(release: PluginReleaseIdentity, moduleId: String): DistributionBundle = bundles.single {
-        it.moduleId == moduleId && PluginReleaseIdentity(it.description.release.group, it.description.release.artifact,
-            it.description.release.version, it.description.release.variant) == release
+        it.moduleId == moduleId && it.description.release == release
     }
     fun bundleFile(bundle: DistributionBundle): Path {
         require(bundle in bundles) { "Bundle is not in this distribution" }
@@ -96,13 +103,13 @@ internal class PluginDistributionStorage(private val root: Path) {
     /** Imports verified built-in content without changing Feature selection or withdrawal state. */
     fun importBundled(
         archive: FixedPluginArchive,
-        withdrawnReleases: Set<PluginReleaseIdentity>,
+        withdrawnReleases: Set<org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity>,
     ): InstalledPluginDistribution? {
         require(archive.source.kind == PluginArchiveSourceKind.BUNDLED) {
             "bundled import requires BUNDLED source provenance"
         }
         return prepare(archive).use { prepared ->
-            if (prepared.content.releases.all { it.identity in withdrawnReleases }) null else publish(prepared)
+            if (prepared.content.releases.all { org.lsposed.lsprivilege.plugin.host.InstalledFeatureIdentity( it.identity) in withdrawnReleases }) null else publish(prepared)
         }
     }
 
@@ -291,7 +298,7 @@ internal class PluginDistributionStorage(private val root: Path) {
         require(jarEntries.isNotEmpty()) { "Plugin distribution has no release JARs" }
         val releases = arrayListOf<InstalledPluginRelease>()
         val bundles = arrayListOf<DistributionBundle>()
-        val releaseIds = hashSetOf<PluginReleaseIdentity>()
+        val releaseIds = hashSetOf<Pair<PluginReleaseIdentity, String>>()
         jarEntries.forEach { entry ->
             val relative = requireArchivePath(entry.name).toString().replace('\\', '/')
             val bytes = zip.getInputStream(entry).use { it.readBytes() }
@@ -302,15 +309,17 @@ internal class PluginDistributionStorage(private val root: Path) {
             val description = PluginDescriptionCodec.decode(pluginConf, relative)
             require(description.target.platform in setOf("android", "jvm")) { "Unsupported plugin platform in $relative: ${description.target.platform}" }
             val release = description.release
-            require(relative == distributionReleasePath(release, if (description.target.platform == "android") "android" else release.variant)) { "Release path differs from plugin.conf identity: $relative" }
-            val identity = PluginReleaseIdentity(release.group, release.artifact, release.version, release.variant)
-            require(releaseIds.add(identity)) { "Distribution repeats plugin release identity: $identity" }
+            require(relative == distributionReleasePath(release, description.target.platform)) { "Release path differs from plugin.conf identity: $relative" }
+            val identity = release
+            require(releaseIds.add(identity to description.target.platform)) { "Distribution repeats plugin release identity: $identity" }
+            if (description.target.platform != pluginMaterialPlatform()) return@forEach
+            val contentSha256 = digest(installed)
             description.modules.forEach { module ->
-                bundles += DistributionBundle(relative, digest(installed), Files.size(installed), module.id, module, description)
+                bundles += DistributionBundle(relative, contentSha256, Files.size(installed), module.id, module, description)
             }
-            releases += InstalledPluginRelease(identity, description.modules.map(PluginModuleDescription::id), pluginConf)
+            releases += InstalledPluginRelease(identity, description.modules.map(PluginModuleDescription::id), pluginConf, contentSha256)
         }
-        require(releases.isNotEmpty())
+        require(releases.isNotEmpty()) { "IncompatiblePlatformPayload: distribution has no ${pluginMaterialPlatform()} material" }
         require(bundles.map { it.description.release to it.moduleId }.distinct().size == bundles.size) {
             "Distribution repeats plugin module identity"
         }
@@ -356,32 +365,22 @@ internal class PluginDistributionStorage(private val root: Path) {
 }
 
 private fun distributionReleasePath(release: PluginReleaseDescription, target: String): String = requireArchivePath(
-    "${release.group.replace('.', '/')}/${release.artifact}/${release.version}/${release.artifact}-${release.version}-$target.jar",
+    "${release.authorPackage.replace('.', '/')}/@group/${release.groupPackage.replace('.', '/')}/@plugin/${release.id}/${release.versionCode}/${release.contractHash}/${release.id}-$target.jar",
 ).toString().replace('\\', '/')
 
 /** Reads the exact plugin.conf bytes from the release path already validated by readContent. */
-internal fun distributionReleaseContent(archive: Path, identity: PluginReleaseIdentity): ByteArray {
-    val prefix = "${identity.groupId.replace('.', '/')}/${identity.artifactId}/${identity.version}/"
-    return ZipFile(archive.toFile()).use { zip ->
-        val matches = zip.entries().asSequence().filter { !it.isDirectory && it.name.startsWith(prefix) && it.name.endsWith(".jar") }
-            .mapNotNull { entry ->
-                val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                val pluginConf = readPluginConf(bytes, entry.name)
-                val description = PluginDescriptionCodec.decode(pluginConf, entry.name)
-                val parsed = description.release
-                if (PluginReleaseIdentity(parsed.group, parsed.artifact, parsed.version, parsed.variant) != identity) null
-                else {
-                    require(entry.name == distributionReleasePath(parsed,
-                        if (description.target.platform == "android") "android" else parsed.variant)) {
-                        "Distribution release path differs from plugin identity"
-                    }
-                    pluginConf
-                }
-            }.toList()
-        require(matches.size == 1) { "Distribution must contain exactly one plugin release $identity" }
-        matches.single()
+internal fun distributionReleaseContent(archive: Path, identity: PluginReleaseIdentity, relativePath: String): ByteArray =
+    ZipFile(archive.toFile()).use { zip ->
+        requireArchivePath(relativePath)
+        val entry = requireNotNull(zip.getEntry(relativePath)) { "Captured plugin material is missing: $relativePath" }
+        require(!entry.isDirectory) { "Captured plugin material is a directory: $relativePath" }
+        val pluginConf = readPluginConf(zip.getInputStream(entry).use { it.readBytes() }, relativePath)
+        val description = PluginDescriptionCodec.decode(pluginConf, relativePath)
+        require(description.release == identity && relativePath == distributionReleasePath(identity, description.target.platform)) {
+            "Captured plugin material differs from its fixed identity/path: $identity/$relativePath"
+        }
+        pluginConf
     }
-}
 
 private fun readPluginConf(jarBytes: ByteArray, where: String): ByteArray =
     readPluginConf(jarBytes.inputStream(), where)

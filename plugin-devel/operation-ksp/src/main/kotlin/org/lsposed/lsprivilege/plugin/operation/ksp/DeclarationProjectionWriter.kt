@@ -2,6 +2,7 @@ package org.lsposed.lsprivilege.plugin.operation.ksp
 
 import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.KspExperimental
+import com.google.devtools.ksp.getVisibility
 import com.google.devtools.ksp.processing.Dependencies
 import com.google.devtools.ksp.symbol.*
 import kotlinx.serialization.json.*
@@ -35,6 +36,7 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
                 (source as? KSClassDeclaration)?.classKind == ClassKind.OBJECT -> "object"; else -> "class" })
         val annotation = source.annotation("Contribution")
         put(if (kind == "contribution" && annotation != null) JsonObject(record + buildJsonObject {
+            put("contractLeafId", annotation.argument("id")?.toString().orEmpty())
             listOf("name", "description").forEach { field ->
                 val value = annotation.argument(field)?.toString().orEmpty()
                 if (value.isNotBlank()) put(field, value)
@@ -80,6 +82,8 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
             put("kind", if (component!!.extension) "extension-point" else "operation")
             put("id", component.contractId); put("type", component.service)
         })
+        // Build-only public facts also cover contracts imported from another SDK artifact.
+        put("contractSurface", JsonArray(functions.map(::contractFunction).distinct().sortedBy(JsonElement::toString)))
         put("shape", buildJsonObject {
             put("format", "canonical-callable-v1"); put("status", if (shape == null) "UNAVAILABLE" else "AVAILABLE")
             put("value", shape?.let(::JsonPrimitive) ?: JsonNull); put("gaps", strings(gaps))
@@ -105,15 +109,98 @@ internal class DeclarationProjectionWriter(private val generator: CodeGenerator)
         }.sortedBy { it.getValue("signature").jsonPrimitive.content }))
     }
 
+
+    private fun contractFunction(function: KSFunctionDeclaration): JsonObject = buildJsonObject {
+        put("name", function.simpleName.asString())
+        put("visibility", function.getVisibility().name)
+        put("suspend", Modifier.SUSPEND in function.modifiers)
+        put("receiver", function.extensionReceiver?.resolve()?.let(::contractType) ?: JsonNull)
+        put("context", JsonArray(function.contextParameters.map { contractType(it.type.resolve()) }))
+        put("types", JsonArray(function.typeParameters.map { parameter -> buildJsonObject {
+            put("name", parameter.name.asString()); put("variance", parameter.variance.name)
+            put("bounds", JsonArray(parameter.bounds.map { contractType(it.resolve()) }.toList().sortedBy(JsonElement::toString)))
+        } }))
+        put("parameters", JsonArray(function.parameters.map { parameter -> buildJsonObject {
+            put("name", parameter.name?.asString().orEmpty()); put("type", contractType(parameter.type.resolve()))
+            put("default", parameter.hasDefault); put("vararg", parameter.isVararg)
+        } }))
+        put("return", contractType(requireNotNull(function.returnType).resolve()))
+    }
+
+    private fun contractType(value: KSType): JsonObject = buildJsonObject {
+        require(!value.isError) { "ContractProjectionUnavailable: unresolved public type $value" }
+        put("classifier", value.declaration.qualifiedName?.asString() ?: value.declaration.simpleName.asString())
+        put("nullable", value.nullability == Nullability.NULLABLE)
+        put("arguments", JsonArray(value.arguments.map { argument -> buildJsonObject {
+            put("variance", argument.variance.name)
+            put("type", argument.type?.resolve()?.let(::contractType) ?: JsonNull)
+        } }))
+    }
+
+    private fun annotationDefaults(): JsonObject {
+        val facts = sortedMapOf<String, JsonObject>()
+        fun remember(annotation: KSAnnotation) {
+            val name = (annotation.annotationType.resolve().declaration as KSClassDeclaration).binaryName()
+            if (listOf("kotlin.", "kotlinx.", "com.fasterxml.jackson.", "java.lang.",
+                    "org.lsposed.lsprivilege.plugin.api.").any(name::startsWith)) return
+            val defaults = buildJsonObject { annotation.defaultArguments.forEach { argument ->
+                put(argument.name?.asString().orEmpty(), annotationValue(argument.value))
+            } }
+            require(facts.put(name, defaults).let { it == null || it == defaults }) { "Conflicting semantic annotation defaults: $name" }
+        }
+        fun value(type: KSType) {
+            type.annotations.forEach(::remember)
+            type.arguments.forEach { it.type?.resolve()?.let(::value) }
+        }
+        fun declaration(item: KSDeclaration) {
+            item.annotations.forEach(::remember)
+            when (item) {
+                is KSClassDeclaration -> item.declarations.forEach(::declaration)
+                is KSFunctionDeclaration -> {
+                    item.parameters.forEach { parameter -> parameter.annotations.forEach(::remember); value(parameter.type.resolve()) }
+                    item.returnType?.resolve()?.let(::value)
+                }
+                is KSPropertyDeclaration -> {
+                    item.getter?.annotations?.forEach(::remember); item.setter?.annotations?.forEach(::remember)
+                    value(item.type.resolve())
+                }
+            }
+        }
+        origins.forEach { it.declarations.forEach(::declaration) }
+        return JsonObject(facts)
+    }
+
+    private fun annotationValue(value: Any?): JsonElement = when (value) {
+        null -> JsonNull
+        is String -> JsonPrimitive(value)
+        is Boolean -> JsonPrimitive(value)
+        is Number -> JsonPrimitive(value)
+        is Char -> JsonPrimitive(value.toString())
+        is KSType -> JsonPrimitive((value.declaration as? KSClassDeclaration)?.binaryName()
+            ?: requireNotNull(value.declaration.qualifiedName).asString())
+        is KSName -> JsonPrimitive(value.asString())
+        is KSAnnotation -> buildJsonObject {
+            put("type", (value.annotationType.resolve().declaration as KSClassDeclaration).binaryName())
+            put("arguments", buildJsonObject { value.arguments.forEach { put(it.name?.asString().orEmpty(), annotationValue(it.value)) } })
+        }
+        is List<*> -> JsonArray(value.map(::annotationValue))
+        else -> error("ContractProjectionUnavailable: unsupported annotation argument $value")
+    }
+
     fun finish() {
         val tree = buildJsonObject {
             put("schemaVersion", 1)
+            put("annotationDefaults", annotationDefaults())
             put("declarations", JsonArray(records.values.toList()))
             info?.let { put("info", it) }
         }
         generator.createNewFileByPath(Dependencies(true, *origins.toTypedArray()), "META-INF/lsprivilege/declarations.json", "")
             .use { it.write(tree.toString().toByteArray(Charsets.UTF_8)) }
     }
+
+    private fun KSClassDeclaration.binaryName(): String = (parentDeclaration as? KSClassDeclaration)?.let {
+        it.binaryName() + "$" + simpleName.asString()
+    } ?: requireNotNull(qualifiedName).asString()
 
     private fun KSAnnotated.annotation(simple: String) = annotations.singleOrNull {
         it.annotationType.resolve().declaration.qualifiedName?.asString() == "org.lsposed.lsprivilege.plugin.api.$simple"

@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose.planprovider
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose_x2d_plan_x2d_provider.module.m_main.PluginEnv
+
 import org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanDocument
 import org.lsposed.lsprivilege.firstparty.diagnose.DiagnosePlanProviderContract
 import org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseCheck
@@ -13,16 +15,16 @@ import org.lsposed.lsprivilege.plugin.api.ResourceType
 private val planType = ResourceType.of<DiagnosePlanDocument>("org.lsposed.lsprivilege.firstparty.diagnose.plan")
 
 class DiagnosePlanProviderDefinition(
-    private val pluginContext: PluginContext,
     override val id: String,
 ) : DiagnosePlanProviderContract {
     override val resourceType: ResourceType<DiagnosePlanDocument> = planType
 
-    override fun open(context: PluginContext): ResourceProvider<DiagnosePlanDocument> {
+    override fun open(): ResourceProvider<DiagnosePlanDocument> {
         nextOpenFailure.getAndSet(null)?.let { throw it }
-        val release = pluginContext.plugin.release
-        val installationKey = "${release.groupId}:${release.artifactId}:${release.version}:${release.variant}@${pluginContext.plugin.archiveSha256}"
-        return DefaultDiagnosePlanProvider(release.version, installationKey)
+        val plugin = PluginEnv.context.plugin
+        val release = plugin.release
+        val installationKey = "${release.authorPackage}:${release.groupPackage}:${release.id}:${release.versionCode}:${release.contractHash}"
+        return DefaultDiagnosePlanProvider(release.versionCode.toString(), installationKey)
     }
 
     companion object {
@@ -32,12 +34,11 @@ class DiagnosePlanProviderDefinition(
 
 @Contribution
 fun diagnosePlanProviderDefinition(
-    pluginContext: PluginContext,
     id: String = "org.lsposed.lsprivilege.firstparty.diagnose.defaultPlan",
-): DiagnosePlanProviderContract = DiagnosePlanProviderDefinition(pluginContext, id)
+): DiagnosePlanProviderContract = DiagnosePlanProviderDefinition(id)
 
 // The SDK must bind the annotated overload, including its optional id.
-fun diagnosePlanProviderDefinition(pluginContext: PluginContext): DiagnosePlanProviderContract =
+fun diagnosePlanProviderDefinition(id: Int): DiagnosePlanProviderContract =
     error("The unannotated overload must not be selected by the generated factory")
 
 @Contribution

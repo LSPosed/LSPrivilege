@@ -62,7 +62,7 @@ internal fun staticPluginManifestIcon(
             require(!entry.isDirectory)
             archive.getInputStream(entry).use { it.readBytes() }
         }
-        val owner = ModuleIdentity(PluginIdentity(release, distribution.archiveSha256), icon.moduleId, bundle.sha256)
+        val owner = ModuleIdentity(PluginIdentity(release), icon.moduleId)
         val metadata = PluginFileMetadata(icon.resourceId, file["mediaType"]?.jsonPrimitive?.content,
             bytes.size.toLong(), sha256(bytes))
         PluginManifestIconRef(owner, icon.resourceId) {
@@ -82,15 +82,14 @@ internal class ContextPluginManifestView(
     private val metadata: PluginPresentationDescription,
     private val staticIcon: PluginManifestIconRef?,
     implementation: () -> PluginInfo?,
-    private val context: org.lsposed.lsprivilege.plugin.api.PluginContext,
     private val dynamicIcon: (String) -> PluginManifestIconRef?,
 ) : PluginManifestView {
-    override val versionName: String = metadata.versionName ?: plugin.release.version
+    override val versionName: String = metadata.versionName ?: plugin.release.versionCode.toString()
     override val versionCode: Long = metadata.versionCode
     override val author: String = metadata.author
     override val updateUrl: String? = metadata.updateUrl
     private fun fallback(language: String) = PluginManifestPresentation(language,
-        metadata.displayName ?: plugin.release.artifactId, metadata.description, staticIcon)
+        metadata.displayName ?: plugin.release.id, metadata.description, staticIcon)
     private val latest = MutableStateFlow(fallback(locale.value))
     private val evaluation = Mutex()
     private var evaluatedGeneration = -1L
@@ -149,10 +148,10 @@ internal class ContextPluginManifestView(
         latest.value = fallback(language)
         val manifest = manifestField { authored }
         val values = if (manifest == null) fallback(language) else PluginManifestPresentation(language,
-            manifestField { manifest.displayName(context)?.takeIf(String::isNotBlank) }
-                ?: metadata.displayName ?: plugin.release.artifactId,
-            manifestField { manifest.description(context) } ?: metadata.description,
-            manifestField { manifest.icon(context)?.takeIf(String::isNotBlank)?.let(dynamicIcon) } ?: staticIcon,
+            manifestField { manifest.displayName()?.takeIf(String::isNotBlank) }
+                ?: metadata.displayName ?: plugin.release.id,
+            manifestField { manifest.description() } ?: metadata.description,
+            manifestField { manifest.icon()?.takeIf(String::isNotBlank)?.let(dynamicIcon) } ?: staticIcon,
         )
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         synchronized(localeLock) {

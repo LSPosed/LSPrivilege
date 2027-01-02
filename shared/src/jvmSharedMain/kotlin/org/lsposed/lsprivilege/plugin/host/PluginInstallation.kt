@@ -16,7 +16,7 @@ internal data class FeatureInstallationChoice(val target: InstalledFeatureIdenti
 
 internal data class InstallationDomainFacts(val revision: Long, val domain: String, val executionDomain: String,
     val visible: Set<InstalledFeatureIdentity>, val caller: StandardPublicationRef?,
-    val configurations: Map<StandardPublicationRef, String>, val selections: List<StandardCallerSelection>)
+    val selections: List<StandardCallerSelection>)
 
 internal data class InstallationStateFacts(val materials: Set<List<String>>, val management: FeatureManagementState,
     val domains: Map<String, InstallationDomainFacts>, val corruptDomains: Map<String, String>)
@@ -46,21 +46,20 @@ internal data class FeatureInstallationResult(val target: InstalledFeatureIdenti
 
 internal class InstallationStateChangedException : IllegalStateException("Plugin state changed; check installation again")
 
-internal fun installationKey(identity: InstalledFeatureIdentity): String = "${identity.release}:${identity.archiveSha256}"
+internal fun installationKey(identity: InstalledFeatureIdentity): String = identity.release.storedReleaseKey()
 
 internal fun installationStateFacts(inventory: List<InstalledPluginDistribution>, management: FeatureManagementState,
     domains: Map<String, StandardDomainDiagnostic>): InstallationStateFacts = InstallationStateFacts(
     inventory.flatMap { distribution -> distribution.releases.map { release ->
         listOf(distribution.archiveSha256, distribution.archiveLength.toString(), release.identity.toString(),
             sha256(release.pluginConfBytes)) + distribution.bundles.filter { it.description.release.let { value ->
-                value.group == release.identity.groupId && value.artifact == release.identity.artifactId &&
-                    value.version == release.identity.version && value.variant == release.identity.variant
+                value == release.identity
             } }.flatMap { listOf(it.moduleId, it.sha256, it.size.toString()) }
     } }.toSet(), management,
     domains.mapNotNull { (key, diagnostic) -> (diagnostic as? StandardDomainDiagnostic.Valid)?.stored?.let { stored ->
         val record = stored.record
         key to InstallationDomainFacts(stored.revision, record.hostDomainId, record.executionDomain.name,
-            record.visibleFeatures, record.caller, record.configurations.mapValues { it.value.toString() }, record.selections)
+            record.visibleFeatures, record.caller, record.selections)
     } }.toMap(), domains.mapNotNull { (key, value) -> (value as? StandardDomainDiagnostic.Corrupt)?.let { key to it.reason } }.toMap(),
 )
 
@@ -113,9 +112,8 @@ internal fun inspectInstallationEntries(plan: StandardBindingPlan,
         results + collections
     }
     missing + inspected
-} + savedSelections.mapNotNull { saved ->
-    if (plan.providers.none { it.publication == saved.caller }) return@mapNotNull null
-    val inspected = plan.inspectSelection(saved.caller, saved.contractKind, saved.contractId)
+} + savedSelections.flatMap { saved -> plan.providers.filter { it.publication.installation == saved.caller }.map { requester ->
+    val inspected = plan.inspectSelection(requester.publication, saved.contractKind, saved.contractId)
     val failure = inspected?.selectionFailure
     val status = when (failure?.code) {
         null -> if (inspected == null) "Unknown" else "Ready"
@@ -123,6 +121,6 @@ internal fun inspectInstallationEntries(plan: StandardBindingPlan,
         "UnknownOperationRequirement", "ContractMetadataUnavailable", "EntryFactsUnavailable" -> "Unknown"
         else -> "Unavailable"
     }
-    InstallationEntryFact(saved.caller, "<saved selection>", "${saved.contractKind}:${saved.contractId}", status,
+    InstallationEntryFact(requester.publication, "<saved selection>", "${saved.contractKind}:${saved.contractId}", status,
         failure?.toString() ?: if (inspected == null) "Saved contract has no inspectable selection facts" else "Exact selected publication: ${saved.implementation}")
-}).distinct()
+} }).distinct()

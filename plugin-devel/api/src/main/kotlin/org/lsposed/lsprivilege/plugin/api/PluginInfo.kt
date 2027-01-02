@@ -1,9 +1,9 @@
 package org.lsposed.lsprivilege.plugin.api
 
-/** Optional plugin-authored display values. The framework supplies the exact PluginContext. */
+/** Optional plugin-authored display values from its module's captured PluginEnv. */
 interface PluginInfo {
-    fun displayName(context: PluginContext): String? = null
-    fun description(context: PluginContext): String? = null
+    fun displayName(): String? = null
+    fun description(): String? = null
     /** Resource id declared by the package and owned by this implementation's exact module. */
-    fun icon(context: PluginContext): String? = null
+    fun icon(): String? = null
 }

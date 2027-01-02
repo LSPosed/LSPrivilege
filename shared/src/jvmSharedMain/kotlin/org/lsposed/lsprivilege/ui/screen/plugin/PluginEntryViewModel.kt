@@ -118,7 +118,7 @@ internal class PluginEntryViewModel : ViewModel() {
         val previous = request
         val retained = next.choices.mapIndexedNotNull { index, choice ->
             val previousIndex = previous?.choices?.indexOfFirst {
-                it.caller.exactRef == choice.caller.exactRef && it.contractKind == choice.contractKind && it.contractId == choice.contractId
+                it.caller.exactRef.module.plugin == choice.caller.exactRef.module.plugin && it.contractKind == choice.contractKind && it.contractId == choice.contractId
             } ?: -1
             val selected = drafts[previousIndex] ?: choice.selected?.takeIf { choice.selectionUnavailableReason == null }
             choice.candidates.find { it.exactRef == selected?.exactRef }?.let { index to it }

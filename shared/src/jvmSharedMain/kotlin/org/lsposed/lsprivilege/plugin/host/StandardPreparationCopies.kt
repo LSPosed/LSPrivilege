@@ -13,7 +13,6 @@ import org.lsposed.lsprivilege.plugin.host.distribution.*
 internal data class StandardBundleCopy(val id: String, val sha256: String, val size: Long, val childRoot: Path,
     val location: String,
     val moduleId: String = "main",
-    val releaseArchiveSha256: String = "",
     val description: PluginDescription? = null,
     val module: PluginModuleDescription? = null,
 ) {
@@ -40,7 +39,7 @@ internal fun copyStandardPreparationInputs(
     storeRoot: Path, input: StandardPreparationInput, destination: Path, register: (StandardBundleCopy) -> Unit,
 ) {
     capturedMaterialFeatures(input).forEach { feature ->
-        val expected = storeRoot.resolve("distributions/${feature.installation.archiveSha256}/archive.zip").toAbsolutePath().normalize()
+        val expected = storeRoot.resolve("distributions/${feature.archiveSha256}/archive.zip").toAbsolutePath().normalize()
         require(feature.archive.toAbsolutePath().normalize() == expected) { "Captured archive belongs to a different store" }
     }
     copyCapturedPreparationInputs(input, destination, register)
@@ -54,7 +53,7 @@ internal fun copyCapturedPreparationInputs(
     val features = capturedMaterialFeatures(input)
     val archives = destination.resolve("archives")
     Files.createDirectory(archives)
-    val copies = features.groupBy { it.installation.archiveSha256 }.mapValues { (sha, group) ->
+    val copies = features.groupBy { it.archiveSha256 }.mapValues { (sha, group) ->
         require(group.map { it.archiveLength }.distinct().size == 1) { "Conflicting captured archive lengths" }
         val expected = group.first().archive.toAbsolutePath().normalize()
         require(group.all { it.archive.toAbsolutePath().normalize() == expected }) { "Conflicting captured archive sources" }
@@ -63,7 +62,8 @@ internal fun copyCapturedPreparationInputs(
         Files.copy(expected, copy)
         verifyPreparationFile(copy, group.first().archiveLength, sha)
         group.forEach { feature ->
-            val original = distributionReleaseContent(copy, feature.installation.release)
+            val relativePath = feature.bundles.map { it.relativePath }.distinct().single()
+            val original = distributionReleaseContent(copy, feature.installation.release, relativePath)
             require(original.contentEquals(feature.featureJson)) { "Captured plugin.conf bytes changed: ${feature.installation}" }
         }
         check(copy.toFile().setReadOnly()) { "Cannot make preparation archive read-only" }
@@ -78,12 +78,12 @@ internal fun copyCapturedPreparationInputs(
         require(aliases.all { it.second.size == bundle.size }) { "Conflicting captured bundle lengths" }
         val child = StandardBundleCopy(bundle.id, bundle.sha256, bundle.size, children.resolve("bundle-$index"),
             location = bundle.location,
-            moduleId = bundle.module.id, releaseArchiveSha256 = bundle.releaseArchiveSha256,
+            moduleId = bundle.module.id,
             description = bundle.description, module = bundle.module)
         register(child) // Record the whole child before any creation, including materializer partial outputs.
         Files.createDirectory(child.childRoot)
         Files.createDirectory(child.source.parent)
-        ZipFile(copies.getValue(feature.installation.archiveSha256).toFile()).use { archive ->
+        ZipFile(copies.getValue(feature.archiveSha256).toFile()).use { archive ->
             val entry = requireNotNull(archive.getEntry(bundle.relativePath)) { "Captured bundle entry is missing: ${bundle.relativePath}" }
             require(!entry.isDirectory)
             archive.getInputStream(entry).use { source ->
@@ -110,16 +110,11 @@ internal fun capturedMaterialFeatures(features: List<StandardPreparationFeature>
             bundle.description.dependencies.filter { dependency ->
                 bundle.module.id in dependency.getValue("sourceModules").jsonArray.map { it.jsonPrimitive.content }
             }.forEach { dependency ->
-                val release = dependency.getValue("release").jsonObject
-                val sha = dependency.getValue("artifactSha256").jsonPrimitive.content
+                val identity = pluginIdentityFromConf(dependency.getValue("identity").jsonObject, "captured code dependency")
                 val modules = dependency.getValue("modules").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }.toSet()
-                val matches = features.filter { target -> target.installation.release.let { value ->
-                    value.groupId == release.getValue("group").jsonPrimitive.content &&
-                        value.artifactId == release.getValue("artifact").jsonPrimitive.content &&
-                        value.version == release.getValue("version").jsonPrimitive.content &&
-                        value.variant == release.getValue("variant").jsonPrimitive.content
-                } && target.bundles.any { it.sha256 == sha && it.module.id in modules } }
-                require(matches.flatMap { it.bundles.filter { it.sha256 == sha }.map { it.module.id } }.toSet().containsAll(modules)) {
+                val matches = features.filter { target -> target.installation.release == identity &&
+                    target.bundles.any { it.module.id in modules } }
+                require(matches.flatMap { it.bundles.map { it.module.id } }.toSet().containsAll(modules)) {
                     "Exact captured dependency material is missing: $dependency"
                 }
                 matches.forEach { visit(it.installation) }
@@ -218,7 +213,7 @@ internal fun materializeReleaseContents(
     val result = linkedMapOf<String, StandardBundleContent>()
     val releases = copies.groupBy { copy ->
         val release = requireNotNull(copy.description).release
-        listOf(copy.releaseArchiveSha256, release.group, release.artifact, release.version, release.variant)
+        release
     }
     releases.values.forEach { releaseCopies ->
         val contents = releaseCopies.map { perModule.getValue(it.location) }

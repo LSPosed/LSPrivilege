@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import org.lsposed.lsprivilege.plugin.api.Container
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
@@ -27,7 +29,7 @@ internal val planType = ResourceType.of<DiagnosePlanDocument>(
 )
 
 @Contribution(name = "Diagnostics", description = "Check the plugin runtime and services.")
-class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
+class DiagnoseAttackDefinition :
     AttackDefinition<DiagnoseRequest, DiagnoseReport> {
     init {
         System.getProperties().computeIfPresent("lsprivilege.diagnose.backend.constructed") { _, value ->
@@ -36,9 +38,9 @@ class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
     }
     override val id = "org.lsposed.lsprivilege.firstparty.diagnose"
     override val name: String
-        @Composable get() = DiagnoseInfo.localizedText(pluginContext, "backendName") ?: "Diagnostics"
+        @Composable get() = DiagnoseInfo.localizedText("backendName") ?: "Diagnostics"
     override val description: String
-        @Composable get() = DiagnoseInfo.localizedText(pluginContext, "backendDescription") ?: "Check the plugin runtime and services."
+        @Composable get() = DiagnoseInfo.localizedText("backendDescription") ?: "Check the plugin runtime and services."
     @field:Container.Ignore override val status = MutableStateFlow(AttackStatus())
     private var selected: ResourceRef<DiagnosePlanDocument>? = null
     @field:Container.Ignore val label = mutableStateOf("Diagnose")
@@ -70,9 +72,9 @@ class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
 
     suspend fun createPlan() = preparationLock.withLock {
         val point = ExtensionPointName("diagnose.planProviders", DiagnosePlanProviderContract::class.java)
-        val reference = pluginContext.extensions.references(point).single()
-        val definition = pluginContext.extensions.extensions(point).single()
-        val provider = definition.open(pluginContext)
+        val reference = PluginEnv.context.extensions.references(point).single()
+        val definition = PluginEnv.context.extensions.extensions(point).single()
+        val provider = definition.open()
         val value = try {
             var published: DiagnosePlanDocument? = null
             provider.prepare(object : org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProviderScope<DiagnosePlanDocument> {
@@ -85,7 +87,7 @@ class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
         } finally {
             (provider as? AutoCloseable)?.close()
         }
-        val saved = pluginContext.resourceLibrary.create(planType,
+        val saved = PluginEnv.context.resourceLibrary.create(planType,
             org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value, provider = reference))
         check(saved is org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.Committed) { "Diagnose plan save failed: $saved" }
         withContext(Dispatchers.Main.immediate) {
@@ -99,7 +101,7 @@ class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
         val reference = withContext(Dispatchers.Main.immediate) {
             selected ?: throw AttackInputException("Create a plan before running Diagnose")
         }
-        val value = when (val result = pluginContext.resourceLibrary.read(planType, reference, reference.revision)) {
+        val value = when (val result = PluginEnv.context.resourceLibrary.read(planType, reference, reference.revision)) {
             is ResourceReadResult.Value -> result.value
             else -> throw AttackInputException("The selected Diagnose plan could not be read: $result")
         }
@@ -149,14 +151,14 @@ class DiagnoseAttackDefinition(private val pluginContext: PluginContext) :
         check(pid != appPid) { "Attack must execute in the Container worker" }
         check(javaClass.getDeclaredField("report").get(this) == null) { "Container.Ignore UI state reached the worker" }
         prepareApp()
-        val result = pluginContext.operations.resolve<DiagnoseOperation>().run(param)
+        val result = PluginEnv.context.operations.resolve<DiagnoseOperation>().run(param)
         publishReport(result, pid)
         return result
     }
 
     @Container.Callback
     suspend fun prepareApp() {
-        withContext(Dispatchers.IO) { DiagnoseContextServices.prepareApp(pluginContext) }
+        withContext(Dispatchers.IO) { DiagnoseContextServices.prepareApp(PluginEnv.context) }
     }
 
     @Container.Callback

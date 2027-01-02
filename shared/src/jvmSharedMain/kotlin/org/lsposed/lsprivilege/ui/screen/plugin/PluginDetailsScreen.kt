@@ -104,7 +104,7 @@ fun PluginDetailsScreen(pluginKey: String, onOpenRun: () -> Unit = {}) {
 @Composable
 private fun PluginDetailsInformation(plugin: ManagedPluginUi) {
     val fields = listOf(
-        PluginInformationField(stringResource(Res.string.plugin_header_id), plugin.identity.release.artifactId),
+        PluginInformationField(stringResource(Res.string.plugin_header_id), plugin.identity.release.id),
         PluginInformationField(stringResource(Res.string.plugin_package), plugin.coordinate),
         PluginInformationField(stringResource(Res.string.plugin_header_name), plugin.name),
         PluginInformationField(stringResource(Res.string.plugin_version), plugin.versionName),
@@ -146,7 +146,7 @@ private fun PluginDetailsInformation(plugin: ManagedPluginUi) {
     PluginInformationRows {
         PluginInformationDisclosure(stringResource(Res.string.plugin_technical_details), Modifier.testTag("plugin.details.technical")) {
             PluginInformationContent {
-                PluginInformationText(stringResource(Res.string.plugin_exact_version) + ": " + plugin.identity.release.version)
+                PluginInformationText(stringResource(Res.string.plugin_exact_version) + ": " + plugin.identity.release.versionCode)
                 PluginInformationText(stringResource(Res.string.plugin_modules) + ": " + plugin.modules.joinToString(", "))
                 androidx.compose.foundation.text.selection.SelectionContainer { PluginInformationText(plugin.key, secondary = true) }
             }

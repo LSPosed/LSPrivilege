@@ -150,6 +150,21 @@ internal class PluginSettingsOwner(
     private val storeFactory: (Path, CoroutineScope) -> DataStore<Preferences>,
 ) {
 
+    internal fun lazyStandardBinding(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity,
+        hostDomainId: String): PluginSettingsBinding {
+        val directory = PluginDataDomainPaths.settingsDirectory(root, PluginDataDomainPaths.scopeId(hostDomainId, module))
+            .toAbsolutePath().normalize()
+        createNoFollowDirectories(root, root.toAbsolutePath().normalize().relativize(directory))
+        val path = directory.resolve(SETTINGS_FILE)
+        val store = object : DataStore<Preferences> {
+            private val delegate by lazy { standardBinding(module, hostDomainId).store }
+            override val data = kotlinx.coroutines.flow.flow { delegate.data.collect { emit(it) } }
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+                delegate.updateData(transform)
+        }
+        return PluginSettingsBinding(store, path)
+    }
+
     /** Process infrastructure only: cached stores retain paths and scopes, never a caller graph. */
     fun standard(module: org.lsposed.lsprivilege.plugin.api.ModuleIdentity, hostDomainId: String): DataStore<Preferences> =
         standardBinding(module, hostDomainId).store
@@ -344,18 +359,20 @@ internal class PluginStorageImpl(
     @field:androidx.annotation.Keep private val retainedContent: Any? = null,
     private val frozenRoots: PluginStorageRoots? = null,
 ) : PluginStorage, AutoCloseable {
-    private val relativeData = Paths.get("data", coordinate.groupId, coordinate.pluginId, moduleId)
+    private val relativeData = Paths.get("data", coordinate.authorPackage, coordinate.groupPackage, coordinate.id, moduleId)
     private val relativeCache = Paths.get(
         "cache",
-        coordinate.groupId,
-        coordinate.pluginId,
+        coordinate.authorPackage,
+        coordinate.groupPackage,
+        coordinate.id,
         contentIdentity,
         moduleId,
     )
     private val relativeTemporary = Paths.get(
         "temporary",
-        coordinate.groupId,
-        coordinate.pluginId,
+        coordinate.authorPackage,
+        coordinate.groupPackage,
+        coordinate.id,
         contentIdentity,
         moduleId,
         UUID.randomUUID().toString(),

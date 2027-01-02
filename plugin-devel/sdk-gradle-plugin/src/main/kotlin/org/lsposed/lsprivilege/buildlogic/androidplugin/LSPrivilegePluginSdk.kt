@@ -18,14 +18,10 @@ import org.jetbrains.kotlin.konan.target.KonanTarget
 import javax.inject.Inject
 
 abstract class LSPrivilegePluginExtension @Inject constructor(private val project: Project) {
-    // Gradle and plugin publication share these values; no second identity is stored.
-    var group: String
-        get() = project.group.toString()
-        set(value) { project.group = value }
+    var authorPackage: String = ""
+    var groupPackage: String = ""
     var id: String = project.name
-    var version: String
-        get() = project.version.toString()
-        set(value) { project.version = value }
+    var versionCode: Long? = null
 
     val data = AndroidDataDeclaration()
     fun data(action: org.gradle.api.Action<AndroidDataDeclaration>) { action.execute(data) }
@@ -104,7 +100,7 @@ class LSPrivilegePluginSdk @Inject constructor(
             include("META-INF/services/org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar")
         }
         tasks.withType(KotlinJvmCompile::class.java).configureEach {
-            compilerOptions.freeCompilerArgs.addAll("-Xcontext-parameters", "-Xexplicit-context-arguments")
+            compilerOptions.freeCompilerArgs.add("-Xexplicit-context-arguments")
             dependsOn(factoryCompilerPlugin)
             inputs.file(factoryCompilerPluginPath).withPropertyName("lsprivilegeFactoryCompilerPlugin")
                 .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.NONE)
@@ -119,13 +115,21 @@ class LSPrivilegePluginSdk @Inject constructor(
         val extension = extensions.create("lsprivilegePlugin", LSPrivilegePluginExtension::class.java, project)
         val publication = extensions.getByType(PublishingExtension::class.java).publications
             .named("kotlinMultiplatform", MavenPublication::class.java)
-        val coordinates = providers.provider {
-            require(extension.group.matches(Regex("[A-Za-z][A-Za-z0-9_.-]{0,127}") ) &&
-                extension.id.matches(Regex("[A-Za-z][A-Za-z0-9_.-]{0,127}") ) &&
-                extension.version.isNotBlank() && extension.version.none(Char::isWhitespace) && extension.version != "unspecified") {
-                "Set a valid release group, id and version in lsprivilegePlugin"
+        val identityInput = providers.provider {
+            fun packageName(value: String) = value.split('.').all { it.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")) }
+            require(packageName(extension.authorPackage) && packageName(extension.groupPackage) &&
+                extension.id.matches(Regex("[A-Za-z][A-Za-z0-9_.-]{0,127}")) && extension.versionCode != null) {
+                "Set independent authorPackage, groupPackage, id and Long versionCode in lsprivilegePlugin"
             }
-            Triple(extension.group, extension.id, extension.version)
+            mapOf("authorPackage" to extension.authorPackage, "groupPackage" to extension.groupPackage,
+                "id" to extension.id, "versionCode" to requireNotNull(extension.versionCode))
+        }
+        // Standard Maven coordinates locate artifacts; they do not define runtime plugin identity.
+        val coordinates = providers.provider {
+            identityInput.get()
+            Triple(project.group.toString(), extension.id, project.version.toString()).also {
+                require(it.first != "unspecified" && it.third != "unspecified") { "Configure standard Gradle publication coordinates" }
+            }
         }
         val referencePublications = arrayListOf<Triple<MavenPublication, String, org.gradle.api.provider.Provider<String>>>()
         afterEvaluate {
@@ -220,18 +224,13 @@ class LSPrivilegePluginSdk @Inject constructor(
                         "buildPath" to project.gradle.buildPath,
                         "projectPath" to project.path,
                         "variant" to targetVariant.get(),
+                        "identity" to identityInput.get(),
                     ))
                 })
                 outputDirectory.set(layout.buildDirectory.dir("generated/$targetName-plugin-content"))
             }
-            val releaseModelJson = providers.provider {
-                val (group, artifact, version) = coordinates.get()
-                com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(mapOf(
-                    "group" to group,
-                    "artifact" to artifact,
-                    "version" to version,
-                    "variant" to targetVariant.get(),
-                ))
+            val identityModelJson = providers.provider {
+                com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(identityInput.get())
             }
             val moduleModelJson = providers.provider {
                 val modules = linkedMapOf<String, Map<String, Any>>()
@@ -254,7 +253,7 @@ class LSPrivilegePluginSdk @Inject constructor(
                         )
                     } else {
                         modules[id] = old + mapOf(
-                            "codeRoots" to (old["codeRoots"] as List<String> + module.roots).map(::canonicalAndroidCodeRoot),
+                            "codeRoots" to ((old["codeRoots"] as List<*>).map { it as String } + module.roots).map(::canonicalAndroidCodeRoot),
                             "codeRootsExplicit" to ((old["codeRootsExplicit"] as Boolean) || module.roots.isNotEmpty()),
                             "contentIds" to module.contentIds.toList(),
                             "nativePaths" to module.nativePaths.toList(),
@@ -269,6 +268,17 @@ class LSPrivilegePluginSdk @Inject constructor(
                     members,
                 )
             }
+            val environmentSources = tasks.register("generate${targetName.replaceFirstChar(Char::uppercase)}PluginEnvironment", PluginEnvironmentSourceTask::class.java) {
+                authorPackage.set(providers.provider { extension.authorPackage })
+                groupPackage.set(providers.provider { extension.groupPackage })
+                plugin.set(coordinates.map { it.second })
+                modulesJson.set(moduleModelJson)
+                outputDirectory.set(layout.buildDirectory.dir("generated/$targetName-plugin-environment"))
+            }
+            extensions.getByType(org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension::class.java)
+                .sourceSets.named("${targetName}Main") {
+                    kotlin.srcDir(environmentSources.flatMap { it.outputDirectory })
+                }
             val hostApiModelJson = providers.provider {
                 hostApiInput(
                     configurations.getByName(compileConfigurationName.get()),
@@ -287,7 +297,7 @@ class LSPrivilegePluginSdk @Inject constructor(
             val references = tasks.register("${taskPrefix}References", OperationReferenceTask::class.java) {
                 producer.set(bundleFile)
                 modulesJson.set(moduleModelJson)
-                releaseJson.set(releaseModelJson)
+                identityJson.set(identityModelJson)
                 api.set(layout.buildDirectory.file("outputs/$targetName-plugin/references/api.jar"))
                 compileOnly.set(layout.buildDirectory.file("outputs/$targetName-plugin/references/compile-only.jar"))
             }
@@ -327,9 +337,9 @@ class LSPrivilegePluginSdk @Inject constructor(
                     (it as KotlinJvmCompile).compilerOptions.jvmTarget
                 }.map { it.target.toInt() })
                 dataJson.set(providers.provider { extension.data.json() })
-                presentationJson.set(providers.provider { extension.presentation.json() })
+                presentationJson.set(providers.provider { extension.presentation.json(requireNotNull(extension.versionCode)) })
                 this.modulesJson.set(moduleModelJson)
-                releaseJson.set(releaseModelJson)
+                identityJson.set(identityModelJson)
                 pluginDependencyCandidatesJson.set(dependencyModelJson)
                 hostApiJson.set(hostApiModelJson)
                 this.resolvedCompileArtifacts.from(resolvedCompileArtifacts)
@@ -412,6 +422,7 @@ class LSPrivilegePluginSdk @Inject constructor(
             }
             val distribution = tasks.register("${taskPrefix}Distribution", Zip::class.java) {
                 dependsOn(android, members)
+                inputs.property("pluginMaterialPaths", bundleArtifacts.map { artifacts -> artifacts.map { it.path } })
                 from(bundleArtifacts.map { artifacts -> artifacts.map { it.file } }) {
                     eachFile {
                         path = bundleArtifacts.get().single { it.file.canonicalFile == file.canonicalFile }.path

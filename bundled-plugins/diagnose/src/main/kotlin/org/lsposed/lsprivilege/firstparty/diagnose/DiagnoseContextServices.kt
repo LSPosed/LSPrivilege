@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import java.nio.charset.StandardCharsets
@@ -27,10 +29,10 @@ internal object DiagnoseContextServices {
 
     private val resourceType = org.lsposed.lsprivilege.plugin.api.ResourceType.of<String>("diagnose.frozen.resource")
 
-    suspend fun resourceCount(context: PluginContext): Int = context.resourceLibrary.query(resourceType).size
+    suspend fun resourceCount(context: PluginContext): Int = PluginEnv.context.resourceLibrary.query(resourceType).size
 
     suspend fun resourceRoundTrip(context: PluginContext, value: String) {
-        val library = context.resourceLibrary
+        val library = PluginEnv.context.resourceLibrary
         val result = library.create(resourceType, org.lsposed.lsprivilege.plugin.api.ResourceCreateRequest(value))
             as org.lsposed.lsprivilege.plugin.api.ResourceMutationResult.Committed
         val read = library.read(resourceType, result.record.ref, result.record.ref.revision)
@@ -39,16 +41,16 @@ internal object DiagnoseContextServices {
     }
 
     suspend fun artifactRoundTrip(context: PluginContext, value: String): Boolean {
-        val result = context.artifacts.ingest(ARTIFACT_KIND, "Frozen caller marker", "text/plain",
+        val result = PluginEnv.context.artifacts.ingest(ARTIFACT_KIND, "Frozen caller marker", "text/plain",
             ByteArrayPayload(value.encodeToByteArray()))
         val ref = (result as? ArtifactIngestResult.Committed)?.ref
             ?: error("Diagnose artifact ingest failed: $result")
-        return context.artifacts.open(ref).use(::readUtf8) == value
+        return PluginEnv.context.artifacts.open(ref).use(::readUtf8) == value
     }
 
     suspend fun cancelledArtifactImport(context: PluginContext): Boolean = supervisorScope {
         val kind = "diagnose.cancelled.import"
-        val before = context.artifacts.observe(kind).first()
+        val before = PluginEnv.context.artifacts.observe(kind).first()
         var reads = 0
         var closed = false
         var cancellationObserved = false
@@ -68,22 +70,22 @@ internal object DiagnoseContextServices {
                 }
             }
             try {
-                context.artifacts.ingest(kind, "Cancelled import", "application/octet-stream", payload)
+                PluginEnv.context.artifacts.ingest(kind, "Cancelled import", "application/octet-stream", payload)
             } catch (_: CancellationException) {
                 cancellationObserved = true
             }
         }
         import.join()
-        cancellationObserved && reads == 1 && closed && context.artifacts.observe(kind).first() == before
+        cancellationObserved && reads == 1 && closed && PluginEnv.context.artifacts.observe(kind).first() == before
     }
 
     suspend fun prepareApp(context: PluginContext) {
         Files.writeString(
-            context.storage.resolveData("app-context.marker"),
+            PluginEnv.module.storage.resolveData("app-context.marker"),
             APP_MARKER,
             StandardCharsets.UTF_8,
         )
-        val artifact = when (val result = context.artifacts.ingest(
+        val artifact = when (val result = PluginEnv.context.artifacts.ingest(
             kind = ARTIFACT_KIND,
             displayName = "Diagnose context marker",
             mediaType = "text/plain",
@@ -92,24 +94,24 @@ internal object DiagnoseContextServices {
             is ArtifactIngestResult.Committed -> result.ref
             is ArtifactIngestResult.Failed -> error("Diagnose artifact ingest failed: ${result.code}")
         }
-        context.settings.edit { preferences ->
+        PluginEnv.module.settings.edit { preferences ->
             preferences[appMarkerKey] = APP_MARKER
             preferences[artifactIdKey] = artifact.id
             preferences[artifactKindKey] = artifact.kind
             preferences[artifactDigestKey] = artifact.digest
         }
-        context.logger("diagnose.context.app").info("Diagnose App context services prepared")
+        PluginEnv.module.logger("diagnose.context.app").info("Diagnose App context services prepared")
     }
 
     suspend fun workerChecks(context: PluginContext): List<DiagnoseCheckResult> {
-        val packageFile = (context.files.open("diagnose.fixture") as? PluginFileOpenResult.Found)
+        val packageFile = (PluginEnv.context.files.open("diagnose.fixture") as? PluginFileOpenResult.Found)
             ?.source?.use(::readUtf8)?.trim()
-        val bundle = context.localization.openBundle("diagnose")
+        val bundle = PluginEnv.context.localization.openBundle("diagnose")
         val bundleText = (bundle as? PluginBundleOpenResult.Found)?.source?.use(::readUtf8)
         val marker = runCatching {
-            Files.readString(context.storage.resolveData("app-context.marker"), StandardCharsets.UTF_8)
+            Files.readString(PluginEnv.module.storage.resolveData("app-context.marker"), StandardCharsets.UTF_8)
         }.getOrNull()
-        val settings = context.settings.data.first()
+        val settings = PluginEnv.module.settings.data.first()
         val settingsMarker = settings[appMarkerKey]
         val artifactRef = runCatching {
             ArtifactRef(
@@ -119,15 +121,15 @@ internal object DiagnoseContextServices {
             )
         }.getOrNull()
         val artifactMarker = artifactRef?.let { ref ->
-            runCatching { context.artifacts.open(ref).use(::readUtf8) }.getOrNull()
+            runCatching { PluginEnv.context.artifacts.open(ref).use(::readUtf8) }.getOrNull()
         }
-        val cache = context.storage.resolveCache("worker-context.marker")
-        val temporary = context.storage.resolveTemporary("worker-context.marker")
+        val cache = PluginEnv.module.storage.resolveCache("worker-context.marker")
+        val temporary = PluginEnv.module.storage.resolveTemporary("worker-context.marker")
         Files.writeString(cache, WORKER_MARKER, StandardCharsets.UTF_8)
         Files.writeString(temporary, WORKER_MARKER, StandardCharsets.UTF_8)
-        context.logger("diagnose.context.worker").info(
+        PluginEnv.module.logger("diagnose.context.worker").info(
             "Diagnose worker context services verified for locale {}",
-            context.localization.locale.value,
+            PluginEnv.context.localization.locale.value,
         )
         return listOf(
             DiagnoseCheckResult(

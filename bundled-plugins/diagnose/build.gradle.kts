@@ -33,6 +33,28 @@ kotlin {
 }
 val androidComponents = extensions.getByType<KotlinMultiplatformAndroidComponentsExtension>()
 
+val moduleProbeClasses = tasks.register<JavaCompile>("compileModuleProbe") {
+    source(layout.projectDirectory.dir("src/moduleProbe/java"))
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir("classes/module-probe"))
+    javaCompiler.set(javaToolchains.compilerFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+    options.release.set(17)
+}
+val moduleProbeJar = tasks.register<Jar>("packageModuleProbe") {
+    from(moduleProbeClasses.flatMap { it.destinationDirectory })
+    archiveFileName.set("diagnose-module-probe.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("generated/module-probe/resources/libs"))
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+val moduleProbeResources = objects.directoryProperty().apply {
+    set(layout.dir(moduleProbeJar.map { it.destinationDirectory.get().asFile.parentFile }))
+}
+androidComponents.onVariants { variant ->
+    variant.sources.resources?.addGeneratedSourceDirectory(moduleProbeJar) { moduleProbeResources }
+}
+kotlin.sourceSets.getByName("jvmMain").resources.srcDir(files(moduleProbeResources).builtBy(moduleProbeJar))
+
 fun privateJavaCpp(name: String, release: String) = configurations.create(name) {
     isCanBeConsumed = false
     isTransitive = false
@@ -86,12 +108,16 @@ dependencies {
     add("androidHostTestRuntimeOnly", project(":bundled-plugins:diagnose-plan-provider"))
 }
 
+group = "org.lsposed.lsprivilege.firstparty"
+version = "1.0.0"
+
 lsprivilegePlugin {
-    group = "org.lsposed.lsprivilege.firstparty"
+    authorPackage = "org.lsposed"
+    groupPackage = "org.lsposed.lsprivilege.firstparty"
     id = "diagnose"
-    version = "1.0.0"
+    versionCode = rootProject.extra["repositoryVersionCode"] as Long
     presentation {
-        versionCode = rootProject.extra["repositoryVersionCode"] as Long
+        versionName = "1.0.0"
         author = "LSPrivilege contributors"
         displayName = "Diagnose"
         description = "Checks the installed plugin Host and its available services."
@@ -110,6 +136,9 @@ lsprivilegePlugin {
     }
     module("diagnose.data") {
         content("diagnose.fixture")
+    }
+    module("diagnose.environment") {
+        codeRoot("libs/diagnose-module-probe.jar")
     }
 }
 
@@ -142,7 +171,13 @@ val versionTwoJvm = tasks.register<Jar>("diagnoseVersionTwoJar") {
 val versionTwoAndroid = tasks.register<AndroidDexBundleTask>("diagnoseVersionTwoBundle") {
     jvmBundle.set(versionTwoJvm.flatMap { it.archiveFile })
     dataJson.set(primaryAndroid.flatMap { it.dataJson })
-    presentationJson.set(primaryAndroid.flatMap { it.presentationJson })
+    presentationJson.set(primaryAndroid.flatMap { it.presentationJson }.map { source ->
+        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
+        val presentation = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ObjectNode
+        presentation.put("versionCode", presentation.get("versionCode").asLong() + 1L)
+        presentation.put("versionName", "2.0.0")
+        mapper.writeValueAsString(presentation)
+    })
     modulesJson.set(primaryAndroid.flatMap { it.modulesJson }.map { source ->
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         val modules = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ArrayNode
@@ -153,10 +188,10 @@ val versionTwoAndroid = tasks.register<AndroidDexBundleTask>("diagnoseVersionTwo
         main.put("codeRootsExplicit", true)
         mapper.writeValueAsString(modules)
     })
-    releaseJson.set(primaryAndroid.flatMap { it.releaseJson }.map { source ->
+    identityJson.set(primaryAndroid.flatMap { it.identityJson }.map { source ->
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         val release = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ObjectNode
-        release.put("version", "2.0.0")
+        release.put("versionCode", release.get("versionCode").asLong() + 1L)
         mapper.writeValueAsString(release)
     })
     pluginDependencyCandidatesJson.set(primaryAndroid.flatMap { it.pluginDependencyCandidatesJson })
@@ -175,8 +210,9 @@ val versionTwoAndroid = tasks.register<AndroidDexBundleTask>("diagnoseVersionTwo
     androidBundle.set(layout.buildDirectory.file("outputs/android-plugin/diagnose-2.0.0-android.jar"))
 }
 val versionTwoDistribution = tasks.register<Zip>("diagnoseVersionTwoDistribution") {
+    inputs.property("pluginMaterialPath", versionTwoAndroid.flatMap { it.androidBundle }.map { org.lsposed.lsprivilege.buildlogic.androidplugin.PluginBundleBuilder.distributionPath(it.asFile) })
     from(versionTwoAndroid.flatMap { it.androidBundle }) {
-        into("org/lsposed/lsprivilege/firstparty/diagnose/2.0.0")
+        eachFile { path = org.lsposed.lsprivilege.buildlogic.androidplugin.PluginBundleBuilder.distributionPath(file) }
     }
     destinationDirectory.set(layout.buildDirectory.dir("outputs/android-plugin"))
     archiveFileName.set("diagnose-2.0.0-android.zip")
@@ -211,11 +247,10 @@ val dataOnlyAndroid = tasks.register<AndroidDexBundleTask>("diagnoseDataOnlyBund
     dataJson.set("""{"schemaVersion":1,"artifacts":[{"id":"diagnose.data-only","resource":"diagnose.data-only","kind":"diagnose.data-only","displayName":"Data-only Diagnose","mediaType":"text/plain"}],"resources":[{"id":"data-json","resource":"data-json","contract":"diagnose.data.json","displayName":"JSON data","mediaType":"application/json"},{"id":"unrelated-json","resource":"unrelated-json","contract":"diagnose.data.unrelated","displayName":"Unrelated JSON","mediaType":"application/json"},{"id":"rounded-json","resource":"rounded-json","contract":"diagnose.data.rounded","displayName":"Rounded JSON","mediaType":"application/json"}]}""")
     javaExecutable.set(primaryAndroid.flatMap { it.javaExecutable })
     modulesJson.set("""[{"id":"main","codeRoots":[],"codeRootsExplicit":true,"contentIds":[],"nativePaths":[]}]""")
-    releaseJson.set(primaryAndroid.flatMap { it.releaseJson }.map { source ->
+    identityJson.set(primaryAndroid.flatMap { it.identityJson }.map { source ->
         val mapper = com.fasterxml.jackson.databind.ObjectMapper()
         val release = mapper.readTree(source) as com.fasterxml.jackson.databind.node.ObjectNode
-        release.put("artifact", "diagnose-data")
-        release.put("version", "1.0.0")
+        release.put("id", "diagnose-data")
         mapper.writeValueAsString(release)
     })
     pluginDependencyCandidatesJson.set("""{"compileArtifacts":[],"androidBundles":[]}""")
@@ -228,8 +263,9 @@ val dataOnlyAndroid = tasks.register<AndroidDexBundleTask>("diagnoseDataOnlyBund
     androidBundle.set(layout.buildDirectory.file("diagnose-data-only/diagnose-data-1.0.0-android.jar"))
 }
 val dataOnlyDistribution = tasks.register<Zip>("diagnoseDataOnlyDistribution") {
+    inputs.property("pluginMaterialPath", dataOnlyAndroid.flatMap { it.androidBundle }.map { org.lsposed.lsprivilege.buildlogic.androidplugin.PluginBundleBuilder.distributionPath(it.asFile) })
     from(dataOnlyAndroid.flatMap { it.androidBundle }) {
-        into("org/lsposed/lsprivilege/firstparty/diagnose-data/1.0.0")
+        eachFile { path = org.lsposed.lsprivilege.buildlogic.androidplugin.PluginBundleBuilder.distributionPath(file) }
     }
     destinationDirectory.set(layout.buildDirectory.dir("outputs/android-plugin"))
     archiveFileName.set("diagnose-data-1.0.0-android.zip")

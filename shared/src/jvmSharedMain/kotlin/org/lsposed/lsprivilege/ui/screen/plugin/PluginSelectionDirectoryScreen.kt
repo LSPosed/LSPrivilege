@@ -61,6 +61,12 @@ fun PluginSelectionDirectoryScreen() {
     fun name(publication: PluginEntryPublication) =
         plugins.firstOrNull { it.identity == publication.exactRef.module.plugin }?.name ?: publication.pluginName
     val directory = model.directory
+    fun callerDisambiguation(caller: org.lsposed.lsprivilege.PluginEntryPlugin): String? {
+        val sameRelease = directory?.savedSelections.orEmpty().map { it.caller }.distinctBy { it.identity }
+            .filter { it.coordinate == caller.coordinate && it.versionName == caller.versionName }
+        if (sameRelease.size < 2) return null
+        return "${caller.identity.release.versionCode} · ${caller.identity.release.contractHash.take(12)}"
+    }
     kit.Page(
         topBar = { BackTopBar(stringResource(Res.string.plugin_choice_title), navigator::pop, actions = {
             if (!model.loading) TopBarAction(Icons.Filled.Refresh.material, stringResource(Res.string.plugin_choice_directory_refresh)) { model.refresh(owner) }
@@ -86,15 +92,16 @@ fun PluginSelectionDirectoryScreen() {
                         entries.forEach { (index, item) ->
                             ChoiceListItem(
                                 grouped = true,
-                                title = "${name(item.caller)} · ${item.caller.declarationId}",
-                                summary = "${item.caller.coordinate} · ${versionLabel(item.caller)}",
+                                title = plugins.firstOrNull { it.identity == item.caller.identity }?.name ?: item.caller.pluginName,
+                                summary = "${item.caller.coordinate} · ${item.caller.versionName} (${item.caller.versionCode ?: "—"})",
                                 detail = listOfNotNull(
                                     item.contractId,
-                                    candidateDisambiguation(item.caller, directory.savedSelections.map { it.caller }
-                                        .filter { it.declarationId == item.caller.declarationId }.distinctBy { it.exactRef }),
-                                    "${stringResource(Res.string.plugin_choice_implementation)}: ${name(item.implementation)} · ${versionLabel(item.implementation)}",
-                                    item.implementation.coordinate,
-                                    candidateDisambiguation(item.implementation, directory.savedSelections.map { it.implementation }.distinctBy { it.exactRef }),
+                                    callerDisambiguation(item.caller),
+                                    "${stringResource(Res.string.plugin_choice_implementation)}: " + item.implementations.joinToString("\n") { implementation ->
+                                        listOfNotNull("${name(implementation)} · ${versionLabel(implementation)}", implementation.coordinate,
+                                            candidateDisambiguation(implementation, directory.savedSelections.flatMap { it.implementations }
+                                                .distinctBy { it.exactRef })).joinToString("\n")
+                                    },
                                     item.unavailableReason?.let { "${stringResource(Res.string.plugin_choice_unavailable_saved)}: $it" },
                                 ).joinToString("\n"),
                                 modifier = Modifier.testTag("plugin.selection.saved.$index"),
@@ -139,7 +146,8 @@ internal fun PluginSelectionReadOnlyChoice(choice: PluginEntryChoice, domainId: 
     }
     PluginInformationGroup(choice.contractId, listOfNotNull(
         PluginInformationField(stringResource(Res.string.plugin_choice_scope_label), domainId),
-        PluginInformationField(stringResource(Res.string.plugin_choice_caller), identity(choice.caller)),
+        PluginInformationField(stringResource(Res.string.plugin_choice_caller),
+            "${plugins.firstOrNull { it.identity == choice.caller.exactRef.module.plugin }?.name ?: choice.caller.pluginName} · ${versionLabel(choice.caller)}\n${choice.caller.coordinate}"),
         choice.selected?.let { PluginInformationField(stringResource(Res.string.plugin_choice_implementation), identity(it)) },
         choice.selectionUnavailableReason?.let { PluginInformationField(stringResource(Res.string.plugin_choice_unavailable_saved), it) },
         choice.readOnlyReason?.let { PluginInformationField(stringResource(Res.string.plugin_choice_read_only), it) },

@@ -22,7 +22,7 @@ internal fun configureAndroidLibraryProducer(
     extension.sdkDirectory.convention(components.sdkComponents.sdkDirectory)
     components.finalizeDsl { dsl ->
         if (dsl.namespace.isNullOrBlank()) {
-            dsl.namespace = "${extension.group}.${extension.id}".split('.').joinToString(".") { segment ->
+            dsl.namespace = "${extension.authorPackage}.plugins.${extension.groupPackage}.${extension.id}".split('.').joinToString(".") { segment ->
                 segment.replace(Regex("[^A-Za-z0-9_]"), "_")
                     .let { if (it.firstOrNull()?.isDigit() == true) "_$it" else it }
             }

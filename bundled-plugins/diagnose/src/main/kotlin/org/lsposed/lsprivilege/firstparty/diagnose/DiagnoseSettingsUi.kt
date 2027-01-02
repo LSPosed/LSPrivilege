@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
@@ -35,15 +37,15 @@ import org.lsposed.lsprivilege.plugin.api.PluginContext
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.pluginui.PluginUi
 
 @Contribution(id = "diagnose.settings")
-class DiagnoseSettingsUi(private val context: PluginContext) : PluginUi {
+class DiagnoseSettingsUi : PluginUi {
     private val enabledKey = booleanPreferencesKey("diagnose.plugin-ui.enabled")
 
     override val title: String
-        get() = if (context.localization.locale.value.startsWith("zh")) "设置" else "Settings"
+        get() = if (PluginEnv.context.localization.locale.value.startsWith("zh")) "设置" else "Settings"
 
     @Composable
     override fun Content() {
-        val locale by context.localization.locale.collectAsState()
+        val locale by PluginEnv.context.localization.locale.collectAsState()
         val chinese = locale.startsWith("zh")
         val scope = rememberCoroutineScope()
         var enabled by remember { mutableStateOf<Boolean?>(null) }
@@ -51,9 +53,9 @@ class DiagnoseSettingsUi(private val context: PluginContext) : PluginUi {
         var saved by remember { mutableStateOf(false) }
         var failure by remember { mutableStateOf<String?>(null) }
 
-        LaunchedEffect(context) {
+        LaunchedEffect(PluginEnv.context) {
             try {
-                context.settings.data.collect { enabled = it[enabledKey] ?: false }
+                PluginEnv.module.settings.data.collect { enabled = it[enabledKey] ?: false }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -84,7 +86,7 @@ class DiagnoseSettingsUi(private val context: PluginContext) : PluginUi {
                                 saved = false
                                 failure = null
                                 try {
-                                    context.settings.edit { it[enabledKey] = value }
+                                    PluginEnv.module.settings.edit { it[enabledKey] = value }
                                     saved = true
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled

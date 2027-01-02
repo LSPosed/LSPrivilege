@@ -98,7 +98,7 @@ class AndroidPluginRepositoryTransportDeviceTest {
             )
             val installed = manager.installRepository(ticket, UrlConnectionPluginRepositoryTransport)
 
-            assertEquals(identity.installation, InstalledFeatureIdentity(installed.archiveSha256, installed.releases.single().identity))
+            assertEquals(identity.installation, InstalledFeatureIdentity( installed.releases.single().identity))
             assertTrue(manager.refreshManagement().activations.isEmpty())
             val snapshot = PluginManager(root).refreshManagement()
             val provenance = requireNotNull(snapshot.standardDistributions.single().source)

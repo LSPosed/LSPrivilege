@@ -39,13 +39,13 @@ class DiagnoseInstallationAssistantDeviceTest {
     }
 
     private fun identity(distribution: InstalledPluginDistribution, artifact: String = "diagnose") =
-        InstalledFeatureIdentity(distribution.archiveSha256, distribution.releases.single { it.identity.artifactId == artifact }.identity)
+        InstalledFeatureIdentity( distribution.releases.single { it.identity.id == artifact }.identity)
 
     private fun publication(distribution: InstalledPluginDistribution, identity: InstalledFeatureIdentity, id: String): StandardPublicationRef {
         val (bundle, declaration) = distribution.declarationCatalog.single { it.release == identity.release }.modules.flatMap { bundle ->
             (bundle.state as DeclarationCatalogState.Available).declarations.map { bundle to it }
         }.single { it.second.id == id && it.second.publication != null }
-        return StandardPublicationRef(identity, bundle.moduleId, bundle.bundle.sha256, declaration.kind, declaration.id,
+        return StandardPublicationRef(identity, bundle.moduleId, declaration.kind, declaration.id,
             requireNotNull(declaration.publication).publicationId)
     }
 
@@ -73,7 +73,7 @@ class DiagnoseInstallationAssistantDeviceTest {
             val caller = publication(old, callerId, "diagnose.custom-local")
             val extractor = publication(old, dependencyId, "diagnose.extractor")
             manager.putStandardDomain(StandardDomainRecord("rejected-package", ExecutionDomain.APP_UID, visible, caller,
-                selections = listOf(StandardCallerSelection(caller, "operation", "diagnose.extractor", extractor))), 0)
+                selections = listOf(StandardCallerSelection(caller.installation, "operation", "diagnose.extractor", extractor))), 0)
             val prepared = bootstrap.prepareCaller("rejected-package")
             runtime = prepared.runtime
             val retained = prepared.create(prepared.plan.caller.metadata.serviceType)
@@ -118,11 +118,11 @@ class DiagnoseInstallationAssistantDeviceTest {
             assertEquals(2, partial.size)
             assertTrue(partial.any { it.name != null && it.versionName == "1.0.0" && it.versionCode == null })
             assertTrue(partial.any { it.author == "LSPrivilege contributors" && it.versionCode != null })
-            assertTrue(ready().plugins.single { it.identity.release.artifactId == "diagnose" }.enabled)
+            assertTrue(ready().plugins.single { it.identity.release.id == "diagnose" }.enabled)
             manager.setFeatureGloballyEnabled(healthyId, false)
-            assertFalse(ready().plugins.single { it.identity.release.artifactId == "diagnose" }.enabled)
+            assertFalse(ready().plugins.single { it.identity.release.id == "diagnose" }.enabled)
             manager.setFeatureGloballyEnabled(healthyId, true)
-            assertTrue(ready().plugins.single { it.identity.release.artifactId == "diagnose" }.enabled)
+            assertTrue(ready().plugins.single { it.identity.release.id == "diagnose" }.enabled)
             assertTrue(Files.isRegularFile(rejectedDirectory.resolve("archive.zip")))
             assertEquals(listOf(healthy.archiveSha256), manager.distributionInventory().map { it.archiveSha256 })
             // A stale rejected row cannot delete an installation that has become valid again.
@@ -173,9 +173,8 @@ class DiagnoseInstallationAssistantDeviceTest {
             manager.setFeatureGloballyEnabled(oldId, true)
             val caller = publication(old, oldId, "diagnose.entry")
             val implementation = publication(old, oldId, "diagnose.version")
-            val selection = StandardCallerSelection(caller, "operation", "diagnose.version", implementation)
+            val selection = StandardCallerSelection(caller.installation, "operation", "diagnose.version", implementation)
             manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, setOf(oldId), caller,
-                mapOf(caller to kotlinx.serialization.json.JsonObject(mapOf("test" to kotlinx.serialization.json.JsonPrimitive(true)))),
                 listOf(selection)), 0)
             manager.putStandardDomain(StandardDomainRecord("independent", ExecutionDomain.APP_UID, setOf(oldId), caller,
                 selections = listOf(selection)), 0)
@@ -221,7 +220,6 @@ class DiagnoseInstallationAssistantDeviceTest {
                 assertEquals(setOf(target), updated.visibleFeatures)
                 assertNull(updated.caller)
                 assertTrue(updated.selections.isEmpty())
-                assertTrue(updated.configurations.isEmpty())
                 assertEquals(originalIndependent.revision,
                     (manager.standardDomain("independent") as StandardDomainDiagnostic.Valid).stored.revision)
                 assertEquals("0", System.getProperty(effects))
@@ -271,7 +269,7 @@ class DiagnoseInstallationAssistantDeviceTest {
                 assertTrue(manager.commitInstallation(restore).single().completed)
                 val implementation = publication(installed, unselected, "diagnose.extractor")
                 manager.putStandardDomain(StandardDomainRecord("saved-selection", ExecutionDomain.APP_UID,
-                    setOf(selected, unselected), caller, selections = listOf(StandardCallerSelection(caller,
+                    setOf(selected, unselected), caller, selections = listOf(StandardCallerSelection(caller.installation,
                         "operation", "diagnose.extractor", implementation))), 0)
                 PreparedPluginInstallation(listOf(manager.prepareInstallation(source(root, "diagnose-2.0.0-android.zip")))).use { next ->
                     val target = identity(next.inventory.single())

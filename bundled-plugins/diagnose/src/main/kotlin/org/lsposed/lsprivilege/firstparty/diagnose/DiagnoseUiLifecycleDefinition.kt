@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import org.lsposed.lsprivilege.plugin.api.Container
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -18,7 +20,7 @@ import org.lsposed.lsprivilege.plugin.api.PluginContext
 
 /** A harmless second definition for checking Host selection and page ownership. */
 @Contribution(id = "diagnose.ui-lifecycle", name = "UI lifecycle", description = "Check backend selection and page lifecycle.")
-class DiagnoseUiLifecycleDefinition(private val pluginContext: PluginContext) : AttackDefinition<Unit, Unit> {
+class DiagnoseUiLifecycleDefinition : AttackDefinition<Unit, Unit> {
     init {
         System.getProperties().computeIfPresent("lsprivilege.diagnose.backend.constructed") { _, value ->
             (value.toString().toInt() + 1).toString()
@@ -28,13 +30,13 @@ class DiagnoseUiLifecycleDefinition(private val pluginContext: PluginContext) : 
     override val name: String
         @Composable get() = when (System.getProperty("lsprivilege.diagnose.backend.nameFailure")) {
             "blank" -> ""
-            else -> DiagnoseInfo.localizedText(pluginContext, "lifecycleBackendName") ?: "UI lifecycle"
+            else -> DiagnoseInfo.localizedText("lifecycleBackendName") ?: "UI lifecycle"
         }
     override val description: String
-        @Composable get() = DiagnoseInfo.localizedText(pluginContext, "lifecycleBackendDescription") ?: "Check backend selection and page lifecycle."
+        @Composable get() = DiagnoseInfo.localizedText("lifecycleBackendDescription") ?: "Check backend selection and page lifecycle."
     @field:Container.Ignore override val status = MutableStateFlow(AttackStatus(
         AttackStatusKind.Unavailable,
-        title = DiagnoseInfo.text(pluginContext, "lifecycleNeedsConfiguration") ?: "Configure the lifecycle check",
+        title = DiagnoseInfo.text("lifecycleNeedsConfiguration") ?: "Configure the lifecycle check",
     ))
     @field:Container.Ignore val finished = mutableStateOf(false)
     var parameterReads = 0
@@ -52,7 +54,7 @@ class DiagnoseUiLifecycleDefinition(private val pluginContext: PluginContext) : 
     fun configure() {
         status.value = AttackStatus(
             AttackStatusKind.Available,
-            title = DiagnoseInfo.text(pluginContext, "lifecycleReady") ?: "Lifecycle check ready",
+            title = DiagnoseInfo.text("lifecycleReady") ?: "Lifecycle check ready",
         )
     }
 

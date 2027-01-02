@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
+import org.lsposed.lsprivilege.generated.author.m_org.m_lsposed.group.m_org.m_lsposed.m_lsprivilege.m_firstparty.plugin.m_diagnose.module.m_main.PluginEnv
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,18 +35,17 @@ import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.pluginui.PluginUi
 
 @Contribution(id = "diagnose.tools")
 class DiagnoseToolsUi(
-    private val context: PluginContext,
     private val operation: DiagnoseVersionOperation,
 ) : PluginUi {
     private var reads by mutableIntStateOf(0)
     private var result by mutableStateOf<String?>(null)
 
     override val title: String
-        get() = if (context.localization.locale.value.startsWith("zh")) "工具" else "Tools"
+        get() = if (PluginEnv.context.localization.locale.value.startsWith("zh")) "工具" else "Tools"
 
     @Composable
     override fun Content() {
-        val locale by context.localization.locale.collectAsState()
+        val locale by PluginEnv.context.localization.locale.collectAsState()
         val chinese = locale.startsWith("zh")
         val scope = rememberCoroutineScope()
         var reading by remember { mutableStateOf(false) }
@@ -57,11 +58,10 @@ class DiagnoseToolsUi(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (chinese) "捕获的插件版本" else "Captured plugin version", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "${context.plugin.release.groupId}:${context.plugin.release.artifactId}:${context.plugin.release.version}",
+                        "${PluginEnv.context.plugin.release.groupPackage}:${PluginEnv.context.plugin.release.id}:${PluginEnv.context.plugin.release.versionCode.toString()}",
                         modifier = Modifier.testTag("diagnose.tools.release"),
                     )
-                    Text(context.plugin.archiveSha256, modifier = Modifier.testTag("diagnose.tools.digest"))
-                    Text(context.configuration.toString(), modifier = Modifier.testTag("diagnose.tools.configuration"))
+                    Text(PluginEnv.context.plugin.release.toString(), modifier = Modifier.testTag("diagnose.tools.digest"))
                 }
             }
             Button(
@@ -101,7 +101,7 @@ class DiagnoseToolsUi(
     private suspend fun readCapturedPackage(): String = withContext(Dispatchers.IO) {
         val version = DiagnoseLateVersion.read()
         val operationSnapshot = operation.defaultSnapshot()
-        val file = context.files.open("diagnose.fixture")
+        val file = PluginEnv.context.files.open("diagnose.fixture")
         check(file is PluginFileOpenResult.Found) { "Captured Diagnose fixture is unavailable: $file" }
         val content = file.source.use { source ->
             val output = ByteArrayOutputStream()

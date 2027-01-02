@@ -87,9 +87,9 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             }
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
             val distribution = distributions.single { it.archiveSha256 == sha }
-            InstalledFeatureIdentity(sha, distribution.releases.single { it.identity.artifactId == artifact }.identity)
+            InstalledFeatureIdentity( distribution.releases.single { it.identity.id == artifact }.identity)
         }.toSet()
-        assertEquals(setOf("diagnose", "diagnose-plan-provider"), installations.map { it.release.artifactId }.toSet())
+        assertEquals(setOf("diagnose", "diagnose-plan-provider"), installations.map { it.release.id }.toSet())
         installations.forEach { manager.setFeatureGloballyEnabled(it, true) }
         manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, installations), 0)
 
@@ -238,9 +238,9 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             }
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
             val distribution = distributions.single { it.archiveSha256 == sha }
-            InstalledFeatureIdentity(sha, distribution.releases.single { it.identity.artifactId == artifact }.identity)
+            InstalledFeatureIdentity( distribution.releases.single { it.identity.id == artifact }.identity)
         }.toSet()
-        assertEquals(setOf("diagnose", "diagnose-plan-provider"), installations.map { it.release.artifactId }.toSet())
+        assertEquals(setOf("diagnose", "diagnose-plan-provider"), installations.map { it.release.id }.toSet())
         installations.forEach { manager.setFeatureGloballyEnabled(it, true) }
         manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, installations), 0)
 
