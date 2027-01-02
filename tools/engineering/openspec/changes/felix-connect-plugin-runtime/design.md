@@ -374,7 +374,7 @@ val result = container.execute { original.work(7) }
 
 <a id="attack-dialog"></a>
 
-**两个无参UI入口与执行弹窗（用户已批准设计，尚未实施）。** configurationUi 对应现有 `ConfigurationContent()`，留在执行页编辑本实例配置；attackUi 对应现有 `Content()`，执行时在 Host 的现有 component Dialog 内展示。两者仍是同一 App 原实例上的无参 Composable，本次不重命名方法、不增加 AttackUiScope、UI 参数包、自动 DI 或独立 UI contribution。Host 继续通过原 Container 执行 execute(T)，通过原 Callback 更新 App 实例；弹窗不成为执行 owner。
+**两个无参UI入口与执行弹窗（已实施，验证见 gl-luo.12）。** configurationUi 对应现有 `ConfigurationContent()`，留在执行页编辑本实例配置；attackUi 对应现有 `Content()`，执行时在 Host 的现有 component Dialog 内展示。两者仍是同一 App 原实例上的无参 Composable，本次不重命名方法、不增加 AttackUiScope、UI 参数包、自动 DI 或独立 UI contribution。Host 继续通过原 Container 执行 execute(T)，通过原 Callback 更新 App 实例；弹窗不成为执行 owner。
 
 **尺寸与布局。** 复用 ContentDialogMaterial／ContentDialogMiuix 及各自库的默认宽度、位置、窗口约束，不添加手机／平板宽高表、SDK 尺寸参数或页面专用 padding。Material 原生 AlertDialog 居中；Miuix 原生小窗口靠底部、大窗口居中，两主题动作与状态相同但不要求像素相同。日志、进度、输入与业务按钮均由插件布局，Host 不拆解 Composable、不强制业务按钮／确认区，也不在任意插件 LazyColumn 外无条件套滚动容器。插件内容在有限可用空间内安排滚动，键盘、短窗口及大字体下仍须能触达交互。两个 UI 可省略；Host 通用状态、错误与停止操作不依赖插件是否提供内容。
 
@@ -382,7 +382,7 @@ val result = container.execute { original.work(7) }
 
 **所有权边界。** Host 复用原运行状态判断可否关闭，终态显示期间继续持有本次 App definition 和展示所需引用；不能为了释放运行资源提前清空结果。Dialog 重组、主题／窗口变化不得启动、重复执行或取消任务。关闭终态弹窗仅结束本次展示，既有准备实例与冻结材料按原 owner 规则释放，不新增结果仓库或磁盘保留机制。用户按 Home、切换 App 或锁屏不属于 App 内收起，不尝试拦截；进程仍在时回来展示同一运行／终态，不额外承诺进程死亡后恢复运行。等待交互只在 attackUi 内呈现，不新增通知、后台提醒、重新打开管理层。作者业务状态仍由普通 Compose State／StateFlow 管理；Host 接收 R 并负责现有通用运行状态与错误；业务清理沿原 try/finally，不吞取消。
 
-**本差异实施与验收边界。** 后续原位迁移执行页内联 Content／旧 overlay 到上述 Dialog，保留执行页 ConfigurationContent；不保留两份执行 UI，不改 Container、Callback、实例构造或冻结协议。本轮只更新设计，不执行生产修改。后续只在真实 Diagnose 调用链核对：配置留页；运行及等待交互时返回／遮罩不能关闭；停止请求不提前允许关闭；成功／失败／取消后内容保留且可关闭；日志可滚动、交互可达；手机与大屏、Material／Miuix 复用组件约束；系统离开再回来不重启执行。只补受影响 UI 行为，不重跑已通过 Container/native/多版本矩阵；设计审查及示意预览不是实现或设备 PASS。
+**本差异实施与验收边界。** 后续原位迁移执行页内联 Content／旧 overlay 到上述 Dialog，保留执行页 ConfigurationContent；不保留两份执行 UI，不改 Container、Callback、实例构造或冻结协议。接线与旧内联执行 UI 替换已完成，实际验证范围与证据见 Beads `gl-luo.12`。验收只在真实 Diagnose 调用链核对：配置留页；运行及等待交互时返回／遮罩不能关闭；停止请求不提前允许关闭；成功／失败／取消后内容保留且可关闭；日志可滚动、交互可达；手机与大屏、Material／Miuix 复用组件约束；系统离开再回来不重启执行。只补受影响 UI 行为，不重跑已通过 Container/native/多版本矩阵；设计审查及示意预览不是实现或设备 PASS。
 
 **真实链与原位删层。** 当前AttackRuntimeHost.open先构造贡献再definition.open(context)，handle保存definition+session；execute调用session.execute后又session.onResult。目标沿原Host准备链仅持有选中的一个definition，状态订阅、Content、execute均使用它；Host内部open方法可以保留，不能将其改名当成作者open仍存在。删除session工厂及双对象回滚/关闭分支、独立Session实现、AttackUiScope接口及Host适配成员和相关API dump/keep/fixture；原handle、Container、取消、运行防重入、结果与日志链继续复用，不宣称能删整个AttackRuntimeHost。
 

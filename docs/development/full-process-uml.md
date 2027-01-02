@@ -25,14 +25,16 @@ Host 已移除 AttackSession／AttackUiScope 和作者 open，选中 definition 
 
 ```mermaid
 flowchart LR
-  UI[App definition / ConfigurationContent与Content] --> Param[Host Main读取一次executeParam]
+  UI[同一App definition] --> Config[ConfigurationContent留执行页]
+  UI --> Dialog[Content在现有双主题Dialog<br/>运行中不可关闭／终态保留可关闭]
+  UI --> Param[Host Main读取一次executeParam]
   Param --> Container[原Container / worker execute T]
   Container --> Transfer[原kRPC Transfer回调]
   Transfer --> UI
   Plugin[插件显式调用Provider] --> Save[原Resource create / 可选精确provider来源]
 ```
 
-App 主链、Container.Ignore 和 Provider 精确来源均已真实 Diagnose 通过，证据见 gl-luo.9。PluginEnv 源码已接通，本节旧证据不代表其新身份与冻结验证完成。
+App 主链、Container.Ignore 和 Provider 精确来源均已真实 Diagnose 通过，证据见 gl-luo.9。 执行 UI 已由内联阶段切换原位迁到应用根部的 component Dialog，Host 原状态控制关闭，停止只取消原 Job，不关闭展示实例、不改 Container 调用链。长内容只获得 Host 状态／错误与动作之外的剩余空间，插件自行滚动与布局；Miuix 内容槽给未显式选色的 Material Text 提供对应主题前景色。gl-luo.12 的真实 Diagnose AVD 验证覆盖双主题手机六场景、大屏 success 布局及 Miuix 补色／系统离开返回；不外推为任意插件布局、键盘或进程死亡恢复验证。PluginEnv 源码已接通，本节旧证据不代表其新身份与冻结验证完成。
 
 <a id="global-current-view"></a>
 
