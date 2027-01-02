@@ -1,7 +1,6 @@
 package org.lsposed.lsprivilege.plugin.host
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackInputException
@@ -183,6 +182,7 @@ class AttackRuntimeHandle<R> internal constructor(
     val outcomeState = mutableStateOf<R?>(null)
     val infrastructureFailureState = mutableStateOf<RunInfrastructureFailure?>(null)
     val inputFailureState = mutableStateOf<AttackInputException?>(null)
+    val cancelledState = mutableStateOf(false)
     val outcome: R? get() = outcomeState.value
     val infrastructureFailure: RunInfrastructureFailure? get() = infrastructureFailureState.value
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -234,6 +234,7 @@ class AttackRuntimeHandle<R> internal constructor(
             inputFailureState.value = failure
             completedPhase = if (captured) AttackPhase.InfrastructureFailure else AttackPhase.Idle
         } catch (cancelled: CancellationException) {
+            cancelledState.value = captured
             completedPhase = if (captured) AttackPhase.InfrastructureFailure else AttackPhase.Idle
             throw cancelled
         } catch (failure: Throwable) {
@@ -276,8 +277,15 @@ class AttackRuntimeHandle<R> internal constructor(
     fun description(): String = definition.description.ifBlank { entry.description }
 
     @Composable
-    fun Content() {
-        if (phase.collectAsState().value == AttackPhase.Idle) definition.ConfigurationContent() else definition.Content()
+    fun ConfigurationContent() = definition.ConfigurationContent()
+
+    @Composable
+    fun Content() = definition.Content()
+
+    /** Request the existing coroutine cancellation without releasing the displayed instance. */
+    fun requestStop() {
+        val active = withLifecycleLock { if (running || runRequested) listOfNotNull(job, executionJob) else emptyList() }
+        active.forEach { it.cancel() }
     }
 
     suspend fun closeAndJoin() = withContext(NonCancellable + Dispatchers.IO) { close() }

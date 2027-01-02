@@ -37,6 +37,7 @@ interface UiCompositionOwner {
     @Composable fun pluginRunState(): PluginRunUiState
     suspend fun selectAttack(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef): PluginAttackSelectionResult
     @Composable fun PluginRunPanel(onRunController: (PluginRunController) -> Unit)
+    @Composable fun PluginRunDialog()
 }
 
 val LocalUiCompositionOwner = staticCompositionLocalOf<UiCompositionOwner> {

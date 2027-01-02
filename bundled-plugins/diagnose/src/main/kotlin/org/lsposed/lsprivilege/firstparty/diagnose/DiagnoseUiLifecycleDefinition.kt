@@ -39,6 +39,9 @@ class DiagnoseUiLifecycleDefinition : AttackDefinition<Unit, Unit> {
         title = DiagnoseInfo.text("lifecycleNeedsConfiguration") ?: "Configure the lifecycle check",
     ))
     @field:Container.Ignore val finished = mutableStateOf(false)
+    private val dialogScenario = System.getProperty("lsprivilege.diagnose.dialogScenario").orEmpty()
+    @field:Container.Ignore private val confirmation = kotlinx.coroutines.CompletableDeferred<Unit>()
+    @field:Container.Ignore private val waiting = mutableStateOf(false)
     var parameterReads = 0
         private set
     var parameterThread = ""
@@ -73,15 +76,38 @@ class DiagnoseUiLifecycleDefinition : AttackDefinition<Unit, Unit> {
     }
 
     @Composable override fun Content() {
-        Text(if (finished.value) "Finished" else "Running", modifier = Modifier.testTag("diagnose.ui-lifecycle.result"))
+        if (dialogScenario.isEmpty()) {
+            Text(if (finished.value) "Finished" else "Running", modifier = Modifier.testTag("diagnose.ui-lifecycle.result"))
+        } else {
+            androidx.compose.foundation.layout.Column {
+                Text(if (finished.value) "Finished" else if (waiting.value) "Waiting for confirmation" else "Running",
+                    modifier = Modifier.testTag("diagnose.ui-lifecycle.result"))
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false).testTag("diagnose.dialog.logs")) {
+                    items(40) { Text("Diagnostic log $it") }
+                }
+                if (waiting.value && !confirmation.isCompleted) Button(
+                    modifier = Modifier.testTag("diagnose.dialog.continue"),
+                    onClick = { waiting.value = false; confirmation.complete(Unit) },
+                ) { Text("Continue") }
+            }
+        }
     }
 
     override suspend fun execute(param: Unit) {
         val pid = diagnoseProcessId()
         check(pid != appPid) { "Attack must execute in the Container worker" }
         check(javaClass.getDeclaredField("finished").get(this) == null) { "Container.Ignore UI state reached the worker" }
-        delay(3_000)
+        if (dialogScenario.isNotEmpty()) {
+            awaitConfirmation()
+            check(dialogScenario != "failure") { "Diagnose dialog failure" }
+        } else delay(3_000)
         complete(pid)
+    }
+
+    @Container.Callback
+    suspend fun awaitConfirmation() {
+        waiting.value = true
+        confirmation.await()
     }
 
     @Container.Callback

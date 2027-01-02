@@ -55,6 +55,7 @@ class LSPrivilegeApp : Application(), UiCompositionOwner {
     override suspend fun selectAttack(exactRef: org.lsposed.lsprivilege.plugin.api.ExactExtensionRef) = container.selectAttack(exactRef)
     @Composable override fun PluginRunPanel(onRunController: (PluginRunController) -> Unit) =
         container.PluginRunPanel(onRunController)
+    @Composable override fun PluginRunDialog() = container.PluginRunDialog()
 
     /** True only when this process owns the UI DataStores and composition root. */
     val hasUiContainer: Boolean

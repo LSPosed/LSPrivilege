@@ -13,6 +13,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.nio.file.Files
@@ -49,6 +53,173 @@ import org.lsposed.lsprivilege.ui.theme.LSPrivilegeAppTheme
 @RunWith(AndroidJUnit4::class)
 class DiagnoseAppContainerRunOwnerDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun diagnoseExecutionDialogKeepsInteractionAndTerminalContentInBothThemes() {
+        val application = compose.activity.applicationContext
+        val root = Files.createTempDirectory(application.noBackupFilesDir.toPath(), "diagnose-app-owner-").toRealPath().toFile()
+        val testAssets = application.assets
+        val context = object : ContextWrapper(application) {
+            override fun getApplicationContext(): Context = this
+            override fun registerComponentCallbacks(callback: android.content.ComponentCallbacks) = application.registerComponentCallbacks(callback)
+            override fun unregisterComponentCallbacks(callback: android.content.ComponentCallbacks) = application.unregisterComponentCallbacks(callback)
+            override fun getAssets() = testAssets
+            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
+            override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
+            override fun getCacheDir() = root.resolve("cache").apply { mkdirs() }
+            override fun getCodeCacheDir() = root.resolve("code-cache").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?) = root.resolve("external").resolve(type.orEmpty()).apply { mkdirs() }
+        }
+        val launches = AtomicInteger()
+        val workerLauncher = org.lsposed.lsprivilege.data.runhost.client.AndroidPluginRunLauncher(application)
+        var terminalGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        var terminalHeld = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val launcher = PluginRunLauncher { snapshot ->
+            launches.incrementAndGet()
+            val actual = workerLauncher.start(snapshot)
+            val gate = terminalGate
+            val held = terminalHeld
+            object : org.lsposed.lsprivilege.plugin.host.PluginRunHandle by actual {
+                override suspend fun await(): org.lsposed.lsprivilege.plugin.host.PluginRunTerminal = try {
+                    actual.await()
+                } finally {
+                    if (gate != null) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        held.complete(Unit)
+                        gate.await()
+                    }
+                }
+            }
+        }
+        val manager = PluginManager(context.noBackupFilesDir.toPath().resolve("plugin-runtime"))
+        AndroidPluginHostBootstrap(context, launcher).importBundled()
+        val installed = manager.managementSnapshot().standardPlugins.keys
+        val installations = listOf("diagnose", "diagnose-plan-provider").map { artifact ->
+            installed.single { it.release.id == artifact }
+        }.toSet()
+        assertEquals(setOf("diagnose", "diagnose-plan-provider"), installations.map { it.release.id }.toSet())
+        installations.forEach { manager.setFeatureGloballyEnabled(it, true) }
+        manager.putStandardDomain(StandardDomainRecord("default-app-uid", ExecutionDomain.APP_UID, installations), 0)
+
+        val container = AppContainer(
+            context,
+            AppBuildInfo(application.packageName, "device-test", 1, false, "${application.packageName}.fileprovider"),
+            launcher,
+        )
+        val mode = mutableStateOf(UiMode.Material)
+        val shown = mutableStateOf(true)
+        val key = "lsprivilege.diagnose.dialogScenario"
+        val previous = System.getProperty(key)
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val previousLocales = android.os.LocaleList.getDefault()
+        fun tapOutsideDialog() {
+            val frame = android.graphics.Rect()
+            compose.runOnUiThread { compose.activity.window.decorView.getWindowVisibleDisplayFrame(frame) }
+            check(frame.width() > 0 && frame.height() > 0)
+            // Inside the app's visible window, but left of both native dialog card margins.
+            instrumentation.uiAutomation.executeShellCommand("input tap ${frame.left + 1} ${frame.centerY()}").use { descriptor ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).readBytes()
+            }
+        }
+        try {
+            android.os.LocaleList.setDefault(android.os.LocaleList(java.util.Locale.ENGLISH))
+            compose.setContent {
+                if (shown.value) CompositionLocalProvider(
+                    org.lsposed.lsprivilege.ui.LocalUiMode provides mode.value,
+                    LocalUiKit provides if (mode.value == UiMode.Material) MaterialKit else org.lsposed.lsprivilege.ui.kit.MiuixKit,
+                ) {
+                    LSPrivilegeAppTheme(uiMode = mode.value) {
+                        container.PluginRunPanel { }
+                        container.PluginRunDialog()
+                    }
+                }
+            }
+            compose.waitUntil(60_000) {
+                val state = container.pluginRunState.value
+                state.attacks.size == 2 && state.controller.readiness == PluginRunReadiness.NoAttackSelected
+            }
+            val target = container.pluginRunState.value.attacks.single { it.exactRef.extensionId == "diagnose.ui-lifecycle" }
+            val layoutOnly = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("dialogLayoutOnly") == "true"
+            val scenarios = if (layoutOnly) listOf("success") else listOf("success", "cancel", "failure")
+            val selectedTheme = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("dialogTheme")
+            val themes = listOf(UiMode.Material, UiMode.Miuix).filter { selectedTheme == null || it.name == selectedTheme }
+            check(themes.isNotEmpty())
+            for (theme in themes) {
+                compose.runOnIdle { mode.value = theme }
+                for (scenario in scenarios) {
+                    terminalGate = if (scenario == "cancel") kotlinx.coroutines.CompletableDeferred() else null
+                    terminalHeld = kotlinx.coroutines.CompletableDeferred()
+                    System.setProperty(key, scenario)
+                    assertEquals(PluginAttackSelectionResult.Selected, runBlocking { container.selectAttack(target.exactRef) })
+                    compose.onNodeWithTag(CONFIGURE_TAG).assertIsDisplayed().performClick()
+                    compose.runOnIdle { assertTrue(container.pluginRunState.value.controller.requestRunIfReady()) }
+                    compose.waitUntil(60_000) {
+                        compose.onAllNodesWithText("Waiting for confirmation").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    compose.onNodeWithTag("run.execution.dialog").assertIsDisplayed()
+                    compose.onNodeWithText("Running…").assertIsDisplayed()
+                    instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                    tapOutsideDialog()
+                    compose.onNodeWithTag("run.execution.dialog").assertIsDisplayed()
+                    compose.onNodeWithTag("diagnose.dialog.logs").performScrollToIndex(39)
+                    compose.onNodeWithText("Diagnostic log 39").assertIsDisplayed()
+                    compose.onNodeWithTag("diagnose.dialog.continue").assertIsDisplayed()
+                    if (scenario == "success" && androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("dialogBackground") == "true") {
+                        val before = launches.get()
+                        val component = android.content.ComponentName(compose.activity, compose.activity.javaClass).flattenToString()
+                        instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_HOME").use { descriptor ->
+                            android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).readBytes()
+                        }
+                        compose.waitUntil(10_000) { !compose.activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) }
+                        instrumentation.uiAutomation.executeShellCommand("am start -n $component -f 0x20000").use { descriptor ->
+                            android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).readBytes()
+                        }
+                        compose.waitUntil(10_000) { compose.activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+                        compose.onNodeWithTag("run.execution.dialog").assertIsDisplayed()
+                        compose.onNodeWithTag("diagnose.dialog.continue").assertIsDisplayed()
+                        assertEquals(before, launches.get())
+                    }
+                    val screenshot = instrumentation.uiAutomation.takeScreenshot()
+                    java.io.File(application.getExternalFilesDir(null), "dialog-${theme.name}-$scenario.png").outputStream().use {
+                        screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    screenshot.recycle()
+                    if (scenario == "cancel") {
+                        compose.onNodeWithText("Stop").performClick()
+                        compose.waitUntil(30_000) { terminalHeld.isCompleted }
+                        assertEquals(PluginRunPhase.Running, container.pluginRunState.value.controller.phase)
+                        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                        compose.onNodeWithTag("run.execution.dialog").assertIsDisplayed()
+                        terminalGate!!.complete(Unit)
+                    } else compose.onNodeWithTag("diagnose.dialog.continue").performClick()
+                    compose.waitUntil(60_000) { container.pluginRunState.value.controller.phase != PluginRunPhase.Running }
+                    compose.onNodeWithTag("run.execution.dialog").assertIsDisplayed()
+                    if (scenario == "success") {
+                        compose.onNodeWithTag(RESULT_TAG).assertIsDisplayed().assertTextEquals("Finished")
+                        compose.onNodeWithText("Run finished").assertIsDisplayed()
+                    } else {
+                        assertEquals(PluginRunPhase.InfrastructureFailure, container.pluginRunState.value.controller.phase)
+                        compose.onNodeWithText(if (scenario == "cancel") "Stopped" else "Could not complete the run").assertIsDisplayed()
+                    }
+                    val terminalImage = instrumentation.uiAutomation.takeScreenshot()
+                    java.io.File(application.getExternalFilesDir(null), "dialog-${theme.name}-$scenario-terminal.png").outputStream().use {
+                        terminalImage.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    terminalImage.recycle()
+                    if (scenario == "failure") tapOutsideDialog()
+                    else instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                    compose.waitUntil(10_000) { compose.onAllNodesWithTag("run.execution.dialog").fetchSemanticsNodes().isEmpty() }
+                    compose.onNodeWithTag(CONFIGURE_TAG).assertIsDisplayed()
+                }
+            }
+            assertEquals(themes.size * scenarios.size, launches.get())
+        } finally {
+            terminalGate?.complete(Unit)
+            android.os.LocaleList.setDefault(previousLocales)
+            if (previous == null) System.clearProperty(key) else System.setProperty(key, previous)
+            compose.runOnIdle { shown.value = false }
+            workerLauncher.close()
+        }
+    }
 
     @Test
     fun realOwnerKeepsTheConfiguredDiagnoseDefinitionWhenItsPanelLeavesComposition() {
@@ -104,7 +275,7 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             compose.setContent {
                 CompositionLocalProvider(LocalUiKit provides MaterialKit) {
                     LSPrivilegeAppTheme(uiMode = UiMode.Material) {
-                        if (showRunPanel.value) container.PluginRunPanel { }
+                        if (showRunPanel.value) { container.PluginRunPanel { }; container.PluginRunDialog() }
                         else Text("Another page", modifier = Modifier.testTag(OFF_PAGE_TAG))
                     }
                 }
@@ -177,7 +348,7 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             assertEquals(1, launches.get())
             compose.runOnIdle { showRunPanel.value = true }
             compose.onNodeWithTag(RESULT_TAG).assertIsDisplayed().assertTextEquals("Finished")
-            compose.onNodeWithTag(CONFIGURE_TAG).assertDoesNotExist()
+            compose.onNodeWithTag(CONFIGURE_TAG).assertExists()
             assertEquals("A later selection must capture the restored domain without restarting the Host",
                 PluginAttackSelectionResult.Selected, runBlocking { container.selectAttack(original.exactRef) })
             assertEquals(original.exactRef, container.pluginRunState.value.selectedAttack)
@@ -255,7 +426,7 @@ class DiagnoseAppContainerRunOwnerDeviceTest {
             compose.setContent {
                 CompositionLocalProvider(LocalUiKit provides MaterialKit) {
                     LSPrivilegeAppTheme(uiMode = UiMode.Material) {
-                        if (visible.value) container.PluginRunPanel { }
+                        if (visible.value) { container.PluginRunPanel { }; container.PluginRunDialog() }
                     }
                 }
             }

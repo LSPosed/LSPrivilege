@@ -928,6 +928,7 @@ class DiagnoseRunPagesDeviceTest {
         override suspend fun selectAttack(exactRef: ExactExtensionRef) = container.selectAttack(exactRef)
         @Composable override fun PluginRunPanel(onRunController: (org.lsposed.lsprivilege.PluginRunController) -> Unit) =
             container.PluginRunPanel(onRunController)
+    @Composable override fun PluginRunDialog() = container.PluginRunDialog()
     }
 
     private companion object {

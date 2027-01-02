@@ -150,13 +150,39 @@ fun ConfirmDialogMiuix(
 fun ContentDialogMiuix(
     title: String,
     onDismissRequest: () -> Unit,
+    dismissible: Boolean = true,
+    actions: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     WindowDialog(
         show = true,
         modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
         title = title,
-        onDismissRequest = onDismissRequest,
-        content = { content() },
+        onDismissRequest = { if (dismissible) onDismissRequest() },
+        content = {
+            if (!dismissible) {
+                NavigationBackHandler(
+                    state = rememberNavigationEventState(NavigationEventInfo.None),
+                    isBackEnabled = true,
+                    onBackCompleted = {},
+                )
+            }
+            Layout(content = {
+                Box {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.material3.LocalContentColor provides MiuixTheme.colorScheme.onBackground,
+                    ) { content() }
+                }
+                Box { actions() }
+            }) { measurables, constraints ->
+                val buttons = measurables[1].measure(constraints.copy(minHeight = 0))
+                val body = measurables[0].measure(constraints.copy(minHeight = 0,
+                    maxHeight = (constraints.maxHeight - buttons.height).coerceAtLeast(0)))
+                layout(maxOf(body.width, buttons.width), body.height + buttons.height) {
+                    body.place(0, 0)
+                    buttons.place(0, body.height)
+                }
+            }
+        },
     )
 }

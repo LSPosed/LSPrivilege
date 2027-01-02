@@ -117,11 +117,13 @@ fun ConfirmDialogMaterial(
 fun ContentDialogMaterial(
     onDismissRequest: () -> Unit,
     title: String,
+    dismissible: Boolean = true,
     confirmButton: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     ExpressiveDialog(
         onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = dismissible, dismissOnClickOutside = dismissible),
         title = { Text(title) },
         text = { content() },
         confirmButton = confirmButton,

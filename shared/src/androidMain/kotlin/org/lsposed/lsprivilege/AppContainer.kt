@@ -55,7 +55,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import org.lsposed.lsprivilege.shared.generated.resources.run_stop
+import org.lsposed.lsprivilege.shared.generated.resources.run_stopped
+import org.lsposed.lsprivilege.shared.generated.resources.run_finished
+import org.lsposed.lsprivilege.shared.generated.resources.action_running
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.SideEffect
@@ -584,14 +591,69 @@ class AppContainer(
         val prepared = handle ?: return
         val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
         Column {
-            prepared.Content()
-            prepared.infrastructureFailureState.value?.let { kit.Banner(it.message ?: stringResource(Res.string.run_execution_failed)) }
+            prepared.ConfigurationContent()
             prepared.inputFailureState.value?.let { kit.Banner(it.message ?: stringResource(Res.string.run_input_invalid)) }
             if (state.controller.phase == PluginRunPhase.Outcome || state.controller.phase == PluginRunPhase.InfrastructureFailure) {
                 kit.SecondaryButton(stringResource(Res.string.run_return_to_preparation), enabled = !state.preparing) {
                     applicationScope.launch { selectAttack(prepared.entry.exactRef) }
                 }
             }
+        }
+    }
+
+    @Composable
+    fun PluginRunDialog() {
+        val prepared = presentedContext.collectAsStateWithLifecycle().value ?: return
+        val phase = prepared.phase.collectAsStateWithLifecycle().value
+        val dismissed = androidx.compose.runtime.saveable.rememberSaveable(prepared) { mutableStateOf(false) }
+        if (phase == AttackPhase.Idle || dismissed.value) return
+        val running = phase == AttackPhase.Running
+        val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
+        val dismiss = { if (prepared.phase.value != AttackPhase.Running) dismissed.value = true }
+        val actions: @Composable () -> Unit = {
+            if (running) org.lsposed.lsprivilege.ui.component.dialog.DialogActionRow(
+                actions = listOf(org.lsposed.lsprivilege.ui.component.dialog.DialogAction(
+                    text = stringResource(org.lsposed.lsprivilege.shared.generated.resources.Res.string.run_stop),
+                    onClick = prepared::requestStop,
+                )),
+            )
+        }
+        val content: @Composable () -> Unit = {
+            androidx.compose.ui.layout.Layout(
+                modifier = Modifier.testTag("run.execution.dialog"),
+                content = {
+                    Column {
+                        kit.Body(stringResource(when {
+                            running -> Res.string.action_running
+                            prepared.cancelledState.value -> Res.string.run_stopped
+                            phase == AttackPhase.InfrastructureFailure -> Res.string.run_execution_failed
+                            else -> Res.string.run_finished
+                        }), Modifier)
+                        prepared.infrastructureFailureState.value?.let { kit.Banner(it.message ?: stringResource(Res.string.run_execution_failed)) }
+                        prepared.inputFailureState.value?.let { kit.Banner(it.message ?: stringResource(Res.string.run_input_invalid)) }
+                    }
+                    androidx.compose.foundation.layout.Box { prepared.Content() }
+                },
+            ) { measurables, constraints ->
+                val status = measurables[0].measure(constraints.copy(minHeight = 0))
+                val body = measurables[1].measure(constraints.copy(minHeight = 0,
+                    maxHeight = (constraints.maxHeight - status.height).coerceAtLeast(0)))
+                layout(maxOf(status.width, body.width), status.height + body.height) {
+                    status.place(0, 0)
+                    body.place(0, status.height)
+                }
+            }
+        }
+        if (org.lsposed.lsprivilege.ui.LocalUiMode.current == org.lsposed.lsprivilege.ui.UiMode.Miuix) {
+            org.lsposed.lsprivilege.ui.component.dialog.ContentDialogMiuix(
+                title = prepared.name(), onDismissRequest = dismiss, dismissible = !running,
+                actions = actions, content = content,
+            )
+        } else {
+            org.lsposed.lsprivilege.ui.component.dialog.ContentDialogMaterial(
+                title = prepared.name(), onDismissRequest = dismiss, dismissible = !running,
+                confirmButton = actions, content = content,
+            )
         }
     }
 

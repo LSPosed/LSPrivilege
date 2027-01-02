@@ -173,6 +173,7 @@ fun LSPrivilegeAppRoot(
                     }
                 }
             }
+            uiCompositionOwner.PluginRunDialog()
             SideEffect(onContentReady)
         }
     }

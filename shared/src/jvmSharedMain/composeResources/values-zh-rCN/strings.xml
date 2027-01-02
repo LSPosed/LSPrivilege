@@ -657,4 +657,7 @@
     <string name="badge_extension_point">扩展点</string>
     <string name="badge_contribution">扩展实现</string>
     <string name="badge_operation">操作</string>
+    <string name="run_stop">停止</string>
+    <string name="run_stopped">已停止</string>
+    <string name="run_finished">运行已结束</string>
 </resources>

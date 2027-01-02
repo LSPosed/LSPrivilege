@@ -1030,4 +1030,7 @@
     <string name="badge_extension_point">Extension Point</string>
     <string name="badge_contribution">Contribution</string>
     <string name="badge_operation">Operation</string>
+    <string name="run_stop">Stop</string>
+    <string name="run_stopped">Stopped</string>
+    <string name="run_finished">Run finished</string>
 </resources>
