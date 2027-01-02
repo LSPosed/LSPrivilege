@@ -1,8 +1,24 @@
-<!-- 最新目标：同捕获/域/精确插件共享Context；每模块生成PluginEnv薄入口通过自身loader访问，不保留发布项配置/选择。仅设计，尚未实施。 -->
+<!-- 最新目标：五字段声明身份（作者包/插件组包/本地id/Long版本/合同Merkle根）与同捕获/域/插件共享Context与原release聚合资源；每代码模块PluginEnv经自身loader访问。源码接线与验证见gl-luo.11，目标图不代表验收。 -->
 <!-- 后端对象统一目标以 felix-connect-plugin-runtime/design.md 后端实例统一为准；尚未实施。下方旧纵切沿革不恢复AttackSession。 -->
 # 活跃计划最终目标全局 UML（目标时间视点权威图）
 
 <a id="global-active-plan-target-view"></a>
+
+### PluginEnv 与既有实例
+
+```mermaid
+flowchart LR
+  SDK[SDK-core生成本代码模块PluginEnv] --> Loader[原Android / JVM精确模块loader]
+  Contract[SDK合同规范叶 / RFC9162 Merkle根] --> Identity[conf五字段声明身份<br/>同五字段仅替换或不安装 / target只适配材料]
+  Identity --> Runtime
+  Loader --> Runtime[原捕获runtime / 固定插件身份]
+  Runtime --> Context[同捕获-域-精确插件共享Context<br/>合同选择 / manifest / ResourceLibrary / Artifact<br/>原release聚合files与localization]
+  Runtime --> Module[精确模块视图<br/>identity / Settings / Storage / Logger]
+  Context --> Info[原factory懒构造PluginInfo<br/>无参求值 / class或object / 同实例]
+  Capture[原Container闭包精确来源] --> Facts[冻结图与环境路径事实]
+  Facts --> Restore[worker先绑定loader和服务再恢复业务对象]
+  Restore --> Runtime
+```
 
 ### Container Callback 实例绑定目标
 

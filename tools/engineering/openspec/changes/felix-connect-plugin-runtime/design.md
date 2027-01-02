@@ -227,7 +227,7 @@ Host 在自己的 Composition 中读取已选实例的 name／description；插�
 
 #### 后端实例统一（用户已批准实施，当前接线中）
 
-本节取代本change中后端必须`open(context) -> AttackSession`及`providerPoints`的旧合同。2027-01-01用户要求：AttackDefinition自己持有状态、提供UI与执行；Provider属于插件业务，插件可嵌入Host提供的选择器。最新用户已授权本节 Attack 接线实施：删除 open／AttackSession，Host 将 execute(T) 放入原 Container，UI 保留在 App，通过 @Container.Callback 更新原实例。PluginEnv 与 Context 粒度迁移仍为独立待实施内容，本批不顺带扩展；既有旧接口测试证据不算新接线完成。
+本节取代本change中后端必须`open(context) -> AttackSession`及`providerPoints`的旧合同。2027-01-01用户要求：AttackDefinition自己持有状态、提供UI与执行；Provider属于插件业务，插件可嵌入Host提供的选择器。最新用户已授权本节 Attack 接线实施：删除 open／AttackSession，Host 将 execute(T) 放入原 Container，UI 保留在 App，通过 @Container.Callback 更新原实例。PluginEnv 与 Context 粒度迁移按下文独立合同接线，实际进度及证据见 Beads `gl-luo.11`；既有旧接口测试证据不算新接线完成。
 
 **作者接口。** 保留原扩展点ID，目标泛型为 AttackDefinition<T, R>。Host能力的作者访问方式以本节“插件级Context与无参PluginEnv”为准，不扩展自动DI。删除open、AttackSession、onResult和onResourceSelected；status、配置与执行都归同一个definition。execute返回R，Host负责接收结果和既有错误展示。Container不是execute的固定参数，也不改成无参execute；Container作为已有通用能力保留；Host 捕获选中 definition 与一次读取的 T，通过普通 lambda 在 worker 执行，原 App 实例继续供 UI 使用。未标注字段只修改 worker 副本，App 业务状态通过 @Container.Callback 原实例方法更新，不假装共享内存。
 
@@ -241,7 +241,7 @@ SDK在每个使用Host能力的代码模块生成一个很薄的PluginEnv入口�
 
 入口getter以自身PluginEnv::class.java.classLoader为固定锚点，经共享SDK内部的小接口访问该loader绑定的原runtime和所属精确插件。该接口由现有Android/JVM loader实现，替代而非并列建立全局查找表；不能引用Host实现类到插件工件。Host在原runtime中把Context创建从publication收缩为精确插件，原位复用现有Context服务创建职责，不新增manager。getter不保存第二份可切换静态Context，也不触发候选业务构造。loader所属插件来自捕获模块图，不从线程或调用栈推断。
 
-**三层命名、数值版本与合同摘要（用户最新裁定；本段取代旧身份方案，设计待定点审查，实现／验证待完成）。** 作者包名 `authorPackage`、插件组包名 `groupPackage`、插件本地 `id` 是三个独立字段；完整插件标识为五元组 `(authorPackage, groupPackage, id, versionCode: Long, contractHash)`。作者包名不是展示作者名；插件组不是旧 Maven group 的别名；本地 id 不包含隐含作者／组，不从两个字段拼接后再反拆。三个字段分别校验包名／本地标识并精确比较，不要求作者包名和组包名互为前缀。例：`("dev.alice", "org.ghostlock.diagnostics", "probe", 42, H)` 与 `("dev.alice.org", "ghostlock.diagnostics", "probe", 42, H)` 不同，不能因拼接字符串相同而合并。
+**三层命名、数值版本与合同摘要（用户已批准；本段取代旧身份方案）。** 作者包名 `authorPackage`、插件组包名 `groupPackage`、插件本地 `id` 是三个独立字段；完整插件标识为五元组 `(authorPackage, groupPackage, id, versionCode: Long, contractHash)`。作者包名不是展示作者名；插件组不是旧 Maven group 的别名；本地 id 不包含隐含作者／组，不从两个字段拼接后再反拆。三个字段分别校验包名／本地标识并精确比较，不要求作者包名和组包名互为前缀。例：`("dev.alice", "org.ghostlock.diagnostics", "probe", 42, H)` 与 `("dev.alice.org", "ghostlock.diagnostics", "probe", 42, H)` 不同，不能因拼接字符串相同而合并。
 
 `versionCode` 是唯一作者输入的有符号64位整数版本，进入完整身份并沿原规则用于同一三层命名下的升级／降级比较；不再以旧 release.version 字符串排序或把它当第二个运行版本。现有展示模型若仍有 versionCode 属性，只投影同一值，不允许 presentation 再声明另一份数值。`versionName` 仅显示，可使用 `"1.2.0"`；缺省显示数值版本的十进制文本。`contractHash` 由工具生成，作者不手填或覆盖。旧 release 的 group／artifact／version／variant、Gradle GAV 和 target 不能替代这五项；平台及 ABI／minimumApi／minimumJava／构建 variant 仍是材料适配事实，不加第六个身份字段。
 
@@ -298,7 +298,7 @@ lsprivilegePlugin {
 
 **旧记录与本批切换边界。** 旧 release 或旧 GAV 不能证明新增 authorPackage／groupPackage／自动合同摘要。缺任一项的旧包应在原安装诊断中明确要求用新 SDK 重建，不假造缺省作者／组，不从展示 author、Maven group、包路径或 ZIP 来源反推。原安装／域／选择／shortcut／资源来源记录保留其原字段与原数据；只有重建产物具备五项且已有明确对应关系时才按原修改入口写新身份，无法精确对应的条目保持具名不可用，不能清空整个 state、丢弃资源原内容或自动重绑到“看起来相同”的插件。临时未提交方案的 contentSha 身份及来源反查机制不作为兼容格式维护。开发期 SDK 包格式在原格式门升级并要求重建，不并列读写两套 plugin.conf。
 
-本批实现仍需完成原 API／Host／SDK／真实 bundled 作者／管理消费者与冻结 wire 的同步切换，然后清除旧运行 release 身份与摘要参与逻辑等价的入口；物理校验和旧数据原内容读取继续保留。当前源码 WIP 和此前仅针对旧身份通过的编译／JVM／设备证据，都不证明本五元组与新 contractHash 已完成。必要验证限原真实 Diagnose：三层中任一字段分别不同不合并；改变实现体／资源／展示／打包顺序 hash 不变，改变受支持公开签名或 contribution 合同 hash 改变；同合同 Android／JVM 相同；相同完整身份只替换／不安装、不同完整身份按域并存；替换后新捕获用新材料、旧捕获跨线程及 worker 晚读原材料。继续复用原用例，不另建资格工程，不重跑无影响 Callback／native 矩阵。
+原 API／Host／SDK／真实 bundled 作者／管理消费者与冻结 wire 同步承接上述五项身份，旧运行 release 身份与摘要参与逻辑等价的入口原位退出；物理校验和旧数据原内容读取继续保留。实际实现、独立审查和验证记录以 Beads `gl-luo.11` 为准，此前仅针对旧身份通过的证据不替代新链验证。必要验证限原真实 Diagnose：三层中任一字段分别不同不合并；改变实现体／资源／展示／打包顺序 hash 不变，改变受支持公开签名或 contribution 合同 hash 改变；同合同 Android／JVM 相同；相同完整身份只替换／不安装、不同完整身份按域并存；替换后新捕获用新材料、旧捕获跨线程及 worker 晚读原材料。继续复用原用例，不另建资格工程，不重跑无影响 Callback／native 矩阵。
 
 **生成与引用事实同步。** 原SDK入口分析需识别生成PluginEnv.context.operations／extensions与旧Context访问的等价性，继续记录所属发布项／方法的实际引用，不能因全局getter而全部标为unknown或提前要求插件全部依赖。使用唯一生成包名时，业务编译前先提供薄入口，API引用产物不递归收入它。普通依赖库不自动附会调用者插件身份：访问入口属于编译时引用的模块；第三方通用库需要Host服务时由业务显式调用／传普通参数，不做隐式caller替换。
 

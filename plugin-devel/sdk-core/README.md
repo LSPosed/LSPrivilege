@@ -4,7 +4,7 @@
 `org.lsposed.lsprivilege.plugin-sdk` 和 `lsprivilegePlugin`。核心不依赖 Gradle API；
 Maven、Ant 等工具可调用同一核心，当前没有专用扩展。
 
-本页以下新身份字段及示例对应正在定点审查的设计，尚未实现／验证；旧生产源码 WIP 和旧构建证据不代表这些入口已可用。合同叶子与已批准的合同级 Merkle 聚合已在[原设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)界定，待本轮独立审查及实现验证。
+本页身份字段、合同级 Merkle 与 PluginEnv 已接入同一 SDK／Host 生成与加载链；合同边界见[原设计](../../tools/engineering/openspec/changes/felix-connect-plugin-runtime/design.md)。Android／JVM 主源码和真实 Diagnose JVM 捕获已验证；设备／worker 证据按原任务单独记录，不以旧身份的历史证据代替。
 
 ## 生成与编译
 
@@ -48,7 +48,7 @@ identity.json 输入 authorPackage、groupPackage、id 和整数 versionCode；c
 
 `PluginBundleBuilder(...).build()` 接受普通文件、解析后的依赖事实、模块/身份/业务声明
 及平台工具路径；Gradle 的 `AndroidDexBundleTask` 仅收集这些输入并调用它。
-非 Gradle 适配也传入同样事实，不需要伪造 project path、configuration 或 task。
+非 Gradle 适配也传入同样事实，不需要伪造 project path、configuration、task 或 Maven 运输坐标。运输 producer facts 缺省为空，不进入身份或合同根。
 库提供默认 JDK 子进程执行；构建工具可以传入自己的进程执行回调以保持取消语义。
 
 作者只在原入口声明三个独立命名字段与一个 `Long` 版本；contractHash 自动生成：
@@ -78,7 +78,7 @@ lsprivilegePlugin {
 包内 `META-INF/lsprivilege/api.jar` 与独立合同产物同源；
 `runtime-types.jar` 承接原投影的精确运行类型材料，Android 对该运行根使用 D8。
 Host 继续使用原精确材料与类加载链，不从编译视图复制 DTO 或第三方依赖。
-当前源码的 plugin.conf 格式为 2；新五项身份在原格式门升级后要求重建，不维护临时未部署的中间格式。旧包／旧记录缺少作者包名或插件组时，原入口保留记录并具名说明需要重建／重新选择，不猜新增字段、不丢原资源内容。
+当前 plugin.conf 格式为 3；五项身份经原格式门要求旧插件重建，不维护临时未部署的中间格式。旧包／旧记录缺少作者包名或插件组时，原入口保留记录并具名说明需要重建／重新选择，不猜新增字段、不丢原资源内容。
 
 当前验证覆盖真实 Diagnose 源码的 KSP/factory/成员函数绑定、独立外部 Gradle 消费、
 合同与包内产物一致，以及原 Host 多版本/冻结调用。没有据此声称 Maven/Ant 专用扩展、
@@ -90,7 +90,7 @@ Operation、contribution、PluginInfo 的实现从本代码模块生成的 `Plug
 构造器与发布 factory 不接收 Host 的 `PluginContext`／`PluginModule` 参数。
 普通业务依赖仍由原精确 factory 构造，class／object 继续由作者选择。
 
-完整插件身份为 `(authorPackage, groupPackage, id, versionCode: Long, contractHash)`，模块再加逻辑 module id。三个命名层级分别保留，不拼成旧 group／artifact。完全一致只允许替换或不安装，不能并行；target／ZIP／JAR 内容摘要不构成另一个身份。原安装状态记录当前材料，旧捕获保持原材料。
+完整插件身份为 `(authorPackage, groupPackage, id, versionCode: Long, contractHash)`，模块再加逻辑 module id。三个命名层级分别保留，不拼成旧 group／artifact。分发路径以 `@group`／`@plugin` 分隔独立层级，包名继续按分段保留；这些固定目录名不能由合法包名段产生，不因移动命名边界发生碰撞。完全一致只允许替换或不安装，不能并行；target／ZIP／JAR 内容摘要不构成另一个身份。原安装状态记录当前材料，旧捕获保持原材料。
 
 contractHash 的输入只含原已支持的公开 Operation／extension point／contribution 合同规范投影及关联公开类型／ResourceReader schema；实现体、生成 factory、资源、展示信息、producer／来源／时间戳、平台与包顺序排除。当前 declarations.json 与 API JAR 都含非合同信息，不能整份 hash。公开叶子的规范化在原 sdk-core／D8 前完成，同合同 Android／JVM 同值；按稳定合同标识排序，每个合同声明及其关联公开类型形成规范叶子；采用 RFC 9162 的叶／内部节点域分隔与非填充树形，根写入 identity.contractHash。空集合使用同规范的空树根。无树数据库、增量缓存或 proof 协议；不允许手填 hash 或用材料摘要代替。
 

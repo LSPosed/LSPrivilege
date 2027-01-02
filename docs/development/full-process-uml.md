@@ -2,7 +2,7 @@
 
 ### Container Callback 当前绑定
 
-原SDK在Operation投影后为标注的suspend成员插入入口分支。入口读取接收实例定义加载器的固定 worker 角色，精确 runtime 在初始图解码后绑定已有反向通道与初始对象身份；class按原对象编号、object按精确graph/source/Class回调。原运行owner终结时解除绑定并保留worker终态，后续调用明确失败；App原对象仍遵循普通引用寿命。旧Transfer基础增量已有真实Diagnose证据，本次实例绑定、第三方线程、终结及并发隔离已在 A301SO 通过三个新增 Diagnose 用例，证据见 gl-luo.10；Attack接线见下节，PluginEnv尚未实施。
+原SDK在Operation投影后为标注的suspend成员插入入口分支。入口读取接收实例定义加载器的固定 worker 角色，精确 runtime 在初始图解码后绑定已有反向通道与初始对象身份；class按原对象编号、object按精确graph/source/Class回调。原运行owner终结时解除绑定并保留worker终态，后续调用明确失败；App原对象仍遵循普通引用寿命。旧Transfer基础增量已有真实Diagnose证据，本次实例绑定、第三方线程、终结及并发隔离已在 A301SO 通过三个新增 Diagnose 用例，证据见 gl-luo.10；Attack接线见下节，PluginEnv源码已接通，完整验收见gl-luo.11。
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,7 @@ flowchart LR
   Plugin[插件显式调用Provider] --> Save[原Resource create / 可选精确provider来源]
 ```
 
-App 主链、Container.Ignore 和 Provider 精确来源均已真实 Diagnose 通过，证据见 gl-luo.9。PluginEnv 尚未实施，不把此接线当其完成。
+App 主链、Container.Ignore 和 Provider 精确来源均已真实 Diagnose 通过，证据见 gl-luo.9。PluginEnv 源码已接通，本节旧证据不代表其新身份与冻结验证完成。
 
 <a id="global-current-view"></a>
 
@@ -235,7 +235,7 @@ flowchart TB
 
   subgraph H5LOCAL["SDK Host/runtime；JVM fixture 与 Android App 共用"]
     direction LR
-    ACTIVATE["StandardPreparationInput\ncaptured Feature/domain membership\ncaller configuration and exact selections"]
+    ACTIVATE["StandardPreparationInput\ncaptured Feature/domain membership\nexact requester-plugin / contract selections"]
     RUNCOORD["PluginRunCoordinator\nshared Container.execute(block)\nHost code + independent frozen graphs / exact type sources"]
     RUNSNAP["FrozenRunSnapshot\none-shot split"]
     RUNPARTS["FrozenRunParts\nstandard physical preparation + callable graph"]
@@ -2331,7 +2331,7 @@ flowchart LR
 
 `RunSessionCoordinator`只拥有执行slot、accepted job/cancellation、typed result/report和lease终结。接受执行后，它通过core层`RunLoggingSessionFactory`创建run handle；handle仅设置/恢复Log4j `ThreadContext`中的run identity与来源元数据，并按序投递Start、UI clear、private-prefix barrier和End标记。Coordinator不收集日志、不编码、不分发、不等待sink I/O。执行摘要以Host execution Logger写入；RunHost日志由每次session的`RunHostLoggingRpc`双向Flow承载，worker appender只输出不可变record与barrier，App reader将record写入自身Log4j Context并把同序barrier送入各产品sink。sink成功/失败由barrier reply记录，run-private sink在reply前flush并fsync；日志传输失败不改变typed result。
 
-AppContainer在取得任一Host或SDK Logger之前配置唯一Log4j2 Context。Host各组件按自身命名空间取得原生Logger；PluginContext返回同一Context的Log4j API Logger，隔离加载器共享Host平台API类身份。一个产品事件经过Log4j2统一过滤与central async后，UI projection、application-private file、run-private file、可选MediaStore与Android Logcat各有独立异步输出；run-private与MediaStore消费同一run-filtered事件并用同一编码器，MediaStore不读取private file。输出失败只记录sink自身事实，不拒绝执行、不改变`RunReport`、不占用execution slot。旧`LogHub`、自研raw/processed队列、`LogSink`/factory、`GLLOG2`与`commitId`行合同已从生产代码移除。
+AppContainer在取得任一Host或SDK Logger之前配置唯一Log4j2 Context。Host各组件按自身命名空间取得原生Logger；PluginModule返回同一Context的Log4j API Logger，隔离加载器共享Host平台API类身份。一个产品事件经过Log4j2统一过滤与central async后，UI projection、application-private file、run-private file、可选MediaStore与Android Logcat各有独立异步输出；run-private与MediaStore消费同一run-filtered事件并用同一编码器，MediaStore不读取private file。输出失败只记录sink自身事实，不拒绝执行、不改变`RunReport`、不占用execution slot。旧`LogHub`、自研raw/processed队列、`LogSink`/factory、`GLLOG2`与`commitId`行合同已从生产代码移除。
 
 Share与诊断只请求run-private appender完成稳定前缀，再复制该文件的固定byte length；请求等待属于调用方，不阻塞RunHost、Log4j central chain或执行slot。UI clear只清projection；不会改写private file或MediaStore。运行时、库和目标平台的完整验证状态以本批门禁记录为准；current topology不代表真机或root验证通过。
 
@@ -2339,7 +2339,7 @@ Share与诊断只请求run-private appender完成稳定前缀，再复制该文�
 flowchart LR
   subgraph HOST[App process: one configured Log4j2 Context]
     C[Host components: native named Loggers]
-    SDK[PluginContext.logger: Log4j API]
+    SDK[PluginModule.logger: Log4j API]
     RUN[RunSessionCoordinator: execution and typed result only]
     HANDLE[RunLoggingSessionHandle: run identity and lifecycle markers]
     SRC[RunHostLoggingClientOwner: one ordered RPC reader]
@@ -2854,10 +2854,10 @@ flowchart LR
   REPO_PREP --> DIST_STORE
   DIST_STORE --> SOURCE_DIAG[实际archive与目录摘要独立核内容<br/>origin Valid / Missing / Corrupt<br/>未知来源不伪造LOCAL_USER或安装时间<br/>自动更新拒未知；显式安装仍核候选与降级]
   DIST_STORE --> DIST_CATALOG[原distributionInventory / managementSnapshot / refreshManagement<br/>统一描述生成声明目录<br/>不启动业务Class；不做选择冻结]
-  DIST_STORE --> FEATURE_ENABLE[PluginManager启停 / replace / requestFeatureUninstall<br/>精确Feature ID + archiveSha256<br/>同一PluginSelectionStore / 原锁与atomicWrite<br/>FeatureManagementState enabled / withdrawn<br/>selections/feature-state.json；Missing / Valid / Corrupt<br/>替换先纯内容准备再一次状态提交<br/>卸载PendingReclamation；显式重装恢复精确身份但不启用<br/>不删bytes、不迁移caller绑定、不触碰已交付对象]
+  DIST_STORE --> FEATURE_ENABLE[PluginManager启停 / replace / requestFeatureUninstall<br/>plugin.conf五字段声明身份：authorPackage / groupPackage / id / Long版本 / 合同Merkle根<br/>同一PluginSelectionStore / 原锁与atomicWrite<br/>FeatureManagementState enabled / withdrawn / 当前材料locator<br/>selections/feature-state.json；Missing / Valid / Corrupt<br/>替换先纯内容准备再一次状态提交<br/>卸载PendingReclamation；显式重装恢复精确身份但不启用<br/>不删bytes、不迁移caller绑定、不触碰已交付对象]
   FEATURE_ENABLE --> DIST_CATALOG
-  DIST_CATALOG --> STD_DOMAIN[既有PluginActivationStore<br/>plugin-activations/standard/ 精确Feature可见集合<br/>caller publication / 原生revision / 自有配置<br/>schema 2精确caller-contract-implementation选择<br/>未全局启用也可配置；不复制声明type]
-  STD_DOMAIN --> PREP_FACTS[PluginManager.captureStandardPreparation<br/>原事务同读domain / E-W / 已验证安装与目录<br/>请求集合 / 有效交集 / 排除原因<br/>独立配置与目录副本 / 原Feature bytes受控副本<br/>只捕获管理事实：无pin、无provider路由、无Ready实例]
+  DIST_CATALOG --> STD_DOMAIN[既有PluginActivationStore<br/>plugin-activations/standard/ 精确Feature可见集合<br/>入口caller publication / 原生revision<br/>schema 4精确请求插件-contract-implementation选择<br/>旧发布项冲突要求重选；无发布项配置]
+  STD_DOMAIN --> PREP_FACTS[PluginManager.captureStandardPreparation<br/>原事务同读domain / E-W / 已验证安装与目录<br/>请求集合 / 有效交集 / 排除原因<br/>域选择与目录副本 / 原Feature bytes受控副本<br/>只捕获管理事实：无pin、无provider路由、无Ready实例]
   FEATURE_ENABLE --> PREP_FACTS
   HOST_BUILD[PluginManager.buildRuntime] --> DATA_RECOVER[原recoverDataMigrations<br/>Room库按catalog/resources.db发现<br/>恢复持久事实后才做caller准入]
   DATA_RECOVER --> PREP_FACTS
@@ -2870,13 +2870,21 @@ flowchart LR
   MATERIAL --> MODULES[原PluginModuleRuntime.openCaptured<br/>完整固定依赖图先核验<br/>纯数据节点保留内容与依赖但不开loader<br/>共享API节点 / 独立实现节点]
   MODULES --> LOADER[原AndroidModuleClassLoaderFactory<br/>固定Class来源 / 缺失不回退<br/>固定资源与native file URL]
   LOADER --> METADATA[原PluginRuntimeSet.prepareCaller<br/>认领生成定义入口 / 产品与合同Class核验<br/>metadata不创建业务对象或Context]
-  METADATA --> BINDING[StandardBindingPlan<br/>自身caller的精确选择 / 构造依赖<br/>完整MULTIPLE / shape与默认参数合同 / 歧义和缺失诊断]
-  BINDING --> FACTORY[CallerDefinitionGraph<br/>生成factory递归构造 / 无实例缓存<br/>循环与失败沿同一调用栈传播]
+  METADATA --> BINDING[StandardBindingPlan<br/>请求插件统一精确选择 / 按入口与实际Class核验<br/>构造依赖 / 完整MULTIPLE / shape与默认参数合同]
+  BINDING --> FACTORY[CallerDefinitionGraph<br/>生成factory递归构造 / 无业务实例缓存<br/>无Host Context作者注入；循环与失败沿调用栈传播]
   FACTORY --> CALLER[调用者持有普通Operation / Contribution<br/>实例方法直接调用；无method-key dispatcher]
   FACTORY --> FUNCBIND[生成bindName / bindNameOrNull<br/>持有receiver的函数值或typed callable]
   FUNCBIND --> CALLER
   FUNCBIND -->|省略参数| DEFAULT_CALL[冻结target内部桥<br/>所选provider原生default stub计算并执行]
-  FACTORY --> CONTEXT[原ScopedPluginContext / Settings / Storage / Files / Locale / Data<br/>Settings/Storage按持久域及family共享稳定路径<br/>普通对象持有服务；管理close不强制失效]
+  SDK --> CONTRACT_ROOT[原公开合同规范叶 / RFC9162 Merkle<br/>实现、资源、展示与运输元数据不入根]
+  CONTRACT_ROOT --> FEATURE_ENABLE
+  SDK --> ENV_SRC[SDK-core生成每代码模块唯一PluginEnv<br/>原源码输入 / 所属模块代码根 / 不进合同JAR]
+  ENV_SRC --> LOADER
+  LOADER --> ENV[PluginEnv固定自身loader<br/>原runtime与精确插件来源 / 无全局查找表]
+  ENV --> CONTEXT[原runtime按捕获-域-精确插件共用Context<br/>Operations / Extensions / Manifest / Resource / Artifact<br/>Files与Locale保原release聚合实例]
+  ENV --> MODULE_ENV[精确PluginModule视图<br/>identity / Settings / Storage / Logger<br/>原模块稳定路径与日志来源]
+  MODULE_ENV --> CONTEXT
+  CONTEXT --> FROZEN_ENV[原Container codec捕获环境事实<br/>先恢复精确图与服务路径再恢复业务对象<br/>纯静态Env调用同样保留；普通对象不因管理close失效]
   CALLER --> QUERIES[ScopedOperations / ExtensionArea<br/>resolveOrNull核验冻结缺失Class / 完整集合]
   QUERIES --> FACTORY
   FACTORY --> EXPORTER[Exporter普通MULTIPLE贡献 / 精确ref选择]
