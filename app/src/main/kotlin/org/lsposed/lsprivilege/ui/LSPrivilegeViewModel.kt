@@ -146,6 +146,27 @@ class LSPrivilegeViewModel(
         if (initialized) viewModelScope.launch { refreshSnapshot() }
     }
 
+    /**
+     * A failed run ends in a wall of kernel text. When the cause has a next
+     * step, say it in one sentence on top of the log instead of leaving the
+     * user to read it; the log itself stays untouched.
+     */
+    private fun showFailureHint(code: Int) {
+        if (code == 0) return
+        val text = state.value.logLines.joinToString(separator = "") { it.text }
+        val messageRes = when {
+            text.contains("trace buffer is still only") ||
+                text.contains("trace buffer size is not readable") -> R.string.run_hint_trace_buffer
+            text.contains("is still parked") -> R.string.run_blocked_already_ran
+            text.contains("ptimer page ids discovery failed") -> R.string.run_hint_tracefs
+            text.contains("root manager handoff is unavailable") -> R.string.run_hint_manager
+            text.contains("fake cred write did not verify") ||
+                text.contains("child spawn/leak failed") -> R.string.run_hint_retry
+            else -> return
+        }
+        showNotice(R.string.run_hint_title, messageRes)
+    }
+
     /* profile-ui: the controller owns loading, merging and persistence. */
     fun loadExecutionProfile(preserveEditing: Boolean = false) {
         val snapshot = kernelSnapshot ?: return
@@ -924,6 +945,7 @@ class LSPrivilegeViewModel(
                 val code = runExploitUseCase(pair, useShizuku, ::appendLog)
                 appendLog(if (code == 0) "result: exploit completed" else "result: exploit failed (exit code=$code)")
                 appendLog("exit code=$code")
+                showFailureHint(code)
             } finally {
                 /* The run marked this boot before it started; set the lock
                  * before the button can come back, so no frame re-enables it. */
@@ -1085,9 +1107,11 @@ class LSPrivilegeViewModel(
             runCatching { profileController.load(snapshot.kernelRelease, pair) }.getOrNull()
         }
         kernelSnapshot = snapshot
-        /* Read outside the update lambda: it may re-run on a CAS retry. */
-        val managerPackage = repository.selectedManagerPackage()
-        val lockedThisBoot = repository.runStartedInThisBoot()
+        /* Read outside the update lambda: it may re-run on a CAS retry. The lock
+         * check reaches SettingsProvider and /proc, so keep it off the UI thread. */
+        val (managerPackage, lockedThisBoot) = withContext(Dispatchers.IO) {
+            repository.selectedManagerPackage() to repository.runStartedInThisBoot()
+        }
         mutableState.update {
             it.copy(
                 deviceName = snapshot.deviceName,
