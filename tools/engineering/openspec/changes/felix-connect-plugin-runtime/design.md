@@ -241,6 +241,14 @@ SDK在每个使用Host能力的代码模块生成一个很薄的PluginEnv入口�
 
 入口getter以自身PluginEnv::class.java.classLoader为固定锚点，经共享SDK内部的小接口访问该loader绑定的原runtime和所属精确插件。该接口由现有Android/JVM loader实现，替代而非并列建立全局查找表；不能引用Host实现类到插件工件。Host在原runtime中把Context创建从publication收缩为精确插件，原位复用现有Context服务创建职责，不新增manager。getter不保存第二份可切换静态Context，也不触发候选业务构造。loader所属插件来自捕获模块图，不从线程或调用栈推断。
 
+**依赖安装来源补充（实施发现的具名差异；待用户批准，尚未实施）。** 已批准的 Context 身份包含安装 archive，但旧 `runtimeModuleLocation`／copy 去重只保留 release＋模块＋JAR 摘要；两个分发包带入相同 JAR 时会被合成一个业务 loader，无法唯一绑定所属插件。真实 Diagnose 多版本 Container 用例已经暴露此冲突。运行 location、copy 与原冻结载体须保全原安装身份；不同安装不共用业务 loader，不改纯合同 API 的原共享规则。
+
+依赖声明仍使用现有 release＋artifactSha256＋完整模块集合，不增加作者声明或注册表。推荐在原捕获图构建处确定安装来源：先在依赖发起插件的同一分发 archive 中寻找完整精确匹配；有则使用该安装；没有时，使用已捕获安装事实中唯一的完整精确匹配。包外仍有多个匹配安装时，该依赖来源存在歧义，沿原准备错误通路具名失败，列出冲突安装；不取发现顺序第一项，不新增选择页、持久选择规则或管理器。没有匹配时保持原缺失依赖错误。该规则不把代码依赖变成业务 eligible，也不改变按入口判断 Operation 是否必需。
+
+例如 A.zip 独立携带 Diagnose，B.zip 携带 Plan Provider 和完全相同的 Diagnose：Provider 的代码依赖固定到 B.zip 的 Diagnose；A.zip 的 Diagnose 若也是本次显式可用插件，则保有自身 loader／Context。两者即使字节相同也不冒充同一安装。若 C.zip 不携带 Diagnose，却同时遇到 A.zip／B.zip 的两个精确匹配，则本次使用该依赖的图不能准备；此前的字节合并可能允许它加载，但不能说明其应取得哪个安装的环境。这是本补充需要批准的行为差异，不宣称已有同 archive 约束。
+
+原 Manager 捕获输入、材料递归和模块图执行使用同一来源判定，选定来源作为原精确图的一部分随 Container 冻结；worker 只用该捕获事实，不回读当前库存或重选。更新、撤出及晚加载继续持有旧图。实现只修改原材料遍历、copy／location 和实际消费者，删除原跨安装业务 loader 合并，保留现有存储隔离与材料释放职责。代价是不同安装的相同代码可能分别加载；不以节省 loader 为由合并环境。验收复用当前失败的 Diagnose 多版本撤出用例，增加来源不会被无关独立安装替换的必要断言；既有静态 PluginEnv 真机通过证据只覆盖其原输入，不冒充此修复已通过。
+
 **生成与引用事实同步。** 原SDK入口分析需识别生成PluginEnv.context.operations／extensions与旧Context访问的等价性，继续记录所属发布项／方法的实际引用，不能因全局getter而全部标为unknown或提前要求插件全部依赖。使用唯一生成包名时，业务编译前先提供薄入口，API引用产物不递归收入它。普通依赖库不自动附会调用者插件身份：访问入口属于编译时引用的模块；第三方通用库需要Host服务时由业务显式调用／传普通参数，不做隐式caller替换。
 
 **启动与worker顺序。** 模块图／声明检查仍不访问业务Host服务；生成provider元数据与构造执行保持分离。原捕获runtime及插件级Context入口就绪后，才允许业务factory、object初始化或插件代码运行。Context可按需创建，但其固定来源必须已绑定；未就绪访问明确失败，绝不降级为App默认或当前选中插件。Container恢复时，先按既有冻结载体重建精确模块图、域、插件选择和服务路径并绑定loader，再恢复／执行业务对象与lambda；lambda即使仅静态调用PluginEnv而没有显式捕获Context，也须从其类来源保留相应插件环境。原载体若未携带所需插件级服务事实，原位补齐，不能依赖静态字段序列化或worker安装目录。这个顺序是待实施接线，当前containerOrigin指针本身不算已完成。
