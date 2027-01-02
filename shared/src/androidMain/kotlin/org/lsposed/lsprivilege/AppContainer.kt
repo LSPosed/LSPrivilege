@@ -591,7 +591,7 @@ class AppContainer(
         val handle by presentedContext.collectAsStateWithLifecycle()
         SideEffect { onRunController(state.controller) }
         val prepared = handle ?: return
-        val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
+        val kit = org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit.current
         Column {
             prepared.ConfigurationContent()
             prepared.inputFailureState.value?.let { kit.Banner(it.message ?: stringResource(Res.string.run_input_invalid)) }
@@ -610,11 +610,11 @@ class AppContainer(
         val dismissed = androidx.compose.runtime.saveable.rememberSaveable(prepared) { mutableStateOf(false) }
         if (phase == AttackPhase.Idle || dismissed.value) return
         val running = phase == AttackPhase.Running
-        val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
+        val kit = org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit.current
         val dismiss = { if (prepared.phase.value != AttackPhase.Running) dismissed.value = true }
         val actions: @Composable () -> Unit = {
-            if (running) org.lsposed.lsprivilege.ui.component.dialog.DialogActionRow(
-                actions = listOf(org.lsposed.lsprivilege.ui.component.dialog.DialogAction(
+            if (running) org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogActionRow(
+                actions = listOf(org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogAction(
                     text = stringResource(org.lsposed.lsprivilege.shared.generated.resources.Res.string.run_stop),
                     onClick = prepared::requestStop,
                 )),
@@ -646,13 +646,13 @@ class AppContainer(
                 }
             }
         }
-        if (org.lsposed.lsprivilege.ui.LocalUiMode.current == org.lsposed.lsprivilege.ui.UiMode.Miuix) {
-            org.lsposed.lsprivilege.ui.component.dialog.ContentDialogMiuix(
+        if (org.lsposed.lsprivilege.plugin.ui.LocalUiMode.current == org.lsposed.lsprivilege.plugin.ui.UiMode.Miuix) {
+            org.lsposed.lsprivilege.plugin.ui.component.dialog.ContentDialogMiuix(
                 title = prepared.name(), onDismissRequest = dismiss, dismissible = !running,
                 actions = actions, content = content,
             )
         } else {
-            org.lsposed.lsprivilege.ui.component.dialog.ContentDialogMaterial(
+            org.lsposed.lsprivilege.plugin.ui.component.dialog.ContentDialogMaterial(
                 title = prepared.name(), onDismissRequest = dismiss, dismissible = !running,
                 confirmButton = actions, content = content,
             )
@@ -754,6 +754,11 @@ class AppContainer(
     }
 
     private fun attachHandleLocked(runtime: PluginHostRuntime, handle: AttackRuntimeHandle<*>) {
+        handle.bindScripts {
+            val payload = payloadRepository.snapshot()
+            val finish = finishRepository.snapshot()
+            org.lsposed.lsprivilege.data.rootscript.prepareAttackScripts(applicationContext, payload.await(), finish.await())
+        }
         handle.bindRunOwner { start ->
             synchronized(runOwnerLock) {
                 if (runRuntime === runtime && presentedContext.value === handle && handle.phaseState.value == AttackPhase.Idle) {

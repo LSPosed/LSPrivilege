@@ -5,8 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import org.lsposed.lsprivilege.ui.LocalUiMode
-import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.LocalUiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
 import org.lsposed.lsprivilege.ui.navigation3.Navigator
 import org.lsposed.lsprivilege.ui.navigation3.Route
 import org.lsposed.lsprivilege.ui.viewmodel.SettingsViewModel

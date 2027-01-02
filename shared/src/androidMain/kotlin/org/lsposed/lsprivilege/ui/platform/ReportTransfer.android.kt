@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.platform
 
+import org.lsposed.lsprivilege.plugin.ui.platform.*
+
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult

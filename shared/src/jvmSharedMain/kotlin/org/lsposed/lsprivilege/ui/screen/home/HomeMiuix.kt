@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.ui.screen.home
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -35,6 +35,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.focus.focusRestorer
 import org.lsposed.lsprivilege.ui.component.bottombar.*
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.miuixPageHorizontalInsets
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.miuixPageTopBarInsets
 import org.lsposed.lsprivilege.ui.util.overScrollTopAppBar
 import org.lsposed.lsprivilege.ui.util.shouldShowSplitPane
 import androidx.compose.ui.Alignment
@@ -52,14 +54,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.domain.privilege.AttackExecutorKind
-import org.lsposed.lsprivilege.ui.component.WarningLevel
-import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
-import org.lsposed.lsprivilege.ui.component.miuix.WarningCard
-import org.lsposed.lsprivilege.ui.component.statustag.StatusTag
-import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
-import org.lsposed.lsprivilege.ui.theme.isInDarkTheme
+import org.lsposed.lsprivilege.plugin.ui.component.WarningLevel
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.rememberConfirmDialog
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.WarningCard
+import org.lsposed.lsprivilege.plugin.ui.component.statustag.StatusTag
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.plugin.ui.theme.isInDarkTheme
 import org.lsposed.lsprivilege.domain.update.AppUpdateInfo
-import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
+import org.lsposed.lsprivilege.plugin.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card

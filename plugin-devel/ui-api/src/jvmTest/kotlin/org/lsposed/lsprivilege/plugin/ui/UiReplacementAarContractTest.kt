@@ -26,5 +26,14 @@ class UiReplacementAarContractTest {
         assertFalse("org/lsposed/lsprivilege/plugin/ui/AttackUiScope.class" in classes)
         assertTrue("org/lsposed/lsprivilege/plugin/ui/ResourceProviderScopeUi.class" in classes)
         assertFalse("org/lsposed/lsprivilege/plugin/ui/PluginNavigation.class" in classes)
+        assertTrue("org/lsposed/lsprivilege/plugin/ui/component/InputFieldKt.class" in classes)
+        assertTrue("org/lsposed/lsprivilege/plugin/ui/kit/LSPrivilegeKit.class" in classes)
+        assertTrue("org/lsposed/lsprivilege/plugin/ui/theme/ThemeEnvironmentKt.class" in classes)
+        assertTrue("META-INF/LICENSE.KernelSU" in classes)
+        assertTrue("META-INF/NOTICE.KernelSU" in classes)
+        ZipFile(aarPath).use { aar ->
+            assertTrue(aar.getEntry("assets/webview/markdown.js") != null)
+            assertTrue(aar.entries().asSequence().any { it.name.startsWith("assets/composeResources/") && it.name.endsWith(".cvr") })
+        }
     }
 }

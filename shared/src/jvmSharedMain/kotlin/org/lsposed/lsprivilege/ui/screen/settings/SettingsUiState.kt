@@ -3,7 +3,7 @@ package org.lsposed.lsprivilege.ui.screen.settings
 import androidx.compose.runtime.Immutable
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
-import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
 
 @Immutable
 data class SettingsUiState(

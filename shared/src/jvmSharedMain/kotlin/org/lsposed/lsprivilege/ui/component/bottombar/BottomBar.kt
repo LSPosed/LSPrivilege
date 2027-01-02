@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.ui.component.bottombar
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
@@ -19,8 +19,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import org.lsposed.lsprivilege.ui.LocalUiMode
-import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.LocalUiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
 import org.lsposed.lsprivilege.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop

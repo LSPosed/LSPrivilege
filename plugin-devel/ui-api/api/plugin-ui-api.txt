@@ -2,3 +2,2152 @@
 
 TYPE org.lsposed.lsprivilege.plugin.ui.ResourceProviderScopeUi interface public abstract
   IMPLEMENTS org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProviderScope<T>
+
+TYPE org.lsposed.lsprivilege.plugin.ui.UiMode enum public final
+  EXTENDS java.lang.Enum<org.lsposed.lsprivilege.plugin.ui.UiMode>
+  ENUM_CONSTANTS Miuix,Material
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.UiMode$Companion Companion
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.UiMode Material
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.UiMode Miuix
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.ui.UiMode> getEntries()
+  METHOD public final java.lang.String getValue()
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.UiMode valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.UiMode[] values()
+  KOTLIN_CTOR value:kotlin.String
+  KOTLIN_PROPERTY value:kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.UiMode$Companion class public static final
+  CTOR public Companion(kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.UiMode fromValue(java.lang.String)
+  METHOD public final java.lang.String getDEFAULT_VALUE()
+  KOTLIN_PROPERTY DEFAULT_VALUE:kotlin.String
+  KOTLIN_FUNCTION fromValue(value:kotlin.String):org.lsposed.lsprivilege.plugin.ui.UiMode
+
+TYPE org.lsposed.lsprivilege.plugin.ui.UiModeKt class public final
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<org.lsposed.lsprivilege.plugin.ui.UiMode> getLocalUiMode()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ActionButtonKt class public final
+  METHOD public static final void ActionButton(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,boolean,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ActionButtonKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ActionChoicesKt class public final
+  METHOD public static final void ActionChoices(java.util.List<java.lang.String>,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function3<? super kotlin.jvm.functions.Function0<kotlin.Unit>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ActionChoicesKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.BackTopBarKt class public final
+  METHOD public static final void BackTopBar(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.BackTopBarKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.BadgeKt class public final
+  METHOD public static final void Badge-gbG_9R4(java.lang.String,java.lang.String,long,long,long,long,androidx.compose.ui.Modifier,kotlin.jvm.functions.Function4<? super androidx.compose.ui.Modifier, ? super androidx.compose.ui.graphics.Color, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,long,float,float,androidx.compose.ui.text.TextStyle,androidx.compose.ui.text.TextStyle,androidx.compose.foundation.layout.PaddingValues,androidx.compose.foundation.layout.PaddingValues,androidx.compose.ui.graphics.Shape,boolean,androidx.compose.foundation.BorderStroke,androidx.compose.foundation.BorderStroke,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.CapabilityGateKt class public final
+  METHOD public static final void CapabilityGate(boolean,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.CatalogItemCardKt class public final
+  METHOD public static final void CatalogItemCard(java.lang.String,java.util.List<java.lang.String>,java.lang.String,java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.CatalogItemCardKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.CenteredListStateKt class public final
+  METHOD public static final void CenteredListState(java.lang.String,boolean,androidx.compose.ui.Modifier,java.lang.String,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.CenteredListStateKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.CheckListItemKt class public final
+  METHOD public static final void CheckListItem(java.lang.String,java.lang.String,boolean,boolean,androidx.compose.ui.Modifier,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.CheckListItemKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ChoiceListItemKt class public final
+  METHOD public static final void ChoiceListItem(java.lang.String,java.lang.String,java.lang.String,java.lang.Boolean,boolean,androidx.compose.ui.Modifier,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ChoiceListItemKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.CompactActionButtonKt class public final
+  METHOD public static final void CompactActionButton(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.graphics.vector.ImageVector,boolean,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.CompactActionButtonKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ComposableSingletons$BackTopBarKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.ComposableSingletons$BackTopBarKt INSTANCE
+  CTOR public ComposableSingletons$BackTopBarKt()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$1977432807$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ComposableSingletons$ChoiceListItemKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.ComposableSingletons$ChoiceListItemKt INSTANCE
+  CTOR public ComposableSingletons$ChoiceListItemKt()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-1273971590$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ComposableSingletons$WarningCardKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.ComposableSingletons$WarningCardKt INSTANCE
+  CTOR public ComposableSingletons$WarningCardKt()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$792942142$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ControlledTextFieldStateKt class public final
+  METHOD public static final androidx.compose.foundation.text.input.TextFieldState rememberControlledTextFieldState(java.lang.String,kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.FloatingBottomBarKt class public final
+  METHOD public static final void FloatingBottomBar(androidx.compose.ui.Modifier,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,top.yukonga.miuix.kmp.blur.Backdrop,int,boolean,kotlin.jvm.functions.Function4<? super androidx.compose.foundation.layout.RowScope, ? super kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void FloatingBottomBarItem(androidx.compose.foundation.layout.RowScope,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<kotlin.jvm.functions.Function0<java.lang.Float>> getLocalFloatingBottomBarTabScale()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.InputFieldKt class public final
+  METHOD public static final void InputField(java.lang.String,java.lang.String,kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>,androidx.compose.ui.Modifier,boolean,boolean,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.InputFieldKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.KeyEventBlockerKt class public final
+  METHOD public static final void KeyEventBlocker(kotlin.jvm.functions.Function1<? super androidx.compose.ui.input.key.KeyEvent, java.lang.Boolean>,androidx.compose.runtime.Composer,int)
+  METHOD public static final androidx.compose.ui.Modifier moveFocusOnTab(androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ListPopupDefaults class public final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.ListPopupDefaults INSTANCE
+  METHOD public final top.yukonga.miuix.kmp.basic.PopupPositionProvider getMenuPositionProvider()
+  KOTLIN_PROPERTY MenuPositionProvider:top.yukonga.miuix.kmp.basic.PopupPositionProvider
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ListPopupDefaults$MenuPositionProvider$1 class public static final
+  IMPLEMENTS top.yukonga.miuix.kmp.basic.PopupPositionProvider
+  METHOD public long calculatePosition-bdslMDE(androidx.compose.ui.unit.IntRect,androidx.compose.ui.unit.IntRect,androidx.compose.ui.unit.LayoutDirection,long,androidx.compose.ui.unit.IntRect,top.yukonga.miuix.kmp.basic.PopupPositionProvider$Align)
+  METHOD public androidx.compose.foundation.layout.PaddingValues getMargins()
+  KOTLIN_FUNCTION calculatePosition(anchorBounds:androidx.compose.ui.unit.IntRect,windowBounds:androidx.compose.ui.unit.IntRect,layoutDirection:androidx.compose.ui.unit.LayoutDirection,popupContentSize:androidx.compose.ui.unit.IntSize,popupMargin:androidx.compose.ui.unit.IntRect,alignment:top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align):androidx.compose.ui.unit.IntOffset
+  KOTLIN_FUNCTION getMargins():androidx.compose.foundation.layout.PaddingValues
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ListPopupDefaults$MenuPositionProvider$1$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.MenuPositionProviderKt class public final
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.MenuPositionProviderKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ObserveAsEventsKt class public final
+  METHOD public static final void ObserveAsEvents(kotlinx.coroutines.flow.Flow<? extends T>,androidx.lifecycle.Lifecycle$State,kotlin.jvm.functions.Function2<? super T, ? super kotlin.coroutines.Continuation<? super kotlin.Unit>, ?>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.PluginIconKt class public final
+  METHOD public static final void PluginIcon(org.lsposed.lsprivilege.plugin.api.PluginManifestIconRef,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.PluginIconKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.PluginInformationField class public final
+  FIELD public static final int $stable=0
+  CTOR public PluginInformationField(java.lang.String,java.lang.String)
+  METHOD public final java.lang.String component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.PluginInformationField copy(java.lang.String,java.lang.String)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.lang.String getLabel()
+  METHOD public final java.lang.String getValue()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR label:kotlin.String,value:kotlin.String
+  KOTLIN_PROPERTY label:kotlin.String
+  KOTLIN_PROPERTY value:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String
+  KOTLIN_FUNCTION component2():kotlin.String
+  KOTLIN_FUNCTION copy(label:kotlin.String,value:kotlin.String):org.lsposed.lsprivilege.plugin.ui.component.PluginInformationField
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.PluginInformationKt class public final
+  METHOD public static final void DownloadProgress(java.lang.Float,androidx.compose.runtime.Composer,int)
+  METHOD public static final void PluginInformationContent(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void PluginInformationDisclosure(java.lang.String,androidx.compose.ui.Modifier,boolean,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void PluginInformationGroup(java.lang.String,java.util.List<org.lsposed.lsprivilege.plugin.ui.component.PluginInformationField>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void PluginInformationGroup(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void PluginInformationRow(java.lang.String,java.lang.String,androidx.compose.runtime.Composer,int)
+  METHOD public static final void PluginInformationRows(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void PluginInformationText(java.lang.String,boolean,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void PluginInformationTitle(java.lang.String,androidx.compose.runtime.Composer,int)
+  METHOD public static final void PluginPreferenceContent(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void PluginPreferenceGroup(java.lang.String,boolean,java.util.List<? extends kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.PluginInformationKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.RunActionBarKt class public final
+  METHOD public static final void RunActionBar-TN_CM5M(java.lang.String,boolean,float,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.RunActionBarKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.ScrollToTopKt class public final
+  METHOD public static final void ScrollToTopOnChange(androidx.compose.foundation.lazy.LazyListState,java.lang.Object[],kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function0<java.lang.Boolean>,kotlin.jvm.functions.Function0<?>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final java.lang.Object scrollToTopAfterListSettles(androidx.compose.foundation.lazy.LazyListState,kotlin.jvm.functions.Function0<java.lang.Boolean>,kotlin.jvm.functions.Function0<?>,kotlin.coroutines.Continuation<? super kotlin.Unit>)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.SearchStatus class public final
+  FIELD public static final int $stable=0
+  CTOR public SearchStatus(java.lang.String,java.lang.String,org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status,float,org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  CTOR public SearchStatus(java.lang.String,java.lang.String,org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status,float,org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final void TopAppBarAnim-cf5BqRc(androidx.compose.ui.Modifier,boolean,long,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public final java.lang.String component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status component3()
+  METHOD public final float component4-D9Ej5fM()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus component5()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus copy-2lqI77k(java.lang.String,java.lang.String,org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status,float,org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status getCurrent()
+  METHOD public final java.lang.String getLabel()
+  METHOD public final float getOffsetY-D9Ej5fM()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus getResultStatus()
+  METHOD public final java.lang.String getSearchText()
+  METHOD public int hashCode()
+  METHOD public final boolean isAnimatingExpand()
+  METHOD public final boolean isCollapsed()
+  METHOD public final boolean isExpand()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus onAnimationComplete()
+  METHOD public final boolean shouldCollapsed()
+  METHOD public final boolean shouldExpand()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR label:kotlin.String,searchText:kotlin.String,current:org.lsposed.lsprivilege.plugin.ui.component.SearchStatus.Status,offsetY:androidx.compose.ui.unit.Dp,resultStatus:org.lsposed.lsprivilege.plugin.ui.component.SearchStatus.ResultStatus
+  KOTLIN_PROPERTY current:org.lsposed.lsprivilege.plugin.ui.component.SearchStatus.Status
+  KOTLIN_PROPERTY label:kotlin.String
+  KOTLIN_PROPERTY offsetY:androidx.compose.ui.unit.Dp
+  KOTLIN_PROPERTY resultStatus:org.lsposed.lsprivilege.plugin.ui.component.SearchStatus.ResultStatus
+  KOTLIN_PROPERTY searchText:kotlin.String
+  KOTLIN_FUNCTION TopAppBarAnim(modifier:androidx.compose.ui.Modifier,visible:kotlin.Boolean,backgroundColor:androidx.compose.ui.graphics.Color,content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION component1():kotlin.String
+  KOTLIN_FUNCTION component2():kotlin.String
+  KOTLIN_FUNCTION component3():org.lsposed.lsprivilege.plugin.ui.component.SearchStatus.Status
+  KOTLIN_FUNCTION component4():androidx.compose.ui.unit.Dp
+  KOTLIN_FUNCTION component5():org.lsposed.lsprivilege.plugin.ui.component.SearchStatus.ResultStatus
+  KOTLIN_FUNCTION copy(label:kotlin.String,searchText:kotlin.String,current:org.lsposed.lsprivilege.plugin.ui.component.SearchStatus.Status,offsetY:androidx.compose.ui.unit.Dp,resultStatus:org.lsposed.lsprivilege.plugin.ui.component.SearchStatus.ResultStatus):org.lsposed.lsprivilege.plugin.ui.component.SearchStatus
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION isAnimatingExpand():kotlin.Boolean
+  KOTLIN_FUNCTION isCollapsed():kotlin.Boolean
+  KOTLIN_FUNCTION isExpand():kotlin.Boolean
+  KOTLIN_FUNCTION onAnimationComplete():org.lsposed.lsprivilege.plugin.ui.component.SearchStatus
+  KOTLIN_FUNCTION shouldCollapsed():kotlin.Boolean
+  KOTLIN_FUNCTION shouldExpand():kotlin.Boolean
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus enum public static final
+  EXTENDS java.lang.Enum<org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus>
+  ENUM_CONSTANTS DEFAULT,EMPTY,LOAD,SHOW
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus DEFAULT
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus EMPTY
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus LOAD
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus SHOW
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$ResultStatus[] values()
+  KOTLIN_CTOR
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status enum public static final
+  EXTENDS java.lang.Enum<org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status>
+  ENUM_CONSTANTS EXPANDED,EXPANDING,COLLAPSED,COLLAPSING
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status COLLAPSED
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status COLLAPSING
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status EXPANDED
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status EXPANDING
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$Status[] values()
+  KOTLIN_CTOR
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.SearchStatus$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.SelectionFieldKt class public final
+  METHOD public static final void SelectionField(java.lang.String,java.util.List<java.lang.String>,int,java.lang.String,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.ui.Modifier,java.lang.String,boolean,boolean,java.lang.String,java.lang.String,androidx.compose.runtime.Composer,int,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.SelectionFieldKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.TopBarActionKt class public final
+  METHOD public static final void TopBarAction(androidx.compose.ui.graphics.vector.ImageVector,java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.TopBarActionKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.WarningCardKt class public final
+  METHOD public static final void WarningCard(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.WarningCardKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.WarningLevel enum public final
+  EXTENDS java.lang.Enum<org.lsposed.lsprivilege.plugin.ui.component.WarningLevel>
+  ENUM_CONSTANTS Error,Notice
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.WarningLevel Error
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.WarningLevel Notice
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.ui.component.WarningLevel> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.component.WarningLevel valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.component.WarningLevel[] values()
+  KOTLIN_CTOR
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ComposableSingletons$DialogMaterialKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.dialog.ComposableSingletons$DialogMaterialKt INSTANCE
+  CTOR public ComposableSingletons$DialogMaterialKt()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-112438633$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-83743532$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$1823199986$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ComposableSingletons$DialogMiuixKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.dialog.ComposableSingletons$DialogMiuixKt INSTANCE
+  CTOR public ComposableSingletons$DialogMiuixKt()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-1345511096$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-320885281$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback interface public abstract
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback$Companion Companion
+  METHOD public abstract kotlin.jvm.functions.Function0<kotlin.Unit> getOnConfirm()
+  METHOD public abstract kotlin.jvm.functions.Function0<kotlin.Unit> getOnDismiss()
+  METHOD public boolean isEmpty()
+  KOTLIN_PROPERTY isEmpty:kotlin.Boolean
+  KOTLIN_PROPERTY onConfirm:org.lsposed.lsprivilege.plugin.ui.component.dialog.NullableCallback /* = (() -> kotlin.Unit)? */
+  KOTLIN_PROPERTY onDismiss:org.lsposed.lsprivilege.plugin.ui.component.dialog.NullableCallback /* = (() -> kotlin.Unit)? */
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback$Companion class public static final
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback invoke(kotlin.jvm.functions.Function0<? extends kotlin.jvm.functions.Function0<kotlin.Unit>>,kotlin.jvm.functions.Function0<? extends kotlin.jvm.functions.Function0<kotlin.Unit>>)
+  KOTLIN_FUNCTION invoke(onConfirmProvider:() -> org.lsposed.lsprivilege.plugin.ui.component.dialog.NullableCallback /* = (() -> kotlin.Unit)? */,onDismissProvider:() -> org.lsposed.lsprivilege.plugin.ui.component.dialog.NullableCallback /* = (() -> kotlin.Unit)? */):org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback$Companion$invoke$1 class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback
+  METHOD public kotlin.jvm.functions.Function0<kotlin.Unit> getOnConfirm()
+  METHOD public kotlin.jvm.functions.Function0<kotlin.Unit> getOnDismiss()
+  KOTLIN_PROPERTY onConfirm:org.lsposed.lsprivilege.plugin.ui.component.dialog.NullableCallback /* = (() -> kotlin.Unit)? */
+  KOTLIN_PROPERTY onDismiss:org.lsposed.lsprivilege.plugin.ui.component.dialog.NullableCallback /* = (() -> kotlin.Unit)? */
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback$DefaultImpls class public static final
+  METHOD public static boolean isEmpty(org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogHandle interface public abstract
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogHandle
+  METHOD public abstract java.lang.Object awaitConfirm(java.lang.String,java.lang.String,boolean,boolean,java.lang.String,java.lang.String,boolean,kotlin.coroutines.Continuation<? super org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult>)
+  METHOD public abstract org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogVisuals getVisuals()
+  METHOD public abstract void showConfirm(java.lang.String,java.lang.String,boolean,boolean,java.lang.String,java.lang.String,boolean)
+  KOTLIN_PROPERTY visuals:org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogVisuals
+  KOTLIN_FUNCTION awaitConfirm(title:kotlin.String,content:kotlin.String?,markdown:kotlin.Boolean,html:kotlin.Boolean,confirm:kotlin.String?,dismiss:kotlin.String?,restricted:kotlin.Boolean):org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult suspend
+  KOTLIN_FUNCTION showConfirm(title:kotlin.String,content:kotlin.String?,markdown:kotlin.Boolean,html:kotlin.Boolean,confirm:kotlin.String?,dismiss:kotlin.String?,restricted:kotlin.Boolean):kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogHandle$DefaultImpls class public static final
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogHandleImpl$Companion class public static final
+  CTOR public Companion(kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final androidx.compose.runtime.saveable.Saver<org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogHandle, java.util.List<java.lang.Object>> Saver(androidx.compose.runtime.MutableState<java.lang.Boolean>,kotlinx.coroutines.CoroutineScope,org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback,kotlinx.coroutines.channels.ReceiveChannel<? extends org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult>)
+  KOTLIN_FUNCTION Saver(visible:androidx.compose.runtime.MutableState<kotlin.Boolean>,coroutineScope:kotlinx.coroutines.CoroutineScope,callback:org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback,resultChannel:kotlinx.coroutines.channels.ReceiveChannel<org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult>):androidx.compose.runtime.saveable.Saver<org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogHandle, kotlin.collections.List<kotlin.Any?>>
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogVisuals interface public abstract
+  METHOD public abstract java.lang.String getConfirm()
+  METHOD public abstract java.lang.String getContent()
+  METHOD public abstract java.lang.String getDismiss()
+  METHOD public abstract java.lang.String getTitle()
+  METHOD public abstract boolean isHtml()
+  METHOD public abstract boolean isMarkdown()
+  METHOD public boolean isRestricted()
+  KOTLIN_PROPERTY confirm:kotlin.String?
+  KOTLIN_PROPERTY content:kotlin.String?
+  KOTLIN_PROPERTY dismiss:kotlin.String?
+  KOTLIN_PROPERTY isHtml:kotlin.Boolean
+  KOTLIN_PROPERTY isMarkdown:kotlin.Boolean
+  KOTLIN_PROPERTY isRestricted:kotlin.Boolean
+  KOTLIN_PROPERTY title:kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogVisuals$DefaultImpls class public static final
+  METHOD public static boolean isRestricted(org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogVisuals)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogVisualsImpl$Companion class public static final
+  CTOR public Companion(kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogVisuals getEmpty()
+  KOTLIN_PROPERTY Empty:org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogVisuals
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult interface public abstract
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult$Canceled class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult$Canceled INSTANCE
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult$Confirmed class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult$Confirmed INSTANCE
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogAction class public final
+  FIELD public static final int $stable=0
+  CTOR public DialogAction(java.lang.String,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>)
+  CTOR public DialogAction(java.lang.String,boolean,kotlin.jvm.functions.Function0,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final java.lang.String component1()
+  METHOD public final boolean component2()
+  METHOD public final kotlin.jvm.functions.Function0<kotlin.Unit> component3()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogAction copy(java.lang.String,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnClick()
+  METHOD public final boolean getPrimary()
+  METHOD public final java.lang.String getText()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR text:kotlin.String,primary:kotlin.Boolean,onClick:() -> kotlin.Unit
+  KOTLIN_PROPERTY onClick:() -> kotlin.Unit
+  KOTLIN_PROPERTY primary:kotlin.Boolean
+  KOTLIN_PROPERTY text:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String
+  KOTLIN_FUNCTION component2():kotlin.Boolean
+  KOTLIN_FUNCTION component3():() -> kotlin.Unit
+  KOTLIN_FUNCTION copy(text:kotlin.String,primary:kotlin.Boolean,onClick:() -> kotlin.Unit):org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogAction
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogBlock$Paragraph class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogBlock
+  FIELD public static final int $stable=0
+  CTOR public Paragraph(java.lang.String)
+  METHOD public final java.lang.String component1()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogBlock$Paragraph copy(java.lang.String)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.lang.String getText()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR text:kotlin.String
+  KOTLIN_PROPERTY text:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String
+  KOTLIN_FUNCTION copy(text:kotlin.String):org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogBlock.Paragraph
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogBlock$Step class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogBlock
+  FIELD public static final int $stable=0
+  CTOR public Step(java.lang.String,java.lang.String)
+  METHOD public final java.lang.String component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogBlock$Step copy(java.lang.String,java.lang.String)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.lang.String getMarker()
+  METHOD public final java.lang.String getText()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR marker:kotlin.String,text:kotlin.String
+  KOTLIN_PROPERTY marker:kotlin.String
+  KOTLIN_PROPERTY text:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String
+  KOTLIN_FUNCTION component2():kotlin.String
+  KOTLIN_FUNCTION copy(marker:kotlin.String,text:kotlin.String):org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogBlock.Step
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogContentKt class public final
+  METHOD public static final void DialogActionRow(java.util.List<org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogAction>,boolean,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void DialogMessageBody(java.lang.String,boolean,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void DialogTextButton(org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogAction,boolean,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogHandle interface public abstract
+  METHOD public abstract java.lang.String getDialogType()
+  METHOD public abstract void hide()
+  METHOD public abstract boolean isShown()
+  METHOD public abstract void show()
+  KOTLIN_PROPERTY dialogType:kotlin.String
+  KOTLIN_PROPERTY isShown:kotlin.Boolean
+  KOTLIN_FUNCTION hide():kotlin.Unit
+  KOTLIN_FUNCTION show():kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogKt class public final
+  METHOD public static final org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback rememberConfirmCallback(kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogHandle rememberConfirmDialog(kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogHandle rememberConfirmDialog(org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmCallback,androidx.compose.runtime.Composer,int)
+  METHOD public static final org.lsposed.lsprivilege.plugin.ui.component.dialog.LoadingDialogHandle rememberLoadingDialog(androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogMaterialKt class public final
+  METHOD public static final void ConfirmDialogMaterial(org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogVisuals,kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.MutableState<java.lang.Boolean>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void ContentDialogMaterial(kotlin.jvm.functions.Function0<kotlin.Unit>,java.lang.String,boolean,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void LoadingDialogMaterial(androidx.compose.runtime.MutableState<java.lang.Boolean>,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogMiuixKt class public final
+  METHOD public static final void ConfirmDialogMiuix(org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmDialogVisuals,kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.MutableState<java.lang.Boolean>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void ContentDialogMiuix(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,boolean,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void LoadingDialogMiuix(androidx.compose.runtime.MutableState<java.lang.Boolean>,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.dialog.LoadingDialogHandle interface public abstract
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.dialog.DialogHandle
+  METHOD public abstract void showLoading()
+  METHOD public abstract java.lang.Object withLoading(kotlin.jvm.functions.Function1<? super kotlin.coroutines.Continuation<? super R>, ?>,kotlin.coroutines.Continuation<? super R>)
+  KOTLIN_FUNCTION showLoading():kotlin.Unit
+  KOTLIN_FUNCTION withLoading(block:suspend () -> R):R suspend
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.filter.BaseFieldFilter class public
+  FIELD public static final int $stable=8
+  CTOR public BaseFieldFilter()
+  CTOR public BaseFieldFilter(java.lang.String)
+  METHOD protected int computePos()
+  METHOD public final androidx.compose.ui.text.input.TextFieldValue getInputValue()
+  METHOD protected final androidx.compose.ui.text.TextRange getNewText-OVitCXQ(androidx.compose.ui.text.input.TextFieldValue,androidx.compose.ui.text.input.TextFieldValue)
+  METHOD protected final androidx.compose.ui.text.TextRange getNewTextRange-OVitCXQ(androidx.compose.ui.text.input.TextFieldValue,androidx.compose.ui.text.input.TextFieldValue)
+  METHOD protected androidx.compose.ui.text.input.TextFieldValue onFilter(androidx.compose.ui.text.input.TextFieldValue,androidx.compose.ui.text.input.TextFieldValue)
+  METHOD public final kotlin.jvm.functions.Function1<androidx.compose.ui.text.input.TextFieldValue, kotlin.Unit> onValueChange()
+  METHOD public final void setInputValue(java.lang.String)
+  KOTLIN_CTOR
+  KOTLIN_PROPERTY inputValue:androidx.compose.runtime.MutableState<androidx.compose.ui.text.input.TextFieldValue>
+  KOTLIN_FUNCTION computePos():kotlin.Int
+  KOTLIN_FUNCTION getInputValue():androidx.compose.ui.text.input.TextFieldValue
+  KOTLIN_FUNCTION getNewText(lastTextFiled:androidx.compose.ui.text.input.TextFieldValue,inputTextFieldValue:androidx.compose.ui.text.input.TextFieldValue):androidx.compose.ui.text.TextRange?
+  KOTLIN_FUNCTION getNewTextRange(lastTextFiled:androidx.compose.ui.text.input.TextFieldValue,inputTextFieldValue:androidx.compose.ui.text.input.TextFieldValue):androidx.compose.ui.text.TextRange?
+  KOTLIN_FUNCTION onFilter(inputTextFieldValue:androidx.compose.ui.text.input.TextFieldValue,lastTextFieldValue:androidx.compose.ui.text.input.TextFieldValue):androidx.compose.ui.text.input.TextFieldValue
+  KOTLIN_FUNCTION onValueChange():(androidx.compose.ui.text.input.TextFieldValue) -> kotlin.Unit
+  KOTLIN_FUNCTION setInputValue(value:kotlin.String):kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.filter.FilterNumber class public final
+  EXTENDS org.lsposed.lsprivilege.plugin.ui.component.filter.BaseFieldFilter
+  FIELD public static final int $stable=8
+  CTOR public FilterNumber(int,int,int)
+  CTOR public FilterNumber(int,int,int,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD protected androidx.compose.ui.text.input.TextFieldValue onFilter(androidx.compose.ui.text.input.TextFieldValue,androidx.compose.ui.text.input.TextFieldValue)
+  KOTLIN_CTOR value:kotlin.Int,minValue:kotlin.Int,maxValue:kotlin.Int
+  KOTLIN_PROPERTY maxValue:kotlin.Int
+  KOTLIN_PROPERTY minValue:kotlin.Int
+  KOTLIN_PROPERTY value:kotlin.Int
+  KOTLIN_FUNCTION filterInputNumber(inputTextFieldValue:androidx.compose.ui.text.input.TextFieldValue,lastInputTextFieldValue:androidx.compose.ui.text.input.TextFieldValue,minValue:kotlin.Int,maxValue:kotlin.Int):androidx.compose.ui.text.input.TextFieldValue
+  KOTLIN_FUNCTION onFilter(inputTextFieldValue:androidx.compose.ui.text.input.TextFieldValue,lastTextFieldValue:androidx.compose.ui.text.input.TextFieldValue):androidx.compose.ui.text.input.TextFieldValue
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.liquid.CombinedBackdrop class public final
+  IMPLEMENTS top.yukonga.miuix.kmp.blur.Backdrop
+  FIELD public static final int $stable=0
+  CTOR public CombinedBackdrop(top.yukonga.miuix.kmp.blur.Backdrop,top.yukonga.miuix.kmp.blur.Backdrop)
+  METHOD public void drawBackdrop(androidx.compose.ui.graphics.drawscope.DrawScope,androidx.compose.ui.unit.Density,androidx.compose.ui.layout.LayoutCoordinates,kotlin.jvm.functions.Function1<? super androidx.compose.ui.graphics.GraphicsLayerScope, kotlin.Unit>,float)
+  METHOD public final top.yukonga.miuix.kmp.blur.Backdrop getFirst()
+  METHOD public float getOffsetResidualX()
+  METHOD public float getOffsetResidualY()
+  METHOD public final top.yukonga.miuix.kmp.blur.Backdrop getSecond()
+  METHOD public boolean isCoordinatesDependent()
+  KOTLIN_CTOR first:top.yukonga.miuix.kmp.blur.Backdrop,second:top.yukonga.miuix.kmp.blur.Backdrop
+  KOTLIN_PROPERTY first:top.yukonga.miuix.kmp.blur.Backdrop
+  KOTLIN_PROPERTY isCoordinatesDependent:kotlin.Boolean
+  KOTLIN_PROPERTY offsetResidualX:kotlin.Float
+  KOTLIN_PROPERTY offsetResidualY:kotlin.Float
+  KOTLIN_PROPERTY second:top.yukonga.miuix.kmp.blur.Backdrop
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.liquid.CombinedBackdropKt class public final
+  METHOD public static final top.yukonga.miuix.kmp.blur.Backdrop rememberCombinedBackdrop(top.yukonga.miuix.kmp.blur.Backdrop,top.yukonga.miuix.kmp.blur.Backdrop,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.liquid.InnerShadow class public final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.liquid.InnerShadow$Companion Companion
+  CTOR public InnerShadow()
+  CTOR public InnerShadow(float,long,long,float,int,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  CTOR public InnerShadow(float,long,long,float,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final float component1-D9Ej5fM()
+  METHOD public final long component2-RKDOV3M()
+  METHOD public final long component3-0d7_KjU()
+  METHOD public final float component4()
+  METHOD public final int component5-0nO6VwU()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.liquid.InnerShadow copy-Qp58iTY(float,long,long,float,int)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final float getAlpha()
+  METHOD public final int getBlendMode-0nO6VwU()
+  METHOD public final long getColor-0d7_KjU()
+  METHOD public final long getOffset-RKDOV3M()
+  METHOD public final float getRadius-D9Ej5fM()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR radius:androidx.compose.ui.unit.Dp,offset:androidx.compose.ui.unit.DpOffset,color:androidx.compose.ui.graphics.Color,alpha:kotlin.Float,blendMode:androidx.compose.ui.graphics.BlendMode
+  KOTLIN_PROPERTY alpha:kotlin.Float
+  KOTLIN_PROPERTY blendMode:androidx.compose.ui.graphics.BlendMode
+  KOTLIN_PROPERTY color:androidx.compose.ui.graphics.Color
+  KOTLIN_PROPERTY offset:androidx.compose.ui.unit.DpOffset
+  KOTLIN_PROPERTY radius:androidx.compose.ui.unit.Dp
+  KOTLIN_FUNCTION component1():androidx.compose.ui.unit.Dp
+  KOTLIN_FUNCTION component2():androidx.compose.ui.unit.DpOffset
+  KOTLIN_FUNCTION component3():androidx.compose.ui.graphics.Color
+  KOTLIN_FUNCTION component4():kotlin.Float
+  KOTLIN_FUNCTION component5():androidx.compose.ui.graphics.BlendMode
+  KOTLIN_FUNCTION copy(radius:androidx.compose.ui.unit.Dp,offset:androidx.compose.ui.unit.DpOffset,color:androidx.compose.ui.graphics.Color,alpha:kotlin.Float,blendMode:androidx.compose.ui.graphics.BlendMode):org.lsposed.lsprivilege.plugin.ui.component.liquid.InnerShadow
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.liquid.InnerShadow$Companion class public static final
+  CTOR public Companion(kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.liquid.InnerShadow getDefault()
+  KOTLIN_PROPERTY Default:org.lsposed.lsprivilege.plugin.ui.component.liquid.InnerShadow
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.liquid.InnerShadowKt class public final
+  METHOD public static final androidx.compose.ui.Modifier innerShadow(androidx.compose.ui.Modifier,androidx.compose.ui.graphics.Shape,kotlin.jvm.functions.Function0<org.lsposed.lsprivilege.plugin.ui.component.liquid.InnerShadow>)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.liquid.LensKt class public final
+  METHOD public static final void lens(top.yukonga.miuix.kmp.blur.BackdropEffectScope,float,float,boolean,float)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.liquid.VibrancyKt class public final
+  METHOD public static final void vibrancy(top.yukonga.miuix.kmp.blur.BackdropEffectScope)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentCodeSyntax class public final
+  FIELD public static final int $stable=8
+  CTOR public DocumentCodeSyntax()
+  METHOD public final java.util.Map<org.jsoup.nodes.TextNode, java.util.List<com.gallatinapps.syntaxmp.spans.SyntaxTokenSpan>> rememberHighlights(org.jsoup.nodes.Element,androidx.compose.runtime.Composer,int)
+  KOTLIN_CTOR
+  KOTLIN_PROPERTY cache:kotlin.collections.MutableMap<org.jsoup.nodes.Element, kotlin.collections.Map<org.jsoup.nodes.TextNode, kotlin.collections.List<com.gallatinapps.syntaxmp.spans.SyntaxTokenSpan>>>
+  KOTLIN_FUNCTION rememberHighlights(pre:org.jsoup.nodes.Element):kotlin.collections.Map<org.jsoup.nodes.TextNode, kotlin.collections.List<com.gallatinapps.syntaxmp.spans.SyntaxTokenSpan>>
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentContentKt class public final
+  METHOD public static final void LazyDocumentColumn(java.lang.String,java.lang.String,androidx.compose.foundation.lazy.LazyListState,androidx.compose.foundation.layout.PaddingValues,androidx.compose.ui.Modifier,kotlin.jvm.functions.Function3<? super androidx.compose.foundation.lazy.LazyItemScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function3<? super androidx.compose.foundation.lazy.LazyItemScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void NativeDocumentContent(java.lang.String,java.lang.String,androidx.compose.ui.Modifier,boolean,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void NativeDocumentContent(org.lsposed.lsprivilege.plugin.ui.component.markdown.NativeDocument,java.lang.String,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final androidx.compose.ui.Modifier documentAnchor(org.jsoup.nodes.Element,org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRenderer,androidx.compose.runtime.Composer,int)
+  METHOD public static final androidx.compose.ui.Modifier documentAnchor(org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest,androidx.compose.ui.geometry.Rect,boolean,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final androidx.compose.ui.text.TextStyle documentStyle(org.jsoup.nodes.Element,androidx.compose.ui.text.TextStyle)
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<androidx.compose.ui.unit.Dp> getLocalDocumentWidth()
+  METHOD public static final org.lsposed.lsprivilege.plugin.ui.component.markdown.NativeDocument rememberNativeDocument(java.lang.String,boolean,boolean,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentContentKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentDestination class public final
+  FIELD public static final int $stable=8
+  CTOR public DocumentDestination(org.jsoup.nodes.Element,int,java.util.List<? extends org.jsoup.nodes.Element>,boolean)
+  METHOD public final boolean getAnchorAtItemStart()
+  METHOD public final int getBlockIndex()
+  METHOD public final java.util.List<org.jsoup.nodes.Element> getDisclosures()
+  METHOD public final org.jsoup.nodes.Element getElement()
+  KOTLIN_CTOR element:org.jsoup.nodes.Element,blockIndex:kotlin.Int,disclosures:kotlin.collections.List<org.jsoup.nodes.Element>,anchorAtItemStart:kotlin.Boolean
+  KOTLIN_PROPERTY anchorAtItemStart:kotlin.Boolean
+  KOTLIN_PROPERTY blockIndex:kotlin.Int
+  KOTLIN_PROPERTY disclosures:kotlin.collections.List<org.jsoup.nodes.Element>
+  KOTLIN_PROPERTY element:org.jsoup.nodes.Element
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentFloatImage class public final
+  FIELD public static final int $stable=8
+  CTOR public DocumentFloatImage(org.jsoup.nodes.Element,org.jsoup.nodes.Element,org.jsoup.nodes.Element,boolean,java.lang.String,java.util.List<? extends org.jsoup.nodes.Node>,int)
+  METHOD public final org.jsoup.nodes.Element getFallback()
+  METHOD public final java.lang.String getHref()
+  METHOD public final org.jsoup.nodes.Element getImage()
+  METHOD public final int getNextParagraph()
+  METHOD public final boolean getOnLeft()
+  METHOD public final java.util.List<org.jsoup.nodes.Node> getOpeningText()
+  METHOD public final org.jsoup.nodes.Element getSource()
+  KOTLIN_CTOR source:org.jsoup.nodes.Element,image:org.jsoup.nodes.Element,fallback:org.jsoup.nodes.Element,onLeft:kotlin.Boolean,href:kotlin.String?,openingText:kotlin.collections.List<org.jsoup.nodes.Node>,nextParagraph:kotlin.Int
+  KOTLIN_PROPERTY fallback:org.jsoup.nodes.Element
+  KOTLIN_PROPERTY href:kotlin.String?
+  KOTLIN_PROPERTY image:org.jsoup.nodes.Element
+  KOTLIN_PROPERTY nextParagraph:kotlin.Int
+  KOTLIN_PROPERTY onLeft:kotlin.Boolean
+  KOTLIN_PROPERTY openingText:kotlin.collections.List<org.jsoup.nodes.Node>
+  KOTLIN_PROPERTY source:org.jsoup.nodes.Element
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentImage class public final
+  FIELD public static final int $stable=8
+  CTOR public DocumentImage(float,float,java.lang.String,androidx.compose.ui.graphics.ImageBitmap,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final void Content(kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int,int)
+  METHOD public final java.lang.String getAlt()
+  METHOD public final float getHeight-D9Ej5fM()
+  METHOD public final float getWidth-D9Ej5fM()
+  KOTLIN_CTOR width:androidx.compose.ui.unit.Dp,height:androidx.compose.ui.unit.Dp,alt:kotlin.String,bitmap:androidx.compose.ui.graphics.ImageBitmap?
+  KOTLIN_PROPERTY alt:kotlin.String
+  KOTLIN_PROPERTY bitmap:androidx.compose.ui.graphics.ImageBitmap?
+  KOTLIN_PROPERTY height:androidx.compose.ui.unit.Dp
+  KOTLIN_PROPERTY width:androidx.compose.ui.unit.Dp
+  KOTLIN_FUNCTION Content(onClick:(() -> kotlin.Unit)?,modifier:androidx.compose.ui.Modifier):kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentImageSelections class public final
+  FIELD public static final int $stable=0
+  CTOR public DocumentImageSelections()
+  KOTLIN_CTOR
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentImage_jvmKt class public final
+  METHOD public static final androidx.compose.ui.semantics.SemanticsPropertyKey<java.lang.String> documentTableHeaderScope()
+  METHOD public static final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentImage rememberDocumentImage-2cEk1AI(org.jsoup.nodes.Element,java.lang.String,org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentImageSelections,float,float,long,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentInlineKt class public final
+  METHOD public static final void DocumentText(java.util.List<? extends org.jsoup.nodes.Node>,org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRenderer,androidx.compose.ui.text.TextStyle,androidx.compose.ui.Modifier,boolean,java.util.Map<org.jsoup.nodes.TextNode, ? extends java.util.List<com.gallatinapps.syntaxmp.spans.SyntaxTokenSpan>>,org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTextExclusion,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final androidx.compose.ui.Modifier drawLeadingBorder-4WTKRHQ(androidx.compose.ui.Modifier,long)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentLazyItem interface public abstract
+  METHOD public abstract java.util.List<org.jsoup.nodes.Element> getContainers()
+  KOTLIN_PROPERTY containers:kotlin.collections.List<org.jsoup.nodes.Element>
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentLazyItem$Block class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentLazyItem
+  FIELD public static final int $stable=8
+  CTOR public Block(java.util.List<? extends org.jsoup.nodes.Node>,java.util.List<? extends org.jsoup.nodes.Element>,org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTablePlan)
+  METHOD public java.util.List<org.jsoup.nodes.Element> getContainers()
+  METHOD public final java.util.List<org.jsoup.nodes.Node> getNodes()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTablePlan getTablePlan()
+  KOTLIN_CTOR nodes:kotlin.collections.List<org.jsoup.nodes.Node>,containers:kotlin.collections.List<org.jsoup.nodes.Element>,tablePlan:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTablePlan?
+  KOTLIN_PROPERTY containers:kotlin.collections.List<org.jsoup.nodes.Element>
+  KOTLIN_PROPERTY nodes:kotlin.collections.List<org.jsoup.nodes.Node>
+  KOTLIN_PROPERTY tablePlan:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTablePlan?
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentLazyItem$ListRow class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentLazyItem
+  FIELD public static final int $stable=8
+  CTOR public ListRow(org.jsoup.nodes.Element,java.util.List<org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentListEntry>,java.util.List<? extends java.util.Set<java.lang.Character>>,int,java.util.List<? extends org.jsoup.nodes.Element>)
+  METHOD public java.util.List<org.jsoup.nodes.Element> getContainers()
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentListEntry> getEntries()
+  METHOD public final org.jsoup.nodes.Element getList()
+  METHOD public final java.util.List<java.util.Set<java.lang.Character>> getMarkerColumns()
+  METHOD public final int getRowIndex()
+  KOTLIN_CTOR list:org.jsoup.nodes.Element,entries:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentListEntry>,markerColumns:kotlin.collections.List<kotlin.collections.Set<kotlin.Char>>,rowIndex:kotlin.Int,containers:kotlin.collections.List<org.jsoup.nodes.Element>
+  KOTLIN_PROPERTY containers:kotlin.collections.List<org.jsoup.nodes.Element>
+  KOTLIN_PROPERTY entries:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentListEntry>
+  KOTLIN_PROPERTY list:org.jsoup.nodes.Element
+  KOTLIN_PROPERTY markerColumns:kotlin.collections.List<kotlin.collections.Set<kotlin.Char>>
+  KOTLIN_PROPERTY rowIndex:kotlin.Int
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentListEntry class public final
+  FIELD public static final int $stable=8
+  CTOR public DocumentListEntry(org.jsoup.nodes.Element,java.lang.String)
+  METHOD public final org.jsoup.nodes.Element component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentListEntry copy(org.jsoup.nodes.Element,java.lang.String)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final org.jsoup.nodes.Element getElement()
+  METHOD public final java.lang.String getMarker()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR element:org.jsoup.nodes.Element,marker:kotlin.String
+  KOTLIN_PROPERTY element:org.jsoup.nodes.Element
+  KOTLIN_PROPERTY marker:kotlin.String
+  KOTLIN_FUNCTION component1():org.jsoup.nodes.Element
+  KOTLIN_FUNCTION component2():kotlin.String
+  KOTLIN_FUNCTION copy(element:org.jsoup.nodes.Element,marker:kotlin.String):org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentListEntry
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentPalette class public final
+  FIELD public static final int $stable=0
+  CTOR public DocumentPalette(androidx.compose.ui.text.TextStyle,long,long,long,long,long,boolean,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final androidx.compose.ui.text.TextStyle component1()
+  METHOD public final long component2-0d7_KjU()
+  METHOD public final long component3-0d7_KjU()
+  METHOD public final long component4-0d7_KjU()
+  METHOD public final long component5-0d7_KjU()
+  METHOD public final long component6-0d7_KjU()
+  METHOD public final boolean component7()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentPalette copy-g_YCuOw(androidx.compose.ui.text.TextStyle,long,long,long,long,long,boolean)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final long getAlternate-0d7_KjU()
+  METHOD public final androidx.compose.ui.text.TextStyle getBody()
+  METHOD public final long getBorder-0d7_KjU()
+  METHOD public final boolean getDark()
+  METHOD public final long getInset-0d7_KjU()
+  METHOD public final long getLink-0d7_KjU()
+  METHOD public final long getMuted-0d7_KjU()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR body:androidx.compose.ui.text.TextStyle,muted:androidx.compose.ui.graphics.Color,link:androidx.compose.ui.graphics.Color,border:androidx.compose.ui.graphics.Color,inset:androidx.compose.ui.graphics.Color,alternate:androidx.compose.ui.graphics.Color,dark:kotlin.Boolean
+  KOTLIN_PROPERTY alternate:androidx.compose.ui.graphics.Color
+  KOTLIN_PROPERTY body:androidx.compose.ui.text.TextStyle
+  KOTLIN_PROPERTY border:androidx.compose.ui.graphics.Color
+  KOTLIN_PROPERTY dark:kotlin.Boolean
+  KOTLIN_PROPERTY inset:androidx.compose.ui.graphics.Color
+  KOTLIN_PROPERTY link:androidx.compose.ui.graphics.Color
+  KOTLIN_PROPERTY muted:androidx.compose.ui.graphics.Color
+  KOTLIN_FUNCTION component1():androidx.compose.ui.text.TextStyle
+  KOTLIN_FUNCTION component2():androidx.compose.ui.graphics.Color
+  KOTLIN_FUNCTION component3():androidx.compose.ui.graphics.Color
+  KOTLIN_FUNCTION component4():androidx.compose.ui.graphics.Color
+  KOTLIN_FUNCTION component5():androidx.compose.ui.graphics.Color
+  KOTLIN_FUNCTION component6():androidx.compose.ui.graphics.Color
+  KOTLIN_FUNCTION component7():kotlin.Boolean
+  KOTLIN_FUNCTION copy(body:androidx.compose.ui.text.TextStyle,muted:androidx.compose.ui.graphics.Color,link:androidx.compose.ui.graphics.Color,border:androidx.compose.ui.graphics.Color,inset:androidx.compose.ui.graphics.Color,alternate:androidx.compose.ui.graphics.Color,dark:kotlin.Boolean):org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentPalette
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRenderer class public final
+  FIELD public static final int $stable=8
+  CTOR public DocumentRenderer(java.lang.String,org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentPalette,org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentCodeSyntax,org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentImageSelections,kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>,kotlin.jvm.functions.Function0<org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest>)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest disclosureRequest(org.jsoup.nodes.Element,androidx.compose.runtime.Composer,int)
+  METHOD public final java.lang.String getBaseUrl()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentCodeSyntax getCodeSyntax()
+  METHOD public final kotlin.jvm.functions.Function1<java.lang.String, kotlin.Unit> getFollow()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentImageSelections getImageSelections()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentPalette getPalette()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest itemStartRequest(int,androidx.compose.runtime.Composer,int)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest requestFor(java.util.Set<? extends org.jsoup.nodes.Element>,androidx.compose.runtime.Composer,int)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest requestFor(org.jsoup.nodes.Element,androidx.compose.runtime.Composer,int)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest tableRequest(org.jsoup.nodes.Element,androidx.compose.runtime.Composer,int)
+  KOTLIN_CTOR baseUrl:kotlin.String?,palette:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentPalette,codeSyntax:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentCodeSyntax,imageSelections:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentImageSelections,follow:(kotlin.String) -> kotlin.Unit,requested:() -> org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest?
+  KOTLIN_PROPERTY baseUrl:kotlin.String?
+  KOTLIN_PROPERTY codeSyntax:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentCodeSyntax
+  KOTLIN_PROPERTY follow:(kotlin.String) -> kotlin.Unit
+  KOTLIN_PROPERTY imageSelections:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentImageSelections
+  KOTLIN_PROPERTY palette:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentPalette
+  KOTLIN_PROPERTY requested:() -> org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest?
+  KOTLIN_FUNCTION disclosureRequest(element:org.jsoup.nodes.Element):org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest?
+  KOTLIN_FUNCTION itemStartRequest(index:kotlin.Int):org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest?
+  KOTLIN_FUNCTION matching(key:kotlin.Any,matches:(org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentDestination) -> kotlin.Boolean):org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest?
+  KOTLIN_FUNCTION requestFor(element:org.jsoup.nodes.Element):org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest?
+  KOTLIN_FUNCTION requestFor(elements:kotlin.collections.Set<org.jsoup.nodes.Element>):org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest?
+  KOTLIN_FUNCTION tableRequest(table:org.jsoup.nodes.Element):org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest?
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest class public final
+  FIELD public static final int $stable=8
+  CTOR public DocumentRequest(org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentDestination,kotlin.jvm.functions.Function0<kotlin.Unit>)
+  METHOD public final kotlin.jvm.functions.Function0<kotlin.Unit> getComplete()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentDestination getDestination()
+  KOTLIN_CTOR destination:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentDestination,complete:() -> kotlin.Unit
+  KOTLIN_PROPERTY complete:() -> kotlin.Unit
+  KOTLIN_PROPERTY destination:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentDestination
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentSyntaxKt class public final
+  METHOD public static final java.lang.String githubSyntaxClass(java.lang.String)
+  METHOD public static final androidx.compose.ui.text.SpanStyle withDocumentSyntax(androidx.compose.ui.text.SpanStyle,java.lang.String,boolean,org.jsoup.nodes.Element)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTableKt class public final
+  METHOD public static final void DocumentTable-dH6d5Fo(org.jsoup.nodes.Element,long,long,long,androidx.compose.ui.Modifier,org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest,kotlin.jvm.functions.Function5<? super org.jsoup.nodes.Element, ? super androidx.compose.ui.text.style.TextAlign, ? super java.lang.Boolean, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTableKt$DocumentTableGrid$4$1$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTableKt$parseTable$addRows$$inlined$compareBy$1 class public static final
+  IMPLEMENTS java.util.Comparator
+  CTOR public ()
+  METHOD public final int compare(T,T)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTablePlan class public final
+  FIELD public static final int $stable=8
+  CTOR public DocumentTablePlan(org.jsoup.nodes.Element)
+  METHOD public final void Item--ud7PfE(int,float,long,long,long,androidx.compose.ui.Modifier,org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest,kotlin.jvm.functions.Function5<? super org.jsoup.nodes.Element, ? super androidx.compose.ui.text.style.TextAlign, ? super java.lang.Boolean, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public final androidx.compose.foundation.ScrollState getHorizontalScrollState()
+  METHOD public final int getItemCount()
+  METHOD public final org.jsoup.nodes.Element getTable()
+  METHOD public final int itemIndexFor(org.jsoup.nodes.Element)
+  KOTLIN_CTOR table:org.jsoup.nodes.Element
+  KOTLIN_PROPERTY bands:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.component.markdown.TableBand>
+  KOTLIN_PROPERTY cachedColumns:org.lsposed.lsprivilege.plugin.ui.component.markdown.TableColumnOffsets?
+  KOTLIN_PROPERTY firstBandItem:kotlin.Int
+  KOTLIN_PROPERTY horizontalScrollState:androidx.compose.foundation.ScrollState
+  KOTLIN_PROPERTY itemCount:kotlin.Int
+  KOTLIN_PROPERTY model:org.lsposed.lsprivilege.plugin.ui.component.markdown.TableModel
+  KOTLIN_PROPERTY table:org.jsoup.nodes.Element
+  KOTLIN_FUNCTION Item(index:kotlin.Int,viewportWidth:androidx.compose.ui.unit.Dp,borderColor:androidx.compose.ui.graphics.Color,alternateColor:androidx.compose.ui.graphics.Color,headerColor:androidx.compose.ui.graphics.Color,modifier:androidx.compose.ui.Modifier,request:org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentRequest?,content:(org.jsoup.nodes.Element, androidx.compose.ui.text.style.TextAlign, kotlin.Boolean) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION columnOffsets(viewport:kotlin.Int,density:androidx.compose.ui.unit.Density):kotlin.IntArray
+  KOTLIN_FUNCTION itemIndexFor(target:org.jsoup.nodes.Element):kotlin.Int
+  KOTLIN_FUNCTION itemIndexForRow(row:kotlin.Int):kotlin.Int
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTablePlan$itemIndexForRow$$inlined$binarySearchBy$default$1 class public static final
+  IMPLEMENTS kotlin.jvm.functions.Function1<org.lsposed.lsprivilege.plugin.ui.component.markdown.TableBand, java.lang.Integer>
+  CTOR public (java.lang.Comparable)
+  METHOD public final java.lang.Integer invoke(org.lsposed.lsprivilege.plugin.ui.component.markdown.TableBand)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTextExclusion class public final
+  FIELD public static final int $stable=0
+  CTOR public DocumentTextExclusion(int,int,boolean)
+  METHOD public final int component1()
+  METHOD public final int component2()
+  METHOD public final boolean component3()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTextExclusion copy(int,int,boolean)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final int getHeight()
+  METHOD public final boolean getImageOnLeft()
+  METHOD public final int getWidth()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR width:kotlin.Int,height:kotlin.Int,imageOnLeft:kotlin.Boolean
+  KOTLIN_PROPERTY height:kotlin.Int
+  KOTLIN_PROPERTY imageOnLeft:kotlin.Boolean
+  KOTLIN_PROPERTY width:kotlin.Int
+  KOTLIN_FUNCTION component1():kotlin.Int
+  KOTLIN_FUNCTION component2():kotlin.Int
+  KOTLIN_FUNCTION component3():kotlin.Boolean
+  KOTLIN_FUNCTION copy(width:kotlin.Int,height:kotlin.Int,imageOnLeft:kotlin.Boolean):org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentTextExclusion
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.GithubMarkdown_jvmKt class public final
+  METHOD public static final void GithubMarkdown-jM_yU8I(androidx.compose.ui.Modifier,java.lang.String,boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>,androidx.compose.ui.graphics.Color,java.lang.String,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.InlinePart$Anchor class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.markdown.InlinePart
+  FIELD public static final int $stable=8
+  CTOR public Anchor(org.jsoup.nodes.Element)
+  METHOD public final org.jsoup.nodes.Element getElement()
+  KOTLIN_CTOR element:org.jsoup.nodes.Element
+  KOTLIN_PROPERTY element:org.jsoup.nodes.Element
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.InlinePart$Check class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.markdown.InlinePart
+  FIELD public static final int $stable=0
+  CTOR public Check(boolean)
+  METHOD public final boolean getChecked()
+  KOTLIN_CTOR checked:kotlin.Boolean
+  KOTLIN_PROPERTY checked:kotlin.Boolean
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.InlinePart$Image class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.markdown.InlinePart
+  FIELD public static final int $stable=8
+  CTOR public Image(org.jsoup.nodes.Element,java.lang.String)
+  METHOD public final org.jsoup.nodes.Element getElement()
+  METHOD public final java.lang.String getHref()
+  KOTLIN_CTOR element:org.jsoup.nodes.Element,href:kotlin.String?
+  KOTLIN_PROPERTY element:org.jsoup.nodes.Element
+  KOTLIN_PROPERTY href:kotlin.String?
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.InlinePart$Ruby class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.markdown.InlinePart
+  FIELD public static final int $stable=0
+  CTOR public Ruby(java.lang.String,java.lang.String,androidx.compose.ui.text.SpanStyle,java.lang.String)
+  METHOD public final java.lang.String getBase()
+  METHOD public final java.lang.String getHref()
+  METHOD public final java.lang.String getReading()
+  METHOD public final androidx.compose.ui.text.SpanStyle getStyle()
+  KOTLIN_CTOR base:kotlin.String,reading:kotlin.String,style:androidx.compose.ui.text.SpanStyle,href:kotlin.String?
+  KOTLIN_PROPERTY base:kotlin.String
+  KOTLIN_PROPERTY href:kotlin.String?
+  KOTLIN_PROPERTY reading:kotlin.String
+  KOTLIN_PROPERTY style:androidx.compose.ui.text.SpanStyle
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.InlinePart$Text class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.markdown.InlinePart
+  FIELD public static final int $stable=0
+  CTOR public Text(java.lang.String,androidx.compose.ui.text.SpanStyle,java.lang.String)
+  METHOD public final java.lang.String getHref()
+  METHOD public final androidx.compose.ui.text.SpanStyle getStyle()
+  METHOD public final java.lang.String getValue()
+  KOTLIN_CTOR value:kotlin.String,style:androidx.compose.ui.text.SpanStyle,href:kotlin.String?
+  KOTLIN_PROPERTY href:kotlin.String?
+  KOTLIN_PROPERTY style:androidx.compose.ui.text.SpanStyle
+  KOTLIN_PROPERTY value:kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.MarkdownContentKt class public final
+  METHOD public static final void MarkdownContent(java.lang.String,boolean,java.lang.String,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.MarkdownContentKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.NativeDocument class public final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.markdown.NativeDocument$Companion Companion
+  CTOR public NativeDocument(java.util.List,java.util.List,java.util.Map,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final java.util.Map<java.lang.String, org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentDestination> getAnchors$org_lsposed_lsprivilege_ui_api()
+  METHOD public final java.util.List<java.util.List<org.jsoup.nodes.Node>> getBlocks$org_lsposed_lsprivilege_ui_api()
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentLazyItem> getLazyItems$org_lsposed_lsprivilege_ui_api()
+  KOTLIN_CTOR blocks:kotlin.collections.List<kotlin.collections.List<org.jsoup.nodes.Node>>,lazyItems:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentLazyItem>,anchors:kotlin.collections.Map<kotlin.String, org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentDestination>
+  KOTLIN_PROPERTY anchors:kotlin.collections.Map<kotlin.String, org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentDestination>
+  KOTLIN_PROPERTY blocks:kotlin.collections.List<kotlin.collections.List<org.jsoup.nodes.Node>>
+  KOTLIN_PROPERTY lazyItems:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentLazyItem>
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.NativeDocument$Companion class public static final
+  CTOR public Companion(kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.markdown.NativeDocument parse(java.lang.String,boolean,boolean)
+  KOTLIN_FUNCTION parse(content:kotlin.String,isMarkdown:kotlin.Boolean,lazy:kotlin.Boolean):org.lsposed.lsprivilege.plugin.ui.component.markdown.NativeDocument
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.NativeDocumentKt class public final
+  METHOD public static final java.util.List<java.util.List<org.jsoup.nodes.Node>> documentBlocks(java.util.List<? extends org.jsoup.nodes.Node>)
+  METHOD public static final java.util.List<org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentListEntry> documentListEntries(org.jsoup.nodes.Element)
+  METHOD public static final org.lsposed.lsprivilege.plugin.ui.component.markdown.DocumentFloatImage floatImage(java.util.List<? extends org.jsoup.nodes.Node>)
+  METHOD public static final boolean isDocumentBlock(org.jsoup.nodes.Element)
+  METHOD public static final boolean isDocumentContent(org.jsoup.nodes.Node)
+  METHOD public static final boolean isDocumentSpace(char)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.TableAnchor$Columns class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.markdown.TableAnchor
+  FIELD public static final int $stable=0
+  CTOR public Columns(int,int)
+  METHOD public final int getEnd()
+  METHOD public final int getStart()
+  KOTLIN_CTOR start:kotlin.Int,end:kotlin.Int
+  KOTLIN_PROPERTY end:kotlin.Int
+  KOTLIN_PROPERTY start:kotlin.Int
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.TableAnchor$DefaultImpls class public static final
+  METHOD public static int row(org.lsposed.lsprivilege.plugin.ui.component.markdown.TableAnchor,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.markdown.TableAnchor$Rows class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.component.markdown.TableAnchor
+  FIELD public static final int $stable=0
+  CTOR public Rows(int,int)
+  METHOD public final int getEnd()
+  METHOD public final int getStart()
+  KOTLIN_CTOR start:kotlin.Int,end:kotlin.Int
+  KOTLIN_PROPERTY end:kotlin.Int
+  KOTLIN_PROPERTY start:kotlin.Int
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.ComposableSingletons$ExpressiveScaffoldKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.material.ComposableSingletons$ExpressiveScaffoldKt INSTANCE
+  CTOR public ComposableSingletons$ExpressiveScaffoldKt()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-1726140296$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$105971288$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$1429832552$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$566080439$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.ComposableSingletons$SearchBarKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.material.ComposableSingletons$SearchBarKt INSTANCE
+  CTOR public ComposableSingletons$SearchBarKt()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-1332748797$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function5<androidx.compose.foundation.layout.BoxScope, androidx.compose.ui.unit.Dp, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-1697856802$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function5<androidx.compose.foundation.layout.BoxScope, androidx.compose.ui.unit.Dp, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-529894821$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-925721310$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.ComposableSingletons$SegmentedListKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.material.ComposableSingletons$SegmentedListKt INSTANCE
+  CTOR public ComposableSingletons$SegmentedListKt()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$1649119245$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$776138666$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.ComposableSingletons$SnackBarKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.material.ComposableSingletons$SnackBarKt INSTANCE
+  CTOR public ComposableSingletons$SnackBarKt()
+  METHOD public final kotlin.jvm.functions.Function3<androidx.compose.foundation.layout.RowScope, androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-17425528$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function3<androidx.compose.material3.SnackbarData, androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$1776424712$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveDialogKt class public final
+  METHOD public static final void ExpressiveConfirmDialog(java.lang.String,java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,java.lang.String,java.lang.String,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void ExpressiveDialog-Oix01E0(kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.ui.Modifier,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.ui.graphics.Shape,long,long,long,long,float,androidx.compose.ui.window.DialogProperties,androidx.compose.runtime.Composer,int,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveMenuKt class public final
+  METHOD public static final void OffsetAnchoredExpressiveMenu-49G2kSo(boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,long,kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final androidx.compose.ui.Modifier trackPressPosition(androidx.compose.ui.Modifier,kotlin.jvm.functions.Function1<? super androidx.compose.ui.geometry.Offset, kotlin.Unit>)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveScaffoldKt class public final
+  METHOD public static final void ExpressiveScaffold-TvnljyQ(androidx.compose.ui.Modifier,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,int,long,long,androidx.compose.foundation.layout.WindowInsets,kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.PaddingValues, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final androidx.compose.material3.TopAppBarColors expressiveTopAppBarColors-dgg9oW8(long,long,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveSwitchKt class public final
+  METHOD public static final void ExpressiveSwitch(boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>,androidx.compose.ui.Modifier,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,boolean,androidx.compose.material3.SwitchColors,androidx.compose.foundation.interaction.MutableInteractionSource,boolean,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final androidx.compose.material3.SwitchColors expressiveSwitchColors-J08w3-E(long,long,long,long,long,long,long,long,long,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveTabRowKt class public final
+  METHOD public static final void ExpressiveTabRow-yrwZFoE(int,java.util.List<java.lang.String>,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.ui.Modifier,long,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveToggleButtonKt class public final
+  METHOD public static final void ExpressiveToggleButton(boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>,androidx.compose.material3.ToggleButtonShapes,androidx.compose.ui.Modifier,boolean,androidx.compose.material3.ToggleButtonColors,kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final androidx.compose.material3.ToggleButtonColors expressiveToggleButtonColors-ro_MJ88(long,long,long,long,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.PluginInformationMaterialKt class public final
+  METHOD public static final void PluginInformationGroupMaterial(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.SearchBarKt class public final
+  METHOD public static final void SearchAppBar(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,java.lang.String,kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.material3.SnackbarHostState,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.material3.TopAppBarScrollBehavior,kotlin.jvm.functions.Function5<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.ui.unit.Dp, ? super kotlin.jvm.functions.Function0<kotlin.Unit>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function5<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.ui.unit.Dp, ? super kotlin.jvm.functions.Function0<kotlin.Unit>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.SearchBarKt$SearchAppBar$lambda$10$0$$inlined$onDispose$1 class public static final
+  IMPLEMENTS androidx.compose.runtime.DisposableEffectResult
+  CTOR public (androidx.compose.ui.platform.SoftwareKeyboardController)
+  METHOD public void dispose()
+  KOTLIN_FUNCTION dispose():kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumnDsl annotation public abstract
+  IMPLEMENTS java.lang.annotation.Annotation
+  KOTLIN_CTOR
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumnScope class public final
+  FIELD public static final int $stable=8
+  CTOR public SegmentedColumnScope()
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumnScope$Entry> getEntries$org_lsposed_lsprivilege_ui_api()
+  METHOD public final void item(java.lang.Object,boolean,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>)
+  KOTLIN_CTOR
+  KOTLIN_PROPERTY entries:kotlin.collections.MutableList<org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumnScope.Entry>
+  KOTLIN_FUNCTION item(key:kotlin.Any?,visible:kotlin.Boolean,content:() -> kotlin.Unit):kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumnScope$Entry class public static final
+  FIELD public static final int $stable=8
+  CTOR public Entry(java.lang.Object,boolean,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>)
+  METHOD public final java.lang.Object component1()
+  METHOD public final boolean component2()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> component3()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumnScope$Entry copy(java.lang.Object,boolean,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getContent()
+  METHOD public final java.lang.Object getKey()
+  METHOD public final boolean getVisible()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR key:kotlin.Any?,visible:kotlin.Boolean,content:() -> kotlin.Unit
+  KOTLIN_PROPERTY content:() -> kotlin.Unit
+  KOTLIN_PROPERTY key:kotlin.Any?
+  KOTLIN_PROPERTY visible:kotlin.Boolean
+  KOTLIN_FUNCTION component1():kotlin.Any?
+  KOTLIN_FUNCTION component2():kotlin.Boolean
+  KOTLIN_FUNCTION component3():() -> kotlin.Unit
+  KOTLIN_FUNCTION copy(key:kotlin.Any?,visible:kotlin.Boolean,content:() -> kotlin.Unit):org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumnScope.Entry
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedListKt class public final
+  METHOD public static final void SegmentedCheckboxItem(java.lang.String,java.lang.String,androidx.compose.material3.ListItemColors,boolean,boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void SegmentedColumn(androidx.compose.ui.Modifier,java.lang.String,int,java.util.List<? extends kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void SegmentedColumn(androidx.compose.ui.Modifier,java.lang.String,kotlin.jvm.functions.Function1<? super org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumnScope, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void SegmentedDropdownItem(androidx.compose.ui.graphics.vector.ImageVector,java.lang.String,java.lang.String,java.util.List<java.lang.String>,androidx.compose.material3.ListItemColors,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,boolean,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int,int)
+  METHOD public static final void SegmentedItem(int,int,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void SegmentedItemContainer(androidx.compose.ui.Modifier,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void SegmentedListItem(androidx.compose.ui.Modifier,kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,boolean,androidx.compose.material3.ListItemColors,androidx.compose.foundation.interaction.MutableInteractionSource,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int,int)
+  METHOD public static final void SegmentedListItem(boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,boolean,androidx.compose.material3.ListItemColors,androidx.compose.foundation.interaction.MutableInteractionSource,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int,int,int)
+  METHOD public static final void SegmentedListItem(boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>,androidx.compose.ui.Modifier,boolean,androidx.compose.material3.ListItemColors,androidx.compose.foundation.interaction.MutableInteractionSource,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int,int,int)
+  METHOD public static final void SegmentedRadioItem(java.lang.String,java.lang.String,androidx.compose.material3.ListItemColors,boolean,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void SegmentedSwitchItem(androidx.compose.ui.graphics.vector.ImageVector,java.lang.String,java.lang.String,androidx.compose.material3.ListItemColors,boolean,boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void SegmentedTextField(androidx.compose.ui.Modifier,java.lang.String,java.lang.String,kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>,boolean,boolean,androidx.compose.material3.ListItemColors,androidx.compose.ui.text.TextStyle,androidx.compose.foundation.text.KeyboardOptions,androidx.compose.foundation.text.input.TextFieldLineLimits,androidx.compose.foundation.text.input.InputTransformation,androidx.compose.foundation.interaction.MutableInteractionSource,androidx.compose.ui.graphics.Brush,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,boolean,androidx.compose.runtime.Composer,int,int,int)
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<androidx.compose.material3.ListItemShapes> getLocalListItemShapes()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedListKt$SegmentedColumn$5$1$1$1$1$1 class public static final
+  IMPLEMENTS androidx.compose.ui.graphics.Shape
+  METHOD public androidx.compose.ui.graphics.Outline createOutline-Pq9zytI(long,androidx.compose.ui.unit.LayoutDirection,androidx.compose.ui.unit.Density)
+  KOTLIN_FUNCTION createOutline(size:androidx.compose.ui.geometry.Size,layoutDirection:androidx.compose.ui.unit.LayoutDirection,density:androidx.compose.ui.unit.Density):androidx.compose.ui.graphics.Outline
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.SnackBarKt class public final
+  METHOD public static final void SnackBarHost(androidx.compose.ui.Modifier,androidx.compose.material3.SnackbarHostState,kotlin.jvm.functions.Function3<? super androidx.compose.material3.SnackbarData, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.TonalCardKt class public final
+  METHOD public static final void TonalCard-f8fvdUg(androidx.compose.ui.Modifier,long,long,androidx.compose.ui.graphics.Shape,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.foundation.interaction.MutableInteractionSource,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.material.TopBarBackButtonKt class public final
+  METHOD public static final void TopBarBackButton(kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,java.lang.String,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.BasicComponentColors class public final
+  FIELD public static final int $stable=0
+  CTOR public BasicComponentColors(long,long,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final long color-vNxB06k(boolean)
+  KOTLIN_CTOR color:androidx.compose.ui.graphics.Color,disabledColor:androidx.compose.ui.graphics.Color
+  KOTLIN_PROPERTY color:androidx.compose.ui.graphics.Color
+  KOTLIN_PROPERTY disabledColor:androidx.compose.ui.graphics.Color
+  KOTLIN_FUNCTION color(enabled:kotlin.Boolean):androidx.compose.ui.graphics.Color
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.ComposableSingletons$SuperSearchBarKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.miuix.ComposableSingletons$SuperSearchBarKt INSTANCE
+  CTOR public ComposableSingletons$SuperSearchBarKt()
+  METHOD public final kotlin.jvm.functions.Function4<androidx.compose.foundation.lazy.LazyListState, androidx.compose.foundation.layout.PaddingValues, androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-181615066$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.DropdownItemKt class public final
+  METHOD public static final void DropdownItem(androidx.compose.ui.Modifier,java.lang.String,int,int,top.yukonga.miuix.kmp.basic.DropdownColors,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.EditTextDefaults class public final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.miuix.EditTextDefaults INSTANCE
+  METHOD public final androidx.compose.foundation.layout.PaddingValues getInsideMargin()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.miuix.BasicComponentColors rightActionColors-dgg9oW8(long,long,androidx.compose.runtime.Composer,int,int)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.miuix.BasicComponentColors summaryColor-dgg9oW8(long,long,androidx.compose.runtime.Composer,int,int)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.miuix.BasicComponentColors titleColor-dgg9oW8(long,long,androidx.compose.runtime.Composer,int,int)
+  KOTLIN_PROPERTY InsideMargin:androidx.compose.foundation.layout.PaddingValues
+  KOTLIN_FUNCTION rightActionColors(color:androidx.compose.ui.graphics.Color,disabledColor:androidx.compose.ui.graphics.Color):org.lsposed.lsprivilege.plugin.ui.component.miuix.BasicComponentColors
+  KOTLIN_FUNCTION summaryColor(color:androidx.compose.ui.graphics.Color,disabledColor:androidx.compose.ui.graphics.Color):org.lsposed.lsprivilege.plugin.ui.component.miuix.BasicComponentColors
+  KOTLIN_FUNCTION titleColor(color:androidx.compose.ui.graphics.Color,disabledColor:androidx.compose.ui.graphics.Color):org.lsposed.lsprivilege.plugin.ui.component.miuix.BasicComponentColors
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.EditTextKt class public final
+  METHOD public static final void EditText(androidx.compose.ui.Modifier,java.lang.String,java.lang.String,kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>,java.lang.String,java.lang.String,boolean,androidx.compose.foundation.text.KeyboardOptions,org.lsposed.lsprivilege.plugin.ui.component.miuix.BasicComponentColors,org.lsposed.lsprivilege.plugin.ui.component.miuix.BasicComponentColors,org.lsposed.lsprivilege.plugin.ui.component.miuix.BasicComponentColors,boolean,androidx.compose.runtime.Composer,int,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassListMenuKt class public final
+  METHOD public static final void GlassMenuButton-uDo3WH8(androidx.compose.ui.graphics.vector.ImageVector,java.lang.String,androidx.compose.ui.Modifier,long,kotlin.jvm.functions.Function4<? super androidx.compose.foundation.layout.ColumnScope, ? super kotlin.jvm.functions.Function0<kotlin.Unit>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void GlassMenuHost(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void GlassMenuItem(java.lang.String,java.lang.Boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void GlassMenuLayer(org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassMenuState,kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void GlassSearchHost(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void GlassSearchLayer(kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassMenuState rememberGlassMenuState(androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassListMenuKt$GlassMenuLayer$lambda$4$0$$inlined$onDispose$1 class public static final
+  IMPLEMENTS androidx.compose.runtime.DisposableEffectResult
+  CTOR public (org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassMenuHostState,org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassMenuEntry)
+  METHOD public void dispose()
+  KOTLIN_FUNCTION dispose():kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassListMenuKt$GlassSearchLayer$lambda$3$0$$inlined$onDispose$1 class public static final
+  IMPLEMENTS androidx.compose.runtime.DisposableEffectResult
+  CTOR public (java.util.List,kotlin.jvm.functions.Function3)
+  METHOD public void dispose()
+  KOTLIN_FUNCTION dispose():kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassMenuState class public final
+  FIELD public static final int $stable=0
+  CTOR public GlassMenuState(kotlin.jvm.functions.Function1<? super org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassMenuState, kotlin.Unit>)
+  METHOD public final void dismiss()
+  METHOD public final boolean isOpen()
+  METHOD public final void open()
+  KOTLIN_CTOR onOpen:(org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassMenuState) -> kotlin.Unit
+  KOTLIN_PROPERTY isOpen:kotlin.Boolean
+  KOTLIN_PROPERTY onOpen:(org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassMenuState) -> kotlin.Unit
+  KOTLIN_FUNCTION dismiss():kotlin.Unit
+  KOTLIN_FUNCTION open():kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassScreenSearchKt class public final
+  METHOD public static final void GlassScreenSearch(boolean,boolean,java.lang.String,kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,java.lang.String,androidx.compose.foundation.layout.WindowInsets,androidx.compose.foundation.layout.WindowInsets,androidx.compose.ui.Modifier,androidx.compose.foundation.layout.PaddingValues,kotlin.jvm.functions.Function0<androidx.compose.ui.unit.Dp>,androidx.compose.ui.focus.FocusRequester,kotlin.jvm.functions.Function0<java.lang.Float>,androidx.compose.ui.Modifier,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassScreenSearchKt$GlassScreenSearch$$inlined$animateFloat$1 class public static final
+  IMPLEMENTS kotlin.jvm.functions.Function0<java.lang.Boolean>
+  CTOR public (androidx.compose.animation.core.Transition)
+  METHOD public final java.lang.Boolean invoke()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassScreenSearchKt$GlassScreenSearch$$inlined$animateFloat$2 class public static final
+  IMPLEMENTS kotlin.jvm.functions.Function0<androidx.compose.animation.core.Transition$Segment<java.lang.Boolean>>
+  CTOR public (androidx.compose.animation.core.Transition)
+  METHOD public final androidx.compose.animation.core.Transition$Segment<java.lang.Boolean> invoke()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.PageInsetsKt class public final
+  METHOD public static final void WithMiuixPageRailInsets(kotlin.jvm.functions.Function0<java.lang.Boolean>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<org.lsposed.lsprivilege.plugin.ui.component.miuix.RailInsets> getLocalRailInsets()
+  METHOD public static final androidx.compose.foundation.layout.WindowInsets miuixPageHorizontalInsets(androidx.compose.runtime.Composer,int)
+  METHOD public static final androidx.compose.ui.Modifier miuixPageTopBarInsets(androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int)
+  METHOD public static final androidx.compose.foundation.layout.WindowInsets miuixSafeInsets(androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.PluginInformationMiuixKt class public final
+  METHOD public static final void PluginInformationGroupMiuix(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.RailInsets class public final
+  IMPLEMENTS androidx.compose.foundation.layout.WindowInsets
+  FIELD public static final int $stable=0
+  CTOR public RailInsets(kotlin.jvm.functions.Function0<androidx.compose.ui.unit.Dp>)
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.miuix.RailInsets freezeWhile(kotlin.jvm.functions.Function0<java.lang.Boolean>)
+  METHOD public int getBottom(androidx.compose.ui.unit.Density)
+  METHOD public int getLeft(androidx.compose.ui.unit.Density,androidx.compose.ui.unit.LayoutDirection)
+  METHOD public int getRight(androidx.compose.ui.unit.Density,androidx.compose.ui.unit.LayoutDirection)
+  METHOD public int getTop(androidx.compose.ui.unit.Density)
+  KOTLIN_CTOR start:() -> androidx.compose.ui.unit.Dp
+  KOTLIN_PROPERTY start:() -> androidx.compose.ui.unit.Dp
+  KOTLIN_FUNCTION freezeWhile(freeze:() -> kotlin.Boolean):org.lsposed.lsprivilege.plugin.ui.component.miuix.RailInsets
+  KOTLIN_FUNCTION getBottom(density:androidx.compose.ui.unit.Density):kotlin.Int
+  KOTLIN_FUNCTION getLeft(density:androidx.compose.ui.unit.Density,layoutDirection:androidx.compose.ui.unit.LayoutDirection):kotlin.Int
+  KOTLIN_FUNCTION getRight(density:androidx.compose.ui.unit.Density,layoutDirection:androidx.compose.ui.unit.LayoutDirection):kotlin.Int
+  KOTLIN_FUNCTION getTop(density:androidx.compose.ui.unit.Density):kotlin.Int
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.SuperEditArrowKt class public final
+  METHOD public static final void SuperEditArrow(androidx.compose.ui.Modifier,java.lang.String,top.yukonga.miuix.kmp.basic.BasicComponentColors,int,top.yukonga.miuix.kmp.basic.BasicComponentColors,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.foundation.layout.PaddingValues,boolean,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.SuperSearchBarKt class public final
+  METHOD public static final void GlassSearchButton(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void GlassSearchRoute(boolean,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public static final void SearchPager(org.lsposed.lsprivilege.plugin.ui.component.SearchStatus,kotlin.jvm.functions.Function1<? super org.lsposed.lsprivilege.plugin.ui.component.SearchStatus, kotlin.Unit>,kotlin.jvm.functions.Function4<? super androidx.compose.foundation.lazy.LazyListState, ? super androidx.compose.foundation.layout.PaddingValues, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function4<? super androidx.compose.foundation.lazy.LazyListState, ? super androidx.compose.foundation.layout.PaddingValues, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final androidx.compose.ui.Modifier deferredTopPadding(androidx.compose.ui.Modifier,kotlin.jvm.functions.Function0<androidx.compose.ui.unit.Dp>)
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<kotlin.jvm.functions.Function0<androidx.compose.ui.unit.Dp>> getLocalSearchTopPadding()
+  METHOD public static final androidx.compose.ui.Modifier searchPageModifier(org.lsposed.lsprivilege.plugin.ui.component.SearchStatus,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.SuperSearchBarKt$SearchPager$1$searchPadding$1$1 class public static final
+  IMPLEMENTS androidx.compose.foundation.layout.PaddingValues
+  METHOD public float calculateBottomPadding-D9Ej5fM()
+  METHOD public float calculateLeftPadding-u2uoSUM(androidx.compose.ui.unit.LayoutDirection)
+  METHOD public float calculateRightPadding-u2uoSUM(androidx.compose.ui.unit.LayoutDirection)
+  METHOD public float calculateTopPadding-D9Ej5fM()
+  KOTLIN_FUNCTION calculateBottomPadding():androidx.compose.ui.unit.Dp
+  KOTLIN_FUNCTION calculateLeftPadding(layoutDirection:androidx.compose.ui.unit.LayoutDirection):androidx.compose.ui.unit.Dp
+  KOTLIN_FUNCTION calculateRightPadding(layoutDirection:androidx.compose.ui.unit.LayoutDirection):androidx.compose.ui.unit.Dp
+  KOTLIN_FUNCTION calculateTopPadding():androidx.compose.ui.unit.Dp
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.SuperSearchBarKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.WarningCardKt class public final
+  METHOD public static final void WarningCard(java.lang.String,androidx.compose.ui.Modifier,org.lsposed.lsprivilege.plugin.ui.component.WarningLevel,kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.WarningCardKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation class public final
+  FIELD public static final int $stable=8
+  CTOR public DampedDragAnimation(kotlinx.coroutines.CoroutineScope,float,kotlin.ranges.ClosedRange<java.lang.Float>,float,float,float,kotlin.jvm.functions.Function1<? super androidx.compose.ui.geometry.Offset, java.lang.Boolean>,kotlin.jvm.functions.Function2<? super org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation, ? super androidx.compose.ui.geometry.Offset, kotlin.Unit>,kotlin.jvm.functions.Function1<? super org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation, kotlin.Unit>,kotlin.jvm.functions.Function1<? super org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation, kotlin.Unit>,kotlin.jvm.functions.Function3<? super org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation, ? super androidx.compose.ui.unit.IntSize, ? super androidx.compose.ui.geometry.Offset, kotlin.Unit>)
+  CTOR public DampedDragAnimation(kotlinx.coroutines.CoroutineScope,float,kotlin.ranges.ClosedRange,float,float,float,kotlin.jvm.functions.Function1,kotlin.jvm.functions.Function2,kotlin.jvm.functions.Function1,kotlin.jvm.functions.Function1,kotlin.jvm.functions.Function3,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final void animateToValue(float)
+  METHOD public final kotlin.jvm.functions.Function1<androidx.compose.ui.geometry.Offset, java.lang.Boolean> getCanDrag()
+  METHOD public final float getInitialScale()
+  METHOD public final float getInitialValue()
+  METHOD public final androidx.compose.ui.Modifier getModifier()
+  METHOD public final kotlin.jvm.functions.Function3<org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation, androidx.compose.ui.unit.IntSize, androidx.compose.ui.geometry.Offset, kotlin.Unit> getOnDrag()
+  METHOD public final kotlin.jvm.functions.Function1<org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation, kotlin.Unit> getOnDragCancelled()
+  METHOD public final kotlin.jvm.functions.Function2<org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation, androidx.compose.ui.geometry.Offset, kotlin.Unit> getOnDragStarted()
+  METHOD public final kotlin.jvm.functions.Function1<org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation, kotlin.Unit> getOnDragStopped()
+  METHOD public final float getPressProgress()
+  METHOD public final float getPressedScale()
+  METHOD public final float getScaleX()
+  METHOD public final float getScaleY()
+  METHOD public final float getTargetValue()
+  METHOD public final float getValue()
+  METHOD public final kotlin.ranges.ClosedRange<java.lang.Float> getValueRange()
+  METHOD public final float getVelocity()
+  METHOD public final float getVisibilityThreshold()
+  METHOD public final void press()
+  METHOD public final void release()
+  METHOD public final void updateValue(float)
+  KOTLIN_CTOR animationScope:kotlinx.coroutines.CoroutineScope,initialValue:kotlin.Float,valueRange:kotlin.ranges.ClosedRange<kotlin.Float>,visibilityThreshold:kotlin.Float,initialScale:kotlin.Float,pressedScale:kotlin.Float,canDrag:(androidx.compose.ui.geometry.Offset) -> kotlin.Boolean,onDragStarted:org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation.(androidx.compose.ui.geometry.Offset) -> kotlin.Unit,onDragStopped:org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation.() -> kotlin.Unit,onDragCancelled:org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation.() -> kotlin.Unit,onDrag:org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation.(androidx.compose.ui.unit.IntSize, androidx.compose.ui.geometry.Offset) -> kotlin.Unit
+  KOTLIN_PROPERTY animationScope:kotlinx.coroutines.CoroutineScope
+  KOTLIN_PROPERTY canDrag:(androidx.compose.ui.geometry.Offset) -> kotlin.Boolean
+  KOTLIN_PROPERTY initialScale:kotlin.Float
+  KOTLIN_PROPERTY initialValue:kotlin.Float
+  KOTLIN_PROPERTY modifier:androidx.compose.ui.Modifier
+  KOTLIN_PROPERTY mutatorMutex:androidx.compose.foundation.MutatorMutex
+  KOTLIN_PROPERTY onDrag:org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation.(androidx.compose.ui.unit.IntSize, androidx.compose.ui.geometry.Offset) -> kotlin.Unit
+  KOTLIN_PROPERTY onDragCancelled:org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation.() -> kotlin.Unit
+  KOTLIN_PROPERTY onDragStarted:org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation.(androidx.compose.ui.geometry.Offset) -> kotlin.Unit
+  KOTLIN_PROPERTY onDragStopped:org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.DampedDragAnimation.() -> kotlin.Unit
+  KOTLIN_PROPERTY pressJob:kotlinx.coroutines.Job?
+  KOTLIN_PROPERTY pressProgress:kotlin.Float
+  KOTLIN_PROPERTY pressProgressAnimation:androidx.compose.animation.core.Animatable<kotlin.Float, androidx.compose.animation.core.AnimationVector1D>
+  KOTLIN_PROPERTY pressProgressAnimationSpec:androidx.compose.animation.core.SpringSpec<kotlin.Float>
+  KOTLIN_PROPERTY pressedScale:kotlin.Float
+  KOTLIN_PROPERTY releaseJob:kotlinx.coroutines.Job?
+  KOTLIN_PROPERTY scaleX:kotlin.Float
+  KOTLIN_PROPERTY scaleXAnimation:androidx.compose.animation.core.Animatable<kotlin.Float, androidx.compose.animation.core.AnimationVector1D>
+  KOTLIN_PROPERTY scaleXAnimationSpec:androidx.compose.animation.core.SpringSpec<kotlin.Float>
+  KOTLIN_PROPERTY scaleY:kotlin.Float
+  KOTLIN_PROPERTY scaleYAnimation:androidx.compose.animation.core.Animatable<kotlin.Float, androidx.compose.animation.core.AnimationVector1D>
+  KOTLIN_PROPERTY scaleYAnimationSpec:androidx.compose.animation.core.SpringSpec<kotlin.Float>
+  KOTLIN_PROPERTY startMark:kotlin.time.TimeSource.Monotonic.ValueTimeMark
+  KOTLIN_PROPERTY targetValue:kotlin.Float
+  KOTLIN_PROPERTY value:kotlin.Float
+  KOTLIN_PROPERTY valueAnimation:androidx.compose.animation.core.Animatable<kotlin.Float, androidx.compose.animation.core.AnimationVector1D>
+  KOTLIN_PROPERTY valueAnimationSpec:androidx.compose.animation.core.SpringSpec<kotlin.Float>
+  KOTLIN_PROPERTY valueRange:kotlin.ranges.ClosedRange<kotlin.Float>
+  KOTLIN_PROPERTY velocity:kotlin.Float
+  KOTLIN_PROPERTY velocityAnimation:androidx.compose.animation.core.Animatable<kotlin.Float, androidx.compose.animation.core.AnimationVector1D>
+  KOTLIN_PROPERTY velocityAnimationSpec:androidx.compose.animation.core.SpringSpec<kotlin.Float>
+  KOTLIN_PROPERTY velocityTracker:androidx.compose.ui.input.pointer.util.VelocityTracker
+  KOTLIN_PROPERTY visibilityThreshold:kotlin.Float
+  KOTLIN_FUNCTION animateToValue(value:kotlin.Float):kotlin.Unit
+  KOTLIN_FUNCTION press():kotlin.Unit
+  KOTLIN_FUNCTION release():kotlin.Unit
+  KOTLIN_FUNCTION updateValue(value:kotlin.Float):kotlin.Unit
+  KOTLIN_FUNCTION updateVelocity():kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.animation.InteractiveHighlight class public final
+  FIELD public static final int $stable=8
+  CTOR public InteractiveHighlight(kotlinx.coroutines.CoroutineScope,kotlin.jvm.functions.Function2<? super androidx.compose.ui.geometry.Size, ? super androidx.compose.ui.geometry.Offset, androidx.compose.ui.geometry.Offset>)
+  CTOR public InteractiveHighlight(kotlinx.coroutines.CoroutineScope,kotlin.jvm.functions.Function2,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final kotlinx.coroutines.CoroutineScope getAnimationScope()
+  METHOD public final androidx.compose.ui.Modifier getGestureModifier()
+  METHOD public final androidx.compose.ui.Modifier getModifier()
+  METHOD public final long getOffset-F1C5BW0()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.ui.geometry.Size, androidx.compose.ui.geometry.Offset, androidx.compose.ui.geometry.Offset> getPosition()
+  KOTLIN_CTOR animationScope:kotlinx.coroutines.CoroutineScope,position:(androidx.compose.ui.geometry.Size, androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset
+  KOTLIN_PROPERTY animationScope:kotlinx.coroutines.CoroutineScope
+  KOTLIN_PROPERTY gestureModifier:androidx.compose.ui.Modifier
+  KOTLIN_PROPERTY modifier:androidx.compose.ui.Modifier
+  KOTLIN_PROPERTY offset:androidx.compose.ui.geometry.Offset
+  KOTLIN_PROPERTY position:(androidx.compose.ui.geometry.Size, androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset
+  KOTLIN_PROPERTY positionAnimation:androidx.compose.animation.core.Animatable<androidx.compose.ui.geometry.Offset, androidx.compose.animation.core.AnimationVector2D>
+  KOTLIN_PROPERTY positionAnimationSpec:androidx.compose.animation.core.SpringSpec<androidx.compose.ui.geometry.Offset>
+  KOTLIN_PROPERTY pressProgressAnimation:androidx.compose.animation.core.Animatable<kotlin.Float, androidx.compose.animation.core.AnimationVector1D>
+  KOTLIN_PROPERTY pressProgressAnimationSpec:androidx.compose.animation.core.SpringSpec<kotlin.Float>
+  KOTLIN_PROPERTY startPosition:androidx.compose.ui.geometry.Offset
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig class public final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig INSTANCE
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig$Config get$org_lsposed_lsprivilege_ui_api(org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType,boolean)
+  KOTLIN_PROPERTY PAD_DARK:org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig.Config
+  KOTLIN_PROPERTY PAD_LIGHT:org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig.Config
+  KOTLIN_PROPERTY PHONE_DARK:org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig.Config
+  KOTLIN_PROPERTY PHONE_LIGHT:org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig.Config
+  KOTLIN_FUNCTION get(deviceType:org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType,isDark:kotlin.Boolean):org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig.Config
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig$Config class public static final
+  FIELD public static final int $stable=8
+  CTOR public Config(float[],float[],float[],float[],float,float,float,float)
+  METHOD public final float getColorInterpPeriod()
+  METHOD public final float[] getColors1()
+  METHOD public final float[] getColors2()
+  METHOD public final float[] getColors3()
+  METHOD public final float getLightOffset()
+  METHOD public final float getPointOffset()
+  METHOD public final float[] getPoints()
+  METHOD public final float getSaturateOffset()
+  KOTLIN_CTOR points:kotlin.FloatArray,colors1:kotlin.FloatArray,colors2:kotlin.FloatArray,colors3:kotlin.FloatArray,colorInterpPeriod:kotlin.Float,lightOffset:kotlin.Float,saturateOffset:kotlin.Float,pointOffset:kotlin.Float
+  KOTLIN_PROPERTY colorInterpPeriod:kotlin.Float
+  KOTLIN_PROPERTY colors1:kotlin.FloatArray
+  KOTLIN_PROPERTY colors2:kotlin.FloatArray
+  KOTLIN_PROPERTY colors3:kotlin.FloatArray
+  KOTLIN_PROPERTY lightOffset:kotlin.Float
+  KOTLIN_PROPERTY pointOffset:kotlin.Float
+  KOTLIN_PROPERTY points:kotlin.FloatArray
+  KOTLIN_PROPERTY saturateOffset:kotlin.Float
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectModifierKt class public final
+  METHOD public static final androidx.compose.ui.Modifier bgEffectDraw-1YH7lEI(androidx.compose.ui.Modifier,org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectPainter,org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig$Config,org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType,boolean,long,boolean,boolean,boolean,kotlin.jvm.functions.Function0<java.lang.Float>,kotlin.jvm.functions.Function0<java.lang.Float>)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectPainter class public final
+  FIELD public static final int $stable=8
+  CTOR public BgEffectPainter()
+  METHOD public final androidx.compose.ui.graphics.Brush getBrush()
+  METHOD public final void updateAnimTime(float)
+  METHOD public final void updateBoundIfNeeded(float,float,float)
+  METHOD public final void updateColors(org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig$Config,float)
+  METHOD public final void updatePointsAnim(float,org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig$Config)
+  METHOD public final void updatePresetIfNeeded(org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType,boolean)
+  METHOD public final void updateResolution(float,float)
+  KOTLIN_CTOR
+  KOTLIN_PROPERTY animTime:kotlin.Float
+  KOTLIN_PROPERTY brush:androidx.compose.ui.graphics.Brush
+  KOTLIN_PROPERTY colors:kotlin.collections.List<androidx.compose.ui.graphics.Color>
+  KOTLIN_PROPERTY height:kotlin.Float
+  KOTLIN_PROPERTY width:kotlin.Float
+  KOTLIN_FUNCTION colorsForCycleIndex(preset:org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig.Config,index:kotlin.Int):kotlin.FloatArray
+  KOTLIN_FUNCTION lerp(start:kotlin.Float,end:kotlin.Float,fraction:kotlin.Float):kotlin.Float
+  KOTLIN_FUNCTION updateAnimTime(time:kotlin.Float):kotlin.Unit
+  KOTLIN_FUNCTION updateBoundIfNeeded(logoHeight:kotlin.Float,totalHeight:kotlin.Float,totalWidth:kotlin.Float):kotlin.Unit
+  KOTLIN_FUNCTION updateColors(preset:org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig.Config,stage:kotlin.Float):kotlin.Unit
+  KOTLIN_FUNCTION updatePointsAnim(time:kotlin.Float,preset:org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.BgEffectConfig.Config):kotlin.Unit
+  KOTLIN_FUNCTION updatePresetIfNeeded(deviceType:org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType,isDark:kotlin.Boolean):kotlin.Unit
+  KOTLIN_FUNCTION updateResolution(width:kotlin.Float,height:kotlin.Float):kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType enum public final
+  EXTENDS java.lang.Enum<org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType>
+  ENUM_CONSTANTS PHONE,PAD
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType PAD
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType PHONE
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.DeviceType[] values()
+  KOTLIN_CTOR
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.effect.OS3BgFragKt class public final
+  FIELD public static final java.lang.String OS3_BG_FRAG=
+    uniform vec2 uResolution;
+    uniform float uAnimTime;
+    uniform vec4 uBound;
+    uniform float uTranslateY;
+    uniform vec3 uPoints[4];
+    uniform vec2 uPointsAnim[4];
+    uniform vec4 uColors[4];
+    uniform float uAlphaMulti;
+    uniform float uNoiseScale;
+    uniform float uPointRadiusMulti;
+    uniform float uSaturateOffset;
+    uniform float uLightOffset;
+
+    vec3 rgb2hsv(vec3 c) {
+        vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+        vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+        vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+        float d = q.x - min(q.w, q.y);
+        float e = 1.0e-10;
+        return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+    }
+
+    vec3 hsv2rgb(vec3 c) {
+        vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+        vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+        return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+    }
+
+    float hash(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.13);
+        p3 += dot(p3, p3.yzx + 3.333);
+        return fract((p3.x + p3.y) * p3.z);
+    }
+
+    float perlin(vec2 x) {
+        vec2 i = floor(x); vec2 f = fract(x);
+
+        float a = hash(i); float b = hash(i + vec2(1.0, 0.0));
+        float c = hash(i + vec2(0.0, 1.0)); float d = hash(i + vec2(1.0, 1.0));
+
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
+    }
+
+    float gradientNoise(in vec2 uv) {
+        return fract(52.9829189 * fract(dot(uv, vec2(0.06711056, 0.00583715))));
+    }
+
+    vec4 main(vec2 fragCoord){
+        vec2 vUv = fragCoord/uResolution;
+        vUv.y = 1.0-vUv.y;
+        vec2 uv = vUv;
+        uv -= vec2(0., uTranslateY);
+        uv.xy -= uBound.xy;
+        uv.xy /= uBound.zw;
+
+        vec4 color = vec4(0.0);
+        float noiseValue = perlin(vUv * uNoiseScale + vec2(-uAnimTime, -uAnimTime));
+
+        for (int i = 0; i < 4; i++){
+            vec4 pointColor = uColors[i];
+            pointColor.rgb *= pointColor.a;
+            vec2 point = uPointsAnim[i];
+            float rad = uPoints[i].z * uPointRadiusMulti;
+
+            float d = distance(uv, point);
+            float pct = smoothstep(rad, 0., d);
+            color.rgb = mix(color.rgb, pointColor.rgb, pct);
+            color.a = mix(color.a, pointColor.a, pct);
+        }
+
+        float oppositeNoise = smoothstep(0., 1., noiseValue);
+        color.rgb /= color.a;
+        vec3 hsv = rgb2hsv(color.rgb);
+        hsv.y = mix(hsv.y, 0.0, oppositeNoise * uSaturateOffset);
+        color.rgb = hsv2rgb(hsv);
+        color.rgb += oppositeNoise * uLightOffset;
+
+        color.a = clamp(color.a, 0., 1.);
+        color.a *= uAlphaMulti;
+
+        color += (10.0 / 255.0) * gradientNoise(fragCoord.xy) - (5.0 / 255.0);
+        return vec4(color.rgb * color.a, color.a);
+    }
+
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.miuix.modifier.DragGestureInspectorKt class public final
+  METHOD public static final java.lang.Object inspectDragGestures(androidx.compose.ui.input.pointer.PointerInputScope,kotlin.jvm.functions.Function1<? super androidx.compose.ui.input.pointer.PointerInputChange, kotlin.Unit>,kotlin.jvm.functions.Function1<? super androidx.compose.ui.input.pointer.PointerInputChange, kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.ui.input.pointer.PointerInputChange, ? super androidx.compose.ui.geometry.Offset, kotlin.Unit>,kotlin.coroutines.Continuation<? super kotlin.Unit>)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardKt class public final
+  METHOD public static final void StatusCard(java.lang.String,org.lsposed.lsprivilege.plugin.ui.icon.IconPair,org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,java.lang.String,java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardMaterialKt class public final
+  METHOD public static final void StatusCardMaterial(java.lang.String,androidx.compose.ui.graphics.vector.ImageVector,org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,java.lang.String,java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardMaterialKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardMiuixKt class public final
+  METHOD public static final void StatusCardMiuix(java.lang.String,androidx.compose.ui.graphics.vector.ImageVector,org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.ui.Modifier,java.lang.String,java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardMiuixKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone enum public final
+  EXTENDS java.lang.Enum<org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone>
+  ENUM_CONSTANTS Neutral,Positive,Warning,Error
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone Error
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone Neutral
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone Positive
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone Warning
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.ui.component.statuscard.StatusCardTone[] values()
+  KOTLIN_CTOR
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statustag.StatusTagKt class public final
+  METHOD public static final void StatusTag-eaDK9VM(java.lang.String,androidx.compose.ui.Modifier,long,long,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statustag.StatusTagKt$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statustag.StatusTagMaterialKt class public final
+  METHOD public static final void StatusTagMaterial-eaDK9VM(java.lang.String,androidx.compose.ui.Modifier,long,long,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.component.statustag.StatusTagMiuixKt class public final
+  METHOD public static final void StatusTagMiuix-eaDK9VM(java.lang.String,androidx.compose.ui.Modifier,long,long,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.icon.IconPair class public final
+  FIELD public static final int $stable=0
+  CTOR public IconPair(androidx.compose.ui.graphics.vector.ImageVector,androidx.compose.ui.graphics.vector.ImageVector,boolean,boolean)
+  CTOR public IconPair(androidx.compose.ui.graphics.vector.ImageVector,androidx.compose.ui.graphics.vector.ImageVector,boolean,boolean,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final androidx.compose.ui.graphics.vector.ImageVector getMaterial()
+  METHOD public final boolean getMaterialFallback()
+  METHOD public final androidx.compose.ui.graphics.vector.ImageVector getMiuix()
+  METHOD public final boolean getMiuixFallback()
+  METHOD public final androidx.compose.ui.graphics.vector.ImageVector resolve(org.lsposed.lsprivilege.plugin.ui.UiMode)
+  KOTLIN_CTOR material:androidx.compose.ui.graphics.vector.ImageVector,miuix:androidx.compose.ui.graphics.vector.ImageVector,materialFallback:kotlin.Boolean,miuixFallback:kotlin.Boolean
+  KOTLIN_PROPERTY material:androidx.compose.ui.graphics.vector.ImageVector
+  KOTLIN_PROPERTY materialFallback:kotlin.Boolean
+  KOTLIN_PROPERTY miuix:androidx.compose.ui.graphics.vector.ImageVector
+  KOTLIN_PROPERTY miuixFallback:kotlin.Boolean
+  KOTLIN_FUNCTION resolve(uiMode:org.lsposed.lsprivilege.plugin.ui.UiMode):androidx.compose.ui.graphics.vector.ImageVector
+
+TYPE org.lsposed.lsprivilege.plugin.ui.icon.IconPair$WhenMappings class public static final
+  FIELD public static final int[] $EnumSwitchMapping$0
+
+TYPE org.lsposed.lsprivilege.plugin.ui.icon.Icons class public final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.icon.Icons INSTANCE
+  KOTLIN_PROPERTY materialFallback:androidx.compose.ui.graphics.vector.ImageVector
+  KOTLIN_PROPERTY miuixFallback:androidx.compose.ui.graphics.vector.ImageVector
+  KOTLIN_FUNCTION pair(material:androidx.compose.ui.graphics.vector.ImageVector?,miuix:androidx.compose.ui.graphics.vector.ImageVector?):org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+
+TYPE org.lsposed.lsprivilege.plugin.ui.icon.Icons$AutoMirrored class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.icon.Icons$AutoMirrored INSTANCE
+
+TYPE org.lsposed.lsprivilege.plugin.ui.icon.Icons$AutoMirrored$Filled class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.icon.Icons$AutoMirrored$Filled INSTANCE
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getArrowBack()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getArticle()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getHelpOutline()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getKeyboardArrowRight()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getMenuBook()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getMenuOpen()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getReadMore()
+  KOTLIN_PROPERTY ArrowBack:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Article:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY HelpOutline:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY KeyboardArrowRight:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY MenuBook:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY MenuOpen:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY ReadMore:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+
+TYPE org.lsposed.lsprivilege.plugin.ui.icon.Icons$AutoMirrored$Rounded class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.icon.Icons$AutoMirrored$Rounded INSTANCE
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getArrowBack()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getMenuOpen()
+  KOTLIN_PROPERTY ArrowBack:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY MenuOpen:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+
+TYPE org.lsposed.lsprivilege.plugin.ui.icon.Icons$Basic class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.icon.Icons$Basic INSTANCE
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSearch()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSearchCleanup()
+  KOTLIN_PROPERTY Search:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY SearchCleanup:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+
+TYPE org.lsposed.lsprivilege.plugin.ui.icon.Icons$Filled class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.icon.Icons$Filled INSTANCE
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getAdminPanelSettings()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getAndroid()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getBrightness1()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getBrightness3()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getBrightness4()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getBrightness7()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getBugReport()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getCheck()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getCheckCircle()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getClose()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getClose2()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getCreate()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getDelete()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getDescription()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getDeveloperBoard()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getDisplaySettings()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getDragHandle()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getEdit()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getExtension()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getFolder()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getHome()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getHourglassEmpty()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getInfo()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getIosShare()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getMemory()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getMenu()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getPalette()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getPause()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getPlayArrow()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getPowerSettingsNew()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getRefresh()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getRestartAlt()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getRoute()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSave()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSaveAlt()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSearch()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSecurity()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSettings()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getShare()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSmartphone()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSupervisorAccount()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSystemUpdate()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSystemUpdateAlt()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getTag()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getTerminal()
+  KOTLIN_PROPERTY AdminPanelSettings:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Android:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Brightness1:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Brightness3:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Brightness4:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Brightness7:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY BugReport:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Check:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY CheckCircle:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Close:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Close2:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Create:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Delete:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Description:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY DeveloperBoard:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY DisplaySettings:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY DragHandle:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Edit:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Extension:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Folder:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Home:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY HourglassEmpty:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Info:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY IosShare:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Memory:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Menu:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Palette:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Pause:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY PlayArrow:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY PowerSettingsNew:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Refresh:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY RestartAlt:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Route:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Save:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY SaveAlt:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Search:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Security:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Settings:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Share:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Smartphone:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY SupervisorAccount:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY SystemUpdate:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY SystemUpdateAlt:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Tag:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Terminal:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+
+TYPE org.lsposed.lsprivilege.plugin.ui.icon.Icons$Outlined class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.icon.Icons$Outlined INSTANCE
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getExtension()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getHome()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getPlayArrow()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getRoute()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSettings()
+  KOTLIN_PROPERTY Extension:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Home:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY PlayArrow:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Route:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Settings:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+
+TYPE org.lsposed.lsprivilege.plugin.ui.icon.Icons$Rounded class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.icon.Icons$Rounded INSTANCE
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getAspectRatio()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getBlock()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getBlurOn()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getBugReport()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getCallToAction()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getCheck()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getCheckCircle()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getCheckCircleOutline()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getCode()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getColorize()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getCottage()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getCreate()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getDesignServices()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getErrorOutline()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getInfo()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getPalette()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getPin()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getPlayArrow()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getRestartAlt()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getRoute()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSave()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSecurity()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSettings()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getShare()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getStyle()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSwipe()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getSystemUpdate()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getViewCarousel()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getWallpaper()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getWarning()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.icon.IconPair getWaterDrop()
+  KOTLIN_PROPERTY AspectRatio:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Block:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY BlurOn:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY BugReport:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY CallToAction:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Check:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY CheckCircle:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY CheckCircleOutline:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Code:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Colorize:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Cottage:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Create:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY DesignServices:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY ErrorOutline:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Info:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Palette:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Pin:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY PlayArrow:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY RestartAlt:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Route:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Save:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Security:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Settings:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Share:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Style:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Swipe:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY SystemUpdate:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY ViewCarousel:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Wallpaper:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY Warning:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+  KOTLIN_PROPERTY WaterDrop:org.lsposed.lsprivilege.plugin.ui.icon.IconPair
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.ComposableSingletons$LSPrivilegeKitKt class public final
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.kit.ComposableSingletons$LSPrivilegeKitKt INSTANCE
+  CTOR public ComposableSingletons$LSPrivilegeKitKt()
+  METHOD public final kotlin.jvm.functions.Function3<androidx.compose.foundation.layout.RowScope, androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-1976911965$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$-329497925$org_lsposed_lsprivilege_ui_api()
+  METHOD public final kotlin.jvm.functions.Function2<androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getLambda$264342130$org_lsposed_lsprivilege_ui_api()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem interface public abstract
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem$Choice class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem
+  FIELD public static final int $stable=8
+  CTOR public Choice(java.lang.String,java.lang.String,java.util.List<java.lang.String>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>)
+  METHOD public final java.lang.String component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final java.util.List<java.lang.String> component3()
+  METHOD public final int component4()
+  METHOD public final kotlin.jvm.functions.Function1<java.lang.Integer, kotlin.Unit> component5()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem$Choice copy(java.lang.String,java.lang.String,java.util.List<java.lang.String>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.util.List<java.lang.String> getItems()
+  METHOD public final kotlin.jvm.functions.Function1<java.lang.Integer, kotlin.Unit> getOnSelect()
+  METHOD public final int getSelectedIndex()
+  METHOD public final java.lang.String getSummary()
+  METHOD public final java.lang.String getTitle()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR title:kotlin.String,summary:kotlin.String?,items:kotlin.collections.List<kotlin.String>,selectedIndex:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit
+  KOTLIN_PROPERTY items:kotlin.collections.List<kotlin.String>
+  KOTLIN_PROPERTY onSelect:(kotlin.Int) -> kotlin.Unit
+  KOTLIN_PROPERTY selectedIndex:kotlin.Int
+  KOTLIN_PROPERTY summary:kotlin.String?
+  KOTLIN_PROPERTY title:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String
+  KOTLIN_FUNCTION component2():kotlin.String?
+  KOTLIN_FUNCTION component3():kotlin.collections.List<kotlin.String>
+  KOTLIN_FUNCTION component4():kotlin.Int
+  KOTLIN_FUNCTION component5():(kotlin.Int) -> kotlin.Unit
+  KOTLIN_FUNCTION copy(title:kotlin.String,summary:kotlin.String?,items:kotlin.collections.List<kotlin.String>,selectedIndex:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit):org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem.Choice
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem$Link class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem
+  FIELD public static final int $stable=0
+  CTOR public Link(java.lang.String,java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>)
+  METHOD public final java.lang.String component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final kotlin.jvm.functions.Function0<kotlin.Unit> component3()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem$Link copy(java.lang.String,java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnClick()
+  METHOD public final java.lang.String getSummary()
+  METHOD public final java.lang.String getTitle()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR title:kotlin.String,summary:kotlin.String?,onClick:() -> kotlin.Unit
+  KOTLIN_PROPERTY onClick:() -> kotlin.Unit
+  KOTLIN_PROPERTY summary:kotlin.String?
+  KOTLIN_PROPERTY title:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String
+  KOTLIN_FUNCTION component2():kotlin.String?
+  KOTLIN_FUNCTION component3():() -> kotlin.Unit
+  KOTLIN_FUNCTION copy(title:kotlin.String,summary:kotlin.String?,onClick:() -> kotlin.Unit):org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem.Link
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem$ReadOnly class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem
+  FIELD public static final int $stable=0
+  CTOR public ReadOnly(java.lang.String,java.lang.String)
+  METHOD public final java.lang.String component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem$ReadOnly copy(java.lang.String,java.lang.String)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.lang.String getSummary()
+  METHOD public final java.lang.String getTitle()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR title:kotlin.String,summary:kotlin.String
+  KOTLIN_PROPERTY summary:kotlin.String
+  KOTLIN_PROPERTY title:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String
+  KOTLIN_FUNCTION component2():kotlin.String
+  KOTLIN_FUNCTION copy(title:kotlin.String,summary:kotlin.String):org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem.ReadOnly
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem$Toggle class public static final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem
+  FIELD public static final int $stable=0
+  CTOR public Toggle(java.lang.String,java.lang.String,androidx.compose.ui.graphics.vector.ImageVector,boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>)
+  CTOR public Toggle(java.lang.String,java.lang.String,androidx.compose.ui.graphics.vector.ImageVector,boolean,kotlin.jvm.functions.Function1,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final java.lang.String component1()
+  METHOD public final java.lang.String component2()
+  METHOD public final androidx.compose.ui.graphics.vector.ImageVector component3()
+  METHOD public final boolean component4()
+  METHOD public final kotlin.jvm.functions.Function1<java.lang.Boolean, kotlin.Unit> component5()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem$Toggle copy(java.lang.String,java.lang.String,androidx.compose.ui.graphics.vector.ImageVector,boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final boolean getChecked()
+  METHOD public final androidx.compose.ui.graphics.vector.ImageVector getIcon()
+  METHOD public final kotlin.jvm.functions.Function1<java.lang.Boolean, kotlin.Unit> getOnChange()
+  METHOD public final java.lang.String getSummary()
+  METHOD public final java.lang.String getTitle()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR title:kotlin.String,summary:kotlin.String?,icon:androidx.compose.ui.graphics.vector.ImageVector?,checked:kotlin.Boolean,onChange:(kotlin.Boolean) -> kotlin.Unit
+  KOTLIN_PROPERTY checked:kotlin.Boolean
+  KOTLIN_PROPERTY icon:androidx.compose.ui.graphics.vector.ImageVector?
+  KOTLIN_PROPERTY onChange:(kotlin.Boolean) -> kotlin.Unit
+  KOTLIN_PROPERTY summary:kotlin.String?
+  KOTLIN_PROPERTY title:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String
+  KOTLIN_FUNCTION component2():kotlin.String?
+  KOTLIN_FUNCTION component3():androidx.compose.ui.graphics.vector.ImageVector?
+  KOTLIN_FUNCTION component4():kotlin.Boolean
+  KOTLIN_FUNCTION component5():(kotlin.Boolean) -> kotlin.Unit
+  KOTLIN_FUNCTION copy(title:kotlin.String,summary:kotlin.String?,icon:androidx.compose.ui.graphics.vector.ImageVector?,checked:kotlin.Boolean,onChange:(kotlin.Boolean) -> kotlin.Unit):org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem.Toggle
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.LSPrivilegeKit interface public abstract
+  METHOD public abstract void Action(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void Actions(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void ArrowItem(java.lang.String,java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void Banner(java.lang.String,boolean,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void Body(java.lang.String,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void ConfigItems(java.util.List<? extends org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void Dialog(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void DropdownItem(java.lang.String,java.util.List<java.lang.String>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void Hero(java.lang.String,java.lang.String,boolean,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void Navigation(java.util.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void NavigationRail(java.util.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void Page(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void PrimaryButton(java.lang.String,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void RadioItem(java.lang.String,java.lang.String,boolean,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void Screen(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void SecondaryButton(java.lang.String,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void Section(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void SwitchItem(java.lang.String,java.lang.String,boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void TextAction(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract void TopBar(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public abstract java.lang.String getLabel()
+  KOTLIN_PROPERTY label:kotlin.String
+  KOTLIN_FUNCTION Action(label:kotlin.String,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Actions(content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION ArrowItem(title:kotlin.String,summary:kotlin.String?,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Banner(text:kotlin.String,warn:kotlin.Boolean):kotlin.Unit
+  KOTLIN_FUNCTION Body(text:kotlin.String,modifier:androidx.compose.ui.Modifier):kotlin.Unit
+  KOTLIN_FUNCTION ConfigItems(items:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem>):kotlin.Unit
+  KOTLIN_FUNCTION Dialog(title:kotlin.String,content:() -> kotlin.Unit,onDismiss:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION DropdownItem(title:kotlin.String,items:kotlin.collections.List<kotlin.String>,selected:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Hero(title:kotlin.String,subtitle:kotlin.String,active:kotlin.Boolean):kotlin.Unit
+  KOTLIN_FUNCTION Navigation(items:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,selected:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION NavigationRail(items:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,selected:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Page(topBar:() -> kotlin.Unit,bottomBar:() -> kotlin.Unit,content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION PrimaryButton(text:kotlin.String,enabled:kotlin.Boolean,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION RadioItem(title:kotlin.String,summary:kotlin.String?,selected:kotlin.Boolean,enabled:kotlin.Boolean,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Screen(title:kotlin.String,content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION SecondaryButton(text:kotlin.String,enabled:kotlin.Boolean,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Section(title:kotlin.String?,content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION SwitchItem(title:kotlin.String,summary:kotlin.String?,checked:kotlin.Boolean,onChange:(kotlin.Boolean) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION TextAction(text:kotlin.String,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION TopBar(title:kotlin.String,actions:() -> kotlin.Unit):kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.LSPrivilegeKit$ComposeDefaultImpls class public static final
+  METHOD public static final void Banner$default(java.lang.String,boolean,org.lsposed.lsprivilege.plugin.ui.kit.LSPrivilegeKit,androidx.compose.runtime.Composer,int,int)
+  METHOD public static final void TopBar$default(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,org.lsposed.lsprivilege.plugin.ui.kit.LSPrivilegeKit,androidx.compose.runtime.Composer,int,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.MaterialKit class public final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.kit.LSPrivilegeKit
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.kit.MaterialKit INSTANCE
+  METHOD public void Action(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Actions(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void ArrowItem(java.lang.String,java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Banner(java.lang.String,boolean,androidx.compose.runtime.Composer,int)
+  METHOD public void Body(java.lang.String,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int)
+  METHOD public void ConfigItems(java.util.List<? extends org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem>,androidx.compose.runtime.Composer,int)
+  METHOD public void Dialog(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void DropdownItem(java.lang.String,java.util.List<java.lang.String>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Hero(java.lang.String,java.lang.String,boolean,androidx.compose.runtime.Composer,int)
+  METHOD public void Navigation(java.util.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void NavigationRail(java.util.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Page(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void PrimaryButton(java.lang.String,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void RadioItem(java.lang.String,java.lang.String,boolean,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Screen(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void SecondaryButton(java.lang.String,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Section(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void SwitchItem(java.lang.String,java.lang.String,boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void TextAction(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void TopBar(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public java.lang.String getLabel()
+  KOTLIN_PROPERTY label:kotlin.String
+  KOTLIN_FUNCTION Action(label:kotlin.String,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Actions(content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION ArrowItem(title:kotlin.String,summary:kotlin.String?,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Banner(text:kotlin.String,warn:kotlin.Boolean):kotlin.Unit
+  KOTLIN_FUNCTION Body(text:kotlin.String,modifier:androidx.compose.ui.Modifier):kotlin.Unit
+  KOTLIN_FUNCTION ConfigItems(items:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem>):kotlin.Unit
+  KOTLIN_FUNCTION Dialog(title:kotlin.String,content:() -> kotlin.Unit,onDismiss:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION DropdownItem(title:kotlin.String,items:kotlin.collections.List<kotlin.String>,selected:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Hero(title:kotlin.String,subtitle:kotlin.String,active:kotlin.Boolean):kotlin.Unit
+  KOTLIN_FUNCTION Navigation(items:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,selected:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION NavigationRail(items:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,selected:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Page(topBar:() -> kotlin.Unit,bottomBar:() -> kotlin.Unit,content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION PrimaryButton(text:kotlin.String,enabled:kotlin.Boolean,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION RadioItem(title:kotlin.String,summary:kotlin.String?,selected:kotlin.Boolean,enabled:kotlin.Boolean,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Screen(title:kotlin.String,content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION SecondaryButton(text:kotlin.String,enabled:kotlin.Boolean,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Section(title:kotlin.String?,content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION SwitchItem(title:kotlin.String,summary:kotlin.String?,checked:kotlin.Boolean,onChange:(kotlin.Boolean) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION TextAction(text:kotlin.String,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION TopBar(title:kotlin.String,actions:() -> kotlin.Unit):kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.MiuixKit class public final
+  IMPLEMENTS org.lsposed.lsprivilege.plugin.ui.kit.LSPrivilegeKit
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.kit.MiuixKit INSTANCE
+  METHOD public void Action(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Actions(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void ArrowItem(java.lang.String,java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Banner(java.lang.String,boolean,androidx.compose.runtime.Composer,int)
+  METHOD public void Body(java.lang.String,androidx.compose.ui.Modifier,androidx.compose.runtime.Composer,int)
+  METHOD public void ConfigItems(java.util.List<? extends org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem>,androidx.compose.runtime.Composer,int)
+  METHOD public void Dialog(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void DropdownItem(java.lang.String,java.util.List<java.lang.String>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Hero(java.lang.String,java.lang.String,boolean,androidx.compose.runtime.Composer,int)
+  METHOD public void Navigation(java.util.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void NavigationRail(java.util.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,int,kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Page(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void PrimaryButton(java.lang.String,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void RadioItem(java.lang.String,java.lang.String,boolean,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Screen(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void SecondaryButton(java.lang.String,boolean,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void Section(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void SwitchItem(java.lang.String,java.lang.String,boolean,kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void TextAction(java.lang.String,kotlin.jvm.functions.Function0<kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public void TopBar(java.lang.String,kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>,androidx.compose.runtime.Composer,int)
+  METHOD public java.lang.String getLabel()
+  KOTLIN_PROPERTY label:kotlin.String
+  KOTLIN_FUNCTION Action(label:kotlin.String,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Actions(content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION ArrowItem(title:kotlin.String,summary:kotlin.String?,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Banner(text:kotlin.String,warn:kotlin.Boolean):kotlin.Unit
+  KOTLIN_FUNCTION Body(text:kotlin.String,modifier:androidx.compose.ui.Modifier):kotlin.Unit
+  KOTLIN_FUNCTION ConfigItems(items:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.kit.ConfigItem>):kotlin.Unit
+  KOTLIN_FUNCTION Dialog(title:kotlin.String,content:() -> kotlin.Unit,onDismiss:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION DropdownItem(title:kotlin.String,items:kotlin.collections.List<kotlin.String>,selected:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Hero(title:kotlin.String,subtitle:kotlin.String,active:kotlin.Boolean):kotlin.Unit
+  KOTLIN_FUNCTION Navigation(items:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,selected:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION NavigationRail(items:kotlin.collections.List<org.lsposed.lsprivilege.plugin.ui.kit.NavItem>,selected:kotlin.Int,onSelect:(kotlin.Int) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Page(topBar:() -> kotlin.Unit,bottomBar:() -> kotlin.Unit,content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION PrimaryButton(text:kotlin.String,enabled:kotlin.Boolean,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION RadioItem(title:kotlin.String,summary:kotlin.String?,selected:kotlin.Boolean,enabled:kotlin.Boolean,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Screen(title:kotlin.String,content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION SecondaryButton(text:kotlin.String,enabled:kotlin.Boolean,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION Section(title:kotlin.String?,content:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION SwitchItem(title:kotlin.String,summary:kotlin.String?,checked:kotlin.Boolean,onChange:(kotlin.Boolean) -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION TextAction(text:kotlin.String,onClick:() -> kotlin.Unit):kotlin.Unit
+  KOTLIN_FUNCTION TopBar(title:kotlin.String,actions:() -> kotlin.Unit):kotlin.Unit
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.NavItem class public final
+  FIELD public static final int $stable=0
+  CTOR public NavItem(java.lang.String,androidx.compose.ui.graphics.vector.ImageVector)
+  METHOD public final java.lang.String component1()
+  METHOD public final androidx.compose.ui.graphics.vector.ImageVector component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.ui.kit.NavItem copy(java.lang.String,androidx.compose.ui.graphics.vector.ImageVector)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final androidx.compose.ui.graphics.vector.ImageVector getIcon()
+  METHOD public final java.lang.String getLabel()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR label:kotlin.String,icon:androidx.compose.ui.graphics.vector.ImageVector
+  KOTLIN_PROPERTY icon:androidx.compose.ui.graphics.vector.ImageVector
+  KOTLIN_PROPERTY label:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String
+  KOTLIN_FUNCTION component2():androidx.compose.ui.graphics.vector.ImageVector
+  KOTLIN_FUNCTION copy(label:kotlin.String,icon:androidx.compose.ui.graphics.vector.ImageVector):org.lsposed.lsprivilege.plugin.ui.kit.NavItem
+  KOTLIN_FUNCTION equals(other:kotlin.Any?):kotlin.Boolean
+  KOTLIN_FUNCTION hashCode():kotlin.Int
+  KOTLIN_FUNCTION toString():kotlin.String
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.Spacing class public final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.kit.Spacing INSTANCE
+  METHOD public final float getLg-D9Ej5fM()
+  METHOD public final float getMd-D9Ej5fM()
+  METHOD public final float getSm-D9Ej5fM()
+  METHOD public final float getXl-D9Ej5fM()
+  METHOD public final float getXs-D9Ej5fM()
+  KOTLIN_PROPERTY lg:androidx.compose.ui.unit.Dp
+  KOTLIN_PROPERTY md:androidx.compose.ui.unit.Dp
+  KOTLIN_PROPERTY sm:androidx.compose.ui.unit.Dp
+  KOTLIN_PROPERTY xl:androidx.compose.ui.unit.Dp
+  KOTLIN_PROPERTY xs:androidx.compose.ui.unit.Dp
+
+TYPE org.lsposed.lsprivilege.plugin.ui.kit.UiKitKt class public final
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<org.lsposed.lsprivilege.plugin.ui.kit.LSPrivilegeKit> getLocalUiKit()
+
+TYPE org.lsposed.lsprivilege.plugin.ui.platform.PlatformDialogText_jvmKt class public final
+  METHOD public static final java.lang.String platformCancelText(androidx.compose.runtime.Composer,int)
+  METHOD public static final java.lang.String platformOkText(androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.resources.ActualResourceCollectorsKt class public final
+  METHOD public static final java.util.Map<java.lang.String, org.jetbrains.compose.resources.DrawableResource> getAllDrawableResources(org.lsposed.lsprivilege.plugin.ui.resources.Res)
+  METHOD public static final java.util.Map<java.lang.String, org.jetbrains.compose.resources.FontResource> getAllFontResources(org.lsposed.lsprivilege.plugin.ui.resources.Res)
+  METHOD public static final java.util.Map<java.lang.String, org.jetbrains.compose.resources.PluralStringResource> getAllPluralStringResources(org.lsposed.lsprivilege.plugin.ui.resources.Res)
+  METHOD public static final java.util.Map<java.lang.String, org.jetbrains.compose.resources.StringArrayResource> getAllStringArrayResources(org.lsposed.lsprivilege.plugin.ui.resources.Res)
+  METHOD public static final java.util.Map<java.lang.String, org.jetbrains.compose.resources.StringResource> getAllStringResources(org.lsposed.lsprivilege.plugin.ui.resources.Res)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.resources.Res class public final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.resources.Res INSTANCE
+  METHOD public final java.lang.String getUri(java.lang.String)
+  METHOD public final java.lang.Object readBytes(java.lang.String,kotlin.coroutines.Continuation<? super byte[]>)
+  KOTLIN_FUNCTION getUri(path:kotlin.String):kotlin.String
+  KOTLIN_FUNCTION readBytes(path:kotlin.String):kotlin.ByteArray suspend
+
+TYPE org.lsposed.lsprivilege.plugin.ui.resources.Res$array class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.resources.Res$array INSTANCE
+
+TYPE org.lsposed.lsprivilege.plugin.ui.resources.Res$drawable class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.resources.Res$drawable INSTANCE
+
+TYPE org.lsposed.lsprivilege.plugin.ui.resources.Res$font class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.resources.Res$font INSTANCE
+
+TYPE org.lsposed.lsprivilege.plugin.ui.resources.Res$plurals class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.resources.Res$plurals INSTANCE
+
+TYPE org.lsposed.lsprivilege.plugin.ui.resources.Res$string class public static final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.ui.resources.Res$string INSTANCE
+
+TYPE org.lsposed.lsprivilege.plugin.ui.resources.String0_commonMainKt class public final
+  METHOD public static final void _collectCommonMainString0Resources(java.util.Map<java.lang.String, org.jetbrains.compose.resources.StringResource>)
+  METHOD public static final org.jetbrains.compose.resources.StringResource getAction_back(org.lsposed.lsprivilege.plugin.ui.resources.Res$string)
+  METHOD public static final org.jetbrains.compose.resources.StringResource getConfirm(org.lsposed.lsprivilege.plugin.ui.resources.Res$string)
+  METHOD public static final org.jetbrains.compose.resources.StringResource getDocument_image_deferred(org.lsposed.lsprivilege.plugin.ui.resources.Res$string)
+  METHOD public static final org.jetbrains.compose.resources.StringResource getPlugin_details_collapse(org.lsposed.lsprivilege.plugin.ui.resources.Res$string)
+  METHOD public static final org.jetbrains.compose.resources.StringResource getPlugin_details_collapsed(org.lsposed.lsprivilege.plugin.ui.resources.Res$string)
+  METHOD public static final org.jetbrains.compose.resources.StringResource getPlugin_details_expand(org.lsposed.lsprivilege.plugin.ui.resources.Res$string)
+  METHOD public static final org.jetbrains.compose.resources.StringResource getPlugin_details_expanded(org.lsposed.lsprivilege.plugin.ui.resources.Res$string)
+  METHOD public static final org.jetbrains.compose.resources.StringResource getPlugin_search(org.lsposed.lsprivilege.plugin.ui.resources.Res$string)
+  METHOD public static final org.jetbrains.compose.resources.StringResource getPlugin_tab_info(org.lsposed.lsprivilege.plugin.ui.resources.Res$string)
+  METHOD public static final org.jetbrains.compose.resources.StringResource getProcessing(org.lsposed.lsprivilege.plugin.ui.resources.Res$string)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.theme.ThemeEnvironmentKt class public final
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Integer> getLocalColorMode()
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalEnableBlur()
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalEnableFloatingBottomBar()
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalEnableFloatingBottomBarBlur()
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalEnableNavigationBadge()
+  METHOD public static final boolean isInDarkTheme(androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.util.BlurExtKt class public final
+  METHOD public static final androidx.compose.runtime.ProvidableCompositionLocal<top.yukonga.miuix.kmp.blur.LayerBackdrop> getLocalPageBackdrop()
+  METHOD public static final top.yukonga.miuix.kmp.blur.LayerBackdrop rememberBlurBackdrop(boolean,androidx.compose.runtime.Composer,int)
+
+TYPE org.lsposed.lsprivilege.plugin.ui.util.ColorsKt class public final
+  METHOD public static final int adjustLightnessArgb(int,float)
+  METHOD public static final kotlin.Triple<java.lang.Float, java.lang.Float, java.lang.Float> argbToHsl(int)
+  METHOD public static final double contrastRatio(int,int)
+  METHOD public static final java.lang.String cssColorFromArgb(int)
+  METHOD public static final int ensureVisibleByMix(int,int,double,boolean)
+  METHOD public static final int hslToArgb(float,float,float,int)
+  METHOD public static final int mixArgb(int,int,float)
+  METHOD public static final double relativeLuminance(int)

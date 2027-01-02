@@ -8,8 +8,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import org.lsposed.lsprivilege.LocalUiCompositionOwner
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
-import org.lsposed.lsprivilege.ui.LocalUiMode
-import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.LocalUiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
 import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
 import org.lsposed.lsprivilege.ui.platform.rememberPredictiveBackSettingApplier
 import org.lsposed.lsprivilege.ui.theme.ColorMode

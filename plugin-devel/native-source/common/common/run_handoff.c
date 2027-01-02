@@ -75,7 +75,7 @@ static int has_exact_header(const int script_fd) {
     return memcmp(bytes, GL_HANDOFF_HEADER, sizeof(bytes)) == 0;
 }
 
-int32_t run_handoff(void) {
+static int32_t run_handoff_in(const char *const home, const char *const argument) {
     int home_fd = -1;
     int directory_fd = -1;
     int script_fd = -1;
@@ -84,7 +84,6 @@ int32_t run_handoff(void) {
     pid_t child = (pid_t)-1;
     int32_t result = GL_HANDOFF_INTERNAL;
 
-    const char *const home = getenv("LSPRIVILEGE_HOME");
     if (home == NULL) {
         return GL_HANDOFF_HOME_MISSING;
     }
@@ -143,6 +142,7 @@ int32_t run_handoff(void) {
     char *const arguments[] = {
         (char *)GL_HANDOFF_SHELL,
         (char *)GL_HANDOFF_FD_PATH,
+        (char *)argument,
         NULL,
     };
     const int spawn_status = posix_spawn(
@@ -189,4 +189,12 @@ finish:
     close_owned(&directory_fd);
     close_owned(&home_fd);
     return result;
+}
+
+int32_t run_handoff(void) {
+    return run_handoff_in(getenv("LSPRIVILEGE_HOME"), NULL);
+}
+
+int32_t run_handoff_at(const char *const home) {
+    return run_handoff_in(home, home);
 }

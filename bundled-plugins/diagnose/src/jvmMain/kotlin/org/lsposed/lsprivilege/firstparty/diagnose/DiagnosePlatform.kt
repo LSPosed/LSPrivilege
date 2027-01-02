@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.firstparty.diagnose
 
-object DiagnosePlatform {
-    const val isAndroid = false
-    fun myPid(): Int = ProcessHandle.current().pid().toInt()
+internal object DiagnosePlatform {
+    fun pid() = ProcessHandle.current().pid().toInt()
+    fun uid() = com.sun.jna.Native.load("c", DiagnoseLibC::class.java).getuid()
 }

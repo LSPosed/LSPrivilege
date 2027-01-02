@@ -1,10 +1,10 @@
 package org.lsposed.lsprivilege.data.rootscript
 
 import org.lsposed.lsprivilege.core.rootscript.ROOT_SCRIPT_HANDOFF_MARKER
-import org.lsposed.lsprivilege.core.rootscript.RootScriptExecutionPlan
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadAcceptance
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadExecution
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind
 import org.lsposed.lsprivilege.core.runhost.RunHostIdentity
 import java.io.File
 import java.nio.file.Files

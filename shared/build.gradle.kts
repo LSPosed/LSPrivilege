@@ -21,22 +21,14 @@ extensions.configure<KotlinMultiplatformAndroidComponentsExtension> {
 }
 
 val diagnosePluginDistribution = configurations.create("diagnosePluginDistribution") { isCanBeConsumed = false; isTransitive = false }
-val diagnoseDataOnlyDistribution = configurations.create("diagnoseDataOnlyDistribution") { isCanBeConsumed = false; isTransitive = false }
-val diagnoseVersionTwoDistribution = configurations.create("diagnoseVersionTwoDistribution") { isCanBeConsumed = false; isTransitive = false }
-val diagnoseProviderDistribution = configurations.create("diagnoseProviderDistribution") { isCanBeConsumed = false; isTransitive = false }
-val diagnoseProviderVersionTwoDistribution = configurations.create("diagnoseProviderVersionTwoDistribution") { isCanBeConsumed = false; isTransitive = false }
 val diagnosePluginRemoteRepository = configurations.create("diagnosePluginRemoteRepository") { isCanBeConsumed = false; isTransitive = false }
 dependencies {
-    add(diagnoseProviderDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose-plan-provider", "configuration" to "androidPluginDistributionElements")))
-    add(diagnoseProviderVersionTwoDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose-plan-provider", "configuration" to "diagnoseProviderVersionTwoDistributionElements")))
-    add(diagnoseDataOnlyDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "diagnoseDataOnlyDistributionElements")))
-    add(diagnoseVersionTwoDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "diagnoseVersionTwoDistributionElements")))
     add(diagnosePluginDistribution.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginDistributionElements")))
     add(diagnosePluginRemoteRepository.name, project(mapOf("path" to ":bundled-plugins:diagnose", "configuration" to "androidPluginRemoteRepositoryElements")))
 }
 val desktopPluginDistributions = configurations.create("desktopPluginDistributions") { isCanBeConsumed = false; isTransitive = false }
 dependencies {
-    listOf("diagnose-plan-provider", "kernel-snitch").forEach { plugin ->
+    listOf("diagnose", "kernel-snitch").forEach { plugin ->
         add(desktopPluginDistributions.name, project(mapOf("path" to ":bundled-plugins:$plugin", "configuration" to "jvmPluginDistributionElements")))
     }
 }
@@ -46,16 +38,11 @@ val desktopDistributionResources = tasks.register<Sync>("stageDesktopPluginDistr
 }
 val diagnoseDistributionTestResources = layout.buildDirectory.dir("generated/diagnose-distribution-test/resources")
 val stageDiagnoseDistributionTestResources = tasks.register<Sync>("stageDiagnoseDistributionTestResources") {
-    from(diagnoseDataOnlyDistribution, diagnosePluginDistribution, diagnoseVersionTwoDistribution, diagnoseProviderDistribution, diagnoseProviderVersionTwoDistribution)
-    if (providers.gradleProperty("diagnoseExternalProvider").getOrElse("false").toBoolean()) {
-        val external = rootProject.layout.projectDirectory.file("bundled-plugins/diagnose-plan-provider/build/standalone/outputs/android-plugin/diagnose-plan-provider-1.0.0-android.zip")
-        inputs.file(external)
-        from(external) { rename { "diagnose-plan-provider-external-1.0.0-android.zip" } }
-    }
+    from(diagnosePluginDistribution)
     into(diagnoseDistributionTestResources.map { it.dir("diagnose-distributions") })
 }
 val stageDiagnoseDeviceTestAssets = tasks.register<Sync>("stageDiagnoseDeviceTestAssets") {
-    from(files(diagnosePluginDistribution, diagnoseProviderDistribution)) { into("lsprivilege-plugins/archives") }
+    from(diagnosePluginDistribution) { into("lsprivilege-plugins/archives") }
     into(layout.buildDirectory.dir("generated/diagnose-device-test-assets"))
 }
 val diagnoseDeviceTestAssets = objects.directoryProperty().value(layout.dir(stageDiagnoseDeviceTestAssets.map { it.destinationDir }))
@@ -95,8 +82,6 @@ kotlin {
         }
         withDeviceTest {
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-            instrumentationRunnerArguments["diagnoseExternalProvider"] =
-                providers.gradleProperty("diagnoseExternalProvider").getOrElse("false")
         }
         optimization {
             minify = providers.gradleProperty("minifyPluginRuntimeTests")

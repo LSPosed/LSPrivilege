@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.core.rootscript
 
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.*
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -8,6 +10,42 @@ import org.junit.Test
 /** Golden-shape checks for the sole normalized Payload-then-Finish renderer. */
 class RootScriptRendererTest {
     private val runId = "0123456789abcdef0123456789abcdef"
+
+    @Test
+    fun separateShellsAndConcatenationProduceTheSameOrderedGlr1Facts() {
+        val directory = java.nio.file.Files.createTempDirectory("root-script-parts-")
+        try {
+            val plan = RootScriptExecutionPlan(runId, 1L,
+                listOf(RootScriptPayloadExecution("probe", RootScriptPayloadKind.COMMAND, true, null,
+                    listOf("/bin/sh", "-c", "printf 'payload\\n' >> order"), RootScriptPayloadAcceptance.EXIT_ZERO)),
+                listOf(RootScriptFinishExecution("finish", RootScriptFinishKind.COMMAND, RootScriptFinishSeverity.NORMAL,
+                    true, null, listOf("/bin/sh", "-c", "printf 'finish\\n' >> order"))))
+            val (payload, finish) = RootScriptRenderer().renderScripts(plan)
+            fun execute(name: String, text: String): Int {
+                val file = directory.resolve(name)
+                java.nio.file.Files.writeString(file, text)
+                val process = ProcessBuilder("/bin/sh", file.toString(), directory.toString()).redirectErrorStream(true).start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                assertTrue(output, process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS))
+                return process.exitValue()
+            }
+            assertTrue("Finish cannot invent missing Payload facts", execute("finish.sh", finish) != 0)
+            assertTrue(!java.nio.file.Files.exists(directory.resolve("order")))
+            assertEquals(0, execute("payload.sh", payload))
+            assertEquals(0, execute("finish.sh", finish))
+            val separate = java.nio.file.Files.readAllBytes(directory.resolve("result.glr1"))
+            assertEquals(listOf("payload", "finish"), java.nio.file.Files.readAllLines(directory.resolve("order")))
+            val decoded = RootScriptResultCodec.decode(separate, plan)
+            assertTrue(decoded.payloadItems.all { it.state == RootScriptItemState.Success })
+            assertTrue(decoded.finishItems.all { it.state == RootScriptItemState.Success })
+            java.nio.file.Files.delete(directory.resolve("order"))
+            assertEquals(0, execute("combined.sh", payload + "\n" + finish))
+            org.junit.Assert.assertArrayEquals(separate, java.nio.file.Files.readAllBytes(directory.resolve("result.glr1")))
+            assertEquals(listOf("payload", "finish"), java.nio.file.Files.readAllLines(directory.resolve("order")))
+        } finally {
+            java.nio.file.Files.walk(directory).use { paths -> paths.sorted(java.util.Comparator.reverseOrder()).forEach(java.nio.file.Files::delete) }
+        }
+    }
 
     @Test
     fun payloadAlwaysPrecedesFinishAndCompleteMarker() {

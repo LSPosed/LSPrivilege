@@ -20,8 +20,9 @@ import org.lsposed.lsprivilege.ManagedPluginUi
 import org.lsposed.lsprivilege.PluginManagementUiState
 import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.ui.component.*
-import org.lsposed.lsprivilege.ui.kit.LocalUiKit
-import org.lsposed.lsprivilege.ui.kit.Spacing
+import org.lsposed.lsprivilege.plugin.ui.component.*
+import org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit
+import org.lsposed.lsprivilege.plugin.ui.kit.Spacing
 import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
 import org.lsposed.lsprivilege.ui.navigation3.Route
 

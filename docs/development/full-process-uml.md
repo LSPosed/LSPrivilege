@@ -198,7 +198,7 @@ flowchart TB
     KSNITCHPKG[":bundled-plugins:kernel-snitch<br/>two ordinary blocking Operations · JNA adapter<br/>ARM64 DSO · one exported exact-size primitive"]
     PACKAGE["KMP Android AAR → D8 / JVM JAR → class projection<br/>one plugin.conf per release JAR → distribution ZIP<br/>module ownership + declarations/content/native facts<br/>Android minAPI/ELF + JVM minimumJava/native resource prefix"]
     APKASSET["androidApp generated assets<br/>lsprivilege-plugins/index.json<br/>numbered standard distribution ZIPs"]
-    UIAPI[":plugin-devel:ui-api jvmSharedMain\nAndroid + Desktop Compose ABI\nplugin UI contribution contracts"]
+    UIAPI[":plugin-devel:ui-api jvmSharedMain\nAndroid + Desktop Compose ABI\nplugin UI contracts + shared Material/Miuix components, kit and theme"]
     TESTKIT[":tools:tests:testkit jvmSharedMain\nmetadata/archive / lifecycle / fake RUN_SESSION / classloader / Compose fixtures\nSDK contract tests only; no production Host"]
     HOST[":shared jvmSharedMain + Android/JVM loaders\ncaptured release/module graph / classloaders\nGeneratedOperationModule admission + local proxy dispatch\nactivation domain: exact global AND domain-enabled installs\ncaller-specific Operation + Extension Point bindings\nHost UI/persistent enable management NOT_RUN"]
     LOGRT[":shared jvmSharedMain\nLog4jRuntime · App product LoggerContext\nnative Logger · product appenders · finite drain/stop"]

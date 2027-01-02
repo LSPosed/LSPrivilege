@@ -28,7 +28,7 @@ fun main(args: Array<String>) {
             .map { packageDirectory.relativize(it).toString()
                 .removeSuffix(".class")
                 .replace(File.separatorChar, '.') }
-            .map { Class.forName("$PACKAGE_NAME.$it") }
+            .map { Class.forName("$PACKAGE_NAME.$it", false, Thread.currentThread().contextClassLoader) }
             .filter { Modifier.isPublic(it.modifiers) }
             .sorted(compareBy(Class<*>::getName))
             .toList()
@@ -78,6 +78,7 @@ private fun StringBuilder.dumpType(type: Class<*>) {
 }
 
 private fun StringBuilder.dumpKotlinSurface(type: Class<*>) {
+    if (type.getAnnotation(Metadata::class.java)?.kind != 1) return
     val kotlin = type.kotlin
     kotlin.primaryConstructor?.let { constructor ->
         append("  KOTLIN_CTOR")

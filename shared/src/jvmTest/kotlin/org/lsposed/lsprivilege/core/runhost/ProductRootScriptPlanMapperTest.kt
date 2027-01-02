@@ -1,8 +1,8 @@
 package org.lsposed.lsprivilege.core.runhost
 
-import org.lsposed.lsprivilege.core.rootscript.RootScriptFinishKind
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadAcceptance
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test

@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.util
 
+import org.lsposed.lsprivilege.plugin.ui.util.*
+
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap

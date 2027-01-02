@@ -152,7 +152,8 @@ internal fun prepareAndroidContainerExecution(
 ): PluginRunRuntime {
     val origins = linkedMapOf<Int, PluginRuntimeSet>()
     val payloads = linkedMapOf<String, ContainerFrozenPayload>()
-    val codec = ContainerGraphCodec(deliveredPayloads = payloads, origins = origins)
+    val codec = ContainerGraphCodec(deliveredPayloads = payloads, origins = origins,
+        executionDirectory = workspace.root.resolve("attack-scripts"))
     val receiverReferences = java.util.IdentityHashMap<Any, Int>()
     fun closeExecution() {
         val failures = arrayListOf<Throwable>()

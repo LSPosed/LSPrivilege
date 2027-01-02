@@ -30,7 +30,7 @@
 
 ## 项目中的组件、文案与接线边界
 
-- 页面在 `ui/screen/` 等页面目录组合 `ui/component/`；缺少通用能力时在 component 提供 Material/Miuix 封装，不把整页包装成通用组件。业务判定和状态归原控制器／Host，页面不重复实现。
+- Host 页面和业务组合仍在 `shared` 的 `ui/screen/` 等页面目录，跨 Host／插件的通用组件、kit 和主题位于 `plugin-devel/ui-api` 的 `org.lsposed.lsprivilege.plugin.ui`。页面组合公共 `component/`；缺少通用能力时在该处提供 Material/Miuix 封装，不把整页包装成通用组件。业务判定和状态归原控制器／Host，页面不重复实现。
 - 字体、字号、字重和颜色使用现有主题的语义样式；不能为了突出所有内容而普遍加粗、放大。按现有主题使用标题、正文和次要说明。
 - 主界面不输出 `LOCAL_USER` 等内部值。包名、版本、contract 名等确有识别用途的原始身份可以展示；不能为“通俗化”隐藏用户已要求保留的信息。
 - 文案说清“是什么、发生了什么、现在能做什么”。例如“来自本地文件”“需要重新选择插件”；避免“caller / entry / contract records”“捕获材料 owner”等内部表达。技术名词确实帮助定位时放在适合的详情中，而不是一律禁用。

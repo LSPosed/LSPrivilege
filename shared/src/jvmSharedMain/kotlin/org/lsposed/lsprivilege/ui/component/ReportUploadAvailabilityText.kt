@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.component
 
+import org.lsposed.lsprivilege.plugin.ui.component.*
+
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.stringResource
 import org.lsposed.lsprivilege.domain.diagnostics.ReportUploadAvailability

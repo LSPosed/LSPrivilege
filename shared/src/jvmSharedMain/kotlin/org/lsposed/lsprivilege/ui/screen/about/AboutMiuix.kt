@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.ui.screen.about
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text as MaterialText
-import org.lsposed.lsprivilege.ui.component.TopBarAction
+import org.lsposed.lsprivilege.plugin.ui.component.TopBarAction
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.nestedScroll

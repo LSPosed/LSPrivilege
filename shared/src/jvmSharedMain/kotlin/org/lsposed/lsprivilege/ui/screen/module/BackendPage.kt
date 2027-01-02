@@ -33,10 +33,10 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.lsposed.lsprivilege.ui.LocalUiMode
-import org.lsposed.lsprivilege.ui.UiMode
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
-import org.lsposed.lsprivilege.ui.component.material.expressiveTopAppBarColors
+import org.lsposed.lsprivilege.plugin.ui.LocalUiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveScaffold
+import org.lsposed.lsprivilege.plugin.ui.component.material.expressiveTopAppBarColors
 import org.lsposed.lsprivilege.ui.screen.module.finish.FinishSettingsCardMaterial
 import org.lsposed.lsprivilege.ui.screen.module.finish.FinishSettingsCardMiuix
 import org.lsposed.lsprivilege.ui.screen.module.finish.FinishSettingsUiState
@@ -178,10 +178,10 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
     val owner = org.lsposed.lsprivilege.LocalUiCompositionOwner.current
     val state = owner.pluginRunState()
     val scope = rememberCoroutineScope()
-    val kit = org.lsposed.lsprivilege.ui.kit.LocalUiKit.current
+    val kit = org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit.current
     val navigator = org.lsposed.lsprivilege.ui.navigation3.LocalNavigator.current
     val pluginLabel = stringResource(Res.string.run_from_plugin)
-    org.lsposed.lsprivilege.ui.component.SelectionField(
+    org.lsposed.lsprivilege.plugin.ui.component.SelectionField(
         modifier = Modifier.testTag("run.definition.selector"),
         title = state.selectedEntry?.name ?: stringResource(Res.string.run_definition_title),
         items = state.attacks.map { "${it.name}\n$pluginLabel: ${it.pluginName} · ${it.versionName} (${it.versionCode ?: "—"})" },
@@ -203,7 +203,7 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
     )
     state.selectionError?.let { kit.Body(it, Modifier) }
     state.entrySelection?.let { request ->
-        org.lsposed.lsprivilege.ui.component.ActionButton(
+        org.lsposed.lsprivilege.plugin.ui.component.ActionButton(
             stringResource(Res.string.plugin_choice_title),
             { navigator.push(org.lsposed.lsprivilege.ui.navigation3.Route.PluginEntrySelection(
                 org.lsposed.lsprivilege.ui.navigation3.PluginEntryIdentity.from(request.entry.exactRef),
@@ -218,7 +218,7 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
             Modifier.fillMaxWidth().padding(vertical = 24.dp).testTag("run.plugin.preparing"),
             contentAlignment = androidx.compose.ui.Alignment.Center,
         ) {
-            org.lsposed.lsprivilege.ui.component.DownloadProgress(progress = null)
+            org.lsposed.lsprivilege.plugin.ui.component.DownloadProgress(progress = null)
         }
         return
     }
@@ -228,7 +228,7 @@ private fun PluginExecutionContent(settings: @Composable () -> Unit) {
 @Composable
 private fun PluginRunActionBar(bottomInset: Dp) {
     val state = org.lsposed.lsprivilege.LocalUiCompositionOwner.current.pluginRunState()
-    org.lsposed.lsprivilege.ui.component.RunActionBar(
+    org.lsposed.lsprivilege.plugin.ui.component.RunActionBar(
         modifier = Modifier.testTag("run.action.bar"),
         bottomInset = bottomInset,
         text = stringResource(if (state.controller.phase == org.lsposed.lsprivilege.PluginRunPhase.Running)

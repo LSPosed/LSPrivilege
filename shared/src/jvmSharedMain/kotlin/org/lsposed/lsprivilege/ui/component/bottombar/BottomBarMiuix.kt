@@ -16,10 +16,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.lsposed.lsprivilege.ui.LocalMainPagerState
-import org.lsposed.lsprivilege.ui.component.FloatingBottomBar
-import org.lsposed.lsprivilege.ui.component.FloatingBottomBarItem
-import org.lsposed.lsprivilege.ui.theme.LocalEnableFloatingBottomBar
-import org.lsposed.lsprivilege.ui.theme.LocalEnableFloatingBottomBarBlur
+import org.lsposed.lsprivilege.plugin.ui.component.FloatingBottomBar
+import org.lsposed.lsprivilege.plugin.ui.component.FloatingBottomBarItem
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableFloatingBottomBar
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableFloatingBottomBarBlur
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.Icon

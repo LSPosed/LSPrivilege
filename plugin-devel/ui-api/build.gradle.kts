@@ -7,6 +7,7 @@ plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.compose")
     `maven-publish`
 }
 
@@ -44,7 +45,17 @@ abstract class VerifyUiApiDumpTask : DefaultTask() {
     }
 }
 
+compose.resources {
+    packageOfResClass = "org.lsposed.lsprivilege.plugin.ui.resources"
+    generateResClass = always
+}
+
 kotlin {
+    compilerOptions {
+        optIn.addAll("androidx.compose.material3.ExperimentalMaterial3Api",
+            "androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
+            "androidx.compose.foundation.ExperimentalFoundationApi")
+    }
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
     applyDefaultHierarchyTemplate {
         common {
@@ -63,6 +74,7 @@ kotlin {
             }
         }
         minSdk = 31
+        androidResources { enable = true }
         optimization {
             consumerKeepRules.file("src/jvmSharedMain/resources/META-INF/proguard/lsprivilege-plugin-ui-api.pro")
         }
@@ -71,13 +83,37 @@ kotlin {
     jvmToolchain(21)
 
     sourceSets {
+        commonMain.dependencies { implementation("org.jetbrains.compose.components:components-resources:1.13.0") }
         val jvmSharedMain = getByName("jvmSharedMain") {
             dependencies {
                 api(project(":plugin-devel:api"))
-                api("androidx.compose.runtime:runtime:1.13.0")
+                api("org.jetbrains.compose.runtime:runtime:1.13.0")
+                api("org.jetbrains.compose.foundation:foundation:1.13.0")
+                api("org.jetbrains.compose.ui:ui:1.13.0")
+                implementation("androidx.navigationevent:navigationevent-compose:1.2.0")
+                api("org.jetbrains.compose.material3:material3:1.13.0")
+                api("org.jetbrains.compose.material:material-icons-extended:1.7.3")
+                api("top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc07")
+                api("top.yukonga.miuix.kmp:miuix-blur:0.9.5-rc07")
+                api("top.yukonga.miuix.kmp:miuix-nav:0.9.5-rc07")
+                api("top.yukonga.miuix.kmp:miuix-icons-symbol:0.9.5-rc07")
+                api("top.yukonga.miuix.kmp:miuix-preference:0.9.5-rc07")
+                api("top.yukonga.miuix.kmp:miuix-glass:0.9.5-rc07")
+                implementation("org.jetbrains.compose.components:components-resources:1.13.0")
+                implementation("org.apache.logging.log4j:log4j-api:2.26.1")
+                implementation("org.jsoup:jsoup:1.24.1")
+                implementation("com.gallatinapps.syntaxmp:syntaxmp-tokenizer:0.3.0")
+                implementation("org.commonmark:commonmark:0.32.0")
+                implementation("org.commonmark:commonmark-ext-gfm-tables:0.32.0")
+                implementation("org.commonmark:commonmark-ext-gfm-strikethrough:0.32.0")
+                implementation("org.commonmark:commonmark-ext-autolink:0.32.0")
+                implementation("org.commonmark:commonmark-ext-task-list-items:0.32.0")
             }
         }
-        getByName("androidMain").dependsOn(jvmSharedMain)
+        getByName("androidMain") {
+            dependsOn(jvmSharedMain)
+            dependencies { implementation("androidx.webkit:webkit:1.18.0") }
+        }
         getByName("jvmTest") {
             dependencies {
                 implementation(kotlin("test"))

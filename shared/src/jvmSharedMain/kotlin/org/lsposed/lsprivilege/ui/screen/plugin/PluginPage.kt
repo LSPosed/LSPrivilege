@@ -8,10 +8,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.component.SearchStatus
-import org.lsposed.lsprivilege.ui.component.dialog.ConfirmResult
-import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
-import org.lsposed.lsprivilege.ui.component.dialog.rememberLoadingDialog
+import org.lsposed.lsprivilege.plugin.ui.component.SearchStatus
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.rememberConfirmDialog
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.rememberLoadingDialog
 import org.lsposed.lsprivilege.ui.platform.DocumentPickerMode
 import org.lsposed.lsprivilege.ui.platform.rememberDocumentPicker
 import androidx.compose.runtime.LaunchedEffect
@@ -24,8 +24,8 @@ import org.lsposed.lsprivilege.LocalUiCompositionOwner
 import org.lsposed.lsprivilege.ManagedPluginUi
 import org.lsposed.lsprivilege.PluginManagementUiState
 import org.lsposed.lsprivilege.domain.update.PluginUpdateStatus
-import org.lsposed.lsprivilege.ui.LocalUiMode
-import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.LocalUiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
 
 /** Both themes consume the same Host snapshot and submit the same management commands. */
 @Composable

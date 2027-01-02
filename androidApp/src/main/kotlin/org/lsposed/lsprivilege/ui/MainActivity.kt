@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui
 
+import org.lsposed.lsprivilege.plugin.ui.*
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent

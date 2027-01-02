@@ -1,6 +1,8 @@
 package org.lsposed.lsprivilege.ui.icon
 
-import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.icon.*
+
+import org.lsposed.lsprivilege.plugin.ui.UiMode
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue

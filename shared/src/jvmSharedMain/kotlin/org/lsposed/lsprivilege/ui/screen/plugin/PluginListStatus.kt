@@ -7,8 +7,8 @@ import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.component.CenteredListState
-import org.lsposed.lsprivilege.ui.component.WarningCard
+import org.lsposed.lsprivilege.plugin.ui.component.CenteredListState
+import org.lsposed.lsprivilege.plugin.ui.component.WarningCard
 import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
 import org.lsposed.lsprivilege.ui.navigation3.Route
 

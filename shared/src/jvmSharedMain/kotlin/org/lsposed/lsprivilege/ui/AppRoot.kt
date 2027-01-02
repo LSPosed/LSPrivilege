@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui
 
+import org.lsposed.lsprivilege.plugin.ui.*
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
@@ -17,23 +19,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.lsposed.lsprivilege.AppBuildInfo
 import org.lsposed.lsprivilege.LocalUiCompositionOwner
 import org.lsposed.lsprivilege.UiCompositionOwner
-import org.lsposed.lsprivilege.ui.component.miuix.GlassMenuHost
-import org.lsposed.lsprivilege.ui.util.LocalPageBackdrop
-import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassMenuHost
+import org.lsposed.lsprivilege.plugin.ui.util.LocalPageBackdrop
+import org.lsposed.lsprivilege.plugin.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import org.lsposed.lsprivilege.ui.kit.LocalUiKit
-import org.lsposed.lsprivilege.ui.kit.MaterialKit
-import org.lsposed.lsprivilege.ui.kit.MiuixKit
+import org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit
+import org.lsposed.lsprivilege.plugin.ui.kit.MaterialKit
+import org.lsposed.lsprivilege.plugin.ui.kit.MiuixKit
 import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
 import org.lsposed.lsprivilege.ui.navigation3.Route
 import org.lsposed.lsprivilege.ui.navigation3.rememberNavigator
 import org.lsposed.lsprivilege.ui.screen.about.AboutScreen
 import org.lsposed.lsprivilege.ui.screen.colorpalette.ColorPaletteScreen
 import org.lsposed.lsprivilege.ui.theme.LSPrivilegeAppTheme
-import org.lsposed.lsprivilege.ui.theme.LocalColorMode
-import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
-import org.lsposed.lsprivilege.ui.theme.LocalEnableFloatingBottomBar
-import org.lsposed.lsprivilege.ui.theme.LocalEnableFloatingBottomBarBlur
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalColorMode
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableFloatingBottomBar
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableFloatingBottomBarBlur
 import org.lsposed.lsprivilege.ui.viewmodel.MainScreenViewModel
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.nav.core.NavDisplay

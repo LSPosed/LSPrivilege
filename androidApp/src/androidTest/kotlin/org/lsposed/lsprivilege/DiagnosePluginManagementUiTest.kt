@@ -27,8 +27,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.lsposed.lsprivilege.ui.LocalUiMode
-import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.LocalUiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
 import org.lsposed.lsprivilege.ui.screen.plugin.PluginPage
 import org.lsposed.lsprivilege.ui.theme.LSPrivilegeAppTheme
 import java.io.File
@@ -83,8 +83,8 @@ class DiagnosePluginManagementUiTest {
                     LocalUiCompositionOwner provides app,
                     LocalUiMode provides renderer.value,
                     org.lsposed.lsprivilege.ui.navigation3.LocalNavigator provides navigator,
-                    org.lsposed.lsprivilege.ui.kit.LocalUiKit provides
-                        if (renderer.value == UiMode.Material) org.lsposed.lsprivilege.ui.kit.MaterialKit else org.lsposed.lsprivilege.ui.kit.MiuixKit,
+                    org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit provides
+                        if (renderer.value == UiMode.Material) org.lsposed.lsprivilege.plugin.ui.kit.MaterialKit else org.lsposed.lsprivilege.plugin.ui.kit.MiuixKit,
                 ) {
                     LSPrivilegeAppTheme(uiMode = renderer.value) {
                         top.yukonga.miuix.kmp.nav.core.NavDisplay(backStack = navigator.backStack, onBack = { navigator.pop() }) {
@@ -140,16 +140,37 @@ class DiagnosePluginManagementUiTest {
     @Test
     fun miuixShowsRealDiagnoseDetails() = pluginDetails(UiMode.Miuix)
 
-    private fun copyDiagnoseArchive(app: LSPrivilegeApp): File {
-        val archive = File.createTempFile("diagnose-page-ui-", ".zip", File(app.cacheDir, "logs").apply { mkdirs() })
+    private fun diagnoseArchive(app: LSPrivilegeApp): Pair<String, org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity> {
         val index = JSONObject(app.assets.open("lsprivilege-plugins/index.json").bufferedReader().use { it.readText() })
             .getJSONArray("archives")
-        val archivePath = (0 until index.length()).map(index::getString).single { asset ->
-            java.util.zip.ZipInputStream(app.assets.open(asset)).use { zip ->
-                generateSequence { zip.nextEntry }.filter { !it.isDirectory }.map { it.name }.toList() ==
-                    listOf("org/lsposed/lsprivilege/firstparty/diagnose/1.0.0/diagnose-1.0.0-android.jar")
+        return (0 until index.length()).map(index::getString).flatMap { asset ->
+            java.util.zip.ZipInputStream(app.assets.open(asset)).use { archive ->
+                buildList {
+                    while (true) {
+                        val entry = archive.nextEntry ?: break
+                        if (entry.isDirectory || !entry.name.endsWith(".jar")) continue
+                        java.util.zip.ZipInputStream(archive.readBytes().inputStream()).use { jar ->
+                            while (true) {
+                                val member = jar.nextEntry ?: break
+                                if (member.name != "META-INF/lsprivilege/plugin.conf") continue
+                                val identity = JSONObject(jar.readBytes().toString(Charsets.UTF_8)).getJSONObject("identity")
+                                if (identity.getString("authorPackage") == "org.lsposed" &&
+                                    identity.getString("groupPackage") == "org.lsposed.lsprivilege.firstparty" &&
+                                    identity.getString("id") == "diagnose") add(asset to
+                                    org.lsposed.lsprivilege.plugin.api.PluginReleaseIdentity(
+                                        identity.getString("authorPackage"), identity.getString("groupPackage"),
+                                        identity.getString("id"), identity.getLong("versionCode"), identity.getString("contractHash")))
+                            }
+                        }
+                    }
+                }
             }
-        }
+        }.single()
+    }
+
+    private fun copyDiagnoseArchive(app: LSPrivilegeApp): File {
+        val archive = File.createTempFile("diagnose-page-ui-", ".zip", File(app.cacheDir, "logs").apply { mkdirs() })
+        val archivePath = diagnoseArchive(app).first
         app.assets.open(archivePath).use { input ->
             archive.outputStream().use(input::copyTo)
         }
@@ -182,8 +203,8 @@ class DiagnosePluginManagementUiTest {
                     LocalUiCompositionOwner provides app,
                     LocalUiMode provides mode,
                     org.lsposed.lsprivilege.ui.navigation3.LocalNavigator provides navigator,
-                    org.lsposed.lsprivilege.ui.kit.LocalUiKit provides
-                        if (mode == UiMode.Material) org.lsposed.lsprivilege.ui.kit.MaterialKit else org.lsposed.lsprivilege.ui.kit.MiuixKit,
+                    org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit provides
+                        if (mode == UiMode.Material) org.lsposed.lsprivilege.plugin.ui.kit.MaterialKit else org.lsposed.lsprivilege.plugin.ui.kit.MiuixKit,
                 ) {
                     LSPrivilegeAppTheme(uiMode = mode) {
                         org.lsposed.lsprivilege.ui.screen.plugin.PluginDetailsScreen(candidate.key)
@@ -385,8 +406,8 @@ class DiagnosePluginManagementUiTest {
                 LocalUiCompositionOwner provides app,
                 LocalUiMode provides mode.value,
                 org.lsposed.lsprivilege.ui.navigation3.LocalNavigator provides navigator,
-                org.lsposed.lsprivilege.ui.kit.LocalUiKit provides if (mode.value == UiMode.Miuix)
-                    org.lsposed.lsprivilege.ui.kit.MiuixKit else org.lsposed.lsprivilege.ui.kit.MaterialKit,
+                org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit provides if (mode.value == UiMode.Miuix)
+                    org.lsposed.lsprivilege.plugin.ui.kit.MiuixKit else org.lsposed.lsprivilege.plugin.ui.kit.MaterialKit,
             ) {
                 LSPrivilegeAppTheme(uiMode = mode.value) {
                     snapshot.set(app.pluginManagementState())
@@ -402,27 +423,9 @@ class DiagnosePluginManagementUiTest {
                 }
             }
         }
-        val index = JSONObject(app.assets.open("lsprivilege-plugins/index.json").bufferedReader().use { it.readText() })
-            .getJSONArray("archives")
-        val archivePath = (0 until index.length()).map(index::getString)
-            .single { asset ->
-                java.util.zip.ZipInputStream(app.assets.open(asset)).use { zip ->
-                    generateSequence { zip.nextEntry }.filter { !it.isDirectory }.map { it.name }.toList() ==
-                        listOf("org/lsposed/lsprivilege/firstparty/diagnose/1.0.0/diagnose-1.0.0-android.jar")
-                }
-            }
-        val archiveSha = app.assets.open(archivePath).use { input ->
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-            digest.digest().joinToString("") { "%02x".format(it) }
-        }
+        val (archivePath, release) = diagnoseArchive(app)
         fun diagnose(): ManagedPluginUi? = (snapshot.get() as? PluginManagementUiState.Ready)?.plugins
-            ?.singleOrNull { it.coordinate == "org.lsposed.lsprivilege.firstparty:diagnose" && it.versionName == "1.0.0" && it.key.endsWith(":$archiveSha") }
+            ?.singleOrNull { it.identity.release == release }
         compose.waitUntil(30_000) { diagnose() != null }
         val original = requireNotNull(diagnose())
         val archive = File.createTempFile("diagnose-ui-", ".zip", File(app.cacheDir, "logs").apply { mkdirs() })

@@ -6,7 +6,7 @@ import android.system.OsConstants
 import org.lsposed.lsprivilege.core.rootscript.ROOT_SCRIPT_HANDOFF_FILE_NAME
 import org.lsposed.lsprivilege.core.rootscript.ROOT_SCRIPT_HANDOFF_MARKER
 import org.lsposed.lsprivilege.core.rootscript.RootScriptArtifact
-import org.lsposed.lsprivilege.core.rootscript.RootScriptExecutionPlan
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan
 import org.lsposed.lsprivilege.core.rootscript.RootScriptRenderer
 import org.lsposed.lsprivilege.core.runhost.RunHostIdentity
 import java.io.File

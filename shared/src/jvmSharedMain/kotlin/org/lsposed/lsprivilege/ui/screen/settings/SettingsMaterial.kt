@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.ui.screen.settings
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -31,15 +31,15 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.UiMode
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
-import org.lsposed.lsprivilege.ui.component.material.SegmentedColumn
-import org.lsposed.lsprivilege.ui.component.material.SegmentedDropdownItem
-import org.lsposed.lsprivilege.ui.component.material.SegmentedListItem
-import org.lsposed.lsprivilege.ui.component.material.SegmentedSwitchItem
-import org.lsposed.lsprivilege.ui.component.material.SnackBarHost
+import org.lsposed.lsprivilege.plugin.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveScaffold
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumn
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedDropdownItem
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedListItem
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedSwitchItem
+import org.lsposed.lsprivilege.plugin.ui.component.material.SnackBarHost
 import org.lsposed.lsprivilege.ui.component.material.SendLogBottomSheet
-import org.lsposed.lsprivilege.ui.component.material.expressiveTopAppBarColors
+import org.lsposed.lsprivilege.plugin.ui.component.material.expressiveTopAppBarColors
 import org.lsposed.lsprivilege.ui.platform.DocumentPickerMode
 import org.lsposed.lsprivilege.ui.platform.rememberDocumentPicker
 import org.lsposed.lsprivilege.ui.platform.rememberPlatformMessage

@@ -1,7 +1,7 @@
 package org.lsposed.lsprivilege.ui.viewmodel
 
 import androidx.compose.runtime.Immutable
-import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
 import org.lsposed.lsprivilege.ui.theme.AppSettings
 
 @Immutable

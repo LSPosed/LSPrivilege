@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.ui.component.rebootlistpopup
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup

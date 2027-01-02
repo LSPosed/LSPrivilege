@@ -53,6 +53,7 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
     private val origins: LinkedHashMap<Int, PluginRuntimeSet> = linkedMapOf<Int, PluginRuntimeSet>().apply {
         runtime?.let { put(1, it) }
     },
+    private val executionDirectory: java.nio.file.Path? = null,
 ) : AutoCloseable {
     private var originsSealed = false
     internal fun capturedOrigins(): Map<Int, PluginRuntimeSet> { originsSealed = true; return origins.toMap() }
@@ -272,6 +273,43 @@ internal class ContainerGraphCodec(runtime: PluginRuntimeSet? = null,
                 return payload.retainForContainer()
             }
         })
+        addDefaultSerializer(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts::class.java,
+            object : Serializer<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts>() {
+                override fun write(kryo: Kryo, output: Output, value: org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts) {
+                    output.writeString(value.payload)
+                    output.writeString(value.finish)
+                    kryo.writeClassAndObject(output, value.plan)
+                    kryo.writeClassAndObject(output, value.materials)
+                }
+                override fun read(kryo: Kryo, input: Input, type: Class<out org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts>): org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts {
+                    val payload = input.readString()
+                    val finish = input.readString()
+                    val plan = kryo.readClassAndObject(input) as org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan
+                    @Suppress("UNCHECKED_CAST")
+                    val materials = kryo.readClassAndObject(input) as List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScriptMaterial>
+                    val directory = executionDirectory
+                    if (directory != null) {
+                        java.nio.file.Files.createDirectories(directory)
+                        materials.forEach { material ->
+                            val target = directory.resolve(material.relativePath).normalize()
+                            require(target.startsWith(directory) && target != directory) { "Attack material escaped its worker directory" }
+                            java.nio.file.Files.createDirectories(target.parent)
+                            material.source.open().use { source ->
+                                java.nio.file.Files.newOutputStream(target, java.nio.file.StandardOpenOption.CREATE_NEW).use { sink ->
+                                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                    while (true) {
+                                        val count = source.read(buffer, 0, buffer.size)
+                                        if (count < 0) break
+                                        if (count > 0) sink.write(buffer, 0, count)
+                                    }
+                                }
+                            }
+                            check(target.toFile().setExecutable(true, true)) { "Cannot prepare Attack material permissions" }
+                        }
+                    }
+                    return PreparedAttackScripts(payload, finish, plan, materials, directory)
+                }
+            })
         val artifactSnapshot = object : Serializer<org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot>() {
             override fun write(kryo: Kryo, output: Output, value: org.lsposed.lsprivilege.plugin.api.ArtifactSnapshot) {
                 kryo.writeClassAndObject(output, value.ref)

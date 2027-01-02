@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.component.miuix
 
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.*
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,8 +16,8 @@ import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.platform.platformCancelText
-import org.lsposed.lsprivilege.ui.platform.platformOkText
+import org.lsposed.lsprivilege.plugin.ui.platform.platformCancelText
+import org.lsposed.lsprivilege.plugin.ui.platform.platformOkText
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton

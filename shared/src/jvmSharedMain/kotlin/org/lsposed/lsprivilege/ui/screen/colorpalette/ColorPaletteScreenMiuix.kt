@@ -57,12 +57,12 @@ import org.lsposed.lsprivilege.ui.platform.PlatformUiCapabilities
 import org.lsposed.lsprivilege.ui.component.miuix.ScaleDialog
 import org.lsposed.lsprivilege.ui.theme.AppSettings
 import org.lsposed.lsprivilege.ui.theme.ColorMode
-import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableBlur
 import com.materialkolor.PaletteStyle
 import org.lsposed.lsprivilege.ui.theme.keyColorOptions
 import org.lsposed.lsprivilege.ui.theme.createMiuixThemeController
 import org.lsposed.lsprivilege.ui.util.overScrollTopAppBar
-import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
+import org.lsposed.lsprivilege.plugin.ui.util.rememberBlurBackdrop
 import org.lsposed.lsprivilege.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults

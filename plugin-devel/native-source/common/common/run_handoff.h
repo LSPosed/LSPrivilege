@@ -36,6 +36,9 @@ extern "C" {
  */
 int32_t run_handoff(void);
 
+/** Same handoff using an explicit worker-local home, also passed as the script's first argument. */
+int32_t run_handoff_at(const char *home);
+
 #if defined(__cplusplus)
 }
 #endif

@@ -1,5 +1,8 @@
 package org.lsposed.lsprivilege.core.rootscript
 
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution
+
 /** Renders declared Payload acceptance checks; process output never becomes success evidence. */
 object PayloadVerifier {
     /**

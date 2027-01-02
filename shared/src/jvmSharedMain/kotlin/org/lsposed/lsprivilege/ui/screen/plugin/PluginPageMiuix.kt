@@ -65,22 +65,24 @@ import org.lsposed.lsprivilege.shared.generated.resources.refresh_refresh
 import org.lsposed.lsprivilege.shared.generated.resources.refresh_release
 import org.lsposed.lsprivilege.shared.generated.resources.uninstall
 import org.lsposed.lsprivilege.ui.component.bottombar.*
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.miuixPageHorizontalInsets
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.miuixPageTopBarInsets
 import org.lsposed.lsprivilege.ui.util.overScrollTopAppBar
 import org.lsposed.lsprivilege.ui.util.rememberTopBarOverlap
 import org.lsposed.lsprivilege.ui.util.shouldShowSplitPane
 import org.lsposed.lsprivilege.ui.util.horizontalOnly
 import org.lsposed.lsprivilege.ui.util.verticalOnly
 import org.lsposed.lsprivilege.ui.util.withContentPadding
-import org.lsposed.lsprivilege.ui.component.PluginIcon
-import org.lsposed.lsprivilege.ui.component.SearchStatus
-import org.lsposed.lsprivilege.ui.component.miuix.GlassMenuButton
-import org.lsposed.lsprivilege.ui.component.miuix.GlassSearchRoute
-import org.lsposed.lsprivilege.ui.component.miuix.GlassSearchButton
-import org.lsposed.lsprivilege.ui.component.miuix.SearchPager
-import org.lsposed.lsprivilege.ui.component.miuix.searchPageModifier
-import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
-import org.lsposed.lsprivilege.ui.theme.isInDarkTheme
-import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
+import org.lsposed.lsprivilege.plugin.ui.component.PluginIcon
+import org.lsposed.lsprivilege.plugin.ui.component.SearchStatus
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassMenuButton
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassSearchRoute
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.GlassSearchButton
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.SearchPager
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.searchPageModifier
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.plugin.ui.theme.isInDarkTheme
+import org.lsposed.lsprivilege.plugin.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -407,11 +409,11 @@ private fun PluginModuleCard(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(visible = plugin.enabled && plugin.actionAvailable, enter = fadeIn(), exit = fadeOut()) {
-                org.lsposed.lsprivilege.ui.component.ActionChoices(
+                org.lsposed.lsprivilege.plugin.ui.component.ActionChoices(
                     items = plugin.attacks.map { it.name },
                     onSelect = { index -> plugin.attacks.getOrNull(index)?.let { onAction?.invoke(it.exactRef) } },
                 ) { choose ->
-                    org.lsposed.lsprivilege.ui.component.CompactActionButton(
+                    org.lsposed.lsprivilege.plugin.ui.component.CompactActionButton(
                         text = stringResource(Res.string.action),
                         enabled = onAction != null,
                         onClick = choose,

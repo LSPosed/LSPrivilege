@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui
 
+import org.lsposed.lsprivilege.plugin.ui.*
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,8 +10,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import org.lsposed.lsprivilege.ui.component.bottombar.NavigationRailMiuix
-import org.lsposed.lsprivilege.ui.component.bottombar.miuixPageHorizontalInsets
-import org.lsposed.lsprivilege.ui.component.bottombar.WithMiuixPageRailInsets
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.miuixPageHorizontalInsets
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.WithMiuixPageRailInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -68,9 +70,9 @@ import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
 import org.lsposed.lsprivilege.ui.navigation3.Navigator
 import org.lsposed.lsprivilege.ui.navigation3.Route
 import org.lsposed.lsprivilege.ui.navigation3.rememberNavigator
-import org.lsposed.lsprivilege.ui.kit.LocalUiKit
-import org.lsposed.lsprivilege.ui.kit.MaterialKit
-import org.lsposed.lsprivilege.ui.kit.MiuixKit
+import org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit
+import org.lsposed.lsprivilege.plugin.ui.kit.MaterialKit
+import org.lsposed.lsprivilege.plugin.ui.kit.MiuixKit
 import org.lsposed.lsprivilege.ui.screen.about.AboutScreen
 import org.lsposed.lsprivilege.ui.screen.colorpalette.ColorPaletteScreen
 import org.lsposed.lsprivilege.ui.screen.home.HomePager
@@ -81,11 +83,11 @@ import org.lsposed.lsprivilege.ui.theme.AppSettings
 import org.lsposed.lsprivilege.ui.theme.ColorMode
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
-import org.lsposed.lsprivilege.ui.theme.LocalColorMode
-import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
-import org.lsposed.lsprivilege.ui.theme.LocalEnableFloatingBottomBar
-import org.lsposed.lsprivilege.ui.theme.LocalEnableFloatingBottomBarBlur
-import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalColorMode
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableFloatingBottomBar
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableFloatingBottomBarBlur
+import org.lsposed.lsprivilege.plugin.ui.util.rememberBlurBackdrop
 import org.lsposed.lsprivilege.ui.util.rememberContentReady
 import org.lsposed.lsprivilege.ui.viewmodel.MainScreenViewModel
 import org.lsposed.lsprivilege.ui.viewmodel.MainPagerConfig

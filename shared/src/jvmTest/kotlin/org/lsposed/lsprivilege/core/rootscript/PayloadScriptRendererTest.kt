@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.core.rootscript
 
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.*
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

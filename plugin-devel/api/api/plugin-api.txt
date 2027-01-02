@@ -2224,7 +2224,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.ResourceProviderScop
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition interface public abstract
   METHOD public void ConfigurationContent(androidx.compose.runtime.Composer,int)
   METHOD public void Content(androidx.compose.runtime.Composer,int)
-  METHOD public abstract java.lang.Object execute(T,kotlin.coroutines.Continuation<? super R>)
+  METHOD public abstract java.lang.Object execute(T,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts,kotlin.coroutines.Continuation<? super R>)
   METHOD public abstract java.lang.String getDescription(androidx.compose.runtime.Composer,int)
   METHOD public abstract T getExecuteParam()
   METHOD public abstract java.lang.String getId()
@@ -2239,7 +2239,7 @@ TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinit
   KOTLIN_PROPERTY status:kotlinx.coroutines.flow.StateFlow<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus>
   KOTLIN_FUNCTION ConfigurationContent():kotlin.Unit:suspend=false:typeParameters=[]
   KOTLIN_FUNCTION Content():kotlin.Unit:suspend=false:typeParameters=[]
-  KOTLIN_FUNCTION execute(VALUE:param:T:optional=false:vararg=false):R:suspend=true:typeParameters=[]
+  KOTLIN_FUNCTION execute(VALUE:param:T:optional=false:vararg=false,VALUE:scripts:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts:optional=false:vararg=false):R:suspend=true:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition$DefaultImpls class public static final
   METHOD public static void ConfigurationContent(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition<T, R>,androidx.compose.runtime.Composer,int)
@@ -2260,6 +2260,39 @@ TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase e
   METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase> getEntries()
   METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase valueOf(java.lang.String)
   METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase[] values()
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScriptMaterial class public final
+  FIELD public static final int $stable=8
+  CTOR public AttackScriptMaterial(java.lang.String,org.lsposed.lsprivilege.plugin.api.ReadablePayload)
+  METHOD public final java.lang.String component1()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ReadablePayload component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScriptMaterial copy(java.lang.String,org.lsposed.lsprivilege.plugin.api.ReadablePayload)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.lang.String getRelativePath()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.ReadablePayload getSource()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR(VALUE:relativePath:kotlin.String:optional=false:vararg=false,VALUE:source:org.lsposed.lsprivilege.plugin.api.ReadablePayload:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY relativePath:kotlin.String
+  KOTLIN_PROPERTY source:org.lsposed.lsprivilege.plugin.api.ReadablePayload
+  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():org.lsposed.lsprivilege.plugin.api.ReadablePayload:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:relativePath:kotlin.String:optional=true:vararg=false,VALUE:source:org.lsposed.lsprivilege.plugin.api.ReadablePayload:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScriptMaterial:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts interface public abstract
+  METHOD public abstract java.nio.file.Path getDirectory()
+  METHOD public abstract java.lang.String getFinish()
+  METHOD public abstract java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScriptMaterial> getMaterials()
+  METHOD public abstract java.lang.String getPayload()
+  METHOD public abstract org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan getPlan()
+  KOTLIN_PROPERTY directory:java.nio.file.Path
+  KOTLIN_PROPERTY finish:kotlin.String
+  KOTLIN_PROPERTY materials:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScriptMaterial>
+  KOTLIN_PROPERTY payload:kotlin.String
+  KOTLIN_PROPERTY plan:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan
 
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus class public final
   FIELD public static final int $stable=0
@@ -2295,6 +2328,295 @@ TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusK
   METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusKind> getEntries()
   METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusKind valueOf(java.lang.String)
   METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatusKind[] values()
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan class public final
+  FIELD public static final int $stable=0
+  CTOR public RootScriptExecutionPlan(java.lang.String,long,java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution>,java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution>,java.util.List<java.lang.String>)
+  CTOR public RootScriptExecutionPlan(java.lang.String,long,java.util.List,java.util.List,java.util.List,int,kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final java.lang.String component1()
+  METHOD public final long component2()
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution> component3()
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution> component4()
+  METHOD public final java.util.List<java.lang.String> component5()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan copy(java.lang.String,long,java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution>,java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution>,java.util.List<java.lang.String>)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution> getFinish()
+  METHOD public final long getGeneration()
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution> getPayload()
+  METHOD public final java.util.List<java.lang.String> getRetainedArtifacts()
+  METHOD public final java.lang.String getRunId()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  METHOD public final void validate()
+  KOTLIN_CTOR(VALUE:runId:kotlin.String:optional=false:vararg=false,VALUE:generation:kotlin.Long:optional=false:vararg=false,VALUE:payload:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution>:optional=false:vararg=false,VALUE:finish:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution>:optional=false:vararg=false,VALUE:retainedArtifacts:kotlin.collections.List<kotlin.String>:optional=true:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY finish:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution>
+  KOTLIN_PROPERTY generation:kotlin.Long
+  KOTLIN_PROPERTY payload:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution>
+  KOTLIN_PROPERTY retainedArtifacts:kotlin.collections.List<kotlin.String>
+  KOTLIN_PROPERTY runId:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():kotlin.Long:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component3():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component4():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component5():kotlin.collections.List<kotlin.String>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:runId:kotlin.String:optional=true:vararg=false,VALUE:generation:kotlin.Long:optional=true:vararg=false,VALUE:payload:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution>:optional=true:vararg=false,VALUE:finish:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution>:optional=true:vararg=false,VALUE:retainedArtifacts:kotlin.collections.List<kotlin.String>:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION validate():kotlin.Unit:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind enum public final
+  ENUM_CONSTANTS None,ProcessExit,Signal
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind$Companion Companion
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind None
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind ProcessExit
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind Signal
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind> getEntries()
+  METHOD public final int getWireValue()
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind[] values()
+  KOTLIN_PROPERTY wireValue:kotlin.Int
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind$Companion class public static final
+  CTOR public Companion(kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind fromWireValue(int)
+  KOTLIN_FUNCTION fromWireValue(VALUE:value:kotlin.Int:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind?:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution class public final
+  FIELD public static final int $stable=8
+  CTOR public RootScriptFinishExecution(java.lang.String,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity,boolean,java.lang.String,java.util.List<java.lang.String>)
+  METHOD public final java.lang.String component1()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity component3()
+  METHOD public final boolean component4()
+  METHOD public final java.lang.String component5()
+  METHOD public final java.util.List<java.lang.String> component6()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution copy(java.lang.String,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity,boolean,java.lang.String,java.util.List<java.lang.String>)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final boolean getAlwaysRun()
+  METHOD public final java.util.List<java.lang.String> getArgs()
+  METHOD public final java.lang.String getItemId()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind getKind()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity getSeverity()
+  METHOD public final java.lang.String getStagedPath()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR(VALUE:itemId:kotlin.String:optional=false:vararg=false,VALUE:kind:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind:optional=false:vararg=false,VALUE:severity:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity:optional=false:vararg=false,VALUE:alwaysRun:kotlin.Boolean:optional=false:vararg=false,VALUE:stagedPath:kotlin.String?:optional=false:vararg=false,VALUE:args:kotlin.collections.List<kotlin.String>:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY alwaysRun:kotlin.Boolean
+  KOTLIN_PROPERTY args:kotlin.collections.List<kotlin.String>
+  KOTLIN_PROPERTY itemId:kotlin.String
+  KOTLIN_PROPERTY kind:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind
+  KOTLIN_PROPERTY severity:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity
+  KOTLIN_PROPERTY stagedPath:kotlin.String?
+  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component3():org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component4():kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component5():kotlin.String?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component6():kotlin.collections.List<kotlin.String>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:itemId:kotlin.String:optional=true:vararg=false,VALUE:kind:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind:optional=true:vararg=false,VALUE:severity:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity:optional=true:vararg=false,VALUE:alwaysRun:kotlin.Boolean:optional=true:vararg=false,VALUE:stagedPath:kotlin.String?:optional=true:vararg=false,VALUE:args:kotlin.collections.List<kotlin.String>:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind enum public final
+  ENUM_CONSTANTS COMMAND,SCRIPT,REBOOT
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind COMMAND
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind REBOOT
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind SCRIPT
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind[] values()
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity enum public final
+  ENUM_CONSTANTS NORMAL,SAFETY_CRITICAL
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity NORMAL
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity SAFETY_CRITICAL
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity[] values()
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult class public final
+  FIELD public static final int $stable=0
+  CTOR public RootScriptItemResult(java.lang.String,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind,int)
+  METHOD public final java.lang.String component1()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState component2()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason component3()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind component4()
+  METHOD public final int component5()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult copy(java.lang.String,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind,int)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind getExitKind()
+  METHOD public final int getExitValue()
+  METHOD public final java.lang.String getItemId()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason getReason()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState getState()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR(VALUE:itemId:kotlin.String:optional=false:vararg=false,VALUE:state:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState:optional=false:vararg=false,VALUE:reason:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason:optional=false:vararg=false,VALUE:exitKind:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind:optional=false:vararg=false,VALUE:exitValue:kotlin.Int:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY exitKind:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind
+  KOTLIN_PROPERTY exitValue:kotlin.Int
+  KOTLIN_PROPERTY itemId:kotlin.String
+  KOTLIN_PROPERTY reason:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason
+  KOTLIN_PROPERTY state:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState
+  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component3():org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component4():org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component5():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:itemId:kotlin.String:optional=true:vararg=false,VALUE:state:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState:optional=true:vararg=false,VALUE:reason:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason:optional=true:vararg=false,VALUE:exitKind:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExitKind:optional=true:vararg=false,VALUE:exitValue:kotlin.Int:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState enum public final
+  ENUM_CONSTANTS NotRun,Dispatching,Success,Failed,SkippedDependency,Unknown,Cancelled
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState Cancelled
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState$Companion Companion
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState Dispatching
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState Failed
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState NotRun
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState SkippedDependency
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState Success
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState Unknown
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState> getEntries()
+  METHOD public final int getWireValue()
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState[] values()
+  KOTLIN_PROPERTY wireValue:kotlin.Int
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState$Companion class public static final
+  CTOR public Companion(kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState fromWireValue(int)
+  KOTLIN_FUNCTION fromWireValue(VALUE:value:kotlin.Int:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemState?:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance enum public final
+  ENUM_CONSTANTS EXIT_ZERO,DAEMON_ACK,MODULE_PRESENT,TAKEOVER_ACK
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance DAEMON_ACK
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance EXIT_ZERO
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance MODULE_PRESENT
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance TAKEOVER_ACK
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance[] values()
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution class public final
+  FIELD public static final int $stable=8
+  CTOR public RootScriptPayloadExecution(java.lang.String,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind,boolean,java.lang.String,java.util.List<java.lang.String>,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance)
+  METHOD public final java.lang.String component1()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind component2()
+  METHOD public final boolean component3()
+  METHOD public final java.lang.String component4()
+  METHOD public final java.util.List<java.lang.String> component5()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance component6()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution copy(java.lang.String,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind,boolean,java.lang.String,java.util.List<java.lang.String>,org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance getAcceptance()
+  METHOD public final java.util.List<java.lang.String> getArgs()
+  METHOD public final java.lang.String getItemId()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind getKind()
+  METHOD public final boolean getRequired()
+  METHOD public final java.lang.String getStagedPath()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR(VALUE:itemId:kotlin.String:optional=false:vararg=false,VALUE:kind:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind:optional=false:vararg=false,VALUE:required:kotlin.Boolean:optional=false:vararg=false,VALUE:stagedPath:kotlin.String?:optional=false:vararg=false,VALUE:args:kotlin.collections.List<kotlin.String>:optional=false:vararg=false,VALUE:acceptance:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY acceptance:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance
+  KOTLIN_PROPERTY args:kotlin.collections.List<kotlin.String>
+  KOTLIN_PROPERTY itemId:kotlin.String
+  KOTLIN_PROPERTY kind:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind
+  KOTLIN_PROPERTY required:kotlin.Boolean
+  KOTLIN_PROPERTY stagedPath:kotlin.String?
+  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component3():kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component4():kotlin.String?:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component5():kotlin.collections.List<kotlin.String>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component6():org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:itemId:kotlin.String:optional=true:vararg=false,VALUE:kind:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind:optional=true:vararg=false,VALUE:required:kotlin.Boolean:optional=true:vararg=false,VALUE:stagedPath:kotlin.String?:optional=true:vararg=false,VALUE:args:kotlin.collections.List<kotlin.String>:optional=true:vararg=false,VALUE:acceptance:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind enum public final
+  ENUM_CONSTANTS COMMAND,SCRIPT,ROOT_MANAGER,LKM,DETACHED_PROCESS
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind COMMAND
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind DETACHED_PROCESS
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind LKM
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind ROOT_MANAGER
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind SCRIPT
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind> getEntries()
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind[] values()
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResult class public final
+  FIELD public static final int $stable=0
+  CTOR public RootScriptResult(java.lang.String,long,java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>,java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>,boolean)
+  METHOD public final java.lang.String component1()
+  METHOD public final long component2()
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult> component3()
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult> component4()
+  METHOD public final boolean component5()
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResult copy(java.lang.String,long,java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>,java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>,boolean)
+  METHOD public boolean equals(java.lang.Object)
+  METHOD public final boolean getDurableHandoff()
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult> getFinishItems()
+  METHOD public final long getGeneration()
+  METHOD public final java.util.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult> getPayloadItems()
+  METHOD public final java.lang.String getRunId()
+  METHOD public int hashCode()
+  METHOD public java.lang.String toString()
+  KOTLIN_CTOR(VALUE:runId:kotlin.String:optional=false:vararg=false,VALUE:generation:kotlin.Long:optional=false:vararg=false,VALUE:payloadItems:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>:optional=false:vararg=false,VALUE:finishItems:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>:optional=false:vararg=false,VALUE:durableHandoff:kotlin.Boolean:optional=false:vararg=false):typeParameters=[]
+  KOTLIN_PROPERTY durableHandoff:kotlin.Boolean
+  KOTLIN_PROPERTY finishItems:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>
+  KOTLIN_PROPERTY generation:kotlin.Long
+  KOTLIN_PROPERTY payloadItems:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>
+  KOTLIN_PROPERTY runId:kotlin.String
+  KOTLIN_FUNCTION component1():kotlin.String:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component2():kotlin.Long:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component3():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component4():kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION component5():kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION copy(VALUE:runId:kotlin.String:optional=true:vararg=false,VALUE:generation:kotlin.Long:optional=true:vararg=false,VALUE:payloadItems:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>:optional=true:vararg=false,VALUE:finishItems:kotlin.collections.List<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptItemResult>:optional=true:vararg=false,VALUE:durableHandoff:kotlin.Boolean:optional=true:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResult:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION equals(VALUE:other:kotlin.Any?:optional=false:vararg=false):kotlin.Boolean:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION hashCode():kotlin.Int:suspend=false:typeParameters=[]
+  KOTLIN_FUNCTION toString():kotlin.String:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultCodec class public final
+  FIELD public static final int $stable=0
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultCodec INSTANCE
+  FIELD public static final int MAX_RESULT_BYTES=262144
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResult decode(byte[],org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan)
+  KOTLIN_PROPERTY MAX_RESULT_BYTES:kotlin.Int
+  KOTLIN_FUNCTION decode(VALUE:bytes:kotlin.ByteArray:optional=false:vararg=false,VALUE:plan:org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResult:suspend=false:typeParameters=[]
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason enum public final
+  ENUM_CONSTANTS None,NotStarted,NotReady,Rejected,IoFailure,ProcessExitNonzero,Signalled,Timeout,Cancelled,HostDied,MalformedResult,ArtifactIdentityMismatch,InternalContractFailure,AckMissing,CleanupIncomplete
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason AckMissing
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason ArtifactIdentityMismatch
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason Cancelled
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason CleanupIncomplete
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason$Companion Companion
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason HostDied
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason InternalContractFailure
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason IoFailure
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason MalformedResult
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason None
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason NotReady
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason NotStarted
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason ProcessExitNonzero
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason Rejected
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason Signalled
+  FIELD public static final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason Timeout
+  METHOD public static kotlin.enums.EnumEntries<org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason> getEntries()
+  METHOD public final int getWireValue()
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason valueOf(java.lang.String)
+  METHOD public static org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason[] values()
+  KOTLIN_PROPERTY wireValue:kotlin.Int
+
+TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason$Companion class public static final
+  CTOR public Companion(kotlin.jvm.internal.DefaultConstructorMarker)
+  METHOD public final org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason fromWireValue(int)
+  KOTLIN_FUNCTION fromWireValue(VALUE:value:kotlin.Int:optional=false:vararg=false):org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptResultReason?:suspend=false:typeParameters=[]
 
 TYPE org.lsposed.lsprivilege.plugin.api.host.extensionpoint.exporter.ExportSink interface public abstract
   IMPLEMENTS java.lang.AutoCloseable

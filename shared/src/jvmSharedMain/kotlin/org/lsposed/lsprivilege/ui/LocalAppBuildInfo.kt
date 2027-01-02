@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui
 
+import org.lsposed.lsprivilege.plugin.ui.*
+
 import androidx.compose.runtime.staticCompositionLocalOf
 import org.lsposed.lsprivilege.AppBuildInfo
 

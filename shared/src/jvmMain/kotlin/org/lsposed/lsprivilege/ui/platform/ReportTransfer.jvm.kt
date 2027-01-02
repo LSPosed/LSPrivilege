@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.platform
 
+import org.lsposed.lsprivilege.plugin.ui.platform.*
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope

@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.ui.screen.colorpalette
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -76,14 +76,14 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.ui.component.bottombar.useNavigationRail
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveToggleButton
-import org.lsposed.lsprivilege.ui.component.material.SegmentedColumn
-import org.lsposed.lsprivilege.ui.component.material.SegmentedDropdownItem
-import org.lsposed.lsprivilege.ui.component.material.SegmentedSwitchItem
-import org.lsposed.lsprivilege.ui.component.material.TonalCard
-import org.lsposed.lsprivilege.ui.component.material.TopBarBackButton
-import org.lsposed.lsprivilege.ui.component.material.expressiveTopAppBarColors
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveScaffold
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveToggleButton
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumn
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedDropdownItem
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedSwitchItem
+import org.lsposed.lsprivilege.plugin.ui.component.material.TonalCard
+import org.lsposed.lsprivilege.plugin.ui.component.material.TopBarBackButton
+import org.lsposed.lsprivilege.plugin.ui.component.material.expressiveTopAppBarColors
 import org.lsposed.lsprivilege.ui.platform.PlatformUiCapabilities
 import org.lsposed.lsprivilege.ui.theme.ColorMode
 import org.lsposed.lsprivilege.ui.theme.keyColorOptions

@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.theme
 
+import org.lsposed.lsprivilege.plugin.ui.theme.*
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.material3.ColorScheme

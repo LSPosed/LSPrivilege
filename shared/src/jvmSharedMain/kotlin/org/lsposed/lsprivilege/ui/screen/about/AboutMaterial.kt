@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.ui.screen.about
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -35,11 +35,11 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
-import org.lsposed.lsprivilege.ui.component.material.SegmentedColumn
-import org.lsposed.lsprivilege.ui.component.material.SegmentedListItem
-import org.lsposed.lsprivilege.ui.component.material.TonalCard
-import org.lsposed.lsprivilege.ui.component.material.expressiveTopAppBarColors
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveScaffold
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumn
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedListItem
+import org.lsposed.lsprivilege.plugin.ui.component.material.TonalCard
+import org.lsposed.lsprivilege.plugin.ui.component.material.expressiveTopAppBarColors
 
 /** 关于页（与其他页同一套页面骨架：标准 TopAppBar + 16dp 内容卡片）。 */
 @Composable

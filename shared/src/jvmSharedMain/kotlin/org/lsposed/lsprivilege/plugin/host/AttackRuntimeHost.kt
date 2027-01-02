@@ -3,6 +3,7 @@ package org.lsposed.lsprivilege.plugin.host
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackDefinition
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackInputException
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackPhase
 import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus
@@ -196,6 +197,7 @@ class AttackRuntimeHandle<R> internal constructor(
     private var job: Job? = null
     private var executionJob: Job? = null
     private var requestRunOwner: ((() -> Unit) -> Unit)? = null
+    private var scriptInput: (suspend () -> AttackScripts)? = null
     private val mutablePhase = MutableStateFlow(AttackPhase.Idle)
     val phase = mutablePhase.asStateFlow()
     internal val phaseState get() = phase
@@ -205,6 +207,11 @@ class AttackRuntimeHandle<R> internal constructor(
             check(requestRunOwner == null && !closed && !executed && !runRequested) { "Attack run owner is already bound or active" }
             requestRunOwner = owner
         }
+    }
+
+    internal fun bindScripts(source: suspend () -> AttackScripts) = withLifecycleLock {
+        check(scriptInput == null && !running && !executed) { "Attack script input is already bound or active" }
+        scriptInput = source
     }
 
     suspend fun execute() = withContext(Dispatchers.Main.immediate) {
@@ -222,9 +229,12 @@ class AttackRuntimeHandle<R> internal constructor(
             mutablePhase.value = AttackPhase.Running
         }
         var captured = false
+        var scripts: AttackScripts? = null
         var completedPhase = AttackPhase.Outcome
         try {
-            val invocation = execution(definition)
+            val parameter = executionParameter(definition)
+            scripts = requireNotNull(scriptInput) { "Attack script input is not bound" }.invoke()
+            val invocation = parameter(scripts)
             captured = true
             outcomeState.value = container.execute(invocation)
         } catch (failure: RunInfrastructureFailure) {
@@ -241,6 +251,12 @@ class AttackRuntimeHandle<R> internal constructor(
             infrastructureFailureState.value = RunInfrastructureFailure("Attack definition failed before Host could publish its outcome", failure)
             completedPhase = if (captured) AttackPhase.InfrastructureFailure else AttackPhase.Idle
         } finally {
+            (scripts as? AutoCloseable)?.let { source ->
+                runCatching(source::close).onFailure { failure ->
+                    infrastructureFailureState.value = RunInfrastructureFailure("Attack script materials failed to close", failure)
+                    completedPhase = AttackPhase.InfrastructureFailure
+                }
+            }
             withLifecycleLock {
                 running = false
                 if (!captured) executed = false
@@ -249,9 +265,9 @@ class AttackRuntimeHandle<R> internal constructor(
         }
     }
 
-    private fun <T> execution(selected: AttackDefinition<T, R>): suspend () -> R {
+    private fun <T> executionParameter(selected: AttackDefinition<T, R>): (AttackScripts) -> (suspend () -> R) {
         val param = selected.executeParam
-        return { selected.execute(param) }
+        return { scripts -> { selected.execute(param, scripts) } }
     }
 
     fun requestRun() {

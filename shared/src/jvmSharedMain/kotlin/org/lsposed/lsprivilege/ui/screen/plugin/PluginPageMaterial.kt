@@ -92,11 +92,11 @@ import org.lsposed.lsprivilege.shared.generated.resources.plugins
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_more_options
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_choice_title
 import org.lsposed.lsprivilege.shared.generated.resources.uninstall
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveSwitch
-import org.lsposed.lsprivilege.ui.component.material.SearchAppBar
-import org.lsposed.lsprivilege.ui.component.PluginIcon
-import org.lsposed.lsprivilege.ui.component.material.TonalCard
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveScaffold
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveSwitch
+import org.lsposed.lsprivilege.plugin.ui.component.material.SearchAppBar
+import org.lsposed.lsprivilege.plugin.ui.component.PluginIcon
+import org.lsposed.lsprivilege.plugin.ui.component.material.TonalCard
 
 @Composable
 fun PluginPageMaterial(
@@ -369,11 +369,11 @@ private fun PluginMaterialCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AnimatedVisibility(visible = plugin.enabled && plugin.actionAvailable, enter = fadeIn(), exit = fadeOut()) {
-                    org.lsposed.lsprivilege.ui.component.ActionChoices(
+                    org.lsposed.lsprivilege.plugin.ui.component.ActionChoices(
                         items = plugin.attacks.map { it.name },
                         onSelect = { index -> plugin.attacks.getOrNull(index)?.let { onAction?.invoke(it.exactRef) } },
                     ) { choose ->
-                        org.lsposed.lsprivilege.ui.component.CompactActionButton(
+                        org.lsposed.lsprivilege.plugin.ui.component.CompactActionButton(
                             text = stringResource(Res.string.action),
                             enabled = onAction != null,
                             onClick = choose,

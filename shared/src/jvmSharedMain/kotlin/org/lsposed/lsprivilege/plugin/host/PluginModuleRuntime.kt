@@ -267,6 +267,7 @@ private val PLATFORM_PREFIXES = listOf(
     "kotlinx.",
     "android.",
     "androidx.",
+    "top.yukonga.miuix.",
     "org.apache.logging.log4j.",
     "org.lsposed.lsprivilege.plugin.api.",
     "org.lsposed.lsprivilege.plugin.ui.",

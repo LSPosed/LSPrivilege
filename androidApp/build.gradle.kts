@@ -158,7 +158,6 @@ val gitVersionCode = Math.toIntExact(rootProject.extra["repositoryVersionCode"] 
 val buildInfoSrc = layout.buildDirectory.dir("generated/source/buildInfo")
 val bundledPluginProjects = listOf(
     ":bundled-plugins:diagnose",
-    ":bundled-plugins:diagnose-plan-provider",
     ":bundled-plugins:kernel-snitch",
 )
 val bundledPluginDistributions = configurations.create("bundledPluginDistributions") {
@@ -173,19 +172,6 @@ dependencies {
         )
     }
 }
-val diagnoseContainerVersionTwo = configurations.create("diagnoseContainerVersionTwo") {
-    isCanBeConsumed = false
-    isTransitive = false
-}
-dependencies {
-    add(diagnoseContainerVersionTwo.name, project(mapOf("path" to ":bundled-plugins:diagnose",
-        "configuration" to "diagnoseVersionTwoDistributionElements")))
-}
-val stageContainerVersionTwo = tasks.register<StageBundledPluginArchives>("stageContainerVersionTwo") {
-    archives.from(diagnoseContainerVersionTwo)
-    assetsDirectory.set(layout.buildDirectory.dir("generated/assets/containerVersionTwo"))
-}
-
 val bundledPluginAssets = layout.buildDirectory.dir("generated/assets/bundledPlugins")
 val stageBundledPluginArchives = tasks.register<StageBundledPluginArchives>("stageBundledPluginArchives") {
     archives.from(bundledPluginDistributions)
@@ -269,12 +255,10 @@ android {
     }
     sourceSets {
         named("debug") {
-            kotlin.directories.add(rootProject.file("bundled-plugins/diagnose/src/hostTest/kotlin").absolutePath)
         }
         if (testBuildType == "release") {
             named("release") {
-                kotlin.directories.add(rootProject.file("bundled-plugins/diagnose/src/hostTest/kotlin").absolutePath)
-            }
+                }
         }
         named("main") {
             kotlin.directories.add(buildInfoSrc.get().asFile.absolutePath)
@@ -383,7 +367,6 @@ androidComponents {
             variant.sources.keepRules?.addGeneratedSourceDirectory(roots) { it.rulesDirectory }
         }
         variant.deviceTests.values.forEach { test ->
-            test.sources.assets?.addGeneratedSourceDirectory(stageContainerVersionTwo) { task -> task.assetsDirectory }
         }
     }
     /** Enables the release host-test component required by the R6 debug/release parity gate. */

@@ -1,5 +1,9 @@
 package org.lsposed.lsprivilege.core.rootscript
 
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution
+
 /** One Payload action plus the independent acceptance condition evaluated after process exit. */
 data class PayloadShellAction(
     val lines: List<String>,

@@ -1,12 +1,12 @@
 package org.lsposed.lsprivilege.core.runhost
 
-import org.lsposed.lsprivilege.core.rootscript.RootScriptExecutionPlan
-import org.lsposed.lsprivilege.core.rootscript.RootScriptFinishExecution
-import org.lsposed.lsprivilege.core.rootscript.RootScriptFinishKind
-import org.lsposed.lsprivilege.core.rootscript.RootScriptFinishSeverity
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadAcceptance
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadExecution
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind
 
 /** Product Payload and Finish inputs used by root-script preview and plan materialization. */
 data class ProductRootScriptPlanInput(

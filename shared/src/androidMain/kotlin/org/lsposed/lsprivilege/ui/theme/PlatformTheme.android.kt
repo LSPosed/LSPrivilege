@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.theme
 
+import org.lsposed.lsprivilege.plugin.ui.theme.*
+
 import android.app.Activity
 import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity

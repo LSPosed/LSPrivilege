@@ -1,0 +1,11 @@
+<resources>
+  <string name="confirm">确认</string>
+  <string name="processing">处理中…</string>
+  <string name="plugin_search">搜索插件</string>
+  <string name="plugin_details_expanded">已展开</string>
+  <string name="plugin_details_collapsed">已收起</string>
+  <string name="plugin_details_expand">展开</string>
+  <string name="plugin_details_collapse">收起</string>
+  <string name="plugin_tab_info">信息</string>
+  <string name="document_image_deferred">此平台的图片加载尚未接入。</string>
+</resources>

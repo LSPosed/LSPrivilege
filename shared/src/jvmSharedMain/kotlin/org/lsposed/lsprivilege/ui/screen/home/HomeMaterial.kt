@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.ui.screen.home
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -54,15 +54,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.domain.privilege.AttackExecutorKind
-import org.lsposed.lsprivilege.ui.component.WarningLevel
-import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
+import org.lsposed.lsprivilege.plugin.ui.component.WarningLevel
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.rememberConfirmDialog
 import org.lsposed.lsprivilege.ui.LocalMainPagerState
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
-import org.lsposed.lsprivilege.ui.component.material.SegmentedColumn
-import org.lsposed.lsprivilege.ui.component.material.SegmentedListItem
-import org.lsposed.lsprivilege.ui.component.material.TonalCard
-import org.lsposed.lsprivilege.ui.component.material.expressiveTopAppBarColors
-import org.lsposed.lsprivilege.ui.component.statustag.StatusTag
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveScaffold
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumn
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedListItem
+import org.lsposed.lsprivilege.plugin.ui.component.material.TonalCard
+import org.lsposed.lsprivilege.plugin.ui.component.material.expressiveTopAppBarColors
+import org.lsposed.lsprivilege.plugin.ui.component.statustag.StatusTag
 
 @Composable
 fun HomePagerMaterial(

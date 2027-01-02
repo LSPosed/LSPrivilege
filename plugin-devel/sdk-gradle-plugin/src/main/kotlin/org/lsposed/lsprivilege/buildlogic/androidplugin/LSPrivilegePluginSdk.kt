@@ -172,6 +172,7 @@ class LSPrivilegePluginSdk @Inject constructor(
             val targetVariant = jvm?.let { providers.provider { it.name } } ?: extension.variant
             val compilation = jvm?.compilations?.getByName("main")
             dependencies.add("${targetName}MainCompileOnly", sdkDependency(":plugin-devel:api", "lsprivilege-plugin-api"))
+            dependencies.add("${targetName}MainCompileOnly", sdkDependency(":plugin-devel:ui-api", "lsprivilege-plugin-ui-api"))
             configurations.named("ksp${targetName.replaceFirstChar(Char::uppercase)}") { extendsFrom(processor) }
             val members = configurations.create("${taskPrefix}Bundles") {
                 isCanBeConsumed = false
@@ -422,7 +423,6 @@ class LSPrivilegePluginSdk @Inject constructor(
             }
             val distribution = tasks.register("${taskPrefix}Distribution", Zip::class.java) {
                 dependsOn(android, members)
-                inputs.property("pluginMaterialPaths", bundleArtifacts.map { artifacts -> artifacts.map { it.path } })
                 from(bundleArtifacts.map { artifacts -> artifacts.map { it.file } }) {
                     eachFile {
                         path = bundleArtifacts.get().single { it.file.canonicalFile == file.canonicalFile }.path

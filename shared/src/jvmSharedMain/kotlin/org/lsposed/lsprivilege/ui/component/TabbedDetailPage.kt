@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.component
 
+import org.lsposed.lsprivilege.plugin.ui.component.*
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -15,14 +17,14 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.lsposed.lsprivilege.shared.generated.resources.Res
 import org.lsposed.lsprivilege.shared.generated.resources.action_back
-import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
-import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
-import org.lsposed.lsprivilege.ui.LocalUiMode
-import org.lsposed.lsprivilege.ui.UiMode
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveTabRow
-import org.lsposed.lsprivilege.ui.component.material.expressiveTopAppBarColors
-import org.lsposed.lsprivilege.ui.icon.Icons
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.plugin.ui.util.rememberBlurBackdrop
+import org.lsposed.lsprivilege.plugin.ui.LocalUiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveScaffold
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveTabRow
+import org.lsposed.lsprivilege.plugin.ui.component.material.expressiveTopAppBarColors
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -70,7 +72,7 @@ fun TabbedDetailPage(
         }
         UiMode.Miuix -> {
             val scroll = MiuixScrollBehavior()
-            val backdrop = rememberBlurBackdrop(org.lsposed.lsprivilege.ui.theme.LocalEnableBlur.current)
+            val backdrop = rememberBlurBackdrop(org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableBlur.current)
             val tabBackdrop = backdrop ?: rememberLayerBackdrop()
             top.yukonga.miuix.kmp.basic.Scaffold(
                 modifier = modifier.nestedScroll(scroll.nestedScrollConnection),

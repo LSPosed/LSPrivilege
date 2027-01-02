@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.ui.screen.settings
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,11 +17,11 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import org.lsposed.lsprivilege.ui.component.bottombar.LocalRailTitleAlpha
 import org.lsposed.lsprivilege.ui.component.bottombar.LocalRailCenterObstructionStart
-import org.lsposed.lsprivilege.ui.component.bottombar.miuixPageHorizontalInsets
-import org.lsposed.lsprivilege.ui.component.bottombar.miuixPageTopBarInsets
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.miuixPageHorizontalInsets
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.miuixPageTopBarInsets
 import org.lsposed.lsprivilege.ui.util.shouldShowSplitPane
-import org.lsposed.lsprivilege.ui.theme.LocalEnableBlur
-import org.lsposed.lsprivilege.ui.util.rememberBlurBackdrop
+import org.lsposed.lsprivilege.plugin.ui.theme.LocalEnableBlur
+import org.lsposed.lsprivilege.plugin.ui.util.rememberBlurBackdrop
 import org.lsposed.lsprivilege.ui.util.overScrollTopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import androidx.compose.runtime.Composable
@@ -34,8 +34,8 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.UiMode
-import org.lsposed.lsprivilege.ui.component.dialog.rememberLoadingDialog
+import org.lsposed.lsprivilege.plugin.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.rememberLoadingDialog
 import org.lsposed.lsprivilege.ui.component.miuix.SendLogDialog
 import org.lsposed.lsprivilege.ui.platform.DocumentPickerMode
 import org.lsposed.lsprivilege.ui.platform.rememberDocumentPicker

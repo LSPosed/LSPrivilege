@@ -1,0 +1,12 @@
+<resources>
+  <string name="confirm">Confirm</string>
+  <string name="processing">Processing…</string>
+  <string name="action_back">Back</string>
+  <string name="plugin_search">Search plugins</string>
+  <string name="plugin_details_expanded">Expanded</string>
+  <string name="plugin_details_collapsed">Collapsed</string>
+  <string name="plugin_details_expand">Show</string>
+  <string name="plugin_details_collapse">Hide</string>
+  <string name="plugin_tab_info">Information</string>
+  <string name="document_image_deferred">Image loading is not connected on this platform.</string>
+</resources>

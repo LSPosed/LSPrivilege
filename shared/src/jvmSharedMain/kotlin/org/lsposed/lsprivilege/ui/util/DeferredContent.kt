@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.util
 
+import org.lsposed.lsprivilege.plugin.ui.util.*
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf

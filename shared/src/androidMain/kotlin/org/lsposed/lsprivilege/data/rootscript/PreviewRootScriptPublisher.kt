@@ -1,13 +1,13 @@
 package org.lsposed.lsprivilege.data.rootscript
 
 import org.lsposed.lsprivilege.core.rootscript.PayloadScriptRenderer
-import org.lsposed.lsprivilege.core.rootscript.RootScriptExecutionPlan
-import org.lsposed.lsprivilege.core.rootscript.RootScriptFinishExecution
-import org.lsposed.lsprivilege.core.rootscript.RootScriptFinishKind
-import org.lsposed.lsprivilege.core.rootscript.RootScriptFinishSeverity
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadAcceptance
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadExecution
-import org.lsposed.lsprivilege.core.rootscript.RootScriptPayloadKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptExecutionPlan
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishExecution
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishKind
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptFinishSeverity
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadAcceptance
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadExecution
+import org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.script.RootScriptPayloadKind
 import org.lsposed.lsprivilege.domain.finish.FinishDefinition
 import org.lsposed.lsprivilege.domain.finish.FinishKind
 import org.lsposed.lsprivilege.domain.finish.FinishSeverity

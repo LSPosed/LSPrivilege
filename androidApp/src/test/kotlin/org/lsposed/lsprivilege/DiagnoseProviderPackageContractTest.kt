@@ -15,46 +15,24 @@ import org.junit.Test
 
 class DiagnoseProviderPackageContractTest {
     @Test
-    fun providerIsASeparatePackageDependingOnCoreAndCoreDoesNotShipItsImplementation() {
+    fun diagnosePublishesOneBusinessBackendAndUsesTheHostUiRuntime() {
         val assetsDirectory = Path.of(requireNotNull(System.getProperty("lsprivilege.bundledPluginAssets")))
-        val indexPath = assetsDirectory.resolve("lsprivilege-plugins/index.json")
-        assertTrue("staged bundled-plugin index must exist: $indexPath", Files.isRegularFile(indexPath))
-
-        val index = Json.parseToJsonElement(Files.readString(indexPath)).jsonObject
+        val index = Json.parseToJsonElement(Files.readString(assetsDirectory.resolve("lsprivilege-plugins/index.json"))).jsonObject
         assertEquals(setOf("archives"), index.keys)
-        val archivePaths = index.getValue("archives").jsonArray.map { it.jsonPrimitive.content }
-        assertTrue("bundled-plugin index must list archives", archivePaths.isNotEmpty())
-        val archives = archivePaths.map { archivePath ->
-            val archive = assetsDirectory.resolve(archivePath).normalize()
-            assertTrue("indexed archive must exist: $archivePath", archive.startsWith(assetsDirectory) && Files.isRegularFile(archive))
-            archive
+        val packages = index.getValue("archives").jsonArray.flatMap { entry ->
+            readPackage(assetsDirectory.resolve(entry.jsonPrimitive.content))
         }
-        val packages = archives.flatMap(::readPackage).distinctBy { it.coordinate }
-
+        assertTrue(packages.none { it.coordinate.id == "diagnose-plan-provider" })
         val core = packages.single { it.coordinate == Coordinate(AUTHOR_PACKAGE, CORE_GROUP, CORE_PLUGIN) }
-        val provider = packages.single { it.coordinate == Coordinate(AUTHOR_PACKAGE, CORE_GROUP, PROVIDER_PLUGIN) }
-        assertTrue(core.conf.getValue("declarations").jsonArray.any { it.jsonObject["kind"]?.jsonPrimitive?.content == "extension-point" &&
-            it.jsonObject["id"]?.jsonPrimitive?.content == "diagnose.planProviders" })
-        assertTrue(core.conf.getValue("declarations").jsonArray.none { it.jsonObject["publication"]?.toString()?.contains(PROVIDER_CLASS) == true })
-
-        val coreClasses = core.classDefinitions
-        val providerClasses = provider.classDefinitions
-        assertTrue("core DEX must define DiagnoseAttackDefinition", ATTACK_CLASS in coreClasses)
-        assertFalse("core DEX must not define DiagnosePlanProviderDefinition", PROVIDER_CLASS in coreClasses)
-        assertTrue("provider DEX must define DiagnosePlanProviderDefinition", PROVIDER_CLASS in providerClasses)
-        assertFalse("provider DEX must not define DiagnoseAttackDefinition", ATTACK_CLASS in providerClasses)
-
-        assertTrue(
-            "provider must declare the core module as a required dependency",
-            provider.conf.getValue("dependencies").jsonArray.any { element ->
-                val dependency = element.jsonObject
-                val identity = dependency.getValue("identity").jsonObject
-                identity.getValue("authorPackage").jsonPrimitive.content == AUTHOR_PACKAGE &&
-                    identity.getValue("groupPackage").jsonPrimitive.content == CORE_GROUP &&
-                    identity.getValue("id").jsonPrimitive.content == CORE_PLUGIN &&
-                    dependency.getValue("modules").jsonArray.any { it.jsonObject.getValue("id").jsonPrimitive.content == CORE_MODULE }
-            },
-        )
+        val publications = core.conf.getValue("declarations").jsonArray.filter {
+            it.jsonObject["publication"] is kotlinx.serialization.json.JsonObject
+        }
+        assertEquals(1, publications.size)
+        assertEquals(ATTACK_CLASS, publications.single().jsonObject.getValue("publication").jsonObject.getValue("source").jsonPrimitive.content)
+        assertTrue(ATTACK_CLASS in core.classDefinitions)
+        assertFalse(core.classDefinitions.any { it.startsWith("top.yukonga.miuix.") ||
+            it.startsWith("androidx.compose.") || it.startsWith("org.lsposed.lsprivilege.plugin.ui.") })
+        assertFalse(core.classDefinitions.any { it.contains("DiagnosePlanProvider") || it.contains("DiagnoseVersion") || it.contains("DiagnoseContainer") })
     }
 
     private fun readPackage(path: Path): List<PackageArchive> = ZipFile(path.toFile()).use { zip ->
@@ -116,10 +94,7 @@ class DiagnoseProviderPackageContractTest {
         const val AUTHOR_PACKAGE = "org.lsposed"
         const val CORE_GROUP = "org.lsposed.lsprivilege.firstparty"
         const val CORE_PLUGIN = "diagnose"
-        const val CORE_MODULE = "main"
-        const val PROVIDER_PLUGIN = "diagnose-plan-provider"
         const val ATTACK_CLASS = "org.lsposed.lsprivilege.firstparty.diagnose.DiagnoseAttackDefinition"
-        const val PROVIDER_CLASS = "org.lsposed.lsprivilege.firstparty.diagnose.planprovider.DiagnosePlanProviderDefinition"
         val DEX_ENTRY = Regex("classes(?:[0-9]+)?\\.dex")
         val CLASS_DESCRIPTOR = Regex("Class descriptor\\s*:\\s*'L([^;]+);'")
     }

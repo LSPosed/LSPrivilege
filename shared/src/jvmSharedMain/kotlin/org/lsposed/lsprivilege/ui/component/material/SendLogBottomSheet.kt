@@ -2,7 +2,9 @@
 
 package org.lsposed.lsprivilege.ui.component.material
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.component.material.*
+
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.lsposed.lsprivilege.ui.LocalAppBuildInfo
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.component.dialog.rememberLoadingDialog
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.rememberLoadingDialog
 import org.lsposed.lsprivilege.ui.component.reportUploadAvailabilityText
 import org.lsposed.lsprivilege.domain.diagnostics.ReportUploadAvailability
 import java.io.File

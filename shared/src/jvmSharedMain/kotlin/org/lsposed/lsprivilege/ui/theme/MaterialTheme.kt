@@ -1,5 +1,7 @@
 package org.lsposed.lsprivilege.ui.theme
 
+import org.lsposed.lsprivilege.plugin.ui.theme.*
+
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme

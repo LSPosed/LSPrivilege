@@ -28,5 +28,5 @@ interface AttackDefinition<T, R> {
     fun Content() {
     }
 
-    suspend fun execute(param: T): R
+    suspend fun execute(param: T, scripts: AttackScripts): R
 }

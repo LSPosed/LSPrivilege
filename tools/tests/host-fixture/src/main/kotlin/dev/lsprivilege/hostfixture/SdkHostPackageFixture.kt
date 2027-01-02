@@ -42,7 +42,7 @@ class HostFixtureAttackDefinition : AttackDefinition<HostFixtureRequest, String>
         @androidx.compose.runtime.Composable get() = "Existing Host runtime fixture."
     override val status = kotlinx.coroutines.flow.MutableStateFlow(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus())
     override val executeParam get() = HostFixtureRequest("fixture-request")
-    override suspend fun execute(param: HostFixtureRequest): String =
+    override suspend fun execute(param: HostFixtureRequest, scripts: org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts): String =
         PluginEnv.context.operations.resolve<HostFixtureOperations>().run(param)
 }
 
@@ -54,7 +54,7 @@ class HostFixtureSecondAttackDefinition : AttackDefinition<HostFixtureRequest, S
         @androidx.compose.runtime.Composable get() = "Existing alternate Host runtime fixture."
     override val status = kotlinx.coroutines.flow.MutableStateFlow(org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackStatus())
     override val executeParam get() = HostFixtureRequest("fixture-request")
-    override suspend fun execute(param: HostFixtureRequest): String =
+    override suspend fun execute(param: HostFixtureRequest, scripts: org.lsposed.lsprivilege.plugin.api.host.extensionpoint.attack.AttackScripts): String =
         PluginEnv.context.operations.resolve<HostFixtureOperations>().run(param)
 }
 

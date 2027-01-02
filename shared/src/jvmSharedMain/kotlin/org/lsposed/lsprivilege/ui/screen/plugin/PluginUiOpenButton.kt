@@ -9,8 +9,8 @@ import org.jetbrains.compose.resources.stringResource
 import org.lsposed.lsprivilege.PluginUiEntry
 import org.lsposed.lsprivilege.shared.generated.resources.Res
 import org.lsposed.lsprivilege.shared.generated.resources.plugin_ui_open
-import org.lsposed.lsprivilege.ui.component.ActionButton
-import org.lsposed.lsprivilege.ui.component.ActionChoices
+import org.lsposed.lsprivilege.plugin.ui.component.ActionButton
+import org.lsposed.lsprivilege.plugin.ui.component.ActionChoices
 import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
 import org.lsposed.lsprivilege.ui.navigation3.PluginEntryIdentity
 import org.lsposed.lsprivilege.ui.navigation3.Route
@@ -27,9 +27,9 @@ internal fun PluginUiOpenButton(entries: List<PluginUiEntry>, pluginKey: String,
         onSelect = { index -> entries.getOrNull(index)?.let { navigator.push(Route.PluginUi(PluginEntryIdentity.from(it.exactRef))) } },
     ) { choose ->
         if (cardStyle) {
-            org.lsposed.lsprivilege.ui.component.CompactActionButton(
+            org.lsposed.lsprivilege.plugin.ui.component.CompactActionButton(
                 stringResource(Res.string.plugin_ui_open), choose, Modifier.testTag("plugin.open.$pluginKey"), enabled,
-                icon = org.lsposed.lsprivilege.ui.icon.Icons.Rounded.Code.resolve(org.lsposed.lsprivilege.ui.LocalUiMode.current),
+                icon = org.lsposed.lsprivilege.plugin.ui.icon.Icons.Rounded.Code.resolve(org.lsposed.lsprivilege.plugin.ui.LocalUiMode.current),
                 showLabel = showLabel,
             )
         } else {

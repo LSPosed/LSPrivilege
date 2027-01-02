@@ -1,6 +1,8 @@
 package org.lsposed.lsprivilege.ui.component.miuix
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.component.miuix.*
+
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +16,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import org.lsposed.lsprivilege.ui.LocalAppBuildInfo
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.component.dialog.LoadingDialogHandle
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.LoadingDialogHandle
 import org.lsposed.lsprivilege.ui.component.reportUploadAvailabilityText
 import org.lsposed.lsprivilege.domain.diagnostics.ReportUploadAvailability
 import java.io.File
@@ -29,7 +31,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import org.lsposed.lsprivilege.ui.platform.rememberPlatformMessage
 import org.lsposed.lsprivilege.ui.platform.rememberReportTransferActions
-import org.lsposed.lsprivilege.ui.platform.platformCancelText
+import org.lsposed.lsprivilege.plugin.ui.platform.platformCancelText
 
 @Composable
 fun SendLogDialog(

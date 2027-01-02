@@ -1,6 +1,6 @@
 package org.lsposed.lsprivilege.ui.screen.module.payload
 
-import org.lsposed.lsprivilege.ui.icon.Icons as ProjectIcons
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons as ProjectIcons
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.offset
@@ -41,7 +41,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
-import org.lsposed.lsprivilege.ui.component.TopBarAction
+import org.lsposed.lsprivilege.plugin.ui.component.TopBarAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,16 +68,16 @@ import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.domain.payload.PayloadKind
 import org.lsposed.lsprivilege.domain.payload.PayloadSlot
 import org.lsposed.lsprivilege.domain.payload.PayloadRootManagerOption
-import org.lsposed.lsprivilege.ui.component.dialog.ContentDialogMaterial
-import org.lsposed.lsprivilege.ui.component.dialog.ContentDialogMiuix
-import org.lsposed.lsprivilege.ui.LocalUiMode
-import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.ContentDialogMaterial
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.ContentDialogMiuix
+import org.lsposed.lsprivilege.plugin.ui.LocalUiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
 import org.lsposed.lsprivilege.ui.component.AppIconImage
-import org.lsposed.lsprivilege.ui.component.material.ExpressiveScaffold
-import org.lsposed.lsprivilege.ui.component.material.SegmentedColumn
-import org.lsposed.lsprivilege.ui.component.material.SegmentedListItem
-import org.lsposed.lsprivilege.ui.component.material.TonalCard
-import org.lsposed.lsprivilege.ui.component.material.expressiveTopAppBarColors
+import org.lsposed.lsprivilege.plugin.ui.component.material.ExpressiveScaffold
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedColumn
+import org.lsposed.lsprivilege.plugin.ui.component.material.SegmentedListItem
+import org.lsposed.lsprivilege.plugin.ui.component.material.TonalCard
+import org.lsposed.lsprivilege.plugin.ui.component.material.expressiveTopAppBarColors
 import org.lsposed.lsprivilege.ui.viewmodel.PayloadViewModel
 import org.lsposed.lsprivilege.ui.platform.DocumentPickerMode
 import org.lsposed.lsprivilege.ui.platform.rememberDocumentPicker

@@ -14,14 +14,14 @@ import org.jetbrains.compose.resources.stringResource
 import org.lsposed.lsprivilege.LocalUiCompositionOwner
 import org.lsposed.lsprivilege.PluginManagementUiState
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.component.BackTopBar
-import org.lsposed.lsprivilege.ui.component.CenteredListState
-import org.lsposed.lsprivilege.ui.component.PluginInformationDisclosure
-import org.lsposed.lsprivilege.ui.component.PluginInformationRows
-import org.lsposed.lsprivilege.ui.component.PluginInformationTitle
-import org.lsposed.lsprivilege.ui.component.CompactActionButton
-import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
-import org.lsposed.lsprivilege.ui.component.dialog.ConfirmResult
+import org.lsposed.lsprivilege.plugin.ui.component.BackTopBar
+import org.lsposed.lsprivilege.plugin.ui.component.CenteredListState
+import org.lsposed.lsprivilege.plugin.ui.component.PluginInformationDisclosure
+import org.lsposed.lsprivilege.plugin.ui.component.PluginInformationRows
+import org.lsposed.lsprivilege.plugin.ui.component.PluginInformationTitle
+import org.lsposed.lsprivilege.plugin.ui.component.CompactActionButton
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.rememberConfirmDialog
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.ConfirmResult
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
@@ -31,9 +31,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
-import org.lsposed.lsprivilege.ui.component.PluginInformationText
-import org.lsposed.lsprivilege.ui.kit.LocalUiKit
-import org.lsposed.lsprivilege.ui.kit.Spacing
+import org.lsposed.lsprivilege.plugin.ui.component.PluginInformationText
+import org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit
+import org.lsposed.lsprivilege.plugin.ui.kit.Spacing
 import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
 
 @Composable

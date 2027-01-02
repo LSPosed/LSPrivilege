@@ -7,8 +7,8 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import org.lsposed.lsprivilege.AppBuildInfo
 import org.lsposed.lsprivilege.shared.generated.resources.*
 import org.lsposed.lsprivilege.ui.LocalAppBuildInfo
-import org.lsposed.lsprivilege.ui.LocalUiMode
-import org.lsposed.lsprivilege.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.LocalUiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
 import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
 
 /** One renderer-neutral external link shown in the About page. */

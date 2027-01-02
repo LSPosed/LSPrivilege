@@ -32,15 +32,15 @@ import org.lsposed.lsprivilege.PluginManagementUiState
 import org.lsposed.lsprivilege.UiCompositionOwner
 import org.lsposed.lsprivilege.plugin.api.ExecutionDomain
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.component.TopBarAction
-import org.lsposed.lsprivilege.ui.icon.Icons
-import org.lsposed.lsprivilege.ui.component.PluginInformationText
-import org.lsposed.lsprivilege.ui.component.BackTopBar
-import org.lsposed.lsprivilege.ui.component.ChoiceListItem
-import org.lsposed.lsprivilege.ui.component.PluginInformationField
-import org.lsposed.lsprivilege.ui.component.PluginInformationGroup
-import org.lsposed.lsprivilege.ui.kit.LocalUiKit
-import org.lsposed.lsprivilege.ui.kit.Spacing
+import org.lsposed.lsprivilege.plugin.ui.component.TopBarAction
+import org.lsposed.lsprivilege.plugin.ui.icon.Icons
+import org.lsposed.lsprivilege.plugin.ui.component.PluginInformationText
+import org.lsposed.lsprivilege.plugin.ui.component.BackTopBar
+import org.lsposed.lsprivilege.plugin.ui.component.ChoiceListItem
+import org.lsposed.lsprivilege.plugin.ui.component.PluginInformationField
+import org.lsposed.lsprivilege.plugin.ui.component.PluginInformationGroup
+import org.lsposed.lsprivilege.plugin.ui.kit.LocalUiKit
+import org.lsposed.lsprivilege.plugin.ui.kit.Spacing
 import org.lsposed.lsprivilege.ui.navigation3.LocalNavigator
 import org.lsposed.lsprivilege.ui.navigation3.Route
 

@@ -7,10 +7,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
 import org.lsposed.lsprivilege.shared.generated.resources.*
-import org.lsposed.lsprivilege.ui.LocalUiMode
-import org.lsposed.lsprivilege.ui.UiMode
-import org.lsposed.lsprivilege.ui.component.CapabilityGate
-import org.lsposed.lsprivilege.ui.component.dialog.rememberConfirmDialog
+import org.lsposed.lsprivilege.plugin.ui.LocalUiMode
+import org.lsposed.lsprivilege.plugin.ui.UiMode
+import org.lsposed.lsprivilege.plugin.ui.component.CapabilityGate
+import org.lsposed.lsprivilege.plugin.ui.component.dialog.rememberConfirmDialog
 
 data class RebootListOption(
     val labelRes: StringResource,
