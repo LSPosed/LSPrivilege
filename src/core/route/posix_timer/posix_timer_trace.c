@@ -107,6 +107,80 @@ static int wr(const char *p, const char *s)
     close(fd);
     return r < 0 ? -1 : 0;
 }
+
+/* Small tracefs files hold one number; -1 when this domain cannot read it. */
+static long rd_long(const char *p)
+{
+    char buf[64];
+    int fd = open(p, O_RDONLY);
+    ssize_t r;
+
+    if (fd < 0)
+        return -1;
+    r = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (r <= 0)
+        return -1;
+    buf[r] = 0;
+    return strtol(buf, NULL, 10);
+}
+
+/* First number after `key` in a small tracefs file; -1 when absent. */
+static long rd_kv(const char *p, const char *key)
+{
+    char buf[4096];
+    int fd = open(p, O_RDONLY);
+    ssize_t r;
+    char *v;
+
+    if (fd < 0)
+        return -1;
+    r = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (r <= 0)
+        return -1;
+    buf[r] = 0;
+    v = strstr(buf, key);
+    return v ? strtol(v + strlen(key), NULL, 10) : -1;
+}
+
+#define TRACE_BUFFER_MIN_KB 512L
+#define TRACE_BUFFER_KB "4096"
+
+static long trace_buffer_kb = -1; /* value in effect after ensure_trace_buffer() */
+
+/*
+ * The ring buffer is per-CPU, global and shared with every other tracer on the
+ * device: some ROMs and vendor daemons leave it at a few KiB.  One sweep touches
+ * a few thousand pages and pairs every pfn with its free, so a tiny buffer
+ * evicts the whole window before the sweep ends and the event ids can never be
+ * paired -- the run then stops before anything is written.  Raise it once, here,
+ * so a first tap on a fresh install can work.
+ */
+static void ensure_trace_buffer(void)
+{
+    long kb = rd_long(TR "/buffer_size_kb");
+
+    if (kb < 0)
+    {
+        ptimer_logf("[-] trace buffer size is not readable from this domain\n");
+        return;
+    }
+    if (kb >= TRACE_BUFFER_MIN_KB)
+    {
+        ptimer_logf("[i] trace buffer %ld KB\n", kb);
+        trace_buffer_kb = kb;
+        return;
+    }
+    if (wr(TR "/buffer_size_kb", TRACE_BUFFER_KB) == 0)
+        kb = rd_long(TR "/buffer_size_kb");
+    if (kb >= TRACE_BUFFER_MIN_KB)
+        ptimer_logf("[+] trace buffer raised to %ld KB\n", kb);
+    else
+        ptimer_logf("[-] trace buffer is still only %ld KB; one sweep needs more\n", kb);
+    trace_buffer_kb = kb;
+}
+
 void ptimer_pin(int cpu)
 {
     cpu_set_t set;
@@ -162,6 +236,8 @@ static void enable_events(void)
         ptimer_logf("[-] tracefs events could not be armed from this domain\n");
 }
 
+static void kick_rss(void);
+
 /*
  * Undo enable_events() on a path that gives up: those events are global to the
  * kernel, and an rss_stat trigger switches them back on by itself on its next
@@ -174,6 +250,11 @@ static void disarm_events(void)
         "!enable_event:kmem:mm_page_free\n",
         "!enable_event:kmem:mm_page_alloc\n",
     };
+    static const char *off[] = {
+        "disable_event:kmem:kmem_cache_alloc\n",
+        "disable_event:kmem:mm_page_free\n",
+        "disable_event:kmem:mm_page_alloc\n",
+    };
     static const char *direct[] = {
         TR "/events/kmem/kmem_cache_alloc/enable",
         TR "/events/kmem/mm_page_free/enable",
@@ -184,6 +265,14 @@ static void disarm_events(void)
         wr(direct[i], "0");
     for (unsigned i = 0; i < sizeof(trig) / sizeof(trig[0]); i++)
         wr(TR "/events/kmem/rss_stat/trigger", trig[i]);
+    /* The enable files themselves are root-only, so the trigger is the only
+     * lever here; it runs on the next rss_stat, which kick_rss() forces. */
+    for (unsigned i = 0; i < sizeof(off) / sizeof(off[0]); i++)
+        wr(TR "/events/kmem/rss_stat/trigger", off[i]);
+    kick_rss();
+    usleep(20000);
+    if (rd_long(TR "/events/kmem/mm_page_alloc/enable") > 0)
+        ptimer_logf("[i] kmem page events are still enabled after the sweep\n");
 }
 
 static void drain_cpu(int cpu)
@@ -281,8 +370,6 @@ struct page_pair
     unsigned long long pfn;
     unsigned alloc_type, free_type, hits;
 };
-
-static void kick_rss(void);
 
 /*
  * Page event ids are assigned at boot and the tracefs metadata is root-only.
@@ -410,8 +497,18 @@ static int discover_page_types(unsigned char *raw)
     }
 
     disarm_events();
-    ptimer_logf("[-] page event ids not found (bytes=%ld pairs=%d)\n",
-         n, last_np);
+    {
+        char stats[128];
+        /* Read the size again: it may have been shrunk while we swept. */
+        long kb = rd_long(TR "/buffer_size_kb");
+
+        snprintf(stats, sizeof(stats), TR "/per_cpu/cpu%d/stats",
+                 ptimer_state()->cpu);
+        if (kb < 0)
+            kb = trace_buffer_kb;
+        ptimer_logf("[-] page event ids not found (bytes=%ld pairs=%d buffer=%ldKB overrun=%ld)\n",
+             n, last_np, kb, rd_kv(stats, "overrun:"));
+    }
     return -1;
 }
 
@@ -770,6 +867,7 @@ int ptimer_setup(const struct ptimer_config *config)
     }
     ptimer_pin(ptimer_state()->cpu);
     ptimer_logf("[+] ptimer setup pid=%d cpu=%d\n", getpid(), ptimer_state()->cpu);
+    ensure_trace_buffer();
     enable_events();
     kick_rss();
     usleep(50000);
@@ -777,6 +875,7 @@ int ptimer_setup(const struct ptimer_config *config)
         ptimer_state()->raw = malloc(48u << 20);
         if (!ptimer_state()->raw) {
             ptimer_logf("[-] ptimer raw buffer allocation failed\n");
+            disarm_events();
             return -1;
         }
     }
@@ -787,6 +886,7 @@ int ptimer_setup(const struct ptimer_config *config)
     }
     if (!calibrate_base(ptimer_state()->raw)) {
         ptimer_logf("[-] ptimer base calibration failed\n");
+        disarm_events();
         return -1;
     }
     prefill_timers(PREFILL_TIMERS);
