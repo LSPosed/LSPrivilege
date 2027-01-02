@@ -810,7 +810,7 @@ PluginUi SHALL be a MULTIPLE extension point with title and Composable Content, 
 
 ### Requirement: Backend display properties are ordinary interface members
 
-AttackDefinition SHALL expose mandatory name and description String properties. Implementers MAY use their own localization through ordinary Kotlin getters. Callers SHALL read these properties directly without a generated info wrapper or manifest round trip. Existing identity, construction and session contracts SHALL remain unchanged.
+AttackDefinition SHALL expose mandatory Composable name and description String properties. Implementers MAY use their own localization through these getters. The selected App instance SHALL own configuration, execution UI and business state, without open or AttackSession; callers SHALL read it directly without a generated info wrapper or manifest round trip.
 
 #### Scenario: Backend implementation supplies localized text
 
@@ -827,17 +827,17 @@ AttackDefinition SHALL expose mandatory name and description String properties. 
 #### Scenario: Selected backend display follows its captured instance
 
 - **WHEN** an already constructed backend is selected or its Context locale changes
-- **THEN** the existing handle scope reads its name and description off the UI thread, and pages receive values for that exact reference only
+- **THEN** the page composition reads its Composable name and description from that exact captured instance
 - **AND** blank or failed fields fall back to the captured static declaration, cancellation propagates, and stale locale or replaced-handle results cannot overwrite the current display
 - **AND** unselected candidates remain static without construction, while Action menus, the execution selector and Home use the same projected name
 
 ### Requirement: Attack selection and business status share the existing Host owner
 
-The current prepared handle SHALL belong to the existing application owner, not to execution-page composition. AttackSession SHALL offer a read-only status flow with only Available and Unavailable, defaulting to Unavailable. Home and execution SHALL observe the same session; Host readiness SHALL NOT be interpreted as business availability, and business status SHALL NOT create another execution admission gate.
+The current prepared handle SHALL belong to the existing application owner, not to execution-page composition. AttackDefinition SHALL offer a read-only status flow with only Available and Unavailable. Home and execution SHALL observe the same captured instance; Host readiness SHALL NOT be interpreted as business availability, and business status SHALL NOT create another execution admission gate.
 
 #### Scenario: Backend supplies localized availability text
 
-- **WHEN** a session reports Available or Unavailable with optional localized title and description
+- **WHEN** the selected definition reports Available or Unavailable with optional localized title and description
 - **THEN** Home displays the supplied text, using generic available/unavailable text only for an absent title
 - **AND** reasons such as missing configuration remain backend text, without a separate MissingConfiguration category or Host preparation-failure description
 
@@ -899,3 +899,20 @@ The Host SHALL leave ConfigurationContent on the execution page and render Conte
 - **THEN** it SHALL use the same run and App backend instance without starting or cancelling execution from composition
 - **AND** the Host SHALL NOT block system navigation, add notifications or promise process-death run recovery
 - **AND** phone and large-window layouts SHALL use existing Material and Miuix dialog rules without introducing SDK dimensions or mandatory plugin buttons
+
+### Requirement: Attack execution receives separate frozen payload and finish scripts
+
+AttackDefinition SHALL retain its generic input T and accept a separate scripts parameter in execute. The Host SHALL capture configured payload and finish inputs for the run and provide them separately through existing Container material transport. Plugins MAY execute or combine them. Existing rendering and result semantics SHALL remain authoritative; plugins SHALL NOT be required to implement the result protocol.
+
+#### Scenario: Real Diagnose runs harmless configured scripts
+
+- **WHEN** the user selects a harmless custom payload and finish, configures Diagnose and starts it through the execution page
+- **THEN** the original definition receives UI callbacks while its worker copy receives T and both captured scripts
+- **AND** native and shell results remain independently observable, including UID, PID, nonce, ordered payload and finish results
+- **AND** later editor changes do not alter that run, and App-private paths or live URIs are not used as worker materials
+
+#### Scenario: Separate invocation preserves result state
+
+- **WHEN** the plugin invokes the generated payload and finish separately in their intended order
+- **THEN** finish uses the same run's recorded payload results for required and alwaysRun decisions, without relying on shell variables or descriptors surviving between invocations
+- **AND** a missing or incomplete payload record is not interpreted as successful execution

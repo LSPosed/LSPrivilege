@@ -1479,3 +1479,32 @@ Mondrian/API36/arm64 实际结果为 1 test / 0 failures，0.837 秒；设备日
 **Container 注解命名（用户批准原位替换）。** 公开方法注解统一为 Container.Callback，实例字段注解为 Container.Ignore；删除顶层 Transfer／NoTransfer，不保留别名或旧描述符识别。仅调整API归属和名称，调用上下文、原对象身份、字段排除及冻结语义不变。
 
 **执行位置与作者规范（用户确认，不改变执行模型）。** 进入 Container 后普通代码、辅助方法和 JNA/JNI 调用均在 worker；只有 Container.Callback 显式回发起侧原实例，Attack 中即 App/Host。Callback 内普通调用仍在 Host，切 IO 线程不切进程。Host 专属字段用 Ignore，外部/第三方库本身不是回调判据；worker native 资源在 worker 创建使用释放。static 按真实进程和精确 Class 归属，不做共享或自动合并。作者以完整业务动作封装 Host 回调，不造远程属性层。规范和完整示例见[SDK Container 开发规范](../../../../../plugin-devel/docs/container-execution.md)，真实 Diagnose 源码核对见同页；本轮仅文档，不重跑已有门禁。
+
+### Diagnose 作者示例重建（用户已批准实施；脚本接线细化中）
+
+用户要求删除当前 Diagnose，从零以现行 SDK 展示完整作者体验。功能基线为第一次内置插件提交 `dc51ec64` 的父版本：`DiagnoseFlow.kt`、`DiagnoseNativeBinding.kt` 与 `backends/diagnose/diagnose.cpp`；不是当前 qualification 集合。保留 Kotlin→JNA→native→payload/finish shell handoff、UID/PID/nonce 回传验证、native/shell 日志、独立阶段结果与资源清理。不恢复 Flow、AttackSession 或旧插件协议。
+
+同一真实 `bundled-plugins/diagnose` 原位重写，只发布一个 AttackDefinition。保留 `AttackDefinition<T,R>`、Composable name/description、status、executeParam、ConfigurationContent 和 Content；按用户新增批准，执行签名扩展为 `execute(param: T, scripts: AttackScripts): R`，不把 Host 脚本塞进 T，也不传给插件 UI。用户进一步明确：参数中分别提供 payload 和 finish，由插件决定调用或拼接；不能只交付强制合并入口。原顺序、required/alwaysRun 与结果协议仍由现有生成器负责，不要求插件作者重新实现协议。配置保留在 App，Host 读取参数并将 execute 放到现有 Container；插件通过 Container.Callback 将增量日志和阶段结果写回 App 原实例，Compose 状态使用 Container.Ignore。PluginEnv 复用所属插件现成 Context/资源/信息实例。JNA/native 仅在 execute 的 worker 内创建和使用，不通过 Callback 把 native 工作送回 App，不传输 native 指针或句柄。
+
+交付包括实际源码与逐文件代码量，区分作者手写 Kotlin、native/CMake、Gradle 声明和 SDK 生成部分，不以省略号、虚构 helper 或伪 API 声称完整示例。配置 UI 与执行 UI 使用简单日志和阶段结果，不新增通信管理器、注入机制或注册表。payload/finish 复用 Host 原选择、脚本生成及结果协议；本轮验证 payload 是用户批准的无害自定义脚本，输出标记和进程信息后正常退出，不执行默认 root manager 或系统修改。finish 保留原有顺序、alwaysRun、失败与取消语义，不能直接改成 Kotlin finally。脚本及文件需在 Run 接受时固定并进入 worker 可访问材料；不得把 App 私有绝对路径或活的 URI 当成跨进程可用内容。缺口不能以普通字符串日志冒充 native/shell 成功，也不能静默恢复旧 Host 协议。
+
+删除当前 Diagnose 的测试专用发布项、fixture/native 多版本材料及仅服务它们的构建任务；逐项删除只引用这些产物的旧测试入口。独立 diagnose-plan-provider 和 Host 的通用测试不随目录名称被盲删：仅解除与已删除发布项的引用，若整个独立产物只有旧测试用途则列入同批删除清单。历史验证记录保留，不作为新实现 PASS。KernelSnitch 与无关未提交 UI 改动不触碰。
+
+实施顺序：核清旧无害 handoff 在现行 SDK 的接法和删除消费者清单；重写唯一 Diagnose 的业务、UI与native；清掉失效依赖；经原SDK产物构建、原安装助理与后端选择器进入运行。在真实 Diagnose 链核对配置参数进入worker、JNA的UID/PID/nonce、native/shell阶段与日志、Callback原实例回显和取消清理；不重跑无关旧测试。设备依赖的native/handoff成功按原真机门槛，AVD只证明其实际覆盖的环境。用户已明确批准此重建范围和分别提供脚本的方向；补齐具体接线并完成差异审查后实施，不重新请求相同范围批准。
+
+当前接线核对：AppContainer 的 payload/finish 仓库目前只接编辑/预览，AttackRuntimeHandle.execution 仅闭包调用 execute(param)；ProductRootScriptPlanMapper 暂无产品调用者。RootScriptRenderer/ResultCodec 与 Container FrozenPhysicalRunPreparation/LocalRunMaterializer 已存在，优先原位复用。此处属于尚未接通的产品行为，不把预览成功记作执行成功。具体替换接法如下；当前为已确认方向的实现细化，不能记作产品运行通过。
+
+本轮删除消费者核对（实施前清单）：
+- `bundled-plugins/diagnose/src` 中旧测试发布项及配套资源整套退出，由单一业务后端与必要JNA/native实现替代；原 Gradle moduleProbe、双JavaCPP、versionTwo、dataOnly产物任务删除，保留标准KMP/SDK/native接入并改为新业务产物。
+- `bundled-plugins/diagnose-plan-provider` 当前四个业务类与双版本native任务均依赖旧Diagnose合同/native源；它是旧资格产物，不是新Diagnose业务必需Provider。删除其旧产物及settings/打包引用，不将旧测试能力搬进新示例。
+- 专用消费者：`DiagnoseContainerDeviceTest`、`DiagnoseDesktopRuntimeTest`、`DiagnoseCallerRuntimeDeviceTest`、`DiagnoseProviderPackageContractTest` 中只服务上述旧发布项的用例退出；`DiagnoseTransferDeviceTest` 等其余名字匹配还需精确引用核对，清单不以名称当删文件授权。
+- UI消费者：`DiagnosePluginManagementUiTest`、`DiagnoseAppContainerRunOwnerDeviceTest`、`DiagnoseRunPagesDeviceTest`、`DiagnoseInstallationAssistantDeviceTest` 的旧测试入口与身份匹配删除/改接新唯一后端。新验收通过正式安装/选择/配置/运行页面，不用控制器预设安装成功代替UI接线。
+- Host/SDK通用实现、独立通用单元测试、历史证据、KernelSnitch与既存其他工作树改动保留。清理引用完成后才删除旧发布项，不能留下构建脚本对不存在的旧双版本产物的引用。
+
+**本批具体接线。** `AttackScripts` 分别持有 `payload`、`finish` 两份脚本内容、冻结的 `RootScriptExecutionPlan` 及 `materials: List<AttackScriptMaterial>`；材料只含相对路径和现有 `ReadablePayload`。没有新的执行器或注册入口。原纯 plan/result/GLR1 codec 移入 SDK API 的 attack.script 包并更新消费者，Host renderer 继续使用它们，不复制第二套结果定义。插件可写出分别调用，也可拼接两份内容。
+
+payload 在自身函数内打开结果文件、写 GLR1 头和有序 payload 事实，关闭 FD 后返回，正常末尾不退出外层脚本。finish 在独立函数内验证同一 run/generation 和精确 payload 前缀、恢复 required 状态，再追加 finish 及原 handoff/complete 事实。缺失、错序或无效前缀以非零失败且不写 complete，不补造成功；不依赖跨 shell 变量/FD，不增加第二份状态文件。原严格结果 codec 继续判定最终完整结果。
+
+AppContainer 沿现有 handle 接线提供脚本准备函数；Run 接受时读取 T，随后在 IO 固定 payload/finish 仓库值及实际 URI/文件内容，复用 ProductRootScriptPlanMapper。材料以现有 ContainerFrozenPayload 捕获、保留和传输，经原 LocalRunMaterializer 到 worker；任一准备失败或取消均关闭已获材料，不启动执行。成功捕获后不再读取编辑器当前值。worker 使用本次已有 MaterializedRunWorkspace 的执行子目录及显式相对材料路径，不能传 App 私有路径或修改全进程 cwd/env。AttackScripts 的 worker 目录由现 Container 解码绑定；它不是 PluginEnv 的持久临时目录，不改 Context/Settings/Storage 冻结路径合同，回收继续归原 workspace owner。
+
+Diagnose 的 native 借用显式传入的脚本路径和日志 FD；插件持有读写端与临时材料，native 持有其创建的子进程并等待退出/reap。native 和 shell 两路日志分别读取后批量 Callback 回 App；UID/PID/nonce、native 调用结果和 shell GLR1 分别核验。正常结束先停止子进程及日志访问，再关闭 FD、释放临时目录；取消沿已有 Container 取消与 worker 终结，不能以排空超时或新增生命周期管理器替代。具体实现与必要实际验证仍待完成。
